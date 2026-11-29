@@ -195,7 +195,7 @@
     },
     "pactAccepted": {
       "title": "Pacte accepté!",
-      "body": "{partnerName} est partant. Vous êtes engagés sur {habitName} — le premier enregistrement lance la série."
+      "body": "{partnerName} est partant. Vous êtes engagés sur {habitName} — le premier suivi lance la série."
     },
     "pactDeclined": {
       "title": "Pacte refusé",
@@ -240,27 +240,27 @@
     },
     "openPactAvailable": {
       "title": "Un nouveau pacte {habitName} est ouvert",
-      "body": "Quelqu'un vient d'ouvrir un pacte {habitName} avec des places libres. Demande à t'y joindre — les check-ins en pacte ouvert rapportent de l'XP en bonus."
+      "body": "Quelqu'un vient d'ouvrir un pacte {habitName} avec des places libres. Demande à t'y joindre — les suivis en pacte ouvert rapportent de l'XP en bonus."
     },
     "habitsFirstHabitNudge": {
       "title": "Le jour 1 prend dix secondes",
-      "body": "Choisis une habitude et fais un check-in. C'est ta série qui commence."
+      "body": "Choisis une habitude et fais ton premier suivi. C'est ta série qui commence."
     },
     "pactInviteUnclaimed": {
       "title": "{partnerName} ne s'est pas encore joint",
       "body": "Ton invitation pour {habitName} attend toujours. Renvoie-la — un rappel de ta part marche mieux qu'un des nôtres."
     },
     "habitsFounderOffer": {
-      "title": "{checkinCount} check-ins. Tu bâtis quelque chose.",
-      "body": "Débloque des habitudes illimitées à vie en un seul paiement. Sans abonnement."
+      "title": "{checkinCount} suivis. Tu bâtis quelque chose.",
+      "body": "Obtiens Plus à vie en un seul paiement sur Google Play : habitudes illimitées, rien à renouveler."
     },
     "challengeJoined": {
       "title": "{userName} a rejoint ton défi",
       "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance."
     },
     "habitsReferralRewardEarned": {
-      "title": "Tu as débloqué Friends with Habits à vie",
-      "body": "Tes amis ont été constants, alors tout est débloqué. Sans paiement ni abonnement. Merci de les avoir amenés."
+      "title": "Tu as débloqué Friends with Habits Plus à vie",
+      "body": "Tes amis ont été constants, alors Plus est à toi pour la vie. Sans rien payer. Merci de les avoir amenés."
     },
     "dailyHabitReminder": {
       "title": "C'est l'heure de t'enregistrer",
