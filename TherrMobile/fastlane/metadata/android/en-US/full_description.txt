@@ -1,4 +1,4 @@
-Friends with Habits is a habit tracker built around an accountability partner. Every habit is a pact with a friend: you both check in, and you both see it when someone misses.
+Friends with Habits is the habit app you do with a friend. You make a pact, you each check in with a photo or a note, and you share one streak, so someone you like sees when you show up.
 
 Most habit trackers are built for one person, which makes quitting quietly easy. Here, somebody notices.
 
@@ -8,6 +8,11 @@ HOW A PACT WORKS
 3. Check in with a photo or a short note as proof. Your partner sees your check-in, and you see theirs.
 4. Keep the streak alive together. The streak is shared, so a missed day costs you both.
 
+HOW TO START
+• Start a habit on your own today. Your first one runs solo for a week, no invite needed.
+• Then bring in a friend, partner, sibling or coworker: a pact is two people and one shared streak.
+• Sign up with Google or your email address.
+
 BRING THE CHALLENGE YOU'RE ALREADY DOING
 Step challenges, zone 2 cardio, cold showers, the two-minute rule: the habits everyone is talking about are easier to keep with someone on the other end. Ready-made pacts cover them and more than 40 others, and a pact can run for 7, 14, 30, 60 or 90 days, so a 30-day challenge with a friend takes a minute to set up.
 
@@ -15,16 +20,14 @@ NO ONE TO INVITE? YOU CAN STILL START TODAY
 • Get a pact buddy: pick a habit and we pair you with the next person who starts the same one. Nobody has to approve anybody, and you're paired one-to-one.
 • Join an open pact: ask to join someone already doing your habit, or post your own and choose who joins. Open pacts hold up to six people.
 
-BEFORE YOU INSTALL
-• Friends with Habits is built for two. Bring someone you know — a friend, partner, sibling or coworker — or get paired with a pact buddy in the app.
-• You'll verify your phone number when you sign up.
-• Invite three friends and you can also track habits on your own.
-
 WHAT'S FREE
 Friends with Habits is free to download and free to use: no waitlist, no invite code, no card. A free account keeps a limited number of habits active at a time, and archiving a habit you're finished with frees up a slot.
 
-FOUNDING MEMBER OFFER
-The first 5,000 accounts can pay $19.99 once to unlock unlimited habits and every premium feature we add later, for life. It's not a subscription and there's nothing to cancel. You buy it inside the app through Google Play.
+YOUR FRIENDS' STREAKS PAY FOR YOURS
+When 3 friends you invite join and each check in on 3 different days, you get Friends with Habits Plus for life, with no payment.
+
+FOUNDER PASS
+The first 5,000 accounts can pay $19.99 once for Friends with Habits Plus, for life: unlimited habits and every premium feature we add later. It's one payment through Google Play, with nothing to renew.
 
 WHAT'S INSIDE
 • Pacts with your accountability partner, for daily or weekly habits
@@ -38,7 +41,7 @@ WHAT'S INSIDE
 
 YOUR PRIVACY
 • No location tracking and no microphone access.
-• Your phone number verifies your account and lets friends who already have your number find you.
+• Adding a phone number is optional. If you add one, friends who already have your number can find you.
 • Finding friends from your contacts is optional. If you allow it, their phone numbers and emails are checked against existing accounts to show you who's already here. We don't keep your address book, and we don't message anyone in it unless you choose to invite them.
 • You can delete your account at any time from Settings.
 
