@@ -2119,8 +2119,8 @@
                 "premium": "Premium",
                 "premiumBody": "Facturé mensuellement. Toutes les fonctionnalités débloquées.",
                 "entitledBody": "Toutes les fonctionnalités débloquées, à vie.",
-                "founderOfferTitle": "Débloque tout à vie",
-                "founderOfferBody": "Un seul paiement, sans abonnement. Il reste {remaining} places de fondateur.",
+                "founderOfferTitle": "Obtiens Plus à vie",
+                "founderOfferBody": "Un seul paiement, rien à renouveler. Il reste {remaining} places de fondateur.",
                 "premiumOfferTitle": "Passe à premium",
                 "premiumOfferBody": "Habitudes et pactes illimités, facturés mensuellement. Annule à tout moment."
             }
@@ -3173,6 +3173,10 @@
                 "requestSent": "Demande envoyée",
                 "requestSentToast": "Demande envoyée à {name}",
                 "rejoinError": "Impossible d'envoyer ta demande. Réessaie."
+            },
+            "inviteShare": {
+                "message": "Tu embarques avec moi pour {habitName}? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}",
+                "messageNoHabit": "Tu embarques avec moi pour une habitude? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}"
             }
         },
         "pushOptIn": {
@@ -3336,7 +3340,7 @@
             },
             "founderCard": {
                 "title": "Garde toutes les fonctionnalités, à vie",
-                "body": "Un seul paiement, sans abonnement. Il reste {remaining} places de fondateur."
+                "body": "Un seul paiement, rien à renouveler. Il reste {remaining} places de fondateur."
             }
         },
         "journal": {
@@ -3376,14 +3380,14 @@
             "loadingList": "Chargement de ton journal…"
         },
         "upgrade": {
-            "title": "Gratuit à vie",
-            "subtitle": "Paie une seule fois et garde toutes les fonctionnalités pour toujours. Sans abonnement.",
+            "title": "Friends with Habits Plus",
+            "subtitle": "Un seul paiement. Plus pour la vie.",
             "limitTitle": "Tu as atteint la limite gratuite",
-            "limitSubtitle": "Les comptes gratuits suivent {limit} habitudes à la fois. Archives-en une ou débloque tout à vie.",
+            "limitSubtitle": "Les comptes gratuits suivent {limit} habitudes à la fois. Archive-en une, ou obtiens Plus à vie.",
             "limitMeterLabel": "Les {limit} places gratuites sont utilisées",
             "startLimitTitle": "Tu as commencé beaucoup d'habitudes dernièrement",
-            "startLimitSubtitle": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Débloque tout à vie pour en commencer autant que tu veux.",
-            "eyebrow": "Offre fondateur",
+            "startLimitSubtitle": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Avec Plus, commence-en autant que tu veux.",
+            "eyebrow": "Passe Fondateur",
             "oneTime": "Paiement unique",
             "priceCaption": "une fois, à toi pour toujours",
             "benefitsTitle": "Ce que tu obtiens",
@@ -3392,18 +3396,18 @@
                 "unlimitedPacts": "Pactes illimités avec un nombre illimité d'amis",
                 "allFutureFeatures": "Toutes les fonctionnalités premium à venir, pour toujours",
                 "foundersBadge": "Un numéro de fondateur sur ton profil",
-                "noSubscription": "Jamais d'abonnement"
+                "noSubscription": "Un seul paiement, rien à renouveler"
             },
             "seatsRemaining": "Il reste {remaining} places de fondateur sur {total}",
-            "buyCta": "Débloquer à vie · {price}",
-            "buyCtaNoPrice": "Débloquer à vie",
-            "billingFootnote": "Facturé une seule fois via Google Play. Jamais d'abonnement.",
+            "buyCta": "Obtenir Plus à vie · {price}",
+            "buyCtaNoPrice": "Obtenir Plus à vie",
+            "billingFootnote": "Un seul paiement par Google Play. Rien à renouveler.",
             "purchasing": "Achat en cours…",
             "orDivider": "ou",
             "valueAnchor": "L'accès fondateur coûte moins que {months} mois du forfait mensuel.",
             "notNow": "Pas maintenant",
             "done": "Terminé",
-            "owned": "Tu as déjà l'accès à vie.",
+            "owned": "Tu as déjà Plus à vie.",
             "ownedWithNumber": "Tu es le fondateur nº {number}.",
             "entitledTitle": "Tout est prêt",
             "soldOut": "Toutes les places de fondateur ont été réclamées.",
@@ -3411,7 +3415,7 @@
             "unavailable": "Cette offre n'est pas disponible sur ton appareil pour le moment.",
             "success": {
                 "title": "Tout est prêt",
-                "message": "Accès à vie débloqué. Merci de nous soutenir dès le début."
+                "message": "Plus est à toi pour la vie. Merci de nous appuyer dès le début."
             },
             "errors": {
                 "verifyFailed": "Nous n'avons pas pu confirmer cet achat. Il sera restauré la prochaine fois que tu ouvriras cet écran.",
@@ -3423,7 +3427,7 @@
                 "sectionTitle": "Ou abonne-toi chaque mois",
                 "planName": "Mensuel",
                 "priceSuffix": "/ mois",
-                "subtitle": "Toutes les fonctionnalités premium, facturées mensuellement. Annule à tout moment.",
+                "subtitle": "Toutes les fonctionnalités premium, facturées chaque mois. Annule en tout temps dans Google Play.",
                 "benefits": {
                     "unlimitedHabits": "Suis autant d'habitudes que tu veux",
                     "unlimitedPacts": "Pactes illimités avec des amis illimités",
@@ -3575,7 +3579,7 @@
         },
         "referralReward": {
             "title": "Gratuit : amène {count} amis",
-            "body": "Quand {count} amis que tu invites se joignent et font leur suivi {days} jours différents chacun, Friends with Habits est à toi pour la vie. Sans paiement.",
+            "body": "Quand {count} amis que tu invites se joignent et font chacun leur suivi {days} jours différents, tu obtiens Friends with Habits Plus à vie. Sans paiement.",
             "progress": "{qualified} amis actifs sur {required}",
             "progressRemaining": "{qualified} amis actifs sur {required}. Encore {remaining}.",
             "progressDone": "C'est fait. Ton déblocage s'en vient.",

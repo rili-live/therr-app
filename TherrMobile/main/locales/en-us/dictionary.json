@@ -2119,8 +2119,8 @@
                 "premium": "Premium",
                 "premiumBody": "Billed monthly. Every feature unlocked.",
                 "entitledBody": "Every feature unlocked, for life.",
-                "founderOfferTitle": "Unlock everything for life",
-                "founderOfferBody": "One payment, no subscription. {remaining} founder spots left.",
+                "founderOfferTitle": "Get Plus for life",
+                "founderOfferBody": "One payment, nothing to renew. {remaining} founder spots left.",
                 "premiumOfferTitle": "Go premium",
                 "premiumOfferBody": "Unlimited habits and pacts, billed monthly. Cancel anytime."
             }
@@ -3173,6 +3173,10 @@
                 "requestSent": "Request sent",
                 "requestSentToast": "Request sent to {name}",
                 "rejoinError": "Could not send your request. Please try again."
+            },
+            "inviteShare": {
+                "message": "Want to do {habitName} with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}",
+                "messageNoHabit": "Want to build a habit with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}"
             }
         },
         "pushOptIn": {
@@ -3336,7 +3340,7 @@
             },
             "founderCard": {
                 "title": "Keep every feature, for life",
-                "body": "One payment, no subscription. {remaining} founder spots left."
+                "body": "One payment, nothing to renew. {remaining} founder spots left."
             }
         },
         "journal": {
@@ -3376,14 +3380,14 @@
             "loadingList": "Loading your journal…"
         },
         "upgrade": {
-            "title": "Free for life",
-            "subtitle": "Pay once, keep every feature forever. No subscription.",
+            "title": "Friends with Habits Plus",
+            "subtitle": "Pay once. Plus for life.",
             "limitTitle": "You've reached the free limit",
-            "limitSubtitle": "Free accounts track {limit} habits at a time. Archive one, or unlock everything for life.",
+            "limitSubtitle": "Free accounts track {limit} habits at a time. Archive one, or get Plus for life.",
             "limitMeterLabel": "All {limit} free slots in use",
             "startLimitTitle": "You've started a lot of habits lately",
-            "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Unlock everything for life to start as many as you like.",
-            "eyebrow": "Founder offer",
+            "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Get Plus to start as many as you like.",
+            "eyebrow": "Founder Pass",
             "oneTime": "One-time payment",
             "priceCaption": "once, yours forever",
             "benefitsTitle": "What you get",
@@ -3392,18 +3396,18 @@
                 "unlimitedPacts": "Unlimited pacts with unlimited friends",
                 "allFutureFeatures": "Every premium feature we add, forever",
                 "foundersBadge": "A founder number on your profile",
-                "noSubscription": "No subscription, ever"
+                "noSubscription": "One payment, nothing to renew"
             },
             "seatsRemaining": "{remaining} of {total} founder spots left",
-            "buyCta": "Unlock for life · {price}",
-            "buyCtaNoPrice": "Unlock for life",
-            "billingFootnote": "Billed once through Google Play. No subscription, ever.",
+            "buyCta": "Get Plus for life · {price}",
+            "buyCtaNoPrice": "Get Plus for life",
+            "billingFootnote": "One payment through Google Play. Nothing to renew.",
             "purchasing": "Completing purchase…",
             "orDivider": "or",
             "valueAnchor": "Founder access costs less than {months} months of the monthly plan.",
             "notNow": "Not now",
             "done": "Done",
-            "owned": "You already have lifetime access.",
+            "owned": "You already have Plus for life.",
             "ownedWithNumber": "You are founder #{number}.",
             "entitledTitle": "You're all set",
             "soldOut": "All founder spots have been claimed.",
@@ -3411,7 +3415,7 @@
             "unavailable": "This offer is not available on your device right now.",
             "success": {
                 "title": "You are all set",
-                "message": "Lifetime access unlocked. Thank you for backing us early."
+                "message": "Plus is yours for life. Thank you for backing us early."
             },
             "errors": {
                 "verifyFailed": "We could not confirm that purchase. It will be restored the next time you open this screen.",
@@ -3423,7 +3427,7 @@
                 "sectionTitle": "Or subscribe monthly",
                 "planName": "Monthly",
                 "priceSuffix": "/ month",
-                "subtitle": "All premium features, billed monthly. Cancel anytime.",
+                "subtitle": "All premium features, billed monthly. Cancel anytime in Google Play.",
                 "benefits": {
                     "unlimitedHabits": "Track as many habits as you want",
                     "unlimitedPacts": "Unlimited pacts with unlimited friends",
@@ -3575,7 +3579,7 @@
         },
         "referralReward": {
             "title": "Get it free: bring {count} friends",
-            "body": "When {count} friends you invite join and check in on {days} different days each, Friends with Habits is yours for life. No payment.",
+            "body": "When {count} friends you invite join and check in on {days} different days each, you get Friends with Habits Plus for life. No payment.",
             "progress": "{qualified} of {required} friends active",
             "progressRemaining": "{qualified} of {required} friends active. {remaining} to go.",
             "progressDone": "All set. Your unlock is on its way.",

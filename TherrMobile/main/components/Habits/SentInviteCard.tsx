@@ -5,7 +5,7 @@ import {
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import { IPact } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
-import { buildInviteUrl } from '../../utilities/shareUrls';
+import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
 import { hoursDaysOrYearsSince } from '../../utilities/formatDate';
 import { getSentInviteState } from '../../utilities/pactInviteState';
 
@@ -47,12 +47,9 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
         || translate('pages.pacts.partnerFallback');
 
     const handleShareInvite = () => {
-        const shareUrl = buildInviteUrl(locale, userName);
+        const shareUrl = buildPactInviteShareUrl(locale, userName, pact.habitGoalName);
         Share.share({
-            message: translate('forms.createConnection.shareLink.message', {
-                inviteCode: userName,
-                shareUrl,
-            }),
+            message: buildPactInviteShareMessage(translate, { habitName: pact.habitGoalName, shareUrl }),
             url: shareUrl,
             title: translate('pages.pacts.outgoing.nudgeShareTitle'),
         }).catch(() => {});
