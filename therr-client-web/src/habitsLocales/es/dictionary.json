@@ -72,13 +72,14 @@
     "createTitle": "Crea un pacto",
     "createBody": "Elige un hábito: ejercicio, lectura, meditación, lo que quieras hacer a diario. Define la hora en la que los dos van a cumplir.",
     "inviteTitle": "Invita a un amigo",
-    "inviteBody": "Mándale un enlace. Tu amigo se une y se convierte en tu compañero de responsabilidad: la persona que nota si lo dejas.",
+    "inviteBody": "Mándale un enlace, o deja que te emparejemos con un compañero de pacto que hace el mismo hábito. Así tienes un compañero de responsabilidad: la persona que nota si lo dejas.",
     "checkInTitle": "Haz check-in diario",
     "checkInBody": "Agrega una foto o una nota rápida como prueba. Vean cómo crece la racha juntos."
   },
   "noFriend": {
     "eyebrow": "¿Sin compañero todavía?",
-    "heading": "¿Ninguno de tus amigos usa la app aún? Empieza de todos modos.",
+    "heading": "¿Sin compañero todavía? Te emparejamos con uno.",
+    "matchHtml": "<strong>Encuentra un compañero de pacto.</strong> Elige tu hábito y te emparejamos con la próxima persona que empiece el mismo, sin necesidad de lista de amigos. O pide unirte a un <strong>pacto abierto</strong>: alguien que ya hace tu hábito y tiene lugar para más.",
     "bodyHtml": "Tu primer hábito puede ir en solitario durante una semana, sin invitar a nadie. Envía una invitación cuando quieras &mdash; por mensaje, a quien sea &mdash; y podrás seguir haciendo check-in aunque todavía no la haya aceptado. El pacto empieza el día en que se una.",
     "challengeHtml": "O conviértelo en un reto: comparte un enlace y cualquiera puede unirse al marcador y hacer check-in desde la web, sin instalar la app.",
     "challengesCta": "Ver planes de retos de 30 días"
@@ -177,7 +178,7 @@
     },
     "needFriend": {
       "question": "¿Necesito un amigo para usar la app?",
-      "answer": "Para empezar, no. Tu primer hábito puede ir en solitario durante una semana sin invitar a nadie, y después sigues haciendo check-in en cuanto envíes una sola invitación, la haya aceptado tu amigo o no. Aun así, los pactos son el centro de la app: un pacto necesita dos personas, porque las apps para una sola persona te dejan rendirte en privado, y eso es justo lo que esta app existe para evitar. Si tu amigo todavía no tiene la app, tu enlace de invitación lo guía paso a paso."
+      "answer": "Para empezar, no. Tu primer hábito puede ir en solitario durante una semana sin invitar a nadie, y después sigues haciendo check-in en cuanto envíes una sola invitación, la haya aceptado tu amigo o no. Aun así, los pactos son el centro de la app: un pacto necesita dos personas, porque las apps para una sola persona te dejan rendirte en privado, y eso es justo lo que esta app existe para evitar. Si tu amigo todavía no tiene la app, tu enlace de invitación lo guía paso a paso. ¿Ninguno de tus amigos usa la app? Pide que te emparejemos con un compañero de pacto que haga el mismo hábito, o pide unirte al pacto abierto de alguien."
     },
     "checkIns": {
       "question": "¿Cómo funcionan los check-ins diarios?",
