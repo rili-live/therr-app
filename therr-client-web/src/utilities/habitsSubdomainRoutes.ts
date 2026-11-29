@@ -73,20 +73,17 @@ export const matchHabitsInviteRoute = (pathname: string): IHabitsInviteRouteMatc
 };
 
 /**
- * Language prefixes an invite path can carry. The Friends with Habits app builds its invite
- * links with the sharer's locale in front (TherrMobile utilities/shareUrls.ts getLocaleUrlPrefix:
- * '/es/invite/<user>', '/fr-ca/invite/<user>'), and '/fr' is the landing page's own French
- * prefix, so a hand-edited link works too. English is unprefixed.
+ * Language prefixes an invite path can carry: the app's locale prefixes ('/es', '/fr-ca', from
+ * TherrMobile utilities/shareUrls.ts getLocaleUrlPrefix) and the landing page's own '/fr'. Current
+ * Friends with Habits builds share unprefixed links and put the sharer's language on `?lang=`
+ * instead; the prefix is accepted so a prefixed link (an older build, a Therr-style link, a
+ * hand-edited URL) still opens the invite in that language rather than the allowlist 404.
  */
 const INVITE_LOCALE_PREFIX_RE = /^\/(es|fr|fr-ca)(?=\/)/;
 
 export type HabitsInviteLocaleCode = 'es' | 'fr';
 
-/**
- * Splits a leading language prefix off an invite path. Every Spanish or French sharer's invite
- * link carried one, and none of the invite routes accepted it, so those links all fell through to
- * the allowlist 404. The prefix also says which language the invitee should read the page in.
- */
+/** Splits a leading language prefix off an invite path, and says which language it names. */
 export const splitHabitsInviteLocalePrefix = (pathname: string): { localeCode: HabitsInviteLocaleCode | null; path: string } => {
     const match = pathname.match(INVITE_LOCALE_PREFIX_RE);
     if (!match) {

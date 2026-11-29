@@ -875,7 +875,7 @@ app.use(async (req, res, next) => {
     if (inviteCardPath) {
         return renderHabitsInviteCard(req, res, inviteCardPath);
     }
-    // The app puts the sharer's language in front of the invite path ('/es/invite/<user>').
+    // An invite path may carry a language prefix ('/es/invite/<user>'); see habitsSubdomainRoutes.ts.
     const invitePrefix = splitHabitsInviteLocalePrefix(req.path);
     const inviteMatch = matchHabitsInviteRoute(invitePrefix.path);
     if (inviteMatch) {

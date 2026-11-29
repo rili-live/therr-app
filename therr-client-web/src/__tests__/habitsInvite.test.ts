@@ -33,9 +33,8 @@ const LOCALES: HabitsLandingLocale[] = ['en-us', 'es', 'fr-ca'];
 
 describe('habits invite landings (#3268)', () => {
     describe('splitHabitsInviteLocalePrefix', () => {
-        // Regression: the app builds Spanish and French invite links as '/es/invite/<user>' and
-        // '/fr-ca/invite/<user>' (TherrMobile shareUrls.ts), and no invite route accepted the prefix,
-        // so every one of those links hit the habits allowlist 404.
+        // A prefixed invite link ('/es/invite/<user>', '/fr-ca/invite/<user>', the shape shareUrls.ts
+        // builds for non-habits brands) used to hit the habits allowlist 404.
         it.each([
             ['/es/invite/maya', 'es', '/invite/maya'],
             ['/fr-ca/invite/maya', 'fr', '/invite/maya'],
