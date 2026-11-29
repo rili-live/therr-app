@@ -169,3 +169,24 @@ describe('posting an open pact with nobody invited', () => {
         expect(isSoloReview(2, true)).toBe(false);
     });
 });
+
+/**
+ * "Find me a pact buddy": nobody selected, and the server pairs the user with the next person on
+ * the same habit (users-service handlers/pactBuddies.ts). Like an open pact it is the route for
+ * someone with no friends on the app, so the solo unlock must not stand in front of it.
+ */
+describe('create-habit wizard — pact buddy', () => {
+    it('leaves the partner step with nobody selected, unlock or not', () => {
+        expect(canAdvanceFromPartnerStep(0, false, false, false, true)).toBe(true);
+    });
+
+    it('asks for a buddy rather than starting solo or posting an open pact', () => {
+        expect(getFinalAction(0, false, true)).toBe('findBuddy');
+        expect(getFinalAction(0, true, true)).toBe('findBuddy');
+        expect(isSoloReview(0, false, true)).toBe(false);
+    });
+
+    it('sends invites instead once someone is selected', () => {
+        expect(getFinalAction(1, false, true)).toBe('send');
+    });
+});

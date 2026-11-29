@@ -30,7 +30,7 @@ export type WizardBackTarget = WizardStep | 'exit';
  * send invites — the button would either send none or fail, and both read as
  * broken.
  */
-export type WizardFinalAction = 'send' | 'startSolo' | 'postOpen';
+export type WizardFinalAction = 'send' | 'startSolo' | 'postOpen' | 'findBuddy';
 
 export interface IWizardContext {
     /**
@@ -111,14 +111,16 @@ export const getBackTarget = (
  * An open pact is the exception to both: nobody selected, but a pact is still
  * created, for strangers on the same habit to ask to join. It is the route for
  * the user with no friends to invite, so it must not sit behind an unlock that
- * is earned by inviting friends.
+ * is earned by inviting friends. A pact buddy is the same route with the server
+ * doing the pairing, and is exempt for the same reason.
  */
 export const canAdvanceFromPartnerStep = (
     selectedPartnerCount: number,
     canCreateSolo: boolean,
     isExistingHabit = false,
     isOpenPact = false,
-): boolean => selectedPartnerCount > 0 || isOpenPact || (canCreateSolo && !isExistingHabit);
+    isBuddyPact = false,
+): boolean => selectedPartnerCount > 0 || isOpenPact || isBuddyPact || (canCreateSolo && !isExistingHabit);
 
 /**
  * Whether the review step is reviewing a personal habit. Keyed on the partner
@@ -126,21 +128,30 @@ export const canAdvanceFromPartnerStep = (
  * lands in the same place as entering solo mode did. Nobody selected on an open
  * pact is not solo: it creates a pact, just one with no invite in it yet.
  */
-export const isSoloReview = (selectedPartnerCount: number, isOpenPact = false): boolean => (
-    selectedPartnerCount === 0 && !isOpenPact
+export const isSoloReview = (selectedPartnerCount: number, isOpenPact = false, isBuddyPact = false): boolean => (
+    selectedPartnerCount === 0 && !isOpenPact && !isBuddyPact
 );
 
 /**
  * `postOpen` creates a pact with no invitees, open to join requests. With
  * partners selected an open pact is still `send` — the invites go out and the
  * pact is opened alongside them.
+ *
+ * `findBuddy` asks the server to pair the user with the next person on the same
+ * habit (users-service handlers/pactBuddies.ts). It wins over `postOpen`: the
+ * two are chosen from separate rows on the partner step, and choosing one clears
+ * the other, so both being set means the buddy row was the later tap.
  */
 export const getFinalAction = (
     selectedPartnerCount: number,
     isOpenPact = false,
+    isBuddyPact = false,
 ): WizardFinalAction => {
     if (selectedPartnerCount > 0) {
         return 'send';
+    }
+    if (isBuddyPact) {
+        return 'findBuddy';
     }
     return isOpenPact ? 'postOpen' : 'startSolo';
 };
