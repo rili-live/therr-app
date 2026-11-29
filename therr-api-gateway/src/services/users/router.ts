@@ -726,6 +726,20 @@ usersServiceRouter.get('/habits/pacts/open', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
+// HABITS — Pact buddies: "pair me with someone on this habit". Also before '/habits/pacts/:id'.
+// Bodies are validated in users-service (handlers/pactBuddies.ts).
+usersServiceRouter.get('/habits/pacts/buddies', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/habits/pacts/buddies', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.delete('/habits/pacts/buddies/:requestId', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'delete',
+}));
 usersServiceRouter.get('/habits/pacts/:id', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',

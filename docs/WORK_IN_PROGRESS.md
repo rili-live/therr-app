@@ -98,6 +98,13 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
+
+- [ ] After the users-service deploy, confirm migration `20261129000001_habits.pact_buddy_requests.js` ran (`habits.pact_buddy_requests` exists with the partial unique index `pact_buddy_requests_one_searching_per_habit`). New table, read by neither automator.
+- [ ] Deploy order: backend first. The Friends with Habits build that offers "Find me a pact buddy" calls `POST /habits/pacts/buddies`; on a server without it the call 404s and the wizard shows its error toast.
+- [ ] Handset check on Friends with Habits with two test accounts: account A picks a template habit (e.g. Read) → "Find me a pact buddy" → lands on its pending pact with the "Looking for a pact buddy" card. Account B does the same habit → is seated in A's pact (toast names A). Confirm A's push reads "You've got a pact buddy", lands in the **Habits** app, and its tap opens the pact. Then cancel a wait from the card and confirm the pact stays.
+- [ ] Watch the `Pact buddies matched` / `Pact buddy slot expired` logs for the first two weeks (prod-db: `SELECT status, COUNT(*) FROM habits.pact_buddy_requests GROUP BY 1`). A pile of `searching` rows on distinct habits means waiters are not being paired, which is the case for a digest pass that offers them an open pact on the same habit or a nudge to invite a friend — not built.
+
 ## Drops (added 2026-11-21, docs/DROPS.md, docs/FEATURES.md → Drops)
 
 - [ ] After the users-service deploy, confirm migration `20261121000001_main.drops.js` ran (`main.drops` exists). New table, read by neither automator.

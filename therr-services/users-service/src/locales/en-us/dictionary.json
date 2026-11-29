@@ -78,6 +78,11 @@
             "alreadyInPact": "You're already part of this pact",
             "tooManyJoinRequests": "You have {limit} requests waiting for an answer — give them a little time before asking again",
             "joinRequestNotFound": "That request has already been answered",
+            "buddyHabitUnmatchable": "Give this habit a name first, so we can find someone doing the same one",
+            "tooManyBuddyRequests": "You're already looking for a buddy on {limit} habits. Wait for a match, or cancel one first",
+            "buddyRequestNotFound": "You're not looking for a buddy on that habit anymore",
+            "buddyBusy": "Lots of people are starting this habit right now. Try again in a moment",
+            "buddyAlreadyInPact": "You're already in a pact on this habit",
             "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests",
             "joinRequesterAtCapacity": "They can't take on another habit right now, so they can't join yet"
         },
