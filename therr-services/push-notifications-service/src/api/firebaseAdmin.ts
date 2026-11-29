@@ -269,7 +269,9 @@ interface ICreateMessageConfig {
     pactDeclineReason?: PactDeclineReason;
     // `pactJoinApproved` copy selector, set when users-service handed an open pact whose creator went
     // quiet to its waiting requesters (users-service helpers/openPactHandoff.ts). Copy only.
-    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner';
+    // 'buddyMatched': the recipient was waiting for a pact buddy and has just been paired (users-service
+    // handlers/pactBuddies.ts) — nobody approved anyone, so it gets its own title and body.
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
     // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
     // and capped by users-service. Copy only.
     messagePreview?: string;
@@ -1445,8 +1447,14 @@ const createMessage = (
                 handoffHost: 'bodyHandoffHost',
                 handoffFormerCreator: 'bodyHandoffFormerCreator',
                 handoffPartner: 'bodyHandoffPartner',
+                buddyMatched: 'bodyBuddyMatched',
             }[reason] || 'body';
-            const titleKey = reason === 'handoffFormerCreator' || reason === 'handoffPartner' ? 'titleNewHost' : 'title';
+            let titleKey = 'title';
+            if (reason === 'handoffFormerCreator' || reason === 'handoffPartner') {
+                titleKey = 'titleNewHost';
+            } else if (reason === 'buddyMatched') {
+                titleKey = 'titleBuddyMatched';
+            }
             baseMessage = createNotificationMessage({
                 data: modifiedData,
                 deviceToken: config.deviceToken,
