@@ -37,7 +37,7 @@ fs.readdirSync(PARTIALS_DIR)
 
 const compiled = hbs.handlebars.compile(template);
 const render = (locale: HabitsLandingLocale) => compiled({
-    ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 }),
+    ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
     apiBaseJson: '"https://api.test.therr.com/v1"',
 });
 
