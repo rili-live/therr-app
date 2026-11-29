@@ -76,6 +76,11 @@ import {
     runOnboardingNurturePass,
 } from './helpers/onboardingNurtureDigest';
 import {
+    EMPTY_SOLO_GRACE_REMINDER_COUNTERS,
+    ISoloGraceReminderCounters,
+    runSoloGraceReminderPass,
+} from './helpers/soloGraceReminderDigest';
+import {
     EMPTY_PACT_INVITE_REMINDER_COUNTERS,
     IPactInviteReminderCounters,
     runPactInviteReminderPass,
@@ -292,6 +297,8 @@ interface IDigestCountersWithRecap extends IDigestCounters {
     // Nested for the same reason. See helpers/openPactHandoff.ts.
     openPactHandoffs: IOpenPactHandoffCounters;
     pactInviteReminders: IPactInviteReminderCounters;
+    // Nested for the same reason. See helpers/soloGraceReminderDigest.ts.
+    soloGraceReminders: ISoloGraceReminderCounters;
     // Nested for the same reason. See helpers/onboardingNurtureDigest.ts.
     onboardingNurture: IOnboardingNurtureCounters;
     // Nested for the same reason. See helpers/podiumWithinReachDigest.ts.
@@ -414,6 +421,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         joinRequestEmails: { ...EMPTY_JOIN_REQUEST_EMAIL_COUNTERS },
         openPactHandoffs: { ...EMPTY_OPEN_PACT_HANDOFF_COUNTERS },
         pactInviteReminders: { ...EMPTY_PACT_INVITE_REMINDER_COUNTERS },
+        soloGraceReminders: { ...EMPTY_SOLO_GRACE_REMINDER_COUNTERS },
         onboardingNurture: emptyOnboardingNurtureCounters(),
         podiumWithinReach: { ...EMPTY_PODIUM_WITHIN_REACH_COUNTERS },
         demotionRisk: { ...EMPTY_DEMOTION_RISK_COUNTERS },
@@ -1737,6 +1745,21 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     messages: [err?.message, 'Habits digest: the onboarding nurture pass failed'],
                 });
                 return emptyOnboardingNurtureCounters();
+            });
+
+        // Best-effort, like the passes above. Each reminder is claimed in habits.onboarding_messages
+        // before it is sent, so a re-run, or a retry after a partial failure, sends nobody a second.
+        counters.soloGraceReminders = await runSoloGraceReminderPass(queuePushOutcome, {
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the solo grace reminder pass failed'],
+                });
+                return { ...EMPTY_SOLO_GRACE_REMINDER_COUNTERS, errors: 1 };
             });
 
         // Leaderboard podium-within-reach. A no-op except on the Sunday run, the last before the
