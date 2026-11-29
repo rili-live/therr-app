@@ -4,15 +4,19 @@ Most habit trackers are built for one person, which makes quitting quietly easy.
 
 HOW A PACT WORKS
 1. Pick a habit — a workout, reading, meditation, a language lesson — and how often: every day, a few times a week, or on set days.
-2. Invite a friend to be your habit buddy. If they don't have the app yet, your invite link walks them through it.
+2. Invite a friend to be your habit buddy. If they don't have the app yet, your invite link walks them through it. No one to invite? We'll pair you with someone starting the same habit.
 3. Check in with a photo or a short note as proof. Your partner sees your check-in, and you see theirs.
 4. Keep the streak alive together. The streak is shared, so a missed day costs you both.
 
 BRING THE CHALLENGE YOU'RE ALREADY DOING
 Step challenges, zone 2 cardio, cold showers, the two-minute rule: the habits everyone is talking about are easier to keep with someone on the other end. Ready-made pacts cover them and more than 40 others, and a pact can run for 7, 14, 30, 60 or 90 days, so a 30-day challenge with a friend takes a minute to set up.
 
+NO ONE TO INVITE? YOU CAN STILL START TODAY
+• Get a pact buddy: pick a habit and we pair you with the next person who starts the same one. Nobody has to approve anybody, and you're paired one-to-one.
+• Join an open pact: ask to join someone already doing your habit, or post your own and choose who joins. Open pacts hold up to six people.
+
 BEFORE YOU INSTALL
-• Friends with Habits is built for two. Your first habit starts with an invite, so have someone in mind — a friend, partner, sibling or coworker.
+• Friends with Habits is built for two. Bring someone you know — a friend, partner, sibling or coworker — or get paired with a pact buddy in the app.
 • You'll verify your phone number when you sign up.
 • Invite three friends and you can also track habits on your own.
 
@@ -24,6 +28,7 @@ The first 5,000 accounts can pay $19.99 once to unlock unlimited habits and ever
 
 WHAT'S INSIDE
 • Pacts with your accountability partner, for daily or weekly habits
+• Pact buddies and open pacts, for when your friends aren't on the app yet
 • Photo and note check-ins as proof
 • Shared streaks with milestones to aim for
 • Daily habit reminders and evening streak reminders
