@@ -254,6 +254,14 @@
       "title": "{checkinCount} check-ins. Tu bâtis quelque chose.",
       "body": "Débloque des habitudes illimitées à vie en un seul paiement. Sans abonnement."
     },
+    "habitsSoloGraceEnding": {
+      "title": "Ta semaine en solo pour {habitName} se termine demain",
+      "body": "Invite un ami pour continuer à t'enregistrer seul, ou commencez un pacte ensemble."
+    },
+    "pactAutoContinued": {
+      "title": "Pacte {habitName} : le cycle {cycleNumber} a commencé",
+      "body": "Vous avez tous deux été au rendez-vous, alors on vous garde ensemble {durationDays} jours de plus. Tu peux quitter quand tu veux."
+    },
     "challengeJoined": {
       "title": "{userName} a rejoint ton défi",
       "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance."
