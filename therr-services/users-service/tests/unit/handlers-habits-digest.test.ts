@@ -508,3 +508,126 @@ describe('Habits digest — running it twice is a no-op', () => {
         // where it lives, in notificationQueueStore.test.ts.)
     });
 });
+
+/**
+ * Auto-continue at the end of a cycle (#3271). Every pact used to end at day 30 and renewal put the
+ * partner back to pending, so 0 of 19 expired pacts were ever renewed. A pact whose members all
+ * checked in during the final week now starts its next cycle with everyone still active.
+ */
+describe('Habits digest — auto-continuing pacts whose members all showed up', () => {
+    const ENDED_PACT = 'ended-1';
+    const NEXT_PACT = 'next-1';
+    const endDate = new Date(Date.now() - 2 * 60 * 60 * 1000);
+
+    let queue: ReturnType<typeof buildFakeQueue>;
+    let completedCount: sinon.SinonStub;
+    let createPact: sinon.SinonStub;
+    let createMembers: sinon.SinonStub;
+    let activatePact: sinon.SinonStub;
+
+    beforeEach(() => {
+        queue = buildFakeQueue();
+        stubDigestReads();
+        (Store.pacts.getExpiredPacts as any).restore();
+        sinon.stub(Store.pacts, 'getExpiredPacts').resolves([{
+            id: ENDED_PACT,
+            habitGoalId: HABIT_GOAL_ID,
+            creatorUserId: MEMBER_A,
+            durationDays: 30,
+            renewalCycleNumber: 1,
+            pactType: 'accountability',
+            status: 'active',
+            endDate: endDate.toISOString(),
+        }] as any);
+        completedCount = sinon.stub(Store.habitCheckins, 'getCompletedCountForPeriod').resolves(2);
+        sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
+        createPact = sinon.stub(Store.pacts, 'create').resolves({ id: NEXT_PACT, durationDays: 30, renewalCycleNumber: 2 } as any);
+        createMembers = sinon.stub(Store.pactMembers, 'createBulk').resolves([] as any);
+        activatePact = sinon.stub(Store.pacts, 'activate')
+            .resolves({
+                id: NEXT_PACT, status: 'active', durationDays: 30, renewalCycleNumber: 2,
+            } as any);
+    });
+
+    afterEach(() => {
+        sinon.restore();
+        delete process.env.HABIT_PACT_AUTO_CONTINUE_ENABLED;
+    });
+
+    it('starts the next cycle with every member active, from the old end date, and expires the old one', async () => {
+        const counters = await runDigest();
+
+        expect(counters.pactsAutoContinued).to.equal(1);
+        expect(createPact.firstCall.args[0]).to.include({
+            creatorUserId: MEMBER_A,
+            habitGoalId: HABIT_GOAL_ID,
+            renewedFromPactId: ENDED_PACT,
+            renewalCycleNumber: 2,
+            durationDays: 30,
+        });
+        const members = createMembers.firstCall.args[0];
+        expect(members.map((m: any) => m.userId)).to.deep.equal([MEMBER_A, MEMBER_B, MEMBER_C]);
+        members.forEach((m: any) => expect(m.status).to.equal('active'));
+        expect(members[0].role).to.equal('creator');
+        expect(activatePact.calledWith(NEXT_PACT)).to.equal(true);
+        expect(activatePact.firstCall.args[1].getTime()).to.equal(endDate.getTime());
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
+    });
+
+    it('announces "cycle N started" once per member instead of pactEnded', async () => {
+        const counters = await runDigest();
+
+        const continued = queue.calls.filter((call) => call.type === 'pact-auto-continued');
+        expect(continued).to.have.length(3);
+        expect(counters.pactAutoContinuedSent).to.equal(3);
+        continued.forEach((call) => {
+            expect(call.dedupeKey).to.equal(`pact-auto-continued:${ENDED_PACT}`);
+            expect(call.payload).to.include({ pactId: NEXT_PACT, cycleNumber: 2, durationDays: 30 });
+        });
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(0);
+    });
+
+    it('keeps today\'s behaviour when any member skipped the final week', async () => {
+        completedCount.callsFake((userId: string) => Promise.resolve(userId === MEMBER_B ? 0 : 3));
+
+        const counters = await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect(counters.pactsAutoContinued).to.equal(0);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('does not continue a pact a member already renewed by hand', async () => {
+        (Store.pacts.getLatestRenewalOf as any).resolves({ id: 'manual-renewal' });
+
+        await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('does not continue a pact with only one active member left', async () => {
+        (Store.pactMembers.getByPactId as any).resolves([{ userId: MEMBER_A, status: 'active' }, { userId: MEMBER_B, status: 'left' }]);
+
+        await runDigest();
+
+        expect(createPact.called).to.equal(false);
+    });
+
+    it('can be switched off', async () => {
+        process.env.HABIT_PACT_AUTO_CONTINUE_ENABLED = 'false';
+
+        await runDigest();
+
+        expect(createPact.called).to.equal(false);
+    });
+
+    it('reads check-ins over the final seven days of the cycle', async () => {
+        await runDigest();
+
+        const [, goalId, start, end] = completedCount.firstCall.args;
+        expect(goalId).to.equal(HABIT_GOAL_ID);
+        expect(end).to.equal(normalizeDateString(endDate));
+        expect(start).to.equal(normalizeDateString(new Date(endDate.getTime() - 7 * 24 * 60 * 60 * 1000)));
+    });
+});

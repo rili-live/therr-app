@@ -4,6 +4,7 @@ import { parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import { markPauseOffers } from './helpers/habitPause';
+import { autoContinuePact, shouldAutoContinuePact } from './helpers/pactAutoContinue';
 import enqueueNotification, { EnqueueOutcome } from '../utilities/enqueueNotification';
 import handleHttpError from '../utilities/handleHttpError';
 import {
@@ -189,6 +190,8 @@ interface IDigestCounters {
     // announcement is failing while the sweep succeeds — the two are separately
     // caught for exactly that reason.
     pactEndedSent: number;
+    pactsAutoContinued: number;
+    pactAutoContinuedSent: number;
     // Notifications this run decided on that were already queued for the same
     // period. On a second run of the same day every one of the three types
     // lands here instead, which is what makes re-running the digest a no-op.
@@ -432,6 +435,8 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         partnerMissedSent: 0,
         pactExpiringSent: 0,
         pactEndedSent: 0,
+        pactsAutoContinued: 0,
+        pactAutoContinuedSent: 0,
         deduped: 0,
         errors: 0,
         habitsEvaluated: 0,
@@ -639,6 +644,75 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         });
         // eslint-disable-next-line no-restricted-syntax
         for (const expiring of expiredPacts) {
+            // Auto-continue (#3271, helpers/pactAutoContinue.ts): a pact whose members all checked
+            // in during its final week starts its next cycle with everyone still active, instead
+            // of ending and asking the partner to accept again. Anything that fails here falls
+            // through to the ordinary end below, which is what every run before this one did.
+            let continuedPact: any = null;
+            let continuingMembers: any[] = [];
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                continuingMembers = (await Store.pactMembers.getByPactId(expiring.id))
+                    .filter((m: any) => m.status === 'active');
+                // eslint-disable-next-line no-await-in-loop
+                if (await shouldAutoContinuePact(expiring, continuingMembers)) {
+                    // eslint-disable-next-line no-await-in-loop
+                    continuedPact = await autoContinuePact(expiring, continuingMembers);
+                }
+            } catch (err: any) {
+                counters.errors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: failed to auto-continue pact; ending it instead'],
+                    traceArgs: { pactId: expiring.id },
+                });
+            }
+
+            if (continuedPact) {
+                counters.pactsAutoContinued += 1;
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    const continuedHabitName = await getHabitName(expiring.habitGoalId);
+                    // eslint-disable-next-line no-await-in-loop
+                    await habitNotificationPrefs.prime(continuingMembers.map((member: any) => ({
+                        userId: member.userId,
+                        habitGoalId: expiring.habitGoalId,
+                    })));
+                    // eslint-disable-next-line no-await-in-loop
+                    const continuedQueued = await Promise.all(continuingMembers.map(async (member: any) => {
+                        const prefs = habitNotificationPrefs.peek(member.userId, expiring.habitGoalId);
+                        if (!prefs.notifyPactUpdates) {
+                            counters.pactUpdatesMutedByHabit += 1;
+                            return false;
+                        }
+                        // Dateless key, like pact-ended: a cycle continues exactly once.
+                        return queuePush(
+                            member.userId,
+                            PushNotifications.Types.pactAutoContinued,
+                            `pact-auto-continued:${expiring.id}`,
+                            {
+                                pactId: continuedPact.id,
+                                habitName: continuedHabitName,
+                                durationDays: Number(continuedPact.durationDays || expiring.durationDays || 30),
+                                cycleNumber: Number(continuedPact.renewalCycleNumber || 2),
+                            },
+                        );
+                    }));
+                    counters.pactAutoContinuedSent += continuedQueued.filter(Boolean).length;
+                } catch (err: any) {
+                    counters.errors += 1;
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message, 'Habits digest: failed to announce auto-continued pact'],
+                        traceArgs: { pactId: expiring.id, 'successor.id': continuedPact.id },
+                    });
+                }
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
             try {
                 // eslint-disable-next-line no-await-in-loop
                 await Store.pacts.expire(expiring.id);
