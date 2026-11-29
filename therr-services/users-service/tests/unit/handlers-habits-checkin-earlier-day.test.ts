@@ -66,7 +66,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
     let recordCompletion: sinon.SinonStub;
     let recordMilestone: sinon.SinonStub;
     let incrementCheckinStats: sinon.SinonStub;
-    let markContributed: sinon.SinonStub;
+    let claimContribution: sinon.SinonStub;
     let updatePactStreak: sinon.SinonStub;
     let createPactStreakDay: sinon.SinonStub;
 
@@ -75,11 +75,13 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         contributedToStreak,
         streak,
         pacts = [] as any[],
+        winsClaim = true,
     }: {
         checkinDate: string;
         contributedToStreak: boolean;
         streak: Record<string, any>;
         pacts?: any[];
+        winsClaim?: boolean;
     }) => {
         sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
         sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves(pacts);
@@ -97,7 +99,9 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
             status: 'completed',
             contributedToStreak,
         } as any);
-        markContributed = sinon.stub(Store.habitCheckins, 'update').resolves({} as any);
+        // The atomic first-completion claim (#3284). False models a concurrent request for the
+        // same row that flipped the flag first.
+        claimContribution = sinon.stub(Store.habitCheckins, 'claimStreakContribution').resolves(winsClaim);
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves([]);
         sinon.stub(Store.habitCheckins, 'countCompletedActiveMembersForPact').resolves(2);
 
@@ -145,6 +149,8 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
 
         expect(captured.statusCode).to.equal(201);
         expect(incrementStreak.called, 'credited a check-in the streak already counted').to.equal(false);
+        // A recognised resubmission writes nothing — the claim is short-circuited.
+        expect(claimContribution.called).to.equal(false);
         expect(recordCompletion.called).to.equal(false);
         expect(incrementCheckinStats.called, 'inflated pact check-in stats').to.equal(false);
         expect(useGraceDay.called).to.equal(false);
@@ -169,8 +175,8 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(recordMilestone.called, 're-fired the milestone for an unchanged streak').to.equal(false);
         expect(useGraceDay.called).to.equal(false);
         expect(resetStreak.called).to.equal(false);
-        // Still a real check-in: marked so a later re-save is recognised as already counted.
-        expect(markContributed.calledWith('checkin-1', { contributedToStreak: true })).to.equal(true);
+        // Still a real check-in: claimed so a later re-save is recognised as already counted.
+        expect(claimContribution.calledOnceWith('checkin-1')).to.equal(true);
     });
 
     it('records an earlier pact day in the ledger without moving the pact streak backwards', async () => {
@@ -213,5 +219,32 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(captured.statusCode).to.equal(201);
         expect(incrementStreak.calledOnceWith(STREAK_ID, TODAY)).to.equal(true);
         expect(recordCompletion.calledOnce).to.equal(true);
+    });
+
+    it('takes the resubmission branch when a concurrent request won the claim', async () => {
+        // Both concurrent writers read contributedToStreak=false off the upsert; only the claim
+        // can tell them apart.
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            winsClaim: false,
+            streak: {
+                currentStreak: 4, longestStreak: 4, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+            pacts: [{
+                id: PACT_ID, habitGoalId: GOAL_ID, status: 'active', currentPactStreak: 2, longestPactStreak: 2, lastPactStreakDate: YESTERDAY,
+            }],
+        });
+        const awardXp = Store.userLeaderboardScores.incrementPoints as sinon.SinonStub;
+
+        const captured = await callHandler(TODAY);
+
+        expect(captured.statusCode).to.equal(201);
+        expect(claimContribution.calledOnceWith('checkin-1')).to.equal(true);
+        expect(incrementStreak.called, 'double-credited a concurrent check-in').to.equal(false);
+        expect(recordCompletion.called).to.equal(false);
+        expect(incrementCheckinStats.called).to.equal(false);
+        expect(createPactStreakDay.called).to.equal(false);
+        expect(awardXp.called, 'awarded check-in XP twice').to.equal(false);
     });
 });

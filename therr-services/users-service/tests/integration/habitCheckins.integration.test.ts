@@ -207,6 +207,47 @@ describe('Integration Tests - Habit Check-ins', () => {
         expect(second.body.id).to.equal(first.body.id);
     });
 
+    it('credits two concurrent identical check-ins exactly once (#3284)', async () => {
+        if (skipTests) return;
+        const s = await setup();
+        await seedStreak(s, {
+            current: 3, gracePeriodDays: 1, graceDaysUsed: 0, lastCompletedDate: '2026-09-20',
+        });
+
+        // The tray quick-action plus an in-app tap, or a replayed offline-queue request: both
+        // read contributedToStreak=false off the upsert, and only the atomic claim lets one in.
+        const [a, b] = await Promise.all([
+            checkin(s.userId, tap(s.habitGoalId)),
+            checkin(s.userId, tap(s.habitGoalId)),
+        ]);
+
+        expect(a.statusCode).to.equal(201);
+        expect(b.statusCode).to.equal(201);
+        expect(a.body.id).to.equal(b.body.id);
+
+        const streak = await conn().read.query(
+            `SELECT "currentStreak" FROM habits."streaks" WHERE "userId" = '${s.userId}' AND "habitGoalId" = '${s.habitGoalId}'`,
+        );
+        expect(streak.rows).to.have.length(1);
+        expect(streak.rows[0].currentStreak).to.equal(4);
+
+        const history = await conn().read.query(
+            `SELECT id FROM habits."streak_history" WHERE "userId" = '${s.userId}' AND "eventType" = 'completed'`,
+        );
+        expect(history.rows).to.have.length(1);
+
+        const partnerRows = await conn().read.query(
+            `SELECT id FROM main."notificationQueue" WHERE "userId" = '${s.partnerUserId}'
+                AND "dedupeKey" LIKE 'partner-checked-in:${s.habitGoalId}:%'`,
+        );
+        expect(partnerRows.rows.length).to.be.at.most(1);
+
+        const row = await conn().read.query(
+            `SELECT "contributedToStreak" FROM habits."habit_checkins" WHERE id = '${a.body.id}'`,
+        );
+        expect(row.rows[0].contributedToStreak).to.equal(true);
+    });
+
     it('spends a streak freeze across a missed day', async () => {
         if (skipTests) return;
         const s = await setup();
