@@ -72,6 +72,35 @@ describe('open pact push copy', () => {
                 expect(message.notification.body).to.not.match(/\{\w+\}/);
                 expect(message.data.pactId).to.equal(baseConfig.pactId);
             });
+
+            // Neither was let in anywhere, so "You're in!" would be wrong for both.
+            ['handoffFormerCreator', 'handoffPartner'].forEach((pactJoinApprovedReason) => {
+                it(`tells a ${pactJoinApprovedReason} who hosts the pact now, under its own title (${userLocale})`, () => {
+                    const ordinary = build(PushNotifications.Types.pactJoinApproved, { userLocale });
+                    const message = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason });
+
+                    expect(message.notification.title).to.not.equal(ordinary.notification.title);
+                    expect(message.notification.title).to.not.match(/^notifications\./);
+                    expect(message.notification.body).to.contain('sam_runs');
+                    expect(message.notification.body).to.contain('Morning run');
+                    expect(message.notification.body).to.not.match(/\{\w+\}/);
+                    expect(message.data.pactId).to.equal(baseConfig.pactId);
+                });
+            });
+        });
+
+        // A pact buddy pairing (users-service handlers/pactBuddies.ts) goes to the person who was
+        // waiting. Nobody let anybody in, so "{creator} let you into their pact" would be wrong twice.
+        ['en-us', 'es', 'fr-ca'].forEach((userLocale) => {
+            it(`tells a waiting buddy who they were paired with, under its own title (${userLocale})`, () => {
+                const ordinary = build(PushNotifications.Types.pactJoinApproved, { userLocale });
+                const message = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason: 'buddyMatched' });
+
+                expect(message.notification.body).to.contain('sam_runs');
+                expect(message.notification.body).to.contain('Morning run');
+                expect(message.notification.body).to.not.equal(ordinary.notification.body);
+                expect(message.notification.title).to.not.equal(ordinary.notification.title);
+            });
         });
 
         it('falls back to the ordinary copy on an unknown reason', () => {

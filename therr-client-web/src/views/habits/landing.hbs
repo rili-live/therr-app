@@ -1515,12 +1515,15 @@
                     are not on the app, and that visitor used to leave here. Every claim below is
                     server behaviour, so check FEATURES.md before changing it: the first solo
                     habit's grace (SOLO_GRACE_DAYS, 7), keeping it after one invite *sent*
-                    (SOLO_GRACE_KEEP_INVITE_COUNT, 1), and join-by-link challenges that a
-                    signed-out visitor can join and check in to from the web.
+                    (SOLO_GRACE_KEEP_INVITE_COUNT, 1), join-by-link challenges that a
+                    signed-out visitor can join and check in to from the web, pact buddies
+                    (users-service handlers/pactBuddies.ts: the next person on the same habit
+                    is paired with you) and open pacts (handlers/pactJoinRequests.ts).
                 -->
                 <aside class="no-friend" aria-labelledby="no-friend-heading">
                     <p class="eyebrow">{{{t.noFriend.eyebrow}}}</p>
                     <h3 id="no-friend-heading">{{{t.noFriend.heading}}}</h3>
+                    <p>{{{t.noFriend.matchHtml}}}</p>
                     <p>{{{t.noFriend.bodyHtml}}}</p>
                     <p>{{{t.noFriend.challengeHtml}}}</p>
                     <a class="no-friend__link" id="no-friend-challenges-cta" href="{{t.footer.challengesPath}}">{{{t.noFriend.challengesCta}}} &rarr;</a>

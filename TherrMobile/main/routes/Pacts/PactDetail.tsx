@@ -23,14 +23,14 @@ import getPactTimeline from '../../utilities/pactTimeline';
 import getConfig from '../../utilities/getConfig';
 import { pactShowsOpenPactSupport } from '../../utilities/openPactsSupport';
 import {
-    IUserState, IHabitsState, IPact, IPactJoinRequest, IPactMember,
+    IUserState, IHabitsState, IPact, IPactBuddyRequest, IPactJoinRequest, IPactMember,
 } from 'therr-react/types';
 import { RefreshControl } from 'react-native-gesture-handler';
 import Toast from 'react-native-toast-message';
 import translator from '../../utilities/translator';
 import { Button } from '../../components/BaseButton';
 import {
-    AmountProgressCard, OpenPactCard, PactMemberRow, PledgeCard, SavingsProgressCard,
+    AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, SavingsProgressCard,
 } from '../../components/Habits';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonStyles } from '../../styles/buttons';
@@ -83,6 +83,9 @@ interface IPactDetailState {
     memberToRemove: IPactMember | null;
     /** Open pacts: requests waiting on the creator. Only ever fetched for the creator. */
     joinRequests: IPactJoinRequest[];
+    /** The creator's own pact-buddy wait on this pact, if they asked for one. */
+    buddyRequest: IPactBuddyRequest | null;
+    isBuddyCancelling: boolean;
     isOpenSaving: boolean;
     answeringRequestId: string | null;
     /**
@@ -134,6 +137,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             confirmAction: null,
             memberToRemove: null,
             joinRequests: [],
+            buddyRequest: null,
+            isBuddyCancelling: false,
             isOpenSaving: false,
             answeringRequestId: null,
             chatOpenedAt: null,
@@ -195,11 +200,57 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             // A refetch begun after the chat was opened carries a fresh unread count, so the
             // badge can come back; one already in flight when the chat opened cannot.
             this.setState((prev) => (prev.chatOpenedAt && startedAt > prev.chatOpenedAt ? { chatOpenedAt: null } : null));
-            return this.fetchJoinRequests(pact);
+            return Promise.all([this.fetchJoinRequests(pact), this.fetchBuddyRequest(pact)]);
         })
             .catch(() => undefined)
             .finally(() => {
                 this.setState({ isRefreshing: false });
+            });
+    };
+
+    /**
+     * Pact buddies: whether the creator of this still-pending pact is waiting in it for the next
+     * person on the same habit (users-service handlers/pactBuddies.ts). Only a pending pact can be
+     * one — the first buddy to arrive activates it. A failure, or a server without the route, shows
+     * no card, which is the same as not waiting.
+     */
+    fetchBuddyRequest = (pact?: IPact) => {
+        const currentUserId = this.props.user.details?.id;
+        if (!pact?.id || pact.creatorUserId !== currentUserId || pact.status !== 'pending') {
+            this.setState({ buddyRequest: null });
+            return undefined;
+        }
+
+        return PactsService.getMyBuddyRequests()
+            .then((response: any) => {
+                const requests: IPactBuddyRequest[] = response?.data?.requests || [];
+                this.setState({ buddyRequest: requests.find((r) => r.pactId === pact.id) || null });
+            })
+            .catch(() => undefined);
+    };
+
+    handleCancelBuddyRequest = (request: IPactBuddyRequest) => {
+        this.setState({ isBuddyCancelling: true });
+        PactsService.cancelBuddyRequest(request.id)
+            .then(() => {
+                logAppEvent('habit_buddy_search_cancel', { userId: this.props.user.details?.id });
+                this.setState({ buddyRequest: null });
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.buddy.cancelledToast'),
+                    text2: this.translate('pages.pacts.buddy.cancelledToastHint'),
+                });
+            })
+            .catch(() => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.buddy.cancelError'),
+                });
+            })
+            .finally(() => {
+                this.setState({ isBuddyCancelling: false });
+                // A buddy may have arrived first, in which case the pact is active now.
+                this.handleRefresh();
             });
     };
 
@@ -1059,7 +1110,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const { user } = this.props;
         const {
             isRefreshing, isActionLoading, isPledgeSaving, showConfirmModal, confirmAction,
-            joinRequests, isOpenSaving, answeringRequestId,
+            joinRequests, isOpenSaving, answeringRequestId, buddyRequest, isBuddyCancelling,
         } = this.state;
 
         const pact = this.getPact();
@@ -1219,6 +1270,15 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         ) : null}
 
                         {this.renderMembersCard(pact, currentUserId)}
+
+                        <PactBuddySearchCard
+                            request={buddyRequest}
+                            isCancelling={isBuddyCancelling}
+                            onCancel={this.handleCancelBuddyRequest}
+                            translate={this.translate}
+                            themeHabits={this.themeHabits}
+                            themeButtons={this.themeButtons}
+                        />
 
                         <OpenPactCard
                             isOpen={!!pact.isOpen}

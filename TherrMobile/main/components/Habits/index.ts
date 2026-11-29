@@ -10,6 +10,7 @@ import HabitsListLoader from './HabitsListLoader';
 import MyChallengesSection from './MyChallengesSection';
 import NewPactButton from './NewPactButton';
 import OpenPactCard from './OpenPactCard';
+import PactBuddySearchCard from './PactBuddySearchCard';
 import PactCard from './PactCard';
 import PactMemberRow from './PactMemberRow';
 import PactOnboardingGuard from './PactOnboardingGuard';
@@ -36,6 +37,7 @@ export {
     MyChallengesSection,
     NewPactButton,
     OpenPactCard,
+    PactBuddySearchCard,
     PactCard,
     PactMemberRow,
     PactOnboardingGuard,

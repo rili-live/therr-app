@@ -72,13 +72,14 @@
     "createTitle": "Créez un pacte",
     "createBody": "Choisissez une habitude — entraînement, lecture, méditation, tout ce qui se fait chaque jour. Fixez l'heure où vous serez tous les deux au rendez-vous.",
     "inviteTitle": "Invitez un ami",
-    "inviteBody": "Envoyez-lui un lien. Votre ami se joint à vous et devient votre partenaire de responsabilisation &mdash; la personne qui remarque si vous arrêtez.",
+    "inviteBody": "Envoyez-lui un lien &mdash; ou laissez-nous vous jumeler avec un partenaire de pacte qui fait la même habitude. Dans les deux cas, vous avez un partenaire de responsabilisation : la personne qui remarque si vous arrêtez.",
     "checkInTitle": "Faites un check-in chaque jour",
     "checkInBody": "Ajoutez une photo ou une courte note comme preuve. Regardez votre série grandir ensemble."
   },
   "noFriend": {
     "eyebrow": "Pas encore de partenaire?",
-    "heading": "Aucun de vos amis n'utilise l'appli? Commencez quand même.",
+    "heading": "Pas encore de partenaire? On vous en trouve un.",
+    "matchHtml": "<strong>Trouvez un partenaire de pacte.</strong> Choisissez votre habitude et on vous jumelle avec la prochaine personne qui commence la même &mdash; pas besoin de liste d'amis. Ou demandez à rejoindre un <strong>pacte ouvert</strong> : quelqu'un qui fait déjà votre habitude et qui a de la place.",
     "bodyHtml": "Votre première habitude peut se suivre en solo pendant une semaine, sans aucune invitation. Envoyez une invitation quand vous êtes prêt &mdash; par texto, à qui vous voulez &mdash; et vous pourrez continuer vos check-ins qu'elle soit acceptée ou non. Le pacte commence le jour où votre ami se joint à vous.",
     "challengeHtml": "Ou faites-en un défi : partagez un lien, et n'importe qui peut rejoindre le tableau et faire ses check-ins sur le Web, sans installer l'appli.",
     "challengesCta": "Voir les plans de défis de 30 jours"
@@ -177,7 +178,7 @@
     },
     "needFriend": {
       "question": "Ai-je besoin d'un ami pour utiliser l'appli?",
-      "answer": "Pas pour commencer. Votre première habitude peut se suivre en solo pendant une semaine sans inviter personne, et ensuite vous continuez vos check-ins dès que vous avez envoyé une seule invitation, que votre ami l'ait acceptée ou non. Les pactes restent l'essentiel : un pacte se fait à deux, parce que les applis d'habitudes en solo vous laissent abandonner en privé, et c'est exactement ce que cette appli existe pour éviter. Si votre ami n'a pas encore installé l'appli, votre lien d'invitation le guide pas à pas."
+      "answer": "Pas pour commencer. Votre première habitude peut se suivre en solo pendant une semaine sans inviter personne, et ensuite vous continuez vos check-ins dès que vous avez envoyé une seule invitation, que votre ami l'ait acceptée ou non. Les pactes restent l'essentiel : un pacte se fait à deux, parce que les applis d'habitudes en solo vous laissent abandonner en privé, et c'est exactement ce que cette appli existe pour éviter. Si votre ami n'a pas encore installé l'appli, votre lien d'invitation le guide pas à pas. Aucun ami sur l'appli? Demandez à être jumelé avec un partenaire de pacte qui fait la même habitude, ou demandez à rejoindre le pacte ouvert de quelqu'un."
     },
     "checkIns": {
       "question": "Comment fonctionnent les check-ins quotidiens?",
