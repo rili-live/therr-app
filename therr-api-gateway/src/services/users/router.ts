@@ -1094,6 +1094,13 @@ usersServiceRouter.post('/habits/premium/verify', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
+// PUBLIC (see config/unauthenticatedPaths.ts): Google Play RTDN via Pub/Sub push. The
+// users-service handler verifies the push's Google-signed OIDC token and re-reads every
+// purchase from Play, so reaching it grants nothing.
+usersServiceRouter.post('/habits/billing/rtdn', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 
 // HABITS — Journal
 usersServiceRouter.get('/habits/journal', handleServiceRequest({
