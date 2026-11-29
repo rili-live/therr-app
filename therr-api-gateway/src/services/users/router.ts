@@ -987,6 +987,11 @@ usersServiceRouter.put('/habits/streaks/:id/grace', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
+// Plus Streak Shield repair: 402 for free accounts (never 401/403 — the mobile interceptor logs out on those).
+usersServiceRouter.post('/habits/streaks/:id/repair', [param('id').isUUID()], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 
 // HABITS — Tracked habits (including solo/personal habits)
 // `eligibility` before any `:id` sibling; assertNoShadowedRoutes fails the boot

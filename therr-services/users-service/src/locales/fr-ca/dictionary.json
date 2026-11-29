@@ -141,6 +141,8 @@
         },
         "streaks": {
             "noGraceDaysAvailable": "Tu as utilisé toutes les journées de grâce de cette série",
+            "repairRequiresPlus": "La réparation de série est un avantage Plus",
+            "nothingToRepair": "Il n'y a aucune interruption récente à réparer sur cette série",
             "notAuthorizedToModify": "Tu ne peux modifier que ta propre série",
             "notAuthorizedToView": "Tu ne peux voir que ta propre série",
             "notAuthorizedToViewHistory": "Tu ne peux voir que l'historique de ta propre série",

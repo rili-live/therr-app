@@ -141,6 +141,8 @@
         },
         "streaks": {
             "noGraceDaysAvailable": "You've used every grace day on this streak",
+            "repairRequiresPlus": "Streak repair is a Plus perk",
+            "nothingToRepair": "There's no recent break to repair on this streak",
             "notAuthorizedToModify": "You can only change your own streak",
             "notAuthorizedToView": "You can only view your own streak",
             "notAuthorizedToViewHistory": "You can only view your own streak history",
