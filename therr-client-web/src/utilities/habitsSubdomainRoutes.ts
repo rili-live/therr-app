@@ -72,4 +72,43 @@ export const matchHabitsInviteRoute = (pathname: string): IHabitsInviteRouteMatc
     return null;
 };
 
+/**
+ * Language prefixes an invite path can carry. The Friends with Habits app builds its invite
+ * links with the sharer's locale in front (TherrMobile utilities/shareUrls.ts getLocaleUrlPrefix:
+ * '/es/invite/<user>', '/fr-ca/invite/<user>'), and '/fr' is the landing page's own French
+ * prefix, so a hand-edited link works too. English is unprefixed.
+ */
+const INVITE_LOCALE_PREFIX_RE = /^\/(es|fr|fr-ca)(?=\/)/;
+
+export type HabitsInviteLocaleCode = 'es' | 'fr';
+
+/**
+ * Splits a leading language prefix off an invite path. Every Spanish or French sharer's invite
+ * link carried one, and none of the invite routes accepted it, so those links all fell through to
+ * the allowlist 404. The prefix also says which language the invitee should read the page in.
+ */
+export const splitHabitsInviteLocalePrefix = (pathname: string): { localeCode: HabitsInviteLocaleCode | null; path: string } => {
+    const match = pathname.match(INVITE_LOCALE_PREFIX_RE);
+    if (!match) {
+        return { localeCode: null, path: pathname };
+    }
+    return {
+        localeCode: match[1] === 'es' ? 'es' : 'fr',
+        path: pathname.slice(match[0].length),
+    };
+};
+
+/**
+ * The share card of an invite lives at '/og' + the invite's own path ('/og/invite/<user>',
+ * '/og/es/invite/<user>', '/og/claim-pact/<token>'), so no route has to tell a username apart
+ * from 'card.png'. Returns the invite path the card is for, or null.
+ */
+const INVITE_CARD_PREFIX = '/og';
+
+export const matchHabitsInviteCardPath = (pathname: string): string | null => (
+    pathname.indexOf(`${INVITE_CARD_PREFIX}/`) === 0 ? pathname.slice(INVITE_CARD_PREFIX.length) : null
+);
+
+export const buildHabitsInviteCardPath = (invitePath: string): string => `${INVITE_CARD_PREFIX}${invitePath}`;
+
 export default matchHabitsInviteRoute;
