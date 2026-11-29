@@ -98,6 +98,13 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
+
+- [ ] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
+- [ ] The hour after turning it on, check the `Hourly morning pass complete` log line: `hourlyMorningPass.usersInWindow` should be non-zero in the hours that cover India (22:00–23:00 UTC), the UK (04:00 UTC) and Germany (03:00 UTC), and `morningQueued` should track it less the users who already checked in or are left to the daily run (`leftToDailyRun`). All zeros all day with users in those zones means their `settingsTimezone` is unset: see #3291, which now saves it at check-in.
+- [ ] **7-day read, due 7 days after the flag goes on (write the date here when you flip it: ____).** Compare, for users whose `settingsTimezone` is outside the Americas, the share of users with an active habit who complete a check-in on a given local day, and the comeback/return rate of users lapsed 3+ days, for the 7 days before vs. the 7 days after. Use `/prod-db` (`habits.habit_checkins."localDate"` joined to `main.users."settingsTimezone"`). Also confirm morning rows now land near 08:00 local: `main."notificationQueue"` rows with `"dedupeKey" LIKE 'checkin-nudge:%'`, `"scheduledFor"` converted to each user's zone. Record the numbers here and on #3155. A flat or worse return rate means the 08:00 slot was not the problem, which is the case for Phase 1a (learned times).
+- [ ] Rollback: `HABIT_HOURLY_MORNING_PASS_ENABLED=false`. The daily run goes back to UTC-dated keys at once and covers everyone, as before.
+
 ## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
 
 - [ ] After the users-service deploy, confirm migration `20261129000001_habits.pact_buddy_requests.js` ran (`habits.pact_buddy_requests` exists with the partial unique index `pact_buddy_requests_one_searching_per_habit`). New table, read by neither automator.
@@ -2503,9 +2510,12 @@ Decided: every user keeps a morning nudge (D1), and check-in history never moves
 - [ ] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
       `localReminderSchedule.ts`, digest wiring behind `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters.
       The evening half works on the current once-daily digest.
-- [ ] Phase 1b — hourly `slot=morning` digest pass. The once-daily run (14:00 UTC) is past the
-      morning slot in most zones. Cross-repo: `therr-infra-terraform` scheduler +
-      `therr-messaging-automator` caller.
+- [x] Phase 1b — hourly morning pass. Built in-process instead of as a scheduler slot, so no
+      cross-repo change: `handlers/helpers/hourlyMorningPass.ts`, an hourly tick in users-service under
+      `pg_try_advisory_lock`, behind `HABIT_HOURLY_MORNING_PASS_ENABLED`. It decides the check-in nudge
+      for users whose local time is 04:00–04:59 and keys it by their local date; the daily run keys
+      the same way with the flag on, so the two never both queue. Learned times (1a) will flow through
+      it unchanged, since both call `resolveReminderSchedule`. Follow-ups: § Hourly morning pass.
 - [ ] Phase 2 — weekday/weekend profiles; decide per other digest whether to use the learned time.
 - [ ] Phase 3 — show "Automatic — around HH:MM" in Settings → Notifications (mobile, all three locales).
 

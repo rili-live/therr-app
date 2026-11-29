@@ -29,6 +29,7 @@ import {
     lastChanceNudgeDedupeKey,
 } from '../utilities/checkinNudgeRollup';
 import { resolveReminderSchedule } from '../utilities/localReminderSchedule';
+import { isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
 import { createNameResolvers } from '../utilities/notificationNames';
 import { PACT_EARLY_RENEWAL_DAYS } from '../utilities/pactHelpers';
 import { createHabitNotificationPreferenceResolver } from '../utilities/habitNotificationPreferences';
@@ -1440,6 +1441,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // disagree by a minute for no reason.
         const decidedAt = new Date();
 
+        // With the hourly morning pass on (#3155), the check-in nudge keys carry the user's *local*
+        // date, the same keys that pass writes. A user it already reached in their own 04:00 hour
+        // then collides on the queue's UNIQUE constraint and gets no second row; a user it missed
+        // still gets this run's. Off, the keys are the run's UTC date, exactly as before.
+        const keyNudgesByLocalDate = isHourlyMorningPassEnabled();
+
         // eslint-disable-next-line no-restricted-syntax
         for (const row of nudgeRows) {
             const preferences = reminderPreferences[row.userId] || {};
@@ -1512,7 +1519,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             const morningOutcome = await queuePushOutcome(
                 row.userId,
                 variant ? PushNotifications.Types.dailyHabitReminder : row.type,
-                checkinNudgeDedupeKey(today),
+                checkinNudgeDedupeKey(keyNudgesByLocalDate ? schedule.morningLocalDate : today),
                 {
                     ...row.payload,
                     checkinDate: schedule.morningLocalDate,
@@ -1600,7 +1607,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             const lastChanceQueued = await queuePush(
                 row.userId,
                 PushNotifications.Types.eveningCheckIn,
-                lastChanceNudgeDedupeKey(today),
+                lastChanceNudgeDedupeKey(keyNudgesByLocalDate && schedule.lastChanceLocalDate ? schedule.lastChanceLocalDate : today),
                 { ...row.payload, checkinDate: schedule.lastChanceLocalDate },
                 schedule.lastChanceAt,
             );
