@@ -364,6 +364,24 @@ export default class UsersStore {
         ));
     }
 
+    /**
+     * Saves `timeZone` as the user's zone only when they have none yet, and reports whether it
+     * wrote. Conditional in SQL rather than read-then-write, so it can never overwrite a zone
+     * that push registration or the settings screen saved in the meantime — those are the
+     * user's own choice and always win over a device zone seen on a check-in.
+     */
+    setTimeZoneIfUnset(userId: string, timeZone: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .update({ settingsTimezone: timeZone })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .where((qb) => qb.whereNull('settingsTimezone').orWhere('settingsTimezone', ''))
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
     findUsersWithInterests({
         ids,
     }: IFindUsersArgs, returning: any = ['id', 'userName', 'firstName', 'lastName', 'isSuperUser']) {

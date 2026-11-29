@@ -27,6 +27,7 @@ import {
     countMissedPeriods,
 } from '../utilities/habitCadence';
 import { isUserInPact } from '../utilities/pactHelpers';
+import { isValidTimeZone } from '../utilities/localReminderSchedule';
 import { computeNextPactStreak, hasReachedMajority } from '../utilities/pactStreak';
 import { canReadProofs, serializeProofs } from '../utilities/checkinProofs';
 import { SAVINGS_AMOUNT_ERROR_KEYS } from '../utilities/savingsProgress';
@@ -272,6 +273,20 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // for both. See utilities/dailyStreak.ts.
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
+
+    // Until now only push registration saved a zone, so the roughly half of users with no push
+    // token fell back to America/Chicago for the weekly recap, the digest's local scheduling and
+    // league close, although every check-in carries the device zone (#3291). Saved once, in the
+    // background, and only when none is saved: a zone the user has stays theirs. Skipped when the
+    // user read failed, since then it is unknown whether one is saved.
+    if (checkinUser && !isValidTimeZone(checkinUser.settingsTimezone) && isValidTimeZone(deviceTimezone)) {
+        Store.users.setTimeZoneIfUnset(userId, deviceTimezone.trim()).catch((err) => logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to save the device time zone at check-in'],
+            traceArgs: { 'error.message': err?.message, 'user.id': userId },
+        }));
+    }
 
     const todayLocal = getLocalDate(timeZone);
     const checkinDate = resolveCheckinHabitDate({ requestedDate: scheduledDate, timeZone });
