@@ -349,6 +349,20 @@ export interface IPactJoinRequest {
     createdAt: string;
 }
 
+/** "Pair me with someone on this habit" — see PactsService.findPactBuddy. */
+export interface IPactBuddyRequest {
+    id: string;
+    userId: string;
+    habitGoalId: string;
+    pactId: string | null;
+    status: 'searching' | 'matched' | 'cancelled' | 'expired';
+    matchedUserId: string | null;
+    matchedAt: string | null;
+    createdAt: string;
+    habitGoalName?: string | null;
+    habitGoalEmoji?: string | null;
+}
+
 export interface IPactMember {
     id: string;
     pactId: string;

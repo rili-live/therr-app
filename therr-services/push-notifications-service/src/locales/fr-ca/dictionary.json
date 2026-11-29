@@ -230,7 +230,9 @@
       "bodyHandoffHost": "Le créateur du pacte {habitName} ne répond plus : c'est toi qui l'animes maintenant. Fais ton suivi aujourd'hui et réponds à ceux qui demandent à se joindre.",
       "titleNewHost": "Ton pacte a un nouvel animateur",
       "bodyHandoffFormerCreator": "Quelqu'un a demandé à se joindre à ton pacte {habitName} pendant une semaine sans suivi de ta part, alors {userName} l'anime maintenant. Il est toujours ouvert : demande à te joindre de nouveau quand tu veux.",
-      "bodyHandoffPartner": "{userName} anime maintenant ton pacte {habitName}. Rien d'autre ne change : continue ton suivi."
+      "bodyHandoffPartner": "{userName} anime maintenant ton pacte {habitName}. Rien d'autre ne change : continue ton suivi.",
+      "titleBuddyMatched": "Tu as un partenaire de pacte",
+      "bodyBuddyMatched": "{userName} vient aussi de commencer {habitName}, et vous êtes jumelés. Dis-lui bonjour dans le clavardage du pacte et fais ton suivi aujourd'hui."
     },
     "openPactSuggestion": {
       "title": "Toujours en attente d'un partenaire?",

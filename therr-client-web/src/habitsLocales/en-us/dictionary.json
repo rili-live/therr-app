@@ -72,13 +72,14 @@
     "createTitle": "Create a pact",
     "createBody": "Pick a habit — workout, reading, meditation, anything daily. Set the time you'll both show up.",
     "inviteTitle": "Invite a friend",
-    "inviteBody": "Send them a link. Your friend joins and becomes your accountability partner &mdash; the person who notices if you stop.",
+    "inviteBody": "Send them a link &mdash; or get matched with a pact buddy doing the same habit. Either way you get an accountability partner: the person who notices if you stop.",
     "checkInTitle": "Check in daily",
     "checkInBody": "Add a photo or quick note as proof. Watch the streak grow together."
   },
   "noFriend": {
     "eyebrow": "No partner yet?",
-    "heading": "None of your friends on the app yet? Start anyway.",
+    "heading": "No partner yet? We'll pair you with one.",
+    "matchHtml": "<strong>Find a pact buddy.</strong> Pick your habit and we pair you with the next person who starts the same one &mdash; no friend list needed. Or ask to join an <strong>open pact</strong>: someone already doing your habit who has room for more.",
     "bodyHtml": "Your first habit can run solo for a week with no invite at all. Send one invite whenever you are ready &mdash; by text, to anyone &mdash; and you can keep checking in whether or not they have accepted yet. The pact starts the day they join.",
     "challengeHtml": "Or turn it into a challenge: share one link, and anyone can join the board and check in from the web without installing the app.",
     "challengesCta": "Browse 30-day challenge plans"
@@ -177,7 +178,7 @@
     },
     "needFriend": {
       "question": "Do I need a friend to use the app?",
-      "answer": "Not to get started. Your first habit can run solo for a week without inviting anyone, and after that you keep checking in as soon as you have sent a single invite, whether or not your friend has accepted yet. Pacts are still the point: a pact needs two people, because solo habit trackers let you quit in private, which is the failure mode this app exists to remove. If your friend has not installed the app yet, your invite link walks them through it."
+      "answer": "Not to get started. Your first habit can run solo for a week without inviting anyone, and after that you keep checking in as soon as you have sent a single invite, whether or not your friend has accepted yet. Pacts are still the point: a pact needs two people, because solo habit trackers let you quit in private, which is the failure mode this app exists to remove. If your friend has not installed the app yet, your invite link walks them through it. No friends on the app at all? Ask to be paired with a pact buddy doing the same habit, or ask to join someone's open pact."
     },
     "checkIns": {
       "question": "How do daily check-ins work?",

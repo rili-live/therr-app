@@ -230,7 +230,9 @@
       "bodyHandoffHost": "El creador del pacto de {habitName} dejó de responder, así que ahora lo organizas tú. Registra tu avance hoy y responde a quien pida unirse.",
       "titleNewHost": "Tu pacto tiene nuevo organizador",
       "bodyHandoffFormerCreator": "Alguien pidió unirse a tu pacto de {habitName} durante una semana sin registros tuyos, así que ahora lo organiza {userName}. Sigue abierto: pide unirte de nuevo cuando quieras.",
-      "bodyHandoffPartner": "{userName} organiza ahora tu pacto de {habitName}. Nada más cambia: sigue registrando tu avance."
+      "bodyHandoffPartner": "{userName} organiza ahora tu pacto de {habitName}. Nada más cambia: sigue registrando tu avance.",
+      "titleBuddyMatched": "¡Ya tienes compañero de pacto!",
+      "bodyBuddyMatched": "{userName} también empezó {habitName} y ahora están emparejados. Salúdale en el chat del pacto y registra tu progreso hoy."
     },
     "openPactSuggestion": {
       "title": "¿Sigues esperando a un compañero?",
