@@ -260,7 +260,7 @@
     },
     "pactAutoContinued": {
       "title": "Pacto de {habitName}: comenzó el ciclo {cycleNumber}",
-      "body": "Ambos cumplieron, así que los mantuvimos juntos otros {durationDays} días. Puedes salir cuando quieras."
+      "body": "Todos en tu pacto cumplieron, así que los mantuvimos juntos otros {durationDays} días. Puedes salir cuando quieras."
     },
     "challengeJoined": {
       "title": "{userName} se unió a tu reto",

@@ -260,7 +260,7 @@
     },
     "pactAutoContinued": {
       "title": "{habitName} pact: cycle {cycleNumber} started",
-      "body": "You both showed up, so we kept you together for another {durationDays} days. Leave anytime."
+      "body": "Everyone in your pact showed up, so we kept you together for another {durationDays} days. Leave anytime."
     },
     "challengeJoined": {
       "title": "{userName} joined your challenge",
