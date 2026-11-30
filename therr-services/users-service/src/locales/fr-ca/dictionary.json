@@ -78,6 +78,12 @@
             "alreadyInPact": "Tu fais déjà partie de ce pacte",
             "tooManyJoinRequests": "Tu as {limit} demandes en attente de réponse — laisse-leur un peu de temps avant d'en envoyer une autre",
             "joinRequestNotFound": "On a déjà répondu à cette demande",
+            "buddyHabitUnmatchable": "Donne d'abord un nom à cette habitude, pour qu'on trouve quelqu'un qui fait la même",
+            "tooManyBuddyRequests": "Tu cherches déjà un partenaire pour {limit} habitudes. Attends un jumelage ou annules-en une d'abord",
+            "buddyRequestNotFound": "Tu ne cherches plus de partenaire pour cette habitude",
+            "buddyBusy": "Beaucoup de gens commencent cette habitude en ce moment. Réessaie dans un instant",
+            "buddyUnavailable": "Personne n'est disponible pour faire équipe avec toi sur cette habitude en ce moment. Invite un ami ou rejoins un pacte ouvert",
+            "buddyAlreadyInPact": "Tu es déjà dans un pacte pour cette habitude",
             "joinRequestCreatorOnly": "Seule la personne qui a créé ce pacte peut répondre aux demandes",
             "joinRequesterAtCapacity": "Cette personne ne peut pas ajouter une autre habitude pour l'instant, alors elle ne peut pas encore se joindre"
         },
@@ -318,6 +324,15 @@
             "body2": "Ouvre {brandName} et va dans le pacte pour accepter ou refuser. Les personnes que tu acceptes deviennent partenaires tout de suite.",
             "buttonText": "Ouvrir {brandName}",
             "postBody1": "On ne t'envoie qu'un seul courriel par demande."
+        },
+        "soloGraceEnding": {
+            "subject": "Ta semaine en solo pour {habitName} se termine demain",
+            "header": "Garde ta série",
+            "dearUser": "Salut {toName}!",
+            "body1": "Ta première semaine de {habitName} en solo se termine demain. Pour continuer à t'enregistrer seul ensuite, invite un ami : un pacte ou un simple partage du lien compte.",
+            "body2": "Les gens qui font une habitude avec un ami la gardent bien plus longtemps. Une seule invitation suffit.",
+            "buttonText": "Inviter un ami",
+            "postBody1": "Ta série reste la tienne de toute façon."
         },
         "firstHabitNudge": {
             "subject": "Ta première habitude prend dix secondes",

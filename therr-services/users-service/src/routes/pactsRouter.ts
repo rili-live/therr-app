@@ -29,6 +29,11 @@ import {
     approveJoinRequest,
     declineJoinRequest,
 } from '../handlers/pactJoinRequests';
+import {
+    findPactBuddy,
+    getMyBuddyRequests,
+    cancelBuddyRequest,
+} from '../handlers/pactBuddies';
 import runDailyHabitsDigest from '../handlers/habitsDigest';
 
 const router = express.Router();
@@ -43,6 +48,8 @@ router.get('/active', getActivePacts);
 router.get('/invites', getPendingInvites);
 // Before '/:id', which would otherwise read "open" as a pact id.
 router.get('/open', getOpenPacts);
+// PACT BUDDIES (see handlers/pactBuddies.ts). Also before '/:id'.
+router.get('/buddies', getMyBuddyRequests);
 router.get('/:id', getPact);
 router.get('/', getUserPacts);
 
@@ -50,6 +57,7 @@ router.get('/', getUserPacts);
 router.post('/', createPact);
 router.post('/bulk-invite', bulkInvitePact);
 router.post('/claim', claimPactInvite);
+router.post('/buddies', findPactBuddy);
 
 // UPDATE
 router.put('/:id/nudge', nudgePact);
@@ -71,6 +79,8 @@ router.post('/:id/join-requests', requestToJoinPact);
 router.delete('/:id/join-requests/mine', cancelJoinRequest);
 router.put('/:id/join-requests/:requestId/approve', approveJoinRequest);
 router.put('/:id/join-requests/:requestId/decline', declineJoinRequest);
+
+router.delete('/buddies/:requestId', cancelBuddyRequest);
 
 // MEMBERS
 router.post('/:id/members', addPactMembers);

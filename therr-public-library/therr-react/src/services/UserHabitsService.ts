@@ -103,6 +103,16 @@ class UserHabitsService {
         data,
     });
 
+    /**
+     * The user finished the share sheet for their invite link from their solo-grace habit
+     * (#3267). Counts as one invite toward keeping that habit; idempotent. 404 when `id` is not
+     * the caller's grace habit. Answers `{ soloGrace }`.
+     */
+    markSoloGraceInviteShared = (id: string) => axios({
+        method: 'post',
+        url: `/users-service/habits/user-habits/${id}/invite-shared`,
+    });
+
     updateNotificationPreferences = (id: string, data: IUserHabitNotificationPreferencesBody) => axios({
         method: 'put',
         url: `/users-service/habits/user-habits/${id}/notification-preferences`,

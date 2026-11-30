@@ -11,6 +11,9 @@
  *   4. Pact outcomes       pacts by status, and how many expired pacts were renewed
  *   5. Invite -> join      how fast invited partners join, and how many invites are still pending
  *   6. Push by state       habits pushes by the recipient's state at send time: sent/failed/opened
+ *   7. Weekly engaged      the north-star metric: distinct users with a completed check-in per ISO
+ *                          week, last 12 weeks, split new / retained / resurrected and paired / solo
+ *   8. Revenue             lifetime and subscription purchases by cohort accounts
  *
  * USAGE (from the repo root)
  *
@@ -261,6 +264,80 @@ const SECTIONS = [
             FROM stated
             GROUP BY state, ord
             ORDER BY ord
+        `,
+    },
+    {
+        // The north-star metric (#3272): distinct users with a completed check-in in an ISO week.
+        key: 'weeklyEngaged',
+        title: '7. Weekly engaged users (distinct users with a completed check-in, by ISO week)',
+        note: 'Last 12 ISO weeks, the current (partial) week last. `new` = first check-in week ever; '
+            + '`retained` = also engaged the week before; `resurrected` = engaged before, but not the week '
+            + 'before. `paired` = in a pact that week with another member who joined; `solo` = the rest.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL}),
+            days AS (${CHECKIN_DAYS_SQL}),
+            weeks AS (SELECT DISTINCT "userId", date_trunc('week', d)::date AS wk FROM days),
+            firsts AS (SELECT "userId", min(wk) AS first_wk FROM weeks GROUP BY "userId"),
+            paired AS (
+                SELECT DISTINCT w."userId", w.wk
+                FROM weeks w
+                JOIN habits.pact_members me ON me."userId" = w."userId" AND me."joinedAt" IS NOT NULL
+                JOIN habits.pacts p ON p.id = me."pactId" AND NOT COALESCE(p."isSolo", false)
+                    AND p."startDate" < w.wk + 7
+                    AND COALESCE(p."endDate", 'infinity'::timestamptz) >= w.wk
+                JOIN habits.pact_members other ON other."pactId" = me."pactId"
+                    AND other."userId" <> me."userId" AND other."joinedAt" IS NOT NULL
+            ),
+            series AS (
+                SELECT generate_series(
+                    date_trunc('week', CURRENT_DATE)::date - 77,
+                    date_trunc('week', CURRENT_DATE)::date,
+                    interval '7 days'
+                )::date AS wk
+            )
+            SELECT to_char(s.wk, 'IYYY-"W"IW') AS iso_week,
+                   count(w."userId") AS engaged_users,
+                   count(w."userId") FILTER (WHERE f.first_wk = s.wk) AS new_users,
+                   count(w."userId") FILTER (WHERE prev."userId" IS NOT NULL) AS retained,
+                   count(w."userId") FILTER (WHERE f.first_wk < s.wk AND prev."userId" IS NULL) AS resurrected,
+                   count(pd."userId") AS paired,
+                   count(w."userId") - count(pd."userId") AS solo
+            FROM series s
+            LEFT JOIN weeks w ON w.wk = s.wk
+            LEFT JOIN firsts f ON f."userId" = w."userId"
+            LEFT JOIN weeks prev ON prev."userId" = w."userId" AND prev.wk = s.wk - 7
+            LEFT JOIN paired pd ON pd."userId" = w."userId" AND pd.wk = s.wk
+            GROUP BY s.wk
+            ORDER BY s.wk
+        `,
+    },
+    {
+        key: 'revenue',
+        title: '8. Revenue (Play purchases by cohort accounts)',
+        note: '`gross` sums each purchase row\'s list price (priceAmountMicros), in whatever currencies are '
+            + 'listed; a subscription row is its first period only, not its renewals. `active` = status '
+            + 'active today.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL}),
+            lt AS (SELECT l.* FROM habits.lifetime_purchases l JOIN cohort ON cohort.id = l."userId"),
+            sb AS (SELECT s.* FROM habits.subscription_purchases s JOIN cohort ON cohort.id = s."userId")
+            SELECT 'lifetime' AS product,
+                   count(*) AS purchases,
+                   count(DISTINCT "userId") AS buyers,
+                   count(*) FILTER (WHERE status = 'active') AS active,
+                   count(*) FILTER (WHERE COALESCE("purchasedAt", "createdAt") > now() - interval '30 days') AS last_30d,
+                   round(COALESCE(sum("priceAmountMicros"), 0) / 1000000.0, 2) AS gross,
+                   COALESCE(string_agg(DISTINCT "priceCurrencyCode", ','), '-') AS currencies
+            FROM lt
+            UNION ALL
+            SELECT 'subscription',
+                   count(*),
+                   count(DISTINCT "userId"),
+                   count(*) FILTER (WHERE status = 'active'),
+                   count(*) FILTER (WHERE COALESCE("startTime", "createdAt") > now() - interval '30 days'),
+                   round(COALESCE(sum("priceAmountMicros"), 0) / 1000000.0, 2),
+                   COALESCE(string_agg(DISTINCT "priceCurrencyCode", ','), '-')
+            FROM sb
         `,
     },
 ];

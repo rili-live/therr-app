@@ -17,6 +17,10 @@ export const authenticateUserValidation = [
     // undefined. A bare .optional() only skips undefined, so isString() would run against null and
     // 400 every sign-in that did not come from a checkout.
     body('paymentSessionId').optional({ checkFalsy: true }).isString(),
+    // A first-time SSO sign-up carries the invite the e-mail form would have sent (#3259).
+    // checkFalsy: clients send null/'' when there is no invite.
+    body('inviteToken').optional({ checkFalsy: true }).isUUID(4),
+    body('inviteCode').optional({ checkFalsy: true }).isString().isLength({ max: 64 }),
     oneOf([
         [
             body('userName').exists().isString(),

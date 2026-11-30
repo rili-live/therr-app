@@ -62,7 +62,7 @@ describe('habits notification content', () => {
                 ...config, habitName: 'Reading', messageVariant: 'not-a-variant',
             }, BrandVariations.HABITS);
 
-            expect(message.data.notificationTitle).to.contain('Time to Check In');
+            expect(message.data.notificationTitle).to.contain('Time to check in');
             expect(message.data.messageVariant).to.equal(undefined);
         });
     });

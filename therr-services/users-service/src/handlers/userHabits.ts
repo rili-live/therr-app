@@ -1,4 +1,5 @@
 import { RequestHandler } from 'express';
+import { validate as isUuid } from 'uuid';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import {
@@ -10,6 +11,7 @@ import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import { checkHabitCapacity, getHabitCapacityStatus } from './helpers/habitCapacity';
 import {
+    describeSoloGrace,
     getSoloInviteProgress,
     ISoloInviteProgress,
     SOLO_GRACE_DAYS,
@@ -735,7 +737,46 @@ const getSoloEligibility: RequestHandler = async (req: any, res: any) => {
     }
 };
 
+/**
+ * The user finished the share sheet for their invite link from this solo-grace habit (#3267).
+ *
+ * Sharing `/invite/<username>` creates no pact_members row, so before this it never counted toward
+ * keeping the grace habit and a user who did exactly what the app asked was still locked. A
+ * completed share now counts as one invite for the grace only — not toward the 3-invite solo
+ * unlock, which measures distinct people invited. Interim until a link seat (#3009) exists.
+ *
+ * Idempotent: the first share is stamped and later ones change nothing. 404 for a row that is not
+ * the caller's grace habit.
+ */
+const markSoloGraceInviteShared: RequestHandler = async (req: any, res: any) => {
+    const { userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+
+    // Postgres rejects a malformed uuid with an error, which would surface as a 500; it is simply
+    // not one of the caller's habits.
+    if (!isUuid(String(id))) {
+        return handleHttpError({ res, message: `Solo grace habit not found with id ${id}`, statusCode: 404 });
+    }
+
+    try {
+        const row = await Store.userHabits.markSoloGraceInviteShared(id, userId);
+
+        if (!row) {
+            return handleHttpError({ res, message: `Solo grace habit not found with id ${id}`, statusCode: 404 });
+        }
+
+        const invitedCount = await Store.pactMembers.countDistinctInvitedByCreator(userId);
+
+        return res.status(200).send({
+            soloGrace: describeSoloGrace(row, invitedCount),
+        });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:USER_HABITS_ROUTES:ERROR' });
+    }
+};
+
 export {
+    markSoloGraceInviteShared,
     getUserHabits,
     getSoloEligibility,
     createUserHabit,
