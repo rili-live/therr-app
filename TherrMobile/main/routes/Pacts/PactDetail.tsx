@@ -8,6 +8,7 @@ import { FeatureFlags, PledgeCharityKey } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { PactsService } from 'therr-react/services';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
+import getFormerMemberState, { IFormerMemberState } from '../../utilities/pactFormerMember';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
 import permissions from '../../utilities/permissionsOrchestrator';
@@ -22,14 +23,14 @@ import getPactTimeline from '../../utilities/pactTimeline';
 import getConfig from '../../utilities/getConfig';
 import { pactShowsOpenPactSupport } from '../../utilities/openPactsSupport';
 import {
-    IUserState, IHabitsState, IPact, IPactJoinRequest, IPactMember,
+    IUserState, IHabitsState, IPact, IPactBuddyRequest, IPactJoinRequest, IPactMember,
 } from 'therr-react/types';
 import { RefreshControl } from 'react-native-gesture-handler';
 import Toast from 'react-native-toast-message';
 import translator from '../../utilities/translator';
 import { Button } from '../../components/BaseButton';
 import {
-    AmountProgressCard, OpenPactCard, PactMemberRow, PledgeCard, SavingsProgressCard,
+    AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, SavingsProgressCard,
 } from '../../components/Habits';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonStyles } from '../../styles/buttons';
@@ -82,6 +83,9 @@ interface IPactDetailState {
     memberToRemove: IPactMember | null;
     /** Open pacts: requests waiting on the creator. Only ever fetched for the creator. */
     joinRequests: IPactJoinRequest[];
+    /** The creator's own pact-buddy wait on this pact, if they asked for one. */
+    buddyRequest: IPactBuddyRequest | null;
+    isBuddyCancelling: boolean;
     isOpenSaving: boolean;
     answeringRequestId: string | null;
     /**
@@ -89,6 +93,8 @@ interface IPactDetailState {
      * until a refresh started after that moment brings back a count that knows what was read.
      */
     chatOpenedAt: number | null;
+    /** A former member's "ask to join again" request: in flight, or sent this visit. */
+    rejoinRequest: 'idle' | 'sending' | 'sent';
 }
 
 const mapStateToProps = (state: any) => ({
@@ -131,9 +137,12 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             confirmAction: null,
             memberToRemove: null,
             joinRequests: [],
+            buddyRequest: null,
+            isBuddyCancelling: false,
             isOpenSaving: false,
             answeringRequestId: null,
             chatOpenedAt: null,
+            rejoinRequest: 'idle',
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -191,11 +200,57 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             // A refetch begun after the chat was opened carries a fresh unread count, so the
             // badge can come back; one already in flight when the chat opened cannot.
             this.setState((prev) => (prev.chatOpenedAt && startedAt > prev.chatOpenedAt ? { chatOpenedAt: null } : null));
-            return this.fetchJoinRequests(pact);
+            return Promise.all([this.fetchJoinRequests(pact), this.fetchBuddyRequest(pact)]);
         })
             .catch(() => undefined)
             .finally(() => {
                 this.setState({ isRefreshing: false });
+            });
+    };
+
+    /**
+     * Pact buddies: whether the creator of this still-pending pact is waiting in it for the next
+     * person on the same habit (users-service handlers/pactBuddies.ts). Only a pending pact can be
+     * one — the first buddy to arrive activates it. A failure, or a server without the route, shows
+     * no card, which is the same as not waiting.
+     */
+    fetchBuddyRequest = (pact?: IPact) => {
+        const currentUserId = this.props.user.details?.id;
+        if (!pact?.id || pact.creatorUserId !== currentUserId || pact.status !== 'pending') {
+            this.setState({ buddyRequest: null });
+            return undefined;
+        }
+
+        return PactsService.getMyBuddyRequests()
+            .then((response: any) => {
+                const requests: IPactBuddyRequest[] = response?.data?.requests || [];
+                this.setState({ buddyRequest: requests.find((r) => r.pactId === pact.id) || null });
+            })
+            .catch(() => undefined);
+    };
+
+    handleCancelBuddyRequest = (request: IPactBuddyRequest) => {
+        this.setState({ isBuddyCancelling: true });
+        PactsService.cancelBuddyRequest(request.id)
+            .then(() => {
+                logAppEvent('habit_buddy_search_cancel', { userId: this.props.user.details?.id });
+                this.setState({ buddyRequest: null });
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.buddy.cancelledToast'),
+                    text2: this.translate('pages.pacts.buddy.cancelledToastHint'),
+                });
+            })
+            .catch(() => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.buddy.cancelError'),
+                });
+            })
+            .finally(() => {
+                this.setState({ isBuddyCancelling: false });
+                // A buddy may have arrived first, in which case the pact is active now.
+                this.handleRefresh();
             });
     };
 
@@ -292,6 +347,75 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             .finally(() => {
                 this.setState({ answeringRequestId: null });
             });
+    };
+
+    /**
+     * A former member asks back into an open pact. It goes to whoever hosts it now, like any request;
+     * the server answers 200 with the existing request when one is already waiting, so a second tap
+     * is harmless.
+     */
+    handleAskToRejoin = (pact: IPact, hostName: string) => {
+        this.setState({ rejoinRequest: 'sending' });
+
+        PactsService.requestToJoin(pact.id)
+            .then(() => {
+                logAppEvent('habit_pact_join_request', { userId: this.props.user?.details?.id, source: 'formerMember' });
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.formerMember.requestSentToast', { name: hostName }),
+                    visibilityTime: 2500,
+                });
+                this.setState({ rejoinRequest: 'sent' });
+            })
+            .catch((error: any) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.formerMember.rejoinError'),
+                    visibilityTime: 3000,
+                });
+                this.setState({ rejoinRequest: 'idle' });
+            });
+    };
+
+    /**
+     * Someone who was in this pact and no longer is — most often a creator whose open pact the
+     * digest handed to a new host while they were away. Says who runs it now, and offers the way back
+     * in while it is still open.
+     */
+    renderFormerMemberCard = (pact: IPact, formerMember: IFormerMemberState) => {
+        const { rejoinRequest } = this.state;
+        const hostName = formerMember.hostMember?.firstName
+            || formerMember.hostMember?.userName
+            || this.translate('pages.pacts.partnerFallback');
+
+        return (
+            <View style={this.themeHabits.styles.streakWidgetContainer}>
+                <Text style={this.themeHabits.styles.streakWidgetTitle}>
+                    {this.translate('pages.pacts.formerMember.title')}
+                </Text>
+                <Text style={this.themeHabits.styles.pactCardInvitePrompt}>
+                    {this.translate('pages.pacts.formerMember.hostedBy', { name: hostName })}
+                </Text>
+                {formerMember.canAskToRejoin && (
+                    <>
+                        <Text style={this.themeHabits.styles.cadenceHint}>
+                            {this.translate('pages.pacts.formerMember.stillOpen')}
+                        </Text>
+                        <Button
+                            buttonStyle={[this.themeButtons.styles.btnLargeWithText, { marginTop: 12 }]}
+                            titleStyle={this.themeButtons.styles.btnLargeTitle}
+                            title={this.translate(rejoinRequest === 'sent'
+                                ? 'pages.pacts.formerMember.requestSent'
+                                : 'pages.pacts.formerMember.rejoinCta')}
+                            onPress={() => this.handleAskToRejoin(pact, hostName)}
+                            loading={rejoinRequest === 'sending'}
+                            disabled={rejoinRequest !== 'idle'}
+                        />
+                    </>
+                )}
+            </View>
+        );
     };
 
     goToOpenPacts = (pact: IPact) => {
@@ -986,7 +1110,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const { user } = this.props;
         const {
             isRefreshing, isActionLoading, isPledgeSaving, showConfirmModal, confirmAction,
-            joinRequests, isOpenSaving, answeringRequestId,
+            joinRequests, isOpenSaving, answeringRequestId, buddyRequest, isBuddyCancelling,
         } = this.state;
 
         const pact = this.getPact();
@@ -994,14 +1118,17 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const currentUserMember = pact?.members?.find((m) => m.userId === currentUserId);
         const partnerMember = pact?.members?.find((m) => m.userId !== currentUserId);
         const isInvitedUser = isPactInviteAwaitingResponse(pact, currentUserId);
+        // No longer in this pact (left, removed, or handed off by the digest): nothing on it is
+        // theirs to act on, so every member action below is withheld.
+        const formerMember = getFormerMemberState(pact, currentUserId);
         // A pact past its endDate still reads `active` until the nightly sweep
         // marks it expired, so renewability is checked before activity: that
         // window must offer re-commit, not abandon.
-        const isRenewable = !isInvitedUser && isPactRenewable(pact);
+        const isRenewable = !isInvitedUser && !formerMember && isPactRenewable(pact);
         const isActive = pact?.status === 'active' && !isRenewable;
         const linkableHabitGoalId = pact && this.getLinkableHabitGoalId(pact);
         const currentUserPledge = getValidPledge(currentUserMember);
-        const canEditPledge = canEditPactPledge(pact, currentUserMember, isRenewable);
+        const canEditPledge = !formerMember && canEditPactPledge(pact, currentUserMember, isRenewable);
         const partnerName = partnerMember?.firstName
             || partnerMember?.userName
             || this.translate('pages.pacts.partnerFallback');
@@ -1109,7 +1236,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             )}
                         </View>
 
-                        {this.renderChatCard(pact, isInvitedUser)}
+                        {formerMember && this.renderFormerMemberCard(pact, formerMember)}
+
+                        {!formerMember && this.renderChatCard(pact, isInvitedUser)}
 
                         {/* Above the members card: on a savings pact the money is what the
                             group opened this screen to see, and the per-member breakdown
@@ -1142,6 +1271,15 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
 
                         {this.renderMembersCard(pact, currentUserId)}
 
+                        <PactBuddySearchCard
+                            request={buddyRequest}
+                            isCancelling={isBuddyCancelling}
+                            onCancel={this.handleCancelBuddyRequest}
+                            translate={this.translate}
+                            themeHabits={this.themeHabits}
+                            themeButtons={this.themeButtons}
+                        />
+
                         <OpenPactCard
                             isOpen={!!pact.isOpen}
                             canToggle={canToggleOpen}
@@ -1173,9 +1311,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
 
                         {this.renderPactStreakCard(pact)}
 
-                        {this.renderContinueSoloCard(pact, isActionLoading)}
+                        {!formerMember && this.renderContinueSoloCard(pact, isActionLoading)}
 
-                        {isActive && pact.members && pact.members.length > 1 && (
+                        {isActive && !formerMember && pact.members && pact.members.length > 1 && (
                             <View style={this.themeHabits.styles.streakWidgetContainer}>
                                 <Text style={this.themeHabits.styles.streakWidgetTitle}>
                                     {this.translate('pages.pacts.comparison')}
@@ -1230,7 +1368,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             </View>
                         )}
 
-                        {isActive && !isInvitedUser && (
+                        {isActive && !isInvitedUser && !formerMember && (
                             <View style={this.themeHabits.styles.streakWidgetContainer}>
                                 <Button
                                     buttonStyle={this.themeButtons.styles.btnClear}

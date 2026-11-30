@@ -137,7 +137,7 @@ describe('UpgradePaywall — redesigned layout', () => {
         const lines = getTextLines(component);
 
         expect(lines).toContain('$19.99');
-        expect(lines).toContain('Unlock for life · $19.99');
+        expect(lines).toContain('Get Plus for life · $19.99');
         expect(lines).toContain('4,982 of 5,000 founder spots left');
         // The monthly plan is present but secondary, with its own price.
         expect(lines).toContain('Monthly');
@@ -192,12 +192,12 @@ describe('UpgradePaywall — redesigned layout', () => {
 
         expect(lines).toContain("You've started a lot of habits lately");
         expect(lines).toContain(
-            'Free accounts start 5 new habits every 30 days. Unlock everything for life to start as many as you like.',
+            'Free accounts start 5 new habits every 30 days. Get Plus to start as many as you like.',
         );
         // Slots are free, so a row of full pips would be a lie.
         expect(lines.some((line) => line.endsWith('free slots in use'))).toBe(false);
         // The offer itself is unchanged.
-        expect(lines).toContain('Unlock for life · $19.99');
+        expect(lines).toContain('Get Plus for life · $19.99');
     });
 
     it('drops the founder CTA but keeps the card when the offer is sold out, and promotes monthly', async () => {
@@ -211,7 +211,7 @@ describe('UpgradePaywall — redesigned layout', () => {
         const lines = getTextLines(component);
 
         expect(lines).toContain('All founder spots have been claimed.');
-        expect(lines.some((line) => line.startsWith('Unlock for life'))).toBe(false);
+        expect(lines.some((line) => line.startsWith('Get Plus for life'))).toBe(false);
         expect(lines).toContain('Subscribe · $6.99');
         // No anchor line: there is nothing to anchor against.
         expect(lines.some((line) => line.includes('costs less than'))).toBe(false);
@@ -229,7 +229,7 @@ describe('UpgradePaywall — redesigned layout', () => {
 
         expect(lines).toContain("You're all set");
         expect(lines).toContain('You are founder #42.');
-        expect(lines.some((line) => line.startsWith('Unlock for life'))).toBe(false);
+        expect(lines.some((line) => line.startsWith('Get Plus for life'))).toBe(false);
         expect(lines.some((line) => line.startsWith('Subscribe'))).toBe(false);
         expect(findButtons(component)).toHaveLength(1);
     });

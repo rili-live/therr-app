@@ -1783,6 +1783,22 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         dashboardSection: {
             marginTop: space.lg,
         },
+        // The one-tap action under a dashboard section (the ended-pact renew row, #3271).
+        dashboardSectionAction: {
+            backgroundColor: therrTheme.colors.brand,
+            borderRadius: 10,
+            paddingVertical: 10,
+            paddingHorizontal: 12,
+            alignItems: 'center',
+            marginHorizontal: space.lg,
+            marginTop: space.sm,
+        },
+        dashboardSectionActionText: {
+            fontFamily: therrFontFamily,
+            fontSize: 14,
+            fontWeight: '600',
+            color: therrTheme.colors.onBrand,
+        },
         // Body line under a dashboardSectionTitle. dashboardSubtitle has no
         // horizontal inset (the greeting header pads it), so reusing it here
         // ran the text flush against both screen edges.

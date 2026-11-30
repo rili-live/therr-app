@@ -20,6 +20,7 @@ import { bindActionCreators } from 'redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { HabitActions } from 'therr-react/redux/actions';
+import { PactsService, UserHabitsService } from 'therr-react/services';
 import {
     FeatureFlags,
     HabitGoalTypes,
@@ -67,7 +68,7 @@ import {
     toGoalFields as amountTrackingToGoalFields,
     IAmountTrackingChoice,
 } from './amountTrackingOptions';
-import { buildInviteUrl } from '../../utilities/shareUrls';
+import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
 import {
     WizardStep as Step,
     IWizardContext,
@@ -79,6 +80,7 @@ import {
     isSoloReview,
 } from './wizardSteps';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
+import { getSoloGraceShareCreditTarget } from '../../utilities/soloGrace';
 import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
@@ -182,6 +184,12 @@ interface ICreatePactInviteState {
     isOpenPact: boolean;
     /** The open-pact switch is offered only once the server is known to honor it. */
     isOpenPactSupported: boolean;
+    /**
+     * Pact buddy: "pair me with the next person on this habit" (users-service handlers/pactBuddies.ts).
+     * Set only from the partner step's buddy row, and cleared by the open-pact row and by leaving
+     * the review it led to. With nobody selected it makes the final action `findBuddy`.
+     */
+    isBuddyPact: boolean;
     searchQuery: string;
     isSearching: boolean;
     isSending: boolean;
@@ -307,6 +315,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             selectedPartnerDetailsById: {},
             isOpenPact: false,
             isOpenPactSupported: false,
+            isBuddyPact: false,
             searchQuery: '',
             isSearching: false,
             isSending: false,
@@ -400,13 +409,16 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * it is a personal habit, whether they arrived via solo mode or simply
      * moved past the partner step without picking anyone.
      */
-    isSoloReview = (): boolean => isSoloReview(this.state.selectedPartnerIds.length, this.isOpenPactChosen());
+    isSoloReview = (): boolean => isSoloReview(this.state.selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact);
 
     /** The open-pact choice, counted only once the server is known to honor it. */
     isOpenPactChosen = (): boolean => this.state.isOpenPact && this.state.isOpenPactSupported;
 
     /** Nobody invited, posted for strangers on the same habit to ask to join. */
-    isOpenOnlyReview = (): boolean => getFinalAction(this.state.selectedPartnerIds.length, this.isOpenPactChosen()) === 'postOpen';
+    isOpenOnlyReview = (): boolean => getFinalAction(this.state.selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact) === 'postOpen';
+
+    /** Nobody invited; the server pairs the user with the next person on the same habit. */
+    isBuddyReview = (): boolean => getFinalAction(this.state.selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact) === 'findBuddy';
 
     getStepTitle = (step: Step): string => {
         switch (step) {
@@ -624,6 +636,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             this.getSoloProgress().isUnlocked,
             !!this.getExistingHabit(),
             this.isOpenPactChosen(),
+            this.state.isBuddyPact,
         )) {
             // Locked: choosing someone is the only way on. The toast says how
             // many invites unlock the solo path so the requirement reads as
@@ -685,8 +698,8 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // Leaving an open-only review undoes the choice that led to it. The partner step's
         // "post an open pact" row is the way back in; left on, a later Next with nobody
         // selected would land on a review the user did not choose.
-        if (this.state.step === 'review' && !this.state.selectedPartnerIds.length && this.state.isOpenPact) {
-            this.setState({ isOpenPact: false });
+        if (this.state.step === 'review' && !this.state.selectedPartnerIds.length && (this.state.isOpenPact || this.state.isBuddyPact)) {
+            this.setState({ isOpenPact: false, isBuddyPact: false });
         }
 
         this.setStep(target);
@@ -698,20 +711,40 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * for the user who has none on the app yet.
      */
     choosePostOpenPact = () => {
-        this.setState({ isOpenPact: true }, () => this.setStep('review'));
+        this.setState({ isOpenPact: true, isBuddyPact: false }, () => this.setStep('review'));
+    };
+
+    /**
+     * The partner step's other "nobody to invite" route: the server pairs the user with the next
+     * person who starts the same habit, so nobody has to approve anybody. Exempt from the solo
+     * unlock for the same reason as an open pact.
+     */
+    chooseFindPactBuddy = () => {
+        logAppEvent('habit_buddy_option_tap', { userId: this.props.user?.details?.id });
+        this.setState({ isBuddyPact: true, isOpenPact: false }, () => this.setStep('review'));
     };
 
     onShareLink = () => {
         const { user } = this.props;
         const locale = user.settings?.locale || 'en-us';
-        const shareUrl = buildInviteUrl(locale, user.details?.userName || '');
+        const { habitName } = this.getSelectedHabitDisplay();
+        const shareUrl = buildPactInviteShareUrl(locale, user.details?.userName || '', habitName);
         Share.share({
-            message: this.translate('forms.createConnection.shareLink.message', {
-                inviteCode: user.details?.userName,
-                shareUrl,
-            }),
+            message: buildPactInviteShareMessage(this.translate, { habitName, shareUrl }),
             url: shareUrl,
             title: this.translate('forms.createConnection.shareLink.title'),
+        }).then((result) => {
+            // A completed share counts as one invite toward keeping the first solo habit (#3267):
+            // sharing the link creates no invite row, so before this the user did exactly what
+            // the app asked and still lost the habit on day 8. Android reports `sharedAction` for
+            // any target picked; a dismissal earns nothing.
+            const userHabitId = getSoloGraceShareCreditTarget(this.props.habits.userHabitEligibility);
+            if (result?.action !== Share.sharedAction || !userHabitId) {
+                return;
+            }
+            UserHabitsService.markSoloGraceInviteShared(userHabitId)
+                .then(() => this.props.getUserHabitEligibility())
+                .catch(() => {});
         }).catch(() => {});
     };
 
@@ -1248,6 +1281,83 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                 Toast.show({
                     type: 'error',
                     text1: this.translate('pages.pacts.openPact.postError'),
+                });
+            }
+        } finally {
+            this.setState({ isSending: false });
+        }
+    };
+
+    /**
+     * "Find me a pact buddy": `POST /habits/pacts/buddies`. Either someone was already waiting on
+     * this habit and the user is now in their pact (`matched`), or nobody was and the user waits in
+     * a pact of their own for the next person (`searching`). Both land on the pact.
+     */
+    handleFindPactBuddy = async () => {
+        const { navigation } = this.props;
+
+        this.setState({ isSending: true });
+
+        try {
+            if (!(await this.confirmHabitCapacity())) {
+                return;
+            }
+
+            const habitGoalId = await this.resolveHabitGoalId();
+
+            if (!habitGoalId) throw new Error('missing habitGoalId');
+
+            const { data } = await PactsService.findPactBuddy({
+                habitGoalId,
+                pactType: 'accountability',
+                durationDays: DEFAULT_PACT_DURATION_DAYS,
+            });
+            const isMatched = data?.status === 'matched';
+
+            // Same activation event as every other pact the wizard creates, told apart by `buddy`.
+            logAppEvent('habit_pact_create', {
+                userId: this.props.user?.details?.id,
+                partnerCount: isMatched ? 1 : 0,
+                pactType: 'accountability',
+                buddy: isMatched ? 'matched' : 'searching',
+            });
+
+            if (isMatched) {
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.buddy.matchedToast', { userName: data?.buddy?.userName || '' }),
+                    text2: this.translate('pages.pacts.buddy.matchedToastHint'),
+                });
+            } else {
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.buddy.searchingToast'),
+                    text2: this.translate('pages.pacts.buddy.searchingToastHint'),
+                });
+            }
+
+            permissions.requestIfAppropriate('notifications', { trigger: 'pactCreate' });
+
+            if (data?.pact?.id) {
+                navigation.replace('PactDetail', { pactId: data.pact.id });
+            } else {
+                navigation.navigate('HabitsDashboard');
+            }
+        } catch (err: any) {
+            if (!this.handlePossiblePaywall(err)) {
+                // A 409 is either a busy slot (asking again is safe) or `reason: 'unavailable'`: the
+                // person waiting on this habit cannot be paired with this user, and a retry gets the
+                // same answer for as long as they wait — so point at the other routes instead.
+                const { status, body } = readApiError(err);
+                let errorKey = 'pages.pacts.buddy.findError';
+                if (status === 409) {
+                    errorKey = body?.reason === 'unavailable'
+                        ? 'pages.pacts.buddy.unavailableError'
+                        : 'pages.pacts.buddy.busyError';
+                }
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate(errorKey),
                 });
             }
         } finally {
@@ -1795,10 +1905,16 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             return null;
         }
 
+        // Below the pact-buddy row it reads as the second of two answers to "no one to invite?";
+        // on an existing habit that row is not offered, so it asks the question itself.
+        const titleKey = this.getExistingHabit()
+            ? 'pages.pacts.openPact.wizardOptionTitle'
+            : 'pages.pacts.openPact.wizardOptionTitleAfterBuddy';
+
         return (
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={this.translate('pages.pacts.openPact.wizardOptionTitle')}
+                accessibilityLabel={this.translate(titleKey)}
                 accessibilityHint={this.translate('pages.pacts.openPact.wizardOptionHint')}
                 onPress={this.choosePostOpenPact}
                 style={({ pressed }) => [
@@ -1810,10 +1926,51 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                 <Text style={{ fontSize: 24 }}>{'🌍'}</Text>
                 <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                     <Text style={this.themeHabits.styles.pactPartnerName}>
-                        {this.translate('pages.pacts.openPact.wizardOptionTitle')}
+                        {this.translate(titleKey)}
                     </Text>
                     <Text style={this.themeHabits.styles.habitCardSubtitle}>
                         {this.translate('pages.pacts.openPact.wizardOptionHint')}
+                    </Text>
+                </View>
+                <MaterialIcon
+                    name="chevron-right"
+                    size={24}
+                    color={this.themeHabits.colors.primary3}
+                />
+            </Pressable>
+        );
+    };
+
+    /**
+     * The pact-buddy route on the partner step, above the open-pact row: it asks nothing of the user
+     * beyond the tap, where an open pact waits for strangers to ask and for the user to answer them.
+     * Not offered on a habit the user already tracks — they are in a pact on it, which the server
+     * refuses to pair.
+     */
+    renderFindPactBuddyOption = () => {
+        if (this.getExistingHabit()) {
+            return null;
+        }
+
+        return (
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={this.translate('pages.pacts.buddy.wizardOptionTitle')}
+                accessibilityHint={this.translate('pages.pacts.buddy.wizardOptionHint')}
+                onPress={this.chooseFindPactBuddy}
+                style={({ pressed }) => [
+                    this.themeHabits.styles.habitCardContainer,
+                    { flexDirection: 'row', alignItems: 'center' },
+                    pressed && this.themeHabits.styles.pactPressedSurface,
+                ]}
+            >
+                <Text style={{ fontSize: 24 }}>{'🤝'}</Text>
+                <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                    <Text style={this.themeHabits.styles.pactPartnerName}>
+                        {this.translate('pages.pacts.buddy.wizardOptionTitle')}
+                    </Text>
+                    <Text style={this.themeHabits.styles.habitCardSubtitle}>
+                        {this.translate('pages.pacts.buddy.wizardOptionHint')}
                     </Text>
                 </View>
                 <MaterialIcon
@@ -1866,6 +2023,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                     {this.translate('pages.pacts.wizard.multiSelectCounter', { count: selectedPartnerIds.length })}
                 </Text>
 
+                {this.renderFindPactBuddyOption()}
                 {this.renderPostOpenPactOption()}
 
                 <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
@@ -1985,9 +2143,13 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         const partnerCount = selectedPartnerIds.length;
         const isSolo = this.isSoloReview();
         const isOpenOnly = this.isOpenOnlyReview();
+        const isBuddy = this.isBuddyReview();
         let subtitleKey = 'pages.pacts.wizard.step3Subtitle';
         let membersKey = 'pages.pacts.wizard.multiSelectCounter';
-        if (isOpenOnly) {
+        if (isBuddy) {
+            subtitleKey = 'pages.pacts.buddy.reviewSubtitle';
+            membersKey = 'pages.pacts.buddy.reviewMembers';
+        } else if (isOpenOnly) {
             subtitleKey = 'pages.pacts.openPact.reviewSubtitle';
             membersKey = 'pages.pacts.openPact.reviewMembers';
         } else if (isSolo) {
@@ -1999,6 +2161,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // this review from "post an open pact" has no third option, so it stays on and Back is
         // how they change their mind.
         const showOpenPactSwitch = this.state.isOpenPactSupported
+            && !isBuddy
             && (partnerCount > 0 || (this.getSoloProgress().isUnlocked && !this.getExistingHabit()));
 
         return (
@@ -2092,7 +2255,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // With nobody selected the final action starts a personal habit rather
         // than sending invites, so the label and the handler move together —
         // a "Send invite" button that sends none reads as a broken button.
-        const finalAction = getFinalAction(selectedPartnerIds.length, this.isOpenPactChosen());
+        const finalAction = getFinalAction(selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact);
         const sendKey = selectedPartnerIds.length > 1
             ? 'pages.pacts.wizard.sendMultiple'
             : 'pages.pacts.wizard.send';
@@ -2105,6 +2268,9 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             } else if (finalAction === 'postOpen') {
                 primaryTitle = this.translate('pages.pacts.openPact.postCta');
                 onPrimaryPress = this.handlePostOpenPact;
+            } else if (finalAction === 'findBuddy') {
+                primaryTitle = this.translate('pages.pacts.buddy.findCta');
+                onPrimaryPress = this.handleFindPactBuddy;
             } else {
                 primaryTitle = this.translate(sendKey, { count: selectedPartnerIds.length });
                 onPrimaryPress = this.handleSend;

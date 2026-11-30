@@ -1,0 +1,5 @@
+Nouveautés :
+• Personne à inviter? Trouve un partenaire de pacte : on te jumelle avec la prochaine personne qui commence la même habitude
+• Renouvelle un pacte qui vient de se terminer, directement dans ton onglet Habitudes
+• Les liens d'invitation ouvrent l'app et retiennent qui t'a invité, même si tu t'inscris avec Google ou Apple
+• Découvre ton Compagnon d'habitudes dans le menu et donne une gâterie à ton caméléon

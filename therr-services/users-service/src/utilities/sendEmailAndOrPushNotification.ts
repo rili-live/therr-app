@@ -203,6 +203,10 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     recapHeadline?: string;
     checkinCount?: number;
     perfectDays?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started. Selects the title's "Cycle N".
+    cycleNumber?: number;
+    // HABITS seasonal push (#3296): the year the user is invited to pick a habit for.
+    year?: number;
     // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only: the push names the member's
     // own promise. `charityKey` is one of PLEDGE_CHARITIES; the push service resolves its name.
     pledgeAmount?: number;
@@ -211,9 +215,11 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     // carries on without them. Copy only — see push-notifications-service/api/pactDeclinedCopy.ts.
     pactDeclineReason?: 'memberLeft';
     // `pactJoinApproved` copy selector: set when the habits digest let the recipient into an open pact
-    // whose creator went quiet — 'handoffHost' for the requester who now hosts it, 'handoff' for the
-    // others (handlers/helpers/openPactHandoff.ts). Absent for an ordinary approval. Copy only.
-    pactJoinApprovedReason?: 'handoff' | 'handoffHost';
+    // whose creator went quiet — 'handoffHost' for whoever now hosts it, 'handoff' for the requesters
+    // let in, 'handoffFormerCreator' for the creator it moved on from, 'handoffPartner' for partners
+    // already in it (handlers/helpers/openPactHandoff.ts); 'buddyMatched' for someone waiting for a pact buddy
+    // who has just been paired (handlers/pactBuddies.ts). Absent for an ordinary approval. Copy only.
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
     // Pact chat: the first line of the message a `pactMessage` push announces (capped by the
     // producer, handlers/pactChat.ts). Copy only.
     messagePreview?: string;
@@ -300,6 +306,8 @@ export default (
         recapHeadline,
         checkinCount,
         perfectDays,
+        cycleNumber,
+        year,
         pledgeAmount,
         charityKey,
         pactDeclineReason,
@@ -459,6 +467,8 @@ export default (
                     recapHeadline,
                     checkinCount,
                     perfectDays,
+                    cycleNumber,
+                    year,
                     pledgeAmount,
                     charityKey,
                     pactDeclineReason,

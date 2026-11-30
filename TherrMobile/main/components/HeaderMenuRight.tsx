@@ -36,6 +36,9 @@ import getConfig from '../utilities/getConfig';
 import { GROUPS_CAROUSEL_TABS, PEOPLE_CAROUSEL_TABS } from '../constants';
 import { Sheets } from 'react-native-actions-sheet';
 
+// The habit buddy (growing chameleon) is a Friends with Habits feature.
+const isHabitBuddyEnabled = CURRENT_BRAND_VARIATION === BrandVariations.HABITS;
+
 const LOGO_GLYPH_NAME = CURRENT_BRAND_VARIATION === BrandVariations.HABITS
     ? 'cami-glyph'
     : 'therr-logo';
@@ -852,6 +855,26 @@ class HeaderMenuRight extends React.PureComponent<
                                         }
                                     </View>
                                 </FeatureGate>
+                                {isHabitBuddyEnabled && (
+                                    <FeatureGate feature={FeatureFlags.ENABLE_ACHIEVEMENTS}>
+                                        <Drawer.Item
+                                            label={this.translate('components.headerMenuRight.menuItems.habitBuddy')}
+                                            icon={() => (
+                                                <FontAwesomeIcon
+                                                    style={
+                                                        currentScreen === 'HabitBuddy'
+                                                            ? themeMenu.styles.iconStyleActive
+                                                            : themeMenu.styles.iconStyle
+                                                    }
+                                                    name="dragon"
+                                                    size={20}
+                                                />
+                                            )}
+                                            active={currentScreen === 'HabitBuddy'}
+                                            onPress={() => this.navTo('HabitBuddy')}
+                                        />
+                                    </FeatureGate>
+                                )}
                                 <FeatureGate feature={FeatureFlags.ENABLE_CONNECT}>
                                     <Drawer.Item
                                         label={this.translate('components.headerMenuRight.menuItems.chat')}

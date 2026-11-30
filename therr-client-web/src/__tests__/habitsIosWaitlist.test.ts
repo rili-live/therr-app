@@ -42,7 +42,7 @@ beforeAll((done) => {
  */
 const mountAndRun = (locale: HabitsLandingLocale = 'en-us'): void => {
     const rendered = hbs.handlebars.compile(fs.readFileSync(VIEW_PATH, 'utf8'))({
-        ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 }),
+        ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
         apiBaseJson: JSON.stringify(API_BASE),
     });
     const body = rendered.match(/<body>([\s\S]*)<\/body>/);

@@ -42,7 +42,13 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
-import { logAppEvent } from '../utilities/analyticsEvents';
+import {
+    clearPendingInvite,
+    parseUsernameInviteUrl,
+    resolveUsernameInviteAction,
+    storePendingInvite,
+} from '../utilities/pendingInvite';
+import { buildAnalyticsUserProperties, logAppEvent, setAnalyticsUser } from '../utilities/analyticsEvents';
 import getConfig from '../utilities/getConfig';
 import { sendForegroundNotification, wrapOnMessageReceived } from '../utilities/pushNotifications';
 import routes from '../routes';
@@ -309,6 +315,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     }
 
     componentDidMount() {
+        this.identifyAnalyticsUser();
+
         // (Notifee) Push Notification Click Handlers
         this.handleNotifeeBackgroundNotificationEvent();
         this.handleNotifeeForegroundNotificationEvent();
@@ -413,10 +421,14 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         }
 
         if (user?.isAuthenticated !== prevProps.user?.isAuthenticated) {
+            this.identifyAnalyticsUser();
             if (user.isAuthenticated) { // Happens after login
                 // One-shot drain: if the user opened a /claim-pact/<token> link
                 // before authenticating, redeem it now so the inviter's gate
                 // (PactOnboardingGuard) can lift on their first refresh.
+                // The invite this sign-in carried (link or typed code) has been sent with it, and
+                // the server has connected the two; forget it so a later account does not reuse it.
+                clearPendingInvite(AsyncStorage);
                 AsyncStorage.getItem('pendingPactClaimToken')
                     .then((pendingToken) => {
                         if (!pendingToken) return undefined;
@@ -548,6 +560,24 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.unsubscribeNotificationsGranted = null;
         permissions.registerPrimerListener(null);
     }
+
+    /**
+     * Give GA4 the account behind this install (#3272): without it every report counts installs,
+     * not people. Run at mount (a persisted session never passes through the login transition)
+     * and on every sign-in or sign-out. `has_active_pact` is set by the Habits dashboard, which
+     * holds the pacts.
+     */
+    identifyAnalyticsUser = () => {
+        const { user } = this.props;
+        if (user?.isAuthenticated && user.details?.id) {
+            setAnalyticsUser(user.details.id, buildAnalyticsUserProperties({
+                accessLevels: user.details?.accessLevels || [],
+                createdAt: user.details?.createdAt || null,
+            }));
+        } else if (user && user.isAuthenticated === false) {
+            setAnalyticsUser(null);
+        }
+    };
 
     // For HABITS, the first authenticated reset goes to a one-time push opt-in
     // screen (the highest-leverage retention lever — the user needs to know
@@ -2546,7 +2576,32 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             // Already-authenticated users have an account, so ignore.
             const inviteToken = url.match(inviteLinkRegex)[1];
             if (!isUserLoggedIn) {
+                // Kept for a Google/Apple sign-up too, which the server now honours (#3259).
+                storePendingInvite(AsyncStorage, { inviteToken });
                 RootNavigation.navigate('Register', { inviteToken });
+            }
+        } else if (parseUsernameInviteUrl(url)) {
+            // The share link every invite flow sends, `/invite/<username>` (#3273). Before this
+            // branch the app opened it and dropped it: the invitee landed on their dashboard with
+            // the inviter lost.
+            const inviterUserName = parseUsernameInviteUrl(url) as string;
+            const action = resolveUsernameInviteAction(inviterUserName, {
+                isUserLoggedIn,
+                isProfileIncomplete: isUserMissingProps,
+                ownUserName: user?.details?.userName,
+            });
+            if (action.kind === 'register') {
+                storePendingInvite(AsyncStorage, { inviteCode: action.inviteCode });
+                RootNavigation.navigate('Register', { inviteCode: action.inviteCode });
+            } else if (action.kind === 'viewInviter') {
+                UsersService.getByUserName(action.userName)
+                    .then((response: any) => {
+                        const inviterId = response?.data?.id;
+                        if (inviterId) {
+                            RootNavigation.navigate('ViewUser', { userInView: { id: inviterId } });
+                        }
+                    })
+                    .catch((err) => console.log('INVITE_LINK_INVITER_LOOKUP_ERROR', err?.message));
             }
         } else if (url?.match(viewMomentRegex) || url?.match(viewMomentFromDesktopRegex)) {
             const momentId = (url?.match(viewMomentRegex) || url?.match(viewMomentFromDesktopRegex))[1];
