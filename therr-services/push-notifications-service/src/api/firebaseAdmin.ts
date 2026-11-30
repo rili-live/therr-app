@@ -1810,7 +1810,7 @@ const createMessage = (
         // only substitutes params it is handed (see
         // therr-js-utilities/src/localization.ts), so calling it without them —
         // as all three of these did — shipped the literal braces to the
-        // notification tray: "{partnerName} Just Checked In".
+        // notification tray: "{partnerName} just checked in".
         case PushNotifications.Types.partnerCheckedIn: {
             const checkedInPartnerName = String(config.partnerName || config.fromUserName || '');
             baseMessage = createDataOnlyMessage({
