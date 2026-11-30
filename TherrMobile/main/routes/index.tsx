@@ -23,6 +23,7 @@ import Map from './Map';
 import Achievements from './Achievements';
 import ApiAccess from './ApiAccess';
 import AchievementClaim from './Achievements/AchievementClaim';
+import HabitBuddy from './HabitBuddy';
 import Leaderboard from './Leaderboard';
 import Drops from './Drops';
 import CreateDrop from './Drops/CreateDrop';
@@ -133,6 +134,17 @@ const routes: RouteConfig<
         component: Achievements,
         options: () => ({
             title: 'Achievements',
+            requiredFeatures: [FeatureFlags.ENABLE_ACHIEVEMENTS],
+            access: AccessPresets.EMAIL_VERIFIED,
+        }),
+    },
+    {
+        // Friends with Habits only — the drawer links here only for that brand, and the
+        // growth ladder is tuned to the habits achievements.
+        name: 'HabitBuddy',
+        component: HabitBuddy,
+        options: () => ({
+            title: 'Habit Buddy',
             requiredFeatures: [FeatureFlags.ENABLE_ACHIEVEMENTS],
             access: AccessPresets.EMAIL_VERIFIED,
         }),

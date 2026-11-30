@@ -392,7 +392,8 @@
         "notifications": "Notifications",
         "tour": "Faire le tour",
         "wallet": "Portefeuille",
-        "manageSpaces": "Mes Commerces"
+        "manageSpaces": "Mes Commerces",
+        "habitBuddy": "Compagnon d'habitudes"
       }
     },
     "imagePicker": {
@@ -2280,6 +2281,38 @@
         "delete": "Supprimer",
         "dismiss": "Retirer",
         "cancel": "Annuler"
+      }
+    },
+    "habitBuddy": {
+      "headerTitle": "Compagnon d'habitudes",
+      "actions": {
+        "giveTreat": "Donner une gâterie",
+        "playJingle": "Jouer un air"
+      },
+      "stats": {
+        "achievements": "Réalisations",
+        "daysTogether": "Jours ensemble",
+        "treatsGiven": "Gâteries données"
+      },
+      "nextStageTitle": "Prochaine étape",
+      "growthPathTitle": "Parcours de croissance",
+      "path": {
+        "reached": "Atteinte",
+        "now": "Maintenant",
+        "requirements": "{achievements} réalisations · {days} jours ensemble",
+        "requirementsAchievementsOnly": "{achievements} réalisation pour éclore"
+      },
+      "viewAchievements": "Voir les réalisations",
+      "reactions": {
+        "treat1": "Miam! Merci!",
+        "treat2": "Croustillant! Mon préféré!",
+        "treat3": "Miam miam miam... encore une?",
+        "treat4": "Vous savez toujours ce que j'aime!",
+        "jingle1": "Celle-là me fait friser la queue!",
+        "jingle2": "Pause danse!",
+        "jingle3": "Encore! Encore!",
+        "eggTreat": "L'œuf se tortille. Quelqu'un là-dedans a faim!",
+        "eggJingle": "L'œuf se balance au rythme."
       }
     }
   },
