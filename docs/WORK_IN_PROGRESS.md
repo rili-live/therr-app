@@ -98,6 +98,16 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Activation and the core loop (added 2026-11-29, Kickoff 1: #3267, #3259, #3273, #3271, #3272)
+
+- [ ] After the users-service deploy, confirm migration `20261130000001_habits.user_habits.soloGraceInviteSharedAt.js` ran (`habits.user_habits."soloGraceInviteSharedAt"` exists). Additive, nullable; neither automator reads `habits.user_habits`.
+- [ ] Deploy order: push-notifications-service before (or with) users-service. The digest starts queueing `habits-solo-grace-ending` and `pact-auto-continued` on its first run after users-service deploys; a push service without those types drops them as unsendable. Both are display pushes, so installed Friends with Habits builds render them with no app release.
+- [ ] Handset check on Friends with Habits: a test account with a grace habit 6.5 days old and no invite receives "Your … streak's solo week ends tomorrow" in the **Habits** app (or the email, with no device). An ended two-member pact where both checked in that week receives "… pact: cycle 2 started" for both members, and the pact shows as active with both members.
+- [ ] **Read-out, #3267 (baseline now, re-read 2026-12-14):** share of grace users who check in on days 8–14 of their grace habit. prod-db: `SELECT count(DISTINCT uh."userId") FILTER (WHERE EXISTS (SELECT 1 FROM habits.habit_checkins c WHERE c."userId" = uh."userId" AND c."habitGoalId" = uh."habitGoalId" AND c.status = 'completed' AND COALESCE(c."localDate", c."scheduledDate") BETWEEN (uh."soloGraceStartedAt"::date + 7) AND (uh."soloGraceStartedAt"::date + 13)))::float / NULLIF(count(DISTINCT uh."userId"), 0) AS share_checking_in_d8_14, count(DISTINCT uh."userId") AS grace_users FROM habits.user_habits uh WHERE uh."soloGraceStartedAt" < now() - interval '14 days'` — split by `soloGraceStartedAt` before / after the deploy date.
+- [ ] **Read-out, #3273 / #3259 (re-read 2026-12-14):** share of new Habits accounts connected to someone within 24 h of signing up. prod-db: `SELECT date_trunc('week', u."createdAt") AS wk, count(*) AS new_accounts, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM main."userConnections" uc WHERE uc."requestStatus" = 'complete' AND NOT uc."isConnectionBroken" AND u.id IN (uc."requestingUserId", uc."acceptingUserId") AND uc."createdAt" <= u."createdAt" + interval '24 hours')) AS connected_24h FROM main.users u WHERE u."brandVariations" @> '[{"brand":"habits"}]' AND u."createdAt" > now() - interval '8 weeks' GROUP BY 1 ORDER BY 1`. The SSO half is live with the backend deploy; the `/invite/<username>` deep link needs a Friends with Habits build.
+- [ ] **Read-out, #3271 (re-read 2027-01-05, one full cycle after deploy):** renewals per expired pact (`SELECT count(*) FILTER (WHERE EXISTS (SELECT 1 FROM habits.pacts n WHERE n."renewedFromPactId" = p.id))::float / NULLIF(count(*), 0) FROM habits.pacts p WHERE p.status = 'expired' AND p."endDate" > '<deploy date>'`) — was 0 of 19 — and paired users' day 31–37 check-in rate.
+- [ ] **Read-out, #3272:** run `npm run report:retention -- --env-file <path>` and confirm section 7's latest complete week equals a hand-run prod-db count: `SELECT count(DISTINCT c."userId") FROM habits.habit_checkins c WHERE c.status = 'completed' AND date_trunc('week', COALESCE(c."localDate", c."scheduledDate")) = date_trunc('week', CURRENT_DATE - 7)` (restricted to the report's cohort). The audit could not run this: no prod credentials in the session.
+
 ## Brand truth and the invite (added 2026-11-29, #3268 #3270 #3278 #3279 #3280 #3281)
 
 - [ ] (2026-11-29, #3278) **Check the study link before merging.** The habits landing's "Why it works" paragraph cites Matthews (2015) at `https://www.dominican.edu/sites/default/files/2020-02/gailmatthews-harvard-goals-researchsummary.pdf`. The session couldn't reach dominican.edu, so it is unverified. If it 404s, replace the link in `views/habits/landing.hbs` (`.why-source`) with the study's current home.
@@ -2698,7 +2708,7 @@ day the app has no information about — see `getCheckedInToday`.
 Still deliberately **not** a leaderboard: Friend Streak has no ranking, and
 § 2.6.5 is the open question about the board that does exist.
 
-#### 2.6.3 Pact renewal — close the fixed-cycle loop
+#### 2.6.3 Pact renewal — close the fixed-cycle loop (#3271)
 
 **Rule 6.** The RCT meta-analysis behind the article (16 studies, 2,407
 participants) found gamified interventions produce a **Hedges' g of 0.42** on

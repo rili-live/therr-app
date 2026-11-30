@@ -110,6 +110,8 @@ export const UNCAPPABLE_TYPES: Set<string> = new Set([
     'pact-invite-unclaimed',
     'habits-founder-offer',
     'habits-new-year-pact',
+    'habits-solo-grace-ending',
+    'pact-auto-continued',
     'habits-referral-reward-earned',
     'habit-pause-reminder',
 ]);

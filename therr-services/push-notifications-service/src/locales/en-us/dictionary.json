@@ -258,6 +258,14 @@
       "title": "New year, new pact",
       "body": "Pick your {year} habit and invite one friend to start January 1 with you."
     },
+    "habitsSoloGraceEnding": {
+      "title": "Your {habitName} streak's solo week ends tomorrow",
+      "body": "Invite one friend to keep checking in alone — or start a pact together."
+    },
+    "pactAutoContinued": {
+      "title": "{habitName} pact: cycle {cycleNumber} started",
+      "body": "Everyone in your pact showed up, so we kept you together for another {durationDays} days. Leave anytime."
+    },
     "challengeJoined": {
       "title": "{userName} joined your challenge",
       "body": "Your {habitName} challenge just got bigger. Check in today to stay ahead."

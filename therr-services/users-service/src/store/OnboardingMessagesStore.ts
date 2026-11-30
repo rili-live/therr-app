@@ -25,6 +25,25 @@ export interface INoHabitCandidateRow {
     settingsLocale: string | null;
 }
 
+/** A first solo habit whose grace week ends soon, with no invite shared yet (#3267). */
+export interface ISoloGraceEndingCandidateRow {
+    userId: string;
+    userHabitId: string;
+    habitGoalId: string;
+    habitGoalName: string | null;
+    soloGraceStartedAt: Date;
+    email: string | null;
+    firstName: string | null;
+    userName: string | null;
+    isUnclaimed: boolean | null;
+    settingsEmailReminders: boolean | null;
+    settingsLocale: string | null;
+    accessLevels: string[] | null;
+}
+
+/** The claim key for the solo-grace day-6 reminder. Once per grace row, ever, so no date. */
+export const soloGraceReminderMessageKey = (userHabitId: string) => `solo-grace:${userHabitId}:d6`;
+
 /** A Habits account that has earned the founder offer by checking in, still without a partner. */
 export interface INewYearPactCandidateRow {
     userId: string;
@@ -218,6 +237,56 @@ export default class OnboardingMessagesStore {
             .andWhereRaw(`NOT EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS m WHERE m."userId" = u."id")`)
             .andWhereRaw(notClaimedSql('u."id"'), [messageKey])
             .orderBy('u.createdAt', 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Active solo-grace habits whose grace ends between `endsAfter` and `endsBefore` (both computed
+     * by the caller from SOLO_GRACE_DAYS), with no shared invite and no day-6 reminder claimed yet.
+     * Invites sent and entitlement are judged by the caller per user; a habit now backed by an
+     * active pact is left out here, because the grace no longer applies to it.
+     */
+    getSoloGraceEndingCandidates(
+        graceDays: number,
+        endsAfter: Date,
+        endsBefore: Date,
+        limit: number,
+    ): Promise<ISoloGraceEndingCandidateRow[]> {
+        const endsAtSql = `h."soloGraceStartedAt" + make_interval(days => ${Math.trunc(Number(graceDays))})`;
+        const queryString = knexBuilder
+            .select([
+                'h.userId',
+                'h.id as userHabitId',
+                'h.habitGoalId',
+                'g.name as habitGoalName',
+                'h.soloGraceStartedAt',
+                'u.email',
+                'u.firstName',
+                'u.userName',
+                'u.isUnclaimed',
+                'u.settingsEmailReminders',
+                'u.settingsLocale',
+                'u.accessLevels',
+            ])
+            .from(`${USER_HABITS_TABLE_NAME} as h`)
+            .innerJoin(`${USERS_TABLE_NAME} as u`, 'u.id', 'h.userId')
+            .leftJoin(`${HABIT_GOALS_TABLE_NAME} as g`, 'g.id', 'h.habitGoalId')
+            .where('h.status', 'active')
+            .whereNotNull('h.soloGraceStartedAt')
+            .whereNull('h.soloGraceInviteSharedAt')
+            .andWhereRaw(`${endsAtSql} > ? AND ${endsAtSql} <= ?`, [endsAfter, endsBefore])
+            .andWhere((builder) => {
+                builder.where('u.settingsIsAccountSoftDeleted', false).orWhereNull('u.settingsIsAccountSoftDeleted');
+            })
+            .andWhereRaw(`NOT EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS m`
+                + ` INNER JOIN ${PACTS_TABLE_NAME} AS p ON p."id" = m."pactId" AND p."status" = 'active'`
+                + ' WHERE m."userId" = h."userId" AND m."status" = \'active\' AND p."habitGoalId" = h."habitGoalId")')
+            .andWhereRaw(`NOT EXISTS (SELECT 1 FROM ${ONBOARDING_MESSAGES_TABLE_NAME} AS o`
+                + ' WHERE o."userId" = h."userId" AND o."messageKey" = \'solo-grace:\' || h."id" || \':d6\')')
+            .orderBy('h.soloGraceStartedAt', 'asc')
             .limit(Math.max(1, limit))
             .toString();
 

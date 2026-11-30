@@ -257,6 +257,8 @@ interface ICreateMessageConfig {
     // the mobile screen cannot pick different framings from the same numbers.
     recapHeadline?: string;
     checkinCount?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started.
+    cycleNumber?: number;
     perfectDays?: number;
     // HABITS seasonal push (#3296). Copy only.
     year?: number;
@@ -572,6 +574,8 @@ const HABITS_ONLY_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.pactInviteUnclaimed,
     PushNotifications.Types.habitsFounderOffer,
     PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.partnerCheckedIn,
@@ -1547,6 +1551,33 @@ const createMessage = (
                 channelId: AndroidChannelId.rewardUpdates,
             });
             return baseMessage;
+        case PushNotifications.Types.habitsSoloGraceEnding:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.title', {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.body'),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pactAutoContinued:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pactAutoContinued.title', {
+                    cycleNumber: Number(config.cycleNumber || 2),
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.pactAutoContinued.body', {
+                    durationDays: Number(config.durationDays || 30),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
         case PushNotifications.Types.challengeJoined:
             baseMessage = createNotificationMessage({
                 data: modifiedData,
@@ -2232,6 +2263,8 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.habitsFounderOffer,
     PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.inviteFriendsReminder,

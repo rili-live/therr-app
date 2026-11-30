@@ -258,6 +258,14 @@
       "title": "Nouvelle année, nouveau pacte",
       "body": "Choisis ton habitude pour {year} et invite un ami à commencer avec toi le 1er janvier."
     },
+    "habitsSoloGraceEnding": {
+      "title": "Ta semaine en solo pour {habitName} se termine demain",
+      "body": "Invite un ami pour continuer à t'enregistrer seul, ou commencez un pacte ensemble."
+    },
+    "pactAutoContinued": {
+      "title": "Pacte {habitName} : le cycle {cycleNumber} a commencé",
+      "body": "Tout le monde dans ton pacte a été au rendez-vous, alors on vous garde ensemble {durationDays} jours de plus. Tu peux quitter quand tu veux."
+    },
     "challengeJoined": {
       "title": "{userName} a rejoint ton défi",
       "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance."
