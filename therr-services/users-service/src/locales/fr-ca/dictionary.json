@@ -82,6 +82,7 @@
             "tooManyBuddyRequests": "Tu cherches déjà un partenaire pour {limit} habitudes. Attends un jumelage ou annules-en une d'abord",
             "buddyRequestNotFound": "Tu ne cherches plus de partenaire pour cette habitude",
             "buddyBusy": "Beaucoup de gens commencent cette habitude en ce moment. Réessaie dans un instant",
+            "buddyUnavailable": "Personne n'est disponible pour faire équipe avec toi sur cette habitude en ce moment. Invite un ami ou rejoins un pacte ouvert",
             "buddyAlreadyInPact": "Tu es déjà dans un pacte pour cette habitude",
             "joinRequestCreatorOnly": "Seule la personne qui a créé ce pacte peut répondre aux demandes",
             "joinRequesterAtCapacity": "Cette personne ne peut pas ajouter une autre habitude pour l'instant, alors elle ne peut pas encore se joindre"
