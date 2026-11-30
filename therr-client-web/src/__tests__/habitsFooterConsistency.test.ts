@@ -24,7 +24,7 @@ const renderView = (fileName: string): string => {
         userName: 'someuser',
         // The landing page is the one localized view; render it as the English page it is
         // at '/', footer copy included, so its footer is compared as visitors see it.
-        ...(fileName === 'landing.hbs' ? buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3 }) : {}),
+        ...(fileName === 'landing.hbs' ? buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }) : {}),
     });
 };
 
@@ -96,14 +96,14 @@ describe('habits footer consistency', () => {
         // Every view but the landing omits footerCopy and gets the fallback inline in the
         // partial; the English landing passes the dictionary. If the two drift, the footer
         // differs between '/' and every other habits page.
-        const { footerCopy } = buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3 });
+        const { footerCopy } = buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 });
         const partial = hbs.handlebars.compile('{{> habitsFooter}}');
 
         expect(partial({ footerCopy })).toBe(partial({}));
     });
 
     it.each(['es', 'fr-ca'] as const)('translates the footer on the %s landing page', (locale) => {
-        const { footerCopy } = buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 });
+        const { footerCopy } = buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 });
         const rendered = hbs.handlebars.compile('{{> habitsFooter}}')({ footerCopy });
 
         expect(rendered).toContain(footerCopy.privacyPolicy);

@@ -72,4 +72,40 @@ export const matchHabitsInviteRoute = (pathname: string): IHabitsInviteRouteMatc
     return null;
 };
 
+/**
+ * Language prefixes an invite path can carry: the app's locale prefixes ('/es', '/fr-ca', from
+ * TherrMobile utilities/shareUrls.ts getLocaleUrlPrefix) and the landing page's own '/fr'. Current
+ * Friends with Habits builds share unprefixed links and put the sharer's language on `?lang=`
+ * instead; the prefix is accepted so a prefixed link (an older build, a Therr-style link, a
+ * hand-edited URL) still opens the invite in that language rather than the allowlist 404.
+ */
+const INVITE_LOCALE_PREFIX_RE = /^\/(es|fr|fr-ca)(?=\/)/;
+
+export type HabitsInviteLocaleCode = 'es' | 'fr';
+
+/** Splits a leading language prefix off an invite path, and says which language it names. */
+export const splitHabitsInviteLocalePrefix = (pathname: string): { localeCode: HabitsInviteLocaleCode | null; path: string } => {
+    const match = pathname.match(INVITE_LOCALE_PREFIX_RE);
+    if (!match) {
+        return { localeCode: null, path: pathname };
+    }
+    return {
+        localeCode: match[1] === 'es' ? 'es' : 'fr',
+        path: pathname.slice(match[0].length),
+    };
+};
+
+/**
+ * The share card of an invite lives at '/og' + the invite's own path ('/og/invite/<user>',
+ * '/og/es/invite/<user>', '/og/claim-pact/<token>'), so no route has to tell a username apart
+ * from 'card.png'. Returns the invite path the card is for, or null.
+ */
+const INVITE_CARD_PREFIX = '/og';
+
+export const matchHabitsInviteCardPath = (pathname: string): string | null => (
+    pathname.indexOf(`${INVITE_CARD_PREFIX}/`) === 0 ? pathname.slice(INVITE_CARD_PREFIX.length) : null
+);
+
+export const buildHabitsInviteCardPath = (invitePath: string): string => `${INVITE_CARD_PREFIX}${invitePath}`;
+
 export default matchHabitsInviteRoute;

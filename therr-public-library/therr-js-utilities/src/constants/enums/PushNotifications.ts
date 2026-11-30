@@ -99,6 +99,10 @@ export enum Types {
     pactInviteUnclaimed = 'pact-invite-unclaimed',
     // To a user who has checked in 3+ times over their first week and still has no partner.
     habitsFounderOffer = 'habits-founder-offer',
+    // To a user whose first solo habit's grace week ends within a day, with no invite sent yet (#3267).
+    habitsSoloGraceEnding = 'habits-solo-grace-ending',
+    // To every member of a pact the digest carried into its next cycle, all members still active (#3271).
+    pactAutoContinued = 'pact-auto-continued',
 
     // HABITS: Growth loops. Display pushes with no click action, like the onboarding set above.
     //

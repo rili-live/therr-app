@@ -414,7 +414,8 @@
                 "notifications": "Notificaciones",
                 "tour": "Hacer un recorrido",
                 "wallet": "Billetera",
-                "manageSpaces": "Mis Negocios"
+                "manageSpaces": "Mis Negocios",
+                "habitBuddy": "Compañero de hábitos"
             }
         },
         "imagePicker": {
@@ -3754,6 +3755,38 @@
                 "delete": "Eliminar",
                 "dismiss": "Quitar",
                 "cancel": "Cancelar"
+            }
+        },
+        "habitBuddy": {
+            "headerTitle": "Compañero de hábitos",
+            "actions": {
+                "giveTreat": "Dar un premio",
+                "playJingle": "Tocar una melodía"
+            },
+            "stats": {
+                "achievements": "Logros",
+                "daysTogether": "Días juntos",
+                "treatsGiven": "Premios dados"
+            },
+            "nextStageTitle": "Siguiente etapa",
+            "growthPathTitle": "Camino de crecimiento",
+            "path": {
+                "reached": "Alcanzada",
+                "now": "Ahora",
+                "requirements": "{achievements} logros · {days} días juntos",
+                "requirementsAchievementsOnly": "{achievements} logro para eclosionar"
+            },
+            "viewAchievements": "Ver logros",
+            "reactions": {
+                "treat1": "¡Mmm! ¡Gracias!",
+                "treat2": "¡Crujiente! ¡Mi favorito!",
+                "treat3": "Ñam ñam ñam... ¿me das otro?",
+                "treat4": "¡Siempre sabes lo que me gusta!",
+                "jingle1": "¡Esa me hace enroscar la cola!",
+                "jingle2": "¡Hora de bailar!",
+                "jingle3": "¡Otra vez! ¡Otra vez!",
+                "eggTreat": "El huevo se mueve. ¡Alguien ahí dentro tiene hambre!",
+                "eggJingle": "El huevo se mece al ritmo."
             }
         }
     },

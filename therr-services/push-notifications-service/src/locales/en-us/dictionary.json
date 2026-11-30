@@ -136,7 +136,7 @@
       "body": "Share your invite link and you'll both earn rewards when your friends join!"
     },
     "streakAtRisk": {
-      "title": "Keep Your Streak Going",
+      "title": "Keep your streak going",
       "body": "Your {streakCount}-day {habitName} streak is ready for today. One check-in before the day ends extends it.",
       "bodyWithFreeze": "Your {streakCount}-day {habitName} streak is ready for today. A streak freeze has your back if you miss ({freezesRemaining} left) — and checking in keeps it in your pocket.",
       "bodyMultiple": "{habitCount} streaks are ready for today — {habitNames}. Check in before the day ends to extend them.",
@@ -144,7 +144,7 @@
       "bodyOfferPause": "Your {streakCount}-day {habitName} streak is ready for today, and you're out of streak freezes. Check in before the day ends to extend it — or pause it if you need a break."
     },
     "streakFreezeUsed": {
-      "title": "Your Streak Survived",
+      "title": "Your streak survived",
       "body": "You missed a day on {habitName}, so a streak freeze covered it — your {streakCount}-day streak is intact. {freezesRemaining} freeze(s) left."
     },
     "pledgeMissed": {
@@ -153,23 +153,23 @@
       "charityFallback": "charity"
     },
     "streakBroken": {
-      "title": "Streak Reset",
+      "title": "Streak reset",
       "body": "Your {streakCount}-day {habitName} streak ended — start a new one today."
     },
     "streakMilestone": {
-      "title": "Milestone Hit!",
+      "title": "Milestone hit!",
       "body": "{streakCount} days strong on {habitName} — keep the momentum going."
     },
     "newPersonalRecord": {
-      "title": "New Personal Record",
+      "title": "New personal record",
       "body": "You just beat your old {habitName} record of {previousRecordDays} days. Now at {streakCount}!"
     },
     "partnerCheckedIn": {
-      "title": "{partnerName} Just Checked In",
+      "title": "{partnerName} just checked in",
       "body": "{partnerName} hit Day {streakCount} on {habitName} — check in and keep pace together."
     },
     "partnerMissedDay": {
-      "title": "{partnerName} Missed a Day",
+      "title": "{partnerName} missed a day",
       "body": "{partnerName} skipped {habitName} yesterday — send some encouragement."
     },
     "pactMessage": {
@@ -178,35 +178,35 @@
       "bodyNoPreview": "{userName} sent a message to your pact."
     },
     "partnerCelebrated": {
-      "title": "{partnerName} Sent a Celebration",
+      "title": "{partnerName} sent a celebration",
       "body": "{partnerName} just cheered you on — open the app to see what they said."
     },
     "pactInvitation": {
-      "title": "You've Been Invited to a Pact",
+      "title": "You've been invited to a pact",
       "body": "{userName} invited you to do {habitName} together — accountability starts here.",
       "pressActionAccept": "Accept",
       "pressActionView": "View"
     },
     "pactNudge": {
-      "title": "A Friendly Nudge",
+      "title": "A friendly nudge",
       "body": "{partnerName} is still waiting on you to join the {habitName} pact — accountability starts here.",
       "pressActionAccept": "Accept",
       "pressActionView": "View"
     },
     "pactAccepted": {
-      "title": "Pact Accepted!",
+      "title": "Pact accepted!",
       "body": "{partnerName} is in. You're both committed to {habitName} — first check-in starts the streak."
     },
     "pactDeclined": {
-      "title": "Pact Declined",
+      "title": "Pact declined",
       "body": "{partnerName} can't commit to this one. Invite someone else to keep the goal alive."
     },
     "pactMemberLeft": {
-      "title": "A Member Left Your Pact",
+      "title": "A member left your pact",
       "body": "{partnerName} left your group pact. Everyone else is still in — your streak keeps going."
     },
     "pactCompleted": {
-      "title": "Pact Complete!",
+      "title": "Pact complete!",
       "body": "You and {partnerName} finished your {habitName} pact — that's a win for both of you."
     },
     "pactExpiring": {
@@ -215,7 +215,7 @@
       "bodyWithStreak": "You're on a {streakCount}-day streak. Renew for another {durationDays} days and keep it going."
     },
     "pactEnded": {
-      "title": "Your {habitName} Pact Wrapped Up",
+      "title": "Your {habitName} pact wrapped up",
       "body": "{durationDays} days in. Most habits take months, not weeks — start a new cycle and your streak carries over.",
       "bodyWithStreak": "Your {streakCount}-day streak comes with you. Start another {durationDays} days in one tap."
     },
@@ -252,18 +252,26 @@
     },
     "habitsFounderOffer": {
       "title": "{checkinCount} check-ins. You're building something.",
-      "body": "Unlock unlimited habits for life with one payment. No subscription."
+      "body": "Get Plus for life with one payment through Google Play: unlimited habits, nothing to renew."
+    },
+    "habitsSoloGraceEnding": {
+      "title": "Your {habitName} streak's solo week ends tomorrow",
+      "body": "Invite one friend to keep checking in alone — or start a pact together."
+    },
+    "pactAutoContinued": {
+      "title": "{habitName} pact: cycle {cycleNumber} started",
+      "body": "Everyone in your pact showed up, so we kept you together for another {durationDays} days. Leave anytime."
     },
     "challengeJoined": {
       "title": "{userName} joined your challenge",
       "body": "Your {habitName} challenge just got bigger. Check in today to stay ahead."
     },
     "habitsReferralRewardEarned": {
-      "title": "You unlocked Friends with Habits for life",
-      "body": "Your friends kept showing up, so everything is unlocked. No payment, no subscription. Thank you for bringing them."
+      "title": "You unlocked Friends with Habits Plus for life",
+      "body": "Your friends kept showing up, so Plus is yours for life. No payment needed. Thank you for bringing them."
     },
     "dailyHabitReminder": {
-      "title": "Time to Check In",
+      "title": "Time to check in",
       "body": "Log {habitName} today — one check-in gets your streak going.",
       "bodyMultiple": "{habitCount} habits are waiting today — {habitNames}. One check-in gets you started.",
       "bodyWeekly": "{weekDone} of {weekTarget} on {habitName} this week — {daysLeft} day(s) left to finish it."
@@ -296,11 +304,11 @@
       }
     },
     "morningMotivation": {
-      "title": "Good Morning",
+      "title": "Good morning",
       "body": "Today is a fresh chance to build the habit you committed to. Let's go."
     },
     "eveningCheckIn": {
-      "title": "Your Chance to Extend Your Streak",
+      "title": "Your chance to extend your streak",
       "body": "Extend your {streakCount}-day {habitName} streak before the night ends. One check-in does it.",
       "bodyWithFreeze": "Extend your {streakCount}-day {habitName} streak before the night ends. A streak freeze has your back ({freezesRemaining} left) — and checking in keeps it in your pocket.",
       "bodyMultiple": "There's still time tonight to extend {habitCount} streaks — {habitNames}.",
@@ -308,7 +316,7 @@
       "bodyOfferPause": "Extend your {streakCount}-day {habitName} streak before the night ends — or, with no freezes left, pause it to keep it safe while you take a break."
     },
     "weeklyRecap": {
-      "title": "Last Week In Review",
+      "title": "Last week in review",
       "titlePerfect": "A Perfect Week",
       "body": {
         "perfectWeek": "All seven days upheld and {checkinCount} check-ins. Tap to see the week you just had.",
@@ -319,34 +327,34 @@
       }
     },
     "habitEstablished": {
-      "title": "{habitName} Is Sticking",
+      "title": "{habitName} is sticking",
       "body": "{consistencyPercent}% consistent over {dayCount} days. We'll ease off the daily reminders — you've got this one."
     },
     "habitAutomaticity": {
-      "title": "This One's Automatic",
+      "title": "This one's automatic",
       "body": "{dayCount} days of {habitName}. Research puts habits around here when they stop taking willpower. Daily reminders off — we'll just check in now and then."
     },
     "habitMaintenanceCheckIn": {
-      "title": "{dayCount}-Day Check-In",
+      "title": "{dayCount}-day check-in",
       "body": "Still going with {habitName}? You're {consistencyPercent}% consistent since we backed off. Tap to confirm you're on track."
     },
     "habitComeback": {
-      "title": "Want to Restart {habitName}?",
+      "title": "Want to restart {habitName}?",
       "body": "You held this {bestStreakCount} days once — that doesn't go away. Ready to start a fresh streak?"
     },
     "habitPauseReminder": {
       "week": {
-        "title": "Ready to Pick Up {habitName}?",
+        "title": "Ready to pick up {habitName}?",
         "body": "It's been a week since you paused. Resume whenever you're ready — one check-in starts it back up.",
         "bodyWithStreak": "It's been a week since you paused. Your {streakCount}-day streak is right where you left it — one check-in picks it back up."
       },
       "twoWeeks": {
-        "title": "Still on a Break From {habitName}?",
+        "title": "Still on a break from {habitName}?",
         "body": "Two weeks paused. A small check-in today is all a restart takes.",
         "bodyWithStreak": "Two weeks paused, and your {streakCount}-day streak is still safe. A small check-in today gets it moving again."
       },
       "final": {
-        "title": "Last Reminder About {habitName}",
+        "title": "Last reminder about {habitName}",
         "body": "A month paused. This is the last time we'll ask — resume it when you're ready, or archive it if it's run its course.",
         "bodyWithStreak": "A month paused. Your {streakCount}-day streak stays saved, and this is the last time we'll ask — resume it when you're ready, or archive it if it's run its course."
       }

@@ -293,6 +293,34 @@ const BRANCH_KEYS = /[Bb]/g;
 /** A sprite with its branch pixels made transparent — the layer that animates. */
 export const getCreatureRows = (rows: ReadonlyArray<string>): string[] => rows.map((row) => row.replace(BRANCH_KEYS, '.'));
 
+/**
+ * The same sprite with a happy face: every open eye (a `WE` over `EE` block — the same in
+ * each hatched stage) closes into a contented squint, a dark lid line over the lit skin
+ * beneath it, and the cheek blushes. The egg has no eyes and comes back unchanged.
+ */
+export const getHappyRows = (rows: ReadonlyArray<string>): string[] => {
+    const next = rows.map((row) => row.split(''));
+    for (let y = 0; y < next.length - 1; y += 1) {
+        for (let x = 0; x < next[y].length - 1; x += 1) {
+            if (next[y][x] === 'W' && next[y][x + 1] === 'E' && next[y + 1][x] === 'E' && next[y + 1][x + 1] === 'E') {
+                next[y][x] = 'E';
+                next[y + 1][x] = 'L';
+                next[y + 1][x + 1] = 'L';
+            }
+        }
+    }
+    return next.map((row) => row.join('').replace(/GR/g, 'RR'));
+};
+
+/**
+ * A palette that draws every creature pixel in one muted tone — the silhouette shown for a
+ * growth stage the user has not reached yet, so the path teases its shape without its colors.
+ */
+export const getSilhouettePalette = (colors: ICompanionThemeColors, tone: string): { [key: string]: string } => {
+    const palette = getCompanionPalette(colors);
+    return Object.fromEntries(Object.keys(palette).map((key) => [key, key === 'B' || key === 'b' ? palette[key] : tone]));
+};
+
 /** The static branch layer drawn behind every stage: a full-width bough on rows 21-22. */
 export const BRANCH_ROWS: ReadonlyArray<string> = Array.from({ length: SPRITE_SIZE }, (_, y) => {
     if (y === 21) return 'B'.repeat(SPRITE_SIZE);
