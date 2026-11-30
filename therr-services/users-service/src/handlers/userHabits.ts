@@ -1,4 +1,5 @@
 import { RequestHandler } from 'express';
+import { validate as isUuid } from 'uuid';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import {
@@ -750,6 +751,12 @@ const getSoloEligibility: RequestHandler = async (req: any, res: any) => {
 const markSoloGraceInviteShared: RequestHandler = async (req: any, res: any) => {
     const { userId } = parseHeaders(req.headers);
     const { id } = req.params;
+
+    // Postgres rejects a malformed uuid with an error, which would surface as a 500; it is simply
+    // not one of the caller's habits.
+    if (!isUuid(String(id))) {
+        return handleHttpError({ res, message: `Solo grace habit not found with id ${id}`, statusCode: 404 });
+    }
 
     try {
         const row = await Store.userHabits.markSoloGraceInviteShared(id, userId);
