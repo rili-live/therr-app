@@ -9,6 +9,7 @@ import {
     USER_HABITS_TABLE_NAME,
     USERS_TABLE_NAME,
 } from './tableNames';
+import { USER_DEVICE_TOKENS_TABLE_NAME } from './UserDeviceTokensStore';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -341,9 +342,14 @@ export default class OnboardingMessagesStore {
     }
 
     /**
-     * Everyone enrolled in the brand who has not had this year's New Year pact push (#3296):
-     * real, live accounts, oldest first. Device and push-preference checks happen in the pass,
-     * against the same reads every other nurture message uses.
+     * Everyone enrolled in the brand who has not had this year's New Year pact push (#3296) and can
+     * receive it: real, live accounts with a device registered on this brand and neither habit nor
+     * marketing pushes switched off. Oldest first.
+     *
+     * Reach is filtered here, not only in the pass, because the pass leaves an unreachable user
+     * unclaimed: had they stayed in this list they would come back on every run, oldest first, and
+     * enough of them would fill the row cap and keep newer, reachable accounts from ever being read.
+     * The pass still re-checks the same three things against its own reads.
      */
     getNewYearPactCandidates(brand: string, messageKey: string, limit: number): Promise<INewYearPactCandidateRow[]> {
         const queryString = knexBuilder
@@ -355,6 +361,18 @@ export default class OnboardingMessagesStore {
             })
             .andWhere((builder) => {
                 builder.where('u.settingsIsAccountSoftDeleted', false).orWhereNull('u.settingsIsAccountSoftDeleted');
+            })
+            .andWhere((builder) => {
+                builder.where('u.settingsPushHabitReminders', true).orWhereNull('u.settingsPushHabitReminders');
+            })
+            .andWhere((builder) => {
+                builder.where('u.settingsPushMarketing', true).orWhereNull('u.settingsPushMarketing');
+            })
+            .whereExists((builder) => {
+                builder.select(knexBuilder.raw('1'))
+                    .from(`${USER_DEVICE_TOKENS_TABLE_NAME} as t`)
+                    .whereRaw('t."userId" = u."id"')
+                    .andWhere('t.brandVariation', brand);
             })
             .andWhereRaw(notClaimedSql('u."id"'), [messageKey])
             .orderBy('u.createdAt', 'asc')
