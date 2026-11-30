@@ -392,7 +392,8 @@
         "notifications": "Notifications",
         "tour": "Take a Tour",
         "wallet": "Wallet",
-        "manageSpaces": "My Business Spaces"
+        "manageSpaces": "My Business Spaces",
+        "habitBuddy": "Habit Buddy"
       }
     },
     "imagePicker": {
@@ -2280,6 +2281,38 @@
         "delete": "Delete",
         "dismiss": "Remove",
         "cancel": "Cancel"
+      }
+    },
+    "habitBuddy": {
+      "headerTitle": "Habit Buddy",
+      "actions": {
+        "giveTreat": "Give a treat",
+        "playJingle": "Play a jingle"
+      },
+      "stats": {
+        "achievements": "Achievements",
+        "daysTogether": "Days together",
+        "treatsGiven": "Treats given"
+      },
+      "nextStageTitle": "Next stage",
+      "growthPathTitle": "Growth path",
+      "path": {
+        "reached": "Reached",
+        "now": "Now",
+        "requirements": "{achievements} achievements · {days} days together",
+        "requirementsAchievementsOnly": "{achievements} achievement to hatch"
+      },
+      "viewAchievements": "View achievements",
+      "reactions": {
+        "treat1": "Yum! Thank you!",
+        "treat2": "Crunchy! My favorite!",
+        "treat3": "Nom nom nom... more please?",
+        "treat4": "You always know what I like!",
+        "jingle1": "That one makes my tail curl!",
+        "jingle2": "Dance break!",
+        "jingle3": "Again! Again!",
+        "eggTreat": "The egg wiggles. Someone in there is hungry!",
+        "eggJingle": "The egg rocks along to the beat."
       }
     }
   },
