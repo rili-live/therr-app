@@ -48,7 +48,7 @@ import {
     resolveUsernameInviteAction,
     storePendingInvite,
 } from '../utilities/pendingInvite';
-import { logAppEvent } from '../utilities/analyticsEvents';
+import { buildAnalyticsUserProperties, logAppEvent, setAnalyticsUser } from '../utilities/analyticsEvents';
 import getConfig from '../utilities/getConfig';
 import { sendForegroundNotification, wrapOnMessageReceived } from '../utilities/pushNotifications';
 import routes from '../routes';
@@ -315,6 +315,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     }
 
     componentDidMount() {
+        this.identifyAnalyticsUser();
+
         // (Notifee) Push Notification Click Handlers
         this.handleNotifeeBackgroundNotificationEvent();
         this.handleNotifeeForegroundNotificationEvent();
@@ -419,6 +421,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         }
 
         if (user?.isAuthenticated !== prevProps.user?.isAuthenticated) {
+            this.identifyAnalyticsUser();
             if (user.isAuthenticated) { // Happens after login
                 // One-shot drain: if the user opened a /claim-pact/<token> link
                 // before authenticating, redeem it now so the inviter's gate
@@ -557,6 +560,24 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.unsubscribeNotificationsGranted = null;
         permissions.registerPrimerListener(null);
     }
+
+    /**
+     * Give GA4 the account behind this install (#3272): without it every report counts installs,
+     * not people. Run at mount (a persisted session never passes through the login transition)
+     * and on every sign-in or sign-out. `has_active_pact` is set by the Habits dashboard, which
+     * holds the pacts.
+     */
+    identifyAnalyticsUser = () => {
+        const { user } = this.props;
+        if (user?.isAuthenticated && user.details?.id) {
+            setAnalyticsUser(user.details.id, buildAnalyticsUserProperties({
+                accessLevels: user.details?.accessLevels || [],
+                createdAt: user.details?.createdAt || null,
+            }));
+        } else if (user && user.isAuthenticated === false) {
+            setAnalyticsUser(null);
+        }
+    };
 
     // For HABITS, the first authenticated reset goes to a one-time push opt-in
     // screen (the highest-leverage retention lever — the user needs to know

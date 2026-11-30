@@ -39,7 +39,7 @@ import {
 } from '../../utilities/soloGrace';
 import celebrationQueue, { enqueueStreakCelebration } from '../../utilities/celebrationQueue';
 import PactOnboardingGuard from '../../components/Habits/PactOnboardingGuard';
-import { logAppEvent } from '../../utilities/analyticsEvents';
+import { buildAnalyticsUserProperties, logAppEvent, setAnalyticsUserProperties } from '../../utilities/analyticsEvents';
 import { toLocalDateKey } from '../../utilities/localDateKey';
 import { onHabitCheckinCompleted } from '../../utilities/habitCheckinMoments';
 import { DURATION, showToast } from '../../utilities/toasts';
@@ -302,6 +302,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     componentDidUpdate(prevProps: IHabitsDashboardProps) {
+        // GA4's `has_active_pact`, so paired and solo users can be told apart in its reports (#3272).
+        // Only once the list has loaded: an unloaded list is not "no pact".
+        if (prevProps.habits?.activePacts !== this.props.habits?.activePacts && Array.isArray(this.props.habits?.activePacts)) {
+            setAnalyticsUserProperties(buildAnalyticsUserProperties({
+                hasActivePact: this.props.habits.activePacts.some((pact) => pact.status === 'active'),
+            }));
+        }
+
         // A check-in moved the numerator, or a habit started, archived or lost its pact moved
         // the denominator — keep the widget's "2/3" in step with the progress card either way.
         // The daily streak too: its `isAtStakeToday` is the streak widget's evening warning.

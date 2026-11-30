@@ -1,4 +1,7 @@
-import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
+import {
+    getAnalytics, logEvent, setUserId, setUserProperties,
+} from '@react-native-firebase/analytics';
+import { hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 
 /**
  * The one way this app records an analytics event.
@@ -63,5 +66,85 @@ export const logAppEvent = (name: string, params: Record<string, any> = {}): voi
         console.log(err);
     }
 };
+
+/**
+ * The ISO week a timestamp falls in, as `2026-W48`, or undefined for a missing or invalid date.
+ * Used for `signup_week`, so GA4 cohorts line up with the server's weekly engaged-users series
+ * (scripts/retention-report § 7), which is also by ISO week.
+ */
+export const toIsoWeek = (value?: string | Date | null): string | undefined => {
+    if (!value) {
+        return undefined;
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return undefined;
+    }
+    const day = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+    const weekday = day.getUTCDay() || 7;
+    day.setUTCDate(day.getUTCDate() + 4 - weekday);
+    const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
+    const week = Math.ceil(((day.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
+    return `${day.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+};
+
+/**
+ * The user properties GA4 segments by (#3272). Values are strings or null — GA4 user properties are
+ * strings, and null clears one — and a property this caller does not know is left out entirely, so
+ * Layout (which knows the account) and the Habits dashboard (which knows the pacts) can each set
+ * their half without erasing the other's.
+ */
+export const buildAnalyticsUserProperties = ({
+    accessLevels,
+    createdAt,
+    hasActivePact,
+}: {
+    accessLevels?: string[] | null;
+    createdAt?: string | Date | null;
+    hasActivePact?: boolean;
+}): Record<string, string | null> => ({
+    ...(accessLevels !== undefined ? { is_entitled: String(hasHabitsPremiumEntitlement(accessLevels || [])) } : {}),
+    ...(createdAt !== undefined ? { signup_week: toIsoWeek(createdAt) || null } : {}),
+    ...(hasActivePact !== undefined ? { has_active_pact: String(hasActivePact) } : {}),
+});
+
+/**
+ * Tie this install's events to the signed-in account (#3272). Without a user id GA4 counts
+ * installs, not people, so one person on two phones read as two engaged users and a reinstall as a
+ * new one. Failure is swallowed for the same reasons as `logAppEvent`.
+ */
+export const setAnalyticsUser = (userId: string | null | undefined, properties: Record<string, string | null> = {}): void => {
+    try {
+        const analytics = getAnalytics();
+        setUserId(analytics, userId ? String(userId) : null).catch((err) => console.log(err));
+        if (Object.keys(properties).length) {
+            setUserProperties(analytics, properties).catch((err) => console.log(err));
+        }
+    } catch (err) {
+        console.log(err);
+    }
+};
+
+/** Set user properties alone, leaving the user id as it is. */
+export const setAnalyticsUserProperties = (properties: Record<string, string | null>): void => {
+    if (!Object.keys(properties).length) {
+        return;
+    }
+    try {
+        setUserProperties(getAnalytics(), properties).catch((err) => console.log(err));
+    } catch (err) {
+        console.log(err);
+    }
+};
+
+/**
+ * Whether a check-in response is the day's first completion of that habit, as opposed to a re-save
+ * (a note or photo added to a check-in already made). The service answers a first completion with
+ * its freeze accounting (`graceDaysConsumed`, always a number on that path) and a re-save without it
+ * (users-service `habitCheckins.ts`). Used so an event is logged once per check-in, not per save.
+ */
+export const isFirstCompletionResponse = (checkin: any): boolean => (
+    checkin?.status === 'completed' && typeof checkin?.graceDaysConsumed === 'number'
+);
 
 export default logAppEvent;

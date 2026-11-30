@@ -11,6 +11,7 @@ import { PushNotifications } from 'therr-js-utilities/constants';
 import { createAndroidNotificationChannels, sendBackgroundNotification, wrapOnMessageReceived } from './main/utilities/pushNotifications';
 import { getAndroidChannelFromClickActionId } from './main/constants';
 import completeCheckinInBackground from './main/utilities/backgroundCheckin';
+import { logAppEvent } from './main/utilities/analyticsEvents';
 import refreshHabitsWidgetInBackground, { shouldRefreshWidgetForPush } from './main/utilities/habitsWidgetRefresh';
 import { WIDGET_REFRESH_TASK_KEY } from './main/utilities/habitsWidget';
 import translate from './main/utilities/translator';
@@ -148,6 +149,14 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
         notificationQueueId: typeof notificationQueueId === 'string' ? notificationQueueId : undefined,
         pressActionId: pressAction?.id,
     });
+
+    // GA4 never saw a check-in made from the notification tray with the app closed (#3272). The
+    // headless task shares the app's JS runtime and native modules, so analytics is available;
+    // logAppEvent swallows any failure, so this can never change the check-in's outcome. The user
+    // id set by the app's last session carries over.
+    if (didCheckIn) {
+        logAppEvent('habit_checkin_complete', { source: 'trayHeadless', hasProof: false });
+    }
 
     if (notification?.id) {
         await notifee.cancelNotification(notification.id).catch(() => undefined);
