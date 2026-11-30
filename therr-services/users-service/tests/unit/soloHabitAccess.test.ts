@@ -6,6 +6,8 @@ import { markSoloGraceInviteShared } from '../../src/handlers/userHabits';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const USER_ID = 'aaaaaaaa-0000-4000-8000-00000000000a';
+const USER_HABIT_ID = 'bbbbbbbb-0000-4000-8000-00000000000b';
+const OTHER_USER_HABIT_ID = 'cccccccc-0000-4000-8000-00000000000c';
 
 const graceRow = (daysAgo: number, extra: Record<string, any> = {}) => ({
     id: 'uh-1',
@@ -59,9 +61,9 @@ describe('POST /habits/user-habits/:id/invite-shared', () => {
         sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(0);
         const { captured, res } = buildRes();
 
-        await markSoloGraceInviteShared({ headers: { 'x-userid': USER_ID }, params: { id: 'uh-1' } } as any, res, (() => undefined) as any);
+        await markSoloGraceInviteShared({ headers: { 'x-userid': USER_ID }, params: { id: USER_HABIT_ID } } as any, res, (() => undefined) as any);
 
-        expect(markStub.calledWith('uh-1', USER_ID)).to.equal(true);
+        expect(markStub.calledWith(USER_HABIT_ID, USER_ID)).to.equal(true);
         expect(captured.statusCode).to.equal(200);
         expect(captured.body.soloGrace).to.include({ isLocked: false, hasSharedInvite: true });
     });
@@ -70,8 +72,18 @@ describe('POST /habits/user-habits/:id/invite-shared', () => {
         sinon.stub(Store.userHabits, 'markSoloGraceInviteShared').resolves(undefined);
         const { captured, res } = buildRes();
 
-        await markSoloGraceInviteShared({ headers: { 'x-userid': USER_ID }, params: { id: 'uh-x' } } as any, res, (() => undefined) as any);
+        await markSoloGraceInviteShared({ headers: { 'x-userid': USER_ID }, params: { id: OTHER_USER_HABIT_ID } } as any, res, (() => undefined) as any);
 
         expect(captured.statusCode).to.equal(404);
+    });
+
+    it('404s a malformed id without querying, rather than a 500 from Postgres', async () => {
+        const markStub = sinon.stub(Store.userHabits, 'markSoloGraceInviteShared').resolves(undefined);
+        const { captured, res } = buildRes();
+
+        await markSoloGraceInviteShared({ headers: { 'x-userid': USER_ID }, params: { id: 'not-a-uuid' } } as any, res, (() => undefined) as any);
+
+        expect(captured.statusCode).to.equal(404);
+        expect(markStub.called).to.equal(false);
     });
 });

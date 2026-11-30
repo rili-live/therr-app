@@ -82,6 +82,7 @@
             "tooManyBuddyRequests": "You're already looking for a buddy on {limit} habits. Wait for a match, or cancel one first",
             "buddyRequestNotFound": "You're not looking for a buddy on that habit anymore",
             "buddyBusy": "Lots of people are starting this habit right now. Try again in a moment",
+            "buddyUnavailable": "Nobody on this habit is free to pair with you right now. Invite a friend, or join an open pact instead",
             "buddyAlreadyInPact": "You're already in a pact on this habit",
             "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests",
             "joinRequesterAtCapacity": "They can't take on another habit right now, so they can't join yet"

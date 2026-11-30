@@ -254,6 +254,10 @@
       "title": "{checkinCount} check-ins. You're building something.",
       "body": "Get Plus for life with one payment through Google Play: unlimited habits, nothing to renew."
     },
+    "habitsNewYearPact": {
+      "title": "New year, new pact",
+      "body": "Pick your {year} habit and invite one friend to start January 1 with you."
+    },
     "habitsSoloGraceEnding": {
       "title": "Your {habitName} streak's solo week ends tomorrow",
       "body": "Invite one friend to keep checking in alone — or start a pact together."

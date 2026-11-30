@@ -70,7 +70,13 @@ export const shouldAutoContinuePact = async (pact: any, activeMembers: any[]): P
  * in that case nothing is created and the caller should not announce a continuation.
  *
  * Successor first, expiry second, as in `renewPact`: a failure between the two leaves the old pact
- * `active` and past its end, so the next run sweeps it again and finds the successor.
+ * `active` and past its end, so the next run sweeps it again and finds the successor (the digest
+ * then ends the old pact quietly — see `getLiveSuccessor`).
+ *
+ * A failure while building the successor (its members, or activating it) deletes it again before
+ * rethrowing. Otherwise a half-built `pending` successor would outlive the run: the digest would
+ * end the old pact with a renew offer, and `renewPact` would refuse that renewal because a live
+ * successor already exists.
  */
 export const autoContinuePact = async (pact: any, activeMembers: any[]): Promise<any | null> => {
     const existing = await Store.pacts.getLatestRenewalOf(pact.id);
@@ -97,17 +103,32 @@ export const autoContinuePact = async (pact: any, activeMembers: any[]): Promise
         ...(pact.isOpen === true ? { isOpen: true } : {}),
     } as any);
 
-    const joinedAt = new Date();
-    await Store.pactMembers.createBulk([
-        {
-            pactId: created.id, userId: creatorUserId, role: 'creator', status: 'active', joinedAt,
-        },
-        ...partnerIds.map((userId) => ({
-            pactId: created.id, userId, role: 'partner' as const, status: 'active', joinedAt,
-        })),
-    ]);
+    let activated;
+    try {
+        const joinedAt = new Date();
+        await Store.pactMembers.createBulk([
+            {
+                pactId: created.id, userId: creatorUserId, role: 'creator', status: 'active', joinedAt,
+            },
+            ...partnerIds.map((userId) => ({
+                pactId: created.id, userId, role: 'partner' as const, status: 'active', joinedAt,
+            })),
+        ]);
 
-    const activated = await Store.pacts.activate(created.id, new Date(pact.endDate));
+        activated = await Store.pacts.activate(created.id, new Date(pact.endDate));
+    } catch (err) {
+        // Still `pending` (activation is the last write here), so the creator-scoped delete applies;
+        // its member rows go with it (pact_members.pactId cascades).
+        await Store.pacts.delete(created.id, creatorUserId).catch((deleteErr: any) => {
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [deleteErr?.message, 'Habits digest: failed to roll back a half-built auto-continued pact'],
+                traceArgs: { pactId: pact.id, 'successor.id': created.id },
+            });
+        });
+        throw err;
+    }
 
     await Store.pacts.expire(pact.id).catch((err: any) => {
         logSpan({
@@ -120,3 +141,10 @@ export const autoContinuePact = async (pact: any, activeMembers: any[]): Promise
 
     return activated || created;
 };
+
+/**
+ * The live cycle that already continues this pact (a hand renewal, or an auto-continue from an
+ * earlier run whose expiry did not persist), or undefined. When there is one, the pact is history:
+ * it should be expired without `pactEnded`, whose renew offer `renewPact` would refuse.
+ */
+export const getLiveSuccessor = (pactId: string): Promise<any | undefined> => Store.pacts.getLatestRenewalOf(pactId);

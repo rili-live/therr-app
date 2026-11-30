@@ -248,7 +248,9 @@ class PactsService {
      * Pair the caller with someone on this habit. Answers 200 `{ status: 'matched', pact, buddy }`
      * when someone was waiting (the caller is now in their pact), or 201 `{ status: 'searching', pact,
      * openPactCount }` when nobody was (the caller's own pact, now waiting for the next person). 402 at
-     * the free-tier habit cap; 409 when the slot is busy — asking again is safe.
+     * the free-tier habit cap. A 409 carries `reason`: `'busy'` when the slot could not be settled
+     * (asking again is safe), `'unavailable'` when the person waiting cannot be paired with the
+     * caller (asking again gets the same answer — offer an invite or open pacts instead).
      */
     findPactBuddy = (data: { habitGoalId: string; durationDays?: number; pactType?: string }) => axios({
         method: 'post',
