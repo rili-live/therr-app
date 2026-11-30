@@ -254,6 +254,10 @@
       "title": "{checkinCount} registros. Estás construyendo algo.",
       "body": "Obtén Plus de por vida con un solo pago en Google Play: hábitos ilimitados, nada que renovar."
     },
+    "habitsNewYearPact": {
+      "title": "Año nuevo, pacto nuevo",
+      "body": "Elige tu hábito para {year} e invita a un amigo a empezar contigo el 1 de enero."
+    },
     "challengeJoined": {
       "title": "{userName} se unió a tu reto",
       "body": "Tu reto de {habitName} acaba de crecer. Registra hoy para mantenerte adelante."

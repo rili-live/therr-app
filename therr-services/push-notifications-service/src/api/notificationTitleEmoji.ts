@@ -73,6 +73,9 @@ export const NOTIFICATION_TITLE_EMOJI: Record<PushNotifications.Types, string> =
     [PushNotifications.Types.habitsFirstHabitNudge]: '🌱',
     [PushNotifications.Types.habitsFounderOffer]: '💎',
 
+    // Habits — seasonal
+    [PushNotifications.Types.habitsNewYearPact]: '🎆',
+
     // Habits — growth loops
     [PushNotifications.Types.challengeJoined]: '🚀',
     [PushNotifications.Types.habitsReferralRewardEarned]: '🔓',

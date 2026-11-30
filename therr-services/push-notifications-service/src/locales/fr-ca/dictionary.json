@@ -254,6 +254,10 @@
       "title": "{checkinCount} suivis. Tu bâtis quelque chose.",
       "body": "Obtiens Plus à vie en un seul paiement sur Google Play : habitudes illimitées, rien à renouveler."
     },
+    "habitsNewYearPact": {
+      "title": "Nouvelle année, nouveau pacte",
+      "body": "Choisis ton habitude pour {year} et invite un ami à commencer avec toi le 1er janvier."
+    },
     "challengeJoined": {
       "title": "{userName} a rejoint ton défi",
       "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance."

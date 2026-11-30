@@ -139,6 +139,7 @@ const DISPLAY_TYPES = [
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.pactInviteUnclaimed,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
     // Growth loops: display, no action button.
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.habitsReferralRewardEarned,

@@ -98,6 +98,7 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         recapHeadline,
         checkinCount,
         perfectDays,
+        year,
         // HABITS charity pledge — copy only.
         pledgeAmount,
         charityKey,
@@ -169,6 +170,7 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
             recapHeadline,
             checkinCount,
             perfectDays,
+            year,
             pledgeAmount,
             charityKey,
             pactDeclineReason,
@@ -279,6 +281,7 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
         recapHeadline,
         checkinCount,
         perfectDays,
+        year,
         // HABITS charity pledge — copy only.
         pledgeAmount,
         charityKey,
@@ -351,6 +354,7 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
             recapHeadline,
             checkinCount,
             perfectDays,
+            year,
             pledgeAmount,
             charityKey,
             pactDeclineReason,
