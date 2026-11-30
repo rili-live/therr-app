@@ -2558,6 +2558,11 @@
                     }
                 }
             },
+            "endedPact": {
+                "title": "Your pact with {partners} ended — keep going together",
+                "titleNoName": "Your pact ended — keep going together",
+                "body": "Your streak carries over. One tap invites everyone back for another cycle."
+            },
             "soloGraceCountdown": {
                 "card": "Solo week ends in {count} days — invite a friend to keep going alone",
                 "cardTomorrow": "Solo week ends tomorrow — invite a friend to keep going alone",

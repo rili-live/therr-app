@@ -44,9 +44,10 @@ import { toLocalDateKey } from '../../utilities/localDateKey';
 import { onHabitCheckinCompleted } from '../../utilities/habitCheckinMoments';
 import { DURATION, showToast } from '../../utilities/toasts';
 import {
-    canManagePactMembers, countTodayProgress, getNonTerminalPactMemberIds, IHabitWithPactState,
-    isPactSuperseded, splitHabitsByPactState,
+    canManagePactMembers, countTodayProgress, getNonTerminalPactMemberIds, getOtherMemberNames, getRecentlyEndedPact,
+    IHabitWithPactState, isPactSuperseded, splitHabitsByPactState,
 } from './pactState';
+import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
 import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
 import { getOpenPause } from './habitPause';
 import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcome';
@@ -1569,7 +1570,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // whose tracking row has loaded — that is the row the actions address.
         const canDecideSoloOrArchive = item.isAwaitingPartner && !!userHabit;
 
-        return (
+        // A pact on this habit that ended in the last two weeks: offer to renew it right here, on
+        // the screen the user checks in from (#3271).
+        const endedPact = getRecentlyEndedPact(goal.id, this.props.habits.activePacts, this.props.habits.pacts);
+        const card = (
             <HabitCard
                 habitGoal={goal}
                 todayCheckin={this.getTodayCheckinForHabit(goal.id)}
@@ -1595,6 +1599,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 themeHabits={this.themeHabits}
                 translate={this.translate}
             />
+        );
+
+        if (!endedPact) {
+            return card;
+        }
+
+        return (
+            <View>
+                <EndedPactRenewRow
+                    partnerNames={getOtherMemberNames(endedPact, this.props.user.details?.id)}
+                    durationDays={endedPact.durationDays || 30}
+                    isRenewing={this.state.renewingPactId === endedPact.id}
+                    onRenew={() => this.handleRenewPact(endedPact)}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
+                />
+                {card}
+            </View>
         );
     };
 
@@ -1815,6 +1837,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             // settles — the loader would sit there forever instead of handing over to the empty
             // state. This is the only thing that tells it to look again.
             hasFetched,
+            // The solo-grace countdown on a habit card reads eligibility, which none of the rows'
+            // own data carries; a refetch that starts or clears the countdown must re-render (#3267).
+            this.props.habits.userHabitEligibility?.soloGrace?.endsAt || '',
+            this.props.habits.userHabitEligibility?.soloGrace?.hasSharedInvite ? 'shared' : '',
+            this.props.habits.userHabitEligibility?.invitedCount ?? '',
         ].join('|');
 
         return (
