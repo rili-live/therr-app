@@ -489,8 +489,11 @@ export interface IStreak {
     isActive: boolean;
     createdAt: string;
     updatedAt: string;
-    // Computed fields
+    // Computed fields. `currentStreak` is the live count — 0 once the freezes can no longer
+    // save the streak — and the stored value is `storedCurrentStreak` (#3285).
     riskLevel?: 'safe' | 'at_risk' | 'critical';
+    isBroken?: boolean;
+    storedCurrentStreak?: number;
     milestoneProgress?: {
         nextMilestone: number | null;
         progress: number;
@@ -588,8 +591,12 @@ export interface IUserHabit {
     weekProgress?: IHabitWeekProgress;
     isSolo: boolean;
     activePactCount: number;
+    /** The live count: 0 once the freezes can no longer save the streak (#3285). */
     currentStreak: number;
     longestStreak: number;
+    /** Present only when the stored count differs from the live one. */
+    storedCurrentStreak?: number;
+    isStreakBroken?: boolean;
     /**
      * A pact this user created for this habit that is still `pending` — no invitee
      * has accepted yet. Null once a partner joins or when the habit was started
