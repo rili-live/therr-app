@@ -78,6 +78,11 @@
             "alreadyInPact": "You're already part of this pact",
             "tooManyJoinRequests": "You have {limit} requests waiting for an answer — give them a little time before asking again",
             "joinRequestNotFound": "That request has already been answered",
+            "buddyHabitUnmatchable": "Give this habit a name first, so we can find someone doing the same one",
+            "tooManyBuddyRequests": "You're already looking for a buddy on {limit} habits. Wait for a match, or cancel one first",
+            "buddyRequestNotFound": "You're not looking for a buddy on that habit anymore",
+            "buddyBusy": "Lots of people are starting this habit right now. Try again in a moment",
+            "buddyAlreadyInPact": "You're already in a pact on this habit",
             "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests",
             "joinRequesterAtCapacity": "They can't take on another habit right now, so they can't join yet"
         },
@@ -318,6 +323,15 @@
             "body2": "Open {brandName} and go to the pact to approve or decline. Anyone you approve joins as a partner straight away.",
             "buttonText": "Open {brandName}",
             "postBody1": "We only email you once about each request."
+        },
+        "soloGraceEnding": {
+            "subject": "Your {habitName} solo week ends tomorrow",
+            "header": "Keep your streak going",
+            "dearUser": "Hey {toName}!",
+            "body1": "Your first week of {habitName} on your own ends tomorrow. To keep checking in solo after that, invite one friend — a pact or just a link share counts.",
+            "body2": "People who do a habit with a friend keep it up far longer. One invite is all it takes.",
+            "buttonText": "Invite a friend",
+            "postBody1": "Your streak stays yours either way."
         },
         "firstHabitNudge": {
             "subject": "Your first habit takes ten seconds",

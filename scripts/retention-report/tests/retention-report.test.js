@@ -77,6 +77,34 @@ test('passes exactly the parameters each section references', () => {
     assert.deepStrictEqual(sectionParams({ sql: '$1 $2 $3' }, { days: 14, includeInternal: true }), ['habits', true, 14]);
 });
 
+test('weekly engaged users: 12 ISO weeks of distinct completed check-ins, with the splits named (#3272)', () => {
+    const section = SECTIONS.find((s) => s.key === 'weeklyEngaged');
+    assert.ok(section, 'weeklyEngaged section is missing');
+    // 77 days back from this week's Monday, stepping 7 days, is 12 rows including the current week.
+    assert.match(section.sql, /date_trunc\('week', CURRENT_DATE\)::date - 77/);
+    assert.match(section.sql, /interval '7 days'/);
+    assert.match(section.sql, /IYYY-"W"IW/);
+    // Only completed check-ins, on the user's own day: the shared CHECKIN_DAYS_SQL.
+    assert.match(section.sql, /c\.status = 'completed'/);
+    assert.match(section.sql, /COALESCE\(c\."localDate", c\."scheduledDate"\)/);
+    ['engaged_users', 'new_users', 'retained', 'resurrected', 'paired', 'solo'].forEach((column) => {
+        assert.match(section.sql, new RegExp(`AS ${column}\\b`), column);
+    });
+    // Aggregates only: it must never select a user id into its output.
+    assert.doesNotThrow(() => assertNoPii('weeklyEngaged', [{
+        iso_week: '2026-W48', engaged_users: 12, new_users: 3, retained: 7, resurrected: 2, paired: 5, solo: 7,
+    }]));
+});
+
+test('revenue reads both purchase tables through the cohort', () => {
+    const section = SECTIONS.find((s) => s.key === 'revenue');
+    assert.ok(section, 'revenue section is missing');
+    assert.match(section.sql, /habits\.lifetime_purchases/);
+    assert.match(section.sql, /habits\.subscription_purchases/);
+    assert.match(section.sql, /JOIN cohort ON cohort\.id = l\."userId"/);
+    assert.match(section.sql, /JOIN cohort ON cohort\.id = s\."userId"/);
+});
+
 // --- no PII ----------------------------------------------------------------
 
 test('refuses identity-looking columns', () => {

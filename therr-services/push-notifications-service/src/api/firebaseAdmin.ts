@@ -257,6 +257,8 @@ interface ICreateMessageConfig {
     // the mobile screen cannot pick different framings from the same numbers.
     recapHeadline?: string;
     checkinCount?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started.
+    cycleNumber?: number;
     perfectDays?: number;
     // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only — `pactId` and `weekStartDate`
     // already ride the data map as routing ids. `charityKey` is resolved to the charity's own
@@ -269,7 +271,9 @@ interface ICreateMessageConfig {
     pactDeclineReason?: PactDeclineReason;
     // `pactJoinApproved` copy selector, set when users-service handed an open pact whose creator went
     // quiet to its waiting requesters (users-service helpers/openPactHandoff.ts). Copy only.
-    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner';
+    // 'buddyMatched': the recipient was waiting for a pact buddy and has just been paired (users-service
+    // handlers/pactBuddies.ts) — nobody approved anyone, so it gets its own title and body.
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
     // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
     // and capped by users-service. Copy only.
     messagePreview?: string;
@@ -567,6 +571,8 @@ const HABITS_ONLY_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.pactInviteUnclaimed,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.partnerCheckedIn,
@@ -1445,8 +1451,14 @@ const createMessage = (
                 handoffHost: 'bodyHandoffHost',
                 handoffFormerCreator: 'bodyHandoffFormerCreator',
                 handoffPartner: 'bodyHandoffPartner',
+                buddyMatched: 'bodyBuddyMatched',
             }[reason] || 'body';
-            const titleKey = reason === 'handoffFormerCreator' || reason === 'handoffPartner' ? 'titleNewHost' : 'title';
+            let titleKey = 'title';
+            if (reason === 'handoffFormerCreator' || reason === 'handoffPartner') {
+                titleKey = 'titleNewHost';
+            } else if (reason === 'buddyMatched') {
+                titleKey = 'titleBuddyMatched';
+            }
             baseMessage = createNotificationMessage({
                 data: modifiedData,
                 deviceToken: config.deviceToken,
@@ -1522,6 +1534,33 @@ const createMessage = (
                 }),
                 notificationBody: translate(config.userLocale, 'notifications.habitsFounderOffer.body'),
                 channelId: AndroidChannelId.rewardUpdates,
+            });
+            return baseMessage;
+        case PushNotifications.Types.habitsSoloGraceEnding:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.title', {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.body'),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pactAutoContinued:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pactAutoContinued.title', {
+                    cycleNumber: Number(config.cycleNumber || 2),
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.pactAutoContinued.body', {
+                    durationDays: Number(config.durationDays || 30),
+                }),
+                channelId: AndroidChannelId.reminders,
             });
             return baseMessage;
         case PushNotifications.Types.challengeJoined:
@@ -1771,7 +1810,7 @@ const createMessage = (
         // only substitutes params it is handed (see
         // therr-js-utilities/src/localization.ts), so calling it without them —
         // as all three of these did — shipped the literal braces to the
-        // notification tray: "{partnerName} Just Checked In".
+        // notification tray: "{partnerName} just checked in".
         case PushNotifications.Types.partnerCheckedIn: {
             const checkedInPartnerName = String(config.partnerName || config.fromUserName || '');
             baseMessage = createDataOnlyMessage({
@@ -2208,6 +2247,8 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitPauseReminder,
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.inviteFriendsReminder,

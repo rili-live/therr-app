@@ -16,6 +16,8 @@ export interface ICreatePactMemberParams {
     role: 'creator' | 'partner';
     status?: string;
     dailyReminderTime?: string;
+    /** Set when the member is created already active (an auto-continued cycle, #3271). */
+    joinedAt?: Date;
 }
 
 export interface IUpdatePactMemberParams {

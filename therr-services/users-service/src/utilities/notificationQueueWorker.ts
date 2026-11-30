@@ -105,6 +105,8 @@ export const UNCAPPABLE_TYPES: Set<string> = new Set([
     'habits-first-habit-nudge',
     'pact-invite-unclaimed',
     'habits-founder-offer',
+    'habits-solo-grace-ending',
+    'pact-auto-continued',
     'habits-referral-reward-earned',
     'habit-pause-reminder',
 ]);

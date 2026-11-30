@@ -349,6 +349,20 @@ export interface IPactJoinRequest {
     createdAt: string;
 }
 
+/** "Pair me with someone on this habit" — see PactsService.findPactBuddy. */
+export interface IPactBuddyRequest {
+    id: string;
+    userId: string;
+    habitGoalId: string;
+    pactId: string | null;
+    status: 'searching' | 'matched' | 'cancelled' | 'expired';
+    matchedUserId: string | null;
+    matchedAt: string | null;
+    createdAt: string;
+    habitGoalName?: string | null;
+    habitGoalEmoji?: string | null;
+}
+
 export interface IPactMember {
     id: string;
     pactId: string;
@@ -688,7 +702,13 @@ export interface IUserHabitSoloGrace {
     startedAt: string;
     endsAt: string;
     hasEnded: boolean;
+    /**
+     * Ended with no invite. Since #3267 a soft lock: a check-in on a live streak is accepted and
+     * its 201 carries this object, so the client asks for an invite after the win.
+     */
     isLocked: boolean;
+    /** The user shared their invite link from the share sheet; counts as one invite (#3267). */
+    hasSharedInvite?: boolean;
 }
 
 export interface IUserHabitEligibility {

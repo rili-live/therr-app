@@ -384,6 +384,10 @@ const login: RequestHandler = (req: any, res: any) => {
                     userEmail: req.body.userEmail,
                     userFirstName: req.body.userFirstName,
                     userLastName: req.body.userLastName,
+                    // Only read on a first-time SSO sign-up (#3259): the invite-link token and the
+                    // inviter's username the e-mail form would have sent.
+                    inviteToken: req.body.inviteToken,
+                    inviteCode: req.body.inviteCode,
                 },
             }, res).then(async ([isValid, userDetails, oauthResponseData]) => {
                 if (isValid) {

@@ -156,6 +156,7 @@ describe('createCheckin — first-habit solo grace', () => {
     let countInvitedStub: sinon.SinonStub;
     let getActivePactsStub: sinon.SinonStub;
     let findUserStub: sinon.SinonStub;
+    let getStreakStub: sinon.SinonStub;
 
     const graceRow = (daysAgo: number) => ({
         id: 'uh-1', userId: USER_ID, habitGoalId: GOAL_ID, status: 'active', soloGraceStartedAt: new Date(Date.now() - daysAgo * DAY_MS),
@@ -167,6 +168,8 @@ describe('createCheckin — first-habit solo grace', () => {
         getByUserAndHabitStub = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves(graceRow(8) as any);
         countInvitedStub = sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(0);
         findUserStub = sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [] }] as any);
+        // No streak by default: the hard refusal now applies only when there is nothing to keep.
+        getStreakStub = sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(undefined);
         sinon.stub(Store.userHabits, 'getOrCreate').rejects(PASSED_GATE);
     });
 
@@ -174,12 +177,47 @@ describe('createCheckin — first-habit solo grace', () => {
         sinon.restore();
     });
 
-    it('refuses a check-in on the grace habit once the window has passed with no invite', async () => {
+    it('refuses a check-in on the grace habit once the window has passed with no invite and no streak', async () => {
         const { captured } = await callHandler();
 
         expect(captured.statusCode).to.equal(403);
         expect(captured.body.error).to.equal('solo-grace-ended');
         expect(captured.body).to.include({ habitGoalId: GOAL_ID, invitedCount: 0, requiredCount: 1 });
+    });
+
+    it('refuses it when the streak is already broken (currentStreak 0)', async () => {
+        getStreakStub.resolves({ id: 's-1', currentStreak: 0 } as any);
+
+        const { captured } = await callHandler();
+
+        expect(captured.statusCode).to.equal(403);
+    });
+
+    // #3267: the soft lock. A user who built a week-long streak used to be refused on their first
+    // tap of week 2, with no warning. The check-in now lands and the 201 says the grace has ended,
+    // so the client asks for the invite after the win.
+    it('accepts a check-in on a live streak past the window and reports the lock on the 201', async () => {
+        getStreakStub.resolves({ id: 's-1', currentStreak: 7 } as any);
+        (Store.userHabits.getOrCreate as sinon.SinonStub).resolves({ id: 'uh-1' } as any);
+        sinon.stub(Store.users, 'getUserById').resolves([{ id: USER_ID, settingsTimezone: 'UTC' }] as any);
+        sinon.stub(Store.habitCheckins, 'createOrUpdate').resolves({
+            id: 'checkin-1', userId: USER_ID, habitGoalId: GOAL_ID, status: 'skipped',
+        } as any);
+
+        const { captured, error } = await callHandler({ status: 'skipped' });
+
+        expect(error).to.equal(undefined);
+        expect(captured.statusCode).to.equal(201);
+        expect(captured.body.soloGrace).to.include({ userHabitId: 'uh-1', hasEnded: true, isLocked: true });
+    });
+
+    it('lets a shared invite link keep the habit going (#3267)', async () => {
+        getByUserAndHabitStub.resolves({ ...graceRow(8), soloGraceInviteSharedAt: new Date() } as any);
+
+        const { error } = await callHandler();
+
+        expect(error).to.equal(PASSED_GATE);
+        expect(getStreakStub.called, 'read the streak for a habit that is not locked').to.equal(false);
     });
 
     it('lets it through inside the window, without reading the invite count', async () => {

@@ -726,6 +726,20 @@ usersServiceRouter.get('/habits/pacts/open', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
+// HABITS — Pact buddies: "pair me with someone on this habit". Also before '/habits/pacts/:id'.
+// Bodies are validated in users-service (handlers/pactBuddies.ts).
+usersServiceRouter.get('/habits/pacts/buddies', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/habits/pacts/buddies', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.delete('/habits/pacts/buddies/:requestId', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'delete',
+}));
 usersServiceRouter.get('/habits/pacts/:id', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
@@ -1018,6 +1032,11 @@ usersServiceRouter.put('/habits/user-habits/:id/resume', [
 usersServiceRouter.put('/habits/user-habits/:id/notification-preferences', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
+}));
+// A completed share of the invite link counts as one invite toward keeping the solo-grace habit (#3267).
+usersServiceRouter.post('/habits/user-habits/:id/invite-shared', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
 }));
 
 // HABITS — Lifetime founder purchase (Google Play Billing)

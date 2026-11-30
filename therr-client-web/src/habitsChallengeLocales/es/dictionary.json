@@ -65,7 +65,7 @@
       },
       "noFriend": {
         "question": "¿Y si no tengo un amigo que haga este reto?",
-        "answer": "Un compañero de responsabilidad no tiene que ser tu mejor amigo ni un experto, solo alguien que se dé cuenta. Sirve un compañero de trabajo, un hermano o alguien de un chat de grupo. Invita a una persona: casi todos dicen que sí a un reto con fecha de fin."
+        "answer": "Un compañero de pacto no tiene que ser tu mejor amigo ni un experto, solo alguien que se dé cuenta. Sirve un compañero de trabajo, un hermano o alguien de un chat de grupo. Invita a una persona: casi todos dicen que sí a un reto con fecha de fin."
       },
       "isFree": {
         "question": "¿Es gratis?",
@@ -287,11 +287,11 @@
       "name": "Reto de lectura",
       "inAppName": "Leer 15 minutos",
       "title": "Reto de lectura de {days} días con un compañero",
-      "metaDescription": "Haz un reto de lectura de {days} días con un compañero de responsabilidad: 15 minutos al día, un plan día a día, dónde se atasca la gente y un registro gratis.",
+      "metaDescription": "Haz un reto de lectura de {days} días con un compañero de pacto: 15 minutos al día, un plan día a día, dónde se atasca la gente y un registro gratis.",
       "summary": "Quince minutos de un libro de verdad cada día, con un compañero de lectura que se da cuenta.",
       "intro": [
         "El reto: leer un libro, no el teléfono, al menos 15 minutos al día durante {days} días. Papel, lector electrónico y audiolibros cuentan si deciden que cuentan; leer artículos en el teléfono, no. Quince minutos son más o menos de 10 a 20 páginas, y eso suma varios libros al mes.",
-        "Un compañero de responsabilidad para leer funciona distinto a un club de lectura. No tienen que leer el mismo libro. Solo necesitas a alguien que te pregunte, cada día, si leíste. Esa pregunta pequeña es la que saca el libro de la mochila una noche de cansancio."
+        "Un compañero de pacto para leer funciona distinto a un club de lectura. No tienen que leer el mismo libro. Solo necesitas a alguien que te pregunte, cada día, si leíste. Esa pregunta pequeña es la que saca el libro de la mochila una noche de cansancio."
       ],
       "rules": [
         "Elige tu primer libro antes del primer día y ten listo el siguiente, para que terminar un libro nunca se vuelva un hueco.",
