@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { AccessLevels, PushNotifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
+import translate from '../../src/utilities/translator';
 import * as pushModule from '../../src/utilities/sendEmailAndOrPushNotification';
 import { cancelBuddyRequest, findPactBuddy, getMyBuddyRequests } from '../../src/handlers/pactBuddies';
 import {
@@ -10,6 +11,7 @@ import {
     isBlockedEitherWay,
     MAX_SEARCHING_BUDDY_REQUESTS_PER_USER,
     PACT_BUDDY_IN_FLIGHT_GRACE_MS,
+    PACT_BUDDY_MATCH_ATTEMPTS,
     PACT_BUDDY_REQUEST_EXPIRY_DAYS,
 } from '../../src/utilities/pactBuddies';
 
@@ -279,8 +281,32 @@ describe('pact buddies — endpoints', () => {
             const result = await call(findPactBuddy);
 
             expect(result.statusCode).to.equal(409);
+            // Not the retryable "busy": asking again pairs nobody while this waiter holds the slot.
+            expect(result.body.reason).to.equal('unavailable');
+            expect(result.body.message).to.equal(translate('en-us', 'errorMessages.pacts.buddyUnavailable'));
             expect(claimMatch.called).to.equal(false);
             expect(endSearching.called).to.equal(false);
+        });
+
+        it('answers "unavailable" when the caller is already in a pact on the waiter\'s own goal', async () => {
+            stub({ slots: [waitingSlot()] });
+            (Store.pacts.getUnfinishedByUserAndHabitGoal as any).callsFake(async (_userId: string, goalId: string) => (
+                goalId === WAITER_GOAL_ID ? [{ id: 'theirs' }] : []
+            ));
+            const result = await call(findPactBuddy);
+
+            expect(result.statusCode).to.equal(409);
+            expect(result.body.reason).to.equal('unavailable');
+            expect(claimMatch.called).to.equal(false);
+        });
+
+        it('answers the retryable "busy" when the slot cannot be settled in a few tries', async () => {
+            stub({ claimed: false });
+            const result = await call(findPactBuddy);
+
+            expect(result.statusCode).to.equal(409);
+            expect(result.body.reason).to.equal('busy');
+            expect(claimSlot.callCount).to.equal(PACT_BUDDY_MATCH_ATTEMPTS);
         });
 
         it('refuses someone already in a pact on the habit', async () => {

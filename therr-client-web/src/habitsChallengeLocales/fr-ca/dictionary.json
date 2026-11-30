@@ -65,7 +65,7 @@
       },
       "noFriend": {
         "question": "Et si je n'ai pas d'ami qui fait ce défi?",
-        "answer": "Un partenaire de responsabilité n'a pas besoin d'être un ami proche ni un expert, seulement quelqu'un qui remarque. Un collègue, un frère, une sœur ou quelqu'un d'une discussion de groupe fait l'affaire. Invitez une personne : la plupart disent oui à un défi qui a une date de fin."
+        "answer": "Un partenaire de pacte n'a pas besoin d'être un ami proche ni un expert, seulement quelqu'un qui remarque. Un collègue, un frère, une sœur ou quelqu'un d'une discussion de groupe fait l'affaire. Invitez une personne : la plupart disent oui à un défi qui a une date de fin."
       },
       "isFree": {
         "question": "Est-ce gratuit?",
@@ -74,7 +74,7 @@
     },
     "hub": {
       "title": "Défis d'habitudes à faire avec un ami : 30, 60 et 90 jours",
-      "description": "Guides jour après jour et suivis à imprimer gratuits pour des défis sans dépenser, de lecture, de pas, sans sucre, sans alcool et plus, conçus pour un partenaire de responsabilité.",
+      "description": "Guides jour après jour et suivis à imprimer gratuits pour des défis sans dépenser, de lecture, de pas, sans sucre, sans alcool et plus, conçus pour un partenaire de pacte.",
       "eyebrow": "Défis",
       "heading": "Choisissez un défi. Amenez un ami.",
       "intro": "Chaque guide explique comment fonctionne le défi, propose un plan jour après jour, montre où les gens abandonnent d'habitude et inclut un suivi à imprimer ou à cocher sur la page. Chacun est un pacte prêt à l'emploi dans l'appli, alors vous et un ami pouvez commencer aujourd'hui.",
@@ -286,12 +286,12 @@
       "slug": "lecture",
       "name": "Défi lecture",
       "inAppName": "Lire 15 minutes",
-      "title": "Défi lecture de {days} jours avec un partenaire de responsabilité",
-      "metaDescription": "Faites un défi lecture de {days} jours avec un partenaire de responsabilité : 15 minutes par jour, un plan jour après jour, les pièges et un suivi gratuit.",
+      "title": "Défi lecture de {days} jours avec un partenaire de pacte",
+      "metaDescription": "Faites un défi lecture de {days} jours avec un partenaire de pacte : 15 minutes par jour, un plan jour après jour, les pièges et un suivi gratuit.",
       "summary": "Quinze minutes d'un vrai livre chaque jour, avec un partenaire de lecture qui le remarque.",
       "intro": [
         "Le défi : lire un livre, pas votre téléphone, au moins 15 minutes par jour pendant {days} jours. Le papier, la liseuse et les livres audio comptent si vous décidez qu'ils comptent; faire défiler des articles, non. Quinze minutes, c'est environ 10 à 20 pages, ce qui donne plusieurs livres par mois.",
-        "Un partenaire de responsabilité pour la lecture fonctionne autrement qu'un club de lecture. Vous n'avez pas besoin de lire le même livre. Il vous faut seulement quelqu'un qui vous demande, chaque jour, si vous avez lu. Cette petite question est ce qui ressort le livre du sac un soir de fatigue."
+        "Un partenaire de pacte pour la lecture fonctionne autrement qu'un club de lecture. Vous n'avez pas besoin de lire le même livre. Il vous faut seulement quelqu'un qui vous demande, chaque jour, si vous avez lu. Cette petite question est ce qui ressort le livre du sac un soir de fatigue."
       ],
       "rules": [
         "Choisissez votre premier livre avant le premier jour, et gardez le suivant à portée de main pour que finir un livre ne crée jamais de trou.",

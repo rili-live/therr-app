@@ -12,7 +12,7 @@ import 'react-native-gesture-handler';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import FontAwesomeIcon from 'react-native-vector-icons/FontAwesome5';
 import { INotificationsState } from 'therr-react/types';
-import { FeatureFlags } from 'therr-js-utilities/constants';
+import { BrandVariations, FeatureFlags } from 'therr-js-utilities/constants';
 import {
     AttachStep,
 } from 'react-native-spotlight-tour';
@@ -31,6 +31,10 @@ import TherrIcon from './TherrIcon';
 import FeatureGate from './FeatureGate';
 import { GROUPS_CAROUSEL_TABS, PEOPLE_CAROUSEL_TABS } from '../constants';
 import { Sheets } from 'react-native-actions-sheet';
+import { CURRENT_BRAND_VARIATION } from '../config/brandConfig';
+
+// The habit buddy (growing chameleon) is a Friends with Habits feature.
+const isHabitBuddyEnabled = CURRENT_BRAND_VARIATION === BrandVariations.HABITS;
 
 // const TherrIcon = createIconSetFromIcoMoon(
 //     therrIconConfig,
@@ -744,6 +748,26 @@ class HeaderMenuRight extends React.PureComponent<
                                         }
                                     </View>
                                 </FeatureGate>
+                                {isHabitBuddyEnabled && (
+                                    <FeatureGate feature={FeatureFlags.ENABLE_ACHIEVEMENTS}>
+                                        <Drawer.Item
+                                            label={this.translate('components.headerMenuRight.menuItems.habitBuddy')}
+                                            icon={() => (
+                                                <FontAwesomeIcon
+                                                    style={
+                                                        currentScreen === 'HabitBuddy'
+                                                            ? themeMenu.styles.iconStyleActive
+                                                            : themeMenu.styles.iconStyle
+                                                    }
+                                                    name="dragon"
+                                                    size={20}
+                                                />
+                                            )}
+                                            active={currentScreen === 'HabitBuddy'}
+                                            onPress={() => this.navTo('HabitBuddy')}
+                                        />
+                                    </FeatureGate>
+                                )}
                                 <FeatureGate feature={FeatureFlags.ENABLE_CONNECT}>
                                     <Drawer.Item
                                         label={this.translate('components.headerMenuRight.menuItems.chat')}

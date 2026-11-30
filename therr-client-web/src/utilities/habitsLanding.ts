@@ -31,7 +31,7 @@ export type HabitsLandingLocale = 'en-us' | 'es' | 'fr-ca';
 
 export type HabitsLandingCopy = typeof enUsDictionary;
 
-interface IHabitsLandingLocaleConfig {
+export interface IHabitsLandingLocaleConfig {
     locale: HabitsLandingLocale;
     /** Clean URL path for this locale's landing page. */
     path: '/' | '/es' | '/fr';
@@ -96,6 +96,14 @@ const getLocaleConfigByCode = (code: string | null | undefined): IHabitsLandingL
 
 const getLocaleConfig = (locale: HabitsLandingLocale): IHabitsLandingLocaleConfig => HABITS_LANDING_LOCALES
     .find((config) => config.locale === locale) || DEFAULT_LOCALE_CONFIG;
+
+export const getHabitsLandingLocaleConfig = getLocaleConfig;
+
+/** The locale a `?lang=` value or cookie code names ('en' | 'es' | 'fr'), or null. */
+export const getHabitsLandingLocaleByCode = (code: string | null | undefined): HabitsLandingLocale | null => {
+    const config = getLocaleConfigByCode(code);
+    return config ? config.locale : null;
+};
 
 /**
  * The landing locale a path serves, or null when the path is not a landing page.
@@ -351,6 +359,20 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
 };
 
 /**
+ * The New Year window (#3279): the hero carries a "make your resolution a pact" line and the closer
+ * becomes a start-on-January-1 ask from December 26 through January 15, inclusive, in UTC. Turning
+ * itself off is the point: nobody has to remember to revert the copy on January 15.
+ *
+ * '/es' and '/fr' are shared-cached (HABITS_DEFAULT_CACHE: an hour, plus a day of
+ * stale-while-revalidate), so a CDN may show either state for up to a day around each edge.
+ */
+export const isHabitsNewYearSeason = (now: Date): boolean => {
+    const month = now.getUTCMonth();
+    const day = now.getUTCDate();
+    return (month === 11 && day >= 26) || (month === 0 && day <= 15);
+};
+
+/**
  * Everything the habits/landing view needs to render one locale.
  *
  * Dictionary values are trusted repository content and several carry inline markup
@@ -358,15 +380,27 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
  */
 export const buildHabitsLandingViewContext = (
     locale: HabitsLandingLocale,
-    // Marketing copy quotes the free-tier cap; passing the constant keeps it from drifting when
-    // the default changes. An env override must be set on this deployment too, not only users-service.
-    { freeHabitLimit }: { freeHabitLimit: number | string },
+    // Marketing copy quotes the free-tier cap and the referral reward's terms; passing the
+    // constants keeps the copy from drifting when a default changes. An env override must be set
+    // on this deployment too, not only on users-service, which is where the rules are enforced.
+    {
+        freeHabitLimit,
+        referralFriendCount,
+        referralActiveDays,
+        now = new Date(),
+    }: {
+        freeHabitLimit: number | string;
+        referralFriendCount: number | string;
+        referralActiveDays: number | string;
+        now?: Date;
+    },
 ) => {
     const config = getLocaleConfig(locale);
-    const copy = interpolate(config.copy, { freeHabitLimit });
+    const copy = interpolate(config.copy, { freeHabitLimit, referralFriendCount, referralActiveDays });
 
     return {
         t: copy,
+        isNewYearSeason: isHabitsNewYearSeason(now),
         // The shared footer partial reads this; every other habits view omits it and
         // gets the partial's English fallback.
         footerCopy: copy.footer,
