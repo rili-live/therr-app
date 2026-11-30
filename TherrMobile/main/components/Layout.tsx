@@ -2586,14 +2586,13 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             // the inviter lost.
             const inviterUserName = parseUsernameInviteUrl(url) as string;
             const action = resolveUsernameInviteAction(inviterUserName, {
-                isUserLoggedIn: isUserLoggedIn && !isUserMissingProps,
+                isUserLoggedIn,
+                isProfileIncomplete: isUserMissingProps,
                 ownUserName: user?.details?.userName,
             });
             if (action.kind === 'register') {
                 storePendingInvite(AsyncStorage, { inviteCode: action.inviteCode });
-                if (!isUserLoggedIn) {
-                    RootNavigation.navigate('Register', { inviteCode: action.inviteCode });
-                }
+                RootNavigation.navigate('Register', { inviteCode: action.inviteCode });
             } else if (action.kind === 'viewInviter') {
                 UsersService.getByUserName(action.userName)
                     .then((response: any) => {

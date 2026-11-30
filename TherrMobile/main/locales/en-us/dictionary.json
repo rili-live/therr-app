@@ -3175,6 +3175,7 @@
                 "searchingToast": "You're first in line for this habit",
                 "searchingToastHint": "Keep checking in. We'll tell you the moment your buddy joins.",
                 "busyError": "Lots of people are starting this habit right now. Try again in a moment.",
+                "unavailableError": "Nobody on this habit is free to pair with you right now. Invite a friend, or post an open pact instead.",
                 "findError": "Couldn't look for a pact buddy. Please try again.",
                 "searchingTitle": "Looking for a pact buddy",
                 "searchingHint": "The next person who starts this habit joins you here. Keep checking in meanwhile.",

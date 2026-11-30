@@ -49,6 +49,12 @@ describe('pendingInvite', () => {
                 .toEqual({ kind: 'viewInviter', userName: 'alice' });
         });
 
+        it('does not store a code for a signed-in user still finishing their profile', () => {
+            // Their account exists; a stored code would ride a later SSO sign-up of another account.
+            expect(resolveUsernameInviteAction('alice', { isUserLoggedIn: true, isProfileIncomplete: true, ownUserName: 'bob' }))
+                .toEqual({ kind: 'ignore' });
+        });
+
         it('ignores a user opening their own link', () => {
             expect(resolveUsernameInviteAction('alice', { isUserLoggedIn: true, ownUserName: 'Alice' }))
                 .toEqual({ kind: 'ignore' });

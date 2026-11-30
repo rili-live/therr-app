@@ -20,7 +20,7 @@ import { bindActionCreators } from 'redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { HabitActions } from 'therr-react/redux/actions';
-import { UserHabitsService } from 'therr-react/services';
+import { PactsService, UserHabitsService } from 'therr-react/services';
 import {
     FeatureFlags,
     HabitGoalTypes,
@@ -85,7 +85,6 @@ import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
-import { PactsService } from 'therr-react/services';
 
 /** Sunday-first, matching `targetDaysOfWeek` and the `daysOfWeekShort` dictionary. */
 const CADENCE_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -1346,10 +1345,19 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             }
         } catch (err: any) {
             if (!this.handlePossiblePaywall(err)) {
-                const { status } = readApiError(err);
+                // A 409 is either a busy slot (asking again is safe) or `reason: 'unavailable'`: the
+                // person waiting on this habit cannot be paired with this user, and a retry gets the
+                // same answer for as long as they wait — so point at the other routes instead.
+                const { status, body } = readApiError(err);
+                let errorKey = 'pages.pacts.buddy.findError';
+                if (status === 409) {
+                    errorKey = body?.reason === 'unavailable'
+                        ? 'pages.pacts.buddy.unavailableError'
+                        : 'pages.pacts.buddy.busyError';
+                }
                 Toast.show({
                     type: 'error',
-                    text1: this.translate(status === 409 ? 'pages.pacts.buddy.busyError' : 'pages.pacts.buddy.findError'),
+                    text1: this.translate(errorKey),
                 });
             }
         } finally {

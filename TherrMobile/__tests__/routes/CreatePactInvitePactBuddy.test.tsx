@@ -173,6 +173,19 @@ describe('finding a pact buddy from the create wizard', () => {
         expect(instance.state.isSending).toBe(false);
     });
 
+    it('does not ask for a retry when the person waiting cannot be paired (409 unavailable)', async () => {
+        // The interceptor rejects with the response body, which carries the server's `reason`.
+        mockFindPactBuddy.mockRejectedValue({ statusCode: 409, reason: 'unavailable', message: 'x' });
+        const { instance, props } = buildWizard({ step: 'review', isBuddyPact: true });
+        instance.confirmHabitCapacity = jest.fn(() => Promise.resolve(true)) as any;
+        instance.resolveHabitGoalId = jest.fn(() => Promise.resolve('goal-1')) as any;
+
+        await renderFooterButton(instance).props.onPress();
+
+        expect(props.navigation.replace).not.toHaveBeenCalled();
+        expect((Toast.show as any).mock.calls[0][0].text1).toBe(instance.translate('pages.pacts.buddy.unavailableError'));
+    });
+
     it('drops the buddy choice on back', () => {
         const { instance } = buildWizard({ step: 'review', isBuddyPact: true });
 

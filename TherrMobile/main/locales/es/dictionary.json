@@ -3175,6 +3175,7 @@
                 "searchingToast": "Eres el primero en la fila para este hábito",
                 "searchingToastHint": "Sigue registrando tu avance. Te avisamos en cuanto se una tu compañero.",
                 "busyError": "Mucha gente está empezando este hábito ahora mismo. Inténtalo de nuevo en un momento.",
+                "unavailableError": "Ahora mismo no hay nadie disponible con este hábito para emparejarte. Invita a un amigo o publica un pacto abierto.",
                 "findError": "No pudimos buscar un compañero de pacto. Inténtalo de nuevo.",
                 "searchingTitle": "Buscando compañero de pacto",
                 "searchingHint": "La próxima persona que empiece este hábito se une contigo aquí. Mientras tanto, sigue registrando tu avance.",

@@ -41,14 +41,23 @@ export type UsernameInviteAction =
 /**
  * What an `/invite/<username>` link should do. Signed out: Register with the code filled in.
  * Signed in: the inviter's profile, where connecting or starting a pact is one tap. A user opening
- * their own link is sent nowhere.
+ * their own link is sent nowhere, and so is one still finishing their profile: their account
+ * already exists, so the code has nothing left to do, and storing it would let a later Google/Apple
+ * sign-up of a different account on this device forward it.
  */
 export const resolveUsernameInviteAction = (
     inviterUserName: string,
-    { isUserLoggedIn, ownUserName }: { isUserLoggedIn: boolean; ownUserName?: string | null },
+    { isUserLoggedIn, isProfileIncomplete = false, ownUserName }: {
+        isUserLoggedIn: boolean;
+        isProfileIncomplete?: boolean;
+        ownUserName?: string | null;
+    },
 ): UsernameInviteAction => {
     if (!isUserLoggedIn) {
         return { kind: 'register', inviteCode: inviterUserName };
+    }
+    if (isProfileIncomplete) {
+        return { kind: 'ignore' };
     }
     if (ownUserName && ownUserName.toLowerCase() === inviterUserName.toLowerCase()) {
         return { kind: 'ignore' };
