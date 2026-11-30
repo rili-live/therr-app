@@ -68,7 +68,7 @@ import {
     toGoalFields as amountTrackingToGoalFields,
     IAmountTrackingChoice,
 } from './amountTrackingOptions';
-import { buildInviteUrl } from '../../utilities/shareUrls';
+import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
 import {
     WizardStep as Step,
     IWizardContext,
@@ -728,12 +728,10 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
     onShareLink = () => {
         const { user } = this.props;
         const locale = user.settings?.locale || 'en-us';
-        const shareUrl = buildInviteUrl(locale, user.details?.userName || '');
+        const { habitName } = this.getSelectedHabitDisplay();
+        const shareUrl = buildPactInviteShareUrl(locale, user.details?.userName || '', habitName);
         Share.share({
-            message: this.translate('forms.createConnection.shareLink.message', {
-                inviteCode: user.details?.userName,
-                shareUrl,
-            }),
+            message: buildPactInviteShareMessage(this.translate, { habitName, shareUrl }),
             url: shareUrl,
             title: this.translate('forms.createConnection.shareLink.title'),
         }).then((result) => {

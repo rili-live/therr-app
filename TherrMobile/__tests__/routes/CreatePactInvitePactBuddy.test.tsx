@@ -88,15 +88,6 @@ const buildWizard = (state: Record<string, any> = {}) => {
     return { instance, props };
 };
 
-// Titled as the second answer under the pact-buddy row on a new habit, and as the question itself
-// on an existing one, where that row is not offered.
-const findPostOpenOption = (tree: any, instance: any) => flattenElements(tree).find((el: any) => (
-    el.type === Pressable && [
-        instance.translate('pages.pacts.openPact.wizardOptionTitle'),
-        instance.translate('pages.pacts.openPact.wizardOptionTitleAfterBuddy'),
-    ].includes(el.props.accessibilityLabel)
-));
-
 const renderFooterButton = (instance: any) => {
     const [footer] = flattenElements(instance.renderFooter())
         .filter((el: any) => el.type === SafeAreaInsetsContext.Consumer)
