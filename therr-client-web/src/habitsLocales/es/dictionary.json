@@ -107,7 +107,7 @@
     "proofHtml": "<strong>Cada registro lleva prueba.</strong> Todos los registros diarios llevan una foto o una nota, así que una racha es evidencia, no un simple toque.",
     "sharedStreakHtml": "<strong>La racha es compartida.</strong> Tú y tu compañero tienen la misma racha, así que un día perdido les cuesta a los dos. Justo por eso es incómodo, y justo por eso funciona.",
     "freeHtml": "<strong>Empezar es gratis.</strong> Sin código de invitación, sin tarjeta. Instálala en Android o entra desde cualquier navegador para hacer tu registro.",
-    "pricingHtml": "<strong>La versión gratis sigue siendo gratis.</strong> Las cuentas gratis tienen hasta {freeHabitLimit} hábitos activos a la vez, mientras uses la app. Si quieres más, las primeras 5,000 cuentas pueden obtener el Pase de Fundador: un solo pago de $20 USD por Plus de por vida."
+    "pricingHtml": "<strong>La versión gratis sigue siendo gratis.</strong> Las cuentas gratis tienen hasta {freeHabitLimit} hábitos activos a la vez, mientras uses la app. Si quieres más, hasta el 31 de enero de 2027 puedes obtener el Pase de Fundador: un solo pago, en tu moneda local en Google Play, por Plus de por vida."
   },
   "compareTable": {
     "eyebrow": "Lado a lado",
@@ -141,7 +141,7 @@
       },
       "price": {
         "label": "Precio",
-        "fwh": "Gratis con hasta {freeHabitLimit} hábitos activos; Pase de Fundador opcional de $20 USD, un solo pago",
+        "fwh": "Gratis con hasta {freeHabitLimit} hábitos activos; Pase de Fundador opcional, un solo pago",
         "habitshare": "Gratis",
         "habitica": "Gratis, con suscripción opcional"
       },
@@ -156,12 +156,12 @@
   },
   "founder": {
     "badge": "Pase de Fundador",
-    "headingHtml": "<span>$20 USD, una vez.</span> Plus de por vida.",
-    "lede": "La versión gratis sigue siendo gratis, con {freeHabitLimit} hábitos activos a la vez. Si quieres más, las primeras 5,000 cuentas pueden obtener el Pase de Fundador: un solo pago a través de Google Play por Plus de por vida. Nada que renovar.",
+    "headingHtml": "<span>Un solo pago.</span> Plus de por vida.",
+    "lede": "La versión gratis sigue siendo gratis, con {freeHabitLimit} hábitos activos a la vez. Si quieres más, hasta el 31 de enero de 2027 puedes obtener el Pase de Fundador: un solo pago a través de Google Play, en tu moneda local, por Plus de por vida. Nada que renovar.",
     "noCapHtml": "Sin límite de hábitos activos ni de hábitos nuevos &mdash; las cuentas gratis tienen hasta {freeHabitLimit} a la vez",
     "futureFeatures": "Todas las funciones premium que lancemos después, incluidas",
     "forLife": "Tuyo de por vida, en cada dispositivo donde inicies sesión",
-    "note": "Disponible dentro de la app a través de Google Play. Cuando 5,000 personas lo hayan obtenido, la oferta se acaba."
+    "note": "Disponible dentro de la app a través de Google Play. Después del 31 de enero de 2027, la oferta se acaba."
   },
   "faq": {
     "eyebrow": "Preguntas frecuentes",
@@ -172,11 +172,11 @@
     },
     "isFree": {
       "question": "¿Friends with Habits es gratis?",
-      "answer": "Sí. Friends with Habits es gratis para descargar y gratis para usar, sin código de invitación y sin tarjeta. Una cuenta gratis puede tener hasta {freeHabitLimit} hábitos activos a la vez, sin fecha de vencimiento, y al archivar un hábito que ya terminaste liberas ese espacio. Las cuentas gratis también pueden empezar un número limitado de hábitos nuevos cada mes. El Pase de Fundador opcional de $20 USD quita ambos límites."
+      "answer": "Sí. Friends with Habits es gratis para descargar y gratis para usar, sin código de invitación y sin tarjeta. Una cuenta gratis puede tener hasta {freeHabitLimit} hábitos activos a la vez, sin fecha de vencimiento, y al archivar un hábito que ya terminaste liberas ese espacio. Las cuentas gratis también pueden empezar un número limitado de hábitos nuevos cada mes. El Pase de Fundador opcional, de un solo pago, quita ambos límites."
     },
     "founderUnlock": {
-      "question": "¿Qué es el Pase de Fundador de $20 y lo necesito?",
-      "answer": "No lo necesitas: la versión gratis es gratis mientras la uses, con hasta {freeHabitLimit} hábitos activos a la vez. El Pase de Fundador es para quien quiere más. Las primeras 5,000 cuentas pueden pagar $20 USD una sola vez por Plus de por vida: quita los límites de la versión gratis e incluye todas las funciones premium que agreguemos después. Es un solo pago a través de Google Play, sin nada que renovar, y cuando 5,000 personas lo hayan obtenido, la oferta se acaba para siempre. También puedes ganar Plus de por vida sin pagar: cuando {referralFriendCount} amigos que invitaste se unan y cada uno haga su registro {referralActiveDays} días distintos, es tuyo."
+      "question": "¿Qué es el Pase de Fundador y lo necesito?",
+      "answer": "No lo necesitas: la versión gratis es gratis mientras la uses, con hasta {freeHabitLimit} hábitos activos a la vez. El Pase de Fundador es para quien quiere más. Hasta el 31 de enero de 2027 puedes pagar una sola vez, en tu moneda local, por Plus de por vida: quita los límites de la versión gratis e incluye todas las funciones premium que agreguemos después. Es un solo pago a través de Google Play, sin nada que renovar, y después del 31 de enero de 2027 la oferta se acaba para siempre. También puedes ganar Plus de por vida sin pagar: cuando {referralFriendCount} amigos que invitaste se unan y cada uno haga su registro {referralActiveDays} días distintos, es tuyo."
     },
     "whatIsPact": {
       "question": "¿Qué es un pacto?",
@@ -283,7 +283,7 @@
     "freeOfferName": "Gratis",
     "freeOfferDescription": "Gratis para instalar y usar, con hasta {freeHabitLimit} hábitos activos a la vez.",
     "founderOfferName": "Pase de Fundador (Plus de por vida)",
-    "founderOfferDescription": "Un pago único de $20 USD, limitado a las primeras 5,000 cuentas, que quita el límite de hábitos e incluye todas las funciones premium de por vida. Se vende dentro de la app a través de Google Play Billing.",
+    "founderOfferDescription": "Un pago único, en tu moneda local en Google Play, a la venta hasta el 31 de enero de 2027, que quita el límite de hábitos e incluye todas las funciones premium de por vida. Se vende dentro de la app a través de Google Play Billing.",
     "accountsUnit": "cuentas"
   }
 }

@@ -96,6 +96,8 @@ import {
     recordVariantOutcome,
     runComebackLadderPass,
 } from './helpers/retentionMessaging';
+import { isGooglePlayConfigured } from '../api/googlePlay';
+import { IBillingReconcileCounters, runDailyBillingReconcile } from './helpers/subscriptionReconcile';
 
 // Upper bound per run so a runaway pact count can't turn the digest into a
 // multi-minute request. Raise (or page the query) when active pacts approach
@@ -313,6 +315,9 @@ interface IDigestCountersWithRecap extends IDigestCounters {
     // Nested for the same reason. The lapsed-user back-off, the comeback ladder and the
     // first-checkin / day-two messages — see helpers/retentionMessaging.ts.
     retention: IRetentionCounters;
+    // Nested for the same reason. Play subscription expiry/refund reconcile — see
+    // helpers/subscriptionReconcile.ts (#3274). Null when Play billing is not configured.
+    billingReconcile: IBillingReconcileCounters | null;
 }
 
 /**
@@ -431,6 +436,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         podiumWithinReach: { ...EMPTY_PODIUM_WITHIN_REACH_COUNTERS },
         demotionRisk: { ...EMPTY_DEMOTION_RISK_COUNTERS },
         retention: emptyRetentionCounters(),
+        billingReconcile: null,
         pactsEvaluated: 0,
         pactsExpired: 0,
         streakAtRiskSent: 0,
@@ -503,6 +509,13 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 });
             }),
         closeElapsedLeaderboardPeriods(),
+        // Revoke premium for lapsed or refunded purchases. Rides this firing for the same
+        // reason the streak pass does: no spare scheduler job. Never throws; idempotent.
+        isGooglePlayConfigured()
+            ? runDailyBillingReconcile().then((result) => {
+                counters.billingReconcile = result;
+            })
+            : Promise.resolve(),
     ]);
 
     /**
