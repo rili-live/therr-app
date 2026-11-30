@@ -2558,6 +2558,19 @@
                     }
                 }
             },
+            "soloGraceCountdown": {
+                "card": "Solo week ends in {count} days — invite a friend to keep going alone",
+                "cardTomorrow": "Solo week ends tomorrow — invite a friend to keep going alone",
+                "cardToday": "Solo week ends today — invite a friend to keep going alone",
+                "bannerTitle": "Your solo week ends in {count} days",
+                "bannerTitleTomorrow": "Your solo week ends tomorrow",
+                "bannerTitleToday": "Your solo week ends today",
+                "bannerBody": "Invite one friend to keep checking in to {habitName} on your own. Sharing your invite link counts."
+            },
+            "soloGraceLocked": {
+                "title": "Nice — {habitName} is logged",
+                "body": "Your solo week is up. Invite one friend so {habitName} stays yours to track alone."
+            },
             "soloGraceEnded": {
                 "title": "Keep {habitName} going",
                 "body": "Your free week tracking it alone is up. Invite a friend to keep checking in."

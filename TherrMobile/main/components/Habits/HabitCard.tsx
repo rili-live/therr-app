@@ -11,6 +11,7 @@ import { fromGoal, IWeekProgress } from '../../routes/Pacts/cadenceOptions';
 import { getHabitRiskTone, HabitRisk } from '../../routes/Habits/habitRisk';
 import CheckinButton from './CheckinButton';
 import StreakWidget from './StreakWidget';
+import { soloGraceCountdownKey } from '../../utilities/soloGrace';
 
 interface IHabitCardProps {
     habitGoal: IHabitGoal;
@@ -34,6 +35,11 @@ interface IHabitCardProps {
      * says it is paused in place of a risk line, and checking in still works — it resumes the habit.
      */
     pausedStreakCount?: number;
+    /**
+     * Days left on the first-habit solo grace, when this is the grace habit and the countdown is
+     * due (`getSoloGraceCountdownDays`, #3267). Absent or null renders nothing.
+     */
+    soloGraceDaysLeft?: number | null;
     onPress?: () => void;
     onCheckin?: () => void;
     /**
@@ -165,6 +171,7 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     weekProgress,
     risk,
     pausedStreakCount,
+    soloGraceDaysLeft,
     onPress,
     onCheckin,
     onAddCheckinDetail,
@@ -277,6 +284,21 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                     />
                     <Text style={themeHabits.styles.habitCardRiskText}>
                         {riskText}
+                    </Text>
+                </View>
+            )}
+
+            {typeof soloGraceDaysLeft === 'number' && (
+                <View style={themeHabits.styles.habitCardRiskRow}>
+                    <MaterialIcon
+                        name="hourglass-bottom"
+                        size={16}
+                        style={themeHabits.styles.habitCardRiskIconWarning}
+                    />
+                    <Text style={themeHabits.styles.habitCardRiskText} testID="habit-card-solo-grace-countdown">
+                        {translate(`pages.habits.soloGraceCountdown.${soloGraceCountdownKey('card', soloGraceDaysLeft)}`, {
+                            count: soloGraceDaysLeft,
+                        })}
                     </Text>
                 </View>
             )}

@@ -30,7 +30,13 @@ import { getHabitCapacityNudge, readHabitCapacity } from '../../utilities/upgrad
 import { getFreezeConsumed, getStreakSavedByFreeze } from '../../utilities/streakFreezes';
 import { getApiErrorMessage, readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
-import { readSoloGraceEnded } from '../../utilities/soloGrace';
+import {
+    getSoloGraceCountdownDays,
+    readSoloGraceEnded,
+    soloGraceCountdownKey,
+    readSoloGraceLockOnCheckin,
+    shouldPromptInviteAfterCheckin,
+} from '../../utilities/soloGrace';
 import celebrationQueue, { enqueueStreakCelebration } from '../../utilities/celebrationQueue';
 import PactOnboardingGuard from '../../components/Habits/PactOnboardingGuard';
 import { logAppEvent } from '../../utilities/analyticsEvents';
@@ -636,6 +642,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // taps through, when the screen it opened closes.
                 celebrationQueue.block();
                 this.checkinToastsShowing += 1;
+                // The soft lock (#3267): the check-in counted, but the first habit's solo week is
+                // over with nobody invited. Ask for the invite after the win, once the toast goes.
+                const soloGraceLock = readSoloGraceLockOnCheckin(checkin);
                 const freezeConsumed = getFreezeConsumed(checkin);
                 showToast.success({
                     text1: freezeConsumed
@@ -654,6 +663,18 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         // rank-up toast then sees a busy queue and stands down.
                         celebrationQueue.unblock();
                         this.showPendingRankUp();
+                        if (soloGraceLock && this.props.navigation.isFocused?.()
+                            && shouldPromptInviteAfterCheckin(habitGoal.id, today)) {
+                            showToast.info({
+                                text1: this.translate('pages.habits.soloGraceLocked.title', { habitName: habitGoal.name }),
+                                text2: this.translate('pages.habits.soloGraceLocked.body'),
+                            });
+                            this.props.navigation.navigate('CreatePactInvite', {
+                                habitGoalId: habitGoal.id,
+                                habitName: habitGoal.name,
+                                habitEmoji: habitGoal.emoji,
+                            });
+                        }
                     },
                 });
 
@@ -1243,6 +1264,43 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     /**
+     * The countdown to the end of the first habit's solo week (#3267). Before it the user first
+     * heard of the rule when a check-in failed on day 8. Shown from two days out, only while the
+     * grace can still lock the habit; tapping it opens the invite for that habit.
+     */
+    renderSoloGraceCountdownBanner = () => {
+        const eligibility = this.props.habits.userHabitEligibility;
+        const daysLeft = getSoloGraceCountdownDays(eligibility);
+        const habitGoalId = eligibility?.soloGrace?.habitGoalId;
+        if (daysLeft === null || !habitGoalId) {
+            return null;
+        }
+        const goal = this.getHabitsByPactState().live.find((entry) => entry.goal.id === habitGoalId)?.goal;
+
+        const title = this.translate(`pages.habits.soloGraceCountdown.${soloGraceCountdownKey('bannerTitle', daysLeft)}`, {
+            count: daysLeft,
+        });
+        const body = this.translate('pages.habits.soloGraceCountdown.bannerBody', { habitName: goal?.name || '' });
+
+        return (
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${title}. ${body}`}
+                testID="dashboard-solo-grace-countdown"
+                onPress={() => this.props.navigation.navigate('CreatePactInvite', {
+                    habitGoalId,
+                    habitName: goal?.name,
+                    habitEmoji: goal?.emoji,
+                })}
+                style={this.themeHabits.styles.dashboardSection}
+            >
+                <Text style={this.themeHabits.styles.dashboardSectionTitle}>{title}</Text>
+                <Text style={this.themeHabits.styles.dashboardSectionBody}>{body}</Text>
+            </Pressable>
+        );
+    };
+
+    /**
      * Progress toward unlocking habits tracked alone.
      *
      * The onboarding overlay carries this too, but it stops rendering the
@@ -1483,6 +1541,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     renderHabitsListHeader = () => (
         <>
             {this.renderUpgradeNudge()}
+            {this.renderSoloGraceCountdownBanner()}
             {this.renderSoloUnlockBanner()}
             {this.renderOverallProgress(this.getHabitsByPactState().live)}
         </>
@@ -1518,6 +1577,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 weekProgress={userHabit?.weekProgress}
                 risk={item.risk}
                 pausedStreakCount={getOpenPause(userHabit)?.streakAtPause}
+                soloGraceDaysLeft={getSoloGraceCountdownDays(this.props.habits.userHabitEligibility, {
+                    habitGoalId: goal.id,
+                    isPactBacked: !!partnerNames?.length || item.isAwaitingPartner || userHabit?.isSolo === false,
+                })}
                 onPress={() => this.handleHabitPress(goal)}
                 onCheckin={() => this.handleCheckin(goal)}
                 onAddCheckinDetail={() => this.handleAddCheckinDetail(goal)}

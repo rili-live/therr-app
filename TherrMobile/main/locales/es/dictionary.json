@@ -2558,6 +2558,19 @@
                     }
                 }
             },
+            "soloGraceCountdown": {
+                "card": "Tu semana en solitario termina en {count} días: invita a un amigo para seguir por tu cuenta",
+                "cardTomorrow": "Tu semana en solitario termina mañana: invita a un amigo para seguir por tu cuenta",
+                "cardToday": "Tu semana en solitario termina hoy: invita a un amigo para seguir por tu cuenta",
+                "bannerTitle": "Tu semana en solitario termina en {count} días",
+                "bannerTitleTomorrow": "Tu semana en solitario termina mañana",
+                "bannerTitleToday": "Tu semana en solitario termina hoy",
+                "bannerBody": "Invita a un amigo para seguir registrando {habitName} por tu cuenta. Compartir tu enlace de invitación cuenta."
+            },
+            "soloGraceLocked": {
+                "title": "¡Bien! {habitName} registrado",
+                "body": "Tu semana en solitario terminó. Invita a un amigo para seguir registrando {habitName} por tu cuenta."
+            },
             "soloGraceEnded": {
                 "title": "Mantén {habitName} en marcha",
                 "body": "Tu semana gratis siguiéndolo por tu cuenta terminó. Invita a un amigo para seguir registrando check-ins."
