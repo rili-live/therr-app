@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US">
+<html lang="{{#if htmlLang}}{{htmlLang}}{{else}}en-US{{/if}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,8 +13,15 @@
     <meta property="og:type" content="website">
     <meta property="og:title" content="{{title}}">
     <meta property="og:description" content="{{description}}">
-    {{#if hasAvatar}}<meta property="og:image" content="{{avatarUri}}">{{/if}}
-    <meta name="twitter:card" content="summary">
+    {{#if ogLocale}}<meta property="og:locale" content="{{ogLocale}}">{{/if}}
+    {{!-- Every invite URL carries an image (utilities/habitsInvite.ts): a WhatsApp or SMS preview
+          with no picture reads as a bare link, and most invites are opened from one. --}}
+    <meta property="og:image" content="{{#if ogImageUrl}}{{ogImageUrl}}{{else}}https://habits.therr.com/assets/images/habits-og-image.png{{/if}}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    {{#if ogImageAlt}}<meta property="og:image:alt" content="{{ogImageAlt}}">{{/if}}
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{{#if ogImageUrl}}{{ogImageUrl}}{{else}}https://habits.therr.com/assets/images/habits-og-image.png{{/if}}">
     <meta name="twitter:title" content="{{title}}">
     <meta name="twitter:description" content="{{description}}">
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
@@ -255,15 +262,15 @@
                     invite or claim the pact. Hardcoded rather than interpolated because
                     Handlebars escapes '=' in an attribute to &#x3D;.
                 -->
-                <a class="cta cta--store" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">Get Friends with Habits</a>
+                <a class="cta cta--store" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">{{storeCta}}</a>
                 <!--
                     The way in for an invitee without an Android phone. An invite that ends on a
                     Play Store button is a dead end on an iPhone, and the person who sent it never
                     learns why their friend did not show up. On iOS this becomes the main button.
                 -->
                 <div class="web-option">
-                    <span class="web-option__label">No Android phone?</span>
-                    <a class="web-option__link" href="{{#if webCtaHref}}{{webCtaHref}}{{else}}/register{{/if}}">{{#if webCtaLabel}}{{webCtaLabel}}{{else}}Join on the web instead{{/if}}</a>
+                    <span class="web-option__label">{{noAndroidLabel}}</span>
+                    <a class="web-option__link" href="{{webCtaHref}}">{{webCtaLabel}}</a>
                 </div>
                 <div class="cta-note">{{ctaNote}}</div>
                 {{#if inviteCodeLabel}}
@@ -274,19 +281,21 @@
 
         <section class="steps">
             <div class="container">
-                <h2>How it works</h2>
+                <h2>{{stepsHeading}}</h2>
+                {{!-- The invitee's steps: the inviter already picked the habit, so there is nothing
+                      to pick here, only to accept, check in and keep the streak. --}}
                 <ol class="step-list">
                     <li>
                         <span class="step-num">1</span>
-                        <p>{{#if stepOne}}{{stepOne}}{{else}}Create your account, in the Android app or right here on the web.{{/if}}</p>
+                        <p>{{stepOne}}</p>
                     </li>
                     <li>
                         <span class="step-num">2</span>
-                        <p>Pick a daily habit and pact up with the friend who invited you.</p>
+                        <p>{{stepTwo}}</p>
                     </li>
                     <li>
                         <span class="step-num">3</span>
-                        <p>Check in every day and keep each other on streak.</p>
+                        <p>{{stepThree}}</p>
                     </li>
                 </ol>
             </div>

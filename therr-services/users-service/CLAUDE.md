@@ -73,6 +73,9 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
   so an unanswered stranger counts in no membership query; approval turns one into an ordinary active member
   (the creator's, or the digest's handoff when the creator has gone quiet — `handlers/helpers/openPactHandoff.ts`, the only
   writer of `pacts."creatorUserId"` after creation and of the `expired` status)
+- `pact_buddy_requests` - "Pair me with someone on this habit". One `searching` row per habit match key (partial unique
+  index), which is the whole concurrency story: the insert is the claim on the slot, and the next person on the habit is
+  seated in the waiter's pending pact. Rules: `utilities/pactBuddies.ts`; handler `handlers/pactBuddies.ts`
 - `habit_checkins` - Daily completion records
 - `challenges` / `challenge_members` - Join-by-link challenges: a public scoreboard over members' own check-ins on
   one habit goal. Not pacts — no partner pushes. Ranking rules live in `utilities/challengeStandings.ts`

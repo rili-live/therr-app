@@ -25,6 +25,12 @@ import * as globalConfig from '../../../../../global-config';
 import handleHttpError from '../../utilities/handleHttpError';
 import { getMappedSocialSyncResults } from '../socialSync';
 import { createOrUpdateAchievement } from './achievements';
+import {
+    asUsernameReferralCode,
+    connectReferralInviter,
+    findReferralInviterId,
+    rewardReferralInviter,
+} from './usernameReferral';
 import { awardLeaderboardPoints } from './leaderboards';
 import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
 import { oAuthFacebook } from '../../api/oauth2';
@@ -808,6 +814,10 @@ interface IValidateCredentials {
         userEmail: string;
         userFirstName: string;
         userLastName: string;
+        /** Magic invite-link token, forwarded by the client on a first-time SSO sign-up (#3259). */
+        inviteToken?: string;
+        /** The inviter's username (share link / typed referral code), on a first-time SSO sign-up. */
+        inviteCode?: string;
     };
 }
 
@@ -878,12 +888,34 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
                         );
                 }
                 if (!existingUsersFromFBEmail.length) {
+                    // First-time SSO is a sign-up, so it honours the invite the e-mail form would
+                    // have (#3259): the invite-link token (accepted invite, inviter connection) and
+                    // a username referral (rewards both sides, connects them). The referral only
+                    // counts when the username exists, so an arbitrary code earns no coins. A
+                    // PACT-XXXX claim code is not handled here; the mobile pact-claim flow redeems
+                    // it after sign-in with its own identity check.
+                    const referralCode = asUsernameReferralCode(reqBody.inviteCode);
+                    const inviterId = referralCode ? await findReferralInviterId(referralCode) : undefined;
+                    const inviteToken = typeof reqBody.inviteToken === 'string' && reqBody.inviteToken
+                        ? reqBody.inviteToken
+                        : undefined;
+
                     return createUserHelper(headers, {
                         email: reqBody.userEmail || fbUserEmail,
                         firstName: reqBody.userFirstName || fbUserFirstName,
                         lastName: reqBody.userLastName || fbUserLastName,
                         phoneNumber: reqBody.userPhoneNumber || (reqBody.ssoProvider === 'apple' ? 'apple-sso' : undefined),
-                    }, { isSSO: true }).then((user) => [true, user, response]);
+                    }, {
+                        isSSO: true,
+                        hasInviteCode: !!inviterId,
+                        inviteToken,
+                    }).then((user) => {
+                        if (inviterId && user?.id && inviterId !== user.id) {
+                            rewardReferralInviter(headers as any, inviterId);
+                            connectReferralInviter(inviterId, user.id);
+                        }
+                        return [true, user, response];
+                    });
                 }
             }
 

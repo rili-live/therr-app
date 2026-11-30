@@ -242,6 +242,34 @@ class PactsService {
         url: `/users-service/habits/pacts/${id}/join-requests/${requestId}/decline`,
     });
 
+    // Pact buddies (users-service handlers/pactBuddies.ts): automatic 1:1 pairing on a habit.
+
+    /**
+     * Pair the caller with someone on this habit. Answers 200 `{ status: 'matched', pact, buddy }`
+     * when someone was waiting (the caller is now in their pact), or 201 `{ status: 'searching', pact,
+     * openPactCount }` when nobody was (the caller's own pact, now waiting for the next person). 402 at
+     * the free-tier habit cap. A 409 carries `reason`: `'busy'` when the slot could not be settled
+     * (asking again is safe), `'unavailable'` when the person waiting cannot be paired with the
+     * caller (asking again gets the same answer — offer an invite or open pacts instead).
+     */
+    findPactBuddy = (data: { habitGoalId: string; durationDays?: number; pactType?: string }) => axios({
+        method: 'post',
+        url: '/users-service/habits/pacts/buddies',
+        data,
+    });
+
+    /** The caller's own waits, as `{ requests: IPactBuddyRequest[], maxSearching }`. */
+    getMyBuddyRequests = () => axios({
+        method: 'get',
+        url: '/users-service/habits/pacts/buddies',
+    });
+
+    /** Stop waiting. The waiting pact stays the caller's. */
+    cancelBuddyRequest = (requestId: string) => axios({
+        method: 'delete',
+        url: `/users-service/habits/pacts/buddies/${requestId}`,
+    });
+
     delete = (id: string) => axios({
         method: 'delete',
         url: `/users-service/habits/pacts/${id}`,

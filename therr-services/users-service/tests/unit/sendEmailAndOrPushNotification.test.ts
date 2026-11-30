@@ -16,8 +16,9 @@
  */
 import { expect } from 'chai';
 import sinon from 'sinon';
+import * as internalRestRequestModule from 'therr-js-utilities/internal-rest-request';
 import Store from '../../src/store';
-import {
+import sendEmailAndOrPushNotification, {
     resolveDeviceTokenForBrand,
     resolveDeviceTokensForBrand,
 } from '../../src/utilities/sendEmailAndOrPushNotification';
@@ -190,5 +191,36 @@ describe('resolveDeviceTokensForBrand (multi-user fan-out)', () => {
 
         expect(stub.called).to.equal(false);
         expect(result).to.deep.equal([]);
+    });
+});
+
+// The push fields are an allow-list, not a passthrough: a field the producer queues but this
+// sender does not list is dropped before the push service sees it, and the copy falls back.
+describe('sendEmailAndOrPushNotification (push payload)', () => {
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('forwards the cycle number, so an auto-continued pact names its real cycle', async () => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'token-1' }] as any);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, {} as any, {
+            toUserId: 'user-1',
+            locale: 'en-us',
+            type: 'pact-auto-continued' as any,
+            brandVariation: 'habits',
+            whiteLabelOrigin: '',
+            pactId: 'pact-2',
+            habitName: 'Read',
+            durationDays: 30,
+            cycleNumber: 4,
+        } as any, { shouldSendPushNotification: true, shouldSendEmail: false });
+
+        expect(requestStub.calledOnce).to.equal(true);
+        const { data } = requestStub.firstCall.args[1] as any;
+        expect(data.cycleNumber).to.equal(4);
+        expect(data.durationDays).to.equal(30);
     });
 });

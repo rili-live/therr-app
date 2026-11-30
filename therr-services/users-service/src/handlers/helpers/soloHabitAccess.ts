@@ -26,10 +26,14 @@ export interface ISoloGrace {
     endsAt: string;
     hasEnded: boolean;
     /**
-     * Ended, and the user is short of SOLO_GRACE_KEEP_INVITE_COUNT. Check-ins on the habit are
-     * refused (403 `solo-grace-ended`) until they invite someone.
+     * Ended, and the user is short of SOLO_GRACE_KEEP_INVITE_COUNT (a shared invite link counts as
+     * one). A soft lock since #3267: a check-in that keeps a live streak going is still accepted
+     * and the 201 carries this object so the client asks for an invite *after* the win. Only a
+     * check-in with no streak left to keep is refused (403 `solo-grace-ended`).
      */
     isLocked: boolean;
+    /** The user has shared their invite link from the share sheet. Counts as one invite. */
+    hasSharedInvite: boolean;
 }
 
 export interface ISoloInviteProgress {
@@ -60,7 +64,7 @@ export interface ISoloInviteProgress {
  * read either twice.
  */
 export const describeSoloGrace = (
-    row: Pick<IUserHabitRow, 'id' | 'habitGoalId' | 'soloGraceStartedAt'>,
+    row: Pick<IUserHabitRow, 'id' | 'habitGoalId' | 'soloGraceStartedAt' | 'soloGraceInviteSharedAt'>,
     invitedCount: number,
     now: Date = new Date(),
 ): ISoloGrace | null => {
@@ -71,6 +75,10 @@ export const describeSoloGrace = (
     const startedAt = new Date(row.soloGraceStartedAt);
     const endsAt = new Date(startedAt.getTime() + SOLO_GRACE_DAYS * MS_PER_DAY);
     const hasEnded = now.getTime() >= endsAt.getTime();
+    // A completed share of the invite link counts as one sent invite (#3267). Interim until a link
+    // seat (#3009) creates a real invite row for it.
+    const hasSharedInvite = !!row.soloGraceInviteSharedAt;
+    const effectiveInvitedCount = invitedCount + (hasSharedInvite ? 1 : 0);
 
     return {
         userHabitId: row.id,
@@ -78,7 +86,8 @@ export const describeSoloGrace = (
         startedAt: startedAt.toISOString(),
         endsAt: endsAt.toISOString(),
         hasEnded,
-        isLocked: hasEnded && invitedCount < SOLO_GRACE_KEEP_INVITE_COUNT,
+        isLocked: hasEnded && effectiveInvitedCount < SOLO_GRACE_KEEP_INVITE_COUNT,
+        hasSharedInvite,
     };
 };
 
