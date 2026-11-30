@@ -44,12 +44,13 @@ export interface ISoloGraceEndingCandidateRow {
 /** The claim key for the solo-grace day-6 reminder. Once per grace row, ever, so no date. */
 export const soloGraceReminderMessageKey = (userHabitId: string) => `solo-grace:${userHabitId}:d6`;
 
-/** A Habits account that has earned the founder offer by checking in, still without a partner. */
+/** A Habits account eligible for this year's New Year pact push (#3296). */
 export interface INewYearPactCandidateRow {
     userId: string;
     settingsPushMarketing: boolean | null;
 }
 
+/** A Habits account that has earned the founder offer by checking in, still without a partner. */
 export interface IFounderOfferCandidateRow {
     userId: string;
     accessLevels: string[] | null;

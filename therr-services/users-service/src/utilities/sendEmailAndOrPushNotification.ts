@@ -203,6 +203,8 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     recapHeadline?: string;
     checkinCount?: number;
     perfectDays?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started. Selects the title's "Cycle N".
+    cycleNumber?: number;
     // HABITS seasonal push (#3296): the year the user is invited to pick a habit for.
     year?: number;
     // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only: the push names the member's
@@ -304,6 +306,7 @@ export default (
         recapHeadline,
         checkinCount,
         perfectDays,
+        cycleNumber,
         year,
         pledgeAmount,
         charityKey,
@@ -464,6 +467,7 @@ export default (
                     recapHeadline,
                     checkinCount,
                     perfectDays,
+                    cycleNumber,
                     year,
                     pledgeAmount,
                     charityKey,
