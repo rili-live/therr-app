@@ -104,6 +104,11 @@ export enum Types {
     // To every member of a pact the digest carried into its next cycle, all members still active (#3271).
     pactAutoContinued = 'pact-auto-continued',
 
+    // HABITS: Seasonal (#3296). To every Friends with Habits user with habit and marketing pushes on,
+    // once per year: on Dec 31, at their local morning, "pick your <year> habit and invite one friend".
+    // Display, no click action, so it renders on every installed build and the tap opens the app.
+    habitsNewYearPact = 'habits-new-year-pact',
+
     // HABITS: Growth loops. Display pushes with no click action, like the onboarding set above.
     //
     // To a challenge's creator when someone joins it from the share link. Once per joiner.

@@ -95,6 +95,10 @@ const RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
  * `habits-referral-reward-earned` qualifies: keyed once per user ever
  * (handlers/helpers/referralReward.ts), and the grant it announces happens exactly once.
  *
+ * `habits-new-year-pact` qualifies for the same reason as the nurture pushes: it is claimed once
+ * per user per year (`seasonal:new-year:<year>`) before it is queued, so a dropped row is never
+ * queued again.
+ *
  * `habit-pause-reminder` qualifies: keyed on the pause and the reminder's offset
  * (`habit-pause-reminder:<pauseId>:<7|14|30>`), queued once at pause time, and the user was told
  * at pause time to expect it — a dropped one is a promise broken, not a nudge skipped.
@@ -105,6 +109,7 @@ export const UNCAPPABLE_TYPES: Set<string> = new Set([
     'habits-first-habit-nudge',
     'pact-invite-unclaimed',
     'habits-founder-offer',
+    'habits-new-year-pact',
     'habits-solo-grace-ending',
     'pact-auto-continued',
     'habits-referral-reward-earned',
