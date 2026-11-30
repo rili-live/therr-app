@@ -9,6 +9,7 @@ import {
     pauseUserHabit,
     resumeUserHabit,
     updateUserHabitNotificationPreferences,
+    markSoloGraceInviteShared,
 } from '../handlers/userHabits';
 
 const router = express.Router();
@@ -35,5 +36,8 @@ router.put('/:id/resume', resumeUserHabit);
 // Per-habit notification switches. A partial body — only the categories present
 // are written.
 router.put('/:id/notification-preferences', updateUserHabitNotificationPreferences);
+// The user shared their invite link from this solo-grace habit; counts as one invite for the
+// grace (#3267).
+router.post('/:id/invite-shared', markSoloGraceInviteShared);
 
 export default router;

@@ -254,6 +254,14 @@
       "title": "{checkinCount} registros. Estás construyendo algo.",
       "body": "Obtén Plus de por vida con un solo pago en Google Play: hábitos ilimitados, nada que renovar."
     },
+    "habitsSoloGraceEnding": {
+      "title": "Mañana termina tu semana en solitario de {habitName}",
+      "body": "Invita a un amigo para seguir registrándote por tu cuenta, o empiecen un pacto juntos."
+    },
+    "pactAutoContinued": {
+      "title": "Pacto de {habitName}: comenzó el ciclo {cycleNumber}",
+      "body": "Todos en tu pacto cumplieron, así que los mantuvimos juntos otros {durationDays} días. Puedes salir cuando quieras."
+    },
     "challengeJoined": {
       "title": "{userName} se unió a tu reto",
       "body": "Tu reto de {habitName} acaba de crecer. Registra hoy para mantenerte adelante."

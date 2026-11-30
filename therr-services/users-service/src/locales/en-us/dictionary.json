@@ -324,6 +324,15 @@
             "buttonText": "Open {brandName}",
             "postBody1": "We only email you once about each request."
         },
+        "soloGraceEnding": {
+            "subject": "Your {habitName} solo week ends tomorrow",
+            "header": "Keep your streak going",
+            "dearUser": "Hey {toName}!",
+            "body1": "Your first week of {habitName} on your own ends tomorrow. To keep checking in solo after that, invite one friend — a pact or just a link share counts.",
+            "body2": "People who do a habit with a friend keep it up far longer. One invite is all it takes.",
+            "buttonText": "Invite a friend",
+            "postBody1": "Your streak stays yours either way."
+        },
         "firstHabitNudge": {
             "subject": "Your first habit takes ten seconds",
             "header": "Day 1 is one tap away",

@@ -70,6 +70,8 @@ export interface IUserHabitRow extends IUserHabitNotificationPreferences {
     archivedAt: Date | null;
     /** Set on the one row tracked under the first-habit solo grace. See `getSoloGraceRow`. */
     soloGraceStartedAt?: Date | null;
+    /** The user shared their invite link from the share sheet; counts as one invite for the grace (#3267). */
+    soloGraceInviteSharedAt?: Date | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -284,6 +286,26 @@ export default class UserHabitsStore {
                 }
                 throw err;
             });
+    }
+
+    /**
+     * Record that the user shared their invite link for this grace habit (#3267). Only the first
+     * share is stamped; a repeat is a no-op. Returns the row (with the stamp) when it is the user's
+     * grace row, else undefined, so the caller can 404 a habit that is not theirs or not the grace.
+     */
+    markSoloGraceInviteShared(id: string, userId: string): Promise<IUserHabitRow | undefined> {
+        const queryString = knexBuilder
+            .into(USER_HABITS_TABLE_NAME)
+            .where({ id, userId })
+            .whereNotNull('soloGraceStartedAt')
+            .update({
+                soloGraceInviteSharedAt: knexBuilder.raw('COALESCE("soloGraceInviteSharedAt", now())'),
+                updatedAt: knexBuilder.fn.now(),
+            })
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
     /**
