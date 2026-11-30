@@ -2558,6 +2558,24 @@
                     }
                 }
             },
+            "endedPact": {
+                "title": "Ton pacte avec {partners} est terminé — continuez ensemble",
+                "titleNoName": "Ton pacte est terminé — continuez ensemble",
+                "body": "Ta série continue. Un toucher réinvite tout le monde pour un autre cycle."
+            },
+            "soloGraceCountdown": {
+                "card": "Ta semaine en solo se termine dans {count} jours — invite un ami pour continuer seul",
+                "cardTomorrow": "Ta semaine en solo se termine demain — invite un ami pour continuer seul",
+                "cardToday": "Ta semaine en solo se termine aujourd'hui — invite un ami pour continuer seul",
+                "bannerTitle": "Ta semaine en solo se termine dans {count} jours",
+                "bannerTitleTomorrow": "Ta semaine en solo se termine demain",
+                "bannerTitleToday": "Ta semaine en solo se termine aujourd'hui",
+                "bannerBody": "Invite un ami pour continuer à t'enregistrer pour {habitName} seul. Partager ton lien d'invitation compte."
+            },
+            "soloGraceLocked": {
+                "title": "Bravo — {habitName} est enregistré",
+                "body": "Ta semaine en solo est terminée. Invite un ami pour continuer {habitName} seul."
+            },
             "soloGraceEnded": {
                 "title": "Garde {habitName} en marche",
                 "body": "Ta semaine gratuite à le suivre seul est terminée. Invite un ami pour continuer tes check-ins."

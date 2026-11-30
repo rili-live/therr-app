@@ -205,3 +205,26 @@ describe('HabitCard — a partner has not accepted yet', () => {
         expect(lines).toContain('pages.habits.awaitingPartnerAcceptance(Sam)');
     });
 });
+
+/**
+ * The solo-grace countdown (#3267). The Dashboard decides whether a card gets a number
+ * (`getSoloGraceCountdownDays`, tested in utilities/soloGrace.test.ts: absent for entitled users
+ * and pact-backed habits); the card renders exactly what it is given.
+ */
+describe('HabitCard — solo grace countdown', () => {
+    it('renders the countdown at two days, tomorrow and today', () => {
+        expect(getTextLines(renderCard({ soloGraceDaysLeft: 2 })))
+            .toContain('pages.habits.soloGraceCountdown.card(2)');
+        expect(getTextLines(renderCard({ soloGraceDaysLeft: 1 })))
+            .toContain('pages.habits.soloGraceCountdown.cardTomorrow(1)');
+        expect(getTextLines(renderCard({ soloGraceDaysLeft: 0 })))
+            .toContain('pages.habits.soloGraceCountdown.cardToday(0)');
+    });
+
+    it('renders nothing when the card is given no countdown', () => {
+        [undefined, null].forEach((soloGraceDaysLeft) => {
+            const lines = getTextLines(renderCard({ soloGraceDaysLeft }));
+            expect(lines.some((line) => line.includes('soloGraceCountdown'))).toBe(false);
+        });
+    });
+});

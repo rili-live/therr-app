@@ -17,7 +17,7 @@ import celebrationQueue from '../../utilities/celebrationQueue';
 import uploadCheckinProofImage from '../../utilities/checkinProofUpload';
 import { CHECKIN_PROOF_XP } from '../../constants/checkinProofXp';
 import getConfig from '../../utilities/getConfig';
-import { logAppEvent } from '../../utilities/analyticsEvents';
+import { isFirstCompletionResponse, logAppEvent } from '../../utilities/analyticsEvents';
 import { toLocalDateKey } from '../../utilities/localDateKey';
 import { onHabitCheckinCompleted } from '../../utilities/habitCheckinMoments';
 import { showToast } from '../../utilities/toasts';
@@ -233,6 +233,17 @@ export const CheckinDetail = ({
             }))
             .then((checkin: any) => {
                 onHabitCheckinCompleted({ dayKey: scheduledDate });
+
+                // GA4 used to miss every check-in made from this screen (#3272). Logged only when
+                // it was the day's first completion, so adding a note to a check-in the dashboard
+                // already logged is not counted twice.
+                if (isFirstCompletionResponse(checkin)) {
+                    logAppEvent('habit_checkin_complete', {
+                        userId: user?.details?.id,
+                        source: 'checkinDetail',
+                        hasProof: !!image,
+                    });
+                }
 
                 // What the note/photo earned on the leaderboard, as the service decided it.
                 // Zero when this save added nothing new (a re-save, a note too short to count,

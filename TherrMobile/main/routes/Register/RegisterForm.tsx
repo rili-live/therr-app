@@ -8,6 +8,8 @@ import isValidSignupAge, { MINIMUM_SIGNUP_AGE } from 'therr-js-utilities/is-vali
 import { showToast } from '../../utilities/toasts';
 import { getInstallAcquisition } from '../../utilities/installReferrer';
 import translator from '../../utilities/translator';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSsoInviteFields } from '../../utilities/pendingInvite';
 import { addMargins } from '../../styles';
 import Alert from '../../components/Alert';
 import RoundInput from '../../components/Input/Round';
@@ -35,6 +37,8 @@ interface IRegisterFormProps {
     userSettings: any;
     // Magic invite-link context (set when arriving via /invite/link/:token).
     inviteToken?: string;
+    /** The inviter's username from an `/invite/<username>` link, prefilled as the invite code (#3273). */
+    initialInviteCode?: string;
     prefillEmail?: string;
     inviterName?: string;
     theme: {
@@ -78,6 +82,7 @@ export class RegisterFormComponent extends React.Component<
         this.state = {
             inputs: {
                 email: props.prefillEmail || '',
+                ...(props.initialInviteCode ? { inviteCode: props.initialInviteCode } : {}),
             },
             passwordErrorMessage: '',
             prevRegisterError: '',
@@ -324,7 +329,12 @@ export class RegisterFormComponent extends React.Component<
             const firstName = additionalUserInfo?.given_name || (user.displayName?.split[0]);
             const lastName = additionalUserInfo?.family_name || (user.displayName?.split[1]);
             const nonce = additionalUserInfo?.profile?.nonce;
-            this.onSubmitLogin({
+            // A first Google/Apple sign-in is a sign-up: carry the invite the e-mail form would
+            // have sent, so the server connects the invitee to their friend (#3259).
+            getSsoInviteFields(AsyncStorage, {
+                inviteCode: this.state.inputs.inviteCode,
+                inviteToken: this.props.inviteToken,
+            }).then((inviteFields) => this.onSubmitLogin({
                 isSSO: true,
                 idToken,
                 nonce,
@@ -334,7 +344,8 @@ export class RegisterFormComponent extends React.Component<
                 userFirstName: firstName,
                 userLastName: lastName,
                 userEmail: user.email,
-            });
+                ...inviteFields,
+            }));
         } else {
             // TODO: RMOBILE-26: Add UI alert message
             console.log('SSO email is not verified!');

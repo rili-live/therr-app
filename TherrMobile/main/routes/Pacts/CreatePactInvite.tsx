@@ -20,6 +20,7 @@ import { bindActionCreators } from 'redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { HabitActions } from 'therr-react/redux/actions';
+import { UserHabitsService } from 'therr-react/services';
 import {
     FeatureFlags,
     HabitGoalTypes,
@@ -79,6 +80,7 @@ import {
     isSoloReview,
 } from './wizardSteps';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
+import { getSoloGraceShareCreditTarget } from '../../utilities/soloGrace';
 import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
@@ -734,6 +736,18 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             }),
             url: shareUrl,
             title: this.translate('forms.createConnection.shareLink.title'),
+        }).then((result) => {
+            // A completed share counts as one invite toward keeping the first solo habit (#3267):
+            // sharing the link creates no invite row, so before this the user did exactly what
+            // the app asked and still lost the habit on day 8. Android reports `sharedAction` for
+            // any target picked; a dismissal earns nothing.
+            const userHabitId = getSoloGraceShareCreditTarget(this.props.habits.userHabitEligibility);
+            if (result?.action !== Share.sharedAction || !userHabitId) {
+                return;
+            }
+            UserHabitsService.markSoloGraceInviteShared(userHabitId)
+                .then(() => this.props.getUserHabitEligibility())
+                .catch(() => {});
         }).catch(() => {});
     };
 
