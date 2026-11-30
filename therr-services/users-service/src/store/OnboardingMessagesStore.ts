@@ -45,6 +45,11 @@ export interface ISoloGraceEndingCandidateRow {
 export const soloGraceReminderMessageKey = (userHabitId: string) => `solo-grace:${userHabitId}:d6`;
 
 /** A Habits account that has earned the founder offer by checking in, still without a partner. */
+export interface INewYearPactCandidateRow {
+    userId: string;
+    settingsPushMarketing: boolean | null;
+}
+
 export interface IFounderOfferCandidateRow {
     userId: string;
     accessLevels: string[] | null;
@@ -332,6 +337,30 @@ export default class OnboardingMessagesStore {
             ...row,
             completedCheckins: Number(row.completedCheckins) || 0,
         })));
+    }
+
+    /**
+     * Everyone enrolled in the brand who has not had this year's New Year pact push (#3296):
+     * real, live accounts, oldest first. Device and push-preference checks happen in the pass,
+     * against the same reads every other nurture message uses.
+     */
+    getNewYearPactCandidates(brand: string, messageKey: string, limit: number): Promise<INewYearPactCandidateRow[]> {
+        const queryString = knexBuilder
+            .select(['u.id as userId', 'u.settingsPushMarketing'])
+            .from(`${USERS_TABLE_NAME} as u`)
+            .whereRaw('u."brandVariations" @> ?::jsonb', [JSON.stringify([{ brand }])])
+            .andWhere((builder) => {
+                builder.where('u.isBot', false).orWhereNull('u.isBot');
+            })
+            .andWhere((builder) => {
+                builder.where('u.settingsIsAccountSoftDeleted', false).orWhereNull('u.settingsIsAccountSoftDeleted');
+            })
+            .andWhereRaw(notClaimedSql('u."id"'), [messageKey])
+            .orderBy('u.createdAt', 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
     }
 
     /**

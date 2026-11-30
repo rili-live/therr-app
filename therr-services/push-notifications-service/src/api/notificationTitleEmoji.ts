@@ -75,6 +75,9 @@ export const NOTIFICATION_TITLE_EMOJI: Record<PushNotifications.Types, string> =
     [PushNotifications.Types.habitsSoloGraceEnding]: '⌛',
     [PushNotifications.Types.pactAutoContinued]: '🔁',
 
+    // Habits — seasonal
+    [PushNotifications.Types.habitsNewYearPact]: '🎆',
+
     // Habits — growth loops
     [PushNotifications.Types.challengeJoined]: '🚀',
     [PushNotifications.Types.habitsReferralRewardEarned]: '🔓',
