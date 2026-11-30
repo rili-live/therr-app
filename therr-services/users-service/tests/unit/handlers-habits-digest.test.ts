@@ -101,6 +101,8 @@ const stubDigestReads = () => {
     // endDate in this fixture, so the sweep is a no-op here — it has its own
     // tests below.
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // No live successor by default: an expired pact ends (or auto-continues) normally.
+    sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);
 
     sinon.stub(Store.pacts, 'get').resolves([{
@@ -540,7 +542,6 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
             endDate: endDate.toISOString(),
         }] as any);
         completedCount = sinon.stub(Store.habitCheckins, 'getCompletedCountForPeriod').resolves(2);
-        sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
         createPact = sinon.stub(Store.pacts, 'create').resolves({ id: NEXT_PACT, durationDays: 30, renewalCycleNumber: 2 } as any);
         createMembers = sinon.stub(Store.pactMembers, 'createBulk').resolves([] as any);
         activatePact = sinon.stub(Store.pacts, 'activate')
@@ -597,13 +598,50 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
         expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
     });
 
-    it('does not continue a pact a member already renewed by hand', async () => {
+    it('ends a pact a member already renewed by hand without offering a renewal it would refuse', async () => {
         (Store.pacts.getLatestRenewalOf as any).resolves({ id: 'manual-renewal' });
+
+        const counters = await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
+        expect(counters.pactsSupersededExpired).to.equal(1);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(0);
+        expect(queue.calls.filter((call) => call.type === 'pact-auto-continued')).to.have.length(0);
+    });
+
+    it('on a re-run after an expiry that did not persist, ends the old pact quietly', async () => {
+        // Run 1 built the successor and announced it; its expire() failed, so the old pact is
+        // swept again. Its members are in cycle 2: no pactEnded, and nothing created twice.
+        (Store.pacts.getLatestRenewalOf as any).resolves({ id: NEXT_PACT, status: 'active' });
 
         await runDigest();
 
         expect(createPact.called).to.equal(false);
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(0);
+    });
+
+    it('rolls back a half-built successor and ends the pact as before when seating members fails', async () => {
+        createMembers.rejects(new Error('insert failed'));
+        const deletePact = sinon.stub(Store.pacts, 'delete').resolves({ id: NEXT_PACT } as any);
+
+        const counters = await runDigest();
+
+        expect(deletePact.calledWith(NEXT_PACT, MEMBER_A)).to.equal(true);
+        expect(counters.pactsAutoContinued).to.equal(0);
+        // With the successor gone, the renew offer in pactEnded is one renewPact will honour.
         expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('rolls back the successor when activating it fails', async () => {
+        activatePact.rejects(new Error('update failed'));
+        const deletePact = sinon.stub(Store.pacts, 'delete').resolves({ id: NEXT_PACT } as any);
+
+        await runDigest();
+
+        expect(deletePact.calledWith(NEXT_PACT, MEMBER_A)).to.equal(true);
+        expect(queue.calls.filter((call) => call.type === 'pact-auto-continued')).to.have.length(0);
     });
 
     it('does not continue a pact with only one active member left', async () => {
