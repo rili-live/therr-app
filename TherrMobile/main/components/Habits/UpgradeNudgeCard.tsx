@@ -21,6 +21,12 @@ interface IUpgradeNudgeCardProps {
     variant?: 'strip' | 'card';
     /** Set when a purchase is not the point — a status row that only opens the screen. */
     isStatus?: boolean;
+    /** Which ask this is (atCap, nearCap, plus, founder…) — logged with the impression (#3277). */
+    nudgeVariant?: string;
+    /** Shows a close control; supplied by `UpsellGate`, which records the dismissal. */
+    onDismiss?: () => void;
+    /** Accessible label for the close control. */
+    dismissLabel?: string;
 }
 
 /**
@@ -40,9 +46,12 @@ const UpgradeNudgeCard: React.FC<IUpgradeNudgeCardProps> = ({
     themeHabits,
     variant = 'strip',
     isStatus = false,
+    nudgeVariant,
+    onDismiss,
+    dismissLabel,
 }) => {
     useEffect(() => {
-        logAppEvent('habits_upgrade_nudge_view', { source });
+        logAppEvent('habits_upgrade_nudge_view', { source, variant: nudgeVariant });
         // Once per mount: a re-render is not a second impression.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -74,7 +83,18 @@ const UpgradeNudgeCard: React.FC<IUpgradeNudgeCardProps> = ({
                 <Text style={styles.upgradeNudgeTitle} numberOfLines={2}>{title}</Text>
                 <Text style={styles.upgradeNudgeBody} numberOfLines={2}>{body}</Text>
             </View>
-            <MaterialIcon name="chevron-right" size={24} style={styles.upgradeNudgeChevron} />
+            {onDismiss ? (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={dismissLabel}
+                    hitSlop={12}
+                    onPress={onDismiss}
+                >
+                    <MaterialIcon name="close" size={20} style={styles.upgradeNudgeChevron} />
+                </Pressable>
+            ) : (
+                <MaterialIcon name="chevron-right" size={24} style={styles.upgradeNudgeChevron} />
+            )}
         </Pressable>
     );
 };

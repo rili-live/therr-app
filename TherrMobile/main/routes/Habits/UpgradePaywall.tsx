@@ -33,9 +33,14 @@ import {
     fetchPremiumProduct,
     getOwnedFounderPurchase,
     getOwnedSubscription,
-    getSubscriptionOfferToken,
+    IPlusPlan,
+    PLUS_BASE_PLAN_ANNUAL,
+    PURCHASE_PENDING_CODE,
+    formatMonthlyEquivalent,
     initBilling,
     isBillingSupported,
+    isUserCancelledPurchase,
+    listPlusPlans,
     requestFounderPurchase,
     requestSubscriptionPurchase,
     resolvePurchaseValue,
@@ -65,10 +70,9 @@ interface IUpgradePaywallState {
     isPurchasing: boolean;
     isSubscribing: boolean;
     localizedPrice: string | null;
-    premiumPrice: string | null;
-    // The subscribe button appears only once an offer token is resolved, since a
-    // Play subscription cannot be purchased without one.
-    isPremiumReady: boolean;
+    /** One per base plan, annual first (`listPlusPlans`). Empty until Play answers. */
+    plusPlans: IPlusPlan[];
+    selectedBasePlanId: string | null;
 }
 
 const mapStateToProps = (state) => ({
@@ -92,10 +96,12 @@ const FOUNDER_BENEFIT_KEYS = [
     'noSubscription',
 ];
 
+// Only perks that exist on ship day (#3275): unlimited habits and starts, and the
+// automatic half of Streak Shield. Nothing here promises a feature not yet built.
 const PREMIUM_BENEFIT_KEYS = [
     'unlimitedHabits',
     'unlimitedPacts',
-    'allFeatures',
+    'streakShield',
     'cancelAnytime',
 ];
 
@@ -135,7 +141,8 @@ export const getOwnedCopy = (
  * The two ways to lift the free-tier limits, on one screen:
  *   - the founder offer — one payment, premium for life, for the first N
  *     accounts (Google Play in-app product); and
- *   - the $6.99/month premium subscription (Google Play subscription).
+ *   - Plus, annual (default) or monthly, one Google Play subscription product
+ *     with two base plans (#3275).
  *
  * Both grant `HABITS_PREMIUM`/`HABITS_LIFETIME` server-side, so a single
  * `isEntitled` (from either offer) hides every CTA once the account is paid. Each
@@ -165,7 +172,6 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
 
     private premiumProduct: any = null;
 
-    private premiumOfferToken: string | null = null;
 
     constructor(props: IUpgradePaywallProps) {
         super(props);
@@ -175,8 +181,8 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
             isPurchasing: false,
             isSubscribing: false,
             localizedPrice: null,
-            premiumPrice: null,
-            isPremiumReady: false,
+            plusPlans: [],
+            selectedBasePlanId: null,
         };
 
         const themeName = props.user.settings?.mobileThemeName;
@@ -276,10 +282,11 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
 
             if (product) {
                 this.premiumProduct = product;
-                this.premiumOfferToken = getSubscriptionOfferToken(product);
+                const plusPlans = listPlusPlans(product);
                 this.setState({
-                    premiumPrice: product.displayPrice || product.localizedPrice || null,
-                    isPremiumReady: !!this.premiumOfferToken,
+                    plusPlans,
+                    // Annual is the default when Play returns it.
+                    selectedBasePlanId: plusPlans[0]?.basePlanId || null,
                 });
             }
         }
@@ -396,10 +403,12 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
             // store product (its recurring pricing phase) is the source of the
             // conversion value. Reported after the SERVER recorded the purchase,
             // so a failed verification never counts as a conversion.
-            const purchaseValue = resolvePurchaseValue(verified?.subscription, this.premiumProduct);
+            const purchaseValue = resolvePurchaseValue(verified?.subscription, this.getSelectedPlan()?.recurringPhase, this.premiumProduct);
 
             logAppEvent('habits_premium_subscription_purchase', {
                 userId: this.props.user?.details?.id,
+                basePlanId: verified?.subscription?.basePlanId || this.getSelectedPlan()?.basePlanId,
+                offerId: verified?.subscription?.offerId || this.getSelectedPlan()?.offerId,
                 value: purchaseValue?.value,
                 currency: purchaseValue?.currency,
                 isRecovery: !!options.isSilent,
@@ -445,10 +454,11 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 return;
             }
 
+            this.logPurchaseEvent('habits_purchase_start', 'founder');
             const purchase = await requestFounderPurchase(offer.productId);
             await this.verifyAndFinish(purchase);
         } catch (err: any) {
-            this.handlePurchaseError(err, () => this.recoverOwnedFounderPurchase(offer.productId));
+            this.handlePurchaseError(err, 'founder', () => this.recoverOwnedFounderPurchase(offer.productId));
         } finally {
             this.setState({ isPurchasing: false });
         }
@@ -475,14 +485,16 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 return;
             }
 
-            // The offer token is fetched with the product; recover it here if the
-            // first fetch missed it, so a slow catalogue load does not dead-end
-            // the button.
-            if (!this.premiumOfferToken && this.premiumProduct) {
-                this.premiumOfferToken = getSubscriptionOfferToken(this.premiumProduct);
+            // Bought against the selected base plan's offer — never "whichever offer
+            // Play returned first" (#3275). Re-read here if the first fetch missed it.
+            if (!this.state.plusPlans.length && this.premiumProduct) {
+                const plusPlans = listPlusPlans(this.premiumProduct);
+                this.setState({ plusPlans, selectedBasePlanId: plusPlans[0]?.basePlanId || null });
             }
 
-            if (!this.premiumOfferToken) {
+            const plan = this.getSelectedPlan();
+
+            if (!plan?.offerToken) {
                 showToast.error({
                     text1: this.translate('alertTitles.backendErrorMessage'),
                     text2: this.translate('pages.upgrade.errors.storeUnavailable'),
@@ -490,10 +502,11 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 return;
             }
 
-            const purchase = await requestSubscriptionPurchase(offer.productId, this.premiumOfferToken);
+            this.logPurchaseEvent('habits_purchase_start', 'premium');
+            const purchase = await requestSubscriptionPurchase(offer.productId, plan.offerToken);
             await this.verifyPremiumAndFinish(purchase);
         } catch (err: any) {
-            this.handlePurchaseError(err, () => this.recoverOwnedSubscription(offer.productId));
+            this.handlePurchaseError(err, 'premium', () => this.recoverOwnedSubscription(offer.productId));
         } finally {
             this.setState({ isSubscribing: false });
         }
@@ -505,11 +518,26 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
      * worth a toast; a timeout may still land, so it triggers recovery and never
      * claims failure; anything else is a real error.
      */
-    handlePurchaseError = async (err: any, recover: () => Promise<boolean>) => {
-        const isCancelled = err?.code === 'E_USER_CANCELLED'
-            || `${err?.message || ''}`.toLowerCase().includes('cancel');
+    handlePurchaseError = async (err: any, product: 'founder' | 'premium', recover: () => Promise<boolean>) => {
+        // Every outcome is logged (#3277): without cancel/error/pending a price test
+        // cannot tell "nobody opened the sheet" from "everybody backed out of it".
+        if (isUserCancelledPurchase(err)) {
+            this.logPurchaseEvent('habits_purchase_cancel', product, err?.code);
+            return;
+        }
+
+        if (err?.code === PURCHASE_PENDING_CODE) {
+            // A deferred payment. It is verified by the app-start recovery listener
+            // when Play reports it complete, wherever the user is by then.
+            this.logPurchaseEvent('habits_purchase_pending', product, err?.code);
+            showToast.info({
+                text1: this.translate('pages.upgrade.errors.purchasePending'),
+            });
+            return;
+        }
 
         if (err?.code === PURCHASE_TIMEOUT_CODE) {
+            this.logPurchaseEvent('habits_purchase_pending', product, err?.code);
             const recovered = await recover();
 
             if (!recovered) {
@@ -517,13 +545,34 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                     text1: this.translate('pages.upgrade.errors.purchasePending'),
                 });
             }
-        } else if (!isCancelled) {
-            showToast.error({
-                text1: this.translate('alertTitles.backendErrorMessage'),
-                text2: this.translate('pages.upgrade.errors.purchaseFailed'),
-            });
+            return;
         }
+
+        this.logPurchaseEvent('habits_purchase_error', product, err?.code || err?.message);
+        showToast.error({
+            text1: this.translate('alertTitles.backendErrorMessage'),
+            text2: this.translate('pages.upgrade.errors.purchaseFailed'),
+        });
     };
+
+    logPurchaseEvent = (name: string, product: 'founder' | 'premium', code?: string) => {
+        const plan = product === 'premium' ? this.getSelectedPlan() : null;
+        logAppEvent(name, {
+            userId: this.props.user?.details?.id,
+            product,
+            basePlanId: plan?.basePlanId,
+            offerId: plan?.offerId || undefined,
+            source: this.getSource(),
+            code: code ? `${code}`.slice(0, 80) : undefined,
+        });
+    };
+
+    getSelectedPlan = (): IPlusPlan | null => {
+        const { plusPlans, selectedBasePlanId } = this.state;
+        return plusPlans.find((plan) => plan.basePlanId === selectedBasePlanId) || plusPlans[0] || null;
+    };
+
+    getMonthlyPlan = (): IPlusPlan | null => this.state.plusPlans.find((plan) => plan.basePlanId !== PLUS_BASE_PLAN_ANNUAL) || null;
 
     getLocale = (): string => this.props.user.settings?.locale || 'en-us';
 
@@ -709,13 +758,76 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
     };
 
     /**
-     * The monthly plan. Deliberately the quieter of the two: its job is as much
-     * to make "once" look good as to sell itself. When the founder offer is
-     * gone it is the only thing for sale and takes the primary fill.
+     * Plus: one row per base plan Play returned (annual first, selected by default),
+     * each with its own price and, for annual, the per-month equivalent and the
+     * free-trial badge when Play offers this user the trial (#3275). Prices are
+     * always Play's own strings, so they are in the buyer's currency.
+     *
+     * Quieter than the Founder Pass card while that is on sale; the only thing for
+     * sale once it ends.
      */
+    renderPlanOption = (plan: IPlusPlan, isSelected: boolean) => {
+        const { styles } = this.themeHabits;
+        const isAnnual = plan.basePlanId === PLUS_BASE_PLAN_ANNUAL;
+        const price = plan.recurringPhase?.formattedPrice || null;
+        const perMonth = formatMonthlyEquivalent(plan, this.getLocale());
+
+        return (
+            <Pressable
+                key={plan.basePlanId}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: isSelected }}
+                onPress={() => this.setState({ selectedBasePlanId: plan.basePlanId })}
+                style={[styles.paywallPlanOption, isSelected && styles.paywallPlanOptionSelected]}
+            >
+                {plan.hasFreeTrial && (
+                    <View style={styles.paywallPlanBadge}>
+                        <Text style={styles.paywallPlanBadgeText}>
+                            {this.translate('pages.upgrade.premium.trialBadge')}
+                        </Text>
+                    </View>
+                )}
+                <View style={styles.paywallPlanHeader}>
+                    <Text style={styles.paywallPlanName}>
+                        {this.translate(isAnnual ? 'pages.upgrade.premium.annualName' : 'pages.upgrade.premium.planName')}
+                    </Text>
+                    {!!price && (
+                        <View style={styles.paywallPlanPriceRow}>
+                            <Text style={styles.paywallPlanPrice}>{price}</Text>
+                            <Text style={styles.paywallPlanPriceSuffix}>
+                                {this.translate(isAnnual ? 'pages.upgrade.premium.annualPriceSuffix' : 'pages.upgrade.premium.priceSuffix')}
+                            </Text>
+                        </View>
+                    )}
+                </View>
+                {!!perMonth && (
+                    <Text style={styles.paywallPlanFootnote}>
+                        {this.translate('pages.upgrade.premium.perMonth', { price: perMonth })}
+                    </Text>
+                )}
+            </Pressable>
+        );
+    };
+
+    getSubscribeCtaLabel = (): string => {
+        const plan = this.getSelectedPlan();
+        const price = plan?.recurringPhase?.formattedPrice;
+
+        if (this.state.isSubscribing) {
+            return this.translate('pages.upgrade.premium.subscribing');
+        }
+        if (plan?.hasFreeTrial) {
+            return this.translate('pages.upgrade.premium.trialCta');
+        }
+        if (price) {
+            return this.translate('pages.upgrade.premium.buyCta', { price });
+        }
+        return this.translate('pages.upgrade.premium.buyCtaNoPrice');
+    };
+
     renderMonthlyCard = (canSubscribe: boolean, isFounderAvailable: boolean) => {
         const { habits } = this.props;
-        const { isSubscribing, premiumPrice } = this.state;
+        const { isSubscribing, plusPlans } = this.state;
         const premiumOffer = habits.premiumOffer;
         const { styles } = this.themeHabits;
 
@@ -724,8 +836,11 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         }
 
         const isStoreReachable = premiumOffer.isStoreConfigured && isBillingSupported();
-        const anchorMonths = isFounderAvailable
-            ? getFounderValueAnchorMonths(this.founderProduct, this.premiumProduct)
+        const selected = this.getSelectedPlan();
+        // Anchored on the monthly plan: "the Founder Pass costs less than N months".
+        const monthlyPlan = this.getMonthlyPlan();
+        const anchorMonths = isFounderAvailable && monthlyPlan
+            ? getFounderValueAnchorMonths(this.founderProduct, monthlyPlan.recurringPhase)
             : null;
 
         return (
@@ -740,19 +855,9 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                     </View>
                 )}
                 <View style={[styles.paywallPlanCard, !isFounderAvailable && styles.paywallPlanCardStandalone]}>
-                    <View style={styles.paywallPlanHeader}>
-                        <Text style={styles.paywallPlanName}>
-                            {this.translate('pages.upgrade.premium.planName')}
-                        </Text>
-                        {!!premiumPrice && (
-                            <View style={styles.paywallPlanPriceRow}>
-                                <Text style={styles.paywallPlanPrice}>{premiumPrice}</Text>
-                                <Text style={styles.paywallPlanPriceSuffix}>
-                                    {this.translate('pages.upgrade.premium.priceSuffix')}
-                                </Text>
-                            </View>
-                        )}
-                    </View>
+                    <Text style={styles.paywallPlanName}>
+                        {this.translate('pages.upgrade.premium.sectionTitle')}
+                    </Text>
                     <Text style={styles.paywallPlanSubtitle}>
                         {this.translate('pages.upgrade.premium.subtitle')}
                     </Text>
@@ -763,6 +868,12 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                             styles.paywallPlanBenefitText,
                         ))}
                     </View>
+
+                    {canSubscribe && (
+                        <View accessibilityRole="radiogroup">
+                            {plusPlans.map((plan) => this.renderPlanOption(plan, plan.basePlanId === selected?.basePlanId))}
+                        </View>
+                    )}
 
                     {canSubscribe && (
                         <Pressable
@@ -789,19 +900,21 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                                 styles.paywallSecondaryCtaText,
                                 !isFounderAvailable && styles.paywallSecondaryCtaTextFilled,
                             ]}>
-                                {isSubscribing
-                                    ? this.translate('pages.upgrade.premium.subscribing')
-                                    : (premiumPrice
-                                        ? this.translate('pages.upgrade.premium.buyCta', { price: premiumPrice })
-                                        : this.translate('pages.upgrade.premium.buyCtaNoPrice'))}
+                                {this.getSubscribeCtaLabel()}
                             </Text>
                         </Pressable>
                     )}
 
-                    {/* The store is configured but the product (or its offer
-                        token) did not come back — the button would dead-end,
-                        so say so, in the card's own voice rather than the
-                        screen-wide "offer unavailable" line. */}
+                    {/* Play's own subscription terms for the selected plan: a trial
+                        converts to the plan's price unless cancelled. */}
+                    {canSubscribe && !!selected?.hasFreeTrial && !!selected.recurringPhase?.formattedPrice && (
+                        <Text style={styles.paywallPlanFootnote}>
+                            {this.translate(selected.basePlanId === PLUS_BASE_PLAN_ANNUAL
+                                ? 'pages.upgrade.premium.trialTermsAnnual'
+                                : 'pages.upgrade.premium.trialTermsMonthly', { price: selected.recurringPhase.formattedPrice })}
+                        </Text>
+                    )}
+
                     {!canSubscribe && isStoreReachable && (
                         <Text style={styles.paywallPlanFootnote}>
                             {this.translate('pages.upgrade.premium.unavailable')}
@@ -844,7 +957,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
 
     render() {
         const { habits } = this.props;
-        const { isLoading, isPremiumReady } = this.state;
+        const { isLoading, plusPlans } = this.state;
         const lifetimeOffer = habits.lifetimeOffer;
         const premiumOffer = habits.premiumOffer;
         const { styles } = this.themeHabits;
@@ -861,7 +974,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         const canSubscribe = !!premiumOffer
             && !isEntitled
             && premiumOffer.isStoreConfigured
-            && isPremiumReady
+            && plusPlans.length > 0
             && isBillingSupported();
 
         return (

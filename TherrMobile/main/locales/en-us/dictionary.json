@@ -2490,7 +2490,8 @@
                 "atCapTitle": "All {limit} free habits in use",
                 "atCapBody": "Unlock unlimited habits and pacts, once, for life.",
                 "startCapTitle": "{used} habits started in the last {days} days",
-                "startCapBody": "Free accounts start {limit} every {days} days. Unlock unlimited, for life."
+                "startCapBody": "Free accounts start {limit} every {days} days. Unlock unlimited, for life.",
+                "dismiss": "Dismiss"
             },
             "amounts": {
                 "toggleLabel": "Track an amount",
@@ -3201,7 +3202,7 @@
         },
         "pushOptIn": {
             "title": "Get notified when your friend joins",
-            "subtitle": "We'll only ping you for pact activity — no spam, ever.",
+            "subtitle": "Mostly pact activity and reminders, and once in a while news about Plus. Turn any of it off in Settings.",
             "enableButton": "Turn on notifications",
             "skipButton": "Maybe later",
             "benefit1": "Know the moment your friend accepts your invite",
@@ -3361,6 +3362,10 @@
             "founderCard": {
                 "title": "Keep every feature, for life",
                 "body": "One payment, nothing to renew. {remaining} founder spots left."
+            },
+            "plusCard": {
+                "title": "Enjoying your pacts?",
+                "body": "Plus keeps Friends with Habits independent and ad-free, and protects your streaks."
             }
         },
         "journal": {
@@ -3421,7 +3426,7 @@
             "seatsRemaining": "{remaining} of {total} founder spots left",
             "buyCta": "Get Plus for life · {price}",
             "buyCtaNoPrice": "Get Plus for life",
-            "billingFootnote": "One payment through Google Play. Nothing to renew.",
+            "billingFootnote": "One payment through Google Play. Nothing to renew. Sold until January 31, 2027.",
             "purchasing": "Completing purchase…",
             "orDivider": "or",
             "valueAnchor": "Founder access costs less than {months} months of the monthly plan.",
@@ -3444,25 +3449,32 @@
                 "storeUnavailable": "The store is unavailable right now."
             },
             "premium": {
-                "sectionTitle": "Or subscribe monthly",
+                "sectionTitle": "Friends with Habits Plus",
                 "planName": "Monthly",
                 "priceSuffix": "/ month",
-                "subtitle": "All premium features, billed monthly. Cancel anytime in Google Play.",
+                "subtitle": "Unlimited habits, and streak protection when life gets in the way. Cancel anytime in Google Play.",
                 "benefits": {
                     "unlimitedHabits": "Track as many habits as you want",
                     "unlimitedPacts": "Unlimited pacts with unlimited friends",
-                    "allFeatures": "Every premium feature",
-                    "cancelAnytime": "Cancel anytime"
+                    "cancelAnytime": "Cancel anytime",
+                    "streakShield": "Up to 5 streak freezes, with one back every week"
                 },
                 "buyCta": "Subscribe · {price}",
-                "buyCtaNoPrice": "Subscribe monthly",
+                "buyCtaNoPrice": "Subscribe",
                 "subscribing": "Starting subscription…",
-                "unavailable": "The monthly plan is not available on this device right now.",
-                "owned": "You have an active premium subscription.",
+                "unavailable": "Plus is not available on this device right now.",
+                "owned": "You have an active Plus subscription.",
                 "success": {
                     "title": "You are all set",
-                    "message": "Premium unlocked. Thank you for subscribing."
-                }
+                    "message": "Plus unlocked. Thank you for supporting Friends with Habits."
+                },
+                "annualName": "Annual",
+                "annualPriceSuffix": "/ year",
+                "perMonth": "About {price} a month",
+                "trialBadge": "7 days free",
+                "trialCta": "Start 7-day free trial",
+                "trialTermsAnnual": "Free for 7 days, then {price} a year. Cancel anytime in Google Play.",
+                "trialTermsMonthly": "Free for 7 days, then {price} a month. Cancel anytime in Google Play."
             }
         },
         "celebration": {
@@ -3505,7 +3517,8 @@
                 "continue": "Continue",
                 "seeLeaderboard": "See leaderboard",
                 "done": "Done",
-                "lockInForLife": "Lock in every feature for life"
+                "lockInForLife": "Lock in every feature for life",
+                "seePlus": "See Plus"
             },
             "bonus": {
                 "title": "Today's bonus",

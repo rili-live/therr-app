@@ -127,6 +127,19 @@ const buildInstance = (habitsOverrides: any = {}) => {
     return { instance, props };
 };
 
+/**
+ * The strip is rendered through `UpsellGate` (utilities/upsellPolicy.ts), which
+ * decides asynchronously whether this session may show it. These tests are about
+ * what the strip says and where it leads, so they open the gate's render prop.
+ */
+const renderNudgeCard = (instance: any): any => {
+    const gate: any = instance.renderUpgradeNudge();
+    if (!gate) {
+        return gate;
+    }
+    return typeof gate.props?.children === 'function' ? gate.props.children(jest.fn()) : gate;
+};
+
 describe('habits dashboard — capacity nudge', () => {
     beforeEach(() => {
         mockIsOfferEnabled = true;
@@ -136,11 +149,17 @@ describe('habits dashboard — capacity nudge', () => {
     it('renders the at-cap strip and sends the tap to the paywall as a limit', () => {
         const { instance, props } = buildInstance();
 
-        const nudge: any = instance.renderUpgradeNudge();
+        const nudge: any = renderNudgeCard(instance);
 
         expect(nudge).not.toBeNull();
         expect(nudge.props.source).toBe('dashboard-capacity');
         expect(nudge.props.title).toBe('All 5 free habits in use');
+        // At the wall the policy treats it as an explanation, not a pitch, and it
+        // cannot be dismissed — the limit is real.
+        const gate: any = instance.renderUpgradeNudge();
+        expect(gate.props.moment).toBe('capacity');
+        expect(gate.props.isAtWall).toBe(true);
+        expect(nudge.props.onDismiss).toBeUndefined();
 
         nudge.props.onPress();
         expect(props.navigation.navigate).toHaveBeenCalledWith('UpgradePaywall', {
@@ -153,7 +172,7 @@ describe('habits dashboard — capacity nudge', () => {
     it('renders the last-slot strip as an offer, not a limit', () => {
         const { instance, props } = buildInstance({ userHabits: activeHabits(4) });
 
-        const nudge: any = instance.renderUpgradeNudge();
+        const nudge: any = renderNudgeCard(instance);
 
         expect(nudge.props.title).toBe('4 of 5 free habits in use');
 
@@ -171,7 +190,7 @@ describe('habits dashboard — capacity nudge', () => {
             userHabitEligibility: { activeHabitCount: 2, isAtHabitLimit: false, habitLimit: 3 },
         });
 
-        const nudge: any = instance.renderUpgradeNudge();
+        const nudge: any = renderNudgeCard(instance);
 
         expect(nudge.props.title).toBe('2 of 3 free habits in use');
     });
@@ -190,7 +209,7 @@ describe('habits dashboard — capacity nudge', () => {
             },
         });
 
-        const nudge: any = instance.renderUpgradeNudge();
+        const nudge: any = renderNudgeCard(instance);
 
         expect(nudge.props.title).toBe('5 habits started in the last 30 days');
         expect(nudge.props.body).toBe('Free accounts start 5 every 30 days. Unlock unlimited, for life.');
