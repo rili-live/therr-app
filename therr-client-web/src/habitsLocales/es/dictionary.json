@@ -28,7 +28,7 @@
     "registerCta": "Crea tu cuenta",
     "iosCta": "¿iPhone? Únete a la lista de espera",
     "ctaNoteHtml": "Gratis en Google Play y en cualquier navegador, con hasta {freeHabitLimit} hábitos activos a la vez. ¿Tienes iPhone? Regístrate y haz check-in desde la web hoy mismo.",
-    "founderNoteHtml": "<strong>Desbloqueo de fundador opcional:</strong> ¿necesitas más de {freeHabitLimit}? Las primeras 5,000 cuentas pueden quitar el límite de por vida con un solo pago de $20 USD.",
+    "founderNoteHtml": "<strong>Desbloqueo de fundador opcional:</strong> ¿necesitas más de {freeHabitLimit}? Hasta el 31 de enero de 2027 puedes quitar el límite de por vida con un solo pago, en tu moneda local en Google Play.",
     "highlightsAriaLabel": "Lo más destacado",
     "chipNoSubscription": "Sin suscripción",
     "chipInstall": "Se instala en segundos",
@@ -101,7 +101,7 @@
     "proofHtml": "<strong>Cada check-in lleva prueba.</strong> Todos los check-ins diarios llevan una foto o una nota, así que una racha es evidencia, no un simple toque.",
     "sharedStreakHtml": "<strong>La racha es compartida.</strong> Tú y tu compañero tienen la misma racha, así que un día perdido les cuesta a los dos. Justo por eso es incómodo, y justo por eso funciona.",
     "freeHtml": "<strong>Empezar es gratis.</strong> Sin código de invitación, sin tarjeta. Instálala en Android o entra desde cualquier navegador para hacer check-in.",
-    "noSubscriptionHtml": "<strong>Sin suscripciones.</strong> Las cuentas gratis tienen hasta {freeHabitLimit} hábitos activos a la vez, gratis mientras uses la app. Si quieres más, las primeras 5,000 cuentas pueden quitar ese límite para siempre con un pago único de $20 USD como fundadores, en lugar de una mensualidad."
+    "noSubscriptionHtml": "<strong>Sin suscripciones.</strong> Las cuentas gratis tienen hasta {freeHabitLimit} hábitos activos a la vez, gratis mientras uses la app. Si quieres más, hasta el 31 de enero de 2027 puedes quitar ese límite para siempre con un pago único como fundador, en lugar de una mensualidad."
   },
   "compareTable": {
     "eyebrow": "Lado a lado",
@@ -135,7 +135,7 @@
       },
       "price": {
         "label": "Precio",
-        "fwh": "Gratis con hasta {freeHabitLimit} hábitos activos; desbloqueo de fundador opcional de $20 USD, una sola vez",
+        "fwh": "Gratis con hasta {freeHabitLimit} hábitos activos; desbloqueo de fundador opcional, un solo pago",
         "habitshare": "Gratis",
         "habitica": "Gratis, con suscripción opcional"
       },
@@ -150,12 +150,12 @@
   },
   "founder": {
     "badge": "Oferta para miembros fundadores",
-    "headingHtml": "<span>$20 USD, una vez.</span> Sin límites, de por vida.",
-    "lede": "La versión gratis sigue siendo gratis, con {freeHabitLimit} hábitos activos a la vez. Si quieres más, las primeras 5,000 cuentas pueden desbloquear todo para siempre con un solo pago de $20 USD. Sin suscripción, sin renovación, nada que cancelar.",
+    "headingHtml": "<span>Un solo pago.</span> Sin límites, de por vida.",
+    "lede": "La versión gratis sigue siendo gratis, con {freeHabitLimit} hábitos activos a la vez. Si quieres más, hasta el 31 de enero de 2027 puedes desbloquear todo para siempre con un solo pago. Google Play te muestra el precio en tu moneda. Sin suscripción, sin renovación, nada que cancelar.",
     "noCapHtml": "Sin límite de hábitos activos ni de hábitos nuevos &mdash; las cuentas gratis tienen hasta {freeHabitLimit} a la vez",
     "futureFeatures": "Todas las funciones premium que lancemos después, incluidas",
     "forLife": "Tuyo de por vida, en cada dispositivo donde inicies sesión",
-    "note": "Disponible dentro de la app a través de Google Play. Cuando 5,000 personas la hayan reclamado, la oferta se acaba."
+    "note": "Disponible dentro de la app a través de Google Play. Después del 31 de enero de 2027, la oferta se acaba."
   },
   "faq": {
     "eyebrow": "Preguntas frecuentes",
@@ -166,11 +166,11 @@
     },
     "isFree": {
       "question": "¿Friends with Habits es gratis?",
-      "answer": "Sí. Friends with Habits es gratis para descargar y gratis para usar, sin código de invitación y sin tarjeta. Una cuenta gratis puede tener hasta {freeHabitLimit} hábitos activos a la vez, sin fecha de vencimiento, y al archivar un hábito que ya terminaste liberas ese espacio. Las cuentas gratis también pueden empezar un número limitado de hábitos nuevos cada mes. El desbloqueo de fundador opcional de $20 USD quita ambos límites."
+      "answer": "Sí. Friends with Habits es gratis para descargar y gratis para usar, sin código de invitación y sin tarjeta. Una cuenta gratis puede tener hasta {freeHabitLimit} hábitos activos a la vez, sin fecha de vencimiento, y al archivar un hábito que ya terminaste liberas ese espacio. Las cuentas gratis también pueden empezar un número limitado de hábitos nuevos cada mes. El desbloqueo de fundador opcional, de un solo pago, quita ambos límites."
     },
     "founderUnlock": {
-      "question": "¿Qué es el desbloqueo de fundador de $20 y lo necesito?",
-      "answer": "No lo necesitas: la versión gratis es gratis mientras la uses, con hasta {freeHabitLimit} hábitos activos a la vez. El desbloqueo de fundador es para quien quiere más. Las primeras 5,000 cuentas pueden pagar $20 USD una sola vez y nunca volver a pagar; quita los límites de la versión gratis e incluye todas las funciones premium que agreguemos después, de por vida. No tiene ninguna suscripción asociada y no hay nada que cancelar. Lo compras dentro de la app a través de Google Play, y cuando 5,000 personas lo hayan reclamado, la oferta se acaba para siempre."
+      "question": "¿Qué es el desbloqueo de fundador y lo necesito?",
+      "answer": "No lo necesitas: la versión gratis es gratis mientras la uses, con hasta {freeHabitLimit} hábitos activos a la vez. El desbloqueo de fundador es para quien quiere más. Hasta el 31 de enero de 2027 puedes pagar una sola vez, en tu moneda local, y nunca volver a pagar; quita los límites de la versión gratis e incluye todas las funciones premium que agreguemos después, de por vida. No tiene ninguna suscripción asociada y no hay nada que cancelar. Lo compras dentro de la app a través de Google Play, y después del 31 de enero de 2027 la oferta se acaba para siempre."
     },
     "whatIsPact": {
       "question": "¿Qué es un pacto?",
@@ -245,7 +245,7 @@
     "freeOfferName": "Gratis",
     "freeOfferDescription": "Gratis para instalar y usar, con hasta {freeHabitLimit} hábitos activos a la vez.",
     "founderOfferName": "Desbloqueo de fundador gratis de por vida",
-    "founderOfferDescription": "Un pago único de $20 USD, limitado a las primeras 5,000 cuentas, que quita el límite de hábitos e incluye todas las funciones premium de por vida. Se vende dentro de la app a través de Google Play Billing.",
+    "founderOfferDescription": "Un pago único, en tu moneda local en Google Play, a la venta hasta el 31 de enero de 2027, que quita el límite de hábitos e incluye todas las funciones premium de por vida. Se vende dentro de la app a través de Google Play Billing.",
     "accountsUnit": "cuentas"
   }
 }

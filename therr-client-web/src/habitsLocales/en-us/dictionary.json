@@ -28,7 +28,7 @@
     "registerCta": "Create your account",
     "iosCta": "iPhone? Join the waitlist",
     "ctaNoteHtml": "Free on Google Play and in any browser, with up to {freeHabitLimit} active habits at a time. On iPhone? Sign up and check in on the web today.",
-    "founderNoteHtml": "<strong>Optional founder unlock:</strong> need more than {freeHabitLimit}? The first 5,000 accounts can lift the limit for life with a one-time $20.",
+    "founderNoteHtml": "<strong>Optional founder unlock:</strong> need more than {freeHabitLimit}? Until January 31, 2027, you can lift the limit for life with a one-time $20.",
     "highlightsAriaLabel": "Highlights",
     "chipNoSubscription": "No subscription",
     "chipInstall": "Install in seconds",
@@ -101,7 +101,7 @@
     "proofHtml": "<strong>Check-ins carry proof.</strong> Every daily check-in takes a photo or a note, so a streak is evidence rather than a tap.",
     "sharedStreakHtml": "<strong>The streak is shared.</strong> You and your partner are on the same streak, so a missed day costs both of you — the reason it is uncomfortable is the reason it works.",
     "freeHtml": "<strong>It is free to start.</strong> No invite code, no card. Install it on Android, or sign in from any browser to check in.",
-    "noSubscriptionHtml": "<strong>No subscription to sign up for.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, free for as long as you use it. If you want more, the first 5,000 accounts can lift that limit permanently with a one-time $20 founder unlock instead of a monthly bill."
+    "noSubscriptionHtml": "<strong>No subscription to sign up for.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, free for as long as you use it. If you want more, until January 31, 2027 you can lift that limit permanently with a one-time $20 founder unlock instead of a monthly bill."
   },
   "compareTable": {
     "eyebrow": "Side by side",
@@ -151,11 +151,11 @@
   "founder": {
     "badge": "Founding member offer",
     "headingHtml": "<span>$20 once.</span> No limits, for life.",
-    "lede": "The free tier stays free, with {freeHabitLimit} active habits at a time. If you want more, the first 5,000 accounts can unlock everything permanently for a single $20 payment. No subscription, no renewal, nothing to cancel.",
+    "lede": "The free tier stays free, with {freeHabitLimit} active habits at a time. If you want more, until January 31, 2027 you can unlock everything permanently for a single $20 payment. No subscription, no renewal, nothing to cancel.",
     "noCapHtml": "No cap on active habits or new starts &mdash; free accounts track up to {freeHabitLimit} at a time",
     "futureFeatures": "Every premium feature we ship later, included",
     "forLife": "Yours for life, on every device you sign in on",
-    "note": "Available inside the app through Google Play. When 5,000 people have claimed it, the offer is gone."
+    "note": "Available inside the app through Google Play. After January 31, 2027, the offer is gone."
   },
   "faq": {
     "eyebrow": "FAQ",
@@ -170,7 +170,7 @@
     },
     "founderUnlock": {
       "question": "What is the $20 founder unlock, and do I need it?",
-      "answer": "You do not need it: the free tier is free for as long as you use it, with up to {freeHabitLimit} active habits at a time. The founder unlock is for people who want more. The first 5,000 accounts can pay $20 once and never pay again; it removes the free tier's habit limits and includes every premium feature we add later, for life. There is no subscription attached to it and nothing to cancel. You buy it inside the app through Google Play, and once 5,000 people have claimed it the offer is gone for good."
+      "answer": "You do not need it: the free tier is free for as long as you use it, with up to {freeHabitLimit} active habits at a time. The founder unlock is for people who want more. Until January 31, 2027, you can pay $20 once and never pay again; it removes the free tier's habit limits and includes every premium feature we add later, for life. There is no subscription attached to it and nothing to cancel. You buy it inside the app through Google Play, and after January 31, 2027 the offer is gone for good."
     },
     "whatIsPact": {
       "question": "What is a pact?",
@@ -245,7 +245,7 @@
     "freeOfferName": "Free",
     "freeOfferDescription": "Free to install and use, with up to {freeHabitLimit} active habits at a time.",
     "founderOfferName": "Founder free-for-life unlock",
-    "founderOfferDescription": "A one-time $20 purchase, limited to the first 5,000 accounts, that removes the habit limit and includes every premium feature for life. Sold in the app through Google Play Billing.",
+    "founderOfferDescription": "A one-time $20 purchase, sold until January 31, 2027, that removes the habit limit and includes every premium feature for life. Sold in the app through Google Play Billing.",
     "accountsUnit": "accounts"
   }
 }
