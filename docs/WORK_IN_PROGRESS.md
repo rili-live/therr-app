@@ -1096,6 +1096,35 @@ backend change needed — it refuses to treat Play's own
 
 ## Skill-generated items (auto-appended)
 
+- [ ] (2026-11-30, plus-launch #3275) **Create the Plus subscription in Play Console** (founder confirmed
+  it was never created). Product `habits_premium_monthly` on `com.therr.habits` with two base plans:
+  `annual` at **$24.99** (auto-renewing, yearly) carrying a **7-day free-trial offer tagged `trial`**
+  (eligibility: new customers), and `monthly` at **$3.99**. Set **MXN and CAD explicitly** on every
+  Habits product (starting points MX$49/mo, MX$299/yr; Founder Pass ~MX$199) rather than
+  auto-converting. Reprice the Founder Pass (`habits_lifetime_founder`) to **$19.99**. **Do not
+  activate the trial until the #3274 deploy and the RTDN setup below are live.**
+- [ ] (2026-11-30, plus-launch #3274) **Wire Play RTDN.** In therr-infra-terraform (write the change,
+  review, then apply): a Pub/Sub topic, `google-play-developer-notifications@system.gserviceaccount.com`
+  as Publisher on it, and a **push** subscription to
+  `https://api.therr.com/v1/users-service/habits/billing/rtdn` with OIDC auth as a dedicated service
+  account and an explicit audience. Set `HABITS_RTDN_AUDIENCE` (that audience) and
+  `HABITS_RTDN_SERVICE_ACCOUNT_EMAIL` (that account) on prod users-service. Then Play Console →
+  Monetization setup → Real-time developer notifications → the topic → **Send test notification**;
+  users-service logs `Handled a Play billing notification` with `rtdn.kind: testNotification`. Until
+  then the endpoint answers 503 and the daily digest pass is the only revocation path (≤ ~1 day lag).
+- [ ] (2026-11-30, plus-launch #3274) **Grant the Play service account "Manage orders and
+  subscriptions"** (needed for `voidedpurchases.list`; it already has "View financial data"). Without
+  it the digest's voided pass logs `Habits voided-purchase pass failed` and refunds are not revoked.
+- [ ] (2026-11-30, plus-launch #3274/#3276/#3277) **Confirm the two users-service migrations ran**:
+  `20261129000002_habits.subscription_purchases.basePlanId` and `20261129000003_habits.streaks.shieldRefilledAt`
+  (`\d habits.subscription_purchases` shows `basePlanId`/`offerId`; `\d habits.streaks` shows
+  `shieldRefilledAt`). Without the second, a Plus check-in's refill write fails and is logged, not fatal.
+- [ ] (2026-11-30, plus-launch #3274) **License-tester run on the internal track**: subscribe to
+  `monthly` (5-minute test renewals), cancel, and confirm `HABITS_PREMIUM` is gone within one
+  renewal cycle (RTDN) or by the next digest; buy `annual` and confirm the row records
+  `basePlanId = 'annual'` and a 201; refund a test founder purchase and confirm `HABITS_LIFETIME`
+  is removed by the next digest. Check the digest response's `billingReconcile` counters.
+
 > Skills (`/quality-peer-review`, `/quality-peer-review-niche`, `/seo-audit`,
 > `/security-review`, `/db-migration-scaffold`) append items to this section
 > when their report identifies a step that must run after deploy. Format:
@@ -1238,7 +1267,7 @@ backend change needed — it refuses to treat Play's own
   memberships — verify it produced rows before the mobile release ships, or every existing user
   sees an empty dashboard and can re-add habits past the cap:
   `SELECT count(*) FROM habits.user_habits;`
-- [ ] (2026-08-15 / 2026-09-07, habits-production-readiness) **Nothing consumes Play's
+- [ ] (2026-08-15 / 2026-09-07, habits-production-readiness) (#3274 — code landed 2026-11-30, see the 2026-11-30 entries below) **Nothing consumes Play's
   Real-Time Developer Notifications, so no entitlement is ever revoked.** One gap, both
   products, and **one Pub/Sub consumer serves both** — merged here from two entries that
   described the same missing subscriber. A refunded or charged-back founder buyer keeps
@@ -1249,7 +1278,7 @@ backend change needed — it refuses to treat Play's own
   the client verify path only ever writes an *entitling* state, so the downgrade has no
   producer at all. Until the subscriber lands, revocations are manual: null out the access
   level on the user and set the row's `status`.
-- [ ] (2026-09-07, premium-6-99-monthly) **Create the Google Play subscription product before the
+- [ ] (2026-09-07, premium-6-99-monthly) (#3275 — superseded on price by the 2026-11-30 Plus entry below: create it with `annual` + `monthly` base plans, not $6.99) **Create the Google Play subscription product before the
   premium tier can sell.** Product id `habits_premium_monthly` on `com.therr.habits`, a
   **subscription** with a monthly base plan at $6.99 USD, active. Like the founder in-app product,
   it does not resolve until the app is published on a track that declares
@@ -2609,7 +2638,7 @@ Still open:
 - Play Console setup — create the `habits_lifetime_founder` product (and the
   `habits_premium_monthly` subscription), the service account, and license testers. All are
   in § Manual Operational Follow-ups; none can be done from this repo.
-- **Refund / revocation has no producer at all** — the single largest gap in this section,
+- **Refund / revocation (#3274)** — producer built (daily reconcile + RTDN endpoint); the Pub/Sub topic and env vars remain, see Manual Follow-ups. Previously the single largest gap in this section,
   and it now covers the premium subscription as well as the founder unlock. One Pub/Sub
   consumer of Play's Real-Time Developer Notifications serves both; see the merged
   2026-08-15 / 2026-09-07 entry in § Manual Operational Follow-ups.
