@@ -1,5 +1,6 @@
 import 'react-native';
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { RegisterFormComponent as RegisterForm } from '../../main/routes/Register/RegisterForm';
 import { buildStyles as buildAlertStyles } from '../../main/styles/alerts';
 import { buildStyles as buildFormStyles } from '../../main/styles/forms';
@@ -433,7 +434,7 @@ describe('RegisterForm', () => {
     });
 
     describe('SSO Registration', () => {
-        it('should handle SSO login success with verified email', () => {
+        it('should handle SSO login success with verified email', async () => {
             const mockLogin = jest.fn().mockResolvedValue({});
             const props = { ...defaultProps, login: mockLogin };
             let component: renderer.ReactTestRenderer;
@@ -453,7 +454,8 @@ describe('RegisterForm', () => {
                 family_name: 'User',
             };
 
-            act(() => {
+            // The handler reads a stored invite before logging in (#3259), so flush that first.
+            await act(async () => {
                 instance.onSSOLoginSuccess('mock-id-token', mockUser, mockAdditionalUserInfo, 'google');
             });
 
@@ -466,6 +468,45 @@ describe('RegisterForm', () => {
                 }),
                 expect.any(Object)
             );
+        });
+
+        // #3259 / #3273: the invite from an /invite/<username> link survives the Google detour.
+        it('forwards the prefilled invite code and a stored invite token on SSO sign-up', async () => {
+            await AsyncStorage.setItem('pendingInviteToken', 'stored-token');
+            const mockLogin = jest.fn().mockResolvedValue({});
+            const props = { ...defaultProps, login: mockLogin, initialInviteCode: 'alice' };
+            let component: renderer.ReactTestRenderer;
+            act(() => {
+                component = renderer.create(<RegisterForm {...props} />);
+            });
+            const instance = component!.getInstance();
+
+            await act(async () => {
+                instance.onSSOLoginSuccess('mock-id-token', { emailVerified: true, email: 'a@example.com' }, {}, 'google');
+            });
+
+            expect(mockLogin).toHaveBeenCalledWith(
+                expect.objectContaining({ isSSO: true, inviteCode: 'alice', inviteToken: 'stored-token' }),
+                expect.any(Object)
+            );
+            await AsyncStorage.clear();
+        });
+
+        it('sends no invite fields on SSO when there is no invite', async () => {
+            await AsyncStorage.clear();
+            const mockLogin = jest.fn().mockResolvedValue({});
+            let component: renderer.ReactTestRenderer;
+            act(() => {
+                component = renderer.create(<RegisterForm {...defaultProps} login={mockLogin} />);
+            });
+
+            await act(async () => {
+                component!.getInstance().onSSOLoginSuccess('t', { emailVerified: true, email: 'a@example.com' }, {}, 'google');
+            });
+
+            const [args] = mockLogin.mock.calls[0] as any[];
+            expect(args).not.toHaveProperty('inviteCode');
+            expect(args).not.toHaveProperty('inviteToken');
         });
 
         it('should not call login when SSO email is not verified', () => {

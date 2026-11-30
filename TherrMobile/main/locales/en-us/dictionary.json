@@ -414,7 +414,8 @@
                 "notifications": "Notifications",
                 "tour": "Take a Tour",
                 "wallet": "Wallet",
-                "manageSpaces": "My Business Spaces"
+                "manageSpaces": "My Business Spaces",
+                "habitBuddy": "Habit Buddy"
             }
         },
         "imagePicker": {
@@ -2119,8 +2120,8 @@
                 "premium": "Premium",
                 "premiumBody": "Billed monthly. Every feature unlocked.",
                 "entitledBody": "Every feature unlocked, for life.",
-                "founderOfferTitle": "Unlock everything for life",
-                "founderOfferBody": "One payment, no subscription. {remaining} founder spots left.",
+                "founderOfferTitle": "Get Plus for life",
+                "founderOfferBody": "One payment, nothing to renew. {remaining} founder spots left.",
                 "premiumOfferTitle": "Go premium",
                 "premiumOfferBody": "Unlimited habits and pacts, billed monthly. Cancel anytime."
             }
@@ -2558,6 +2559,24 @@
                         "short": "servings"
                     }
                 }
+            },
+            "endedPact": {
+                "title": "Your pact with {partners} ended — keep going together",
+                "titleNoName": "Your pact ended — keep going together",
+                "body": "Your streak carries over. One tap invites everyone back for another cycle."
+            },
+            "soloGraceCountdown": {
+                "card": "Solo week ends in {count} days — invite a friend to keep going alone",
+                "cardTomorrow": "Solo week ends tomorrow — invite a friend to keep going alone",
+                "cardToday": "Solo week ends today — invite a friend to keep going alone",
+                "bannerTitle": "Your solo week ends in {count} days",
+                "bannerTitleTomorrow": "Your solo week ends tomorrow",
+                "bannerTitleToday": "Your solo week ends today",
+                "bannerBody": "Invite one friend to keep checking in to {habitName} on your own. Sharing your invite link counts."
+            },
+            "soloGraceLocked": {
+                "title": "Nice — {habitName} is logged",
+                "body": "Your solo week is up. Invite one friend so {habitName} stays yours to track alone."
             },
             "soloGraceEnded": {
                 "title": "Keep {habitName} going",
@@ -3157,6 +3176,7 @@
                 "searchingToast": "You're first in line for this habit",
                 "searchingToastHint": "Keep checking in. We'll tell you the moment your buddy joins.",
                 "busyError": "Lots of people are starting this habit right now. Try again in a moment.",
+                "unavailableError": "Nobody on this habit is free to pair with you right now. Invite a friend, or post an open pact instead.",
                 "findError": "Couldn't look for a pact buddy. Please try again.",
                 "searchingTitle": "Looking for a pact buddy",
                 "searchingHint": "The next person who starts this habit joins you here. Keep checking in meanwhile.",
@@ -3174,6 +3194,10 @@
                 "requestSent": "Request sent",
                 "requestSentToast": "Request sent to {name}",
                 "rejoinError": "Could not send your request. Please try again."
+            },
+            "inviteShare": {
+                "message": "Want to do {habitName} with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}",
+                "messageNoHabit": "Want to build a habit with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}"
             }
         },
         "pushOptIn": {
@@ -3337,7 +3361,7 @@
             },
             "founderCard": {
                 "title": "Keep every feature, for life",
-                "body": "One payment, no subscription. {remaining} founder spots left."
+                "body": "One payment, nothing to renew. {remaining} founder spots left."
             },
             "plusCard": {
                 "title": "Enjoying your pacts?",
@@ -3381,14 +3405,14 @@
             "loadingList": "Loading your journal…"
         },
         "upgrade": {
-            "title": "Free for life",
-            "subtitle": "Pay once, keep every feature forever. No subscription.",
+            "title": "Friends with Habits Plus",
+            "subtitle": "Pay once. Plus for life.",
             "limitTitle": "You've reached the free limit",
-            "limitSubtitle": "Free accounts track {limit} habits at a time. Archive one, or unlock everything for life.",
+            "limitSubtitle": "Free accounts track {limit} habits at a time. Archive one, or get Plus for life.",
             "limitMeterLabel": "All {limit} free slots in use",
             "startLimitTitle": "You've started a lot of habits lately",
-            "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Unlock everything for life to start as many as you like.",
-            "eyebrow": "Founder offer",
+            "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Get Plus to start as many as you like.",
+            "eyebrow": "Founder Pass",
             "oneTime": "One-time payment",
             "priceCaption": "once, yours forever",
             "benefitsTitle": "What you get",
@@ -3397,18 +3421,18 @@
                 "unlimitedPacts": "Unlimited pacts with unlimited friends",
                 "allFutureFeatures": "Every premium feature we add, forever",
                 "foundersBadge": "A founder number on your profile",
-                "noSubscription": "No subscription, ever"
+                "noSubscription": "One payment, nothing to renew"
             },
             "seatsRemaining": "{remaining} of {total} founder spots left",
-            "buyCta": "Unlock for life · {price}",
-            "buyCtaNoPrice": "Unlock for life",
-            "billingFootnote": "Billed once through Google Play. No subscription. Sold until January 31, 2027.",
+            "buyCta": "Get Plus for life · {price}",
+            "buyCtaNoPrice": "Get Plus for life",
+            "billingFootnote": "One payment through Google Play. Nothing to renew. Sold until January 31, 2027.",
             "purchasing": "Completing purchase…",
             "orDivider": "or",
             "valueAnchor": "Founder access costs less than {months} months of the monthly plan.",
             "notNow": "Not now",
             "done": "Done",
-            "owned": "You already have lifetime access.",
+            "owned": "You already have Plus for life.",
             "ownedWithNumber": "You are founder #{number}.",
             "entitledTitle": "You're all set",
             "soldOut": "All founder spots have been claimed.",
@@ -3416,7 +3440,7 @@
             "unavailable": "This offer is not available on your device right now.",
             "success": {
                 "title": "You are all set",
-                "message": "Lifetime access unlocked. Thank you for backing us early."
+                "message": "Plus is yours for life. Thank you for backing us early."
             },
             "errors": {
                 "verifyFailed": "We could not confirm that purchase. It will be restored the next time you open this screen.",
@@ -3428,7 +3452,7 @@
                 "sectionTitle": "Friends with Habits Plus",
                 "planName": "Monthly",
                 "priceSuffix": "/ month",
-                "subtitle": "Unlimited habits, and streak protection when life gets in the way. Cancel anytime.",
+                "subtitle": "Unlimited habits, and streak protection when life gets in the way. Cancel anytime in Google Play.",
                 "benefits": {
                     "unlimitedHabits": "Track as many habits as you want",
                     "unlimitedPacts": "Unlimited pacts with unlimited friends",
@@ -3588,7 +3612,7 @@
         },
         "referralReward": {
             "title": "Get it free: bring {count} friends",
-            "body": "When {count} friends you invite join and check in on {days} different days each, Friends with Habits is yours for life. No payment.",
+            "body": "When {count} friends you invite join and check in on {days} different days each, you get Friends with Habits Plus for life. No payment.",
             "progress": "{qualified} of {required} friends active",
             "progressRemaining": "{qualified} of {required} friends active. {remaining} to go.",
             "progressDone": "All set. Your unlock is on its way.",
@@ -3745,6 +3769,38 @@
                 "delete": "Delete",
                 "dismiss": "Remove",
                 "cancel": "Cancel"
+            }
+        },
+        "habitBuddy": {
+            "headerTitle": "Habit Buddy",
+            "actions": {
+                "giveTreat": "Give a treat",
+                "playJingle": "Play a jingle"
+            },
+            "stats": {
+                "achievements": "Achievements",
+                "daysTogether": "Days together",
+                "treatsGiven": "Treats given"
+            },
+            "nextStageTitle": "Next stage",
+            "growthPathTitle": "Growth path",
+            "path": {
+                "reached": "Reached",
+                "now": "Now",
+                "requirements": "{achievements} achievements · {days} days together",
+                "requirementsAchievementsOnly": "{achievements} achievement to hatch"
+            },
+            "viewAchievements": "View achievements",
+            "reactions": {
+                "treat1": "Yum! Thank you!",
+                "treat2": "Crunchy! My favorite!",
+                "treat3": "Nom nom nom... more please?",
+                "treat4": "You always know what I like!",
+                "jingle1": "That one makes my tail curl!",
+                "jingle2": "Dance break!",
+                "jingle3": "Again! Again!",
+                "eggTreat": "The egg wiggles. Someone in there is hungry!",
+                "eggJingle": "The egg rocks along to the beat."
             }
         }
     },

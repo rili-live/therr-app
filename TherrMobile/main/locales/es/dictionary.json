@@ -414,7 +414,8 @@
                 "notifications": "Notificaciones",
                 "tour": "Hacer un recorrido",
                 "wallet": "Billetera",
-                "manageSpaces": "Mis Negocios"
+                "manageSpaces": "Mis Negocios",
+                "habitBuddy": "Compañero de hábitos"
             }
         },
         "imagePicker": {
@@ -564,7 +565,7 @@
             },
             "shareLink": {
                 "message": "Únete a mí en {appName}: construimos rachas juntos y nos apoyamos con la responsabilidad. Regístrate con mi enlace: {shareUrl}",
-                "title": "{appName} | App de rendición de cuentas para amigos"
+                "title": "{appName} | La app de hábitos para hacer con amigos"
             }
         },
         "createProfile": {
@@ -2119,8 +2120,8 @@
                 "premium": "Premium",
                 "premiumBody": "Facturación mensual. Todas las funciones desbloqueadas.",
                 "entitledBody": "Todas las funciones desbloqueadas, de por vida.",
-                "founderOfferTitle": "Desbloquea todo de por vida",
-                "founderOfferBody": "Un solo pago, sin suscripción. Quedan {remaining} lugares de fundador.",
+                "founderOfferTitle": "Obtén Plus de por vida",
+                "founderOfferBody": "Un solo pago, nada que renovar. Quedan {remaining} lugares de fundador.",
                 "premiumOfferTitle": "Hazte premium",
                 "premiumOfferBody": "Hábitos y pactos ilimitados, con facturación mensual. Cancela cuando quieras."
             }
@@ -2558,6 +2559,24 @@
                         "short": "porciones"
                     }
                 }
+            },
+            "endedPact": {
+                "title": "Tu pacto con {partners} terminó: sigan juntos",
+                "titleNoName": "Tu pacto terminó: sigan juntos",
+                "body": "Tu racha continúa. Con un toque invitas a todos a otro ciclo."
+            },
+            "soloGraceCountdown": {
+                "card": "Tu semana en solitario termina en {count} días: invita a un amigo para seguir por tu cuenta",
+                "cardTomorrow": "Tu semana en solitario termina mañana: invita a un amigo para seguir por tu cuenta",
+                "cardToday": "Tu semana en solitario termina hoy: invita a un amigo para seguir por tu cuenta",
+                "bannerTitle": "Tu semana en solitario termina en {count} días",
+                "bannerTitleTomorrow": "Tu semana en solitario termina mañana",
+                "bannerTitleToday": "Tu semana en solitario termina hoy",
+                "bannerBody": "Invita a un amigo para seguir registrando {habitName} por tu cuenta. Compartir tu enlace de invitación cuenta."
+            },
+            "soloGraceLocked": {
+                "title": "¡Bien! {habitName} registrado",
+                "body": "Tu semana en solitario terminó. Invita a un amigo para seguir registrando {habitName} por tu cuenta."
             },
             "soloGraceEnded": {
                 "title": "Mantén {habitName} en marcha",
@@ -3157,6 +3176,7 @@
                 "searchingToast": "Eres el primero en la fila para este hábito",
                 "searchingToastHint": "Sigue registrando tu avance. Te avisamos en cuanto se una tu compañero.",
                 "busyError": "Mucha gente está empezando este hábito ahora mismo. Inténtalo de nuevo en un momento.",
+                "unavailableError": "Ahora mismo no hay nadie disponible con este hábito para emparejarte. Invita a un amigo o publica un pacto abierto.",
                 "findError": "No pudimos buscar un compañero de pacto. Inténtalo de nuevo.",
                 "searchingTitle": "Buscando compañero de pacto",
                 "searchingHint": "La próxima persona que empiece este hábito se une contigo aquí. Mientras tanto, sigue registrando tu avance.",
@@ -3174,6 +3194,10 @@
                 "requestSent": "Solicitud enviada",
                 "requestSentToast": "Solicitud enviada a {name}",
                 "rejoinError": "No se pudo enviar tu solicitud. Inténtalo de nuevo."
+            },
+            "inviteShare": {
+                "message": "¿Le entras conmigo a {habitName}? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}",
+                "messageNoHabit": "¿Le entras conmigo a un hábito? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}"
             }
         },
         "pushOptIn": {
@@ -3337,7 +3361,7 @@
             },
             "founderCard": {
                 "title": "Conserva todas las funciones, de por vida",
-                "body": "Un solo pago, sin suscripción. Quedan {remaining} lugares de fundador."
+                "body": "Un solo pago, nada que renovar. Quedan {remaining} lugares de fundador."
             },
             "plusCard": {
                 "title": "¿Te gustan tus pactos?",
@@ -3381,14 +3405,14 @@
             "loadingList": "Cargando tu diario…"
         },
         "upgrade": {
-            "title": "Gratis de por vida",
-            "subtitle": "Paga una vez y conserva todas las funciones para siempre. Sin suscripción.",
+            "title": "Friends with Habits Plus",
+            "subtitle": "Un solo pago. Plus para siempre.",
             "limitTitle": "Alcanzaste el límite gratuito",
-            "limitSubtitle": "Las cuentas gratuitas siguen {limit} hábitos a la vez. Archiva uno o desbloquea todo de por vida.",
+            "limitSubtitle": "Las cuentas gratuitas tienen {limit} hábitos a la vez. Archiva uno u obtén Plus de por vida.",
             "limitMeterLabel": "Los {limit} espacios gratuitos están en uso",
             "startLimitTitle": "Has empezado muchos hábitos últimamente",
-            "startLimitSubtitle": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Desbloquea todo de por vida para empezar tantos como quieras.",
-            "eyebrow": "Oferta de fundador",
+            "startLimitSubtitle": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Con Plus empiezas todos los que quieras.",
+            "eyebrow": "Pase de Fundador",
             "oneTime": "Pago único",
             "priceCaption": "una vez, tuyo para siempre",
             "benefitsTitle": "Qué incluye",
@@ -3397,18 +3421,18 @@
                 "unlimitedPacts": "Pactos ilimitados con amigos ilimitados",
                 "allFutureFeatures": "Todas las funciones premium que agreguemos, para siempre",
                 "foundersBadge": "Un número de fundador en tu perfil",
-                "noSubscription": "Sin suscripción, nunca"
+                "noSubscription": "Un solo pago, nada que renovar"
             },
             "seatsRemaining": "Quedan {remaining} de {total} lugares de fundador",
-            "buyCta": "Desbloquear de por vida · {price}",
-            "buyCtaNoPrice": "Desbloquear de por vida",
-            "billingFootnote": "Un solo cobro a través de Google Play. Sin suscripción. A la venta hasta el 31 de enero de 2027.",
+            "buyCta": "Obtén Plus de por vida · {price}",
+            "buyCtaNoPrice": "Obtén Plus de por vida",
+            "billingFootnote": "Un solo pago a través de Google Play. Nada que renovar. A la venta hasta el 31 de enero de 2027.",
             "purchasing": "Completando la compra…",
             "orDivider": "o",
             "valueAnchor": "El acceso de fundador cuesta menos que {months} meses del plan mensual.",
             "notNow": "Ahora no",
             "done": "Listo",
-            "owned": "Ya tienes acceso de por vida.",
+            "owned": "Ya tienes Plus de por vida.",
             "ownedWithNumber": "Eres el fundador n.º {number}.",
             "entitledTitle": "Todo listo",
             "soldOut": "Todos los lugares de fundador ya fueron reclamados.",
@@ -3416,7 +3440,7 @@
             "unavailable": "Esta oferta no está disponible en tu dispositivo en este momento.",
             "success": {
                 "title": "Todo listo",
-                "message": "Acceso de por vida desbloqueado. Gracias por apoyarnos desde el principio."
+                "message": "Plus es tuyo de por vida. Gracias por apoyarnos desde el principio."
             },
             "errors": {
                 "verifyFailed": "No pudimos confirmar esa compra. Se restaurará la próxima vez que abras esta pantalla.",
@@ -3428,7 +3452,7 @@
                 "sectionTitle": "Friends with Habits Plus",
                 "planName": "Mensual",
                 "priceSuffix": "/ mes",
-                "subtitle": "Hábitos ilimitados y protección de rachas cuando la vida se complica. Cancela cuando quieras.",
+                "subtitle": "Hábitos ilimitados y protección de rachas cuando la vida se complica. Cancela cuando quieras en Google Play.",
                 "benefits": {
                     "unlimitedHabits": "Registra todos los hábitos que quieras",
                     "unlimitedPacts": "Pactos ilimitados con amigos ilimitados",
@@ -3588,7 +3612,7 @@
         },
         "referralReward": {
             "title": "Gratis: trae a {count} amigos",
-            "body": "Cuando {count} amigos que invites se unan y registren en {days} días distintos cada uno, Friends with Habits es tuyo de por vida. Sin pagar.",
+            "body": "Cuando {count} amigos que invites se unan y cada uno haga su registro {days} días distintos, tienes Friends with Habits Plus de por vida. Sin pagar.",
             "progress": "{qualified} de {required} amigos activos",
             "progressRemaining": "{qualified} de {required} amigos activos. Faltan {remaining}.",
             "progressDone": "Listo. Tu desbloqueo está en camino.",
@@ -3745,6 +3769,38 @@
                 "delete": "Eliminar",
                 "dismiss": "Quitar",
                 "cancel": "Cancelar"
+            }
+        },
+        "habitBuddy": {
+            "headerTitle": "Compañero de hábitos",
+            "actions": {
+                "giveTreat": "Dar un premio",
+                "playJingle": "Tocar una melodía"
+            },
+            "stats": {
+                "achievements": "Logros",
+                "daysTogether": "Días juntos",
+                "treatsGiven": "Premios dados"
+            },
+            "nextStageTitle": "Siguiente etapa",
+            "growthPathTitle": "Camino de crecimiento",
+            "path": {
+                "reached": "Alcanzada",
+                "now": "Ahora",
+                "requirements": "{achievements} logros · {days} días juntos",
+                "requirementsAchievementsOnly": "{achievements} logro para eclosionar"
+            },
+            "viewAchievements": "Ver logros",
+            "reactions": {
+                "treat1": "¡Mmm! ¡Gracias!",
+                "treat2": "¡Crujiente! ¡Mi favorito!",
+                "treat3": "Ñam ñam ñam... ¿me das otro?",
+                "treat4": "¡Siempre sabes lo que me gusta!",
+                "jingle1": "¡Esa me hace enroscar la cola!",
+                "jingle2": "¡Hora de bailar!",
+                "jingle3": "¡Otra vez! ¡Otra vez!",
+                "eggTreat": "El huevo se mueve. ¡Alguien ahí dentro tiene hambre!",
+                "eggJingle": "El huevo se mece al ritmo."
             }
         }
     },

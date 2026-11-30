@@ -1,5 +1,5 @@
 import { it, describe, expect } from '@jest/globals';
-import { splitHabitsByPactState } from '../../main/routes/Habits/pactState';
+import { getOtherMemberNames, getRecentlyEndedPact, splitHabitsByPactState } from '../../main/routes/Habits/pactState';
 
 /**
  * Habits dashboard pact-state regression tests.
@@ -258,5 +258,50 @@ describe('splitHabitsByPactState', () => {
 
         expect(pending).toHaveLength(1);
         expect(pending[0].userHabit).toBeUndefined();
+    });
+});
+
+/** The ended-pact renew row on the Habits tab (#3271). */
+describe('getRecentlyEndedPact', () => {
+    const NOW = new Date('2026-11-30T12:00:00Z');
+    const DAY = 24 * 60 * 60 * 1000;
+    const endedPact = (overrides: any = {}): any => ({
+        id: 'p-1',
+        habitGoalId: 'g-1',
+        status: 'expired',
+        createdAt: '2026-10-01T00:00:00.000Z',
+        endDate: new Date(NOW.getTime() - 3 * DAY).toISOString(),
+        members: [
+            { userId: 'me', role: 'creator', status: 'active', firstName: 'Me' },
+            { userId: 'sam', role: 'partner', status: 'active', firstName: 'Sam' },
+        ],
+        ...overrides,
+    });
+
+    it('offers a pact that ended within two weeks', () => {
+        expect(getRecentlyEndedPact('g-1', [], [endedPact()], NOW)?.id).toBe('p-1');
+        // Still `active` until the nightly sweep, but past its end.
+        expect(getRecentlyEndedPact('g-1', [], [endedPact({ status: 'active' })], NOW)?.id).toBe('p-1');
+    });
+
+    it('offers nothing once two weeks have passed', () => {
+        expect(getRecentlyEndedPact('g-1', [], [endedPact({ endDate: new Date(NOW.getTime() - 15 * DAY).toISOString() })], NOW))
+            .toBe(undefined);
+    });
+
+    it('offers nothing when a live pact backs the habit, or the cycle was already continued', () => {
+        const live = endedPact({ id: 'p-2', status: 'active', endDate: new Date(NOW.getTime() + 20 * DAY).toISOString() });
+        expect(getRecentlyEndedPact('g-1', [live], [endedPact()], NOW)).toBe(undefined);
+        expect(getRecentlyEndedPact('g-1', [], [endedPact({ supersededByPactId: 'p-2' })], NOW)).toBe(undefined);
+    });
+
+    it('offers nothing for an abandoned pact or another habit', () => {
+        expect(getRecentlyEndedPact('g-1', [], [endedPact({ status: 'abandoned' })], NOW)).toBe(undefined);
+        expect(getRecentlyEndedPact('g-2', [], [endedPact()], NOW)).toBe(undefined);
+    });
+
+    it('names everyone but the viewer, whatever their role', () => {
+        expect(getOtherMemberNames(endedPact(), 'me')).toEqual(['Sam']);
+        expect(getOtherMemberNames(endedPact(), 'sam')).toEqual(['Me']);
     });
 });

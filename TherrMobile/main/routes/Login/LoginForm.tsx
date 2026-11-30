@@ -14,6 +14,8 @@ import { ApiService } from 'therr-react/services';
 import { ErrorCodes } from 'therr-js-utilities/constants';
 import { showToast } from '../../utilities/toasts';
 import translator from '../../utilities/translator';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getSsoInviteFields } from '../../utilities/pendingInvite';
 import { addMargins } from '../../styles';
 import spacingStyles, { space } from '../../styles/layouts/spacing';
 import { fontSizes } from '../../styles/text';
@@ -42,6 +44,9 @@ import { getLoginErrorCopy } from '../../utilities/authErrors';
 
 export interface ISSOUserDetails {
     isSSO: boolean;
+    /** A stored invite, forwarded on a first SSO sign-up (#3259). */
+    inviteCode?: string;
+    inviteToken?: string;
     idToken: string;
     nonce?: string;
     ssoProvider: string;
@@ -284,7 +289,9 @@ export class LoginFormComponent extends React.Component<
             const firstName = additionalUserInfo?.given_name || (user.displayName?.split[0]);
             const lastName = additionalUserInfo?.family_name || (user.displayName?.split[1]);
             const nonce = additionalUserInfo?.profile?.nonce;
-            this.onSubmit({
+            // "Continue with Google" on the sign-in screen creates the account for a new user, so
+            // it carries a stored invite too (#3259). The server reads it only on a first sign-up.
+            getSsoInviteFields(AsyncStorage).then((inviteFields) => this.onSubmit({
                 isSSO: true,
                 idToken,
                 nonce,
@@ -294,7 +301,8 @@ export class LoginFormComponent extends React.Component<
                 userFirstName: firstName,
                 userLastName: lastName,
                 userEmail: user.email,
-            });
+                ...inviteFields,
+            }));
         } else {
             // TODO: RMOBILE-26: Add UI alert message
             console.log('SSO email is not verified!');

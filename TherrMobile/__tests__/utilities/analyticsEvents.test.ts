@@ -6,10 +6,16 @@ jest.mock('@react-native-firebase/analytics', () => ({
     __esModule: true,
     getAnalytics: jest.fn(() => ({ __instance: true })),
     logEvent: jest.fn(() => Promise.resolve()),
+    setUserId: jest.fn(() => Promise.resolve()),
+    setUserProperties: jest.fn(() => Promise.resolve()),
 }));
 
-import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
-import { logAppEvent } from '../../main/utilities/analyticsEvents';
+import {
+    getAnalytics, logEvent, setUserId, setUserProperties,
+} from '@react-native-firebase/analytics';
+import {
+    buildAnalyticsUserProperties, isFirstCompletionResponse, logAppEvent, setAnalyticsUser, toIsoWeek,
+} from '../../main/utilities/analyticsEvents';
 
 /**
  * Both behaviours here exist because their absence is silent.
@@ -156,5 +162,53 @@ describe('logAppEvent', () => {
         logAppEvent('habit_solo_start');
 
         expect(logEvent).toHaveBeenCalledWith(expect.anything(), 'habit_solo_start', {});
+    });
+});
+
+/** #3272: GA4 counted installs, not people, because nothing ever set a user id. */
+describe('analytics user identity', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (getAnalytics as jest.Mock).mockImplementation(() => ({ __instance: true }));
+    });
+
+    it('sets the user id and the properties it is given', () => {
+        setAnalyticsUser('user-1', { is_entitled: 'false' });
+
+        expect(setUserId).toHaveBeenCalledWith({ __instance: true }, 'user-1');
+        expect(setUserProperties).toHaveBeenCalledWith({ __instance: true }, { is_entitled: 'false' });
+    });
+
+    it('clears the user id on sign-out and never throws', () => {
+        setAnalyticsUser(null);
+        expect(setUserId).toHaveBeenCalledWith({ __instance: true }, null);
+
+        (getAnalytics as jest.Mock).mockImplementation(() => { throw new Error('no default app'); });
+        expect(() => setAnalyticsUser('user-1', { is_entitled: 'true' })).not.toThrow();
+    });
+
+    it('builds string properties and leaves out what the caller does not know', () => {
+        expect(buildAnalyticsUserProperties({ accessLevels: ['user.habits.lifetime'], createdAt: '2026-11-25T10:00:00Z' }))
+            .toEqual({ is_entitled: 'true', signup_week: '2026-W48' });
+        expect(buildAnalyticsUserProperties({ hasActivePact: false })).toEqual({ has_active_pact: 'false' });
+        expect(buildAnalyticsUserProperties({ accessLevels: [] })).toEqual({ is_entitled: 'false' });
+    });
+
+    it('names ISO weeks, including across a year boundary', () => {
+        expect(toIsoWeek('2026-11-30T00:00:00Z')).toBe('2026-W49');
+        expect(toIsoWeek('2027-01-01T12:00:00Z')).toBe('2026-W53');
+        expect(toIsoWeek(null)).toBe(undefined);
+        expect(toIsoWeek('nope')).toBe(undefined);
+    });
+});
+
+describe('isFirstCompletionResponse', () => {
+    // CheckinDetail logs habit_checkin_complete only for the day's first completion, so a note added
+    // to a check-in the dashboard already logged is not counted twice (#3272).
+    it('tells a first completion from a re-save', () => {
+        expect(isFirstCompletionResponse({ status: 'completed', graceDaysConsumed: 0 })).toBe(true);
+        expect(isFirstCompletionResponse({ status: 'completed', proofXpEarned: 5 })).toBe(false);
+        expect(isFirstCompletionResponse({ status: 'skipped', graceDaysConsumed: 0 })).toBe(false);
+        expect(isFirstCompletionResponse(undefined)).toBe(false);
     });
 });

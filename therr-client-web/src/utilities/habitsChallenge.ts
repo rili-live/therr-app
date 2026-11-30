@@ -119,7 +119,7 @@ export const buildChallengeViewContext = (challenge: IPublicChallenge) => {
     };
 };
 
-const escapeXml = (value: string): string => value
+export const escapeXml = (value: string): string => value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -139,7 +139,7 @@ export const truncate = (value: string, max: number): string => {
 // renders as an empty box. The page itself still shows them.
 const stripEmoji = (value: string): string => value.replace(/\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim();
 
-const cardText = (value: string, max: number) => escapeXml(truncate(stripEmoji(value), max));
+export const cardText = (value: string, max: number) => escapeXml(truncate(stripEmoji(value), max));
 
 /** The share card as SVG. Fixed layout, one line per item; long values are truncated. */
 export const buildChallengeCardSvg = (challenge: IPublicChallenge): string => {

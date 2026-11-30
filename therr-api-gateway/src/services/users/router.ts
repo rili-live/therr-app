@@ -1033,6 +1033,11 @@ usersServiceRouter.put('/habits/user-habits/:id/notification-preferences', handl
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
+// A completed share of the invite link counts as one invite toward keeping the solo-grace habit (#3267).
+usersServiceRouter.post('/habits/user-habits/:id/invite-shared', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 
 // HABITS — Lifetime founder purchase (Google Play Billing)
 usersServiceRouter.get('/habits/lifetime', handleServiceRequest({

@@ -5,7 +5,6 @@ import {
     ErrorCodes,
     MetricNames,
     PushNotifications,
-    ReferralRewards,
     UserConnectionTypes,
     getAvailablePhoneAccountTypes,
     getMaxAccountsPerPhone,
@@ -31,11 +30,16 @@ import {
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
 import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import {
+    asUsernameReferralCode,
+    connectReferralInviter,
+    findReferralInviterId,
+    rewardReferralInviter,
+} from './helpers/usernameReferral';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
 import { checkIsMediaSafeForWork } from './helpers';
-import { createOrUpdateAchievement } from './helpers/achievements';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
 import sendAdminUrgentErrorEmail from '../api/email/admin/sendAdminUrgentErrorEmail';
 import sendClaimPendingReviewEmail from '../api/email/for-business/sendClaimPendingReviewEmail';
@@ -234,56 +238,13 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 ? inviteCode.toUpperCase()
                 : null;
 
-            if (inviteCode && !pactClaimCode) {
-                Store.users.findUser({
-                    userName: inviteCode,
-                }).then((inviter) => {
-                    if (inviter.length) {
-                        // TODO: Send confirmation e-mail to inviter
-                        createOrUpdateAchievement({
-                            'x-userid': inviter[0].id,
-                            ...req.headers,
-                        }, {
-                            achievementClass: 'communityLeader',
-                            achievementTier: '1_1',
-                            progressCount: 1,
-                        }).catch((err) => {
-                            logSpan({
-                                level: 'error',
-                                messageOrigin: 'API_SERVER',
-                                messages: ['Error while updating inviter achievement'],
-                                traceArgs: {
-                                    'error.message': err?.message,
-                                },
-                            });
-                        });
-
-                        // Award the inviter coins for the successful referral
-                        Store.users.updateUser({
-                            settingsTherrCoinTotal: ReferralRewards.inviterCoins,
-                        }, {
-                            id: inviter[0].id,
-                        }).catch((err) => {
-                            logSpan({
-                                level: 'error',
-                                messageOrigin: 'API_SERVER',
-                                messages: ['Error while awarding inviter referral coins'],
-                                traceArgs: {
-                                    'error.message': err?.message,
-                                },
-                            });
-                        });
+            const referralCode = pactClaimCode ? null : asUsernameReferralCode(inviteCode);
+            if (referralCode) {
+                // TODO: Send confirmation e-mail to inviter
+                findReferralInviterId(referralCode).then((inviterId) => {
+                    if (inviterId) {
+                        rewardReferralInviter(req.headers, inviterId);
                     }
-                }).catch((err) => {
-                    logSpan({
-                        level: 'error',
-                        messageOrigin: 'API_SERVER',
-                        messages: [`failed to reward invite code user, ${inviteCode}`],
-                        traceArgs: {
-                            'error.message': err?.message,
-                            'error.response': err?.response?.data,
-                        },
-                    });
                 });
             }
 
@@ -349,22 +310,12 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 // the registrant explicitly entered the inviter's code, so
                 // connect them immediately. Fire-and-forget — registration
                 // must succeed even if the referral linkage fails.
-                if (inviteCode && !pactClaimCode && user?.id) {
-                    Store.users.findUser({ userName: inviteCode })
-                        .then((inviterRows) => {
-                            if (inviterRows?.length) {
-                                return ensureCompletedUserConnection(inviterRows[0].id, user.id);
-                            }
-                            return null;
-                        })
-                        .catch((err) => {
-                            logSpan({
-                                level: 'error',
-                                messageOrigin: 'API_SERVER',
-                                messages: ['Failed to connect referral inviter to new user'],
-                                traceArgs: { 'error.message': err?.message, 'user.id': user.id },
-                            });
-                        });
+                if (referralCode && user?.id) {
+                    findReferralInviterId(referralCode).then((inviterId) => {
+                        if (inviterId) {
+                            connectReferralInviter(inviterId, user.id);
+                        }
+                    });
                 }
 
                 if (pactClaimCode && user?.id) {

@@ -257,7 +257,11 @@ interface ICreateMessageConfig {
     // the mobile screen cannot pick different framings from the same numbers.
     recapHeadline?: string;
     checkinCount?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started.
+    cycleNumber?: number;
     perfectDays?: number;
+    // HABITS seasonal push (#3296). Copy only.
+    year?: number;
     // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only — `pactId` and `weekStartDate`
     // already ride the data map as routing ids. `charityKey` is resolved to the charity's own
     // name through PLEDGE_CHARITIES, so the name has one definition shared with the client.
@@ -569,6 +573,9 @@ const HABITS_ONLY_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.pactInviteUnclaimed,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.partnerCheckedIn,
@@ -1532,6 +1539,45 @@ const createMessage = (
                 channelId: AndroidChannelId.rewardUpdates,
             });
             return baseMessage;
+        case PushNotifications.Types.habitsNewYearPact:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsNewYearPact.title'),
+                notificationBody: translate(config.userLocale, 'notifications.habitsNewYearPact.body', {
+                    year: String(config.year || ''),
+                }),
+                channelId: AndroidChannelId.rewardUpdates,
+            });
+            return baseMessage;
+        case PushNotifications.Types.habitsSoloGraceEnding:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.title', {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.body'),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pactAutoContinued:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pactAutoContinued.title', {
+                    cycleNumber: Number(config.cycleNumber || 2),
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.pactAutoContinued.body', {
+                    durationDays: Number(config.durationDays || 30),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
         case PushNotifications.Types.challengeJoined:
             baseMessage = createNotificationMessage({
                 data: modifiedData,
@@ -1779,7 +1825,7 @@ const createMessage = (
         // only substitutes params it is handed (see
         // therr-js-utilities/src/localization.ts), so calling it without them —
         // as all three of these did — shipped the literal braces to the
-        // notification tray: "{partnerName} Just Checked In".
+        // notification tray: "{partnerName} just checked in".
         case PushNotifications.Types.partnerCheckedIn: {
             const checkedInPartnerName = String(config.partnerName || config.fromUserName || '');
             baseMessage = createDataOnlyMessage({
@@ -2216,6 +2262,9 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitPauseReminder,
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.challengeJoined,
     PushNotifications.Types.inviteFriendsReminder,

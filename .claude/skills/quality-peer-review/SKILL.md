@@ -443,6 +443,10 @@ npm run pr:test:integration:<service-short-name> 2>&1
 
 Available: `pr:test:integration:gateway`, `pr:test:integration:users`, `pr:test:integration:maps`, `pr:test:integration:messages`, `pr:test:integration:reactions`, `pr:test:integration:push`, `pr:test:integration:websocket`.
 
+The users, maps, messages and reactions wrappers run that service's `migrations:run` against the
+local dev DB first, so a migration in the diff is applied before its integration tests read the new
+column or table. Without that, a fresh migration fails its own tests with `column … does not exist`.
+
 ### Repo-wide gates
 
 CI runs these regardless of package, and each one has caught a real class of defect. Run the ones the scope calls for:

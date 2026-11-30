@@ -20,6 +20,7 @@ import { bindActionCreators } from 'redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { HabitActions } from 'therr-react/redux/actions';
+import { PactsService, UserHabitsService } from 'therr-react/services';
 import {
     FeatureFlags,
     HabitGoalTypes,
@@ -67,7 +68,7 @@ import {
     toGoalFields as amountTrackingToGoalFields,
     IAmountTrackingChoice,
 } from './amountTrackingOptions';
-import { buildInviteUrl } from '../../utilities/shareUrls';
+import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
 import {
     WizardStep as Step,
     IWizardContext,
@@ -79,11 +80,11 @@ import {
     isSoloReview,
 } from './wizardSteps';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
+import { getSoloGraceShareCreditTarget } from '../../utilities/soloGrace';
 import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
-import { PactsService } from 'therr-react/services';
 
 /** Sunday-first, matching `targetDaysOfWeek` and the `daysOfWeekShort` dictionary. */
 const CADENCE_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -726,14 +727,24 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
     onShareLink = () => {
         const { user } = this.props;
         const locale = user.settings?.locale || 'en-us';
-        const shareUrl = buildInviteUrl(locale, user.details?.userName || '');
+        const { habitName } = this.getSelectedHabitDisplay();
+        const shareUrl = buildPactInviteShareUrl(locale, user.details?.userName || '', habitName);
         Share.share({
-            message: this.translate('forms.createConnection.shareLink.message', {
-                inviteCode: user.details?.userName,
-                shareUrl,
-            }),
+            message: buildPactInviteShareMessage(this.translate, { habitName, shareUrl }),
             url: shareUrl,
             title: this.translate('forms.createConnection.shareLink.title'),
+        }).then((result) => {
+            // A completed share counts as one invite toward keeping the first solo habit (#3267):
+            // sharing the link creates no invite row, so before this the user did exactly what
+            // the app asked and still lost the habit on day 8. Android reports `sharedAction` for
+            // any target picked; a dismissal earns nothing.
+            const userHabitId = getSoloGraceShareCreditTarget(this.props.habits.userHabitEligibility);
+            if (result?.action !== Share.sharedAction || !userHabitId) {
+                return;
+            }
+            UserHabitsService.markSoloGraceInviteShared(userHabitId)
+                .then(() => this.props.getUserHabitEligibility())
+                .catch(() => {});
         }).catch(() => {});
     };
 
@@ -1334,10 +1345,19 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             }
         } catch (err: any) {
             if (!this.handlePossiblePaywall(err)) {
-                const { status } = readApiError(err);
+                // A 409 is either a busy slot (asking again is safe) or `reason: 'unavailable'`: the
+                // person waiting on this habit cannot be paired with this user, and a retry gets the
+                // same answer for as long as they wait — so point at the other routes instead.
+                const { status, body } = readApiError(err);
+                let errorKey = 'pages.pacts.buddy.findError';
+                if (status === 409) {
+                    errorKey = body?.reason === 'unavailable'
+                        ? 'pages.pacts.buddy.unavailableError'
+                        : 'pages.pacts.buddy.busyError';
+                }
                 Toast.show({
                     type: 'error',
-                    text1: this.translate(status === 409 ? 'pages.pacts.buddy.busyError' : 'pages.pacts.buddy.findError'),
+                    text1: this.translate(errorKey),
                 });
             }
         } finally {

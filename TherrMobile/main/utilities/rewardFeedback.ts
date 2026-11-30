@@ -326,6 +326,123 @@ export const playAchievementFanfareSound = () => {
     }
 };
 
+/**
+ * The habit buddy's jingles: short original ditties in C major, one note table each —
+ * [frequency, onset in beats, length in beats]. The Habit Buddy screen walks them in order,
+ * so tapping "Play a jingle" again plays the next one.
+ */
+const NOTE_D5 = 587.33;
+const NOTE_F5 = 698.46;
+const NOTE_A5 = 880;
+const NOTE_D6 = 1174.66;
+const JINGLE_BEAT_SECONDS = 0.16;
+
+type JingleNote = [frequency: number, onsetBeats: number, lengthBeats: number];
+
+const COMPANION_JINGLES: ReadonlyArray<ReadonlyArray<JingleNote>> = [
+    // "Little climber" — up the branch and a hop at the top.
+    [
+        [NOTE_C5, 0, 1], [NOTE_E5, 1, 1], [NOTE_G5, 2, 1], [NOTE_E5, 3, 1],
+        [NOTE_F5, 4, 1], [NOTE_A5, 5, 1], [NOTE_C6, 6, 3],
+    ],
+    // "Snack time" — a bouncy call and answer.
+    [
+        [NOTE_G5, 0, 0.5], [NOTE_G5, 0.5, 0.5], [NOTE_E5, 1, 1], [NOTE_C6, 2, 1],
+        [NOTE_B5, 3, 0.5], [NOTE_A5, 3.5, 0.5], [NOTE_G5, 4, 1], [NOTE_C6, 5, 3],
+    ],
+    // "Color swap" — a tumble down and a leap back up.
+    [
+        [NOTE_E6, 0, 1], [NOTE_D6, 1, 1], [NOTE_C6, 2, 1], [NOTE_A5, 3, 1],
+        [NOTE_G5, 4, 1], [NOTE_D5, 5, 0.5], [NOTE_G5, 5.5, 0.5], [NOTE_C6, 6, 1], [NOTE_E6, 7, 2],
+    ],
+];
+
+export const COMPANION_JINGLE_COUNT = COMPANION_JINGLES.length;
+
+/** How long a jingle lasts, in ms — the screen dances for exactly this long. */
+export const getCompanionJingleDurationMs = (jingleIndex: number): number => {
+    const jingle = COMPANION_JINGLES[((jingleIndex % COMPANION_JINGLE_COUNT) + COMPANION_JINGLE_COUNT) % COMPANION_JINGLE_COUNT];
+    const endBeat = Math.max(...jingle.map(([, onset, length]) => onset + length));
+    return Math.round(endBeat * JINGLE_BEAT_SECONDS * 1000);
+};
+
+/** Plays one of the buddy's jingles: a triangle lead over a quiet square for an 8-bit edge. */
+export const playCompanionJingleSound = (jingleIndex: number) => {
+    const cue = beginCue(0.3);
+
+    if (!cue) {
+        return;
+    }
+
+    const { context, output, startAt } = cue;
+    const jingle = COMPANION_JINGLES[((jingleIndex % COMPANION_JINGLE_COUNT) + COMPANION_JINGLE_COUNT) % COMPANION_JINGLE_COUNT];
+
+    try {
+        jingle.forEach(([frequency, onsetBeats, lengthBeats]) => {
+            const noteStart = startAt + (onsetBeats * JINGLE_BEAT_SECONDS);
+            const durationSeconds = Math.max(0.08, lengthBeats * JINGLE_BEAT_SECONDS * 0.95);
+            scheduleTone(context, output, {
+                startAt: noteStart, frequency, durationSeconds, peakGain: 0.42, shape: 'triangle',
+            });
+            scheduleTone(context, output, {
+                startAt: noteStart, frequency, durationSeconds, peakGain: 0.12, shape: 'square',
+            });
+        });
+
+        scheduleAudioRelease(getCompanionJingleDurationMs(jingleIndex) / 1000);
+    } catch {
+        dropAudioContext();
+    }
+};
+
+/** "Nom nom" then a pleased chirp, for giving the habit buddy a treat. About 600ms. */
+export const playCompanionTreatSound = () => {
+    const cue = beginCue(0.3);
+
+    if (!cue) {
+        return;
+    }
+
+    const { context, output, startAt } = cue;
+
+    try {
+        // Two low, falling munches.
+        [0, 0.14].forEach((offset) => {
+            scheduleTone(context, output, {
+                startAt: startAt + offset, frequency: 220, endFrequency: 140, durationSeconds: 0.09, peakGain: 0.45, shape: 'square',
+            });
+        });
+        // A rising "mm!" chirp.
+        scheduleTone(context, output, {
+            startAt: startAt + 0.32, frequency: NOTE_E5, endFrequency: NOTE_C6, durationSeconds: 0.22, peakGain: 0.4, shape: 'triangle',
+        });
+        scheduleTone(context, output, {
+            startAt: startAt + 0.46, frequency: NOTE_G6, durationSeconds: 0.12, peakGain: 0.2, shape: 'sine',
+        });
+
+        scheduleAudioRelease(0.6);
+    } catch {
+        dropAudioContext();
+    }
+};
+
+/** Munch haptics and sound for a treat — the taps land on the two munches. */
+export const triggerCompanionTreatFeedback = (): (() => void) => {
+    playCompanionTreatSound();
+
+    return runHapticSequence([
+        { atMs: 0, type: HapticFeedbackTypes.impactLight },
+        { atMs: 140, type: HapticFeedbackTypes.impactLight },
+        { atMs: 330, type: HapticFeedbackTypes.notificationSuccess },
+    ]);
+};
+
+/** Jingle plus a light tap to start it. */
+export const triggerCompanionJingleFeedback = (jingleIndex: number) => {
+    triggerHaptic(HapticFeedbackTypes.selection);
+    playCompanionJingleSound(jingleIndex);
+};
+
 /** Immediate tactile acknowledgement when the Claim button is pressed. */
 export const triggerClaimPressFeedback = () => {
     triggerHaptic(HapticFeedbackTypes.impactLight);

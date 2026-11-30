@@ -374,3 +374,38 @@ export const getHabitPact = (
     return [...byId.values()].sort((a, b) => (HABIT_PACT_STATUS_RANK[a.status] - HABIT_PACT_STATUS_RANK[b.status])
         || (new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()))[0];
 };
+
+/** How long after a pact ends the Habits tab keeps offering to renew it (#3271). */
+export const ENDED_PACT_RENEW_WINDOW_DAYS = 14;
+
+/**
+ * The pact this habit was kept under that ended in the last ENDED_PACT_RENEW_WINDOW_DAYS days and can
+ * still be renewed, or undefined.
+ *
+ * Every pact used to end at day 30 with the renew button only on the Pacts tab, and 0 of 19 expired
+ * pacts were renewed: the habit quietly turned solo on the screen people actually open. Built on
+ * `getHabitPact`, so a habit with a live (active or pending) pact never offers this — that pact
+ * ranks first and is not renewable — and neither does a cycle that has already been continued.
+ */
+export const getRecentlyEndedPact = (
+    habitGoalId: string,
+    activePacts: IPact[] = [],
+    allPacts: IPact[] = [],
+    now: Date = new Date(),
+): IPact | undefined => {
+    const pact = getHabitPact(habitGoalId, activePacts, allPacts);
+    if (!pact || !isPactRenewable(pact) || !pact.endDate) {
+        return undefined;
+    }
+    const endedAt = new Date(pact.endDate).getTime();
+    if (Number.isNaN(endedAt) || now.getTime() - endedAt > ENDED_PACT_RENEW_WINDOW_DAYS * 24 * 60 * 60 * 1000) {
+        return undefined;
+    }
+    return pact;
+};
+
+/** Everyone in the pact but the current user, by display name, whatever their role. */
+export const getOtherMemberNames = (pact: IPact, currentUserId?: string): string[] => (pact.members || [])
+    .filter((member: IPactMember) => member.userId !== currentUserId)
+    .map(getMemberDisplayName)
+    .filter((name, index, names) => !!name && names.indexOf(name) === index);
