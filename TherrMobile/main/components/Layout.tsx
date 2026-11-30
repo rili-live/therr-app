@@ -42,6 +42,12 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
+import {
+    clearPendingInvite,
+    parseUsernameInviteUrl,
+    resolveUsernameInviteAction,
+    storePendingInvite,
+} from '../utilities/pendingInvite';
 import { logAppEvent } from '../utilities/analyticsEvents';
 import getConfig from '../utilities/getConfig';
 import { sendForegroundNotification, wrapOnMessageReceived } from '../utilities/pushNotifications';
@@ -417,6 +423,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // One-shot drain: if the user opened a /claim-pact/<token> link
                 // before authenticating, redeem it now so the inviter's gate
                 // (PactOnboardingGuard) can lift on their first refresh.
+                // The invite this sign-in carried (link or typed code) has been sent with it, and
+                // the server has connected the two; forget it so a later account does not reuse it.
+                clearPendingInvite(AsyncStorage);
                 AsyncStorage.getItem('pendingPactClaimToken')
                     .then((pendingToken) => {
                         if (!pendingToken) return undefined;
@@ -2546,7 +2555,33 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             // Already-authenticated users have an account, so ignore.
             const inviteToken = url.match(inviteLinkRegex)[1];
             if (!isUserLoggedIn) {
+                // Kept for a Google/Apple sign-up too, which the server now honours (#3259).
+                storePendingInvite(AsyncStorage, { inviteToken });
                 RootNavigation.navigate('Register', { inviteToken });
+            }
+        } else if (parseUsernameInviteUrl(url)) {
+            // The share link every invite flow sends, `/invite/<username>` (#3273). Before this
+            // branch the app opened it and dropped it: the invitee landed on their dashboard with
+            // the inviter lost.
+            const inviterUserName = parseUsernameInviteUrl(url) as string;
+            const action = resolveUsernameInviteAction(inviterUserName, {
+                isUserLoggedIn: isUserLoggedIn && !isUserMissingProps,
+                ownUserName: user?.details?.userName,
+            });
+            if (action.kind === 'register') {
+                storePendingInvite(AsyncStorage, { inviteCode: action.inviteCode });
+                if (!isUserLoggedIn) {
+                    RootNavigation.navigate('Register', { inviteCode: action.inviteCode });
+                }
+            } else if (action.kind === 'viewInviter') {
+                UsersService.getByUserName(action.userName)
+                    .then((response: any) => {
+                        const inviterId = response?.data?.id;
+                        if (inviterId) {
+                            RootNavigation.navigate('ViewUser', { userInView: { id: inviterId } });
+                        }
+                    })
+                    .catch((err) => console.log('INVITE_LINK_INVITER_LOOKUP_ERROR', err?.message));
             }
         } else if (url?.match(viewMomentRegex) || url?.match(viewMomentFromDesktopRegex)) {
             const momentId = (url?.match(viewMomentRegex) || url?.match(viewMomentFromDesktopRegex))[1];

@@ -291,7 +291,7 @@ describe('LoginForm', () => {
     });
 
     describe('SSO Login', () => {
-        it('should handle successful SSO login with verified email', () => {
+        it('should handle successful SSO login with verified email', async () => {
             const mockLogin = jest.fn().mockResolvedValue({});
             const props = { ...defaultProps, login: mockLogin };
             let component: renderer.ReactTestRenderer;
@@ -312,7 +312,8 @@ describe('LoginForm', () => {
                 profile: { nonce: 'test-nonce' },
             };
 
-            act(() => {
+            // The handler reads a stored invite before logging in (#3259), so flush that first.
+            await act(async () => {
                 instance.onSSOLoginSuccess('mock-id-token', mockUser, mockAdditionalUserInfo, 'google');
             });
 

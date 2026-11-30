@@ -59,6 +59,8 @@ interface IPhoneSignupFormProps {
      * in `Register/index.tsx`.
      */
     onStepChange?: (step: PhoneSignupStep) => void;
+    /** The inviter's username from an `/invite/<username>` link, prefilled as the invite code (#3273). */
+    initialInviteCode?: string;
     toggleEULA: Function;
     userSettings: any;
     theme: {
@@ -134,7 +136,7 @@ export class PhoneSignupFormComponent extends React.Component<
             availableAccountTypes: [],
             accountType: '',
             email: '',
-            inviteCode: '',
+            inviteCode: props.initialInviteCode || '',
             password: '',
             settingsBirthdate: '',
             isBirthdatePickerOpen: false,

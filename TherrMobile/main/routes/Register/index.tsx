@@ -1,6 +1,7 @@
 import React from 'react';
 import { connect } from 'react-redux';
 import { Text, View, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import 'react-native-gesture-handler';
@@ -18,6 +19,7 @@ import { buildStyles as buildConfirmModalStyles } from '../../styles/modal/confi
 import { buildStyles as buildFTUIStyles } from '../../styles/first-time-ui';
 import RegisterForm from './RegisterForm';
 import PhoneSignupForm, { PhoneSignupStep } from './PhoneSignupForm';
+import { storePendingInvite } from '../../utilities/pendingInvite';
 import { bindActionCreators } from 'redux';
 import UsersActions from '../../redux/actions/UsersActions';
 import setPreLoginLocale from '../../redux/actions/setPreLoginLocale';
@@ -120,6 +122,11 @@ class RegisterComponent extends React.Component<IRegisterProps, IRegisterState> 
         // email and show who invited them. Best-effort — signup still works if
         // the token can't be resolved.
         const inviteToken = this.props.route?.params?.inviteToken;
+        // Keep whatever invite brought the user here through a Google/Apple detour (#3259).
+        storePendingInvite(AsyncStorage, {
+            inviteCode: this.props.route?.params?.inviteCode,
+            inviteToken,
+        });
         if (inviteToken) {
             UsersService.getInviteByToken(inviteToken)
                 .then((response: any) => {
@@ -286,6 +293,7 @@ class RegisterComponent extends React.Component<IRegisterProps, IRegisterState> 
                                             onSwitchToEmailSignup={() => this.setSignupMethod('email')}
                                             onSwitchToSignIn={this.goToLogin}
                                             onStepChange={this.onPhoneSignupStepChange}
+                                            initialInviteCode={this.props.route?.params?.inviteCode}
                                             theme={this.theme}
                                             themeAlerts={this.themeAlerts}
                                             themeAuthForm={this.themeAuthForm}
@@ -307,6 +315,7 @@ class RegisterComponent extends React.Component<IRegisterProps, IRegisterState> 
                                             toggleEULA={this.toggleEULA}
                                             userSettings={this.props.user?.settings || {}}
                                             inviteToken={this.props.route?.params?.inviteToken}
+                                            initialInviteCode={this.props.route?.params?.inviteCode}
                                             prefillEmail={this.state.prefillEmail}
                                             inviterName={this.state.inviterName}
                                         />
