@@ -37,7 +37,17 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import sendFirstHabitNudgeEmail from '../../api/email/for-social/sendFirstHabitNudgeEmail';
 import sendPactSeatReminderEmail from '../../api/email/for-social/sendPactSeatReminderEmail';
-import { resolveReminderSchedule } from '../../utilities/localReminderSchedule';
+import {
+    DEFAULT_MORNING_LOCAL_TIME,
+    FALLBACK_TIME_ZONE,
+    REMINDER_JITTER_MINUTES,
+    getDailyJitterMinutes,
+    getLocalParts,
+    localTimeToInstant,
+    parseTimeOfDay,
+    readPreferredReminderTime,
+    resolveReminderSchedule,
+} from '../../utilities/localReminderSchedule';
 import { createNameResolvers } from '../../utilities/notificationNames';
 import { buildPactClaimUrl } from '../../utilities/dispatchPactInvitation';
 import translate from '../../utilities/translator';
@@ -91,6 +101,7 @@ export interface IOnboardingNurtureCounters {
     inviterResend: IOnboardingMessageCounters;
     seatReminders: IOnboardingMessageCounters;
     founderOffer: IOnboardingMessageCounters & { skippedSoldOut: boolean; skippedEntitled: number };
+    newYearPact: IOnboardingMessageCounters & { missedWindow: number };
 }
 
 const emptyMessageCounters = (): IOnboardingMessageCounters => ({
@@ -109,6 +120,7 @@ export const emptyOnboardingNurtureCounters = (): IOnboardingNurtureCounters => 
     inviterResend: emptyMessageCounters(),
     seatReminders: emptyMessageCounters(),
     founderOffer: { ...emptyMessageCounters(), skippedSoldOut: false, skippedEntitled: 0 },
+    newYearPact: { ...emptyMessageCounters(), missedWindow: 0 },
 });
 
 export interface IOnboardingNurtureContext {
@@ -436,6 +448,131 @@ const runFounderOffer = async (
     return counters;
 };
 
+// ── New Year pact ask (#3296) ──
+//
+// Once a year, to every Friends with Habits user who can get a push and has not switched habit or
+// marketing pushes off: on Dec 31, at their local morning, "pick your <year> habit and invite one
+// friend to start January 1 with you". Jan 1 is the year's biggest fresh-start moment, and an
+// accepted invite brings in the best-retaining user the app gets.
+//
+// The digest fires once a day (14:00 UTC), so the Dec 30 run queues everyone for their own Dec 31
+// morning, which is still ahead in every time zone at that hour; the Dec 31 run catches anyone the
+// first one missed, but only while it is still Dec 31 for them and before the evening.
+
+export const newYearPactMessageKey = (year: number) => `seasonal:new-year:${year}`;
+
+/** Latest local time on Dec 31 a late-caught user is still sent the push (default quiet hours start at 21:30). */
+export const NEW_YEAR_PACT_LATEST_LOCAL_MINUTES = 21 * 60;
+
+/** Larger than the other messages' cap: this one goes to the whole user base, over two runs. */
+export const NEW_YEAR_PACT_MAX_ROWS = 2000;
+
+export const isNewYearPactEnabled = (): boolean => process.env.HABIT_NEW_YEAR_PACT_ENABLED !== 'false';
+
+/** The year a run at `now` asks users to pick a habit for, or null outside the Dec 30–31 UTC window. */
+export const getNewYearPactYear = (now: Date): number | null => (
+    now.getUTCMonth() === 11 && now.getUTCDate() >= 30 ? now.getUTCFullYear() + 1 : null
+);
+
+/**
+ * When to deliver the push to one user, or null when their Dec 31 is already over (or into the
+ * evening). Their own morning reminder time when they chose one, else the default morning plus
+ * that day's per-user jitter; their zone when it is valid, else the fallback zone.
+ */
+export const resolveNewYearPactSendAt = (
+    preferences: Record<string, any>,
+    now: Date,
+    year: number,
+    jitterSeed: string,
+): Date | null => {
+    const requested = typeof preferences.settingsTimezone === 'string' ? preferences.settingsTimezone.trim() : '';
+    const zone = requested && getLocalParts(requested, now) ? requested : FALLBACK_TIME_ZONE;
+    const eve = { year: year - 1, month: 12, day: 31 };
+    const eveDate = `${year - 1}-12-31`;
+
+    const chosen = readPreferredReminderTime(preferences.settingsPreferredReminderTime, 'morning');
+    const target = chosen ?? ((parseTimeOfDay(DEFAULT_MORNING_LOCAL_TIME) as number)
+        + Math.abs(getDailyJitterMinutes(jitterSeed, eveDate, 'morning', REMINDER_JITTER_MINUTES)));
+    const sendAt = localTimeToInstant(zone, eve, target);
+    if (sendAt && sendAt.getTime() > now.getTime()) {
+        return sendAt;
+    }
+
+    const local = getLocalParts(zone, now);
+    if (local && local.date === eveDate && local.minutesOfDay < NEW_YEAR_PACT_LATEST_LOCAL_MINUTES) {
+        return now;
+    }
+    return null;
+};
+
+const runNewYearPact = async (
+    queuePush: QueueRecapFn,
+    context: IOnboardingNurtureContext,
+    now: Date,
+): Promise<IOnboardingNurtureCounters['newYearPact']> => {
+    const counters = { ...emptyMessageCounters(), missedWindow: 0 };
+    const year = getNewYearPactYear(now);
+    if (!year || !isNewYearPactEnabled()) {
+        return counters;
+    }
+    const messageKey = newYearPactMessageKey(year);
+
+    const candidates = await Store.onboardingMessages.getNewYearPactCandidates(
+        context.brandVariation,
+        messageKey,
+        NEW_YEAR_PACT_MAX_ROWS,
+    );
+    counters.evaluated = candidates.length;
+    counters.capped = candidates.length >= NEW_YEAR_PACT_MAX_ROWS;
+
+    const { preferencesByUserId, withDevice } = await loadPushReach(context.brandVariation, candidates.map((c) => c.userId));
+
+    // eslint-disable-next-line no-restricted-syntax
+    for (const candidate of candidates) {
+        try {
+            const preferences = preferencesByUserId[candidate.userId] || {};
+            // A seasonal ask is marketing, so it answers to the marketing switch as well as the habits one.
+            if (!withDevice.has(candidate.userId)
+                || preferences.settingsPushHabitReminders === false
+                || candidate.settingsPushMarketing === false) {
+                counters.noChannel += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            const sendAt = resolveNewYearPactSendAt(preferences, now, year, candidate.userId);
+            if (!sendAt) {
+                // Their Dec 31 is over. Left unclaimed, so nothing is recorded as sent.
+                counters.missedWindow += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            // eslint-disable-next-line no-await-in-loop
+            if (!(await Store.onboardingMessages.claim(candidate.userId, messageKey, 'push'))) {
+                counters.deduped += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            // eslint-disable-next-line no-await-in-loop
+            const outcome = await queuePush(
+                candidate.userId,
+                PushNotifications.Types.habitsNewYearPact,
+                messageKey,
+                { year },
+                sendAt,
+            );
+            counters[outcomeCounter(outcome)] += 1;
+        } catch (err: any) {
+            counters.errors += 1;
+            logFailure('new year pact push failed', err, { 'user.id': candidate.userId });
+        }
+    }
+
+    return counters;
+};
+
 /**
  * Runs the four messages in turn. Each is best-effort on its own: one failing is logged and
  * counted, and the others still run.
@@ -465,5 +602,7 @@ export const runOnboardingNurturePass = async (
             .catch(failed('the onboarding seat reminders failed')),
         founderOffer: await runFounderOffer(queuePush, context, now)
             .catch((err: any) => ({ ...failed('the onboarding founder offer failed')(err), skippedSoldOut: false, skippedEntitled: 0 })),
+        newYearPact: await runNewYearPact(queuePush, context, now)
+            .catch((err: any) => ({ ...failed('the new year pact push failed')(err), missedWindow: 0 })),
     };
 };

@@ -260,6 +260,8 @@ interface ICreateMessageConfig {
     // pactAutoContinued (#3271): which renewal cycle just started.
     cycleNumber?: number;
     perfectDays?: number;
+    // HABITS seasonal push (#3296). Copy only.
+    year?: number;
     // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only — `pactId` and `weekStartDate`
     // already ride the data map as routing ids. `charityKey` is resolved to the charity's own
     // name through PLEDGE_CHARITIES, so the name has one definition shared with the client.
@@ -571,6 +573,7 @@ const HABITS_ONLY_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.pactInviteUnclaimed,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
     PushNotifications.Types.habitsSoloGraceEnding,
     PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.challengeJoined,
@@ -1536,6 +1539,18 @@ const createMessage = (
                 channelId: AndroidChannelId.rewardUpdates,
             });
             return baseMessage;
+        case PushNotifications.Types.habitsNewYearPact:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsNewYearPact.title'),
+                notificationBody: translate(config.userLocale, 'notifications.habitsNewYearPact.body', {
+                    year: String(config.year || ''),
+                }),
+                channelId: AndroidChannelId.rewardUpdates,
+            });
+            return baseMessage;
         case PushNotifications.Types.habitsSoloGraceEnding:
             baseMessage = createNotificationMessage({
                 data: modifiedData,
@@ -2247,6 +2262,7 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitPauseReminder,
     PushNotifications.Types.habitsFirstHabitNudge,
     PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
     PushNotifications.Types.habitsSoloGraceEnding,
     PushNotifications.Types.pactAutoContinued,
     PushNotifications.Types.habitsReferralRewardEarned,

@@ -42,11 +42,29 @@ const badRequest = (res: any, locale: string, key: string, params?: Record<strin
     errorCode: ErrorCodes.BAD_REQUEST,
 });
 
+/**
+ * 409s carry a `reason`, because the two are answered differently:
+ *   - `busy`: the slot could not be settled in a few tries (a race). Asking again is safe and
+ *     will usually succeed.
+ *   - `unavailable`: the person waiting on this habit is someone the caller cannot be paired with
+ *     (a block either way, or the caller already in a pact on that person's goal). Asking again
+ *     gets the same answer for as long as they hold the slot, so a client should not offer a retry.
+ * Both stay 409 so installed builds, which only read the status, keep working.
+ */
 const busy = (res: any, locale: string) => handleHttpError({
     res,
     message: translate(locale, 'errorMessages.pacts.buddyBusy'),
     statusCode: 409,
     errorCode: ErrorCodes.BAD_REQUEST,
+    resBody: { reason: 'busy' },
+});
+
+const unavailable = (res: any, locale: string) => handleHttpError({
+    res,
+    message: translate(locale, 'errorMessages.pacts.buddyUnavailable'),
+    statusCode: 409,
+    errorCode: ErrorCodes.BAD_REQUEST,
+    resBody: { reason: 'unavailable' },
 });
 
 const USER_COLUMNS = ['id', 'userName', 'blockedUsers', 'settingsIsAccountSoftDeleted'];
@@ -63,7 +81,8 @@ const countOpenPactsOnHabit = (userId: string, goal: any, isTest: boolean): Prom
 //   201 { status: 'searching', pact, buddyRequest, openPactCount } — nobody waiting; this is your pact, and the slot is yours
 //   200 { status: 'searching', … } — asked again while already waiting on this habit (idempotent)
 //   402 — free-tier habit cap (same body as creating a pact)
-//   409 — the slot could not be settled in a few tries; asking again is safe
+//   409 { reason: 'busy' } — the slot could not be settled in a few tries; asking again is safe
+//   409 { reason: 'unavailable' } — the person waiting cannot be paired with the caller; do not retry
 const findPactBuddy: RequestHandler = async (req: any, res: any) => {
     const {
         locale,
@@ -233,12 +252,12 @@ const findPactBuddy: RequestHandler = async (req: any, res: any) => {
             // A block either way, or the caller already in a pact on the waiter's own goal, is a pairing
             // that cannot happen. The slot is still good for the next person, so it is left alone.
             if (caller && waiter && isBlockedEitherWay(caller, waiter)) {
-                return busy(res, locale);
+                return unavailable(res, locale);
             }
             if (pact.habitGoalId !== habitGoalId
                 // eslint-disable-next-line no-await-in-loop
                 && (await Store.pacts.getUnfinishedByUserAndHabitGoal(userId, pact.habitGoalId)).length) {
-                return busy(res, locale);
+                return unavailable(res, locale);
             }
 
             // Claim the pairing before seating anyone, so two newcomers racing for one waiter pair once.

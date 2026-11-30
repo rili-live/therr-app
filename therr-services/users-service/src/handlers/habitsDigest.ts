@@ -4,7 +4,7 @@ import { parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import { markPauseOffers } from './helpers/habitPause';
-import { autoContinuePact, shouldAutoContinuePact } from './helpers/pactAutoContinue';
+import { autoContinuePact, getLiveSuccessor, shouldAutoContinuePact } from './helpers/pactAutoContinue';
 import enqueueNotification, { EnqueueOutcome } from '../utilities/enqueueNotification';
 import handleHttpError from '../utilities/handleHttpError';
 import {
@@ -192,6 +192,8 @@ interface IDigestCounters {
     pactEndedSent: number;
     pactsAutoContinued: number;
     pactAutoContinuedSent: number;
+    // Expired pacts that a live renewal already continues; ended without a `pactEnded`.
+    pactsSupersededExpired: number;
     // Notifications this run decided on that were already queued for the same
     // period. On a second run of the same day every one of the three types
     // lands here instead, which is what makes re-running the digest a no-op.
@@ -437,6 +439,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         pactEndedSent: 0,
         pactsAutoContinued: 0,
         pactAutoContinuedSent: 0,
+        pactsSupersededExpired: 0,
         deduped: 0,
         errors: 0,
         habitsEvaluated: 0,
@@ -644,6 +647,31 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         });
         // eslint-disable-next-line no-restricted-syntax
         for (const expiring of expiredPacts) {
+            // Already continued: a member renewed by hand, or an earlier run auto-continued it and
+            // then failed to expire it. Its members are in the next cycle, so the pact just ends —
+            // no `pactEnded`, whose renew offer `renewPact` would refuse with a successor live.
+            // A failed read falls through to the paths below, as every run before this one did.
+            // eslint-disable-next-line no-await-in-loop
+            const liveSuccessor = await getLiveSuccessor(expiring.id).catch(() => undefined);
+            if (liveSuccessor) {
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    await Store.pacts.expire(expiring.id);
+                    counters.pactsExpired += 1;
+                    counters.pactsSupersededExpired += 1;
+                } catch (err: any) {
+                    counters.errors += 1;
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message, 'Habits digest: failed to expire a superseded pact'],
+                        traceArgs: { pactId: expiring.id, 'successor.id': liveSuccessor.id },
+                    });
+                }
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
             // Auto-continue (#3271, helpers/pactAutoContinue.ts): a pact whose members all checked
             // in during its final week starts its next cycle with everyone still active, instead
             // of ending and asking the partner to accept again. Anything that fails here falls
