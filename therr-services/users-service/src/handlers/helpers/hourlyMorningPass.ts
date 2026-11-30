@@ -23,6 +23,7 @@ import {
     EMPTY_LIFECYCLE_CONTEXT,
 } from '../../utilities/habitLifecycleContext';
 import { markPauseOffers } from './habitPause';
+import { liveStreakCountForNudge } from './liveStreakRead';
 import {
     emptyRetentionCounters,
     isUserBackedOff,
@@ -253,26 +254,32 @@ export const runHourlyMorningPass = async ({
 
         const nudges = createCheckinNudgeAccumulator();
         const leftUsers = new Set<string>();
-        windowHabits.forEach((habit) => {
+        // eslint-disable-next-line no-restricted-syntax
+        for (const habit of windowHabits) {
             if (habit.completedToday) {
-                return;
+                // eslint-disable-next-line no-continue
+                continue;
             }
             if (isLeftToDailyRun(habit.userId)) {
                 leftUsers.add(habit.userId);
-                return;
+                // eslint-disable-next-line no-continue
+                continue;
             }
             if (habit.notifyReminders === false) {
                 counters.remindersMutedByHabit += 1;
-                return;
+                // eslint-disable-next-line no-continue
+                continue;
             }
             if (!shouldNudgeToday(habit, localToday)) {
                 counters.remindersNotDue += 1;
-                return;
+                // eslint-disable-next-line no-continue
+                continue;
             }
             const decision = lifecycle.decisions[pairKey(habit.userId, habit.habitGoalId)];
             if (decision && !decision.allowsDailyNudge) {
                 counters.nudgesTapered += 1;
-                return;
+                // eslint-disable-next-line no-continue
+                continue;
             }
             // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
             nudges.add(habit.userId, {
@@ -281,7 +288,24 @@ export const runHourlyMorningPass = async ({
                 habitName: habit.goalName,
                 isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
                 currencyCode: habit.currencyCode || undefined,
-                streakCount: habit.streakIsActive ? Number(habit.currentStreak) : 0,
+                // Live, not stored (#3285): a broken streak reads 0 and gets the plain reminder.
+                streakCount: habit.streakIsActive
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await liveStreakCountForNudge(
+                        {
+                            userId: habit.userId,
+                            habitGoalId: habit.habitGoalId,
+                            currentStreak: Number(habit.currentStreak),
+                            isActive: habit.streakIsActive,
+                            lastCompletedDate: habit.lastCompletedDate,
+                            gracePeriodDays: Number(habit.gracePeriodDays),
+                            graceDaysUsed: Number(habit.graceDaysUsed),
+                        },
+                        getCadence(habit),
+                        habit.cadenceEffectiveFrom,
+                        localToday,
+                    )
+                    : 0,
                 freezesRemaining: Math.max(
                     0,
                     Number(habit.gracePeriodDays || 0) - Number(habit.graceDaysUsed || 0),
@@ -293,7 +317,7 @@ export const runHourlyMorningPass = async ({
                     Number(habit.completionsEarlierThisWeek) || 0,
                 )),
             });
-        });
+        }
         counters.leftToDailyRun += leftUsers.size;
 
         const rows = nudges.drain();

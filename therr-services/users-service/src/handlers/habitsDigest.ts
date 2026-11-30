@@ -30,6 +30,7 @@ import {
 } from '../utilities/checkinNudgeRollup';
 import { resolveReminderSchedule } from '../utilities/localReminderSchedule';
 import { isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
+import { liveStreakCountForNudge } from './helpers/liveStreakRead';
 import { createNameResolvers } from '../utilities/notificationNames';
 import { PACT_EARLY_RENEWAL_DAYS } from '../utilities/pactHelpers';
 import { createHabitNotificationPreferenceResolver } from '../utilities/habitNotificationPreferences';
@@ -576,7 +577,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         //
         // Built before the expiry sweep because the sweep now notifies, and its
         // copy names the habit.
-        const { getHabitName, getHabitCadence, getUserDisplayName } = createNameResolvers();
+        const {
+            getHabitName, getHabitCadence, getHabitCadenceEffectiveFrom, getUserDisplayName,
+        } = createNameResolvers();
 
         /**
          * The per-habit notification switches, for every gate in this run.
@@ -601,7 +604,17 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         const getLiveStreakCount = async (userId: string, habitGoalId: string): Promise<number> => {
             try {
                 const streak = await Store.streaks.getByUserAndHabit(userId, habitGoalId);
-                return streak && streak.isActive ? Number(streak.currentStreak) || 0 : 0;
+                if (!streak || !streak.isActive) {
+                    return 0;
+                }
+                // Judged as it stands today (#3285): the stored count is only corrected at the
+                // next check-in, so a lapsed member's renewal copy cited a streak already gone.
+                return liveStreakCountForNudge(
+                    streak,
+                    await getHabitCadence(habitGoalId),
+                    await getHabitCadenceEffectiveFrom(habitGoalId),
+                    today,
+                );
             } catch {
                 return 0;
             }
@@ -1140,8 +1153,23 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     const pactWantsCheckinToday = isCheckinPressing(pactCadence, today, completionsBeforeToday);
                     if (!completedToday && pactWantsCheckinToday) {
                         // eslint-disable-next-line no-await-in-loop
-                        const streak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
-                        if (streak && streak.isActive && streak.currentStreak > 0) {
+                        const storedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
+                        // The live count, not the stored one (#3285): a streak the freezes can
+                        // no longer save is not "on the line", it is gone, and this push must
+                        // never name it. Such a member falls through to the reminder pass,
+                        // which sends the plain, streak-free reminder.
+                        const liveCount = storedStreak && storedStreak.isActive && storedStreak.currentStreak > 0
+                            // eslint-disable-next-line no-await-in-loop
+                            ? await liveStreakCountForNudge(
+                                storedStreak,
+                                pactCadence,
+                                // eslint-disable-next-line no-await-in-loop
+                                await getHabitCadenceEffectiveFrom(pact.habitGoalId),
+                                today,
+                            )
+                            : 0;
+                        const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
+                        if (streak) {
                             // Claimed either way — queued, tapered, muted or
                             // failed. The reminder pass below covers every tracked
                             // habit, including this one, and must not follow a
@@ -1357,7 +1385,25 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // only habit today — see the note on the payload fields.
                     isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
                     currencyCode: habit.currencyCode || undefined,
-                    streakCount: habit.streakIsActive ? Number(habit.currentStreak) : 0,
+                    // Live, not stored (#3285): a broken streak reads 0 here, which picks the
+                    // plain reminder framing instead of "your N-day streak is on the line".
+                    streakCount: habit.streakIsActive
+                        // eslint-disable-next-line no-await-in-loop
+                        ? await liveStreakCountForNudge(
+                            {
+                                userId: habit.userId,
+                                habitGoalId: habit.habitGoalId,
+                                currentStreak: Number(habit.currentStreak),
+                                isActive: habit.streakIsActive,
+                                lastCompletedDate: habit.lastCompletedDate,
+                                gracePeriodDays: Number(habit.gracePeriodDays),
+                                graceDaysUsed: Number(habit.graceDaysUsed),
+                            },
+                            getCadence(habit),
+                            habit.cadenceEffectiveFrom,
+                            today,
+                        )
+                        : 0,
                     freezesRemaining: Math.max(
                         0,
                         Number(habit.gracePeriodDays || 0) - Number(habit.graceDaysUsed || 0),
