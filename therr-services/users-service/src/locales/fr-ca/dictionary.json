@@ -324,6 +324,15 @@
             "buttonText": "Ouvrir {brandName}",
             "postBody1": "On ne t'envoie qu'un seul courriel par demande."
         },
+        "soloGraceEnding": {
+            "subject": "Ta semaine en solo pour {habitName} se termine demain",
+            "header": "Garde ta série",
+            "dearUser": "Salut {toName}!",
+            "body1": "Ta première semaine de {habitName} en solo se termine demain. Pour continuer à t'enregistrer seul ensuite, invite un ami : un pacte ou un simple partage du lien compte.",
+            "body2": "Les gens qui font une habitude avec un ami la gardent bien plus longtemps. Une seule invitation suffit.",
+            "buttonText": "Inviter un ami",
+            "postBody1": "Ta série reste la tienne de toute façon."
+        },
         "firstHabitNudge": {
             "subject": "Ta première habitude prend dix secondes",
             "header": "Le jour 1 est à un toucher",

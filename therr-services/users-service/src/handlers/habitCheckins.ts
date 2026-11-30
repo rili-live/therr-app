@@ -221,6 +221,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // ended, or for a different goal — would otherwise switch the gate off for
     // every untracked goal.
     const backsActivePact = pacts.some((p) => p.status === 'active' && p.habitGoalId === habitGoalId);
+    // Set when the solo grace has ended without an invite but the check-in is accepted on a live
+    // streak; echoed on the 201 so the client can ask for the invite after the celebration.
+    let lockedSoloGrace: ReturnType<typeof describeSoloGrace> = null;
 
     if (!backsActivePact) {
         const existingTracking = await Store.userHabits.getByUserAndHabit(userId, habitGoalId);
@@ -234,11 +237,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         }
 
         // The first-habit solo grace (helpers/soloHabitAccess.ts): free for SOLO_GRACE_DAYS, then
-        // kept by one sent invite. Only a row the grace was spent on is ever refused here, and
-        // only once the window has passed, so the invite count is read just for that case. A
-        // pact on this goal going active (above) lifts it too, and so does a paid entitlement: the
-        // invite requirement is a free-tier limit, so a user who spent the grace and then bought
-        // the founder unlock or premium must not be locked out of their own streak.
+        // kept by one sent invite (or a shared invite link). Only a row the grace was spent on is
+        // ever judged here, and only once the window has passed, so the invite count is read just
+        // for that case. A pact on this goal going active (above) lifts it too, and so does a paid
+        // entitlement: the invite requirement is a free-tier limit, so a user who spent the grace
+        // and then bought the founder unlock or premium must not be locked out of their own streak.
+        //
+        // A soft lock since #3267. The hard 403 on day 8 hit exactly the users who had built a
+        // week-long streak, on their first tap of week 2, with no warning. Now a check-in that keeps
+        // a live streak going is accepted and the 201 carries `soloGrace` so the client asks for an
+        // invite after the win. Only a habit with no streak left to keep is still refused, and the
+        // real gate stays on starting a second solo habit (HABITS_SOLO_UNLOCK_INVITE_COUNT).
         if (existingTracking && describeSoloGrace(existingTracking, SOLO_GRACE_KEEP_INVITE_COUNT)?.hasEnded) {
             const invitedCount = await Store.pactMembers.countDistinctInvitedByCreator(userId);
             const soloGrace = describeSoloGrace(existingTracking, invitedCount);
@@ -249,17 +258,24 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 : false;
 
             if (soloGrace?.isLocked && !isEntitled) {
-                return res.status(403).send({
-                    error: 'solo-grace-ended',
-                    message: translate(locale, 'errorMessages.habits.soloGraceEnded', {
-                        days: SOLO_GRACE_DAYS,
-                        required: SOLO_GRACE_KEEP_INVITE_COUNT,
-                    }),
-                    habitGoalId,
-                    invitedCount,
-                    requiredCount: SOLO_GRACE_KEEP_INVITE_COUNT,
-                    soloGrace,
-                });
+                const existingStreak = await Store.streaks.getByUserAndHabit(userId, habitGoalId);
+                const hasLiveStreak = (existingStreak?.currentStreak || 0) > 0;
+
+                if (!hasLiveStreak) {
+                    return res.status(403).send({
+                        error: 'solo-grace-ended',
+                        message: translate(locale, 'errorMessages.habits.soloGraceEnded', {
+                            days: SOLO_GRACE_DAYS,
+                            required: SOLO_GRACE_KEEP_INVITE_COUNT,
+                        }),
+                        habitGoalId,
+                        invitedCount,
+                        requiredCount: SOLO_GRACE_KEEP_INVITE_COUNT,
+                        soloGrace,
+                    });
+                }
+
+                lockedSoloGrace = soloGrace;
             }
         }
     }
@@ -430,6 +446,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         ...checkin,
                         proofXpEarned,
                         dailyStreak: existingView,
+                        ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                         ...(resubmitSavings ? {
                             savingsProgress: resubmitSavings.progress,
                             completedPactIds: resubmitSavings.completedPactIds,
@@ -1014,6 +1031,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 dailyStreak,
                 // True only when this check-in ended a pause on the habit.
                 ...(endedPause ? { endedPause } : {}),
+                // Present only when the solo grace has ended without an invite (#3267).
+                ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                 // Absent on a non-savings check-in. See ISavingsProgress — a savings
                 // habit with nothing saved yet returns zeroed totals, not absence.
                 ...(savings ? {
