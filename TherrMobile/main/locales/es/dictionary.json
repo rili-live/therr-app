@@ -2489,7 +2489,8 @@
                 "atCapTitle": "Los {limit} hábitos gratuitos están en uso",
                 "atCapBody": "Desbloquea hábitos y pactos ilimitados, con un solo pago, de por vida.",
                 "startCapTitle": "{used} hábitos empezados en los últimos {days} días",
-                "startCapBody": "Las cuentas gratuitas empiezan {limit} cada {days} días. Desbloquea ilimitados, de por vida."
+                "startCapBody": "Las cuentas gratuitas empiezan {limit} cada {days} días. Desbloquea ilimitados, de por vida.",
+                "dismiss": "Descartar"
             },
             "amounts": {
                 "toggleLabel": "Registrar una cantidad",
@@ -3177,7 +3178,7 @@
         },
         "pushOptIn": {
             "title": "Recibe una notificación cuando tu amigo se una",
-            "subtitle": "Solo te enviaremos avisos sobre la actividad del pacto — sin spam, nunca.",
+            "subtitle": "Sobre todo actividad de tus pactos y recordatorios, y de vez en cuando novedades de Plus. Desactiva lo que quieras en Ajustes.",
             "enableButton": "Activar notificaciones",
             "skipButton": "Quizás más tarde",
             "benefit1": "Entérate al instante cuando tu amigo acepte tu invitación",
@@ -3337,6 +3338,10 @@
             "founderCard": {
                 "title": "Conserva todas las funciones, de por vida",
                 "body": "Un solo pago, sin suscripción. Quedan {remaining} lugares de fundador."
+            },
+            "plusCard": {
+                "title": "¿Te gustan tus pactos?",
+                "body": "Plus mantiene Friends with Habits independiente y sin anuncios, y protege tus rachas."
             }
         },
         "journal": {
@@ -3397,7 +3402,7 @@
             "seatsRemaining": "Quedan {remaining} de {total} lugares de fundador",
             "buyCta": "Desbloquear de por vida · {price}",
             "buyCtaNoPrice": "Desbloquear de por vida",
-            "billingFootnote": "Un solo cobro a través de Google Play. Sin suscripción, nunca.",
+            "billingFootnote": "Un solo cobro a través de Google Play. Sin suscripción. A la venta hasta el 31 de enero de 2027.",
             "purchasing": "Completando la compra…",
             "orDivider": "o",
             "valueAnchor": "El acceso de fundador cuesta menos que {months} meses del plan mensual.",
@@ -3420,25 +3425,32 @@
                 "storeUnavailable": "La tienda no está disponible en este momento."
             },
             "premium": {
-                "sectionTitle": "O suscríbete mensualmente",
+                "sectionTitle": "Friends with Habits Plus",
                 "planName": "Mensual",
                 "priceSuffix": "/ mes",
-                "subtitle": "Todas las funciones premium, con facturación mensual. Cancela cuando quieras.",
+                "subtitle": "Hábitos ilimitados y protección de rachas cuando la vida se complica. Cancela cuando quieras.",
                 "benefits": {
                     "unlimitedHabits": "Registra todos los hábitos que quieras",
                     "unlimitedPacts": "Pactos ilimitados con amigos ilimitados",
-                    "allFeatures": "Todas las funciones premium",
-                    "cancelAnytime": "Cancela cuando quieras"
+                    "cancelAnytime": "Cancela cuando quieras",
+                    "streakShield": "Hasta 5 congelamientos de racha, con uno nuevo cada semana"
                 },
                 "buyCta": "Suscribirse · {price}",
-                "buyCtaNoPrice": "Suscribirse mensualmente",
+                "buyCtaNoPrice": "Suscribirse",
                 "subscribing": "Iniciando suscripción…",
-                "unavailable": "El plan mensual no está disponible en tu dispositivo en este momento.",
-                "owned": "Tienes una suscripción premium activa.",
+                "unavailable": "Plus no está disponible en tu dispositivo en este momento.",
+                "owned": "Tienes una suscripción Plus activa.",
                 "success": {
                     "title": "Todo listo",
-                    "message": "Premium desbloqueado. Gracias por suscribirte."
-                }
+                    "message": "Plus desbloqueado. Gracias por apoyar a Friends with Habits."
+                },
+                "annualName": "Anual",
+                "annualPriceSuffix": "/ año",
+                "perMonth": "Unos {price} al mes",
+                "trialBadge": "7 días gratis",
+                "trialCta": "Empieza 7 días gratis",
+                "trialTermsAnnual": "Gratis durante 7 días, luego {price} al año. Cancela cuando quieras en Google Play.",
+                "trialTermsMonthly": "Gratis durante 7 días, luego {price} al mes. Cancela cuando quieras en Google Play."
             }
         },
         "celebration": {
@@ -3481,7 +3493,8 @@
                 "continue": "Continuar",
                 "seeLeaderboard": "Ver clasificación",
                 "done": "Listo",
-                "lockInForLife": "Asegura todas las funciones de por vida"
+                "lockInForLife": "Asegura todas las funciones de por vida",
+                "seePlus": "Ver Plus"
             },
             "bonus": {
                 "title": "El bono de hoy",

@@ -47,6 +47,26 @@ export const PURCHASE_TIMEOUT_CODE = 'E_PURCHASE_TIMEOUT';
  */
 const PURCHASE_TIMEOUT_MS = 5 * 60 * 1000;
 
+/** Rejection code for a purchase Play reports as pending (deferred payment). */
+export const PURCHASE_PENDING_CODE = 'E_PURCHASE_PENDING';
+
+/**
+ * Set while the paywall drives a purchase. The app-start recovery listener stands
+ * down meanwhile, so one purchase is never verified twice from two listeners.
+ */
+let isPurchaseInFlight = false;
+
+export const isPendingPurchase = (purchase: any): boolean => {
+    const state = purchase?.purchaseState ?? purchase?.purchaseStateAndroid;
+    // v14 reports a string; older shapes the Play integer (2 = pending).
+    return state === 'pending' || state === 2;
+};
+
+/** A user backing out of the Play sheet — not an error, never toasted. */
+export const isUserCancelledPurchase = (err: any): boolean => err?.code === 'E_USER_CANCELLED'
+    || err?.code === 'user-cancelled'
+    || `${err?.message || ''}`.toLowerCase().includes('cancel');
+
 let iapModule: any;
 let hasResolvedModule = false;
 
@@ -158,26 +178,102 @@ export const fetchPremiumProduct = async (productId: string): Promise<any | null
     }
 };
 
-/**
- * The Android offer token to purchase against.
- *
- * A Play subscription is bought against a specific base-plan/offer, identified
- * by an `offerToken`, not against the bare SKU the way a one-time product is —
- * `requestPurchase` for `type: 'subs'` rejects without one. The first offer on
- * the base plan is the list-price monthly plan; a fancier offer-selection UI can
- * come later, but the token has to be threaded through for a purchase to happen
- * at all. Returns null when the shape has no offers, which the caller treats as
- * "cannot purchase" rather than guessing.
- */
-export const getSubscriptionOfferToken = (product: any): string | null => {
+/** Base plan ids configured on the Plus product (mirrors therr-js-utilities `HABITS_PLUS_BASE_PLANS`). */
+export const PLUS_BASE_PLAN_ANNUAL = 'annual';
+export const PLUS_BASE_PLAN_MONTHLY = 'monthly';
+export const PLUS_TRIAL_OFFER_TAG = 'trial';
+
+export interface IPlusPlan {
+    basePlanId: string;
+    offerToken: string;
+    /** Null for the base plan's own (list-price) offer. */
+    offerId: string | null;
+    offerTags: string[];
+    /** A leading free phase (the 7-day trial) on this offer. */
+    hasFreeTrial: boolean;
+    /** The phase the user pays every period: `formattedPrice`, `priceAmountMicros`, `priceCurrencyCode`, `billingPeriod`. */
+    recurringPhase: any | null;
+}
+
+const getOfferList = (product: any): any[] => {
     const offers = product?.subscriptionOfferDetails
         || product?.subscriptionOfferDetailsAndroid
         || [];
+    return Array.isArray(offers) ? offers : [];
+};
 
-    const withToken = (Array.isArray(offers) ? offers : [])
-        .find((offer: any) => !!(offer?.offerToken || offer?.offerId));
+const getPhaseList = (offer: any): any[] => {
+    const phases = offer?.pricingPhases?.pricingPhaseList || offer?.pricingPhases || [];
+    return Array.isArray(phases) ? phases : [];
+};
 
-    return withToken?.offerToken || withToken?.offerId || null;
+/**
+ * The plans to show, one per base plan, annual first (#3275).
+ *
+ * Replaces "take whichever offer Play returns first", which made the plan bought
+ * arbitrary once the product has more than one base plan or offer. For each base
+ * plan the offer tagged `trial` wins when Play returns it (it does only for users
+ * eligible for the trial); otherwise the base plan's own offer (no `offerId`).
+ * A base plan this build does not know is dropped rather than shown with copy that
+ * may not fit it. A product with no `basePlanId` on any offer (an older library
+ * shape) falls back to its first offer, presented as monthly — what the product
+ * sold before base plans existed.
+ */
+export const listPlusPlans = (product: any): IPlusPlan[] => {
+    const offers = getOfferList(product).filter((offer) => !!(offer?.offerToken || offer?.offerId));
+
+    const toPlan = (offer: any, basePlanId: string): IPlusPlan => {
+        const phases = getPhaseList(offer);
+        const paid = phases.filter((phase: any) => Number(phase?.priceAmountMicros) > 0);
+        return {
+            basePlanId,
+            offerToken: offer.offerToken || offer.offerId,
+            offerId: offer.offerId || null,
+            offerTags: Array.isArray(offer.offerTags) ? offer.offerTags : [],
+            hasFreeTrial: phases.length > 0 && Number(phases[0]?.priceAmountMicros) === 0,
+            recurringPhase: paid.length ? paid[paid.length - 1] : null,
+        };
+    };
+
+    if (offers.length && !offers.some((offer) => !!offer?.basePlanId)) {
+        return [toPlan(offers[0], PLUS_BASE_PLAN_MONTHLY)];
+    }
+
+    return [PLUS_BASE_PLAN_ANNUAL, PLUS_BASE_PLAN_MONTHLY]
+        .map((basePlanId) => {
+            const onPlan = offers.filter((offer) => offer?.basePlanId === basePlanId);
+            const chosen = onPlan.find((offer) => (offer?.offerTags || []).includes(PLUS_TRIAL_OFFER_TAG))
+                || onPlan.find((offer) => !offer?.offerId)
+                || onPlan[0];
+            return chosen ? toPlan(chosen, basePlanId) : null;
+        })
+        .filter((plan): plan is IPlusPlan => !!plan);
+};
+
+/** The plan selected by default: annual when it exists. */
+export const getDefaultPlusPlan = (product: any): IPlusPlan | null => listPlusPlans(product)[0] || null;
+
+/**
+ * The Android offer token to purchase against — the default plan's. Kept for
+ * callers that buy without a picker; the paywall passes the selected plan's token.
+ */
+export const getSubscriptionOfferToken = (product: any): string | null => getDefaultPlusPlan(product)?.offerToken || null;
+
+/**
+ * An annual plan's price per month, formatted in its own currency ("about $2.08
+ * a month"), or null when it cannot be computed honestly.
+ */
+export const formatMonthlyEquivalent = (plan: IPlusPlan | null | undefined, locale: string): string | null => {
+    const micros = Number(plan?.recurringPhase?.priceAmountMicros);
+    const currency = plan?.recurringPhase?.priceCurrencyCode;
+    if (plan?.basePlanId !== PLUS_BASE_PLAN_ANNUAL || !Number.isFinite(micros) || micros <= 0 || !currency) {
+        return null;
+    }
+    try {
+        return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(micros / 1000000 / 12);
+    } catch {
+        return null;
+    }
 };
 
 /** Play reports money in millionths of a currency unit. */
@@ -223,18 +319,14 @@ export interface IPurchaseValue {
  * the first phase would report a €0 trial as the purchase value.
  */
 const readRecurringPricingPhase = (source: any): any | null => {
-    const offers = source?.subscriptionOfferDetails
-        || source?.subscriptionOfferDetailsAndroid;
-
-    if (!Array.isArray(offers) || !offers.length) {
-        return null;
+    // The default plan's price when the product has purchasable plans; otherwise the
+    // first offer's last paid phase (a product shape with no offer tokens still
+    // carries a price worth reporting).
+    const fromPlan = getDefaultPlusPlan(source)?.recurringPhase;
+    if (fromPlan) {
+        return fromPlan;
     }
-
-    const phases = offers[0]?.pricingPhases?.pricingPhaseList
-        || offers[0]?.pricingPhases
-        || [];
-
-    const paidPhases = (Array.isArray(phases) ? phases : [])
+    const paidPhases = getPhaseList(getOfferList(source)[0])
         .filter((phase: any) => Number(phase?.priceAmountMicros) > 0);
 
     return paidPhases.length ? paidPhases[paidPhases.length - 1] : null;
@@ -324,6 +416,7 @@ const awaitPurchaseResult = (
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
         const cleanup = () => {
+            isPurchaseInFlight = false;
             updateSub?.remove?.();
             errorSub?.remove?.();
 
@@ -362,6 +455,18 @@ const awaitPurchaseResult = (
 
             isSettled = true;
             cleanup();
+
+            // A deferred payment (cash at a store, a slow bank) arrives as an update
+            // with a token that does not entitle yet; verifying it now answers 409.
+            // Reported as its own outcome so the caller can say "pending" and leave
+            // it to the app-start recovery listener (`startPurchaseRecovery`).
+            if (isPendingPurchase(purchase)) {
+                const pendingError: any = new Error('purchase-pending');
+                pendingError.code = PURCHASE_PENDING_CODE;
+                reject(pendingError);
+                return;
+            }
+
             resolve({
                 purchaseToken: token,
                 productId: purchase?.id || purchase?.productId,
@@ -379,6 +484,8 @@ const awaitPurchaseResult = (
             cleanup();
             reject(error || new Error('purchase-failed'));
         });
+
+        isPurchaseInFlight = true;
 
         try {
             iap.requestPurchase(requestArgs);
@@ -523,3 +630,107 @@ export const getOwnedFounderPurchase = (productId: string): Promise<IHabitsPurch
  * alongside products, so the same match-by-product-id logic serves both.
  */
 export const getOwnedSubscription = (productId: string): Promise<IHabitsPurchaseResult | null> => getOwnedPurchase(productId);
+
+export type RecoveredPurchaseKind = 'founder' | 'premium';
+
+export interface IStartPurchaseRecoveryArgs {
+    founderProductId?: string | null;
+    premiumProductId?: string | null;
+    /**
+     * Verify with the server and, on success, finish the transaction. Resolves
+     * whether it succeeded. Never called for a pending purchase.
+     */
+    onPurchase: (purchase: IHabitsPurchaseResult, kind: RecoveredPurchaseKind) => Promise<boolean>;
+}
+
+/**
+ * App-start purchase recovery (#3274).
+ *
+ * Recovery used to run only inside the paywall, so a deferred payment that
+ * completed while the paywall was closed — or a purchase whose verify call failed
+ * — stayed paid and unentitled until the user happened to reopen it. This:
+ *   1. keeps a `purchaseUpdatedListener` for the rest of the session, which is
+ *      where Play delivers a pending purchase once it completes; and
+ *   2. runs one `getAvailablePurchases` pass now, for anything already owned.
+ *
+ * The caller decides who it runs for (signed in, not already entitled). Stands
+ * down while the paywall drives its own purchase. Returns an unsubscribe.
+ */
+export const startPurchaseRecovery = async ({
+    founderProductId,
+    premiumProductId,
+    onPurchase,
+}: IStartPurchaseRecoveryArgs): Promise<() => void> => {
+    const noop = () => {};
+    const iap = getIap();
+
+    if (!iap || !isBillingSupported() || (!founderProductId && !premiumProductId)) {
+        return noop;
+    }
+
+    if (!(await initBilling())) {
+        return noop;
+    }
+
+    const handled = new Set<string>();
+
+    const classify = (purchase: any): RecoveredPurchaseKind | null => {
+        const ids = getPurchaseProductIds(purchase);
+        if (founderProductId && ids.includes(founderProductId)) {
+            return 'founder';
+        }
+        if (premiumProductId && ids.includes(premiumProductId)) {
+            return 'premium';
+        }
+        return null;
+    };
+
+    const handle = async (purchase: any) => {
+        const token = purchase?.purchaseToken || purchase?.purchaseTokenAndroid;
+        const kind = classify(purchase);
+
+        if (!token || !kind || isPurchaseInFlight || isPendingPurchase(purchase) || handled.has(token)) {
+            return;
+        }
+
+        handled.add(token);
+
+        const ok = await onPurchase({
+            purchaseToken: token,
+            productId: kind === 'founder' ? founderProductId || undefined : premiumProductId || undefined,
+            orderId: purchase?.transactionId || purchase?.orderId,
+            rawPurchase: purchase,
+        }, kind).catch(() => false);
+
+        if (!ok) {
+            // Let a later update or the next app start try again.
+            handled.delete(token);
+        }
+    };
+
+    let updateSub: any;
+    try {
+        updateSub = iap.purchaseUpdatedListener((purchase: any) => {
+            handle(purchase);
+        });
+    } catch {
+        updateSub = null;
+    }
+
+    try {
+        const owned = await iap.getAvailablePurchases();
+        // Founder first: a lifetime unlock supersedes a subscription.
+        const ordered = [...(owned || [])].sort((a: any, b: any) => (classify(a) === 'founder' ? -1 : 0) - (classify(b) === 'founder' ? -1 : 0));
+
+        for (const purchase of ordered) {
+
+            await handle(purchase);
+        }
+    } catch {
+        // Best effort; the paywall still recovers on open.
+    }
+
+    return () => {
+        updateSub?.remove?.();
+    };
+};

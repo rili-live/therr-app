@@ -350,3 +350,44 @@ describe('resolvePurchaseValue', () => {
         expect(resolvePurchaseValue(null, undefined, {})).toBeNull();
     });
 });
+
+describe('listPlusPlans — the offer picker (#3275)', () => {
+
+    const { listPlusPlans, formatMonthlyEquivalent } = require('../../main/utilities/habitsBilling');
+    const phase = (micros: string, formattedPrice: string) => ({ priceAmountMicros: micros, priceCurrencyCode: 'USD', formattedPrice });
+    const product = (offers: any[]) => ({ subscriptionOfferDetails: offers });
+    const monthly = { basePlanId: 'monthly', offerToken: 'm', pricingPhases: { pricingPhaseList: [phase('3990000', '$3.99')] } };
+    const annual = { basePlanId: 'annual', offerToken: 'a', pricingPhases: { pricingPhaseList: [phase('24990000', '$24.99')] } };
+    const annualTrial = {
+        basePlanId: 'annual', offerId: 'trial', offerTags: ['trial'], offerToken: 'a-trial',
+        pricingPhases: { pricingPhaseList: [phase('0', 'Free'), phase('24990000', '$24.99')] },
+    };
+    const promo = { basePlanId: 'monthly', offerId: 'promo', offerToken: 'm-promo', pricingPhases: { pricingPhaseList: [phase('1990000', '$1.99')] } };
+
+    it('orders annual before monthly whatever order Play returns them in', () => {
+        expect(listPlusPlans(product([monthly, annual])).map((plan: any) => plan.basePlanId)).toEqual(['annual', 'monthly']);
+    });
+
+    it('prefers the trial offer on a base plan when Play returns it, else the base offer', () => {
+        expect(listPlusPlans(product([monthly, annual, annualTrial]))[0].offerToken).toBe('a-trial');
+        expect(listPlusPlans(product([monthly, annual, annualTrial]))[0].hasFreeTrial).toBe(true);
+        expect(listPlusPlans(product([promo, monthly]))[0].offerToken).toBe('m');
+        expect(getSubscriptionOfferToken(product([monthly, annual]))).toBe('a');
+    });
+
+    it('reads the recurring price, not the free trial phase', () => {
+        expect(listPlusPlans(product([annualTrial]))[0].recurringPhase.formattedPrice).toBe('$24.99');
+    });
+
+    it('drops unknown base plans and falls back to the first offer for a shape without base plans', () => {
+        expect(listPlusPlans(product([{ ...annual, basePlanId: 'weekly' }]))).toEqual([]);
+        const legacy = listPlusPlans(product([{ offerToken: 'x', pricingPhases: { pricingPhaseList: [phase('6990000', '$6.99')] } }]));
+        expect(legacy.map((plan: any) => [plan.basePlanId, plan.offerToken])).toEqual([['monthly', 'x']]);
+    });
+
+    it('formats the annual plan per month, and only the annual plan', () => {
+        const [annualPlan, monthlyPlan] = listPlusPlans(product([monthly, annual]));
+        expect(formatMonthlyEquivalent(annualPlan, 'en-US')).toBe('$2.08');
+        expect(formatMonthlyEquivalent(monthlyPlan, 'en-US')).toBe(null);
+    });
+});

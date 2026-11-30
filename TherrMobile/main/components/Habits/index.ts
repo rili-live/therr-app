@@ -22,11 +22,13 @@ import SavingsProgressCard from './SavingsProgressCard';
 import SentInviteCard from './SentInviteCard';
 import StreakWidget from './StreakWidget';
 import UpgradeNudgeCard from './UpgradeNudgeCard';
+import UpsellGate from './UpsellGate';
 
 export {
     AmountProgressCard,
     AmountTrackingPicker,
     UpgradeNudgeCard,
+    UpsellGate,
     CheckinButton,
     CheckinDayDetailSheet,
     CheckinDetailForm,

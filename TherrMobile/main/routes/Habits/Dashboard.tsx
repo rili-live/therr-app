@@ -24,8 +24,9 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
-    HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard,
+    HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
+import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, readHabitCapacity } from '../../utilities/upgradeNudge';
 import { getFreezeConsumed, getStreakSavedByFreeze } from '../../utilities/streakFreezes';
 import { getApiErrorMessage, readApiError } from '../../utilities/apiErrorMessage';
@@ -135,6 +136,8 @@ interface IHabitsDashboardDispatchProps {
     getUserHabits: Function;
     getLifetimeOffer?: Function;
     getPremiumOffer?: Function;
+    verifyLifetimePurchase?: Function;
+    verifyPremiumPurchase?: Function;
     createCheckin: Function;
     acceptPact: Function;
     declinePact: Function;
@@ -198,6 +201,8 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     getUserHabits: HabitActions.getUserHabits,
     getLifetimeOffer: HabitActions.getLifetimeOffer,
     getPremiumOffer: HabitActions.getPremiumOffer,
+    verifyLifetimePurchase: HabitActions.verifyLifetimePurchase,
+    verifyPremiumPurchase: HabitActions.verifyPremiumPurchase,
     createCheckin: HabitActions.createCheckin,
     acceptPact: HabitActions.acceptPact,
     declinePact: HabitActions.declinePact,
@@ -340,8 +345,30 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return;
         }
 
-        getLifetimeOffer?.()?.catch?.(() => {});
-        getPremiumOffer?.()?.catch?.(() => {});
+        Promise.all([
+            getLifetimeOffer?.()?.catch?.(() => null),
+            getPremiumOffer?.()?.catch?.(() => null),
+        ]).then(([lifetimeOffer, premiumOffer]) => {
+            // A purchase that completed while the paywall was closed (a deferred
+            // payment) or whose verify call failed is entitled here, once per app
+            // session, rather than only when the paywall is next opened (#3274).
+            const { verifyLifetimePurchase, verifyPremiumPurchase } = this.props;
+            if (verifyLifetimePurchase && verifyPremiumPurchase) {
+                ensurePurchaseRecovery({
+                    lifetimeOffer,
+                    premiumOffer,
+                    verifyLifetimePurchase,
+                    verifyPremiumPurchase,
+                    // Re-read both offers: their `isEntitled` is what every nudge and gate
+                    // on this screen reads, and the server answers it from the account.
+                    refreshUser: () => Promise.all([
+                        getLifetimeOffer?.()?.catch?.(() => null),
+                        getPremiumOffer?.()?.catch?.(() => null),
+                    ]),
+                    userId: this.props.user?.details?.id,
+                });
+            }
+        }).catch(() => null);
     };
 
     /**
@@ -1443,7 +1470,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * fallback for a server that predates them.
      */
     renderUpgradeNudge = () => {
-        const { habits, navigation } = this.props;
+        const { habits } = this.props;
         const nudge = getHabitCapacityNudge({
             isOfferEnabled: this.isUpgradeOfferEnabled(),
             lifetimeOffer: habits.lifetimeOffer,
@@ -1462,9 +1489,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             nearCap: {},
         }[nudge.variant];
 
+        // Capacity at the wall is the explanation of a refusal, so the policy lets it
+        // through early; near the wall it is a pitch and waits like any other (#3276).
+        return (
+            <UpsellGate moment="capacity" isAtWall={nudge.variant !== 'nearCap'} isEligible>
+                {(onDismiss) => this.renderCapacityNudgeCard(nudge, copyKey, paywallReason, onDismiss)}
+            </UpsellGate>
+        );
+    };
+
+    renderCapacityNudgeCard = (nudge: any, copyKey: string, paywallReason: any, onDismiss: () => void) => {
+        const { navigation } = this.props;
+
         return (
             <UpgradeNudgeCard
                 source="dashboard-capacity"
+                nudgeVariant={nudge.variant}
+                onDismiss={nudge.variant === 'nearCap' ? onDismiss : undefined}
+                dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
                 title={this.translate(`pages.habits.upgradeNudge.${copyKey}Title`, {
                     used: nudge.used, limit: nudge.limit, days: nudge.windowDays ?? '',
                 })}

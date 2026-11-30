@@ -15,9 +15,11 @@ import { bindActionCreators } from 'redux';
 import LottieView from 'lottie-react-native';
 import { FeatureFlags } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
-import { IHabitsLifetimeOffer, IUserState } from 'therr-react/types';
+import { IHabitsLifetimeOffer, IHabitsPremiumOffer, IUserState } from 'therr-react/types';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
+import { isUpgradePurchasable } from '../../utilities/upgradeNudge';
+import { requestUpsellSlot } from '../../utilities/upsellPolicy';
 import getConfig from '../../utilities/getConfig';
 import getBrandInitialRouteName from '../../utilities/brandLandingRoute';
 import { logAppEvent } from '../../utilities/analyticsEvents';
@@ -66,6 +68,7 @@ interface ICelebrationProps {
     user: IUserState;
     /** Read, never fetched here: the dashboard that queued this screen loads it. */
     lifetimeOffer?: IHabitsLifetimeOffer | null;
+    premiumOffer?: IHabitsPremiumOffer | null;
     markDailyStreakCelebrated: Function;
     acknowledgePlacement: Function;
 }
@@ -73,6 +76,7 @@ interface ICelebrationProps {
 const mapStateToProps = (state: any) => ({
     user: state.user,
     lifetimeOffer: state.habits?.lifetimeOffer,
+    premiumOffer: state.habits?.premiumOffer,
 });
 
 /** Where the screen goes after recording the dismissal, if anywhere. */
@@ -97,6 +101,7 @@ export const Celebration = ({
     route,
     user,
     lifetimeOffer,
+    premiumOffer,
     markDailyStreakCelebrated,
     acknowledgePlacement,
 }: ICelebrationProps) => {
@@ -137,10 +142,26 @@ export const Celebration = ({
      * unconfigured means no button.
      */
     const isOnFinalStage = !dailyBonus || stage === 'bonus';
-    const showFounderOffer = isMilestone
+    //
+    // Offers Plus when the Founder Pass is not for sale (#3276), and asks the shared
+    // upsell policy first (utilities/upsellPolicy.ts): at most one win-screen ask per
+    // 7 days, none in the first 3 check-in days, none during a 30-day quiet period.
+    const isUpsellEligible = !!isMilestone
         && isOnFinalStage
         && getConfig().featureFlags?.[FeatureFlags.ENABLE_HABITS_LIFETIME_OFFER] === true
-        && shouldShowFounderCta(lifetimeOffer);
+        && isUpgradePurchasable(lifetimeOffer, premiumOffer);
+    const isFounderOffer = shouldShowFounderCta(lifetimeOffer);
+    const [isUpsellAllowed, setIsUpsellAllowed] = useState(false);
+    useEffect(() => {
+        let isActive = true;
+        if (isUpsellEligible) {
+            requestUpsellSlot('milestone')
+                .then((allowed) => { if (isActive) { setIsUpsellAllowed(allowed); } })
+                .catch(() => null);
+        }
+        return () => { isActive = false; };
+    }, [isUpsellEligible]);
+    const showFounderOffer = isUpsellEligible && isUpsellAllowed;
 
     // Once per mount: the impression is the screen, not a re-render. Keyed on the button
     // appearing rather than on mount, because the offer is fetched by the dashboard in parallel
@@ -150,9 +171,12 @@ export const Celebration = ({
     useEffect(() => {
         if (showFounderOffer && !hasLoggedFounderOfferRef.current) {
             hasLoggedFounderOfferRef.current = true;
-            logAppEvent('habits_upgrade_nudge_view', { source: 'celebration-milestone' });
+            logAppEvent('habits_upgrade_nudge_view', {
+                source: 'celebration-milestone',
+                variant: isFounderOffer ? 'founder' : 'plus',
+            });
         }
-    }, [showFounderOffer]);
+    }, [showFounderOffer, isFounderOffer]);
 
     // Once per mount, so the funnel can see how often the companion actually grows.
     useEffect(() => {
@@ -572,7 +596,9 @@ export const Celebration = ({
                                 style={[themeCelebration.styles.button, themeCelebration.styles.buttonPrimary]}
                             >
                                 <Text style={themeCelebration.styles.buttonPrimaryText}>
-                                    {translate('pages.celebration.actions.lockInForLife')}
+                                    {translate(isFounderOffer
+                                        ? 'pages.celebration.actions.lockInForLife'
+                                        : 'pages.celebration.actions.seePlus')}
                                 </Text>
                             </Pressable>
                         ) : null}

@@ -2914,6 +2914,33 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         paywallPlanCardStandalone: {
             marginTop: space.lg,
         },
+        // One selectable row per Plus base plan (annual / monthly). The selected row
+        // takes the accent border; the other stays a quiet outline (#3275).
+        paywallPlanOption: {
+            marginTop: space.md,
+            padding: space.md,
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: therrTheme.colors.accentDivider,
+        },
+        paywallPlanOptionSelected: {
+            borderWidth: 2,
+            borderColor: therrTheme.colors.brand,
+        },
+        paywallPlanBadge: {
+            alignSelf: 'flex-start',
+            marginBottom: space.xs,
+            paddingHorizontal: space.sm,
+            paddingVertical: 2,
+            borderRadius: radius.sm,
+            backgroundColor: therrTheme.colors.brand,
+        },
+        paywallPlanBadgeText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: '700',
+            color: therrTheme.colors.onBrand,
+        },
         paywallPlanHeader: {
             flexDirection: 'row',
             alignItems: 'flex-end',
