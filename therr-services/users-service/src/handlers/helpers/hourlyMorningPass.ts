@@ -1,3 +1,4 @@
+import { PoolClient } from 'pg';
 import { BrandVariations, HabitGoalTypes, PushNotifications } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
@@ -340,6 +341,18 @@ export const runHourlyMorningPass = async ({
         // eslint-disable-next-line no-await-in-loop
         await markPauseOffers(rows, localToday).catch(() => 0);
 
+        // One locale read per user, not one per queued row: the morning and last-chance rows
+        // for the same user would otherwise each read it.
+        const localeByUser = new Map<string, Promise<string>>();
+        const getLocale = (userId: string): Promise<string> => {
+            if (!localeByUser.has(userId)) {
+                localeByUser.set(userId, Store.users.findUser({ id: userId }, ['settingsLocale'])
+                    .then((found: any[]) => found?.[0]?.settingsLocale || 'en-us')
+                    .catch(() => 'en-us'));
+            }
+            return localeByUser.get(userId) as Promise<string>;
+        };
+
         const queue = async (
             userId: string,
             type: PushNotifications.Types,
@@ -347,9 +360,7 @@ export const runHourlyMorningPass = async ({
             payload: Record<string, any>,
             scheduledFor: Date,
         ): Promise<EnqueueOutcome> => {
-            const locale = await Store.users.findUser({ id: userId }, ['settingsLocale'])
-                .then((found: any[]) => found?.[0]?.settingsLocale || 'en-us')
-                .catch(() => 'en-us');
+            const locale = await getLocale(userId);
             const outcome = await enqueueNotification({
                 brandVariation: brand,
                 toUserId: userId,
@@ -437,9 +448,16 @@ export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHou
         return counters;
     }
 
-    const client = await Store.db.write.connect();
+    // `connect()` is inside the try: the tick runs from a timer with nothing awaiting it, so a
+    // rejection here (pool exhausted, DB restarting) would be unhandled, and the process-level
+    // handler exits on those — every pod at once, since they all tick at the same minute.
+    let client: PoolClient | undefined;
     let locked = false;
+    // Set when the lock may still be held on this session: the client is then destroyed rather
+    // than returned to the pool, because a session advisory lock lives as long as the connection.
+    let releaseError: Error | undefined;
     try {
+        client = await Store.db.write.connect();
         const result = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [HOURLY_MORNING_PASS_LOCK_KEY]);
         locked = !!result.rows[0]?.locked;
         if (!locked) {
@@ -466,9 +484,13 @@ export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHou
         return counters;
     } finally {
         if (locked) {
-            await client.query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch(() => undefined);
+            await (client as PoolClient).query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch((err: any) => {
+                releaseError = err instanceof Error ? err : new Error(String(err?.message || err));
+            });
         }
-        client.release();
+        if (client) {
+            client.release(releaseError);
+        }
     }
 };
 
@@ -492,9 +514,14 @@ export const startHourlyMorningPass = (): (() => void) => {
     const nowMs = Date.now();
     const untilNext = (TICK_INTERVAL_MS - ((nowMs - OFFSET_PAST_HOUR_MS) % TICK_INTERVAL_MS)) % TICK_INTERVAL_MS;
     let interval: NodeJS.Timeout | undefined;
+    // The tick catches its own failures; the `.catch` is the backstop that keeps a timer
+    // callback from ever producing an unhandled rejection.
+    const tick = () => {
+        runHourlyMorningTick().catch(() => undefined);
+    };
     const first = setTimeout(() => {
-        runHourlyMorningTick();
-        interval = setInterval(() => { runHourlyMorningTick(); }, TICK_INTERVAL_MS);
+        tick();
+        interval = setInterval(tick, TICK_INTERVAL_MS);
         interval.unref();
     }, untilNext);
     first.unref();

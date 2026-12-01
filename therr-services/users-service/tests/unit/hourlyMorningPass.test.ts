@@ -318,5 +318,53 @@ describe('hourly morning pass (#3155)', () => {
             expect(query.calledWithMatch(/pg_advisory_unlock/)).to.equal(true);
             expect(release.calledOnce).to.equal(true);
         });
+
+        // The tick runs from a timer that awaits nothing, and users-service exits on an unhandled
+        // rejection — so a failed connect must resolve, not reject, or one DB blip at :05 would
+        // take down every pod together.
+        it('resolves with an error counted when the pool cannot hand out a client', async () => {
+            process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'true';
+            sinon.stub(Store.db.write, 'connect').rejects(new Error('timeout exceeded when trying to connect'));
+            const read = sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
+
+            const counters = await runHourlyMorningTick(new Date('2026-11-29T23:05:00Z'));
+
+            expect(counters.ran).to.equal(false);
+            expect(counters.errors).to.equal(1);
+            expect(read.called).to.equal(false);
+        });
+
+        it('destroys the client rather than pooling it when the unlock fails', async () => {
+            process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'true';
+            buildFakeQueue();
+            stubStores('Asia/Kolkata');
+            const release = sinon.stub();
+            const query = sinon.stub();
+            query.withArgs(sinon.match(/pg_try_advisory_lock/)).resolves({ rows: [{ locked: true }] });
+            query.withArgs(sinon.match(/pg_advisory_unlock/)).rejects(new Error('connection terminated'));
+            sinon.stub(Store.db.write, 'connect').resolves({ query, release } as any);
+
+            const counters = await runHourlyMorningTick(new Date('2026-11-29T23:05:00Z'));
+
+            expect(counters.ran).to.equal(true);
+            expect(release.calledOnce).to.equal(true);
+            // An argument to release() makes pg discard the connection, and the session lock with it.
+            expect(release.firstCall.args[0]).to.be.instanceOf(Error);
+        });
+    });
+
+    describe('locale reads', () => {
+        it('reads each user\'s locale once for both the morning and the last-chance row', async () => {
+            buildFakeQueue();
+            stubStores('Asia/Kolkata');
+
+            const counters = await runHourlyMorningPass({ now: new Date('2026-11-29T23:05:00Z') });
+
+            expect(counters.morningQueued).to.equal(1);
+            expect(counters.lastChanceQueued).to.equal(1);
+            const localeReads = (Store.users.findUser as sinon.SinonStub).getCalls()
+                .filter((call) => Array.isArray(call.args[1]) && call.args[1].includes('settingsLocale'));
+            expect(localeReads).to.have.length(1);
+        });
     });
 });
