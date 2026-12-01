@@ -1,0 +1,5 @@
+What's new:
+• Check-ins are instant, even offline: they sync as soon as you're back online
+• Continue with Google now leads sign-in and sign-up, so getting started takes one tap
+• Links in reminder emails open straight to your habit, ready to check in
+• Streaks show where they stand today, and weekly habits count check-ins, not days
