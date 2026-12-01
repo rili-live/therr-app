@@ -37,7 +37,7 @@ fs.readdirSync(PARTIALS_DIR)
 
 const compiled = hbs.handlebars.compile(template);
 const render = (locale: HabitsLandingLocale) => compiled({
-    ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 }),
+    ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
     apiBaseJson: '"https://api.test.therr.com/v1"',
 });
 
@@ -220,5 +220,31 @@ describe.each(LOCALES)('habits landing page SEO markup (%s)', (locale) => {
         expect(template).toContain('<meta property="og:image:width" content="1200">');
         expect(template).toContain('<meta property="og:image:height" content="630">');
         expect(fs.existsSync(path.join(__dirname, '../_static/assets/images/habits-og-image.png'))).toBe(true);
+    });
+});
+
+// #3275: Google Play charges Mexican and Canadian buyers in local currency, so a dollar
+// amount on /es or /fr (in copy or in structured data) tells those visitors the app was
+// not made for them. Only the English page may name a USD price.
+describe('habits landing pricing by locale', () => {
+    const findOffers = (graph: any): any[] => (graph['@graph'] || [graph])
+        .flatMap((node: any) => node.offers || []);
+
+    it.each(['es', 'fr-ca'] as HabitsLandingLocale[])('names no USD amount on the %s page', (locale) => {
+        const html = render(locale);
+        // Visible copy only; the JSON-LD is checked offer by offer below (a free offer's
+        // `price: 0` keeps its currency — it is free in every country).
+        expect(stripTags(html.replace(/<script[\s\S]*?<\/script>/g, ''))).not.toMatch(/USD|\$ US|\$\d/);
+        findOffers(getJsonLd(html))
+            .filter((offer) => offer.price !== '0')
+            .forEach((offer) => expect(offer.priceCurrency).toBeUndefined());
+    });
+
+    it('dates the Founder Pass instead of capping it at 5,000 accounts', () => {
+        LOCALES.forEach((locale) => {
+            const founder = findOffers(getJsonLd(render(locale))).find((offer) => offer.availability?.endsWith('LimitedAvailability'));
+            expect(founder.validThrough).toBe('2027-01-31');
+            expect(founder.eligibleQuantity).toBeUndefined();
+        });
     });
 });

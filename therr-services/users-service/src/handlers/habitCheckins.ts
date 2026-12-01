@@ -18,7 +18,6 @@ import {
     isComebackStart,
     isPhoenixMoment,
     normalizeDateString,
-    MAX_GRACE_PERIOD_DAYS,
 } from '../utilities/streakHelpers';
 import {
     getCadence,
@@ -27,7 +26,6 @@ import {
     countMissedPeriods,
 } from '../utilities/habitCadence';
 import { isUserInPact } from '../utilities/pactHelpers';
-import { isValidTimeZone } from '../utilities/localReminderSchedule';
 import { computeNextPactStreak, hasReachedMajority } from '../utilities/pactStreak';
 import { canReadProofs, serializeProofs } from '../utilities/checkinProofs';
 import { SAVINGS_AMOUNT_ERROR_KEYS } from '../utilities/savingsProgress';
@@ -71,6 +69,8 @@ import {
     onCheckinDeleted,
     IDailyStreakView,
 } from './helpers/dailyStreak';
+import { getMaxFreezes, mayBePlus, planShieldRefill } from '../utilities/streakShield';
+import { isValidTimeZone } from '../utilities/localReminderSchedule';
 
 // CREATE
 const createCheckin: RequestHandler = async (req: any, res: any) => {
@@ -81,6 +81,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         authorization,
         whiteLabelOrigin,
         brandVariation,
+        userAccessLevels,
     } = parseHeaders(req.headers);
 
     const {
@@ -222,6 +223,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // ended, or for a different goal — would otherwise switch the gate off for
     // every untracked goal.
     const backsActivePact = pacts.some((p) => p.status === 'active' && p.habitGoalId === habitGoalId);
+    // Set when the solo grace has ended without an invite but the check-in is accepted on a live
+    // streak; echoed on the 201 so the client can ask for the invite after the celebration.
+    let lockedSoloGrace: ReturnType<typeof describeSoloGrace> = null;
 
     if (!backsActivePact) {
         const existingTracking = await Store.userHabits.getByUserAndHabit(userId, habitGoalId);
@@ -235,11 +239,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         }
 
         // The first-habit solo grace (helpers/soloHabitAccess.ts): free for SOLO_GRACE_DAYS, then
-        // kept by one sent invite. Only a row the grace was spent on is ever refused here, and
-        // only once the window has passed, so the invite count is read just for that case. A
-        // pact on this goal going active (above) lifts it too, and so does a paid entitlement: the
-        // invite requirement is a free-tier limit, so a user who spent the grace and then bought
-        // the founder unlock or premium must not be locked out of their own streak.
+        // kept by one sent invite (or a shared invite link). Only a row the grace was spent on is
+        // ever judged here, and only once the window has passed, so the invite count is read just
+        // for that case. A pact on this goal going active (above) lifts it too, and so does a paid
+        // entitlement: the invite requirement is a free-tier limit, so a user who spent the grace
+        // and then bought the founder unlock or premium must not be locked out of their own streak.
+        //
+        // A soft lock since #3267. The hard 403 on day 8 hit exactly the users who had built a
+        // week-long streak, on their first tap of week 2, with no warning. Now a check-in that keeps
+        // a live streak going is accepted and the 201 carries `soloGrace` so the client asks for an
+        // invite after the win. Only a habit with no streak left to keep is still refused, and the
+        // real gate stays on starting a second solo habit (HABITS_SOLO_UNLOCK_INVITE_COUNT).
         if (existingTracking && describeSoloGrace(existingTracking, SOLO_GRACE_KEEP_INVITE_COUNT)?.hasEnded) {
             const invitedCount = await Store.pactMembers.countDistinctInvitedByCreator(userId);
             const soloGrace = describeSoloGrace(existingTracking, invitedCount);
@@ -250,17 +260,24 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 : false;
 
             if (soloGrace?.isLocked && !isEntitled) {
-                return res.status(403).send({
-                    error: 'solo-grace-ended',
-                    message: translate(locale, 'errorMessages.habits.soloGraceEnded', {
-                        days: SOLO_GRACE_DAYS,
-                        required: SOLO_GRACE_KEEP_INVITE_COUNT,
-                    }),
-                    habitGoalId,
-                    invitedCount,
-                    requiredCount: SOLO_GRACE_KEEP_INVITE_COUNT,
-                    soloGrace,
-                });
+                const existingStreak = await Store.streaks.getByUserAndHabit(userId, habitGoalId);
+                const hasLiveStreak = (existingStreak?.currentStreak || 0) > 0;
+
+                if (!hasLiveStreak) {
+                    return res.status(403).send({
+                        error: 'solo-grace-ended',
+                        message: translate(locale, 'errorMessages.habits.soloGraceEnded', {
+                            days: SOLO_GRACE_DAYS,
+                            required: SOLO_GRACE_KEEP_INVITE_COUNT,
+                        }),
+                        habitGoalId,
+                        invitedCount,
+                        requiredCount: SOLO_GRACE_KEEP_INVITE_COUNT,
+                        soloGrace,
+                    });
+                }
+
+                lockedSoloGrace = soloGrace;
             }
         }
     }
@@ -274,16 +291,15 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
 
-    // Until now only push registration saved a zone, so the roughly half of users with no push
-    // token fell back to America/Chicago for the weekly recap, the digest's local scheduling and
-    // league close, although every check-in carries the device zone (#3291). Saved once, in the
-    // background, and only when none is saved: a zone the user has stays theirs. Skipped when the
-    // user read failed, since then it is unknown whether one is saved.
+    // Push registration is the only other writer of `settingsTimezone`, so an account with no
+    // push token would otherwise stay on the America/Chicago fallback for the weekly recap,
+    // digest scheduling and league close (#3291). Save the device zone once, in the
+    // background; the store's conditional UPDATE never overwrites a saved zone.
     if (checkinUser && !isValidTimeZone(checkinUser.settingsTimezone) && isValidTimeZone(deviceTimezone)) {
-        Store.users.setTimeZoneIfUnset(userId, deviceTimezone.trim()).catch((err) => logSpan({
+        Store.users.setTimezoneIfUnset(userId, deviceTimezone.trim()).catch((err) => logSpan({
             level: 'warn',
             messageOrigin: 'API_SERVER',
-            messages: ['Failed to save the device time zone at check-in'],
+            messages: ['Failed to save the device timezone at check-in'],
             traceArgs: { 'error.message': err?.message, 'user.id': userId },
         }));
     }
@@ -418,17 +434,15 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // `lastCompletedDate` moved backwards, and the next check-in then saw a
                 // phantom gap that spent a freeze or reset the streak.
                 //
-                // And claimed atomically before anything is credited. The upsert hands
-                // `contributedToStreak=false` to *every* concurrent writer of the same row, so the
-                // flag read above cannot tell two simultaneous requests apart (the tray
-                // quick-action plus an in-app tap, an interceptor retry, a replayed offline-queue
-                // request). The conditional UPDATE lets exactly one of them through; the rest take
-                // this branch as the resubmission they are. Short-circuited, so a recognised
-                // resubmission writes nothing.
-                const isResubmission = lastCompletedStr === checkinDate
+                // Both of those are reads, and two concurrent requests for the same check-in
+                // pass them together (#3284). So the credit is then *claimed* atomically —
+                // `contributedToStreak` false → true in one UPDATE — before anything is
+                // credited, and the loser takes this resubmission branch. The claim used to be
+                // the last write of the credit path, ~30 awaits after the reads.
+                const alreadyCredited = lastCompletedStr === checkinDate
                     || checkin.contributedToStreak
                     || !(await Store.habitCheckins.claimStreakContribution(checkin.id));
-                if (isResubmission) {
+                if (alreadyCredited) {
                     // The daily streak was credited by the check-in this one updated, so it is
                     // read rather than re-driven — but it is still returned, since this is the
                     // response the "add a note or photo" save renders from.
@@ -457,6 +471,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         ...checkin,
                         proofXpEarned,
                         dailyStreak: existingView,
+                        ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                         ...(resubmitSavings ? {
                             savingsProgress: resubmitSavings.progress,
                             completedPactIds: resubmitSavings.completedPactIds,
@@ -465,7 +480,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 }
 
                 // First completion for this habit+date: this request won the claim above, so
-                // re-submitted and concurrent check-ins (edits, added proofs, retries) never
+                // re-submitted or concurrent check-ins (edits, added proofs, retries) never
                 // double-award XP.
                 const isFirstCompletionForDate = true;
 
@@ -520,6 +535,37 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                                 `habit-weekly-quota:${habitGoalId}:${weekStart}`,
                             );
                         }
+                    }
+                }
+
+                // Plus Streak Shield (#3276): entitlement read once, lazily, and only for an
+                // account whose token says it may be Plus — a free check-in pays nothing.
+                // Confirmed from the DB so a stale token after a lapse grants no perk.
+                let isPlusCache: Promise<boolean> | undefined;
+                const isPlus = (): Promise<boolean> => {
+                    const cached = isPlusCache || (mayBePlus(userAccessLevels)
+                        ? Store.users.findUser({ id: userId }, ['accessLevels'])
+                            .then(([row]) => hasHabitsPremiumEntitlement(row?.accessLevels as string[] | undefined))
+                            .catch(() => false)
+                        : Promise.resolve(false));
+                    isPlusCache = cached;
+                    return cached;
+                };
+
+                // The weekly refill lands before the gap is judged, so a Plus user who missed
+                // a day this week has the refilled freeze available to cover it.
+                if (!isBeforeLastCompletion && await isPlus()) {
+                    const refill = planShieldRefill(streak, Date.now());
+                    if (refill) {
+                        streak = await Store.streaks.update(streak.id, refill).catch((err: any) => {
+                            logSpan({
+                                level: 'error',
+                                messageOrigin: 'API_SERVER',
+                                messages: ['Failed to apply the Streak Shield weekly refill'],
+                                traceArgs: { 'error.message': err?.message, streakId: streak.id },
+                            });
+                            return streak;
+                        }) || streak;
                     }
                 }
 
@@ -737,11 +783,13 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         );
                     }
 
-                    // Earn a streak freeze at every 7+ day milestone (capped).
+                    // Earn a streak freeze at every 7+ day milestone (capped: 3, or 5 on Plus).
                     // This is the Duolingo-style loss-aversion loop: freezes
                     // are earned by consistency and spent automatically when
                     // a day slips, softening the all-or-nothing cliff.
-                    if (milestone >= 7 && (updatedStreak.gracePeriodDays || 0) < MAX_GRACE_PERIOD_DAYS) {
+                    // Plus holds up to PLUS_MAX_GRACE_PERIOD_DAYS (utilities/streakShield.ts).
+                    const freezeCap = getMaxFreezes(await isPlus());
+                    if (milestone >= 7 && (updatedStreak.gracePeriodDays || 0) < freezeCap) {
                         await Store.streaks.update(streak.id, {
                             gracePeriodDays: (updatedStreak.gracePeriodDays || 0) + 1,
                         }).catch((err) => {
@@ -1038,6 +1086,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 dailyStreak,
                 // True only when this check-in ended a pause on the habit.
                 ...(endedPause ? { endedPause } : {}),
+                // Present only when the solo grace has ended without an invite (#3267).
+                ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                 // Absent on a non-savings check-in. See ISavingsProgress — a savings
                 // habit with nothing saved yet returns zeroed totals, not absence.
                 ...(savings ? {

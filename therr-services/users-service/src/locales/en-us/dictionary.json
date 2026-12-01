@@ -82,6 +82,7 @@
             "tooManyBuddyRequests": "You're already looking for a buddy on {limit} habits. Wait for a match, or cancel one first",
             "buddyRequestNotFound": "You're not looking for a buddy on that habit anymore",
             "buddyBusy": "Lots of people are starting this habit right now. Try again in a moment",
+            "buddyUnavailable": "Nobody on this habit is free to pair with you right now. Invite a friend, or join an open pact instead",
             "buddyAlreadyInPact": "You're already in a pact on this habit",
             "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests",
             "joinRequesterAtCapacity": "They can't take on another habit right now, so they can't join yet"
@@ -141,6 +142,8 @@
         },
         "streaks": {
             "noGraceDaysAvailable": "You've used every grace day on this streak",
+            "repairRequiresPlus": "Streak repair is a Plus perk",
+            "nothingToRepair": "There's no recent break to repair on this streak",
             "notAuthorizedToModify": "You can only change your own streak",
             "notAuthorizedToView": "You can only view your own streak",
             "notAuthorizedToViewHistory": "You can only view your own streak history",
@@ -323,6 +326,15 @@
             "body2": "Open {brandName} and go to the pact to approve or decline. Anyone you approve joins as a partner straight away.",
             "buttonText": "Open {brandName}",
             "postBody1": "We only email you once about each request."
+        },
+        "soloGraceEnding": {
+            "subject": "Your {habitName} solo week ends tomorrow",
+            "header": "Keep your streak going",
+            "dearUser": "Hey {toName}!",
+            "body1": "Your first week of {habitName} on your own ends tomorrow. To keep checking in solo after that, invite one friend — a pact or just a link share counts.",
+            "body2": "People who do a habit with a friend keep it up far longer. One invite is all it takes.",
+            "buttonText": "Invite a friend",
+            "postBody1": "Your streak stays yours either way."
         },
         "firstHabitNudge": {
             "subject": "Your first habit takes ten seconds",

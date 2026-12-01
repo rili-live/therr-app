@@ -709,7 +709,13 @@ export interface IUserHabitSoloGrace {
     startedAt: string;
     endsAt: string;
     hasEnded: boolean;
+    /**
+     * Ended with no invite. Since #3267 a soft lock: a check-in on a live streak is accepted and
+     * its 201 carries this object, so the client asks for an invite after the win.
+     */
     isLocked: boolean;
+    /** The user shared their invite link from the share sheet; counts as one invite (#3267). */
+    hasSharedInvite?: boolean;
 }
 
 export interface IUserHabitEligibility {

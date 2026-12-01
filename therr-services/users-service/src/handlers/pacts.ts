@@ -658,12 +658,15 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // Accepting an invite starts tracking a habit, so it consumes a free-tier
-    // slot like any other way of starting one. A user at their limit gets the
-    // same 402 the create paths return, and the client offers archiving an
-    // existing habit as the free way through — the alternative, an uncapped
-    // accept path, would make the limit meaningless for anyone with friends.
-    const capacityDenial = await checkHabitCapacity({ userId, brandVariation, locale });
+    // Accepting an invite starts tracking a habit, but the invitee is the growth
+    // loop, not the revenue: a paywall here is a paywall on the friend who invited
+    // them (#3314, #3014 D8). So an accept gets one guest seat over the active cap
+    // and skips the start window. It is one seat, not an exemption — an uncapped
+    // accept path would make the limit meaningless for anyone with friends — so a
+    // user already at limit + 1 gets the same 402 the create paths return.
+    const capacityDenial = await checkHabitCapacity({
+        userId, brandVariation, locale, guestSeat: true,
+    });
     if (capacityDenial) {
         return res.status(402).send(capacityDenial);
     }

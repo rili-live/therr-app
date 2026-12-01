@@ -26,10 +26,14 @@ export interface ISoloGrace {
     endsAt: string;
     hasEnded: boolean;
     /**
-     * Ended, and the user is short of SOLO_GRACE_KEEP_INVITE_COUNT. Check-ins on the habit are
-     * refused (403 `solo-grace-ended`) until they invite someone.
+     * Ended, and the user is short of SOLO_GRACE_KEEP_INVITE_COUNT (a shared invite link counts as
+     * one). A soft lock since #3267: a check-in that keeps a live streak going is still accepted
+     * and the 201 carries this object so the client asks for an invite *after* the win. Only a
+     * check-in with no streak left to keep is refused (403 `solo-grace-ended`).
      */
     isLocked: boolean;
+    /** The user has shared their invite link from the share sheet. Counts as one invite. */
+    hasSharedInvite: boolean;
 }
 
 export interface ISoloInviteProgress {
@@ -60,7 +64,7 @@ export interface ISoloInviteProgress {
  * read either twice.
  */
 export const describeSoloGrace = (
-    row: Pick<IUserHabitRow, 'id' | 'habitGoalId' | 'soloGraceStartedAt'>,
+    row: Pick<IUserHabitRow, 'id' | 'habitGoalId' | 'soloGraceStartedAt' | 'soloGraceInviteSharedAt'>,
     invitedCount: number,
     now: Date = new Date(),
 ): ISoloGrace | null => {
@@ -71,6 +75,10 @@ export const describeSoloGrace = (
     const startedAt = new Date(row.soloGraceStartedAt);
     const endsAt = new Date(startedAt.getTime() + SOLO_GRACE_DAYS * MS_PER_DAY);
     const hasEnded = now.getTime() >= endsAt.getTime();
+    // A completed share of the invite link counts as one sent invite (#3267). Interim until a link
+    // seat (#3009) creates a real invite row for it.
+    const hasSharedInvite = !!row.soloGraceInviteSharedAt;
+    const effectiveInvitedCount = invitedCount + (hasSharedInvite ? 1 : 0);
 
     return {
         userHabitId: row.id,
@@ -78,8 +86,49 @@ export const describeSoloGrace = (
         startedAt: startedAt.toISOString(),
         endsAt: endsAt.toISOString(),
         hasEnded,
-        isLocked: hasEnded && invitedCount < SOLO_GRACE_KEEP_INVITE_COUNT,
+        isLocked: hasEnded && effectiveInvitedCount < SOLO_GRACE_KEEP_INVITE_COUNT,
+        hasSharedInvite,
     };
+};
+
+/**
+ * Whether a check-in on this habit today would be refused with `solo-grace-ended` — the same rule
+ * `createCheckin` applies, for callers that must not promise a check-in the server will refuse
+ * (the digest's daily reminder pass, #3070).
+ *
+ * Refused only when all of these hold: the grace was spent on the habit and has ended, no active
+ * pact backs it, the user is short of the keeping invite, the streak has nothing left to keep
+ * (#3267's soft lock), and no paid entitlement lifts it. The reads are taken last and only for a
+ * row that got that far, so the common case costs nothing.
+ */
+export const isSoloGraceCheckinRefused = async ({
+    userId,
+    row,
+    currentStreak,
+    hasActivePact,
+    now = new Date(),
+}: {
+    userId: string;
+    row: Pick<IUserHabitRow, 'id' | 'habitGoalId' | 'soloGraceStartedAt' | 'soloGraceInviteSharedAt'>;
+    currentStreak: number;
+    hasActivePact: boolean;
+    now?: Date;
+}): Promise<boolean> => {
+    if (hasActivePact || currentStreak > 0) {
+        return false;
+    }
+    // Judged with the keeping count first, so the invite count is only read once the window has passed.
+    if (!describeSoloGrace(row, SOLO_GRACE_KEEP_INVITE_COUNT, now)?.hasEnded) {
+        return false;
+    }
+
+    const invitedCount = await Store.pactMembers.countDistinctInvitedByCreator(userId);
+    if (!describeSoloGrace(row, invitedCount, now)?.isLocked) {
+        return false;
+    }
+
+    const [user] = await Store.users.findUser({ id: userId }, ['accessLevels']);
+    return !hasHabitsPremiumEntitlement(user?.accessLevels as string[] | undefined);
 };
 
 const DENIED = (requiredCount: number): ISoloInviteProgress => ({

@@ -22,6 +22,8 @@ export interface IUpdateStreakParams {
     gracePeriodDays?: number;
     graceDaysUsed?: number;
     isActive?: boolean;
+    /** Plus Streak Shield weekly refill stamp — see utilities/streakShield.ts. */
+    shieldRefilledAt?: Date;
 }
 
 export interface ICreateStreakHistoryParams {
@@ -260,6 +262,26 @@ export default class StreaksStore {
             .where({ id })
             .update({
                 graceDaysUsed: knexBuilder.raw('GREATEST(0, COALESCE("graceDaysUsed", 0) - 1)'),
+                updatedAt: new Date(),
+            })
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Streak Shield repair (utilities/streakShield.ts): set the restored count, but only
+     * while the streak still reads `expectedCurrent`. Two repair taps racing both read
+     * the same streak; only the first write matches, the second returns undefined.
+     */
+    repairStreak(id: string, expectedCurrent: number, restoredStreak: number, longestStreak: number) {
+        const queryString = knexBuilder
+            .into(STREAKS_TABLE_NAME)
+            .where({ id, currentStreak: expectedCurrent })
+            .update({
+                currentStreak: restoredStreak,
+                longestStreak,
                 updatedAt: new Date(),
             })
             .returning('*')

@@ -23,6 +23,7 @@ import {
     EMPTY_LIFECYCLE_CONTEXT,
 } from '../../utilities/habitLifecycleContext';
 import { markPauseOffers } from './habitPause';
+import { isSoloGraceCheckinRefused } from './soloHabitAccess';
 import { liveStreakCountForNudge } from './liveStreakRead';
 import {
     emptyRetentionCounters,
@@ -88,6 +89,7 @@ export interface IHourlyMorningPassCounters {
     deduped: number;
     remindersNotDue: number;
     remindersMutedByHabit: number;
+    remindersSoloGraceLocked: number;
     remindersMutedByPreference: number;
     lastChanceMutedByPreference: number;
     lastChanceNotScheduled: number;
@@ -108,6 +110,7 @@ export const emptyHourlyMorningPassCounters = (): IHourlyMorningPassCounters => 
     deduped: 0,
     remindersNotDue: 0,
     remindersMutedByHabit: 0,
+    remindersSoloGraceLocked: 0,
     remindersMutedByPreference: 0,
     lastChanceMutedByPreference: 0,
     lastChanceNotScheduled: 0,
@@ -267,6 +270,19 @@ export const runHourlyMorningPass = async ({
             }
             if (habit.notifyReminders === false) {
                 counters.remindersMutedByHabit += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            // A locked solo-grace habit would refuse the check-in (#3070): same skip as the daily run.
+            // eslint-disable-next-line no-await-in-loop
+            if (await isSoloGraceCheckinRefused({
+                userId: habit.userId,
+                row: habit,
+                currentStreak: Number(habit.currentStreak) || 0,
+                hasActivePact: !!habit.activePactId,
+                now,
+            })) {
+                counters.remindersSoloGraceLocked += 1;
                 // eslint-disable-next-line no-continue
                 continue;
             }

@@ -45,7 +45,7 @@ describe('createCheckin — saves the device time zone for a user with none (#32
         sinon.stub(Store.habitCheckins, 'createOrUpdate').resolves({
             id: 'checkin-1', userId: USER_ID, habitGoalId: GOAL_ID, status: 'pending', contributedToStreak: false,
         } as any);
-        setTimeZone = sinon.stub(Store.users, 'setTimeZoneIfUnset').resolves(true);
+        setTimeZone = sinon.stub(Store.users, 'setTimezoneIfUnset').resolves(true);
     };
 
     afterEach(() => sinon.restore());

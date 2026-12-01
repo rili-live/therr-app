@@ -43,6 +43,8 @@ export interface ISubscriptionPurchaseRow {
     expiryTime: Date | null;
     priceAmountMicros: string | null;
     priceCurrencyCode: string | null;
+    basePlanId: string | null;
+    offerId: string | null;
     acknowledgedAt: Date | null;
     verificationPayload: any;
     createdAt: Date;
@@ -63,6 +65,8 @@ export interface IUpsertSubscriptionPurchaseParams {
     expiryTime?: Date | null;
     priceAmountMicros?: string | number | null;
     priceCurrencyCode?: string | null;
+    basePlanId?: string | null;
+    offerId?: string | null;
     verificationPayload?: any;
 }
 
@@ -77,7 +81,8 @@ export default class SubscriptionPurchasesStore {
      * The account's live subscription row, if any.
      *
      * `status = 'active'` is the coarse flag the write path maintains; it is
-     * kept in lockstep with `AccessLevels.HABITS_PREMIUM`, so the paywall and
+     * kept in lockstep with `AccessLevels.HABITS_PREMIUM` (granted on verify,
+     * removed by the reconcile pass and the RTDN handler), so the paywall and
      * the offer endpoint can answer "does this account have premium" from one
      * row without re-deriving it from `subscriptionState` and `expiryTime`.
      */
@@ -186,6 +191,8 @@ export default class SubscriptionPurchasesStore {
                     expiryTime: toIsoOrNull(params.expiryTime),
                     priceAmountMicros,
                     priceCurrencyCode: params.priceCurrencyCode ?? null,
+                    basePlanId: params.basePlanId ?? null,
+                    offerId: params.offerId ?? null,
                     verificationPayload: params.verificationPayload
                         ? JSON.stringify(params.verificationPayload)
                         : null,
@@ -236,10 +243,39 @@ export default class SubscriptionPurchasesStore {
     }
 
     /**
-     * Present for the cancellation/refund path that Play's Real-Time Developer
-     * Notifications will drive. Nothing calls it yet — see the follow-up in
-     * docs/WORK_IN_PROGRESS.md — but the write path belongs with the rest of the
-     * table's access, not scattered into whatever consumes RTDN later.
+     * Rows the daily reconcile pass (handlers/helpers/subscriptionReconcile.ts)
+     * should re-read from Play:
+     *   - `active` rows whose paid period ends before `dueBefore` (or that never
+     *     recorded an expiry) — the ones that may have lapsed or renewed;
+     *   - `on_hold` / `paused` rows touched in the last 60 days — the ones that may
+     *     have recovered and must be re-entitled. Older than that, Play has expired
+     *     them and an RTDN will have said so.
+     *
+     * Oldest expiry first and capped, so a backlog drains over several days rather
+     * than one run making thousands of Play calls.
+     */
+    listDueForReconcile(dueBefore: Date, limit: number): Promise<ISubscriptionPurchaseRow[]> {
+        const recoverableSince = new Date(dueBefore.getTime() - 60 * 24 * 60 * 60 * 1000);
+        const queryString = knexBuilder
+            .from(SUBSCRIPTION_PURCHASES_TABLE_NAME)
+            .where((qb) => qb
+                .where('status', 'active')
+                .andWhere((inner) => inner.whereNull('expiryTime').orWhere('expiryTime', '<', dueBefore.toISOString())))
+            .orWhere((qb) => qb
+                .whereIn('status', ['on_hold', 'paused'])
+                .andWhere('updatedAt', '>', recoverableSince.toISOString()))
+            .orderBy('expiryTime', 'asc')
+            .limit(limit)
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => response.rows as ISubscriptionPurchaseRow[]);
+    }
+
+    /**
+     * Status-only write. The reconcile path writes through `upsertByPurchaseToken`
+     * so every Play field moves together; this is for a status Play does not
+     * report as a field (a `revoked` refund).
      */
     setStatus(id: string, status: SubscriptionPurchaseStatus) {
         const queryString = knexBuilder(SUBSCRIPTION_PURCHASES_TABLE_NAME)

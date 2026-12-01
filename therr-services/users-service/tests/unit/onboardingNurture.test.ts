@@ -303,6 +303,7 @@ describe('onboarding nurture — the digest pass', () => {
             PushNotifications.Types.habitsFirstHabitNudge,
             PushNotifications.Types.pactInviteUnclaimed,
             PushNotifications.Types.habitsFounderOffer,
+            PushNotifications.Types.habitsNewYearPact,
         ].forEach((type) => {
             expect(UNCAPPABLE_TYPES.has(type)).to.equal(true);
         });

@@ -388,7 +388,7 @@ describe('habits challenge guides: discovery', () => {
 
     it.each(LOCALES)('links the hub from the shared footer on the %s landing page', (locale) => {
         const html = landingTemplate({
-            ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 }),
+            ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
             popularChallengeLinks: getHabitsChallengeLinksByTemplate(locale),
         });
         expect(html).toContain(`<a href="${HABITS_CHALLENGE_HUB_PATHS[locale]}">`);
@@ -397,10 +397,10 @@ describe('habits challenge guides: discovery', () => {
     it.each(LOCALES)('links each popular-pact chip that has a guide on the %s landing page', (locale) => {
         const links = getHabitsChallengeLinksByTemplate(locale);
         const html = landingTemplate({
-            ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 }),
+            ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
             popularChallengeLinks: links,
         });
-        const chips = buildHabitsLandingViewContext(locale, { freeHabitLimit: 3 }).t.popular.pacts;
+        const chips = buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }).t.popular.pacts;
         Object.keys(chips).forEach((templateKey) => {
             if (links[templateKey]) {
                 expect(html).toContain(`<a href="${links[templateKey]}">${chips[templateKey]}</a>`);
@@ -413,7 +413,7 @@ describe('habits challenge guides: discovery', () => {
     });
 
     it('still renders the chips as plain text when no links are passed', () => {
-        const html = landingTemplate(buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3 }));
+        const html = landingTemplate(buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }));
         expect(html).not.toContain('pact-chip--link"><a');
         expect(html).toContain('<ul class="pact-chips"');
     });

@@ -987,6 +987,11 @@ usersServiceRouter.put('/habits/streaks/:id/grace', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
+// Plus Streak Shield repair: 402 for free accounts (never 401/403 — the mobile interceptor logs out on those).
+usersServiceRouter.post('/habits/streaks/:id/repair', [param('id').isUUID()], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 
 // HABITS — Tracked habits (including solo/personal habits)
 // `eligibility` before any `:id` sibling; assertNoShadowedRoutes fails the boot
@@ -1032,6 +1037,11 @@ usersServiceRouter.put('/habits/user-habits/:id/resume', [
 usersServiceRouter.put('/habits/user-habits/:id/notification-preferences', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
+}));
+// A completed share of the invite link counts as one invite toward keeping the solo-grace habit (#3267).
+usersServiceRouter.post('/habits/user-habits/:id/invite-shared', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
 }));
 
 // HABITS — Lifetime founder purchase (Google Play Billing)
@@ -1091,6 +1101,13 @@ usersServiceRouter.get('/habits/premium', handleServiceRequest({
     method: 'get',
 }));
 usersServiceRouter.post('/habits/premium/verify', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+// PUBLIC (see config/unauthenticatedPaths.ts): Google Play RTDN via Pub/Sub push. The
+// users-service handler verifies the push's Google-signed OIDC token and re-reads every
+// purchase from Play, so reaching it grants nothing.
+usersServiceRouter.post('/habits/billing/rtdn', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));

@@ -10,7 +10,6 @@ import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import {
-    IPlaySubscriptionPurchase,
     V2_ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED,
     acknowledgeSubscriptionPurchase,
     getSubscriptionPurchase,
@@ -18,11 +17,15 @@ import {
     isGooglePlayConfigured,
 } from '../api/googlePlay';
 import { mergeAccessLevels } from './helpers/checkoutSessionAccessLevels';
+import { extractPlanDetails, findLineItem } from './helpers/subscriptionReconcile';
 import { ISubscriptionPurchaseRow } from '../store/SubscriptionPurchasesStore';
 
 /**
- * The Friends with Habits premium tier: $6.99/month, recurring, sold through
- * Google Play Billing.
+ * Friends with Habits Plus: one recurring product (`habits_premium_monthly`, a
+ * legacy id kept because Play product ids are permanent) with `monthly` and
+ * `annual` base plans and a `trial` offer, sold through Google Play Billing.
+ * Prices live in Play Console; the decision is recorded in
+ * docs/niche-sub-apps/habits/HABITS_PAYMENT_WORKFLOW.md.
  *
  * WHY GOOGLE PLAY BILLING, NOT STRIPE
  *
@@ -39,9 +42,13 @@ import { ISubscriptionPurchaseRow } from '../store/SubscriptionPurchasesStore';
  * A verified, entitling subscription grants `AccessLevels.HABITS_PREMIUM`, which
  * every free-tier gate already honours through `hasHabitsPremiumEntitlement`.
  * That access level is deliberately distinct from `HABITS_LIFETIME`: a
- * subscription that lapses must eventually lose HABITS_PREMIUM (via Play's
- * Real-Time Developer Notifications — see docs/WORK_IN_PROGRESS.md), while a
- * lifetime buyer must never be caught by that revocation.
+ * subscription that lapses loses HABITS_PREMIUM (handlers/helpers/subscriptionReconcile.ts,
+ * driven by the daily digest and by Play's Real-Time Developer Notifications in
+ * handlers/habitsBilling.ts), while a lifetime buyer is never caught by that revocation.
+ *
+ * Every base plan of the one product verifies here: line items are matched on the
+ * product id, so `annual` and `monthly` need no server change. A *separate* product
+ * id is rejected on purpose — see the productId check below.
  */
 
 const DEFAULT_PRODUCT_ID = 'habits_premium_monthly';
@@ -75,21 +82,13 @@ const serializeSubscription = (subscription: ISubscriptionPurchaseRow | undefine
         orderId: subscription.orderId,
         priceAmountMicros: subscription.priceAmountMicros,
         priceCurrencyCode: subscription.priceCurrencyCode,
+        basePlanId: subscription.basePlanId,
+        offerId: subscription.offerId,
         acknowledgedAt: subscription.acknowledgedAt,
         createdAt: subscription.createdAt,
         updatedAt: subscription.updatedAt,
     };
 };
-
-/**
- * Pick the line item for the product being verified.
- *
- * A v2 subscription can carry more than one line item (a plan change in flight),
- * so the caller reads expiry/auto-renew from the item that actually matches the
- * SKU rather than blindly taking `lineItems[0]`.
- */
-const findLineItem = (playSub: IPlaySubscriptionPurchase, productId: string) => (playSub.lineItems || [])
-    .find((item) => item?.productId === productId);
 
 /**
  * Product availability plus the caller's own entitlement state, in one call.
@@ -289,6 +288,9 @@ const verifyPremiumPurchase: RequestHandler = async (req: any, res: any) => {
             autoRenewing: lineItem.autoRenewingPlan?.autoRenewEnabled ?? null,
             startTime: playSub.startTime ? new Date(playSub.startTime) : null,
             expiryTime,
+            // Plan, offer and price from the verified line item (#3277), so a
+            // paywall test can be read by base plan and currency.
+            ...extractPlanDetails(lineItem),
             verificationPayload: playSub,
         });
 

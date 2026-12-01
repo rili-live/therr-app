@@ -19,6 +19,7 @@ import printLogs from 'therr-js-utilities/print-logs';
 import serialize from 'serialize-javascript';
 import {
     BrandVariations, Categories, Cities, Content, HABITS_FREE_HABIT_LIMIT,
+    HABITS_REFERRAL_REWARD_ACTIVE_DAYS, HABITS_REFERRAL_REWARD_FRIEND_COUNT,
 } from 'therr-js-utilities/constants';
 import { buildSpaceSlug } from 'therr-js-utilities/slugify';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
@@ -33,8 +34,20 @@ import {
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
 import {
-    IHabitsInviteRouteMatch, UUID_V4_RE, matchHabitsInviteRoute,
+    HabitsInviteLocaleCode,
+    IHabitsInviteRouteMatch,
+    UUID_V4_RE,
+    matchHabitsInviteCardPath,
+    matchHabitsInviteRoute,
+    splitHabitsInviteLocalePrefix,
 } from './utilities/habitsSubdomainRoutes';
+import {
+    buildHabitsChallengeNotFoundViewContext,
+    buildHabitsInviteCardSvg,
+    buildHabitsInviteViewContext,
+    resolveHabitsInviteLocale,
+    sanitizeInviteHabitName,
+} from './utilities/habitsInvite';
 import {
     HABITS_BLOG_LIST_DESCRIPTION,
     HABITS_BLOG_LIST_TITLE,
@@ -485,56 +498,34 @@ const resolveHabitsInviter = async (match: IHabitsInviteRouteMatch): Promise<{
  * followed a real invite is the bug being fixed, and the install CTA is useful
  * regardless of whether the lookup succeeded.
  */
-const renderHabitsInviteView = async (req, res, match: IHabitsInviteRouteMatch) => {
+// Resolved like WELL_KNOWN_DIR: webpack compiles `__dirname` to the relative "src", which
+// path.resolve pins against the process cwd (therr-client-web, locally and in the image).
+const HABITS_CARD_FONTS_DIR = path.resolve(__dirname, 'assets/fonts');
+
+const resolveInviteRequestLocale = (req, localeCode: HabitsInviteLocaleCode | null) => resolveHabitsInviteLocale({
+    localeCode,
+    langParam: req.query?.lang,
+    cookieHeader: req.headers.cookie,
+    acceptLanguage: req.headers['accept-language'],
+});
+
+const renderHabitsInviteView = async (req, res, match: IHabitsInviteRouteMatch, localeCode: HabitsInviteLocaleCode | null) => {
     const { inviterName, avatarUri } = await resolveHabitsInviter(match);
     const firstInitial = inviterName ? inviterName.trim().charAt(0).toUpperCase() : '';
 
-    let heading: string;
-    let title: string;
-    let body: string;
-    let description: string;
-
-    if (match.kind === 'claim-pact') {
-        heading = inviterName
-            ? `${inviterName} wants to make a pact with you`
-            : 'You have a pact invitation';
-        title = 'Your pact invitation | Friends with Habits';
-        body = 'A pact is a daily habit you and a friend commit to together. Accept it in the Friends with Habits app or on the web, and start your streak.';
-        description = 'Accept your pact invitation on Friends with Habits and start building a daily habit with a friend.';
-    } else {
-        heading = inviterName
-            ? `${inviterName} invited you to Friends with Habits`
-            : 'You have been invited to Friends with Habits';
-        title = inviterName
-            ? `${inviterName} invited you | Friends with Habits`
-            : 'Your invite | Friends with Habits';
-        body = 'Habits stick when a friend is on the hook too. Install the app, pact up, and check in daily to keep each other on streak.';
-        description = 'Join Friends with Habits — pact with a friend, check in daily, and keep each other on streak.';
-    }
-
-    // Personal, token-bearing URLs: never cached by a shared proxy.
+    // Personal, token-bearing URLs: never cached by a shared proxy. (Which language the page is in
+    // can also depend on the visitor's cookie and Accept-Language.)
     res.setHeader('Cache-Control', HABITS_NO_STORE);
 
     // Values are handed to Handlebars raw; `{{value}}` HTML-escapes by default and
     // pre-escaping here would double-encode names containing & < > " '.
     return res.render('habits/invite', {
-        title,
-        description,
-        canonicalUrl: `https://habits.therr.com${req.path}`,
-        heading,
-        body,
-        ctaNote: 'Free to install. Available on Google Play — iOS coming next.',
-        // The path for an invitee with no Android phone. A pact invitation only goes to someone
-        // who already has an account, and it is waiting in the web app's invitation list, so it
-        // signs them in; everyone else needs an account first.
-        ...(match.kind === 'claim-pact' ? {
-            webCtaHref: '/login?returnTo=%2Fapp',
-            webCtaLabel: 'Accept it on the web',
-            stepOne: 'Sign in, in the Android app or right here on the web.',
-        } : {
-            webCtaHref: '/register',
-            webCtaLabel: 'Join on the web instead',
-            stepOne: 'Create your account, in the Android app or right here on the web.',
+        ...buildHabitsInviteViewContext({
+            kind: match.kind,
+            locale: resolveInviteRequestLocale(req, localeCode),
+            inviterName,
+            habitName: sanitizeInviteHabitName(req.query?.habit),
+            requestPath: req.path,
         }),
         inviterName,
         avatarUri,
@@ -551,12 +542,37 @@ const renderHabitsInviteView = async (req, res, match: IHabitsInviteRouteMatch) 
     });
 };
 
+// An invite's share card changes only when the inviter renames themselves, and every unfurler
+// keeps its own copy anyway.
+const HABITS_INVITE_CARD_CACHE = 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400';
+
+const renderHabitsInviteCard = async (req, res, invitePath: string) => {
+    const { localeCode, path: unprefixedPath } = splitHabitsInviteLocalePrefix(invitePath);
+    const match = matchHabitsInviteRoute(unprefixedPath);
+    try {
+        if (!match) {
+            throw new Error('not an invite path');
+        }
+        const { inviterName } = await resolveHabitsInviter(match);
+        const svg = buildHabitsInviteCardSvg({
+            locale: resolveInviteRequestLocale(req, localeCode),
+            inviterName,
+            habitName: sanitizeInviteHabitName(req.query?.habit),
+        });
+        const png = await renderSvgToPng(svg, HABITS_CARD_FONTS_DIR);
+        res.setHeader('Cache-Control', HABITS_INVITE_CARD_CACHE);
+        res.type('image/png');
+        return res.send(png);
+    } catch (err) {
+        // Same fallback as the challenge card: an unfurler that gets an error caches "no image".
+        res.setHeader('Cache-Control', HABITS_NO_STORE);
+        return res.redirect(302, '/assets/images/habits-og-image.png');
+    }
+};
+
 // ── Challenges (habits.therr.com/c/:token) ──
 // See utilities/habitsChallenge.ts. The page and its share card read the same public endpoint.
 
-// Resolved like WELL_KNOWN_DIR: webpack compiles `__dirname` to the relative "src", which
-// path.resolve pins against the process cwd (therr-client-web, locally and in the image).
-const HABITS_CARD_FONTS_DIR = path.resolve(__dirname, 'assets/fonts');
 // Standings move with every check-in, so both are cached briefly. A share card is fetched once
 // by each unfurler and then held by that platform anyway.
 const HABITS_CHALLENGE_PAGE_CACHE = 'public, max-age=60, s-maxage=60, stale-while-revalidate=300';
@@ -582,12 +598,7 @@ const renderHabitsChallengeView = async (req, res, token: string) => {
     if (!challenge) {
         res.setHeader('Cache-Control', HABITS_NO_STORE);
         return res.status(404).render('habits/invite', {
-            title: 'Challenge not found | Friends with Habits',
-            description: 'This Friends with Habits challenge has ended or no longer exists.',
-            canonicalUrl: `https://habits.therr.com${req.path}`,
-            heading: 'This challenge is not running anymore',
-            body: 'It may have been ended by the person who started it. You can still start your own and invite friends to it.',
-            ctaNote: 'Free to install. Available on Google Play — iOS coming next.',
+            ...buildHabitsChallengeNotFoundViewContext(resolveInviteRequestLocale(req, null), req.path),
             inviteCodeLabel: '',
             inviteCode: '',
         });
@@ -658,7 +669,11 @@ const renderHabitsLandingView = (req, res, resolution: HabitsLandingResolution) 
         res.setHeader('Cache-Control', HABITS_DEFAULT_CACHE);
     }
     return res.render('habits/landing', {
-        ...buildHabitsLandingViewContext(resolution.locale, { freeHabitLimit: HABITS_FREE_HABIT_LIMIT }),
+        ...buildHabitsLandingViewContext(resolution.locale, {
+            freeHabitLimit: HABITS_FREE_HABIT_LIMIT,
+            referralFriendCount: HABITS_REFERRAL_REWARD_FRIEND_COUNT,
+            referralActiveDays: HABITS_REFERRAL_REWARD_ACTIVE_DAYS,
+        }),
         popularChallengeLinks: getHabitsChallengeLinksByTemplate(resolution.locale),
         // The iOS waitlist dialog posts to /subscribers/signup. The value is build-time
         // config, identical for every visitor, so it does not make this page unsafe to
@@ -864,9 +879,15 @@ app.use(async (req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
         return res.redirect(302, habitDeepLink);
     }
-    const inviteMatch = matchHabitsInviteRoute(req.path);
+    const inviteCardPath = matchHabitsInviteCardPath(req.path);
+    if (inviteCardPath) {
+        return renderHabitsInviteCard(req, res, inviteCardPath);
+    }
+    // An invite path may carry a language prefix ('/es/invite/<user>'); see habitsSubdomainRoutes.ts.
+    const invitePrefix = splitHabitsInviteLocalePrefix(req.path);
+    const inviteMatch = matchHabitsInviteRoute(invitePrefix.path);
     if (inviteMatch) {
-        return renderHabitsInviteView(req, res, inviteMatch);
+        return renderHabitsInviteView(req, res, inviteMatch, invitePrefix.localeCode);
     }
     // The signed-in web app (utilities/habitsApp.ts). The shell carries no user data, only
     // the dictionary for the visitor's language, but that language comes from their cookie

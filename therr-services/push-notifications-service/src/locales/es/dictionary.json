@@ -183,13 +183,13 @@
     },
     "pactInvitation": {
       "title": "Te invitaron a un pacto",
-      "body": "{userName} te invitó a hacer {habitName} juntos — la responsabilidad empieza aquí.",
+      "body": "{userName} te invitó a hacer {habitName} juntos — tu compañero de pacto te espera.",
       "pressActionAccept": "Aceptar",
       "pressActionView": "Ver"
     },
     "pactNudge": {
       "title": "Un recordatorio amistoso",
-      "body": "{partnerName} sigue esperando que te unas al pacto de {habitName} — la responsabilidad empieza aquí.",
+      "body": "{partnerName} sigue esperando que te unas al pacto de {habitName}. Únete y hagan su primer registro juntos.",
       "pressActionAccept": "Aceptar",
       "pressActionView": "Ver"
     },
@@ -240,27 +240,39 @@
     },
     "openPactAvailable": {
       "title": "Hay un nuevo pacto abierto de {habitName}",
-      "body": "Alguien acaba de abrir un pacto de {habitName} con lugares libres. Pide unirte: los check-ins en pactos abiertos dan XP extra."
+      "body": "Alguien acaba de abrir un pacto de {habitName} con lugares libres. Pide unirte: los registros en pactos abiertos dan XP extra."
     },
     "habitsFirstHabitNudge": {
       "title": "El día 1 toma diez segundos",
-      "body": "Elige un hábito y registra un check-in. Así empieza tu racha."
+      "body": "Elige un hábito y haz tu primer registro. Así empieza tu racha."
     },
     "pactInviteUnclaimed": {
       "title": "{partnerName} aún no se ha unido",
       "body": "Tu invitación a {habitName} sigue esperando. Envíala de nuevo: un empujón tuyo funciona mejor que uno nuestro."
     },
     "habitsFounderOffer": {
-      "title": "{checkinCount} check-ins. Estás construyendo algo.",
-      "body": "Desbloquea hábitos ilimitados de por vida con un solo pago. Sin suscripción."
+      "title": "{checkinCount} registros. Estás construyendo algo.",
+      "body": "Obtén Plus de por vida con un solo pago en Google Play: hábitos ilimitados, nada que renovar."
+    },
+    "habitsNewYearPact": {
+      "title": "Año nuevo, pacto nuevo",
+      "body": "Elige tu hábito para {year} e invita a un amigo a empezar contigo el 1 de enero."
+    },
+    "habitsSoloGraceEnding": {
+      "title": "Mañana termina tu semana en solitario de {habitName}",
+      "body": "Invita a un amigo para seguir registrándote por tu cuenta, o empiecen un pacto juntos."
+    },
+    "pactAutoContinued": {
+      "title": "Pacto de {habitName}: comenzó el ciclo {cycleNumber}",
+      "body": "Todos en tu pacto cumplieron, así que los mantuvimos juntos otros {durationDays} días. Puedes salir cuando quieras."
     },
     "challengeJoined": {
       "title": "{userName} se unió a tu reto",
       "body": "Tu reto de {habitName} acaba de crecer. Registra hoy para mantenerte adelante."
     },
     "habitsReferralRewardEarned": {
-      "title": "Desbloqueaste Friends with Habits de por vida",
-      "body": "Tus amigos siguieron constantes, así que todo está desbloqueado. Sin pago ni suscripción. Gracias por traerlos."
+      "title": "Desbloqueaste Friends with Habits Plus de por vida",
+      "body": "Tus amigos siguieron constantes, así que Plus es tuyo de por vida. Sin pagar nada. Gracias por traerlos."
     },
     "dailyHabitReminder": {
       "title": "Hora de registrarte",

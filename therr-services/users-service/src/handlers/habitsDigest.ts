@@ -4,6 +4,7 @@ import { parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import { markPauseOffers } from './helpers/habitPause';
+import { autoContinuePact, getLiveSuccessor, shouldAutoContinuePact } from './helpers/pactAutoContinue';
 import enqueueNotification, { EnqueueOutcome } from '../utilities/enqueueNotification';
 import handleHttpError from '../utilities/handleHttpError';
 import {
@@ -78,6 +79,12 @@ import {
     runOnboardingNurturePass,
 } from './helpers/onboardingNurtureDigest';
 import {
+    EMPTY_SOLO_GRACE_REMINDER_COUNTERS,
+    ISoloGraceReminderCounters,
+    runSoloGraceReminderPass,
+} from './helpers/soloGraceReminderDigest';
+import { isSoloGraceCheckinRefused } from './helpers/soloHabitAccess';
+import {
     EMPTY_PACT_INVITE_REMINDER_COUNTERS,
     IPactInviteReminderCounters,
     runPactInviteReminderPass,
@@ -92,6 +99,8 @@ import {
     recordVariantOutcome,
     runComebackLadderPass,
 } from './helpers/retentionMessaging';
+import { isGooglePlayConfigured } from '../api/googlePlay';
+import { IBillingReconcileCounters, runDailyBillingReconcile } from './helpers/subscriptionReconcile';
 
 // Upper bound per run so a runaway pact count can't turn the digest into a
 // multi-minute request. Raise (or page the query) when active pacts approach
@@ -186,6 +195,10 @@ interface IDigestCounters {
     // announcement is failing while the sweep succeeds — the two are separately
     // caught for exactly that reason.
     pactEndedSent: number;
+    pactsAutoContinued: number;
+    pactAutoContinuedSent: number;
+    // Expired pacts that a live renewal already continues; ended without a `pactEnded`.
+    pactsSupersededExpired: number;
     // Notifications this run decided on that were already queued for the same
     // period. On a second run of the same day every one of the three types
     // lands here instead, which is what makes re-running the digest a no-op.
@@ -264,6 +277,10 @@ interface IDigestCounters {
     // per-habit controls exist to produce. Each counts candidates dropped, not
     // users.
     remindersMutedByHabit: number;
+    // Solo habits whose 7-day grace ended with no invite and no streak left: a check-in on
+    // them is refused with `solo-grace-ended`, so "check in today" would be a promise the
+    // server breaks (#3070). The solo-grace-ending push already asked for the invite.
+    remindersSoloGraceLocked: number;
     partnerActivityMutedByHabit: number;
     pactUpdatesMutedByHabit: number;
     // Users whose `settingsTimezone` was unset or unusable, who therefore fell
@@ -294,6 +311,8 @@ interface IDigestCountersWithRecap extends IDigestCounters {
     // Nested for the same reason. See helpers/openPactHandoff.ts.
     openPactHandoffs: IOpenPactHandoffCounters;
     pactInviteReminders: IPactInviteReminderCounters;
+    // Nested for the same reason. See helpers/soloGraceReminderDigest.ts.
+    soloGraceReminders: ISoloGraceReminderCounters;
     // Nested for the same reason. See helpers/onboardingNurtureDigest.ts.
     onboardingNurture: IOnboardingNurtureCounters;
     // Nested for the same reason. See helpers/podiumWithinReachDigest.ts.
@@ -303,6 +322,9 @@ interface IDigestCountersWithRecap extends IDigestCounters {
     // Nested for the same reason. The lapsed-user back-off, the comeback ladder and the
     // first-checkin / day-two messages — see helpers/retentionMessaging.ts.
     retention: IRetentionCounters;
+    // Nested for the same reason. Play subscription expiry/refund reconcile — see
+    // helpers/subscriptionReconcile.ts (#3274). Null when Play billing is not configured.
+    billingReconcile: IBillingReconcileCounters | null;
 }
 
 /**
@@ -416,16 +438,21 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         joinRequestEmails: { ...EMPTY_JOIN_REQUEST_EMAIL_COUNTERS },
         openPactHandoffs: { ...EMPTY_OPEN_PACT_HANDOFF_COUNTERS },
         pactInviteReminders: { ...EMPTY_PACT_INVITE_REMINDER_COUNTERS },
+        soloGraceReminders: { ...EMPTY_SOLO_GRACE_REMINDER_COUNTERS },
         onboardingNurture: emptyOnboardingNurtureCounters(),
         podiumWithinReach: { ...EMPTY_PODIUM_WITHIN_REACH_COUNTERS },
         demotionRisk: { ...EMPTY_DEMOTION_RISK_COUNTERS },
         retention: emptyRetentionCounters(),
+        billingReconcile: null,
         pactsEvaluated: 0,
         pactsExpired: 0,
         streakAtRiskSent: 0,
         partnerMissedSent: 0,
         pactExpiringSent: 0,
         pactEndedSent: 0,
+        pactsAutoContinued: 0,
+        pactAutoContinuedSent: 0,
+        pactsSupersededExpired: 0,
         deduped: 0,
         errors: 0,
         habitsEvaluated: 0,
@@ -447,6 +474,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         remindersMutedByPreference: 0,
         lastChanceMutedByPreference: 0,
         remindersMutedByHabit: 0,
+        remindersSoloGraceLocked: 0,
         partnerActivityMutedByHabit: 0,
         pactUpdatesMutedByHabit: 0,
         usersWithoutTimezone: 0,
@@ -489,6 +517,13 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 });
             }),
         closeElapsedLeaderboardPeriods(),
+        // Revoke premium for lapsed or refunded purchases. Rides this firing for the same
+        // reason the streak pass does: no spare scheduler job. Never throws; idempotent.
+        isGooglePlayConfigured()
+            ? runDailyBillingReconcile().then((result) => {
+                counters.billingReconcile = result;
+            })
+            : Promise.resolve(),
     ]);
 
     /**
@@ -645,6 +680,100 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         });
         // eslint-disable-next-line no-restricted-syntax
         for (const expiring of expiredPacts) {
+            // Already continued: a member renewed by hand, or an earlier run auto-continued it and
+            // then failed to expire it. Its members are in the next cycle, so the pact just ends —
+            // no `pactEnded`, whose renew offer `renewPact` would refuse with a successor live.
+            // A failed read falls through to the paths below, as every run before this one did.
+            // eslint-disable-next-line no-await-in-loop
+            const liveSuccessor = await getLiveSuccessor(expiring.id).catch(() => undefined);
+            if (liveSuccessor) {
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    await Store.pacts.expire(expiring.id);
+                    counters.pactsExpired += 1;
+                    counters.pactsSupersededExpired += 1;
+                } catch (err: any) {
+                    counters.errors += 1;
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message, 'Habits digest: failed to expire a superseded pact'],
+                        traceArgs: { pactId: expiring.id, 'successor.id': liveSuccessor.id },
+                    });
+                }
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            // Auto-continue (#3271, helpers/pactAutoContinue.ts): a pact whose members all checked
+            // in during its final week starts its next cycle with everyone still active, instead
+            // of ending and asking the partner to accept again. Anything that fails here falls
+            // through to the ordinary end below, which is what every run before this one did.
+            let continuedPact: any = null;
+            let continuingMembers: any[] = [];
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                continuingMembers = (await Store.pactMembers.getByPactId(expiring.id))
+                    .filter((m: any) => m.status === 'active');
+                // eslint-disable-next-line no-await-in-loop
+                if (await shouldAutoContinuePact(expiring, continuingMembers)) {
+                    // eslint-disable-next-line no-await-in-loop
+                    continuedPact = await autoContinuePact(expiring, continuingMembers);
+                }
+            } catch (err: any) {
+                counters.errors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: failed to auto-continue pact; ending it instead'],
+                    traceArgs: { pactId: expiring.id },
+                });
+            }
+
+            if (continuedPact) {
+                counters.pactsAutoContinued += 1;
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    const continuedHabitName = await getHabitName(expiring.habitGoalId);
+                    // eslint-disable-next-line no-await-in-loop
+                    await habitNotificationPrefs.prime(continuingMembers.map((member: any) => ({
+                        userId: member.userId,
+                        habitGoalId: expiring.habitGoalId,
+                    })));
+                    // eslint-disable-next-line no-await-in-loop
+                    const continuedQueued = await Promise.all(continuingMembers.map(async (member: any) => {
+                        const prefs = habitNotificationPrefs.peek(member.userId, expiring.habitGoalId);
+                        if (!prefs.notifyPactUpdates) {
+                            counters.pactUpdatesMutedByHabit += 1;
+                            return false;
+                        }
+                        // Dateless key, like pact-ended: a cycle continues exactly once.
+                        return queuePush(
+                            member.userId,
+                            PushNotifications.Types.pactAutoContinued,
+                            `pact-auto-continued:${expiring.id}`,
+                            {
+                                pactId: continuedPact.id,
+                                habitName: continuedHabitName,
+                                durationDays: Number(continuedPact.durationDays || expiring.durationDays || 30),
+                                cycleNumber: Number(continuedPact.renewalCycleNumber || 2),
+                            },
+                        );
+                    }));
+                    counters.pactAutoContinuedSent += continuedQueued.filter(Boolean).length;
+                } catch (err: any) {
+                    counters.errors += 1;
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message, 'Habits digest: failed to announce auto-continued pact'],
+                        traceArgs: { pactId: expiring.id, 'successor.id': continuedPact.id },
+                    });
+                }
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
             try {
                 // eslint-disable-next-line no-await-in-loop
                 await Store.pacts.expire(expiring.id);
@@ -1356,6 +1485,21 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     continue;
                 }
 
+                // A locked solo-grace habit (#3070). Judged after the cheap gates and before
+                // the due-today one, and only reads anything for a row whose grace has ended
+                // with no streak — see `isSoloGraceCheckinRefused`.
+                // eslint-disable-next-line no-await-in-loop
+                if (await isSoloGraceCheckinRefused({
+                    userId: habit.userId,
+                    row: habit,
+                    currentStreak: Number(habit.currentStreak) || 0,
+                    hasActivePact: !!habit.activePactId,
+                })) {
+                    counters.remindersSoloGraceLocked += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+
                 if (!shouldNudgeToday(habit, today)) {
                     counters.remindersNotDue += 1;
                     // eslint-disable-next-line no-continue
@@ -1790,6 +1934,21 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     messages: [err?.message, 'Habits digest: the onboarding nurture pass failed'],
                 });
                 return emptyOnboardingNurtureCounters();
+            });
+
+        // Best-effort, like the passes above. Each reminder is claimed in habits.onboarding_messages
+        // before it is sent, so a re-run, or a retry after a partial failure, sends nobody a second.
+        counters.soloGraceReminders = await runSoloGraceReminderPass(queuePushOutcome, {
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the solo grace reminder pass failed'],
+                });
+                return { ...EMPTY_SOLO_GRACE_REMINDER_COUNTERS, errors: 1 };
             });
 
         // Leaderboard podium-within-reach. A no-op except on the Sunday run, the last before the

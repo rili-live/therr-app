@@ -9,6 +9,7 @@ import {
     USER_HABITS_TABLE_NAME,
     USERS_TABLE_NAME,
 } from './tableNames';
+import { USER_DEVICE_TOKENS_TABLE_NAME } from './UserDeviceTokensStore';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -23,6 +24,31 @@ export interface INoHabitCandidateRow {
     isUnclaimed: boolean | null;
     settingsEmailReminders: boolean | null;
     settingsLocale: string | null;
+}
+
+/** A first solo habit whose grace week ends soon, with no invite shared yet (#3267). */
+export interface ISoloGraceEndingCandidateRow {
+    userId: string;
+    userHabitId: string;
+    habitGoalId: string;
+    habitGoalName: string | null;
+    soloGraceStartedAt: Date;
+    email: string | null;
+    firstName: string | null;
+    userName: string | null;
+    isUnclaimed: boolean | null;
+    settingsEmailReminders: boolean | null;
+    settingsLocale: string | null;
+    accessLevels: string[] | null;
+}
+
+/** The claim key for the solo-grace day-6 reminder. Once per grace row, ever, so no date. */
+export const soloGraceReminderMessageKey = (userHabitId: string) => `solo-grace:${userHabitId}:d6`;
+
+/** A Habits account eligible for this year's New Year pact push (#3296). */
+export interface INewYearPactCandidateRow {
+    userId: string;
+    settingsPushMarketing: boolean | null;
 }
 
 /** A Habits account that has earned the founder offer by checking in, still without a partner. */
@@ -220,6 +246,56 @@ export default class OnboardingMessagesStore {
     }
 
     /**
+     * Active solo-grace habits whose grace ends between `endsAfter` and `endsBefore` (both computed
+     * by the caller from SOLO_GRACE_DAYS), with no shared invite and no day-6 reminder claimed yet.
+     * Invites sent and entitlement are judged by the caller per user; a habit now backed by an
+     * active pact is left out here, because the grace no longer applies to it.
+     */
+    getSoloGraceEndingCandidates(
+        graceDays: number,
+        endsAfter: Date,
+        endsBefore: Date,
+        limit: number,
+    ): Promise<ISoloGraceEndingCandidateRow[]> {
+        const endsAtSql = `h."soloGraceStartedAt" + make_interval(days => ${Math.trunc(Number(graceDays))})`;
+        const queryString = knexBuilder
+            .select([
+                'h.userId',
+                'h.id as userHabitId',
+                'h.habitGoalId',
+                'g.name as habitGoalName',
+                'h.soloGraceStartedAt',
+                'u.email',
+                'u.firstName',
+                'u.userName',
+                'u.isUnclaimed',
+                'u.settingsEmailReminders',
+                'u.settingsLocale',
+                'u.accessLevels',
+            ])
+            .from(`${USER_HABITS_TABLE_NAME} as h`)
+            .innerJoin(`${USERS_TABLE_NAME} as u`, 'u.id', 'h.userId')
+            .leftJoin(`${HABIT_GOALS_TABLE_NAME} as g`, 'g.id', 'h.habitGoalId')
+            .where('h.status', 'active')
+            .whereNotNull('h.soloGraceStartedAt')
+            .whereNull('h.soloGraceInviteSharedAt')
+            .andWhereRaw(`${endsAtSql} > ? AND ${endsAtSql} <= ?`, [endsAfter, endsBefore])
+            .andWhere((builder) => {
+                builder.where('u.settingsIsAccountSoftDeleted', false).orWhereNull('u.settingsIsAccountSoftDeleted');
+            })
+            .andWhereRaw(`NOT EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS m`
+                + ` INNER JOIN ${PACTS_TABLE_NAME} AS p ON p."id" = m."pactId" AND p."status" = 'active'`
+                + ' WHERE m."userId" = h."userId" AND m."status" = \'active\' AND p."habitGoalId" = h."habitGoalId")')
+            .andWhereRaw(`NOT EXISTS (SELECT 1 FROM ${ONBOARDING_MESSAGES_TABLE_NAME} AS o`
+                + ' WHERE o."userId" = h."userId" AND o."messageKey" = \'solo-grace:\' || h."id" || \':d6\')')
+            .orderBy('h.soloGraceStartedAt', 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
      * Accounts on `brand` for at least the window, with `minCheckins` or more completed check-ins,
      * and no live partner: no active pact in which someone else is also active. Entitlement is
      * judged by the caller from `accessLevels`, which is where every entitlement check reads it.
@@ -263,6 +339,47 @@ export default class OnboardingMessagesStore {
             ...row,
             completedCheckins: Number(row.completedCheckins) || 0,
         })));
+    }
+
+    /**
+     * Everyone enrolled in the brand who has not had this year's New Year pact push (#3296) and can
+     * receive it: real, live accounts with a device registered on this brand and neither habit nor
+     * marketing pushes switched off. Oldest first.
+     *
+     * Reach is filtered here, not only in the pass, because the pass leaves an unreachable user
+     * unclaimed: had they stayed in this list they would come back on every run, oldest first, and
+     * enough of them would fill the row cap and keep newer, reachable accounts from ever being read.
+     * The pass still re-checks the same three things against its own reads.
+     */
+    getNewYearPactCandidates(brand: string, messageKey: string, limit: number): Promise<INewYearPactCandidateRow[]> {
+        const queryString = knexBuilder
+            .select(['u.id as userId', 'u.settingsPushMarketing'])
+            .from(`${USERS_TABLE_NAME} as u`)
+            .whereRaw('u."brandVariations" @> ?::jsonb', [JSON.stringify([{ brand }])])
+            .andWhere((builder) => {
+                builder.where('u.isBot', false).orWhereNull('u.isBot');
+            })
+            .andWhere((builder) => {
+                builder.where('u.settingsIsAccountSoftDeleted', false).orWhereNull('u.settingsIsAccountSoftDeleted');
+            })
+            .andWhere((builder) => {
+                builder.where('u.settingsPushHabitReminders', true).orWhereNull('u.settingsPushHabitReminders');
+            })
+            .andWhere((builder) => {
+                builder.where('u.settingsPushMarketing', true).orWhereNull('u.settingsPushMarketing');
+            })
+            .whereExists((builder) => {
+                builder.select(knexBuilder.raw('1'))
+                    .from(`${USER_DEVICE_TOKENS_TABLE_NAME} as t`)
+                    .whereRaw('t."userId" = u."id"')
+                    .andWhere('t.brandVariation', brand);
+            })
+            .andWhereRaw(notClaimedSql('u."id"'), [messageKey])
+            .orderBy('u.createdAt', 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
     }
 
     /**

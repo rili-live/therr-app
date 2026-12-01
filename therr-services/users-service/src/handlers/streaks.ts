@@ -1,5 +1,5 @@
 import { RequestHandler } from 'express';
-import { ErrorCodes } from 'therr-js-utilities/constants';
+import { ErrorCodes, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
@@ -12,6 +12,11 @@ import {
 } from '../utilities/streakHelpers';
 import { getLocalDate, resolveCheckinTimeZone } from '../utilities/dailyStreak';
 import { liveStreakFields, loadLiveStreaks, resolveUserToday } from './helpers/liveStreakRead';
+import {
+    STREAK_REPAIRED_EVENT,
+    findRepairableBreak,
+    getRepairedStreak,
+} from '../utilities/streakShield';
 
 /**
  * The computed fields every streak response carries, judged on the streak as it stands today
@@ -294,6 +299,99 @@ const useGraceDay: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:STREAKS_ROUTES:ERROR' }));
 };
 
+/**
+ * Streak Shield repair (#3276): a Plus account undoes its most recent streak break,
+ * once, within 48 hours of it. The streak becomes the run that broke plus whatever
+ * was rebuilt since (`getRepairedStreak`).
+ *
+ * 402 for a free account — the client shows the Plus paywall from that, never before
+ * the user asked. 409 when there is nothing to repair (no recent break, already
+ * repaired, or a concurrent repair won). The repair is recorded as a `repaired`
+ * history event, which is what makes it once-per-break.
+ *
+ * `currentStreakStartDate` is left as it is: the reset cleared the old run's start
+ * and history does not hold it, so the date marks the rebuilt run. Only the count is
+ * restored, which is what every surface renders.
+ */
+const repairStreak: RequestHandler = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+
+    try {
+        const streak = await Store.streaks.getById(id);
+        if (!streak) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.streaks.notFound'),
+                statusCode: 404,
+                errorCode: ErrorCodes.NOT_FOUND,
+            });
+        }
+        if (streak.userId !== userId) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.streaks.notAuthorizedToModify'),
+                statusCode: 403,
+                errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
+
+        // From the DB, not the token: a lapsed subscriber's JWT can still say premium.
+        const [user] = await Store.users.findUser({ id: userId }, ['accessLevels']);
+        if (!hasHabitsPremiumEntitlement(user?.accessLevels as string[] | undefined)) {
+            return res.status(402).send({
+                error: 'plus-required',
+                message: translate(locale, 'errorMessages.streaks.repairRequiresPlus'),
+            });
+        }
+
+        const history = await Store.streaks.getHistoryByStreakId(id, 30);
+        const brokenRun = findRepairableBreak(history, Date.now());
+        if (!brokenRun) {
+            return res.status(409).send({
+                error: 'nothing-to-repair',
+                message: translate(locale, 'errorMessages.streaks.nothingToRepair'),
+            });
+        }
+
+        const restored = getRepairedStreak(brokenRun.streakBefore, streak.currentStreak);
+        const updated = await Store.streaks.repairStreak(
+            id,
+            streak.currentStreak,
+            restored,
+            Math.max(Number(streak.longestStreak) || 0, restored),
+        );
+        if (!updated) {
+            return res.status(409).send({
+                error: 'nothing-to-repair',
+                message: translate(locale, 'errorMessages.streaks.nothingToRepair'),
+            });
+        }
+
+        const [tzUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
+        const today = getLocalDate(resolveCheckinTimeZone(tzUser?.settingsTimezone, req.query?.timeZone));
+        await Store.streaks.createHistoryEntry({
+            streakId: id,
+            userId,
+            eventType: STREAK_REPAIRED_EVENT,
+            eventDate: today,
+            streakBefore: streak.currentStreak,
+            streakAfter: restored,
+        });
+
+        // Judged live like every other streak read (#3285). A repair only ever follows the
+        // check-in that reset the streak, so `lastCompletedDate` is recent and the restored
+        // count is what comes back.
+        const [enriched] = await enrichStreaks([updated], () => today);
+        return res.status(200).send({
+            ...enriched,
+            restoredFrom: brokenRun.streakBefore,
+        });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:STREAKS_ROUTES:ERROR' });
+    }
+};
+
 export {
     getStreak,
     getUserStreaks,
@@ -304,4 +402,5 @@ export {
     getMilestones,
     getTopStreaks,
     useGraceDay,
+    repairStreak,
 };

@@ -365,17 +365,18 @@ export default class UsersStore {
     }
 
     /**
-     * Saves `timeZone` as the user's zone only when they have none yet, and reports whether it
-     * wrote. Conditional in SQL rather than read-then-write, so it can never overwrite a zone
-     * that push registration or the settings screen saved in the meantime — those are the
-     * user's own choice and always win over a device zone seen on a check-in.
+     * Saves a zone only for an account that has none (#3291). Push registration is the only
+     * other writer, so about half of users — those with no push token — would otherwise fall
+     * back to America/Chicago for the weekly recap, digest scheduling and league close. The
+     * NULL/empty condition is in the UPDATE itself, so a zone saved by push registration in
+     * the meantime is never overwritten. Resolves whether a row was written.
      */
-    setTimeZoneIfUnset(userId: string, timeZone: string): Promise<boolean> {
+    setTimezoneIfUnset(userId: string, timeZone: string): Promise<boolean> {
         const queryString = knexBuilder
             .update({ settingsTimezone: timeZone })
             .into(USERS_TABLE_NAME)
             .where({ id: userId })
-            .where((qb) => qb.whereNull('settingsTimezone').orWhere('settingsTimezone', ''))
+            .andWhere((qb) => qb.whereNull('settingsTimezone').orWhere('settingsTimezone', ''))
             .returning('id')
             .toString();
 

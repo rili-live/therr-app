@@ -807,21 +807,18 @@ export default class HabitCheckinsStore {
     }
 
     /**
-     * Claims "first completion for this habit+date" for a check-in row, atomically. True for
-     * exactly one caller per row: the one whose UPDATE flipped `contributedToStreak` from false.
-     *
-     * The flag used to be read off the upsert and written only at the end of the credit path,
-     * about thirty awaits later, so two concurrent requests for the same check-in (the tray
-     * quick-action plus an in-app tap, an interceptor retry, a replayed offline-queue request)
-     * both saw `false` and both credited the streak, XP and partner pushes. Postgres re-checks
-     * the WHERE after waiting on the row lock, so the second writer matches no row. Same pattern
-     * as `claimProofXp`.
+     * Claims the streak credit for a completed check-in: flips `contributedToStreak` from false
+     * to true and resolves `true` only for the one caller whose UPDATE matched (#3284). Two
+     * concurrent requests for the same check-in (a tray quick action plus an in-app tap, an
+     * interceptor retry, a replayed queued request) both see `contributedToStreak=false` from
+     * the upsert; only the claim decides which of them runs the credit path. Same pattern as
+     * `claimProofXp`.
      */
     claimStreakContribution(id: string): Promise<boolean> {
         const queryString = knexBuilder
+            .where({ id, contributedToStreak: false })
             .update({ contributedToStreak: true, updatedAt: new Date() })
             .into(HABIT_CHECKINS_TABLE_NAME)
-            .where({ id, contributedToStreak: false })
             .returning('id')
             .toString();
 

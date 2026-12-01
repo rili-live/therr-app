@@ -6,7 +6,7 @@ import * as googlePlay from '../../src/api/googlePlay';
 import { getPremiumOffer, verifyPremiumPurchase } from '../../src/handlers/habitsPremium';
 
 /**
- * The $6.99/month premium subscription.
+ * The Plus subscription (one product, monthly and annual base plans).
  *
  * The cases below are the ones where getting it wrong costs real money or a real
  * account: granting on an unverified token, granting a subscription that is not
@@ -106,6 +106,31 @@ describe('HABITS premium subscription verification', () => {
         }) as any, res, (() => {}) as any);
 
         expect(upsertStub.firstCall.args[0].orderId).to.equal('GPA.5678');
+    });
+
+    it('stores price, currency, base plan and offer from the verified line item (#3277)', async () => {
+        const playSub = activePlaySub() as any;
+        playSub.lineItems[0].autoRenewingPlan.recurringPrice = { currencyCode: 'MXN', units: '299', nanos: 0 };
+        playSub.lineItems[0].offerDetails = { basePlanId: 'annual', offerId: 'trial', offerTags: ['trial'] };
+        getSubscriptionStub.resolves(playSub);
+
+        const res = makeRes();
+        await verifyPremiumPurchase(makeReq() as any, res, (() => {}) as any);
+
+        const written = upsertStub.firstCall.args[0];
+        expect(written.priceAmountMicros).to.equal('299000000');
+        expect(written.priceCurrencyCode).to.equal('MXN');
+        expect(written.basePlanId).to.equal('annual');
+        expect(written.offerId).to.equal('trial');
+    });
+
+    it('stores null plan fields rather than guessing when Play omits them', async () => {
+        const res = makeRes();
+        await verifyPremiumPurchase(makeReq() as any, res, (() => {}) as any);
+
+        const written = upsertStub.firstCall.args[0];
+        expect(written.priceAmountMicros).to.equal(null);
+        expect(written.basePlanId).to.equal(null);
     });
 
     it('grants the premium access level on a verified active subscription', async () => {

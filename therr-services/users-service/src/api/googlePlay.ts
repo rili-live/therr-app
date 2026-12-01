@@ -112,11 +112,34 @@ export interface IPlayProductPurchase {
  * than in the path (the v2 get is keyed by token alone), so it is the field the
  * caller validates the purchase against.
  */
+export interface IPlayMoney {
+    currencyCode?: string;
+    /** Whole units, as a string (int64). */
+    units?: string;
+    /** Fractional units in billionths (0..999,999,999). */
+    nanos?: number;
+}
+
 export interface IPlaySubscriptionLineItem {
     productId?: string;
     /** RFC3339. The moment access lapses if not renewed — the real expiry clock. */
     expiryTime?: string;
-    autoRenewingPlan?: { autoRenewEnabled?: boolean };
+    autoRenewingPlan?: {
+        autoRenewEnabled?: boolean;
+        /** What the next renewal charges. Absent on a prepaid plan. */
+        recurringPrice?: IPlayMoney;
+    };
+    /**
+     * Which base plan and offer this line item was bought on. One product carries
+     * several base plans (Plus `monthly` and `annual`), so this — not the product id —
+     * is what tells a monthly subscriber from an annual one, and a trial from a
+     * full-price start.
+     */
+    offerDetails?: {
+        basePlanId?: string;
+        offerId?: string;
+        offerTags?: string[];
+    };
 }
 
 /**
@@ -332,6 +355,73 @@ export const acknowledgeSubscriptionPurchase = async (
     });
 };
 
+/**
+ * Convert Play's `Money` to micros (the unit `priceAmountMicros` columns hold),
+ * as a string because it can exceed 2^53 for large currencies. Undefined when
+ * Play sent nothing usable, which callers store as NULL rather than as 0 — a $0
+ * subscription would read as "free" in every revenue query.
+ */
+export const moneyToMicros = (money: IPlayMoney | undefined): string | undefined => {
+    if (!money || (money.units === undefined && money.nanos === undefined)) {
+        return undefined;
+    }
+
+    const units = BigInt(money.units || '0');
+    const micros = units * BigInt(1000000) + BigInt(Math.round((money.nanos || 0) / 1000));
+
+    return micros.toString();
+};
+
+/** One entry of `purchases.voidedpurchases.list`. */
+export interface IPlayVoidedPurchase {
+    purchaseToken?: string;
+    orderId?: string;
+    /** Epoch millis, as a string. */
+    voidedTimeMillis?: string;
+    /** 0 user, 1 developer, 2 Google. */
+    voidedSource?: number;
+    /** 0 other, 1 remorse, 2 not received, 3 defective, 4 accidental, 5 fraud, 6 friendly fraud, 7 chargeback. */
+    voidedReason?: number;
+}
+
+/**
+ * Every purchase voided (refunded, charged back, or revoked) since `startTime`.
+ *
+ * `type: 1` asks for subscriptions as well as one-time products; without it Play
+ * returns one-time products only. Play keeps 30 days of history, so a daily caller
+ * passing a few days of overlap never misses one, and the caller's writes are
+ * idempotent so overlap costs nothing. Pages are followed to the end (1,000 per
+ * page; a page cap stops a runaway loop rather than a real backlog).
+ */
+export const listVoidedPurchases = async (startTime: Date): Promise<IPlayVoidedPurchase[]> => {
+    const headers = await getAuthHeaders();
+    const packageName = getPackageName();
+    const url = `${PLAY_API_BASE}/applications/${encodeURIComponent(packageName)}/purchases/voidedpurchases`;
+    const results: IPlayVoidedPurchase[] = [];
+    let token: string | undefined;
+    let pages = 0;
+
+    do {
+        // eslint-disable-next-line no-await-in-loop
+        const response = await axios({
+            method: 'get',
+            url,
+            headers,
+            params: {
+                startTime: String(startTime.getTime()),
+                type: 1,
+                maxResults: 1000,
+                ...(token ? { token } : {}),
+            },
+        });
+        results.push(...(response.data?.voidedPurchases || []));
+        token = response.data?.tokenPagination?.nextPageToken;
+        pages += 1;
+    } while (token && pages < 20);
+
+    return results;
+};
+
 export default {
     acknowledgeProductPurchase,
     acknowledgeSubscriptionPurchase,
@@ -339,4 +429,5 @@ export default {
     getProductPurchase,
     getSubscriptionPurchase,
     isGooglePlayConfigured,
+    listVoidedPurchases,
 };
