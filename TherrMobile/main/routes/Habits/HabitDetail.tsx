@@ -101,13 +101,17 @@ interface IStoreProps extends IHabitDetailDispatchProps {
     content: any;
 }
 
+/**
+ * Opened from a retention email's "check in" button (#3286): `highlightCheckin` draws the eye to
+ * it. Read loosely rather than added to the params type, which the route table checks.
+ */
+const isCheckinHighlighted = (params: unknown): boolean => !!(params as { highlightCheckin?: boolean } | undefined)?.highlightCheckin;
+
 export interface IHabitDetailProps extends IStoreProps {
     navigation: any;
     route: {
         params: {
             habitGoalId: string;
-            /** Opened from a retention email's "check in" button (#3286): draw the eye to it. */
-            highlightCheckin?: boolean;
         };
     };
 }
@@ -1583,7 +1587,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
                             <View
                                 testID="habitDetailCheckinWrap"
-                                style={this.props.route?.params?.highlightCheckin && !isCompletedToday ? {
+                                style={isCheckinHighlighted(this.props.route?.params) && !isCompletedToday ? {
                                     borderWidth: 2,
                                     borderColor: this.themeHabits.colors.primary3,
                                     borderRadius: 14,
