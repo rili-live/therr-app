@@ -2236,6 +2236,8 @@
             "checkedInToday": "Registrado hoy",
             "risk": {
                 "streakAtRisk": "Registra hoy para mantener tu racha de {count} días",
+                "streakAtRiskCheckin": "Registra hoy para mantener tu racha de {count} registro",
+                "streakAtRiskCheckins": "Registra hoy para mantener tu racha de {count} registros",
                 "dueToday": "Hoy toca para cumplir tu meta de la semana",
                 "dueSoon": "Te quedan pocos días esta semana"
             },
