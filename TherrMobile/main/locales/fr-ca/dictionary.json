@@ -2367,6 +2367,8 @@
                 }
             },
             "checkinToast": {
+                "queuedBody": "Enregistré sur ce téléphone. La synchronisation se fera quand tu seras de retour en ligne.",
+                "syncedTitle": "Enregistrements hors ligne synchronisés",
                 "title": "Enregistré : {habitName}",
                 "addDetailAction": "Touchez pour ajouter une note ou une photo et gagner des XP bonus",
                 "detailSavedTitle": "Ajouté à l'enregistrement du jour",

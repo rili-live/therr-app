@@ -2367,6 +2367,8 @@
                 }
             },
             "checkinToast": {
+                "queuedBody": "Guardado en este teléfono. Se sincroniza cuando vuelvas a estar en línea.",
+                "syncedTitle": "Registros sin conexión sincronizados",
                 "title": "Registrado: {habitName}",
                 "addDetailAction": "Toca para añadir una nota o foto y ganar XP extra",
                 "detailSavedTitle": "Guardado en el registro de hoy",

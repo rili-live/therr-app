@@ -2367,6 +2367,8 @@
                 }
             },
             "checkinToast": {
+                "queuedBody": "Saved on this phone. It syncs when you're back online.",
+                "syncedTitle": "Offline check-ins synced",
                 "title": "Checked in: {habitName}",
                 "addDetailAction": "Tap to add a note or photo for bonus XP",
                 "detailSavedTitle": "Saved to today's check-in",
