@@ -364,6 +364,25 @@ export default class UsersStore {
         ));
     }
 
+    /**
+     * Saves a zone only for an account that has none (#3291). Push registration is the only
+     * other writer, so about half of users — those with no push token — would otherwise fall
+     * back to America/Chicago for the weekly recap, digest scheduling and league close. The
+     * NULL/empty condition is in the UPDATE itself, so a zone saved by push registration in
+     * the meantime is never overwritten. Resolves whether a row was written.
+     */
+    setTimezoneIfUnset(userId: string, timeZone: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .update({ settingsTimezone: timeZone })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .andWhere((qb) => qb.whereNull('settingsTimezone').orWhere('settingsTimezone', ''))
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
     findUsersWithInterests({
         ids,
     }: IFindUsersArgs, returning: any = ['id', 'userName', 'firstName', 'lastName', 'isSuperUser']) {

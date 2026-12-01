@@ -207,6 +207,35 @@ describe('Integration Tests - Habit Check-ins', () => {
         expect(second.body.id).to.equal(first.body.id);
     });
 
+    // #3284: two identical check-ins in flight at once (a tray quick action plus an in-app tap,
+    // or a retried request) both read contributedToStreak=false from the upsert. Only the one
+    // that wins the atomic claim may credit the streak.
+    it('credits the streak once when the same check-in arrives twice concurrently', async () => {
+        if (skipTests) return;
+        const s = await setup();
+
+        const [a, b] = await Promise.all([
+            checkin(s.userId, tap(s.habitGoalId)),
+            checkin(s.userId, tap(s.habitGoalId)),
+        ]);
+
+        expect(a.statusCode).to.equal(201);
+        expect(b.statusCode).to.equal(201);
+        expect(b.body.id).to.equal(a.body.id);
+
+        const streak = await conn().read.query(
+            'SELECT "currentStreak" FROM habits."streaks" WHERE "userId" = $1 AND "habitGoalId" = $2',
+            [s.userId, s.habitGoalId],
+        );
+        expect(streak.rows[0].currentStreak).to.equal(1);
+
+        const history = await conn().read.query(
+            'SELECT count(*)::int AS n FROM habits."streak_history" WHERE "userId" = $1 AND "eventType" = \'completed\'',
+            [s.userId],
+        );
+        expect(history.rows[0].n, 'one completion row').to.equal(1);
+    });
+
     it('spends a streak freeze across a missed day', async () => {
         if (skipTests) return;
         const s = await setup();

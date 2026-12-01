@@ -372,6 +372,46 @@ describe('Habits digest — daily reminder pass', () => {
         expect(counters.pactsCapped).to.equal(false);
     });
 
+    // #3070: a solo habit whose 7-day grace ended with no invite and no streak refuses check-ins
+    // (403 solo-grace-ended), so "check in today" would promise something the server refuses.
+    describe('solo-grace lock', () => {
+        const ENDED = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
+
+        it('skips the reminder for a locked solo-grace habit', async () => {
+            stubDigest({ habits: [soloHabit({ id: 'uh-1', soloGraceStartedAt: ENDED, currentStreak: 0 })] });
+            sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(0);
+
+            const counters = await runDigest();
+
+            expect(queue.ofType('daily-habit-reminder')).to.have.length(0);
+            expect(counters.remindersSoloGraceLocked).to.equal(1);
+        });
+
+        it('still reminds once an invite keeps the habit going', async () => {
+            stubDigest({ habits: [soloHabit({ id: 'uh-1', soloGraceStartedAt: ENDED, currentStreak: 0 })] });
+            sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(1);
+
+            const counters = await runDigest();
+
+            expect(queue.ofType('daily-habit-reminder')).to.have.length(1);
+            expect(counters.remindersSoloGraceLocked).to.equal(0);
+        });
+
+        it('still reminds while a live streak keeps check-ins open (#3267 soft lock)', async () => {
+            stubDigest({
+                habits: [soloHabit({
+                    id: 'uh-1', soloGraceStartedAt: ENDED, currentStreak: 9, streakIsActive: true,
+                })],
+            });
+            const countInvited = sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(0);
+
+            const counters = await runDigest();
+
+            expect(counters.remindersSoloGraceLocked).to.equal(0);
+            expect(countInvited.called, 'read invites for a habit that cannot be locked').to.equal(false);
+        });
+    });
+
     /**
      * Per-habit notification switches.
      *

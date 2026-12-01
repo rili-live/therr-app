@@ -163,11 +163,15 @@ punished exactly the behaviour the app exists to encourage — a user with one
 habit and four accountability partners was at the limit, while a user with five
 solo habits and no friends was not.
 
-**Accepting an invite is capped too.** A friend's invitation can hit the
-paywall. That is deliberate: an uncapped accept path makes the limit meaningless
-for anyone with friends. The escape hatch is free — archiving a habit keeps all
-its check-ins, streaks and journal entries — and the client offers it inline
-next to the upgrade.
+**Accepting an invite gets one guest seat (2026-12, #3314).** The invitee is the
+growth loop, not the revenue, so a friend's invitation no longer meets the
+paywall at the cap: accepting may go one habit over the active cap
+(`HABITS_FREE_HABIT_LIMIT` + 1) and skips the start window. It is one seat, not
+an exemption — an uncapped accept path would make the limit meaningless for
+anyone with friends — so a second accept at limit + 1 gets the usual 402, and
+the accepted habit still counts toward later starts. The escape hatch is free —
+archiving a habit keeps all its check-ins, streaks and journal entries — and the
+client offers it inline next to the upgrade.
 
 **It fails open.** A database error lets the request through. The cap is a
 commercial limit with no integrity stake; the worst case is one extra free

@@ -50,11 +50,13 @@ const buildRes = () => {
     };
 };
 
-const callHandler = async (scheduledDate: string) => {
+const callHandler = async (scheduledDate: string, extraBody: Record<string, any> = {}) => {
     const { captured, res } = buildRes();
     await createCheckin({
         headers: { 'x-userid': USER_ID, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
-        body: { habitGoalId: GOAL_ID, status: 'completed', scheduledDate },
+        body: {
+            habitGoalId: GOAL_ID, status: 'completed', scheduledDate, ...extraBody,
+        },
     } as any, res, (() => undefined) as any);
     return captured;
 };
@@ -69,24 +71,28 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
     let markContributed: sinon.SinonStub;
     let updatePactStreak: sinon.SinonStub;
     let createPactStreakDay: sinon.SinonStub;
+    let setTimezoneIfUnset: sinon.SinonStub;
 
     const setup = ({
         checkinDate,
         contributedToStreak,
         streak,
         pacts = [] as any[],
+        settingsTimezone = 'UTC' as string | null,
     }: {
         checkinDate: string;
         contributedToStreak: boolean;
         streak: Record<string, any>;
         pacts?: any[];
+        settingsTimezone?: string | null;
     }) => {
         sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
         sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves(pacts);
         sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ id: 'uh-1', habitGoalId: GOAL_ID, status: 'active' } as any);
         sinon.stub(Store.userHabits, 'getOrCreate').resolves({ id: 'uh-1' } as any);
         sinon.stub(Store.userHabits, 'getNotificationPreferencesForPairs').resolves({} as any);
-        sinon.stub(Store.users, 'getUserById').resolves([{ id: USER_ID, settingsTimezone: 'UTC' }] as any);
+        sinon.stub(Store.users, 'getUserById').resolves([{ id: USER_ID, settingsTimezone }] as any);
+        setTimezoneIfUnset = sinon.stub(Store.users, 'setTimezoneIfUnset').resolves(true);
         sinon.stub(Store.users, 'findUser').resolves([] as any);
         sinon.stub(Store.habitCheckins, 'createOrUpdate').resolves({
             id: 'checkin-1',
@@ -97,7 +103,10 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
             status: 'completed',
             contributedToStreak,
         } as any);
-        markContributed = sinon.stub(Store.habitCheckins, 'update').resolves({} as any);
+        sinon.stub(Store.habitCheckins, 'update').resolves({} as any);
+        // The claim succeeds only for a row the upsert returned uncredited — as in Postgres,
+        // where its WHERE "contributedToStreak" = false matches nothing otherwise.
+        markContributed = sinon.stub(Store.habitCheckins, 'claimStreakContribution').resolves(!contributedToStreak);
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves([]);
         sinon.stub(Store.habitCheckins, 'countCompletedActiveMembersForPact').resolves(2);
 
@@ -151,6 +160,27 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(resetStreak.called).to.equal(false);
     });
 
+    // #3284: two concurrent requests both read contributedToStreak=false from the upsert. The one
+    // that loses the atomic claim must take the resubmission branch, not credit a second time.
+    it('does not credit a check-in whose streak claim another request already won', async () => {
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            streak: {
+                currentStreak: 4, longestStreak: 4, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+        markContributed.resolves(false);
+
+        const captured = await callHandler(TODAY);
+
+        expect(captured.statusCode).to.equal(201);
+        expect(markContributed.calledOnceWith('checkin-1')).to.equal(true);
+        expect(incrementStreak.called, 'credited the losing request').to.equal(false);
+        expect(recordCompletion.called).to.equal(false);
+        expect(incrementCheckinStats.called).to.equal(false);
+    });
+
     it('counts a first completion for an earlier day without moving the streak backwards', async () => {
         setup({
             checkinDate: TWO_DAYS_AGO,
@@ -170,7 +200,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(useGraceDay.called).to.equal(false);
         expect(resetStreak.called).to.equal(false);
         // Still a real check-in: marked so a later re-save is recognised as already counted.
-        expect(markContributed.calledWith('checkin-1', { contributedToStreak: true })).to.equal(true);
+        expect(markContributed.calledOnceWith('checkin-1')).to.equal(true);
     });
 
     it('records an earlier pact day in the ledger without moving the pact streak backwards', async () => {
@@ -213,5 +243,47 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(captured.statusCode).to.equal(201);
         expect(incrementStreak.calledOnceWith(STREAK_ID, TODAY)).to.equal(true);
         expect(recordCompletion.calledOnce).to.equal(true);
+    });
+
+    // #3291: push registration was the only writer of settingsTimezone.
+    it('saves the device zone at check-in for an account that has none', async () => {
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            settingsTimezone: null,
+            streak: {
+                currentStreak: 0, longestStreak: 0, lastCompletedDate: null, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+
+        await callHandler(TODAY, { timeZone: 'Europe/Paris' });
+
+        expect(setTimezoneIfUnset.calledOnceWith(USER_ID, 'Europe/Paris')).to.equal(true);
+    });
+
+    it('never writes over a saved zone, and ignores an invalid device zone', async () => {
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            streak: {
+                currentStreak: 0, longestStreak: 0, lastCompletedDate: null, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+
+        await callHandler(TODAY, { timeZone: 'Europe/Paris' });
+        expect(setTimezoneIfUnset.called, 'overwrote the saved UTC zone').to.equal(false);
+
+        sinon.restore();
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            settingsTimezone: null,
+            streak: {
+                currentStreak: 0, longestStreak: 0, lastCompletedDate: null, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+
+        await callHandler(TODAY, { timeZone: 'Not/AZone' });
+        expect(setTimezoneIfUnset.called, 'saved an invalid zone').to.equal(false);
     });
 });
