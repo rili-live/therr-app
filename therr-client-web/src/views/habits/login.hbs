@@ -367,13 +367,13 @@
                     // Pages that need a session (e.g. /verify-phone) send the user here with
                     // ?returnTo=. Only same-origin paths are honoured; see safeReturnTo.
                     var returnTo = safeReturnTo();
+                    // Always consume the pending challenge, even when returnTo wins (it is the
+                    // more specific intent): left in place, it detoured the next plain sign-in.
+                    var pendingChallenge = takePendingChallenge();
                     if (returnTo) {
                         dest = returnTo;
-                    } else {
-                        var pendingChallenge = takePendingChallenge();
-                        if (pendingChallenge) {
-                            dest = '/c/' + pendingChallenge;
-                        }
+                    } else if (pendingChallenge) {
+                        dest = '/c/' + pendingChallenge;
                     }
                     window.location.assign(dest);
                 }).catch(function () {
