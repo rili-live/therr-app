@@ -9,7 +9,7 @@ import { CURRENT_BRAND_VARIATION } from './config/brandConfig';
 import REQUEST_PLATFORM from './constants/requestPlatform';
 import getConfig from './utilities/getConfig';
 import UsersActions from './redux/actions/UsersActions';
-import { socketIO } from './socket-io-middleware';
+import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 import { isNonRefreshableAuthUrl } from './utilities/authRequestPaths';
 import { APP_CHECK_HEADER, getAppCheckToken, needsAppCheckToken } from './utilities/appCheck';
 
@@ -133,6 +133,9 @@ const attemptRefresh = (store) => {
                     details: { idToken: newIdToken },
                 },
             });
+
+            // The socket's handshake still carries the expired token; re-open it with the new one.
+            reconnectSocketWithToken(store.getState().user);
 
             isRefreshing = false;
             refreshRetryCount = 0;

@@ -21,6 +21,13 @@ export const socketIO = io(`${getConfig().baseSocketUrl}`, {
     upgrade: false,
     path: `${getConfig().socket.clientPath}`,
     rejectUnauthorized: false,
+    // Identify the brand from the very first handshake. Sign-in (therr-react UsersActions)
+    // carries these keys over when it sets the token; without them the websocket service
+    // treats every action as Therr. See buildLoginSocketQuery.
+    query: {
+        brandVariation: CURRENT_BRAND_VARIATION,
+        platform: 'mobile',
+    },
 });
 
 if (__DEV__) {
@@ -79,6 +86,25 @@ export const updateSocketToken = (user, shouldConnect?: boolean) => {
             }
         }
     }
+};
+
+/**
+ * Re-opens the socket with a refreshed id token.
+ *
+ * The server authenticates every socket action against the token in the handshake, which is
+ * fixed for the life of a connection. Refreshing the token for HTTP alone left the socket on
+ * the expired one: the server answered UNAUTHORIZED, the user reducer disconnected the socket,
+ * and nothing reconnected it, so DMs sent after that went nowhere without an error.
+ */
+export const reconnectSocketWithToken = (user) => {
+    if (!user?.details?.idToken) {
+        return;
+    }
+
+    if (socketIO.connected || socketIO.active) {
+        socketIO.disconnect();
+    }
+    updateSocketToken(user, true);
 };
 
 export default createSocketIoMiddleware(socketIO, `${WEB_CLIENT_PREFIX}:`, {
