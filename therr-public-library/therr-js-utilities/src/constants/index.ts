@@ -82,6 +82,13 @@ import {
     hasHabitsPremiumEntitlement,
 } from './habitsEntitlements';
 import {
+    HABITS_PLUS_BASE_PLANS,
+    HABITS_PLUS_TRIAL_OFFER_TAG,
+    HABITS_FOUNDER_PASS_END_DATE,
+    HABITS_FOUNDER_PASS_ENDS_AT,
+    isFounderPassOnSale,
+} from './habitsPlus';
+import {
     HabitGoalTypes,
     HabitGoalType,
 } from './enums/HabitGoalTypes';
@@ -182,6 +189,11 @@ export {
     DEFAULT_HABITS_REFERRAL_REWARD_ACTIVE_DAYS,
     HABITS_PREMIUM_ACCESS_LEVELS,
     hasHabitsPremiumEntitlement,
+    HABITS_PLUS_BASE_PLANS,
+    HABITS_PLUS_TRIAL_OFFER_TAG,
+    HABITS_FOUNDER_PASS_END_DATE,
+    HABITS_FOUNDER_PASS_ENDS_AT,
+    isFounderPassOnSale,
     HabitGoalTypes,
     HabitGoalType,
     SavingsTargetScopes,

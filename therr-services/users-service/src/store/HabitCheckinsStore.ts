@@ -806,6 +806,25 @@ export default class HabitCheckinsStore {
             .then((response) => Math.max(0, Number(response.rows[0]?.earnedXp) || 0));
     }
 
+    /**
+     * Claims the streak credit for a completed check-in: flips `contributedToStreak` from false
+     * to true and resolves `true` only for the one caller whose UPDATE matched (#3284). Two
+     * concurrent requests for the same check-in (a tray quick action plus an in-app tap, an
+     * interceptor retry, a replayed queued request) both see `contributedToStreak=false` from
+     * the upsert; only the claim decides which of them runs the credit path. Same pattern as
+     * `claimProofXp`.
+     */
+    claimStreakContribution(id: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .where({ id, contributedToStreak: false })
+            .update({ contributedToStreak: true, updatedAt: new Date() })
+            .into(HABIT_CHECKINS_TABLE_NAME)
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
     update(id: string, params: IUpdateHabitCheckinParams) {
         const queryString = knexBuilder
             .where({ id })

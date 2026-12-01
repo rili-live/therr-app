@@ -14,6 +14,8 @@ import {
 } from '../../main/utilities/rewardFeedback';
 // jest.mock calls below are hoisted above these imports by babel-jest.
 import { HabitBuddy } from '../../main/routes/HabitBuddy';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AccessibilityInfo, Platform } from 'react-native';
 
 jest.mock('../../main/components/ButtonMenu/MainButtonMenu', () => () => null);
 jest.mock('../../main/components/BaseStatusBar', () => () => null);
@@ -118,6 +120,81 @@ describe('HabitBuddy screen', () => {
         expect(getMe).toHaveBeenCalled();
         pressButton(tree, 'Give a treat');
         expect(allText(tree)).toContain('The egg wiggles. Someone in there is hungry!');
+        act(() => tree.unmount());
+    });
+});
+
+describe('HabitBuddy treat counter', () => {
+    const storageKey = 'therr:habitBuddy:treatsGiven:user-1';
+    const treatsShown = (tree: renderer.ReactTestRenderer) => tree.root
+        .findAll((node) => typeof node.props.accessibilityLabel === 'string' && node.props.accessibilityLabel.endsWith(' Treats given'))[0]
+        .props.accessibilityLabel.replace(' Treats given', '');
+    const flush = async () => {
+        for (let i = 0; i < 5; i += 1) {
+            await act(async () => { await Promise.resolve(); });
+        }
+    };
+
+    beforeEach(async () => {
+        await AsyncStorage.clear();
+    });
+
+    it('shows the stored count once it loads', async () => {
+        await AsyncStorage.setItem(storageKey, '5');
+        const { tree } = render(buildUser(5, 10));
+        await flush();
+        expect(treatsShown(tree)).toBe('5');
+        act(() => tree.unmount());
+    });
+
+    // Regression (#3306): a treat tapped before the stored count loaded saved 1 over the total.
+    it('keeps a treat tapped before the stored count loads', async () => {
+        await AsyncStorage.setItem(storageKey, '5');
+        const { tree } = render(buildUser(5, 10));
+        pressButton(tree, 'Give a treat');
+        await flush();
+        expect(treatsShown(tree)).toBe('6');
+        expect(await AsyncStorage.getItem(storageKey)).toBe('6');
+        act(() => tree.unmount());
+    });
+
+    it('never carries one account\'s treats into another\'s count', async () => {
+        await AsyncStorage.setItem(storageKey, '5');
+        const { tree } = render(buildUser(5, 10));
+        await flush();
+        const other = { ...buildUser(5, 10), details: { id: 'user-2', createdAt: daysAgo(10) } };
+        act(() => {
+            tree.update(
+                <HabitBuddy navigation={{ setOptions: jest.fn(), navigate: jest.fn() }} user={other}
+                    getMe={jest.fn(() => Promise.resolve())} getMyAchievements={jest.fn(() => Promise.resolve())} />,
+            );
+        });
+        await flush();
+        expect(treatsShown(tree)).toBe('0');
+        expect(await AsyncStorage.getItem('therr:habitBuddy:treatsGiven:user-2')).toBeNull();
+        act(() => tree.unmount());
+    });
+});
+
+describe('HabitBuddy reaction announcements', () => {
+    const originalOS = Platform.OS;
+    afterEach(() => {
+        Object.defineProperty(Platform, 'OS', { configurable: true, get: () => originalOS });
+        jest.restoreAllMocks();
+    });
+
+    // Regression (#3307): Android's live region already reads the bubble; announcing it too doubled it.
+    it.each([
+        ['android', 0],
+        ['ios', 1],
+    ])('on %s announces a reaction %i time(s) explicitly', (os, times) => {
+        Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os });
+        const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+        // The preset's AccessibilityInfo is already a shared jest.fn, so drop calls from earlier tests.
+        announce.mockClear();
+        const { tree } = render(buildUser(5, 10));
+        pressButton(tree, 'Give a treat');
+        expect(announce).toHaveBeenCalledTimes(times as number);
         act(() => tree.unmount());
     });
 });

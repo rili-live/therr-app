@@ -9,6 +9,7 @@ import {
     getMilestones,
     getTopStreaks,
     useGraceDay,
+    repairStreak,
 } from '../handlers/streaks';
 
 const router = express.Router();
@@ -25,5 +26,7 @@ router.get('/', getUserStreaks);
 
 // UPDATE
 router.put('/:id/grace', useGraceDay);
+// Plus Streak Shield: undo the latest break within 48 h (402 for free accounts).
+router.post('/:id/repair', repairStreak);
 
 export default router;

@@ -325,6 +325,7 @@ export const decideNudgeRetention = async (
         }, {
             toName: profile?.firstName || profile?.userName || '',
             habitName: row.payload.habitName,
+            habitGoalId: row.payload.habitGoalId,
             partnerName,
         });
         bucket.emailed += 1;
@@ -508,6 +509,7 @@ export const runComebackLadderPass = async ({
             }, {
                 toName: profile?.firstName || profile?.userName || '',
                 habitName: habit.goalName,
+                habitGoalId: habit.habitGoalId,
                 partnerName,
             });
             bucket.emailed += 1;

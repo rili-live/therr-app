@@ -19,18 +19,21 @@ enum AccessLevels {
   ORGANIZATIONS_SUBSCRIBER = 'user.organizations.subscriber', // Assigned by white-label organization admin when adding a subscriber/customer
   API_ACCESS = 'user.api.access', // Granted to dashboard subscribers to enable API key management
   /**
-   * Added after a verified Google Play subscription to the $6.99/mo premium
-   * tier (users-service habitsPremium handler), and stripped when the
-   * subscription lapses. Distinct from HABITS_LIFETIME so a lapse revocation
+   * Added after a verified Google Play subscription to Friends with Habits Plus
+   * (users-service habitsPremium handler), and removed when the subscription
+   * lapses or is refunded — by the daily digest's reconcile pass and the Play
+   * RTDN handler (users-service handlers/helpers/subscriptionReconcile.ts). Distinct from HABITS_LIFETIME so a lapse revocation
    * never catches a one-time founder; gates read both via
    * `hasHabitsPremiumEntitlement` rather than testing either directly.
    */
   HABITS_PREMIUM = 'user.habits.premium',
   /**
    * Added after a verified Google Play purchase of the one-time founder
-   * "free for life" product. Deliberately distinct from HABITS_PREMIUM: a
-   * subscription-cancelled webhook strips HABITS_PREMIUM, and someone who paid
-   * once for life must never be caught by that. Gates read both via
+   * "free for life" product (the Founder Pass), or by the referral reward.
+   * Deliberately distinct from HABITS_PREMIUM: a lapsed subscription loses
+   * HABITS_PREMIUM, and someone who paid once for life must never be caught by
+   * that. Removed only when Play voids (refunds) the founder purchase and no
+   * other grant stands behind it. Gates read both via
    * `hasHabitsPremiumEntitlement` rather than testing either directly.
    */
   HABITS_LIFETIME = 'user.habits.lifetime',

@@ -91,6 +91,46 @@ export const describeSoloGrace = (
     };
 };
 
+/**
+ * Whether a check-in on this habit today would be refused with `solo-grace-ended` — the same rule
+ * `createCheckin` applies, for callers that must not promise a check-in the server will refuse
+ * (the digest's daily reminder pass, #3070).
+ *
+ * Refused only when all of these hold: the grace was spent on the habit and has ended, no active
+ * pact backs it, the user is short of the keeping invite, the streak has nothing left to keep
+ * (#3267's soft lock), and no paid entitlement lifts it. The reads are taken last and only for a
+ * row that got that far, so the common case costs nothing.
+ */
+export const isSoloGraceCheckinRefused = async ({
+    userId,
+    row,
+    currentStreak,
+    hasActivePact,
+    now = new Date(),
+}: {
+    userId: string;
+    row: Pick<IUserHabitRow, 'id' | 'habitGoalId' | 'soloGraceStartedAt' | 'soloGraceInviteSharedAt'>;
+    currentStreak: number;
+    hasActivePact: boolean;
+    now?: Date;
+}): Promise<boolean> => {
+    if (hasActivePact || currentStreak > 0) {
+        return false;
+    }
+    // Judged with the keeping count first, so the invite count is only read once the window has passed.
+    if (!describeSoloGrace(row, SOLO_GRACE_KEEP_INVITE_COUNT, now)?.hasEnded) {
+        return false;
+    }
+
+    const invitedCount = await Store.pactMembers.countDistinctInvitedByCreator(userId);
+    if (!describeSoloGrace(row, invitedCount, now)?.isLocked) {
+        return false;
+    }
+
+    const [user] = await Store.users.findUser({ id: userId }, ['accessLevels']);
+    return !hasHabitsPremiumEntitlement(user?.accessLevels as string[] | undefined);
+};
+
 const DENIED = (requiredCount: number): ISoloInviteProgress => ({
     // Zero rather than the real count: on the deny path the client renders this as progress,
     // and inventing a number we could not read would show the user a bar that jumps backwards

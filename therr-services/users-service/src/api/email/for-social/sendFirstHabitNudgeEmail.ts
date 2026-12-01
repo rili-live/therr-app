@@ -1,6 +1,7 @@
 import sendEmail from '../sendEmail';
 import { getHostContext } from '../../../constants/hostContext';
 import translate from '../../../utilities/translator';
+import { buildHabitEmailLink } from '../../../utilities/habitEmailLink';
 
 export interface ISendFirstHabitNudgeEmailConfig {
     charset?: string;
@@ -30,7 +31,7 @@ export default (emailParams: ISendFirstHabitNudgeEmailConfig, templateParams: IT
         dearUser: translate(locale, 'emails.firstHabitNudge.dearUser', { toName: templateParams.toName || '' }),
         body1: translate(locale, 'emails.firstHabitNudge.body1'),
         body2: translate(locale, 'emails.firstHabitNudge.body2'),
-        buttonHref: appUrl,
+        buttonHref: buildHabitEmailLink({ appHost: appUrl, medium: 'onboarding', campaign: 'first-habit-nudge' }),
         buttonText: translate(locale, 'emails.firstHabitNudge.buttonText', { brandName: contextConfig.brandName }),
         postBody1: translate(locale, 'emails.firstHabitNudge.postBody1'),
         fromEmailTitle: contextConfig.brandName,

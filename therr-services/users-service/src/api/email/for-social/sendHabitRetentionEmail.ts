@@ -2,6 +2,7 @@ import sendEmail from '../sendEmail';
 import { getHostContext } from '../../../constants/hostContext';
 import translate from '../../../utilities/translator';
 import { RetentionMessageVariant } from '../../../utilities/retentionLadder';
+import { buildHabitEmailLink } from '../../../utilities/habitEmailLink';
 
 export interface ISendHabitRetentionEmailConfig {
     charset?: string;
@@ -14,6 +15,8 @@ export interface ISendHabitRetentionEmailConfig {
 export interface ITemplateParams {
     toName?: string;
     habitName: string;
+    /** The habit the email is about: the button opens it with check-in intent (#3286). */
+    habitGoalId?: string | null;
     /** Set only when the habit is shared with an active partner. Selects the partner-naming body. */
     partnerName?: string;
 }
@@ -55,7 +58,12 @@ export default (
         dearUser: translate(locale, 'emails.habitRetention.dearUser', params),
         body1: translate(locale, templateParams.partnerName ? `${base}.body1WithPartner` : `${base}.body1`, params),
         body2: translate(locale, `${base}.body2`, params),
-        buttonHref: appUrl,
+        buttonHref: buildHabitEmailLink({
+            appHost: appUrl,
+            habitGoalId: templateParams.habitGoalId,
+            medium: 'retention',
+            campaign: variant,
+        }),
         buttonText: translate(locale, 'emails.habitRetention.buttonText', params),
         postBody1: translate(locale, 'emails.habitRetention.postBody1', params),
         fromEmailTitle: contextConfig.brandName,
