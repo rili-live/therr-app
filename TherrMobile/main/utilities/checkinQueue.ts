@@ -116,9 +116,14 @@ export const drainCheckinQueue = async (
     isDraining = true;
     try {
         const queue = (await readQueue(storage)).sort((a, b) => a.queuedAt - b.queuedAt);
+        // Entries this drain is done with (sent, refused or expired), by key *and* tap time, so a
+        // re-tap of the same habit queued meanwhile is not mistaken for the one already sent.
+        const handled = new Set<string>();
+        const stampOf = (entry: IQueuedCheckin) => `${keyOf(entry)}|${entry.queuedAt}`;
         for (let i = 0; i < queue.length; i += 1) {
             const entry = queue[i];
             if (now - entry.queuedAt > MAX_QUEUE_AGE_MS) {
+                handled.add(stampOf(entry));
                 continue;
             }
             const body = {
@@ -131,14 +136,20 @@ export const drainCheckinQueue = async (
             try {
                 await send(body);
                 result.sent.push(entry);
+                handled.add(stampOf(entry));
             } catch (error) {
                 if (isTransientCheckinError(error)) {
-                    result.remaining = queue.slice(i);
                     break;
                 }
                 result.refused.push({ entry, error });
+                handled.add(stampOf(entry));
             }
         }
+        // Written back against what storage holds now, not the snapshot read above: a check-in
+        // whose request failed while this drain waited on the network was queued meanwhile, and
+        // writing the snapshot's remainder would erase it — shown as done, never sent.
+        const latest = await readQueue(storage);
+        result.remaining = latest.filter((entry) => !handled.has(stampOf(entry)) && now - entry.queuedAt <= MAX_QUEUE_AGE_MS);
         await writeQueue(storage, result.remaining);
         return result;
     } finally {

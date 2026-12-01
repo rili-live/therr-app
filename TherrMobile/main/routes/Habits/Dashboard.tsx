@@ -768,7 +768,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 enqueueStreakCelebration(checkin?.dailyStreak);
             })
             .catch((err) => {
-                // No answer at all (offline, a timeout, a 5xx): keep it done on screen and replay
+                // No answer at all (offline, a timeout, a 502–504): keep it done on screen and replay
                 // it when the connection returns. Safe because the server claims the day's first
                 // completion atomically (#3284), so a replay can never credit twice.
                 if (isTransientCheckinError(err)) {

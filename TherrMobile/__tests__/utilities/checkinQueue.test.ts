@@ -87,6 +87,29 @@ describe('offline check-in queue', () => {
         expect(await readQueue(storage)).toHaveLength(0);
     });
 
+    it('keeps a check-in queued while a drain is waiting on the network', async () => {
+        const storage = memoryStorage();
+        await enqueueCheckin(storage, body('read'), 1);
+
+        // The drain's request for "read" is slow; while it waits, a tap on "run" fails and is
+        // queued. The drain then finishes and must not write its stale snapshot over it.
+        let releaseSend: () => void = () => {};
+        let markSendStarted: () => void = () => {};
+        const sendStarted = new Promise<void>((resolve) => { markSendStarted = resolve; });
+        const draining = drainCheckinQueue(storage, () => new Promise<void>((done) => {
+            releaseSend = done;
+            markSendStarted();
+        }), 10);
+
+        await sendStarted;
+        await enqueueCheckin(storage, body('run'), 5);
+        releaseSend();
+        const drained = await draining;
+
+        expect(drained.sent).toEqual([expect.objectContaining({ habitGoalId: 'read' })]);
+        expect((await readQueue(storage)).map((entry) => entry.habitGoalId)).toEqual(['run']);
+    });
+
     it('drops a queued check-in too old to matter', async () => {
         const storage = memoryStorage();
         await enqueueCheckin(storage, body('read'), 0);

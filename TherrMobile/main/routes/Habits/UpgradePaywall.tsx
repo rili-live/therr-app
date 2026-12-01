@@ -486,12 +486,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
             }
 
             // Bought against the selected base plan's offer — never "whichever offer
-            // Play returned first" (#3275). Re-read here if the first fetch missed it.
-            if (!this.state.plusPlans.length && this.premiumProduct) {
-                const plusPlans = listPlusPlans(this.premiumProduct);
-                this.setState({ plusPlans, selectedBasePlanId: plusPlans[0]?.basePlanId || null });
-            }
-
+            // Play returned first" (#3275).
             const plan = this.getSelectedPlan();
 
             if (!plan?.offerToken) {

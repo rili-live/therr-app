@@ -19,7 +19,7 @@ import { buildStyles as buildConfirmModalStyles } from '../../styles/modal/confi
 import { buildStyles as buildFTUIStyles } from '../../styles/first-time-ui';
 import RegisterForm from './RegisterForm';
 import PhoneSignupForm, { PhoneSignupStep } from './PhoneSignupForm';
-import { storePendingInvite } from '../../utilities/pendingInvite';
+import { getSsoInviteFields, storePendingInvite } from '../../utilities/pendingInvite';
 import { bindActionCreators } from 'redux';
 import UsersActions from '../../redux/actions/UsersActions';
 import setPreLoginLocale from '../../redux/actions/setPreLoginLocale';
@@ -235,10 +235,16 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
         }
 
         this.setState({ isSSOSubmitting: true });
-        this.props
-            .login(ssoUserDetails, {
+        // A first Google/Apple sign-in is a sign-up, so it carries the invite that brought the
+        // user here (#3259) — an `/invite/<username>` link lands on this screen with the SSO
+        // buttons leading, and without this the invitee is never connected to their friend.
+        getSsoInviteFields(AsyncStorage, {
+            inviteCode: this.props.route?.params?.inviteCode,
+            inviteToken: this.props.route?.params?.inviteToken,
+        })
+            .then((inviteFields) => this.props.login({ ...ssoUserDetails, ...inviteFields }, {
                 googleSSOIdToken: ssoUserDetails.idToken,
-            })
+            }))
             .catch((error: any) => {
                 const { title, message } = getLoginErrorCopy(error, this.translate);
 
@@ -276,9 +282,9 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
         } = this.state;
         const isInviteSignup = !!this.props.route?.params?.inviteToken;
         // SSO leads the screen, except (a) once a phone code is in flight — an alternative
-        // then is a way to lose progress — and (b) for invite links, where SSO sign-up does
-        // not yet carry the invite token, so the e-mail form stays first and the buttons
-        // stay below it.
+        // then is a way to lose progress — and (b) for magic invite links, whose e-mail form is
+        // pre-filled from the invite, so it stays first and the buttons stay below it. Both
+        // paths forward the invite on an SSO sign-up (#3259).
         const isLeadingSSOVisible = !isInviteSignup
             && (signupMethod === 'email' || phoneSignupStep === 'phone');
         // Same reasoning as the sign-in screen: a locale change remounts the navigator and wipes

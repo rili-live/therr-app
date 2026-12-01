@@ -10,8 +10,8 @@ import { it, describe, beforeEach, afterEach, expect } from '@jest/globals';
  * A new user's feedback was that sign-in felt complicated and asked for Google sign-in — which
  * already existed, but only under the manual form on Login and only on the *email* sign-up
  * path, never on the phone-first one that Register opens on. These tests pin the fix: SSO
- * leads both screens, except for invite links, whose e-mail form must stay first because SSO
- * sign-up does not yet carry the invite token.
+ * leads both screens, except for magic invite links, whose pre-filled e-mail form stays first.
+ * Wherever the buttons sit, an SSO sign-up carries the invite that brought the user (#3259).
  */
 
 jest.mock('therr-react/services', () => ({
@@ -28,6 +28,11 @@ jest.mock('therr-react/services', () => ({
 jest.mock('react-redux', () => ({
     ...jest.requireActual('react-redux'),
     useSelector: (selector: (state: any) => any) => selector({ user: { settings: {} } }),
+}));
+
+// The niche Register screen logs sign-up events; the real module loads Firebase's native module.
+jest.mock('../../main/utilities/analyticsEvents', () => ({
+    logAppEvent: jest.fn(),
 }));
 
 jest.mock('../../main/utilities/rememberedProfiles', () => ({
@@ -74,6 +79,7 @@ jest.mock('react-native-date-picker', () => 'DatePicker');
 
 // Note: test renderer must be required after react-native.
 import renderer, { act } from 'react-test-renderer';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LoginFormComponent as LoginForm } from '../../main/routes/Login/LoginForm';
 import { RegisterComponent as Register } from '../../main/routes/Register';
 import { RegisterFormComponent as RegisterForm } from '../../main/routes/Register/RegisterForm';
@@ -233,6 +239,25 @@ describe('Register screen', () => {
 
         expect(login).toHaveBeenCalledWith(
             expect.objectContaining({ isSSO: true, idToken: 'id-token', ssoProvider: 'google', userEmail: 'a@b.co' }),
+            { googleSSOIdToken: 'id-token' },
+        );
+    });
+
+    it('connects an invitee who signs up with the top SSO buttons to their inviter', async () => {
+        // An `/invite/<username>` link opens Register with an invite code and no token, so the
+        // SSO buttons lead the screen. Signing up through them used to drop the invite.
+        await AsyncStorage.clear();
+        const login = jest.fn(() => Promise.resolve());
+        const tree = render(<Register {...baseProps} login={login} route={{ params: { inviteCode: 'ada' } }} />);
+        await act(async () => {});
+        const sso = tree.root.findAllByType(SSOButtons)[0];
+
+        await act(async () => {
+            sso.props.onLoginSuccess('id-token', { emailVerified: true, email: 'a@b.co' }, {}, 'google');
+        });
+
+        expect(login).toHaveBeenCalledWith(
+            expect.objectContaining({ isSSO: true, idToken: 'id-token', inviteCode: 'ada' }),
             { googleSSOIdToken: 'id-token' },
         );
     });
