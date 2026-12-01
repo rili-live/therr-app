@@ -589,6 +589,7 @@ export const PactChat: React.FC<IPactChatProps> = ({
                                 horizontal
                                 showsHorizontalScrollIndicator={false}
                                 keyboardShouldPersistTaps="handled"
+                                style={chatStyles.quickReplyScroll}
                                 contentContainerStyle={chatStyles.quickReplyRow}
                             >
                                 {QUICK_REPLY_KEYS.map((key) => (
