@@ -155,3 +155,20 @@ export const getFinalAction = (
     }
     return isOpenPact ? 'postOpen' : 'startSolo';
 };
+
+/**
+ * Whether the partner step offers its "no one to invite?" rows (find a pact buddy, post an open
+ * pact). They answer a question that no longer applies once anyone is selected — and with friends
+ * selected `getFinalAction` is `send`, so a tap on either would be silently ignored by the review.
+ */
+export const offersNoInviteeRoutes = (selectedPartnerCount: number): boolean => selectedPartnerCount === 0;
+
+/**
+ * Whether a change of selection must drop a buddy / open-only choice. Crossing to or from nobody
+ * selected changes which review the partner step leads to, so a choice made in the other state
+ * must not come back: select friends, unselect them all, press Next, and the user would otherwise
+ * land on a buddy or open-only review they did not tap in that state.
+ */
+export const selectionChangeClearsNoInviteeChoice = (previousCount: number, nextCount: number): boolean => (
+    previousCount !== nextCount && (previousCount === 0 || nextCount === 0)
+);

@@ -254,15 +254,16 @@ describe('habits dashboard one-tap check-in', () => {
         expect(getActiveStreaks).toHaveBeenCalled();
     });
 
-    it('surfaces an error and offers nothing when the write fails', async () => {
+    it('keeps a check-in made with no network done, and queues it instead of failing (#3282)', async () => {
         const { instance } = buildInstance({ shouldReject: true });
 
         instance.handleCheckin(HABIT);
         await flushPromises();
 
-        expect((Toast.show as any).mock.calls).toHaveLength(1);
-        const call: any = (Toast.show as any).mock.calls[0][0];
-        expect(call.type).toMatch(/^error/);
-        expect(call.onPress).toBeUndefined();
+        const calls = (Toast.show as any).mock.calls;
+        // The success toast on the tap, then the "saved on this phone" note — never an error.
+        expect(calls.map((call: any) => call[0].type).some((type: string) => /^error/.test(type))).toBe(false);
+        expect(calls[calls.length - 1][0].type).toBe('info');
+        expect(calls[calls.length - 1][0].text2).toContain('Saved on this phone');
     });
 });

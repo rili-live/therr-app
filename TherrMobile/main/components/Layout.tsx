@@ -42,6 +42,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
+import { parseHabitDeepLink } from '../utilities/habitDeepLink';
 import {
     clearPendingInvite,
     parseUsernameInviteUrl,
@@ -2445,6 +2446,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         const viewGroupRegex = RegExp('groups/([0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12})', 'i');
         const viewPublicListRegex = RegExp('lists/([0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12})/([a-z0-9-]+)', 'i');
         const inviteLinkRegex = RegExp('invite/link/([0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12})', 'i');
+        const habitDeepLink = parseHabitDeepLink(url);
         const isUserLoggedIn = isUserAuthenticated(user);
         const isUserMissingProps = UsersService.isAuthorized(
             {
@@ -2568,6 +2570,29 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             } else {
                 this.setState({
                     targetRouteView: 'Home',
+                });
+            }
+        } else if (habitDeepLink) {
+            // A habit from a retention email (#3286): opens HabitDetail with the check-in
+            // highlighted, and logs the tap — the one place an email return can be counted.
+            const targetRouteParams = {
+                habitGoalId: habitDeepLink.habitGoalId,
+                highlightCheckin: habitDeepLink.highlightCheckin,
+            };
+            if (habitDeepLink.utm.source) {
+                logEvent(getAnalytics(), 'email_open_app', {
+                    utm_source: habitDeepLink.utm.source,
+                    utm_medium: habitDeepLink.utm.medium || '',
+                    utm_campaign: habitDeepLink.utm.campaign || '',
+                    is_logged_in: isUserLoggedIn,
+                });
+            }
+            if (isUserLoggedIn && !isUserMissingProps) {
+                RootNavigation.navigate('HabitDetail', targetRouteParams);
+            } else {
+                this.setState({
+                    targetRouteView: 'HabitDetail',
+                    targetRouteParams,
                 });
             }
         } else if (url?.match(inviteLinkRegex)) {

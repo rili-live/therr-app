@@ -258,3 +258,25 @@ describe('HabitCard — at-risk line unit', () => {
         }))).toContain('pages.habits.risk.streakAtRisk(4)');
     });
 });
+
+describe('HabitCard — a broken streak (#3285)', () => {
+    const streak = {
+        id: 's-1', userId: 'u', habitGoalId: 'goal-1', currentStreak: 12, longestStreak: 12,
+        gracePeriodDays: 1, graceDaysUsed: 0, isActive: true, createdAt: '', updatedAt: '',
+    };
+
+    it('shows a live streak and its risk line (control)', () => {
+        const lines = getTextLines(renderCard({ streak, showStreak: true, risk: 'critical' })).join('\n');
+        expect(lines).toContain('12');
+    });
+
+    it('hides a streak the server marks broken, and never warns it is at risk', () => {
+        const lines = getTextLines(renderCard({
+            streak: { ...streak, isBroken: true },
+            showStreak: true,
+            risk: 'critical',
+        })).join('\n');
+        expect(lines).not.toContain('12');
+        expect(lines).not.toContain('pages.habits.risk.');
+    });
+});
