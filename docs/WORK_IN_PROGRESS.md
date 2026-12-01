@@ -98,6 +98,13 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Instant check-in, live streaks, email deep links (added 2026-12-01, #3282 #3285 #3286, PRs #3317 #3318)
+
+- [ ] Deploy order: users-service (#3317) before the Friends with Habits build carrying #3318. The app's offline queue replays check-ins, and only a server with the atomic first-completion claim (#3284) makes a replay that races the original credit once.
+- [ ] Handset check on a debug build (#3282 acceptance): with the cache warm, tap-to-toast p50 under 200 ms. Then airplane mode → check in → the row shows done with the "Saved on this phone" note → back online → "Offline check-ins synced", and the server has exactly one row for that habit and day (`/prod-db` on a test account: `habits.habit_checkins`). Cold start in airplane mode should show every tracked habit with its check-in button, not "No habits yet".
+- [ ] Email returns by campaign (#3286): once the build with `email_open_app` is live, read the event in GA4 by `utm_campaign` (comeback, first-checkin, day-two, fresh-start, first-habit-nudge) for the first two weeks, against the `emailed` counters in the digest log. Also confirm on a phone without the app that a retention email's button lands on the Play listing, and on a desktop that it opens the habit in the web app.
+- [ ] Live streaks (#3285): after the users-service deploy, open a lapsed test account's dashboard and confirm a streak past its freezes reads 0 (no "12-day streak" card), and that the next digest log shows no `streak-at-risk` row for it.
+
 ## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
 
 - [ ] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
