@@ -184,6 +184,14 @@ spec:
         # four new message types on top. See docs/HABIT_LIFECYCLE_MESSAGING.md.
         - name: HABIT_PHASE_ENGINE_ENABLED
           value: "true"
+        # Hourly local-time morning pass (src/handlers/helpers/hourlyMorningPass.ts, #3155):
+        # queues each user's check-in nudge near 08:00 in their settingsTimezone instead
+        # of the single UTC-dated daily run. Must be exactly "true". Every pod runs the
+        # tick; pg_try_advisory_lock(8155001) lets one do the work. It only queues, so
+        # delivery still depends on NOTIFICATION_QUEUE_WORKER_ENABLED above. Rollback:
+        # "false" — the daily run goes back to UTC-dated keys at once and covers everyone.
+        - name: HABIT_HOURLY_MORNING_PASS_ENABLED
+          value: "true"
         # Leaderboard leagues rollout switch (src/utilities/leaderboardLeagues.ts):
         # comma-separated brands whose weekly close runs leagues, with promotion
         # and relegation. Unset = off for every brand. A brand also needs
