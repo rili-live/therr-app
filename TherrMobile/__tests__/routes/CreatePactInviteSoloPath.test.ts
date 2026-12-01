@@ -6,6 +6,8 @@ import {
     getInitialStep,
     getNextStep,
     isSoloReview,
+    offersNoInviteeRoutes,
+    selectionChangeClearsNoInviteeChoice,
 } from '../../main/routes/Pacts/wizardSteps';
 
 /**
@@ -188,5 +190,39 @@ describe('create-habit wizard — pact buddy', () => {
 
     it('sends invites instead once someone is selected', () => {
         expect(getFinalAction(1, false, true)).toBe('send');
+    });
+});
+
+// #3308: with friends selected the review always sends invites, so the "no one to invite?" rows
+// must not be offered, and a buddy / open-only choice must not outlive a change of selection.
+describe('create-habit wizard — no-invitee routes vs a selection', () => {
+    it('offers find-a-buddy and post-an-open-pact only while nobody is selected', () => {
+        expect(offersNoInviteeRoutes(0)).toBe(true);
+        expect(offersNoInviteeRoutes(1)).toBe(false);
+        expect(offersNoInviteeRoutes(3)).toBe(false);
+    });
+
+    it('drops the choice when the selection crosses to or from nobody', () => {
+        expect(selectionChangeClearsNoInviteeChoice(0, 1)).toBe(true);
+        expect(selectionChangeClearsNoInviteeChoice(1, 0)).toBe(true);
+        expect(selectionChangeClearsNoInviteeChoice(2, 3)).toBe(false);
+        expect(selectionChangeClearsNoInviteeChoice(3, 2)).toBe(false);
+    });
+
+    it('selecting friends, unselecting them all and pressing Next never lands on a buddy or open-only review', () => {
+        // A buddy / open choice made with nobody selected, then a friend selected and unselected.
+        let isBuddyPact = true;
+        let isOpenPact = true;
+        let count = 0;
+        [1, 0].forEach((next) => {
+            if (selectionChangeClearsNoInviteeChoice(count, next)) {
+                isBuddyPact = false;
+                isOpenPact = false;
+            }
+            count = next;
+        });
+        expect(getFinalAction(count, isOpenPact, isBuddyPact)).toBe('startSolo');
+        // Locked users stay on the partner step rather than reaching a review they did not choose.
+        expect(canAdvanceFromPartnerStep(count, false, false, isOpenPact, isBuddyPact)).toBe(false);
     });
 });

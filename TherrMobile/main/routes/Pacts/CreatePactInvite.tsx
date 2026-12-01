@@ -78,6 +78,8 @@ import {
     getFinalAction,
     getNextStep,
     isSoloReview,
+    offersNoInviteeRoutes,
+    selectionChangeClearsNoInviteeChoice,
 } from './wizardSteps';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
 import { getSoloGraceShareCreditTarget } from '../../utilities/soloGrace';
@@ -541,14 +543,23 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         }, 300);
     };
 
+    // A buddy / open-only choice never outlives a selection crossing to or from nobody (#3308).
+    noInviteeChoiceAfterSelection = (previousCount: number, nextCount: number): Pick<ICreatePactInviteState, 'isOpenPact' | 'isBuddyPact'> => (
+        selectionChangeClearsNoInviteeChoice(previousCount, nextCount)
+            ? { isOpenPact: false, isBuddyPact: false }
+            : { isOpenPact: this.state.isOpenPact, isBuddyPact: this.state.isBuddyPact }
+    );
+
     togglePartner = (partnerId: string, partnerDetails?: IConnectionDetails) => {
         const { selectedPartnerIds, selectedPartnerDetailsById } = this.state;
         if (selectedPartnerIds.includes(partnerId)) {
             const nextDetails = { ...selectedPartnerDetailsById };
             delete nextDetails[partnerId];
+            const nextIds = selectedPartnerIds.filter((id) => id !== partnerId);
             this.setState({
-                selectedPartnerIds: selectedPartnerIds.filter((id) => id !== partnerId),
+                selectedPartnerIds: nextIds,
                 selectedPartnerDetailsById: nextDetails,
+                ...this.noInviteeChoiceAfterSelection(selectedPartnerIds.length, nextIds.length),
             });
             return;
         }
@@ -564,6 +575,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             selectedPartnerDetailsById: partnerDetails
                 ? { ...selectedPartnerDetailsById, [partnerId]: partnerDetails }
                 : selectedPartnerDetailsById,
+            ...this.noInviteeChoiceAfterSelection(selectedPartnerIds.length, selectedPartnerIds.length + 1),
         });
     };
 
@@ -711,6 +723,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * for the user who has none on the app yet.
      */
     choosePostOpenPact = () => {
+        if (!offersNoInviteeRoutes(this.state.selectedPartnerIds.length)) return;
         this.setState({ isOpenPact: true, isBuddyPact: false }, () => this.setStep('review'));
     };
 
@@ -720,6 +733,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * unlock for the same reason as an open pact.
      */
     chooseFindPactBuddy = () => {
+        if (!offersNoInviteeRoutes(this.state.selectedPartnerIds.length)) return;
         logAppEvent('habit_buddy_option_tap', { userId: this.props.user?.details?.id });
         this.setState({ isBuddyPact: true, isOpenPact: false }, () => this.setStep('review'));
     };
@@ -2023,8 +2037,8 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                     {this.translate('pages.pacts.wizard.multiSelectCounter', { count: selectedPartnerIds.length })}
                 </Text>
 
-                {this.renderFindPactBuddyOption()}
-                {this.renderPostOpenPactOption()}
+                {offersNoInviteeRoutes(selectedPartnerIds.length) && this.renderFindPactBuddyOption()}
+                {offersNoInviteeRoutes(selectedPartnerIds.length) && this.renderPostOpenPactOption()}
 
                 <View style={{ paddingHorizontal: 20, marginTop: 12 }}>
                     <TextInput
