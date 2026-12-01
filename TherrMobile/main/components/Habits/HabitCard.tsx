@@ -193,7 +193,10 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     const weekProgressText = getWeekProgressText(displayedWeekProgress, translate);
     // Done wins: an optimistic check-in lands before the list re-sorts, and the card must stop
     // warning the moment it does.
-    const riskTone = !isCompleted && risk ? getHabitRiskTone(risk, new Date().getHours()) : null;
+    // A streak the freezes can no longer save is gone, not "at risk" (#3285). The server already
+    // reads it as 0; `isBroken` covers a cached row from before that, and an older server.
+    const isStreakBroken = !!(streak as (IStreak & { isBroken?: boolean }) | undefined)?.isBroken;
+    const riskTone = !isCompleted && risk && !isStreakBroken ? getHabitRiskTone(risk, new Date().getHours()) : null;
     const riskText = riskTone && risk
         ? translate(`pages.habits.risk.${risk}`, { count: streak?.currentStreak ?? 0 })
         : null;
@@ -319,7 +322,7 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                 </Text>
             )}
 
-            {showStreak && streak && streak.currentStreak > 0 && (
+            {showStreak && streak && streak.currentStreak > 0 && !isStreakBroken && (
                 /*
                  * Compact and embedded, always. This card is a list row: the full widget stacks
                  * four rows and draws its own surface, shadow and 16dp side margins *inside* a
