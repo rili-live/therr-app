@@ -110,7 +110,7 @@ const readCapacityCounts = async (userId: string): Promise<ICapacityCounts> => {
 export const evaluateHabitCapacity = (
     counts: ICapacityCounts,
     locale?: string,
-    { countsAsStart = true }: { countsAsStart?: boolean } = {},
+    { countsAsStart = true, guestSeat = false }: { countsAsStart?: boolean; guestSeat?: boolean } = {},
 ): IHabitCapacityDenial | null => {
     const shared = {
         limit: HABITS_FREE_HABIT_LIMIT,
@@ -121,7 +121,14 @@ export const evaluateHabitCapacity = (
         upgradeRequired: true as const,
     };
 
-    if (counts.activeHabitCount >= HABITS_FREE_HABIT_LIMIT) {
+    // The guest seat (#3314): accepting a friend's pact invite may go one habit over the
+    // active cap, so the invite → join step never meets the paywall. It is one seat, not
+    // an exemption — a second accept at limit + 1 is denied like any other start — and it
+    // skips the start window, whose remedy (wait N days) is no answer to a friend waiting
+    // on you. The accepted habit still stamps `startedAt`, so it counts toward later starts.
+    const activeLimit = guestSeat ? HABITS_FREE_HABIT_LIMIT + 1 : HABITS_FREE_HABIT_LIMIT;
+
+    if (counts.activeHabitCount >= activeLimit) {
         return {
             error: 'habit-limit-reached',
             message: translate(locale || 'en-us', 'errorMessages.habits.freeTierHabitLimitReached', {
@@ -131,7 +138,7 @@ export const evaluateHabitCapacity = (
         };
     }
 
-    if (countsAsStart && counts.recentStartCount >= HABITS_FREE_HABIT_STARTS_PER_WINDOW) {
+    if (countsAsStart && !guestSeat && counts.recentStartCount >= HABITS_FREE_HABIT_STARTS_PER_WINDOW) {
         return {
             error: 'habit-start-limit-reached',
             message: translate(locale || 'en-us', 'errorMessages.habits.freeTierHabitStartLimitReached', {
@@ -246,17 +253,22 @@ export const resetHabitCapacityFailOpenCount = (): void => {
  * back to active — see the note atop this file. Such a caller is still denied
  * at the active cap, so the 402 it can return is only ever
  * `habit-limit-reached`.
+ *
+ * `guestSeat` is true only for accepting a friend's pact invite — see
+ * `evaluateHabitCapacity`. Its 402, too, is only ever `habit-limit-reached`.
  */
 export const checkHabitCapacity = async ({
     userId,
     brandVariation,
     locale,
     countsAsStart = true,
+    guestSeat = false,
 }: {
     userId: string;
     brandVariation?: string;
     locale?: string;
     countsAsStart?: boolean;
+    guestSeat?: boolean;
 }): Promise<IHabitCapacityDenial | null> => {
     if (brandVariation !== BrandVariations.HABITS) {
         return null;
@@ -281,7 +293,7 @@ export const checkHabitCapacity = async ({
         stage = 'readCapacityCounts';
         const counts = await readCapacityCounts(userId);
 
-        return evaluateHabitCapacity(counts, locale, { countsAsStart });
+        return evaluateHabitCapacity(counts, locale, { countsAsStart, guestSeat });
     } catch (err: any) {
         failOpenCount += 1;
         logSpan({

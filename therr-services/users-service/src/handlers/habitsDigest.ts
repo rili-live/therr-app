@@ -81,6 +81,7 @@ import {
     ISoloGraceReminderCounters,
     runSoloGraceReminderPass,
 } from './helpers/soloGraceReminderDigest';
+import { isSoloGraceCheckinRefused } from './helpers/soloHabitAccess';
 import {
     EMPTY_PACT_INVITE_REMINDER_COUNTERS,
     IPactInviteReminderCounters,
@@ -274,6 +275,10 @@ interface IDigestCounters {
     // per-habit controls exist to produce. Each counts candidates dropped, not
     // users.
     remindersMutedByHabit: number;
+    // Solo habits whose 7-day grace ended with no invite and no streak left: a check-in on
+    // them is refused with `solo-grace-ended`, so "check in today" would be a promise the
+    // server breaks (#3070). The solo-grace-ending push already asked for the invite.
+    remindersSoloGraceLocked: number;
     partnerActivityMutedByHabit: number;
     pactUpdatesMutedByHabit: number;
     // Users whose `settingsTimezone` was unset or unusable, who therefore fell
@@ -467,6 +472,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         remindersMutedByPreference: 0,
         lastChanceMutedByPreference: 0,
         remindersMutedByHabit: 0,
+        remindersSoloGraceLocked: 0,
         partnerActivityMutedByHabit: 0,
         pactUpdatesMutedByHabit: 0,
         usersWithoutTimezone: 0,
@@ -1446,6 +1452,21 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 // yet, and everywhere else in this feature absent means on.
                 if (habit.notifyReminders === false) {
                     counters.remindersMutedByHabit += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+
+                // A locked solo-grace habit (#3070). Judged after the cheap gates and before
+                // the due-today one, and only reads anything for a row whose grace has ended
+                // with no streak — see `isSoloGraceCheckinRefused`.
+                // eslint-disable-next-line no-await-in-loop
+                if (await isSoloGraceCheckinRefused({
+                    userId: habit.userId,
+                    row: habit,
+                    currentStreak: Number(habit.currentStreak) || 0,
+                    hasActivePact: !!habit.activePactId,
+                })) {
+                    counters.remindersSoloGraceLocked += 1;
                     // eslint-disable-next-line no-continue
                     continue;
                 }

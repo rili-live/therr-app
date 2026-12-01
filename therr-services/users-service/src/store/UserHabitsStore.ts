@@ -155,6 +155,10 @@ export interface IUserHabitDetail extends IUserHabitRow {
  * already done, for every active habit in the system at once.
  */
 export interface IUserHabitReminderRow extends IUserHabitNotificationPreferences {
+    /** The tracking row's id, with the two grace columns: enough to judge the solo-grace lock (#3070). */
+    id: string;
+    soloGraceStartedAt: Date | null;
+    soloGraceInviteSharedAt: Date | null;
     userId: string;
     habitGoalId: string;
     goalName: string;
@@ -569,8 +573,11 @@ export default class UserHabitsStore {
     getActiveForReminders(today: string, weekStart: string, limit: number): Promise<IUserHabitReminderRow[]> {
         const queryString = knexBuilder.raw(
             `SELECT
+                uh."id",
                 uh."userId",
                 uh."habitGoalId",
+                uh."soloGraceStartedAt",
+                uh."soloGraceInviteSharedAt",
                 uh."notifyReminders",
                 uh."notifyStreakAlerts",
                 uh."notifyPartnerActivity",

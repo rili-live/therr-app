@@ -70,6 +70,7 @@ import {
     IDailyStreakView,
 } from './helpers/dailyStreak';
 import { getMaxFreezes, mayBePlus, planShieldRefill } from '../utilities/streakShield';
+import { isValidTimeZone } from '../utilities/localReminderSchedule';
 
 // CREATE
 const createCheckin: RequestHandler = async (req: any, res: any) => {
@@ -289,6 +290,20 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // for both. See utilities/dailyStreak.ts.
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
+
+    // Push registration is the only other writer of `settingsTimezone`, so an account with no
+    // push token would otherwise stay on the America/Chicago fallback for the weekly recap,
+    // digest scheduling and league close (#3291). Save the device zone once, in the
+    // background; the store's conditional UPDATE never overwrites a saved zone.
+    if (checkinUser && !isValidTimeZone(checkinUser.settingsTimezone) && isValidTimeZone(deviceTimezone)) {
+        Store.users.setTimezoneIfUnset(userId, deviceTimezone.trim()).catch((err) => logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to save the device timezone at check-in'],
+            traceArgs: { 'error.message': err?.message, 'user.id': userId },
+        }));
+    }
+
     const todayLocal = getLocalDate(timeZone);
     const checkinDate = resolveCheckinHabitDate({ requestedDate: scheduledDate, timeZone });
     const localDate = resolveCheckinLocalDate({
@@ -418,7 +433,16 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // request landing late) used to run the whole credit path again — +1 streak,
                 // `lastCompletedDate` moved backwards, and the next check-in then saw a
                 // phantom gap that spent a freeze or reset the streak.
-                if (lastCompletedStr === checkinDate || checkin.contributedToStreak) {
+                //
+                // Both of those are reads, and two concurrent requests for the same check-in
+                // pass them together (#3284). So the credit is then *claimed* atomically —
+                // `contributedToStreak` false → true in one UPDATE — before anything is
+                // credited, and the loser takes this resubmission branch. The claim used to be
+                // the last write of the credit path, ~30 awaits after the reads.
+                const alreadyCredited = lastCompletedStr === checkinDate
+                    || checkin.contributedToStreak
+                    || !(await Store.habitCheckins.claimStreakContribution(checkin.id));
+                if (alreadyCredited) {
                     // The daily streak was credited by the check-in this one updated, so it is
                     // read rather than re-driven — but it is still returned, since this is the
                     // response the "add a note or photo" save renders from.
@@ -455,10 +479,10 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     });
                 }
 
-                // First completion for this habit+date: the upsert only returns
-                // contributedToStreak=false before this block has ever run for the row, so
-                // re-submitted check-ins (edits, added proofs) never double-award XP.
-                const isFirstCompletionForDate = !checkin.contributedToStreak;
+                // First completion for this habit+date: this request won the claim above, so
+                // re-submitted or concurrent check-ins (edits, added proofs, retries) never
+                // double-award XP.
+                const isFirstCompletionForDate = true;
 
                 // A first completion for a day *before* the streak's last one — a backdated
                 // check-in, or a queued request delivered after a later day's. It counts as a
@@ -1010,9 +1034,6 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         })));
                     }
                 }
-
-                // Mark checkin as contributing to streak
-                await Store.habitCheckins.update(checkin.id, { contributedToStreak: true });
 
                 // App-level daily streak. Distinct from the per-habit streak above: it counts
                 // days on which the user checked in on *anything*, in their own timezone. Only
