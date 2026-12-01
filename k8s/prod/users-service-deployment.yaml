@@ -184,6 +184,18 @@ spec:
         # four new message types on top. See docs/HABIT_LIFECYCLE_MESSAGING.md.
         - name: HABIT_PHASE_ENGINE_ENABLED
           value: "true"
+        # Hourly morning pass (#3155, src/handlers/helpers/hourlyMorningPass.ts) —
+        # must be exactly "true". Once an hour, users whose local time is 04:xx get
+        # their check-in nudges queued for their own morning and evening, instead of
+        # waiting for the 14:00 UTC daily digest (Europe got its "morning" nudge at
+        # 16:00, India at ~20:30). With it on, the daily run also keys check-in
+        # nudges by local date, so a user this pass reached collides on the queue's
+        # UNIQUE dedupe key; anyone it missed still gets the daily run's. Users
+        # with no saved timezone are untouched. Depends on the queue worker above.
+        # Unset to revert to the daily-run-only behavior. 7-day read: see
+        # docs/WORK_IN_PROGRESS.md → Hourly morning pass.
+        - name: HABIT_HOURLY_MORNING_PASS_ENABLED
+          value: "true"
         # Leaderboard leagues rollout switch (src/utilities/leaderboardLeagues.ts):
         # comma-separated brands whose weekly close runs leagues, with promotion
         # and relegation. Unset = off for every brand. A brand also needs
