@@ -7,7 +7,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
-import { HabitActions } from 'therr-react/redux/actions';
+import { HabitActions, UserConnectionsActions } from 'therr-react/redux/actions';
 import { IUserState } from 'therr-react/types';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import translator from '../../utilities/translator';
@@ -19,22 +19,22 @@ import { buildStyles as buildButtonStyles } from '../../styles/buttons';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import { buttonMenuHeight } from '../../styles/navigation/buttonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
+import {
+    buildPactConnectionsQuery,
+    getPactConnectionPartners,
+    IPactConnectionPartner,
+} from '../../utilities/pactConnections';
 
 // Server caps a single add at this many; keep the client in step so the button disables before
 // a request the API would reject.
 const MAX_ADD_AT_ONCE = 5;
 
-interface IConnectionDetails {
-    id: string;
-    firstName?: string;
-    lastName?: string;
-    userName?: string;
-    media?: any;
-}
+type IConnectionDetails = IPactConnectionPartner;
 
 interface IDispatchProps {
     addPactMembers: Function;
     getPactDetails: Function;
+    searchUserConnections: Function;
 }
 
 interface IStoreProps extends IDispatchProps {
@@ -52,6 +52,7 @@ export interface IAddPactMembersProps extends IStoreProps {
 interface IAddPactMembersState {
     selectedIds: string[];
     isSubmitting: boolean;
+    isLoadingConnections: boolean;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -62,18 +63,8 @@ const mapStateToProps = (state: any) => ({
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     addPactMembers: HabitActions.addPactMembers,
     getPactDetails: HabitActions.getPactDetails,
+    searchUserConnections: UserConnectionsActions.search,
 }, dispatch);
-
-/**
- * The other user in a connection record. Mirrors the wizard's `resolvePartnerDetails`: a
- * connection carries both users, so pick the one that is not the current user.
- */
-const resolvePartnerDetails = (connection: any, currentUserId: string): IConnectionDetails => {
-    if (connection?.users) {
-        return connection.users.find((u: any) => u.id !== currentUserId) || connection.users[0] || {};
-    }
-    return connection;
-};
 
 const partnerName = (details: IConnectionDetails, fallback: string): string => {
     const full = `${details.firstName || ''} ${details.lastName || ''}`.trim();
@@ -90,6 +81,7 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
     private theme = buildStyles();
     private themeButtons = buildButtonStyles();
     private themeHabits = buildHabitStyles();
+    private isUnmounted = false;
 
     constructor(props: IAddPactMembersProps) {
         super(props);
@@ -97,6 +89,7 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
         this.state = {
             selectedIds: [],
             isSubmitting: false,
+            isLoadingConnections: false,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -109,26 +102,41 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
         this.props.navigation.setOptions({
             title: this.translate('pages.pacts.addMembersTitle'),
         });
+        this.loadConnections();
     }
+
+    componentWillUnmount() {
+        this.isUnmounted = true;
+    }
+
+    /**
+     * Nothing else in Friends with Habits loads the full connection list — without this the
+     * screen saw only whoever was online at that moment (see utilities/pactConnections.ts).
+     * Rows already in the store render immediately; the spinner shows only when there are none.
+     */
+    loadConnections = () => {
+        const { user, searchUserConnections } = this.props;
+        const currentUserId = user.details?.id;
+        if (!currentUserId || typeof searchUserConnections !== 'function') {
+            return;
+        }
+        this.setState({ isLoadingConnections: true });
+        Promise.resolve(searchUserConnections(buildPactConnectionsQuery(currentUserId), currentUserId))
+            .catch(() => undefined)
+            .finally(() => {
+                if (!this.isUnmounted) {
+                    this.setState({ isLoadingConnections: false });
+                }
+            });
+    };
 
     getFriends = (): IConnectionDetails[] => {
         const { user, userConnections, route } = this.props;
         const currentUserId = user.details?.id || '';
-        const connections = (userConnections?.activeConnections || userConnections?.connections || []) as any[];
         // Passed by PactDetail: anyone already active or invited, whom the server would drop from
         // the request anyway. Absent when reached some other way, in which case nothing is hidden.
-        const existingMemberIds = new Set<string>(route?.params?.existingMemberIds || []);
-
-        const byId: { [id: string]: IConnectionDetails } = {};
-        const friends: IConnectionDetails[] = [];
-        connections.forEach((c: any) => {
-            const partner = resolvePartnerDetails(c, currentUserId);
-            if (partner?.id && partner.id !== currentUserId && !byId[partner.id] && !existingMemberIds.has(partner.id)) {
-                byId[partner.id] = partner;
-                friends.push(partner);
-            }
-        });
-        return friends;
+        const existingMemberIds = new Set<string>((route?.params?.existingMemberIds || []).map(String));
+        return getPactConnectionPartners(userConnections, currentUserId, existingMemberIds);
     };
 
     toggleSelected = (id: string) => {
@@ -219,7 +227,7 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
 
     render() {
         const { user } = this.props;
-        const { selectedIds, isSubmitting } = this.state;
+        const { selectedIds, isSubmitting, isLoadingConnections } = this.state;
         const friends = this.getFriends();
 
         return (
@@ -237,16 +245,20 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
                             {this.translate('pages.pacts.wizard.multiSelectCounter', { count: selectedIds.length })}
                         </Text>
 
-                        {friends.length > 0
-                            ? friends.map((f, i) => this.renderFriendRow(f, i))
-                            : (
-                                <View style={[this.themeHabits.styles.emptyStateContainer, { paddingTop: 24 }]}>
-                                    <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
-                                    <Text style={this.themeHabits.styles.emptyStateTitle}>
-                                        {this.translate('pages.pacts.addMembersEmpty')}
-                                    </Text>
-                                </View>
-                            )}
+                        {friends.length > 0 && friends.map((f, i) => this.renderFriendRow(f, i))}
+                        {friends.length === 0 && isLoadingConnections && (
+                            <View style={{ padding: 24, alignItems: 'center' }}>
+                                <ActivityIndicator testID="add-pact-members-loading" />
+                            </View>
+                        )}
+                        {friends.length === 0 && !isLoadingConnections && (
+                            <View style={[this.themeHabits.styles.emptyStateContainer, { paddingTop: 24 }]}>
+                                <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
+                                <Text style={this.themeHabits.styles.emptyStateTitle}>
+                                    {this.translate('pages.pacts.addMembersEmpty')}
+                                </Text>
+                            </View>
+                        )}
                     </ScrollView>
 
                     <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
