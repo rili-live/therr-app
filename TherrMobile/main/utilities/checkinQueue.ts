@@ -129,7 +129,6 @@ export const drainCheckinQueue = async (
                 status: entry.status,
             };
             try {
-                // eslint-disable-next-line no-await-in-loop
                 await send(body);
                 result.sent.push(entry);
             } catch (error) {
