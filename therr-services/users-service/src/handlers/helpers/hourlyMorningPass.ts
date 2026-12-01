@@ -1,0 +1,506 @@
+import { BrandVariations, HabitGoalTypes, PushNotifications } from 'therr-js-utilities/constants';
+import logSpan from 'therr-js-utilities/log-or-update-span';
+import Store from '../../store';
+import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
+import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
+import { shouldNudgeToday } from '../../utilities/streakHelpers';
+import { getWeekStart } from '../../utilities/dailyStreak';
+import { describeWeekProgress, getCadence, IWeekProgress } from '../../utilities/habitCadence';
+import {
+    checkinNudgeDedupeKey,
+    createCheckinNudgeAccumulator,
+    lastChanceNudgeDedupeKey,
+} from '../../utilities/checkinNudgeRollup';
+import {
+    getLocalParts,
+    isValidTimeZone,
+    resolveReminderSchedule,
+} from '../../utilities/localReminderSchedule';
+import {
+    buildHabitLifecycleContext,
+    isPhaseEngineEnabled,
+    pairKey,
+    EMPTY_LIFECYCLE_CONTEXT,
+} from '../../utilities/habitLifecycleContext';
+import { markPauseOffers } from './habitPause';
+import { isSoloGraceCheckinRefused } from './soloHabitAccess';
+import { liveStreakCountForNudge } from './liveStreakRead';
+import {
+    emptyRetentionCounters,
+    isUserBackedOff,
+    loadRetentionContext,
+} from './retentionMessaging';
+
+/**
+ * The hourly morning pass (#3155): the morning check-in nudge, decided in each user's own early
+ * morning instead of at the daily digest's 14:00 UTC.
+ *
+ * WHY. The daily digest decides once a day at 09:00 America/Chicago. `resolveReminderSchedule`
+ * turns a morning slot that has already passed into "as soon as possible" and drops a last-chance
+ * slot that falls less than four hours after it, so the further east a user is, the worse their
+ * day goes: Europe/Berlin got its "morning" nudge at 16:00, and Asia/Kolkata at about 20:30 with no
+ * last-chance nudge at all. The best-retaining cohort is now largely India, the UK and Germany.
+ *
+ * WHAT. Once an hour, for users whose local time is 04:00–04:59, this queues the same check-in
+ * nudge the digest would have — the morning slot (08:00 local ± jitter, or the user's own time)
+ * and the evening last-chance slot (19:30 local) — with dedupe keys stamped with the user's *local*
+ * date. Every valid zone, half-hour ones included, passes through 04:xx exactly once a day, so each
+ * user is decided on once, about four hours before their morning slot. Nothing is sent from here;
+ * rows land in `main.notificationQueue` for the worker, with the send-time freshness gate intact.
+ *
+ * WHAT IT LEAVES TO THE DAILY RUN. Everything else: partner pushes, pact expiry, the lifecycle
+ * milestones and phase writes, the comeback ladder, the weekly recap, and the first-checkin /
+ * day-two messages (which this pass skips, so their rewrite of the nudge stays in one place). With
+ * the flag on, the daily run keys its own check-in nudges by the user's local date as well, so a
+ * user this pass already reached collides on the queue's UNIQUE (brandVariation, userId, dedupeKey)
+ * and gets no second row — and a user it missed (a skipped hour, a pod restart) still gets the
+ * daily run's, exactly as before. Users with no saved zone are never touched here: they stay on the
+ * daily run's America/Chicago fallback, unchanged.
+ *
+ * SAFE TO RUN TWICE. Two pods take `pg_try_advisory_lock`, so one does the work and the other
+ * returns; and a second run in the same hour inserts nothing because the keys hold no time.
+ *
+ * Off unless HABIT_HOURLY_MORNING_PASS_ENABLED=true, so it deploys dark.
+ */
+
+/** Postgres advisory locks are keyed by number; a literal is greppable and cannot drift. */
+export const HOURLY_MORNING_PASS_LOCK_KEY = 8155001;
+
+/** The local hour whose users each tick decides on. Four hours ahead of the default 08:00 slot. */
+export const MORNING_PASS_LOCAL_HOUR = 4;
+
+const TICK_INTERVAL_MS = 60 * 60 * 1000;
+
+/** Same contract as the daily digest's DIGEST_MAX_HABITS, read once per candidate local date. */
+export const MORNING_PASS_MAX_HABITS = 2000;
+
+export const isHourlyMorningPassEnabled = (): boolean => process.env.HABIT_HOURLY_MORNING_PASS_ENABLED === 'true';
+
+const areLastChanceRemindersEnabled = (): boolean => process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED !== 'false';
+const areDailyRemindersEnabled = (): boolean => process.env.HABIT_DAILY_REMINDERS_ENABLED !== 'false';
+
+export interface IHourlyMorningPassCounters {
+    /** False when another pod held the lock, or the pass is disabled. */
+    ran: boolean;
+    habitsEvaluated: number;
+    usersInWindow: number;
+    morningQueued: number;
+    lastChanceQueued: number;
+    deduped: number;
+    remindersNotDue: number;
+    remindersMutedByHabit: number;
+    remindersSoloGraceLocked: number;
+    remindersMutedByPreference: number;
+    lastChanceMutedByPreference: number;
+    lastChanceNotScheduled: number;
+    lastChanceSkippedNoStreak: number;
+    nudgesTapered: number;
+    /** Lapsed or first-checkin / day-two users, left to the daily run. */
+    leftToDailyRun: number;
+    habitsCapped: boolean;
+    errors: number;
+}
+
+export const emptyHourlyMorningPassCounters = (): IHourlyMorningPassCounters => ({
+    ran: false,
+    habitsEvaluated: 0,
+    usersInWindow: 0,
+    morningQueued: 0,
+    lastChanceQueued: 0,
+    deduped: 0,
+    remindersNotDue: 0,
+    remindersMutedByHabit: 0,
+    remindersSoloGraceLocked: 0,
+    remindersMutedByPreference: 0,
+    lastChanceMutedByPreference: 0,
+    lastChanceNotScheduled: 0,
+    lastChanceSkippedNoStreak: 0,
+    nudgesTapered: 0,
+    leftToDailyRun: 0,
+    habitsCapped: false,
+    errors: 0,
+});
+
+/**
+ * True when `timeZone` is a usable zone whose local hour at `now` is the pass hour. Pure.
+ */
+export const isInMorningPassWindow = (timeZone: unknown, now: Date): boolean => {
+    if (!isValidTimeZone(timeZone)) {
+        return false;
+    }
+    const parts = getLocalParts(timeZone.trim(), now);
+    return !!parts && Math.floor(parts.minutesOfDay / 60) === MORNING_PASS_LOCAL_HOUR;
+};
+
+/**
+ * The local dates a zone in the pass hour can be on at `now`. At one instant every zone whose
+ * local hour is 04 has an offset within the same hour band, modulo a day — so there are at most
+ * two such bands inside the real range of offsets (UTC−12 to UTC+14), e.g. UTC−12 and UTC+12 at
+ * 16:00 UTC, and they sit on different calendar days. Pure.
+ */
+export const getMorningPassLocalDates = (now: Date): string[] => {
+    const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const dates = new Set<string>();
+    // Every offset that puts the local time inside [04:00, 05:00) at `now`, in 15-minute steps
+    // (the finest real offset granularity), across the real range of offsets.
+    for (let offset = -12 * 60; offset <= 14 * 60; offset += 15) {
+        const localMinutes = utcMinutes + offset;
+        const minutesOfDay = ((localMinutes % 1440) + 1440) % 1440;
+        if (Math.floor(minutesOfDay / 60) === MORNING_PASS_LOCAL_HOUR) {
+            dates.add(new Date(now.getTime() + offset * 60 * 1000).toISOString().slice(0, 10));
+        }
+    }
+    return [...dates].sort();
+};
+
+/** Same mapping as the daily digest's: `describeWeekProgress` and the payload name fields differently. */
+const toNudgeWeekProgress = (progress: IWeekProgress) => ({
+    weekDone: progress.done,
+    weekTarget: progress.target,
+    daysLeft: progress.daysLeft,
+    isRequiredToday: progress.isRequiredToday,
+});
+
+interface IRunArgs {
+    now?: Date;
+    counters?: IHourlyMorningPassCounters;
+}
+
+/**
+ * One pass over the users in the morning window. Does not take the lock — `runHourlyMorningTick`
+ * does — so tests can drive it directly.
+ */
+export const runHourlyMorningPass = async ({
+    now = new Date(),
+    counters: providedCounters,
+}: IRunArgs = {}): Promise<IHourlyMorningPassCounters> => {
+    // Filled in place, so a caller that passed its own object (the tick) reads the same counts.
+    const counters = providedCounters || emptyHourlyMorningPassCounters();
+    const brand = BrandVariations.HABITS;
+    counters.ran = true;
+
+    if (!areDailyRemindersEnabled()) {
+        return counters;
+    }
+
+    // eslint-disable-next-line no-restricted-syntax
+    for (const localToday of getMorningPassLocalDates(now)) {
+        // eslint-disable-next-line no-await-in-loop
+        const habits: IUserHabitReminderRow[] = await Store.userHabits
+            .getActiveForReminders(localToday, getWeekStart(localToday), MORNING_PASS_MAX_HABITS)
+            .catch((err: any) => {
+                counters.errors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Hourly morning pass: failed to read trackable habits'],
+                });
+                return [] as IUserHabitReminderRow[];
+            });
+        counters.habitsEvaluated += habits.length;
+        if (habits.length >= MORNING_PASS_MAX_HABITS) {
+            counters.habitsCapped = true;
+        }
+        if (!habits.length) {
+            // eslint-disable-next-line no-continue
+            continue;
+        }
+
+        // Only users whose own saved zone is in the window *and* on this local date. A user with
+        // no zone is the daily run's, unchanged.
+        // eslint-disable-next-line no-await-in-loop
+        const preferences = await Store.users
+            .getHabitReminderPreferences([...new Set(habits.map((habit) => habit.userId))])
+            .catch((err: any) => {
+                counters.errors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Hourly morning pass: failed to read reminder preferences'],
+                });
+                return {} as Record<string, any>;
+            });
+        const inWindow = new Set(Object.keys(preferences).filter((userId) => {
+            const zone = preferences[userId]?.settingsTimezone;
+            return isInMorningPassWindow(zone, now)
+                && getLocalParts(String(zone).trim(), now)?.date === localToday;
+        }));
+        const windowHabits = habits.filter((habit) => inWindow.has(habit.userId));
+        counters.usersInWindow += inWindow.size;
+        if (!windowHabits.length) {
+            // eslint-disable-next-line no-continue
+            continue;
+        }
+
+        // Lapsed users get the comeback ladder, and first-checkin / day-two users get their nudge
+        // rewritten — both decided by the daily run, which this pass leaves them to. Reads only:
+        // the daily run is the one that sends any of it.
+        // eslint-disable-next-line no-await-in-loop
+        const retention = await loadRetentionContext([...inWindow], localToday, emptyRetentionCounters());
+        const isLeftToDailyRun = (userId: string): boolean => {
+            if (isUserBackedOff(retention, userId)) {
+                return true;
+            }
+            const classification = retention.classifications.get(userId);
+            return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
+        };
+
+        // The phase engine's taper, read but never written: milestones and phase writes stay with
+        // the daily run.
+        const lifecycle = isPhaseEngineEnabled()
+            // eslint-disable-next-line no-await-in-loop
+            ? await buildHabitLifecycleContext(
+                windowHabits.map((habit) => ({ userId: habit.userId, habitGoalId: habit.habitGoalId })),
+                localToday,
+            ).catch(() => EMPTY_LIFECYCLE_CONTEXT)
+            : EMPTY_LIFECYCLE_CONTEXT;
+
+        const nudges = createCheckinNudgeAccumulator();
+        const leftUsers = new Set<string>();
+        // eslint-disable-next-line no-restricted-syntax
+        for (const habit of windowHabits) {
+            if (habit.completedToday) {
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            if (isLeftToDailyRun(habit.userId)) {
+                leftUsers.add(habit.userId);
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            if (habit.notifyReminders === false) {
+                counters.remindersMutedByHabit += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            // A locked solo-grace habit would refuse the check-in (#3070): same skip as the daily run.
+            // eslint-disable-next-line no-await-in-loop
+            if (await isSoloGraceCheckinRefused({
+                userId: habit.userId,
+                row: habit,
+                currentStreak: Number(habit.currentStreak) || 0,
+                hasActivePact: !!habit.activePactId,
+                now,
+            })) {
+                counters.remindersSoloGraceLocked += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            if (!shouldNudgeToday(habit, localToday)) {
+                counters.remindersNotDue += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            const decision = lifecycle.decisions[pairKey(habit.userId, habit.habitGoalId)];
+            if (decision && !decision.allowsDailyNudge) {
+                counters.nudgesTapered += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
+            nudges.add(habit.userId, {
+                habitGoalId: habit.habitGoalId,
+                pactId: habit.activePactId || undefined,
+                habitName: habit.goalName,
+                isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
+                currencyCode: habit.currencyCode || undefined,
+                // Live, not stored (#3285): a broken streak reads 0 and gets the plain reminder.
+                streakCount: habit.streakIsActive
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await liveStreakCountForNudge(
+                        {
+                            userId: habit.userId,
+                            habitGoalId: habit.habitGoalId,
+                            currentStreak: Number(habit.currentStreak),
+                            isActive: habit.streakIsActive,
+                            lastCompletedDate: habit.lastCompletedDate,
+                            gracePeriodDays: Number(habit.gracePeriodDays),
+                            graceDaysUsed: Number(habit.graceDaysUsed),
+                        },
+                        getCadence(habit),
+                        habit.cadenceEffectiveFrom,
+                        localToday,
+                    )
+                    : 0,
+                freezesRemaining: Math.max(
+                    0,
+                    Number(habit.gracePeriodDays || 0) - Number(habit.graceDaysUsed || 0),
+                ),
+                allowsStreakAlerts: habit.notifyStreakAlerts,
+                ...toNudgeWeekProgress(describeWeekProgress(
+                    getCadence(habit),
+                    localToday,
+                    Number(habit.completionsEarlierThisWeek) || 0,
+                )),
+            });
+        }
+        counters.leftToDailyRun += leftUsers.size;
+
+        const rows = nudges.drain();
+        // eslint-disable-next-line no-await-in-loop
+        await markPauseOffers(rows, localToday).catch(() => 0);
+
+        const queue = async (
+            userId: string,
+            type: PushNotifications.Types,
+            dedupeKey: string,
+            payload: Record<string, any>,
+            scheduledFor: Date,
+        ): Promise<EnqueueOutcome> => {
+            const locale = await Store.users.findUser({ id: userId }, ['settingsLocale'])
+                .then((found: any[]) => found?.[0]?.settingsLocale || 'en-us')
+                .catch(() => 'en-us');
+            const outcome = await enqueueNotification({
+                brandVariation: brand,
+                toUserId: userId,
+                type,
+                dedupeKey,
+                payload: { ...payload, locale },
+                scheduledFor,
+            });
+            if (outcome === 'duplicate') {
+                counters.deduped += 1;
+            } else if (outcome === 'failed') {
+                counters.errors += 1;
+            }
+            return outcome;
+        };
+
+        // eslint-disable-next-line no-restricted-syntax
+        for (const row of rows) {
+            const userPreferences = preferences[row.userId] || {};
+            if (userPreferences.settingsPushHabitReminders === false) {
+                counters.remindersMutedByPreference += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            const schedule = resolveReminderSchedule(userPreferences, now, { jitterSeed: row.userId });
+
+            // Stamped with the user's local date, never the UTC one. The daily run uses the same
+            // key with the flag on, which is what keeps the two from both queuing a morning row.
+            // eslint-disable-next-line no-await-in-loop
+            const morning = await queue(
+                row.userId,
+                row.type,
+                checkinNudgeDedupeKey(schedule.morningLocalDate),
+                { ...row.payload, checkinDate: schedule.morningLocalDate },
+                schedule.morningAt,
+            );
+            if (morning === 'queued') {
+                counters.morningQueued += 1;
+            }
+
+            if (!areLastChanceRemindersEnabled()) {
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            if (!row.hasStreakAtStakeToday) {
+                counters.lastChanceSkippedNoStreak += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            if (userPreferences.settingsPushStreakAlerts === false) {
+                counters.lastChanceMutedByPreference += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            if (!schedule.lastChanceAt || !schedule.lastChanceLocalDate) {
+                counters.lastChanceNotScheduled += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            // eslint-disable-next-line no-await-in-loop
+            const lastChance = await queue(
+                row.userId,
+                PushNotifications.Types.eveningCheckIn,
+                lastChanceNudgeDedupeKey(schedule.lastChanceLocalDate),
+                { ...row.payload, checkinDate: schedule.lastChanceLocalDate },
+                schedule.lastChanceAt,
+            );
+            if (lastChance === 'queued') {
+                counters.lastChanceQueued += 1;
+            }
+        }
+    }
+
+    return counters;
+};
+
+/**
+ * One hourly tick: takes the session advisory lock on a dedicated client so only one pod runs the
+ * pass, and always releases it on that same client.
+ */
+export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHourlyMorningPassCounters> => {
+    const counters = emptyHourlyMorningPassCounters();
+    if (!isHourlyMorningPassEnabled()) {
+        return counters;
+    }
+
+    const client = await Store.db.write.connect();
+    let locked = false;
+    try {
+        const result = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [HOURLY_MORNING_PASS_LOCK_KEY]);
+        locked = !!result.rows[0]?.locked;
+        if (!locked) {
+            return counters;
+        }
+        await runHourlyMorningPass({ now, counters });
+        logSpan({
+            level: 'info',
+            messageOrigin: 'API_SERVER',
+            messages: ['Hourly morning pass complete'],
+            traceArgs: {
+                ...Object.fromEntries(Object.entries(counters).map(([key, value]) => [`hourlyMorningPass.${key}`, value])),
+                source: 'users-service',
+            },
+        });
+        return counters;
+    } catch (err: any) {
+        counters.errors += 1;
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: [err?.message, 'Hourly morning pass failed'],
+        });
+        return counters;
+    } finally {
+        if (locked) {
+            await client.query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch(() => undefined);
+        }
+        client.release();
+    }
+};
+
+/**
+ * Starts the hourly tick. Called once from index.ts; returns a stop function for shutdown.
+ * Aligned to a few minutes past the top of each UTC hour, so the pass runs early in the local
+ * 04:xx window of whole-hour zones and every zone is still seen exactly once a day.
+ */
+export const startHourlyMorningPass = (): (() => void) => {
+    if (!isHourlyMorningPassEnabled()) {
+        logSpan({
+            level: 'info',
+            messageOrigin: 'API_SERVER',
+            messages: ['Hourly morning pass disabled (HABIT_HOURLY_MORNING_PASS_ENABLED != true)'],
+            traceArgs: { source: 'users-service' },
+        });
+        return () => undefined;
+    }
+
+    const OFFSET_PAST_HOUR_MS = 5 * 60 * 1000;
+    const nowMs = Date.now();
+    const untilNext = (TICK_INTERVAL_MS - ((nowMs - OFFSET_PAST_HOUR_MS) % TICK_INTERVAL_MS)) % TICK_INTERVAL_MS;
+    let interval: NodeJS.Timeout | undefined;
+    const first = setTimeout(() => {
+        runHourlyMorningTick();
+        interval = setInterval(() => { runHourlyMorningTick(); }, TICK_INTERVAL_MS);
+        interval.unref();
+    }, untilNext);
+    first.unref();
+
+    return () => {
+        clearTimeout(first);
+        if (interval) clearInterval(interval);
+    };
+};

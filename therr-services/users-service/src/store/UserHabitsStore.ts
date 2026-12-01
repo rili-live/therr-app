@@ -104,6 +104,14 @@ export interface IUserHabitDetail extends IUserHabitRow {
     activePactCount: number;
     currentStreak: number;
     longestStreak: number;
+    /** The streak row's own fields, for the live-streak check. */
+    streakIsActive?: boolean;
+    lastCompletedDate?: string | null;
+    gracePeriodDays?: number;
+    graceDaysUsed?: number;
+    /** Set by the read handler: the stored count when it differs from the live one. */
+    storedCurrentStreak?: number;
+    isStreakBroken?: boolean;
     /**
      * A pact this user created for this habit that is still `pending` — i.e. no
      * invitee has accepted yet. Null once a partner joins (the pact activates) or
@@ -503,6 +511,12 @@ export default class UserHabitsStore {
                 g."amountUnit" AS "amountUnit",
                 COALESCE(s."currentStreak", 0) AS "currentStreak",
                 COALESCE(s."longestStreak", 0) AS "longestStreak",
+                -- What the live streak (handlers/helpers/liveStreakRead.ts) judges the stored
+                -- count against, so the list never shows a streak that is already broken.
+                COALESCE(s."isActive", false) AS "streakIsActive",
+                s."lastCompletedDate"::text AS "lastCompletedDate",
+                COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
+                COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
                 COALESCE(pact_counts."activePactCount", 0) AS "activePactCount",
                 COALESCE(pact_counts."activePactCount", 0) = 0 AS "isSolo",
                 (

@@ -90,3 +90,49 @@ export const buildHabitsAppViewContext = (
         bootJson: serialize({ apiBase, locale, dictionary: copy }, { isJSON: true }),
     };
 };
+
+/**
+ * `/habits/<habitGoalId>`: the link retention emails carry (#3286). The app owns it through App
+ * Links, so this only runs when the app is not installed (or on a desktop):
+ *
+ *   - Android → Google Play, with the email's UTM tags passed on as the install referrer, so an
+ *     install that came from an email is attributable;
+ *   - anything else → the same habit in the signed-in web app, query kept.
+ *
+ * Returns null for any other path. Pure.
+ */
+const HABIT_DEEP_LINK_RE = /^\/habits\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})\/?$/;
+const HABITS_PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.therr.habits';
+
+export const resolveHabitDeepLinkRedirect = (
+    pathname: string,
+    query: Record<string, unknown>,
+    userAgent = '',
+): string | null => {
+    const match = pathname.match(HABIT_DEEP_LINK_RE);
+    if (!match) {
+        return null;
+    }
+    const params = new URLSearchParams();
+    Object.entries(query || {}).forEach(([key, value]) => {
+        if (typeof value === 'string') {
+            params.set(key, value);
+        }
+    });
+
+    if (/android/i.test(userAgent)) {
+        const referrer = new URLSearchParams();
+        params.forEach((value, key) => {
+            if (key.startsWith('utm_')) {
+                referrer.set(key, value);
+            }
+        });
+        const referrerString = referrer.toString();
+        return referrerString
+            ? `${HABITS_PLAY_STORE_URL}&referrer=${encodeURIComponent(referrerString)}`
+            : HABITS_PLAY_STORE_URL;
+    }
+
+    const queryString = params.toString();
+    return `${HABITS_APP_BASE_PATH}/habits/${match[1]}${queryString ? `?${queryString}` : ''}`;
+};
