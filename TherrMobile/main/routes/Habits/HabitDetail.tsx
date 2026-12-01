@@ -106,6 +106,8 @@ export interface IHabitDetailProps extends IStoreProps {
     route: {
         params: {
             habitGoalId: string;
+            /** Opened from a retention email's "check in" button (#3286): draw the eye to it. */
+            highlightCheckin?: boolean;
         };
     };
 }
@@ -1579,16 +1581,26 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
                             {this.renderPauseBanner(userHabit)}
 
-                            <CheckinButton
-                                isCompleted={isCompletedToday}
-                                isLoading={isCheckinLoading}
-                                onPress={this.handleCheckin}
-                                onAddDetail={this.handleAddCheckinDetail}
-                                addDetailTitle={this.translate('pages.habits.checkinProof.addDetailButton')}
-                                title={this.translate('pages.habits.checkin')}
-                                completedTitle={this.translate('pages.habits.checkedInToday')}
-                                themeHabits={this.themeHabits}
-                            />
+                            <View
+                                testID="habitDetailCheckinWrap"
+                                style={this.props.route?.params?.highlightCheckin && !isCompletedToday ? {
+                                    borderWidth: 2,
+                                    borderColor: this.themeHabits.colors.primary3,
+                                    borderRadius: 14,
+                                    padding: 4,
+                                } : undefined}
+                            >
+                                <CheckinButton
+                                    isCompleted={isCompletedToday}
+                                    isLoading={isCheckinLoading}
+                                    onPress={this.handleCheckin}
+                                    onAddDetail={this.handleAddCheckinDetail}
+                                    addDetailTitle={this.translate('pages.habits.checkinProof.addDetailButton')}
+                                    title={this.translate('pages.habits.checkin')}
+                                    completedTitle={this.translate('pages.habits.checkedInToday')}
+                                    themeHabits={this.themeHabits}
+                                />
+                            </View>
 
                             {this.renderPauseOffer(userHabit, isCompletedToday)}
 
