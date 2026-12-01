@@ -7,10 +7,10 @@ import {
     IHabitGoal, IHabitCheckin, IStreak,
 } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
-import { fromGoal, IWeekProgress } from '../../routes/Pacts/cadenceOptions';
+import { CadenceKind, fromGoal, IWeekProgress } from '../../routes/Pacts/cadenceOptions';
 import { getHabitRiskTone, HabitRisk } from '../../routes/Habits/habitRisk';
 import CheckinButton from './CheckinButton';
-import StreakWidget from './StreakWidget';
+import StreakWidget, { isCheckinStreakUnit } from './StreakWidget';
 import { soloGraceCountdownKey } from '../../utilities/soloGrace';
 
 interface IHabitCardProps {
@@ -164,6 +164,17 @@ const getWeekProgressText = (
     return translate(key, { done: weekProgress.done, target: weekProgress.target });
 };
 
+
+/**
+ * The at-risk line's copy key. A streak on a weekly or fixed-weekday habit counts check-ins, not
+ * days, so its line says so — by the same cadence rule as the streak badge (#3172).
+ */
+export const getRiskKey = (risk: HabitRisk, currentStreak: number, cadenceKind?: CadenceKind): string => {
+    if (risk === 'streakAtRisk' && isCheckinStreakUnit(cadenceKind)) {
+        return currentStreak === 1 ? 'pages.habits.risk.streakAtRiskCheckin' : 'pages.habits.risk.streakAtRiskCheckins';
+    }
+    return `pages.habits.risk.${risk}`;
+};
 const HabitCard: React.FC<IHabitCardProps> = ({
     habitGoal,
     todayCheckin,
@@ -198,7 +209,7 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     const isStreakBroken = !!(streak as (IStreak & { isBroken?: boolean }) | undefined)?.isBroken;
     const riskTone = !isCompleted && risk && !isStreakBroken ? getHabitRiskTone(risk, new Date().getHours()) : null;
     const riskText = riskTone && risk
-        ? translate(`pages.habits.risk.${risk}`, { count: streak?.currentStreak ?? 0 })
+        ? translate(getRiskKey(risk, streak?.currentStreak ?? 0, fromGoal(habitGoal).kind), { count: streak?.currentStreak ?? 0 })
         : null;
 
     return (

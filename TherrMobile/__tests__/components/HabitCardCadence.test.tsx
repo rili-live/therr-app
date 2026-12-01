@@ -229,6 +229,36 @@ describe('HabitCard — solo grace countdown', () => {
     });
 });
 
+// #3172: the at-risk line said "{count}-day streak" on weekly habits, whose streak counts check-ins.
+describe('HabitCard — at-risk line unit', () => {
+    const streak = (currentStreak: number) => ({ currentStreak, longestStreak: currentStreak, graceDaysRemaining: 1 });
+
+    it('counts check-ins on a weekly quota habit', () => {
+        const lines = getTextLines(renderCard({
+            habitGoal: buildGoal({ frequencyType: 'weekly', frequencyCount: 5 }),
+            streak: streak(3),
+            risk: 'streakAtRisk',
+        }));
+        expect(lines).toContain('pages.habits.risk.streakAtRiskCheckins(3)');
+        expect(lines).not.toContain('pages.habits.risk.streakAtRisk(3)');
+    });
+
+    it('counts check-ins on a fixed-weekday habit, singular at one', () => {
+        expect(getTextLines(renderCard({
+            habitGoal: buildGoal({ frequencyType: 'custom', targetDaysOfWeek: [1, 3, 5] }),
+            streak: streak(1),
+            risk: 'streakAtRisk',
+        }))).toContain('pages.habits.risk.streakAtRiskCheckin(1)');
+    });
+
+    it('still reads in days on a daily habit', () => {
+        expect(getTextLines(renderCard({
+            streak: streak(4),
+            risk: 'streakAtRisk',
+        }))).toContain('pages.habits.risk.streakAtRisk(4)');
+    });
+});
+
 describe('HabitCard — a broken streak (#3285)', () => {
     const streak = {
         id: 's-1', userId: 'u', habitGoalId: 'goal-1', currentStreak: 12, longestStreak: 12,

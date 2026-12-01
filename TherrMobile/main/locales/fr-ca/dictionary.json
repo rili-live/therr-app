@@ -2236,6 +2236,8 @@
             "checkedInToday": "Enregistré aujourd'hui",
             "risk": {
                 "streakAtRisk": "Fais ton check-in aujourd'hui pour garder ta série de {count} jours",
+                "streakAtRiskCheckin": "Fais ton check-in aujourd'hui pour garder ta série de {count} enregistrement",
+                "streakAtRiskCheckins": "Fais ton check-in aujourd'hui pour garder ta série de {count} enregistrements",
                 "dueToday": "À faire aujourd'hui pour atteindre ton objectif de la semaine",
                 "dueSoon": "Il te reste peu de jours cette semaine"
             },
