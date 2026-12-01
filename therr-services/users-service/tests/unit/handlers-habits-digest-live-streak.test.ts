@@ -1,0 +1,97 @@
+import { expect } from 'chai';
+import sinon from 'sinon';
+import Store from '../../src/store';
+import runDailyHabitsDigest from '../../src/handlers/habitsDigest';
+
+/**
+ * #3285 — no streak-at-risk push names a broken streak. The stored count is only corrected at the
+ * next check-in, so a member who lapsed past their freezes used to be told "your 12-day streak is
+ * on the line" for a streak that check-in was about to drop to 1.
+ */
+
+const RUN_AT = new Date('2026-07-15T14:00:00.000Z');
+const USER = 'aaaaaaaa-0000-4000-8000-0000000000d1';
+const GOAL = 'goal-live';
+
+const habitRow = (overrides: Record<string, any> = {}) => ({
+    userId: USER,
+    habitGoalId: GOAL,
+    goalName: 'Read',
+    frequencyType: 'daily',
+    frequencyCount: 1,
+    targetDaysOfWeek: null,
+    cadenceEffectiveFrom: null,
+    currentStreak: 12,
+    streakIsActive: true,
+    gracePeriodDays: 1,
+    graceDaysUsed: 0,
+    lastCompletedDate: '2026-07-14',
+    completedToday: false,
+    activePactId: null,
+    ...overrides,
+});
+
+const run = async (habits: any[], pauses: any[] = []) => {
+    const calls: any[] = [];
+    sinon.stub(Store.notificationQueue, 'enqueue').callsFake((_brand: any, args: any) => {
+        calls.push(args);
+        return Promise.resolve({ id: `row-${calls.length}` } as any);
+    });
+    sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    sinon.stub(Store.pacts, 'get').resolves([] as any);
+    sinon.stub(Store.users, 'findUser').resolves([{ settingsLocale: 'en-us' }] as any);
+    sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
+    sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
+    sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: GOAL, frequencyType: 'daily' }] as any);
+    sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses as any);
+
+    await runDailyHabitsDigest(
+        { headers: { 'x-brand-variation': 'habits', 'x-localecode': 'en-us' } } as any,
+        { status: () => ({ send: (payload: any) => payload }) } as any,
+        (() => undefined) as any,
+    );
+    return calls;
+};
+
+describe('Habits digest — the streak it cites is the live one (#3285)', () => {
+    let clock: sinon.SinonFakeTimers;
+
+    beforeEach(() => {
+        clock = sinon.useFakeTimers({ now: RUN_AT.getTime(), toFake: ['Date'] });
+        delete process.env.HABIT_PHASE_ENGINE_ENABLED;
+        delete process.env.HABIT_HOURLY_MORNING_PASS_ENABLED;
+    });
+
+    afterEach(() => {
+        clock.restore();
+        sinon.restore();
+    });
+
+    it('warns about a live streak as before (control)', async () => {
+        const calls = await run([habitRow()]);
+        const morning = calls.find((call) => call.dedupeKey.startsWith('checkin-nudge:'));
+        expect(morning.type).to.equal('streak-at-risk');
+        expect(morning.payload.streakCount).to.equal(12);
+    });
+
+    it('sends the plain reminder, naming no streak, once the freezes can no longer save it', async () => {
+        // Last check-in 10 July, one freeze: 11–14 July missed, four periods against one freeze.
+        const calls = await run([habitRow({ lastCompletedDate: '2026-07-10' })]);
+
+        expect(calls.filter((call) => call.type === 'streak-at-risk'), 'pushed a broken streak').to.have.length(0);
+        const morning = calls.find((call) => call.dedupeKey.startsWith('checkin-nudge:'));
+        expect(morning.type).to.equal('daily-habit-reminder');
+        expect(morning.payload.streakCount || 0).to.equal(0);
+        // And no "last chance" for a streak with nothing left to lose.
+        expect(calls.filter((call) => call.type === 'evening-check-in')).to.have.length(0);
+    });
+
+    it('keeps the warning when a pause excuses the gap', async () => {
+        const calls = await run([habitRow({ lastCompletedDate: '2026-07-10' })], [{
+            id: 'pause-1', userId: USER, habitGoalId: GOAL, pausedOn: '2026-07-11', resumedOn: '2026-07-15',
+        }]);
+        const morning = calls.find((call) => call.dedupeKey.startsWith('checkin-nudge:'));
+        expect(morning.type).to.equal('streak-at-risk');
+        expect(morning.payload.streakCount).to.equal(12);
+    });
+});

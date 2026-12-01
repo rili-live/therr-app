@@ -61,6 +61,7 @@ import {
     buildHabitsAppViewContext,
     computeHabitsAppAssetVersion,
     isHabitsAppPath,
+    resolveHabitDeepLinkRedirect,
     resolveHabitsAppLocale,
 } from './utilities/habitsApp';
 import {
@@ -870,6 +871,13 @@ app.use(async (req, res, next) => {
                 userName,
             });
         }
+    }
+    // `/habits/<id>` from a retention email, with no app to catch it (#3286): Play on Android,
+    // the web app's habit elsewhere. See resolveHabitDeepLinkRedirect.
+    const habitDeepLink = resolveHabitDeepLinkRedirect(req.path, req.query, req.headers['user-agent']);
+    if (habitDeepLink) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.redirect(302, habitDeepLink);
     }
     const inviteCardPath = matchHabitsInviteCardPath(req.path);
     if (inviteCardPath) {

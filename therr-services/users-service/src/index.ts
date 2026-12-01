@@ -11,6 +11,7 @@ import { version as packageVersion } from '../package.json';
 import config, { validateEnv } from './config';
 import { drainPools } from './store/connection';
 import { startNotificationQueueWorker } from './utilities/notificationQueueWorker';
+import { startHourlyMorningPass } from './handlers/helpers/hourlyMorningPass';
 import { startTestAccountCleanupWorker } from './utilities/testAccountCleanupWorker';
 
 validateEnv();
@@ -98,6 +99,10 @@ server.headersTimeout = 35000;
 // observed filling before it is allowed to send.
 const stopNotificationQueueWorker = startNotificationQueueWorker();
 
+// The habits check-in nudge, decided in each user's own early morning (#3155). Inert unless
+// HABIT_HOURLY_MORNING_PASS_ENABLED=true. Guarded by an advisory lock, so every pod can run it.
+const stopHourlyMorningPass = startHourlyMorningPass();
+
 // Flags, hides and purges store-review / QA accounts' content (docs/TEST_ACCOUNTS.md). Inert
 // unless TEST_ACCOUNT_EMAILS or TEST_ACCOUNT_CLEANUP_ENABLED=true is set.
 const stopTestAccountCleanupWorker = startTestAccountCleanupWorker();
@@ -151,6 +156,7 @@ const gracefulShutdown = (signal: string) => {
         // Stop claiming new work before the pools go away, so an in-flight tick
         // is the only thing racing the drain rather than a fresh batch.
         stopNotificationQueueWorker();
+        stopHourlyMorningPass();
         stopTestAccountCleanupWorker();
         drainPools()
             .then(() => process.exit(0))

@@ -98,6 +98,20 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Instant check-in, live streaks, email deep links (added 2026-12-01, #3282 #3285 #3286, PRs #3317 #3318)
+
+- [ ] Deploy order: users-service (#3317) before the Friends with Habits build carrying #3318. The app's offline queue replays check-ins, and only a server with the atomic first-completion claim (#3284) makes a replay that races the original credit once.
+- [ ] Handset check on a debug build (#3282 acceptance): with the cache warm, tap-to-toast p50 under 200 ms. Then airplane mode → check in → the row shows done with the "Saved on this phone" note → back online → "Offline check-ins synced", and the server has exactly one row for that habit and day (`/prod-db` on a test account: `habits.habit_checkins`). Cold start in airplane mode should show every tracked habit with its check-in button, not "No habits yet".
+- [ ] Email returns by campaign (#3286): once the build with `email_open_app` is live, read the event in GA4 by `utm_campaign` (comeback, first-checkin, day-two, fresh-start, first-habit-nudge) for the first two weeks, against the `emailed` counters in the digest log. Also confirm on a phone without the app that a retention email's button lands on the Play listing, and on a desktop that it opens the habit in the web app.
+- [ ] Live streaks (#3285): after the users-service deploy, open a lapsed test account's dashboard and confirm a streak past its freezes reads 0 (no "12-day streak" card), and that the next digest log shows no `streak-at-risk` row for it.
+
+## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
+
+- [ ] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
+- [ ] The hour after turning it on, check the `Hourly morning pass complete` log line: `hourlyMorningPass.usersInWindow` should be non-zero in the hours that cover India (22:00–23:00 UTC), the UK (04:00 UTC) and Germany (03:00 UTC), and `morningQueued` should track it less the users who already checked in or are left to the daily run (`leftToDailyRun`). All zeros all day with users in those zones means their `settingsTimezone` is unset: see #3291, which now saves it at check-in.
+- [ ] **7-day read, due 7 days after the flag goes on (write the date here when you flip it: ____).** Compare, for users whose `settingsTimezone` is outside the Americas, the share of users with an active habit who complete a check-in on a given local day, and the comeback/return rate of users lapsed 3+ days, for the 7 days before vs. the 7 days after. Use `/prod-db` (`habits.habit_checkins."localDate"` joined to `main.users."settingsTimezone"`). Also confirm morning rows now land near 08:00 local: `main."notificationQueue"` rows with `"dedupeKey" LIKE 'checkin-nudge:%'`, `"scheduledFor"` converted to each user's zone. Record the numbers here and on #3155. A flat or worse return rate means the 08:00 slot was not the problem, which is the case for Phase 1a (learned times).
+- [ ] Rollback: `HABIT_HOURLY_MORNING_PASS_ENABLED=false`. The daily run goes back to UTC-dated keys at once and covers everyone, as before.
+
 ## Activation and the core loop (added 2026-11-29, Kickoff 1: #3267, #3259, #3273, #3271, #3272)
 
 - [ ] After the users-service deploy, confirm migration `20261130000001_habits.user_habits.soloGraceInviteSharedAt.js` ran (`habits.user_habits."soloGraceInviteSharedAt"` exists). Additive, nullable; neither automator reads `habits.user_habits`.
@@ -1118,6 +1132,35 @@ backend change needed — it refuses to treat Play's own
 
 ## Skill-generated items (auto-appended)
 
+- [ ] (2026-11-30, plus-launch #3275) **Create the Plus subscription in Play Console** (founder confirmed
+  it was never created). Product `habits_premium_monthly` on `com.therr.habits` with two base plans:
+  `annual` at **$24.99** (auto-renewing, yearly) carrying a **7-day free-trial offer tagged `trial`**
+  (eligibility: new customers), and `monthly` at **$3.99**. Set **MXN and CAD explicitly** on every
+  Habits product (starting points MX$49/mo, MX$299/yr; Founder Pass ~MX$199) rather than
+  auto-converting. Reprice the Founder Pass (`habits_lifetime_founder`) to **$19.99**. **Do not
+  activate the trial until the #3274 deploy and the RTDN setup below are live.**
+- [ ] (2026-11-30, plus-launch #3274) **Wire Play RTDN.** In therr-infra-terraform (write the change,
+  review, then apply): a Pub/Sub topic, `google-play-developer-notifications@system.gserviceaccount.com`
+  as Publisher on it, and a **push** subscription to
+  `https://api.therr.com/v1/users-service/habits/billing/rtdn` with OIDC auth as a dedicated service
+  account and an explicit audience. Set `HABITS_RTDN_AUDIENCE` (that audience) and
+  `HABITS_RTDN_SERVICE_ACCOUNT_EMAIL` (that account) on prod users-service. Then Play Console →
+  Monetization setup → Real-time developer notifications → the topic → **Send test notification**;
+  users-service logs `Handled a Play billing notification` with `rtdn.kind: testNotification`. Until
+  then the endpoint answers 503 and the daily digest pass is the only revocation path (≤ ~1 day lag).
+- [ ] (2026-11-30, plus-launch #3274) **Grant the Play service account "Manage orders and
+  subscriptions"** (needed for `voidedpurchases.list`; it already has "View financial data"). Without
+  it the digest's voided pass logs `Habits voided-purchase pass failed` and refunds are not revoked.
+- [ ] (2026-11-30, plus-launch #3274/#3276/#3277) **Confirm the two users-service migrations ran**:
+  `20261129000002_habits.subscription_purchases.basePlanId` and `20261129000003_habits.streaks.shieldRefilledAt`
+  (`\d habits.subscription_purchases` shows `basePlanId`/`offerId`; `\d habits.streaks` shows
+  `shieldRefilledAt`). Without the second, a Plus check-in's refill write fails and is logged, not fatal.
+- [ ] (2026-11-30, plus-launch #3274) **License-tester run on the internal track**: subscribe to
+  `monthly` (5-minute test renewals), cancel, and confirm `HABITS_PREMIUM` is gone within one
+  renewal cycle (RTDN) or by the next digest; buy `annual` and confirm the row records
+  `basePlanId = 'annual'` and a 201; refund a test founder purchase and confirm `HABITS_LIFETIME`
+  is removed by the next digest. Check the digest response's `billingReconcile` counters.
+
 > Skills (`/quality-peer-review`, `/quality-peer-review-niche`, `/seo-audit`,
 > `/security-review`, `/db-migration-scaffold`) append items to this section
 > when their report identifies a step that must run after deploy. Format:
@@ -1260,7 +1303,7 @@ backend change needed — it refuses to treat Play's own
   memberships — verify it produced rows before the mobile release ships, or every existing user
   sees an empty dashboard and can re-add habits past the cap:
   `SELECT count(*) FROM habits.user_habits;`
-- [ ] (2026-08-15 / 2026-09-07, habits-production-readiness) **Nothing consumes Play's
+- [ ] (2026-08-15 / 2026-09-07, habits-production-readiness) (#3274 — code landed 2026-11-30, see the 2026-11-30 entries below) **Nothing consumes Play's
   Real-Time Developer Notifications, so no entitlement is ever revoked.** One gap, both
   products, and **one Pub/Sub consumer serves both** — merged here from two entries that
   described the same missing subscriber. A refunded or charged-back founder buyer keeps
@@ -1271,7 +1314,7 @@ backend change needed — it refuses to treat Play's own
   the client verify path only ever writes an *entitling* state, so the downgrade has no
   producer at all. Until the subscriber lands, revocations are manual: null out the access
   level on the user and set the row's `status`.
-- [ ] (2026-09-07, premium-6-99-monthly) **Create the Google Play subscription product before the
+- [ ] (2026-09-07, premium-6-99-monthly) (#3275 — superseded on price by the 2026-11-30 Plus entry below: create it with `annual` + `monthly` base plans, not $6.99) **Create the Google Play subscription product before the
   premium tier can sell.** Product id `habits_premium_monthly` on `com.therr.habits`, a
   **subscription** with a monthly base plan at $6.99 USD, active. Like the founder in-app product,
   it does not resolve until the app is published on a track that declares
@@ -2525,9 +2568,12 @@ Decided: every user keeps a morning nudge (D1), and check-in history never moves
 - [ ] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
       `localReminderSchedule.ts`, digest wiring behind `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters.
       The evening half works on the current once-daily digest.
-- [ ] Phase 1b — hourly `slot=morning` digest pass. The once-daily run (14:00 UTC) is past the
-      morning slot in most zones. Cross-repo: `therr-infra-terraform` scheduler +
-      `therr-messaging-automator` caller.
+- [x] Phase 1b — hourly morning pass. Built in-process instead of as a scheduler slot, so no
+      cross-repo change: `handlers/helpers/hourlyMorningPass.ts`, an hourly tick in users-service under
+      `pg_try_advisory_lock`, behind `HABIT_HOURLY_MORNING_PASS_ENABLED`. It decides the check-in nudge
+      for users whose local time is 04:00–04:59 and keys it by their local date; the daily run keys
+      the same way with the flag on, so the two never both queue. Learned times (1a) will flow through
+      it unchanged, since both call `resolveReminderSchedule`. Follow-ups: § Hourly morning pass.
 - [ ] Phase 2 — weekday/weekend profiles; decide per other digest whether to use the learned time.
 - [ ] Phase 3 — show "Automatic — around HH:MM" in Settings → Notifications (mobile, all three locales).
 
@@ -2631,7 +2677,7 @@ Still open:
 - Play Console setup — create the `habits_lifetime_founder` product (and the
   `habits_premium_monthly` subscription), the service account, and license testers. All are
   in § Manual Operational Follow-ups; none can be done from this repo.
-- **Refund / revocation has no producer at all** — the single largest gap in this section,
+- **Refund / revocation (#3274)** — producer built (daily reconcile + RTDN endpoint); the Pub/Sub topic and env vars remain, see Manual Follow-ups. Previously the single largest gap in this section,
   and it now covers the premium subscription as well as the founder unlock. One Pub/Sub
   consumer of Play's Real-Time Developer Notifications serves both; see the merged
   2026-08-15 / 2026-09-07 entry in § Manual Operational Follow-ups.

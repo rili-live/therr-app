@@ -217,10 +217,8 @@ export default class LifetimePurchasesStore {
     }
 
     /**
-     * Present for the refund/revocation path that Play's Real-Time Developer
-     * Notifications will drive. Nothing calls it yet — see the follow-up in
-     * docs/WORK_IN_PROGRESS.md — but the write path belongs with the rest of
-     * the table's access, not scattered into whatever consumes RTDN later.
+     * Written by the voided-purchase path (handlers/helpers/subscriptionReconcile.ts)
+     * when Play reports a founder purchase refunded or charged back.
      */
     setStatus(id: string, status: LifetimePurchaseStatus) {
         const queryString = knexBuilder

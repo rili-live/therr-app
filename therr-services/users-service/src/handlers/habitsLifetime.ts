@@ -2,8 +2,10 @@ import { RequestHandler } from 'express';
 import {
     AccessLevels,
     BrandVariations,
+    HABITS_FOUNDER_PASS_ENDS_AT,
     HABITS_LIFETIME_FOUNDER_LIMIT,
     hasHabitsPremiumEntitlement,
+    isFounderPassOnSale,
 } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
@@ -107,7 +109,11 @@ const getLifetimeOffer: RequestHandler = async (req: any, res: any) => {
             total: HABITS_LIFETIME_FOUNDER_LIMIT,
             claimed,
             remaining,
-            isSoldOut: remaining <= 0,
+            // The Founder Pass is sold until a fixed date (#3275), not only while seats
+            // last. Folded into `isSoldOut` because deployed clients already hide the
+            // CTA on it, so the offer ends on the date without a client release.
+            isSoldOut: remaining <= 0 || !isFounderPassOnSale(),
+            endsAt: HABITS_FOUNDER_PASS_ENDS_AT,
             // Reported separately from `purchase` because entitlement can come
             // from somewhere else — a SUPER_ADMIN, or a future subscription —
             // and the paywall should stay hidden for those accounts too.

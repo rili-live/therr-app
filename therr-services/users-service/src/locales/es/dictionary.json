@@ -142,6 +142,8 @@
         },
         "streaks": {
             "noGraceDaysAvailable": "Ya usaste todos los días de gracia de esta racha",
+            "repairRequiresPlus": "Reparar una racha es una ventaja de Plus",
+            "nothingToRepair": "No hay una ruptura reciente que reparar en esta racha",
             "notAuthorizedToModify": "Solo puedes modificar tu propia racha",
             "notAuthorizedToView": "Solo puedes ver tu propia racha",
             "notAuthorizedToViewHistory": "Solo puedes ver el historial de tu propia racha",

@@ -357,6 +357,16 @@ spec:
             secretKeyRef:
               name: google-play-service-account-json
               key: GOOGLEPLAYSERVICEACCOUNTJSON
+        # Play Real-Time Developer Notifications (src/handlers/habitsBilling.ts, #3274).
+        # The push subscription in therr-infra-terraform (PubSub/play-billing-rtdn.tf)
+        # signs an OIDC token as this account for this audience; the handler 401s any
+        # other token. Both must match the terraform outputs habits_rtdn_service_account_email
+        # and habits_rtdn_audience exactly. Unset -> the endpoint answers 503 and the
+        # daily digest reconcile is the only revocation path.
+        - name: HABITS_RTDN_AUDIENCE
+          value: "https://api.therr.com/v1/users-service/habits/billing/rtdn"
+        - name: HABITS_RTDN_SERVICE_ACCOUNT_EMAIL
+          value: "play-rtdn-pusher@therr-app.iam.gserviceaccount.com"
       - name: cloud-sql-proxy
         # It is recommended to use the latest version of the Cloud SQL proxy
         # Make sure to update on a regular schedule!

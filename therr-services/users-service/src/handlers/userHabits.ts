@@ -22,6 +22,7 @@ import { describeWeekProgress, getCadence } from '../utilities/habitCadence';
 import { attachAmountTotals } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
 import { queuePauseReminders } from './helpers/habitPause';
+import { liveStreakCountForNudge } from './helpers/liveStreakRead';
 import { getLocalDate, resolveCheckinTimeZone } from '../utilities/dailyStreak';
 import {
     formatLocalDateForLocale,
@@ -143,6 +144,39 @@ const sendSoloLocked = (res: any, locale: string, soloProgress: ISoloInviteProgr
     requiredCount: soloProgress.requiredCount,
 });
 
+/**
+ * The list's `currentStreak` as it stands today, not as last written (#3285): the stored count
+ * is only corrected at the next check-in, so a lapsed user's dashboard showed "12-day streak" for
+ * a streak that check-in was about to drop to 1. A broken one reads 0, with `isStreakBroken` and
+ * the stored value kept alongside for anything that wants to say "you had 12".
+ */
+const withLiveStreaks = async <T extends IUserHabitDetail>(rows: T[], today: string): Promise<T[]> => Promise.all(
+    rows.map(async (row) => {
+        if (!row.streakIsActive || !(Number(row.currentStreak) > 0)) {
+            return row;
+        }
+        const live = await liveStreakCountForNudge(
+            {
+                userId: row.userId,
+                habitGoalId: row.habitGoalId,
+                currentStreak: Number(row.currentStreak),
+                isActive: row.streakIsActive,
+                lastCompletedDate: row.lastCompletedDate,
+                gracePeriodDays: Number(row.gracePeriodDays),
+                graceDaysUsed: Number(row.graceDaysUsed),
+            },
+            getCadence(row),
+            row.cadenceEffectiveFrom,
+            today,
+        );
+        return live === Number(row.currentStreak)
+            ? row
+            : {
+                ...row, currentStreak: live, storedCurrentStreak: Number(row.currentStreak), isStreakBroken: live === 0,
+            };
+    }),
+);
+
 // READ
 const getUserHabits: RequestHandler = async (req: any, res: any) => {
     const { userId } = parseHeaders(req.headers);
@@ -160,6 +194,7 @@ const getUserHabits: RequestHandler = async (req: any, res: any) => {
 
     return Store.userHabits.getDetailByUser(userId, status, weekBounds)
         .then(attachAmountTotals)
+        .then((userHabits) => withLiveStreaks(userHabits, weekBounds.today))
         .then((userHabits) => res.status(200).send({
             userHabits: withWeekProgress(userHabits, weekBounds.today),
         }))
