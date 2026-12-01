@@ -18,7 +18,6 @@ import {
     isComebackStart,
     isPhoenixMoment,
     normalizeDateString,
-    MAX_GRACE_PERIOD_DAYS,
 } from '../utilities/streakHelpers';
 import {
     getCadence,
@@ -70,6 +69,8 @@ import {
     onCheckinDeleted,
     IDailyStreakView,
 } from './helpers/dailyStreak';
+import { getMaxFreezes, mayBePlus, planShieldRefill } from '../utilities/streakShield';
+import { isValidTimeZone } from '../utilities/localReminderSchedule';
 
 // CREATE
 const createCheckin: RequestHandler = async (req: any, res: any) => {
@@ -80,6 +81,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         authorization,
         whiteLabelOrigin,
         brandVariation,
+        userAccessLevels,
     } = parseHeaders(req.headers);
 
     const {
@@ -288,6 +290,20 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // for both. See utilities/dailyStreak.ts.
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
+
+    // Push registration is the only other writer of `settingsTimezone`, so an account with no
+    // push token would otherwise stay on the America/Chicago fallback for the weekly recap,
+    // digest scheduling and league close (#3291). Save the device zone once, in the
+    // background; the store's conditional UPDATE never overwrites a saved zone.
+    if (checkinUser && !isValidTimeZone(checkinUser.settingsTimezone) && isValidTimeZone(deviceTimezone)) {
+        Store.users.setTimezoneIfUnset(userId, deviceTimezone.trim()).catch((err) => logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to save the device timezone at check-in'],
+            traceArgs: { 'error.message': err?.message, 'user.id': userId },
+        }));
+    }
+
     const todayLocal = getLocalDate(timeZone);
     const checkinDate = resolveCheckinHabitDate({ requestedDate: scheduledDate, timeZone });
     const localDate = resolveCheckinLocalDate({
@@ -417,7 +433,16 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // request landing late) used to run the whole credit path again — +1 streak,
                 // `lastCompletedDate` moved backwards, and the next check-in then saw a
                 // phantom gap that spent a freeze or reset the streak.
-                if (lastCompletedStr === checkinDate || checkin.contributedToStreak) {
+                //
+                // Both of those are reads, and two concurrent requests for the same check-in
+                // pass them together (#3284). So the credit is then *claimed* atomically —
+                // `contributedToStreak` false → true in one UPDATE — before anything is
+                // credited, and the loser takes this resubmission branch. The claim used to be
+                // the last write of the credit path, ~30 awaits after the reads.
+                const alreadyCredited = lastCompletedStr === checkinDate
+                    || checkin.contributedToStreak
+                    || !(await Store.habitCheckins.claimStreakContribution(checkin.id));
+                if (alreadyCredited) {
                     // The daily streak was credited by the check-in this one updated, so it is
                     // read rather than re-driven — but it is still returned, since this is the
                     // response the "add a note or photo" save renders from.
@@ -454,10 +479,10 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     });
                 }
 
-                // First completion for this habit+date: the upsert only returns
-                // contributedToStreak=false before this block has ever run for the row, so
-                // re-submitted check-ins (edits, added proofs) never double-award XP.
-                const isFirstCompletionForDate = !checkin.contributedToStreak;
+                // First completion for this habit+date: this request won the claim above, so
+                // re-submitted or concurrent check-ins (edits, added proofs, retries) never
+                // double-award XP.
+                const isFirstCompletionForDate = true;
 
                 // A first completion for a day *before* the streak's last one — a backdated
                 // check-in, or a queued request delivered after a later day's. It counts as a
@@ -510,6 +535,37 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                                 `habit-weekly-quota:${habitGoalId}:${weekStart}`,
                             );
                         }
+                    }
+                }
+
+                // Plus Streak Shield (#3276): entitlement read once, lazily, and only for an
+                // account whose token says it may be Plus — a free check-in pays nothing.
+                // Confirmed from the DB so a stale token after a lapse grants no perk.
+                let isPlusCache: Promise<boolean> | undefined;
+                const isPlus = (): Promise<boolean> => {
+                    const cached = isPlusCache || (mayBePlus(userAccessLevels)
+                        ? Store.users.findUser({ id: userId }, ['accessLevels'])
+                            .then(([row]) => hasHabitsPremiumEntitlement(row?.accessLevels as string[] | undefined))
+                            .catch(() => false)
+                        : Promise.resolve(false));
+                    isPlusCache = cached;
+                    return cached;
+                };
+
+                // The weekly refill lands before the gap is judged, so a Plus user who missed
+                // a day this week has the refilled freeze available to cover it.
+                if (!isBeforeLastCompletion && await isPlus()) {
+                    const refill = planShieldRefill(streak, Date.now());
+                    if (refill) {
+                        streak = await Store.streaks.update(streak.id, refill).catch((err: any) => {
+                            logSpan({
+                                level: 'error',
+                                messageOrigin: 'API_SERVER',
+                                messages: ['Failed to apply the Streak Shield weekly refill'],
+                                traceArgs: { 'error.message': err?.message, streakId: streak.id },
+                            });
+                            return streak;
+                        }) || streak;
                     }
                 }
 
@@ -727,11 +783,13 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         );
                     }
 
-                    // Earn a streak freeze at every 7+ day milestone (capped).
+                    // Earn a streak freeze at every 7+ day milestone (capped: 3, or 5 on Plus).
                     // This is the Duolingo-style loss-aversion loop: freezes
                     // are earned by consistency and spent automatically when
                     // a day slips, softening the all-or-nothing cliff.
-                    if (milestone >= 7 && (updatedStreak.gracePeriodDays || 0) < MAX_GRACE_PERIOD_DAYS) {
+                    // Plus holds up to PLUS_MAX_GRACE_PERIOD_DAYS (utilities/streakShield.ts).
+                    const freezeCap = getMaxFreezes(await isPlus());
+                    if (milestone >= 7 && (updatedStreak.gracePeriodDays || 0) < freezeCap) {
                         await Store.streaks.update(streak.id, {
                             gracePeriodDays: (updatedStreak.gracePeriodDays || 0) + 1,
                         }).catch((err) => {
@@ -976,9 +1034,6 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         })));
                     }
                 }
-
-                // Mark checkin as contributing to streak
-                await Store.habitCheckins.update(checkin.id, { contributedToStreak: true });
 
                 // App-level daily streak. Distinct from the per-habit streak above: it counts
                 // days on which the user checked in on *anything*, in their own timezone. Only

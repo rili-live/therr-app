@@ -299,6 +299,21 @@ describe('HABITS lifetime purchase verification', () => {
         expect(res.body.purchase.founderNumber).to.equal(7);
     });
 
+    it('reports the Founder Pass as sold out after its end date (#3275)', async () => {
+        sinon.stub(Store.lifetimePurchases, 'countClaimedFounderSlots').resolves(10);
+        sinon.stub(Store.lifetimePurchases, 'getByUserId').resolves(undefined);
+        const clock = sinon.useFakeTimers({ now: new Date('2027-02-01T08:00:01.000Z').getTime(), toFake: ['Date'] });
+
+        try {
+            const res = makeRes();
+            await getLifetimeOffer(makeReq() as any, res, (() => {}) as any);
+            expect(res.body.isSoldOut).to.equal(true);
+            expect(res.body.endsAt).to.equal('2027-02-01T08:00:00.000Z');
+        } finally {
+            clock.restore();
+        }
+    });
+
     it('reports no purchase as null rather than undefined on the offer endpoint', async () => {
         sinon.stub(Store.lifetimePurchases, 'countClaimedFounderSlots').resolves(10);
         sinon.stub(Store.lifetimePurchases, 'getByUserId').resolves(undefined);

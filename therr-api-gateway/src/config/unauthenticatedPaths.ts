@@ -45,6 +45,8 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     { url: '/v1/users-service/subscribers/send-feedback', methods: ['POST'] }, // send feedback
     { url: '/v1/users-service/auth', methods: ['POST'] }, // login
     { url: '/v1/users-service/payments/webhook', methods: ['POST'] }, // webhook
+    // Play billing notifications (Pub/Sub push). Verified by OIDC token in users-service handlers/habitsBilling.ts.
+    { url: '/v1/users-service/habits/billing/rtdn', methods: ['POST'] },
     // Stripe Checkout. Pre-account by design: buy-then-register means the buyer may hold no
     // session when they start checkout, and none when Stripe returns them to
     // /payment-complete/:sessionId — a public route. Requiring a JWT 401s that visitor, and

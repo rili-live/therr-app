@@ -22,6 +22,7 @@
  * Express listener.
  */
 import serialize from 'serialize-javascript';
+import { HABITS_FOUNDER_PASS_END_DATE } from 'therr-js-utilities/constants';
 import enUsDictionary from '../habitsLocales/en-us/dictionary.json';
 import esDictionary from '../habitsLocales/es/dictionary.json';
 import frCaDictionary from '../habitsLocales/fr-ca/dictionary.json';
@@ -328,14 +329,13 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
                         '@type': 'Offer',
                         name: jsonLd.founderOfferName,
                         description: jsonLd.founderOfferDescription,
-                        price: '20',
-                        priceCurrency: 'USD',
+                        // A USD amount only on the English page (#3275). Google Play charges
+                        // Mexican and Canadian buyers in pesos and CAD, so a dollar price in
+                        // Spanish or French structured data is wrong for most of their readers.
+                        ...(config.locale === 'en-us' ? { price: '19.99', priceCurrency: 'USD' } : {}),
                         availability: 'https://schema.org/LimitedAvailability',
-                        eligibleQuantity: {
-                            '@type': 'QuantitativeValue',
-                            value: 5000,
-                            unitText: jsonLd.accountsUnit,
-                        },
+                        // The Founder Pass is sold until a fixed date, not to the first 5,000.
+                        validThrough: HABITS_FOUNDER_PASS_END_DATE,
                     },
                 ],
                 publisher: { '@id': 'https://www.therr.app/#organization' },

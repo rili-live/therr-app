@@ -104,6 +104,14 @@ export interface IUserHabitDetail extends IUserHabitRow {
     activePactCount: number;
     currentStreak: number;
     longestStreak: number;
+    /** The streak row's own fields, for the live-streak check. */
+    streakIsActive?: boolean;
+    lastCompletedDate?: string | null;
+    gracePeriodDays?: number;
+    graceDaysUsed?: number;
+    /** Set by the read handler: the stored count when it differs from the live one. */
+    storedCurrentStreak?: number;
+    isStreakBroken?: boolean;
     /**
      * A pact this user created for this habit that is still `pending` — i.e. no
      * invitee has accepted yet. Null once a partner joins (the pact activates) or
@@ -155,6 +163,10 @@ export interface IUserHabitDetail extends IUserHabitRow {
  * already done, for every active habit in the system at once.
  */
 export interface IUserHabitReminderRow extends IUserHabitNotificationPreferences {
+    /** The tracking row's id, with the two grace columns: enough to judge the solo-grace lock (#3070). */
+    id: string;
+    soloGraceStartedAt: Date | null;
+    soloGraceInviteSharedAt: Date | null;
     userId: string;
     habitGoalId: string;
     goalName: string;
@@ -499,6 +511,12 @@ export default class UserHabitsStore {
                 g."amountUnit" AS "amountUnit",
                 COALESCE(s."currentStreak", 0) AS "currentStreak",
                 COALESCE(s."longestStreak", 0) AS "longestStreak",
+                -- What the live streak (handlers/helpers/liveStreakRead.ts) judges the stored
+                -- count against, so the list never shows a streak that is already broken.
+                COALESCE(s."isActive", false) AS "streakIsActive",
+                s."lastCompletedDate"::text AS "lastCompletedDate",
+                COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
+                COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
                 COALESCE(pact_counts."activePactCount", 0) AS "activePactCount",
                 COALESCE(pact_counts."activePactCount", 0) = 0 AS "isSolo",
                 (
@@ -569,8 +587,11 @@ export default class UserHabitsStore {
     getActiveForReminders(today: string, weekStart: string, limit: number): Promise<IUserHabitReminderRow[]> {
         const queryString = knexBuilder.raw(
             `SELECT
+                uh."id",
                 uh."userId",
                 uh."habitGoalId",
+                uh."soloGraceStartedAt",
+                uh."soloGraceInviteSharedAt",
                 uh."notifyReminders",
                 uh."notifyStreakAlerts",
                 uh."notifyPartnerActivity",

@@ -9,6 +9,7 @@ import {
     buildHabitsAppViewContext,
     computeHabitsAppAssetVersion,
     isHabitsAppPath,
+    resolveHabitDeepLinkRedirect,
     resolveHabitsAppLocale,
 } from '../utilities/habitsApp';
 
@@ -54,6 +55,29 @@ describe('habits web app: path matching', () => {
         expect(helpers.parseRoute('/app/')).toEqual({ name: 'today' });
         expect(helpers.parseRoute('/app/discover')).toEqual({ name: 'discover' });
         expect(helpers.parseRoute(`/app/habits/${GOAL_RUN}`)).toEqual({ name: 'habit', habitGoalId: GOAL_RUN });
+    });
+});
+
+describe('habits web app: email deep link fallback (#3286)', () => {
+    const query = {
+        checkin: '1', utm_source: 'email', utm_medium: 'retention', utm_campaign: 'comeback',
+    };
+
+    it('sends Android to Play with the UTM tags as the install referrer', () => {
+        const url = resolveHabitDeepLinkRedirect(`/habits/${GOAL_RUN}`, query, 'Mozilla/5.0 (Linux; Android 14)') as string;
+        expect(url.startsWith('https://play.google.com/store/apps/details?id=com.therr.habits&referrer=')).toBe(true);
+        expect(decodeURIComponent(url.split('referrer=')[1])).toBe('utm_source=email&utm_medium=retention&utm_campaign=comeback');
+    });
+
+    it('sends everyone else to the habit in the web app, query kept', () => {
+        expect(resolveHabitDeepLinkRedirect(`/habits/${GOAL_RUN}`, query, 'Mozilla/5.0 (Macintosh)'))
+            .toBe(`/app/habits/${GOAL_RUN}?checkin=1&utm_source=email&utm_medium=retention&utm_campaign=comeback`);
+        expect(isHabitsAppPath(`/app/habits/${GOAL_RUN}`)).toBe(true);
+    });
+
+    it('ignores any other path', () => {
+        expect(resolveHabitDeepLinkRedirect('/habits/not-a-uuid', query)).toBeNull();
+        expect(resolveHabitDeepLinkRedirect('/app', query)).toBeNull();
     });
 });
 
