@@ -59,6 +59,14 @@ Email sending is in `src/api/email/`:
 - Twilio for SMS (`src/api/twilio.ts`)
 - OAuth providers (`src/api/oauth2.ts`)
 
+### Background workers
+`index.ts` starts in-process timers (`startNotificationQueueWorker`, `startHourlyMorningPass`,
+`startTestAccountCleanupWorker`). A tick must never reject: an unhandled rejection reaches the `uncaughtException`
+handler, which exits the process, and every pod ticks at the same minute, so one DB blip takes them all down. Open
+pool clients *inside* the `try`, and have the scheduler `.catch(() => undefined)` the tick as a backstop. A client
+holding a session advisory lock whose unlock failed must be released with the error (`client.release(err)`), which
+destroys it rather than pooling it with the lock still held.
+
 ## Database Tables
 
 ### main schema
