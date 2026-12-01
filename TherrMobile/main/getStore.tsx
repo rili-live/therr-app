@@ -16,6 +16,7 @@ import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import basePersistConfig from 'therr-react/redux/persistConfig';
 import SecureStorage from './utilities/SecureStorage';
 import rootReducer from './redux/reducers';
+import { createHabitsSnapshotTransform } from './redux/habitsSnapshot';
 import socketIOMiddleWare, { updateSocketToken } from './socket-io-middleware';
 
 // Redux-logger serializes the full prev/next state on every dispatch, which
@@ -35,8 +36,14 @@ let preloadedState;
 // redux-persist still uses AsyncStorage as the storage engine. Migrating it to
 // MMKV is a follow-up PR — it requires a dedicated MMKV storage adapter and
 // rehydration of existing persisted state.
+// Mobile also keeps a slim habits snapshot (#3282) so a cold start — or one with no network —
+// can draw the Dashboard's check-in buttons at once. Mobile only, so the shared config (and web)
+// is unchanged; see redux/habitsSnapshot.ts for what is kept and why.
+const initialHabitsState = (rootReducer as any)(undefined, { type: '@@therr/HABITS_SNAPSHOT_PROBE' })?.habits;
 const persistConfig = {
     ...basePersistConfig,
+    whitelist: [...basePersistConfig.whitelist, 'habits'],
+    transforms: [...basePersistConfig.transforms, createHabitsSnapshotTransform(initialHabitsState)],
     storage: AsyncStorage,
 };
 

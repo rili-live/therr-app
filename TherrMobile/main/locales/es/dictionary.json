@@ -2236,6 +2236,8 @@
             "checkedInToday": "Registrado hoy",
             "risk": {
                 "streakAtRisk": "Registra hoy para mantener tu racha de {count} días",
+                "streakAtRiskCheckin": "Registra hoy para mantener tu racha de {count} registro",
+                "streakAtRiskCheckins": "Registra hoy para mantener tu racha de {count} registros",
                 "dueToday": "Hoy toca para cumplir tu meta de la semana",
                 "dueSoon": "Te quedan pocos días esta semana"
             },
@@ -2367,6 +2369,8 @@
                 }
             },
             "checkinToast": {
+                "queuedBody": "Guardado en este teléfono. Se sincroniza cuando vuelvas a estar en línea.",
+                "syncedTitle": "Registros sin conexión sincronizados",
                 "title": "Registrado: {habitName}",
                 "addDetailAction": "Toca para añadir una nota o foto y ganar XP extra",
                 "detailSavedTitle": "Guardado en el registro de hoy",
@@ -2490,7 +2494,8 @@
                 "atCapTitle": "Los {limit} hábitos gratuitos están en uso",
                 "atCapBody": "Desbloquea hábitos y pactos ilimitados, con un solo pago, de por vida.",
                 "startCapTitle": "{used} hábitos empezados en los últimos {days} días",
-                "startCapBody": "Las cuentas gratuitas empiezan {limit} cada {days} días. Desbloquea ilimitados, de por vida."
+                "startCapBody": "Las cuentas gratuitas empiezan {limit} cada {days} días. Desbloquea ilimitados, de por vida.",
+                "dismiss": "Descartar"
             },
             "amounts": {
                 "toggleLabel": "Registrar una cantidad",
@@ -3201,7 +3206,7 @@
         },
         "pushOptIn": {
             "title": "Recibe una notificación cuando tu amigo se una",
-            "subtitle": "Solo te enviaremos avisos sobre la actividad del pacto — sin spam, nunca.",
+            "subtitle": "Sobre todo actividad de tus pactos y recordatorios, y de vez en cuando novedades de Plus. Desactiva lo que quieras en Ajustes.",
             "enableButton": "Activar notificaciones",
             "skipButton": "Quizás más tarde",
             "benefit1": "Entérate al instante cuando tu amigo acepte tu invitación",
@@ -3361,6 +3366,10 @@
             "founderCard": {
                 "title": "Conserva todas las funciones, de por vida",
                 "body": "Un solo pago, nada que renovar. Quedan {remaining} lugares de fundador."
+            },
+            "plusCard": {
+                "title": "¿Te gustan tus pactos?",
+                "body": "Plus mantiene Friends with Habits independiente y sin anuncios, y protege tus rachas."
             }
         },
         "journal": {
@@ -3421,7 +3430,7 @@
             "seatsRemaining": "Quedan {remaining} de {total} lugares de fundador",
             "buyCta": "Obtén Plus de por vida · {price}",
             "buyCtaNoPrice": "Obtén Plus de por vida",
-            "billingFootnote": "Un solo pago a través de Google Play. Nada que renovar.",
+            "billingFootnote": "Un solo pago a través de Google Play. Nada que renovar. A la venta hasta el 31 de enero de 2027.",
             "purchasing": "Completando la compra…",
             "orDivider": "o",
             "valueAnchor": "El acceso de fundador cuesta menos que {months} meses del plan mensual.",
@@ -3444,25 +3453,32 @@
                 "storeUnavailable": "La tienda no está disponible en este momento."
             },
             "premium": {
-                "sectionTitle": "O suscríbete mensualmente",
+                "sectionTitle": "Friends with Habits Plus",
                 "planName": "Mensual",
                 "priceSuffix": "/ mes",
-                "subtitle": "Todas las funciones premium, con cobro mensual. Cancela cuando quieras en Google Play.",
+                "subtitle": "Hábitos ilimitados y protección de rachas cuando la vida se complica. Cancela cuando quieras en Google Play.",
                 "benefits": {
                     "unlimitedHabits": "Registra todos los hábitos que quieras",
                     "unlimitedPacts": "Pactos ilimitados con amigos ilimitados",
-                    "allFeatures": "Todas las funciones premium",
-                    "cancelAnytime": "Cancela cuando quieras"
+                    "cancelAnytime": "Cancela cuando quieras",
+                    "streakShield": "Hasta 5 congelamientos de racha, con uno nuevo cada semana"
                 },
                 "buyCta": "Suscribirse · {price}",
-                "buyCtaNoPrice": "Suscribirse mensualmente",
+                "buyCtaNoPrice": "Suscribirse",
                 "subscribing": "Iniciando suscripción…",
-                "unavailable": "El plan mensual no está disponible en tu dispositivo en este momento.",
-                "owned": "Tienes una suscripción premium activa.",
+                "unavailable": "Plus no está disponible en tu dispositivo en este momento.",
+                "owned": "Tienes una suscripción Plus activa.",
                 "success": {
                     "title": "Todo listo",
-                    "message": "Premium desbloqueado. Gracias por suscribirte."
-                }
+                    "message": "Plus desbloqueado. Gracias por apoyar a Friends with Habits."
+                },
+                "annualName": "Anual",
+                "annualPriceSuffix": "/ año",
+                "perMonth": "Unos {price} al mes",
+                "trialBadge": "7 días gratis",
+                "trialCta": "Empieza 7 días gratis",
+                "trialTermsAnnual": "Gratis durante 7 días, luego {price} al año. Cancela cuando quieras en Google Play.",
+                "trialTermsMonthly": "Gratis durante 7 días, luego {price} al mes. Cancela cuando quieras en Google Play."
             }
         },
         "celebration": {
@@ -3505,7 +3521,8 @@
                 "continue": "Continuar",
                 "seeLeaderboard": "Ver clasificación",
                 "done": "Listo",
-                "lockInForLife": "Asegura todas las funciones de por vida"
+                "lockInForLife": "Asegura todas las funciones de por vida",
+                "seePlus": "Ver Plus"
             },
             "bonus": {
                 "title": "El bono de hoy",

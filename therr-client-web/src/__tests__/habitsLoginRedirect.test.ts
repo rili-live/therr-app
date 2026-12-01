@@ -83,7 +83,7 @@ describe('habits login: where a password sign-in lands', () => {
     const CHALLENGE = 'tS3AV7jozrl3';
 
     /** Signs in through the form and returns where the page sends the browser. */
-    const signInWith = async (pending: string | null): Promise<string | undefined> => {
+    const signInWith = async (pending: string | null, search = ''): Promise<string | undefined> => {
         window.localStorage.clear();
         window.sessionStorage.clear();
         if (pending !== null) {
@@ -105,7 +105,7 @@ describe('habits login: where a password sign-in lands', () => {
         Object.defineProperty(window, 'location', {
             configurable: true,
             value: {
-                origin: 'https://habits.therr.com', search: '', pathname: '/login', replace: jest.fn(), assign,
+                origin: 'https://habits.therr.com', search, pathname: '/login', replace: jest.fn(), assign,
             },
         });
         try {
@@ -124,6 +124,15 @@ describe('habits login: where a password sign-in lands', () => {
         }
         return assign.mock.calls[0] && assign.mock.calls[0][0];
     };
+
+    // Regression (#3204): a returnTo sign-in left the pending challenge in place, so the next
+    // plain sign-in detoured to it instead of the habit list.
+    it('consumes a pending challenge when returnTo wins', async () => {
+        const fresh = JSON.stringify({ token: CHALLENGE, at: Date.now() - 60 * 60 * 1000 });
+
+        expect(await signInWith(fresh, '?returnTo=%2Fverify-phone')).toBe('/verify-phone');
+        expect(window.localStorage.getItem('habitsPendingChallenge')).toBeNull();
+    });
 
     it('lands on the habit list', async () => {
         expect(await signInWith(null)).toBe('/app');

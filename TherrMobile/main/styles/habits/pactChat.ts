@@ -169,8 +169,16 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginRight: '3%',
             marginBottom: space.xs,
         },
+        // Style for the horizontal ScrollView itself. RN gives every ScrollView flexGrow: 1,
+        // so in the column-flex chat container it splits the free height with the message
+        // list and the chips stretch to fill it. Pin it to its content height.
+        quickReplyScroll: {
+            flexGrow: 0,
+            flexShrink: 0,
+        },
         quickReplyRow: {
             flexDirection: 'row',
+            alignItems: 'center',
             paddingHorizontal: space.sm,
             paddingTop: space.sm,
         },

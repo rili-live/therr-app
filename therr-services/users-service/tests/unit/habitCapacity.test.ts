@@ -214,6 +214,47 @@ describe('Habit capacity (HABITS free-tier gate)', () => {
             expect(denial?.error).to.equal('habit-limit-reached');
         });
 
+        // #3314: accepting a friend's pact invite must not meet the paywall at the cap.
+        it('gives a pact accept one guest seat over the active cap', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.EMAIL_VERIFIED] }]);
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT);
+
+            expect(await checkHabitCapacity({
+                userId: 'user-1',
+                brandVariation: BrandVariations.HABITS,
+                locale: 'en-us',
+                guestSeat: true,
+            })).to.equal(null);
+        });
+
+        it('lets a guest-seat accept through even when the start window is spent', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.EMAIL_VERIFIED] }]);
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            expect(await checkHabitCapacity({
+                userId: 'user-1',
+                brandVariation: BrandVariations.HABITS,
+                locale: 'en-us',
+                guestSeat: true,
+            })).to.equal(null);
+        });
+
+        it('allows only one guest seat: an accept at limit + 1 is denied', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.EMAIL_VERIFIED] }]);
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT + 1);
+
+            const denial = await checkHabitCapacity({
+                userId: 'user-1',
+                brandVariation: BrandVariations.HABITS,
+                locale: 'en-us',
+                guestSeat: true,
+            });
+
+            expect(denial?.error).to.equal('habit-limit-reached');
+            expect(denial?.limit).to.equal(HABITS_FREE_HABIT_LIMIT);
+        });
+
         it('fails OPEN when the start count throws', async () => {
             findUserStub.resolves([{ accessLevels: [AccessLevels.EMAIL_VERIFIED] }]);
             countActiveStub.resolves(0);

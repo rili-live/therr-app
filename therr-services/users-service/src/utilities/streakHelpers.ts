@@ -155,34 +155,6 @@ export const getStreakEmoji = (streakCount: number): string => {
 };
 
 /**
- * Calculate streak risk level (for notifications)
- * Returns: 'safe' | 'at_risk' | 'critical'
- */
-export const getStreakRiskLevel = (
-    lastCompletedDate: string | null,
-    frequencyType: string,
-): 'safe' | 'at_risk' | 'critical' => {
-    if (!lastCompletedDate) {
-        return 'safe';
-    }
-
-    const now = new Date();
-    const lastCompleted = new Date(lastCompletedDate);
-    const hoursSinceCompletion = (now.getTime() - lastCompleted.getTime()) / (1000 * 60 * 60);
-
-    if (frequencyType === 'daily') {
-        if (hoursSinceCompletion >= 36) return 'critical'; // Less than 12 hours until midnight
-        if (hoursSinceCompletion >= 20) return 'at_risk'; // Evening of the next day
-        return 'safe';
-    }
-
-    // For non-daily habits, use more relaxed thresholds
-    if (hoursSinceCompletion >= 144) return 'critical'; // 6 days
-    if (hoursSinceCompletion >= 120) return 'at_risk'; // 5 days
-    return 'safe';
-};
-
-/**
  * Today in UTC, YYYY-MM-DD.
  *
  * **Not a habit day.** A habit day is the user's own calendar day — see

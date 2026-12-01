@@ -30,6 +30,10 @@ jest.mock('../../main/utilities/celebrationQueue', () => ({
     __esModule: true,
     default: { onDismissed: jest.fn() },
 }));
+jest.mock('../../main/utilities/upsellPolicy', () => ({
+    __esModule: true,
+    requestUpsellSlot: jest.fn(() => Promise.resolve(true)),
+}));
 jest.mock('../../main/utilities/getConfig', () => ({
     __esModule: true,
     default: () => ({ featureFlags: { [require('therr-js-utilities/constants').FeatureFlags.ENABLE_HABITS_LIFETIME_OFFER]: true } }),
@@ -37,6 +41,14 @@ jest.mock('../../main/utilities/getConfig', () => ({
 
 import { Celebration } from '../../main/routes/Celebration';
 import { logAppEvent } from '../../main/utilities/analyticsEvents';
+import { requestUpsellSlot } from '../../main/utilities/upsellPolicy';
+
+// The upsell policy answers asynchronously; let its promise settle inside act().
+const flushPolicy = async () => {
+    await act(async () => {
+        await Promise.resolve();
+    });
+};
 
 const milestoneParams = {
     type: 'streak',
@@ -65,12 +77,13 @@ const navigation = {
     isFocused: jest.fn(() => true),
 };
 
-const buildElement = (lifetimeOffer: any) => (
+const buildElement = (lifetimeOffer: any, premiumOffer: any = null) => (
     <Celebration
         navigation={navigation}
         route={{ params: milestoneParams }}
         user={user}
         lifetimeOffer={lifetimeOffer}
+        premiumOffer={premiumOffer}
         markDailyStreakCelebrated={jest.fn(() => Promise.resolve())}
         acknowledgePlacement={jest.fn(() => Promise.resolve())}
     />
@@ -85,6 +98,8 @@ describe('Celebration — founder offer impression', () => {
     beforeEach(() => {
         jest.useFakeTimers();
         (logAppEvent as jest.Mock).mockClear();
+        (requestUpsellSlot as jest.Mock).mockClear();
+        (requestUpsellSlot as jest.Mock).mockImplementation(() => Promise.resolve(true));
     });
 
     afterEach(() => {
@@ -95,28 +110,56 @@ describe('Celebration — founder offer impression', () => {
         jest.useRealTimers();
     });
 
-    it('logs the impression when the offer arrives after the screen is up', () => {
+    it('logs the impression when the offer arrives after the screen is up', async () => {
         act(() => {
             tree = renderer.create(buildElement(null));
         });
+        await flushPolicy();
         expect(impressions()).toHaveLength(0);
 
         act(() => {
             tree!.update(buildElement(liveOffer));
         });
+        await flushPolicy();
 
-        expect(impressions()).toEqual([['habits_upgrade_nudge_view', { source: 'celebration-milestone' }]]);
+        expect(impressions()).toEqual([['habits_upgrade_nudge_view', { source: 'celebration-milestone', variant: 'founder' }]]);
+        expect(requestUpsellSlot).toHaveBeenCalledWith('milestone');
     });
 
-    it('logs it once, not on every re-render', () => {
+    it('logs it once, not on every re-render', async () => {
         act(() => {
             tree = renderer.create(buildElement(liveOffer));
         });
+        await flushPolicy();
         act(() => {
             tree!.update(buildElement({ ...liveOffer, remaining: 4199 }));
         });
+        await flushPolicy();
 
         expect(impressions()).toHaveLength(1);
+    });
+
+    it('shows nothing when the upsell policy declines (#3276)', async () => {
+        (requestUpsellSlot as jest.Mock).mockImplementation(() => Promise.resolve(false));
+        act(() => {
+            tree = renderer.create(buildElement(liveOffer));
+        });
+        await flushPolicy();
+
+        expect(impressions()).toHaveLength(0);
+    });
+
+    it('offers Plus once the Founder Pass is no longer on sale', async () => {
+        act(() => {
+            tree = renderer.create(buildElement(
+                { ...liveOffer, isSoldOut: true },
+                { isEntitled: false, isStoreConfigured: true, productId: 'habits_premium_monthly' },
+            ));
+        });
+        await flushPolicy();
+
+        expect(impressions()).toEqual([['habits_upgrade_nudge_view', { source: 'celebration-milestone', variant: 'plus' }]]);
+        expect(JSON.stringify(tree!.toJSON())).toContain('See Plus');
     });
 
     it('logs nothing when no offer is ever shown', () => {

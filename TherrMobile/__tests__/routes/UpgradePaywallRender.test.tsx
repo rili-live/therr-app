@@ -11,6 +11,11 @@ jest.mock('@react-native-firebase/analytics', () => ({
     logEvent: jest.fn(() => Promise.resolve()),
 }));
 
+jest.mock('../../main/utilities/toasts', () => ({
+    __esModule: true,
+    showToast: { success: jest.fn(), error: jest.fn(), info: jest.fn() },
+}));
+
 jest.mock('../../main/utilities/habitsBilling', () => {
     const actual: any = jest.requireActual('../../main/utilities/habitsBilling');
 
@@ -24,20 +29,45 @@ jest.mock('../../main/utilities/habitsBilling', () => {
             displayPrice: '$19.99',
             oneTimePurchaseOfferDetails: { priceAmountMicros: '19990000', priceCurrencyCode: 'USD' },
         })),
+        // The Plus product as Play returns it for a trial-eligible user (#3275):
+        // monthly listed first on purpose, to prove the picker does not take the
+        // first offer — annual + trial must still be the default.
         fetchPremiumProduct: jest.fn(() => Promise.resolve({
-            displayPrice: '$6.99',
-            subscriptionOfferDetails: [{
-                offerToken: 'offer-token',
-                pricingPhases: { pricingPhaseList: [{ priceAmountMicros: '6990000', priceCurrencyCode: 'USD' }] },
-            }],
+            subscriptionOfferDetails: [
+                {
+                    basePlanId: 'monthly',
+                    offerToken: 'monthly-token',
+                    offerTags: [],
+                    pricingPhases: { pricingPhaseList: [{ formattedPrice: '$3.99', priceAmountMicros: '3990000', priceCurrencyCode: 'USD' }] },
+                },
+                {
+                    basePlanId: 'annual',
+                    offerToken: 'annual-token',
+                    offerTags: [],
+                    pricingPhases: { pricingPhaseList: [{ formattedPrice: '$24.99', priceAmountMicros: '24990000', priceCurrencyCode: 'USD' }] },
+                },
+                {
+                    basePlanId: 'annual',
+                    offerId: 'trial',
+                    offerToken: 'annual-trial-token',
+                    offerTags: ['trial'],
+                    pricingPhases: {
+                        pricingPhaseList: [
+                            { formattedPrice: 'Free', priceAmountMicros: '0', priceCurrencyCode: 'USD' },
+                            { formattedPrice: '$24.99', priceAmountMicros: '24990000', priceCurrencyCode: 'USD' },
+                        ],
+                    },
+                },
+            ],
         })),
-        getSubscriptionOfferToken: jest.fn(() => 'offer-token'),
+        requestSubscriptionPurchase: jest.fn(() => Promise.reject(Object.assign(new Error('User cancelled'), { code: 'E_USER_CANCELLED' }))),
         getOwnedFounderPurchase: jest.fn(() => Promise.resolve(null)),
         getOwnedSubscription: jest.fn(() => Promise.resolve(null)),
     };
 });
 
 import { UpgradePaywall } from '../../main/routes/Habits/UpgradePaywall';
+import { requestSubscriptionPurchase } from '../../main/utilities/habitsBilling';
 
 /**
  * The redesigned paywall: one founder hero card, one quieter monthly card, and
@@ -139,12 +169,18 @@ describe('UpgradePaywall — redesigned layout', () => {
         expect(lines).toContain('$19.99');
         expect(lines).toContain('Get Plus for life · $19.99');
         expect(lines).toContain('4,982 of 5,000 founder spots left');
-        // The monthly plan is present but secondary, with its own price.
+        // Plus is present but secondary: both plans, annual first and selected,
+        // with the trial Play offered this user.
+        expect(lines).toContain('Annual');
+        expect(lines).toContain('$24.99');
+        expect(lines).toContain('About $2.08 a month');
+        expect(lines).toContain('7 days free');
         expect(lines).toContain('Monthly');
-        expect(lines).toContain('$6.99');
-        expect(lines).toContain('Subscribe · $6.99');
-        // 19.99 / 6.99 → "less than 3 months".
-        expect(lines).toContain('Founder access costs less than 3 months of the monthly plan.');
+        expect(lines).toContain('$3.99');
+        expect(lines).toContain('Start 7-day free trial');
+        expect(lines).toContain('Free for 7 days, then $24.99 a year. Cancel anytime in Google Play.');
+        // Anchored on the monthly plan: 19.99 / 3.99 → "less than 6 months".
+        expect(lines).toContain('Founder access costs less than 6 months of the monthly plan.');
     });
 
     it('renders "Not now" as a link, not as a second primary button', async () => {
@@ -212,9 +248,33 @@ describe('UpgradePaywall — redesigned layout', () => {
 
         expect(lines).toContain('All founder spots have been claimed.');
         expect(lines.some((line) => line.startsWith('Get Plus for life'))).toBe(false);
-        expect(lines).toContain('Subscribe · $6.99');
+        expect(lines).toContain('Start 7-day free trial');
         // No anchor line: there is nothing to anchor against.
         expect(lines.some((line) => line.includes('costs less than'))).toBe(false);
+    });
+
+    it('buys the selected plan\'s offer, and a cancel is logged without a toast (#3275, #3277)', async () => {
+        const { logEvent } = require('@react-native-firebase/analytics');
+        const component = await renderPaywall(buildProps());
+
+        // Switch to monthly, then subscribe.
+        const monthlyOption = component.root.findAll((node: any) => node.props?.accessibilityRole === 'radio'
+            && typeof node.props?.onPress === 'function')[1];
+        await act(async () => { monthlyOption.props.onPress(); });
+        expect(getTextLines(component)).toContain('Subscribe · $3.99');
+
+        const paywall: any = component.root.findByType(UpgradePaywall).instance;
+        const subscribe = findButtons(component).find((node: any) => node.props.onPress === paywall.handleSubscribe);
+        await act(async () => { await subscribe!.props.onPress(); });
+
+        expect(requestSubscriptionPurchase).toHaveBeenCalledWith('habits_premium_monthly', 'monthly-token');
+        const names = (logEvent as jest.Mock).mock.calls.map((call: any[]) => call[1]);
+        expect(names).toContain('habits_purchase_start');
+        expect(names).toContain('habits_purchase_cancel');
+        expect(names).not.toContain('habits_purchase_error');
+        const { showToast } = require('../../main/utilities/toasts');
+        expect(showToast.error).not.toHaveBeenCalled();
+        expect(showToast.info).not.toHaveBeenCalled();
     });
 
     it('tells an entitled founder their number and offers only a way out', async () => {

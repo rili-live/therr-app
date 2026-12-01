@@ -1,0 +1,5 @@
+Novedades:
+• Los registros son instantáneos, incluso sin conexión: se sincronizan en cuanto vuelves a estar en línea
+• Continuar con Google ahora encabeza el inicio de sesión y el registro: empezar toma un toque
+• Los enlaces de los correos de recordatorio abren directamente tu hábito, listo para registrarlo
+• Las rachas muestran cómo van hoy, y los hábitos semanales cuentan registros, no días

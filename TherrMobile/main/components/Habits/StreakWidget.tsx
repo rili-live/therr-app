@@ -133,9 +133,14 @@ const FreezePips = ({
  * Keeping the daily wording untouched matters as much as changing the other: it is what every
  * existing user sees, and it is still literally true for them.
  */
+/**
+ * Whether a streak on this cadence counts check-ins rather than days. Shared with the habit card's
+ * at-risk line (#3172), so the card's badge and the line above it never disagree on the unit.
+ */
+export const isCheckinStreakUnit = (cadenceKind?: CadenceKind): boolean => !!cadenceKind && cadenceKind !== 'daily';
+
 const getStreakUnitKey = (currentStreak: number, cadenceKind?: CadenceKind): string => {
-    const isDaily = !cadenceKind || cadenceKind === 'daily';
-    if (isDaily) {
+    if (!isCheckinStreakUnit(cadenceKind)) {
         return currentStreak === 1 ? 'pages.habits.streak.day' : 'pages.habits.streak.days';
     }
     return currentStreak === 1 ? 'pages.habits.streak.checkin' : 'pages.habits.streak.checkins';

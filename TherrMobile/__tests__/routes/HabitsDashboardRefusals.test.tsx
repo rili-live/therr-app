@@ -105,6 +105,9 @@ const buildInstance = ({ checkinError, continueSoloError, acceptError }: {
         acceptPact: jest.fn(() => (acceptError ? Promise.reject(acceptError) : Promise.resolve({}))),
         declinePact: jest.fn(),
         nudgePact: jest.fn(),
+        markCheckinOptimistic: jest.fn(),
+        replaceTodayCheckins: jest.fn(),
+        replaceActiveStreaks: jest.fn(),
     };
 
     const instance = new HabitsDashboard(props);
@@ -119,6 +122,7 @@ const buildInstance = ({ checkinError, continueSoloError, acceptError }: {
 describe('habits dashboard — server refusals', () => {
     beforeEach(() => {
         (Toast.show as any).mockClear();
+        (Toast.hide as any)?.mockClear?.();
         celebrationQueue.reset();
     });
 
@@ -141,7 +145,31 @@ describe('habits dashboard — server refusals', () => {
             limit: 5,
             source: 'dashboard-checkin',
         });
-        expect(Toast.show).not.toHaveBeenCalled();
+        // The tap is optimistic now (#3282): the success toast went up at once, and the refusal
+        // takes it down again and rolls the row back — it never shows an error on top.
+        expect((Toast.show as any).mock.calls).toHaveLength(1);
+        expect(((Toast.show as any).mock.calls[0][0] as any).type).toMatch(/^success/);
+        expect(Toast.hide).toHaveBeenCalled();
+    });
+
+    it('rolls the optimistic check-in back when the cap refuses it (#3282)', async () => {
+        const { instance, props } = buildInstance({
+            checkinError: { statusCode: 402, error: 'habit-limit-reached', limit: 5, upgradeRequired: true },
+        });
+        const streaks = [{ id: 's', habitGoalId: HABIT.id, currentStreak: 3, lastCompletedDate: '2000-01-01' }];
+        props.habits.activeStreaks = streaks;
+
+        instance.handleCheckin(HABIT);
+        // Done before any answer.
+        expect(props.markCheckinOptimistic).toHaveBeenCalledWith(expect.objectContaining({ habitGoalId: HABIT.id, status: 'completed' }));
+        expect(props.replaceActiveStreaks.mock.calls[0][0][0].currentStreak).toBe(4);
+
+        await flushPromises();
+
+        // Taken back: today's list without the optimistic row, and the streaks as they were.
+        expect(props.replaceTodayCheckins).toHaveBeenCalledWith([]);
+        expect(props.replaceActiveStreaks).toHaveBeenLastCalledWith(streaks);
+        expect(props.navigation.navigate).toHaveBeenCalledWith('UpgradePaywall', expect.objectContaining({ reason: 'habit-limit-reached' }));
     });
 
     it('routes a pact accept refused at the habit cap to the paywall', async () => {
@@ -191,8 +219,11 @@ describe('habits dashboard — server refusals', () => {
         await flushPromises();
 
         expect(props.navigation.navigate).not.toHaveBeenCalledWith('UpgradePaywall', expect.anything());
-        expect((Toast.show as any).mock.calls).toHaveLength(1);
-        expect(((Toast.show as any).mock.calls[0][0] as any).type).toMatch(/^error/);
+        // The optimistic success toast, then the error once the 500 rolls it back.
+        const calls = (Toast.show as any).mock.calls;
+        expect(calls).toHaveLength(2);
+        expect((calls[1][0] as any).type).toMatch(/^error/);
+        expect(Toast.hide).toHaveBeenCalled();
     });
 
     it('explains a solo lock on "continue solo" instead of reporting a failure', async () => {

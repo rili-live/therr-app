@@ -7,10 +7,11 @@ import { FeatureFlags, HABITS_FREE_HABIT_LIMIT } from 'therr-js-utilities/consta
 import { HabitActions } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
 import {
-    IUserState, IHabitsState, IHabitGoal, IHabitCheckin, IStreak, IPact, IPactNudgeResult, IUserHabit,
+    HabitsActionTypes, IUserState, IHabitsState, IHabitGoal, IHabitCheckin, IStreak, IPact, IPactNudgeResult, IUserHabit,
 } from 'therr-react/types';
 import { FlatList, RefreshControl } from 'react-native-gesture-handler';
 import Toast from 'react-native-toast-message';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import TherrIcon from '../../components/TherrIcon';
 import translator from '../../utilities/translator';
@@ -24,8 +25,9 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
-    HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard,
+    HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
+import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, readHabitCapacity } from '../../utilities/upgradeNudge';
 import { getFreezeConsumed, getStreakSavedByFreeze } from '../../utilities/streakFreezes';
 import { getApiErrorMessage, readApiError } from '../../utilities/apiErrorMessage';
@@ -41,6 +43,11 @@ import celebrationQueue, { enqueueStreakCelebration } from '../../utilities/cele
 import PactOnboardingGuard from '../../components/Habits/PactOnboardingGuard';
 import { buildAnalyticsUserProperties, logAppEvent, setAnalyticsUserProperties } from '../../utilities/analyticsEvents';
 import { toLocalDateKey } from '../../utilities/localDateKey';
+import {
+    drainCheckinQueue, enqueueCheckin, isRefusedCheckinError, isTransientCheckinError,
+} from '../../utilities/checkinQueue';
+import { onReconnect } from '../../utilities/reconnectListeners';
+import { applyOptimisticStreak, buildOptimisticCheckin, withoutOptimisticCheckin } from './optimisticCheckin';
 import { onHabitCheckinCompleted } from '../../utilities/habitCheckinMoments';
 import { DURATION, showToast } from '../../utilities/toasts';
 import {
@@ -142,7 +149,13 @@ interface IHabitsDashboardDispatchProps {
     getUserHabits: Function;
     getLifetimeOffer?: Function;
     getPremiumOffer?: Function;
+    verifyLifetimePurchase?: Function;
+    verifyPremiumPurchase?: Function;
     createCheckin: Function;
+    // Optional so a caller without the local writes (tests, an older connect) still checks in.
+    markCheckinOptimistic?: Function;
+    replaceTodayCheckins?: Function;
+    replaceActiveStreaks?: Function;
     acceptPact: Function;
     declinePact: Function;
     nudgePact: Function;
@@ -205,7 +218,14 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     getUserHabits: HabitActions.getUserHabits,
     getLifetimeOffer: HabitActions.getLifetimeOffer,
     getPremiumOffer: HabitActions.getPremiumOffer,
+    verifyLifetimePurchase: HabitActions.verifyLifetimePurchase,
+    verifyPremiumPurchase: HabitActions.verifyPremiumPurchase,
     createCheckin: HabitActions.createCheckin,
+    // Local-only writes for the optimistic check-in (#3282): mark it done before the request,
+    // and put the previous lists back if the server refuses it.
+    markCheckinOptimistic: (data: any) => ({ type: HabitsActionTypes.CREATE_CHECKIN, data }),
+    replaceTodayCheckins: (data: any) => ({ type: HabitsActionTypes.GET_TODAY_CHECKINS, data }),
+    replaceActiveStreaks: (data: any) => ({ type: HabitsActionTypes.GET_ACTIVE_STREAKS, data }),
     acceptPact: HabitActions.acceptPact,
     declinePact: HabitActions.declinePact,
     nudgePact: HabitActions.nudgePact,
@@ -225,6 +245,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     private themeConfirmModal = buildConfirmModalStyles();
     private themeButtons = buildButtonsStyles();
     private unsubscribeNavigationListener: any;
+    private unsubscribeReconnect: (() => void) | null = null;
     private isUnmounted = false;
     /**
      * Check-in toasts shown and not yet hidden; the rank-up toast waits behind them. Counted
@@ -298,6 +319,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.handleRefresh();
         });
 
+        // Check-ins tapped offline replay when the connection returns, and on every mount in
+        // case it returned while the app was closed (#3282).
+        this.unsubscribeReconnect = onReconnect(this.syncQueuedCheckins);
+        this.syncQueuedCheckins();
+
         this.handleRefresh();
     };
 
@@ -330,6 +356,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         if (this.unsubscribeNavigationListener) {
             this.unsubscribeNavigationListener();
         }
+        if (this.unsubscribeReconnect) {
+            this.unsubscribeReconnect();
+            this.unsubscribeReconnect = null;
+        }
     }
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
@@ -355,8 +385,30 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return;
         }
 
-        getLifetimeOffer?.()?.catch?.(() => {});
-        getPremiumOffer?.()?.catch?.(() => {});
+        Promise.all([
+            getLifetimeOffer?.()?.catch?.(() => null),
+            getPremiumOffer?.()?.catch?.(() => null),
+        ]).then(([lifetimeOffer, premiumOffer]) => {
+            // A purchase that completed while the paywall was closed (a deferred
+            // payment) or whose verify call failed is entitled here, once per app
+            // session, rather than only when the paywall is next opened (#3274).
+            const { verifyLifetimePurchase, verifyPremiumPurchase } = this.props;
+            if (verifyLifetimePurchase && verifyPremiumPurchase) {
+                ensurePurchaseRecovery({
+                    lifetimeOffer,
+                    premiumOffer,
+                    verifyLifetimePurchase,
+                    verifyPremiumPurchase,
+                    // Re-read both offers: their `isEntitled` is what every nudge and gate
+                    // on this screen reads, and the server answers it from the account.
+                    refreshUser: () => Promise.all([
+                        getLifetimeOffer?.()?.catch?.(() => null),
+                        getPremiumOffer?.()?.catch?.(() => null),
+                    ]),
+                    userId: this.props.user?.details?.id,
+                });
+            }
+        }).catch(() => null);
     };
 
     /**
@@ -516,8 +568,17 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.fetchWeeklyRank();
         this.fetchUpgradeOffers();
 
+        // The list draws from the goals, so it stops showing the loader as soon as *they* settle,
+        // not when the slowest of the eight requests does (#3282). With the persisted snapshot
+        // the rows are usually on screen before any of this returns.
+        const goalsRequest = Promise.resolve(getUserGoals()).finally(() => {
+            if (!this.isUnmounted && !this.state.hasFetched) {
+                this.setState({ hasFetched: true });
+            }
+        });
+
         Promise.all([
-            getUserGoals(),
+            goalsRequest,
             // The device zone rides along for the same reason it does on the write in
             // handleCheckin: "today" is the user's own day, and the service only knows that
             // day from the account's saved zone, which a user who declined push never has.
@@ -541,7 +602,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             // progress line rather than blocking the whole refresh.
             getUserHabitEligibility().catch(() => {}),
         ]).finally(() => {
-            this.setState({ isRefreshing: false, hasFetched: true });
+            if (!this.isUnmounted) {
+                this.setState({ isRefreshing: false, hasFetched: true });
+            }
         });
     };
 
@@ -597,25 +660,85 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * resolve that day itself for a client that sends no date.
      */
     submitCheckin = (habitGoal: IHabitGoal) => {
-        const { createCheckin, getActiveStreaks } = this.props;
-        const { checkinLoadingIds } = this.state;
+        const {
+            createCheckin, getActiveStreaks, habits, markCheckinOptimistic, replaceActiveStreaks, replaceTodayCheckins,
+        } = this.props;
 
         const habitGoalId = habitGoal.id;
-        const newLoadingIds = new Set(checkinLoadingIds);
-        newLoadingIds.add(habitGoalId);
-        this.setState({
-            checkinLoadingIds: newLoadingIds,
-        });
-
         const today = toLocalDateKey(new Date());
-
-        createCheckin({
+        const body = {
             habitGoalId,
             scheduledDate: today,
             localDate: today,
             timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-            status: 'completed',
-        })
+            status: 'completed' as const,
+        };
+
+        // Optimistic (#3282): done, streak moved and toast up on the tap, before any network.
+        // The previous streaks are kept for a rollback; today's list is rolled back by removing
+        // the optimistic row, so a check-in on another habit that landed meanwhile survives.
+        const previousStreaks = habits?.activeStreaks || [];
+        markCheckinOptimistic?.(buildOptimisticCheckin(habitGoalId, today));
+        replaceActiveStreaks?.(applyOptimisticStreak(previousStreaks, habitGoalId, today));
+
+        // What the server's answer adds to the toast's aftermath. Read in the toast's onHide, so
+        // a response that lands while it is showing still counts.
+        const confirmed: { soloGraceLock: boolean; freezeCount: number | null } = { soloGraceLock: false, freezeCount: null };
+        const rollBack = () => {
+            replaceTodayCheckins?.(withoutOptimisticCheckin(this.props.habits?.todayCheckins, habitGoalId, today));
+            replaceActiveStreaks?.(previousStreaks);
+            Toast.hide();
+        };
+
+        // The toast is the confirmation that replaced the modal, and it is also the only route
+        // to the note/photo screen — so it has to say it is tappable (nothing about the styling
+        // signals it).
+        //
+        // It also HOLDS the celebration queue. A streak celebration that appeared now would tear
+        // away the offer to add a note before the user could read it, so the queue is released
+        // when the toast goes — and, if the user taps through, when the screen it opened closes.
+        celebrationQueue.block();
+        this.checkinToastsShowing += 1;
+        showToast.success({
+            text1: this.translate('pages.habits.checkinToast.title', { habitName: habitGoal.name }),
+            text2: this.translate('pages.habits.checkinToast.addDetailAction'),
+            duration: DURATION.LONG,
+            onPress: () => this.handleAddCheckinDetail(habitGoal),
+            onHide: () => {
+                this.checkinToastsShowing = Math.max(0, this.checkinToastsShowing - 1);
+                // Unblock first: a celebration it releases takes the screen, and the
+                // rank-up toast then sees a busy queue and stands down.
+                celebrationQueue.unblock();
+                this.showPendingRankUp();
+                // A freeze covering a missed day is the more surprising fact, and the only place
+                // the user learns the net exists at the moment it caught them. It follows the
+                // check-in toast rather than replacing it, so that toast's onHide still runs.
+                if (confirmed.freezeCount !== null && !this.isUnmounted) {
+                    showToast.success({
+                        text1: this.translate('pages.habits.checkinToast.freezeUsedTitle', { count: confirmed.freezeCount }),
+                        text2: this.translate('pages.habits.checkinToast.freezeUsedBody'),
+                        duration: DURATION.LONG,
+                        onPress: () => this.handleAddCheckinDetail(habitGoal),
+                    });
+                }
+                // The soft lock (#3267): the check-in counted, but the first habit's solo week is
+                // over with nobody invited. Ask for the invite after the win, once the toast goes.
+                if (confirmed.soloGraceLock && this.props.navigation.isFocused?.()
+                    && shouldPromptInviteAfterCheckin(habitGoal.id, today)) {
+                    showToast.info({
+                        text1: this.translate('pages.habits.soloGraceLocked.title', { habitName: habitGoal.name }),
+                        text2: this.translate('pages.habits.soloGraceLocked.body'),
+                    });
+                    this.props.navigation.navigate('CreatePactInvite', {
+                        habitGoalId: habitGoal.id,
+                        habitName: habitGoal.name,
+                        habitEmoji: habitGoal.emoji,
+                    });
+                }
+            },
+        });
+
+        createCheckin(body)
             .then((checkin: any) => {
                 // Retention, and the only in-app signal that a bought install turned into a
                 // habit rather than a signup.
@@ -626,10 +749,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 });
                 onHabitCheckinCompleted({ dayKey: today });
 
-                // The streak is the reward for the tap, so it has to move now.
-                // CREATE_CHECKIN only updates today's checkins in Redux — the
-                // card's streak count comes from `habits.streaks`, which is
-                // otherwise only refetched on a pull-to-refresh or re-focus.
+                confirmed.soloGraceLock = !!readSoloGraceLockOnCheckin(checkin);
+                if (getFreezeConsumed(checkin)) {
+                    confirmed.freezeCount = getStreakSavedByFreeze(checkin);
+                }
+
+                // The server's streak replaces the optimistic one: it knows about freezes and
+                // resets that the local +1 cannot.
                 getActiveStreaks().catch(() => {});
 
                 // A check-in awards XP, so the rank on the progress card may have moved —
@@ -637,61 +763,29 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 this.pendingRankUp = null;
                 this.fetchWeeklyRank({ announceRankUp: true });
 
-                // The toast is the confirmation that replaced the modal, and it is also the
-                // only route to the note/photo screen — so it has to say it is tappable
-                // (nothing about the styling signals it).
-                //
-                // When a freeze covered a missed day it takes over the copy: the streak
-                // surviving is the more surprising fact, and it is the only place the user
-                // learns the net exists at the moment it caught them.
-                //
-                // The toast also HOLDS the celebration queue. A streak celebration that
-                // appeared now would tear away the offer to add a note before the user could
-                // read it, so the queue is released when the toast goes — and, if the user
-                // taps through, when the screen it opened closes.
-                celebrationQueue.block();
-                this.checkinToastsShowing += 1;
-                // The soft lock (#3267): the check-in counted, but the first habit's solo week is
-                // over with nobody invited. Ask for the invite after the win, once the toast goes.
-                const soloGraceLock = readSoloGraceLockOnCheckin(checkin);
-                const freezeConsumed = getFreezeConsumed(checkin);
-                showToast.success({
-                    text1: freezeConsumed
-                        ? this.translate('pages.habits.checkinToast.freezeUsedTitle', {
-                            count: getStreakSavedByFreeze(checkin),
-                        })
-                        : this.translate('pages.habits.checkinToast.title', { habitName: habitGoal.name }),
-                    text2: freezeConsumed
-                        ? this.translate('pages.habits.checkinToast.freezeUsedBody')
-                        : this.translate('pages.habits.checkinToast.addDetailAction'),
-                    duration: DURATION.LONG,
-                    onPress: () => this.handleAddCheckinDetail(habitGoal),
-                    onHide: () => {
-                        this.checkinToastsShowing = Math.max(0, this.checkinToastsShowing - 1);
-                        // Unblock first: a celebration it releases takes the screen, and the
-                        // rank-up toast then sees a busy queue and stands down.
-                        celebrationQueue.unblock();
-                        this.showPendingRankUp();
-                        if (soloGraceLock && this.props.navigation.isFocused?.()
-                            && shouldPromptInviteAfterCheckin(habitGoal.id, today)) {
-                            showToast.info({
-                                text1: this.translate('pages.habits.soloGraceLocked.title', { habitName: habitGoal.name }),
-                                text2: this.translate('pages.habits.soloGraceLocked.body'),
-                            });
-                            this.props.navigation.navigate('CreatePactInvite', {
-                                habitGoalId: habitGoal.id,
-                                habitName: habitGoal.name,
-                                habitEmoji: habitGoal.emoji,
-                            });
-                        }
-                    },
-                });
-
                 // Queue whatever this check-in earned. It shows once the toast (and any screen
                 // it opened) is gone — see utilities/celebrationQueue.
                 enqueueStreakCelebration(checkin?.dailyStreak);
             })
             .catch((err) => {
+                // No answer at all (offline, a timeout, a 502–504): keep it done on screen and replay
+                // it when the connection returns. Safe because the server claims the day's first
+                // completion atomically (#3284), so a replay can never credit twice.
+                if (isTransientCheckinError(err)) {
+                    logAppEvent('habit_checkin_queued_offline', {
+                        userId: this.props.user?.details?.id,
+                        source: 'dashboard',
+                    });
+                    enqueueCheckin(AsyncStorage, body).catch(() => {});
+                    showToast.info({
+                        text1: this.translate('pages.habits.checkinToast.title', { habitName: habitGoal.name }),
+                        text2: this.translate('pages.habits.checkinToast.queuedBody'),
+                    });
+                    return;
+                }
+
+                rollBack();
+
                 // Checking into a goal nothing tracks yet starts tracking it, which
                 // takes a habit slot — at the free-tier cap that is a 402, and the
                 // way forward is the offer, not an error.
@@ -724,14 +818,31 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     text1: this.translate('alertTitles.backendErrorMessage'),
                     text2: getApiErrorMessage(err) || this.translate('pages.habits.checkinError'),
                 });
-            })
-            .finally(() => {
-                const updatedLoadingIds = new Set(this.state.checkinLoadingIds);
-                updatedLoadingIds.delete(habitGoalId);
-                this.setState({
-                    checkinLoadingIds: updatedLoadingIds,
-                });
             });
+    };
+
+    /**
+     * Replays check-ins tapped while offline (#3282). Runs on mount and whenever the connection
+     * comes back. A refused one (402/403 — the cap, or the solo week ending) is not retried;
+     * the refresh after the drain shows the server's truth and takes the optimistic row away.
+     */
+    syncQueuedCheckins = () => {
+        drainCheckinQueue(AsyncStorage, (queued) => this.props.createCheckin(queued))
+            .then(({ sent, refused }) => {
+                if (this.isUnmounted || (!sent.length && !refused.length)) {
+                    return;
+                }
+                if (sent.length) {
+                    showToast.success({ text1: this.translate('pages.habits.checkinToast.syncedTitle') });
+                }
+                this.handleRefresh();
+                const refusal = refused.find(({ error }) => isRefusedCheckinError(error));
+                const paywallParams = refusal ? getHabitCapPaywallParams(refusal.error, 'dashboard-checkin') : null;
+                if (paywallParams) {
+                    this.props.navigation.navigate('UpgradePaywall', paywallParams);
+                }
+            })
+            .catch(() => {});
     };
 
     handleHabitPress = (habitGoal: IHabitGoal) => {
@@ -1510,7 +1621,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * fallback for a server that predates them.
      */
     renderUpgradeNudge = () => {
-        const { habits, navigation } = this.props;
+        const { habits } = this.props;
         const nudge = getHabitCapacityNudge({
             isOfferEnabled: this.isUpgradeOfferEnabled(),
             lifetimeOffer: habits.lifetimeOffer,
@@ -1529,9 +1640,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             nearCap: {},
         }[nudge.variant];
 
+        // Capacity at the wall is the explanation of a refusal, so the policy lets it
+        // through early; near the wall it is a pitch and waits like any other (#3276).
+        return (
+            <UpsellGate moment="capacity" isAtWall={nudge.variant !== 'nearCap'} isEligible>
+                {(onDismiss) => this.renderCapacityNudgeCard(nudge, copyKey, paywallReason, onDismiss)}
+            </UpsellGate>
+        );
+    };
+
+    renderCapacityNudgeCard = (nudge: any, copyKey: string, paywallReason: any, onDismiss: () => void) => {
+        const { navigation } = this.props;
+
         return (
             <UpgradeNudgeCard
                 source="dashboard-capacity"
+                nudgeVariant={nudge.variant}
+                onDismiss={nudge.variant === 'nearCap' ? onDismiss : undefined}
+                dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
                 title={this.translate(`pages.habits.upgradeNudge.${copyKey}Title`, {
                     used: nudge.used, limit: nudge.limit, days: nudge.windowDays ?? '',
                 })}

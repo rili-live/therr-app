@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -200,7 +200,18 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
 
     useEffect(() => {
         let isMounted = true;
-        getTreatsGiven(userId).then((count) => { if (isMounted) setTreatsGiven(count); });
+        // A new account starts from its own count, never the previous one's.
+        setTreatsGiven(0);
+        getTreatsGiven(userId).then((count) => {
+            if (!isMounted) return;
+            // Merge rather than replace: a treat tapped before this read resolved was counted
+            // from 0 and saved over the stored total, so add the taps made meanwhile and save again.
+            setTreatsGiven((prev) => {
+                const merged = count + prev;
+                if (prev > 0) saveTreatsGiven(userId, merged);
+                return merged;
+            });
+        });
         return () => { isMounted = false; };
     }, [userId]);
 
@@ -232,7 +243,11 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
 
     const say = (text: string) => {
         setReaction(text);
-        AccessibilityInfo.announceForAccessibility(text);
+        // Android reads the bubble through its accessibilityLiveRegion; announcing it too made
+        // TalkBack say every reaction twice. iOS ignores live regions, so it needs the announce.
+        if (Platform.OS === 'ios') {
+            AccessibilityInfo.announceForAccessibility(text);
+        }
         if (reactionTimeoutId.current) clearTimeout(reactionTimeoutId.current);
         reactionTimeoutId.current = setTimeout(() => setReaction(null), REACTION_VISIBLE_MS);
     };

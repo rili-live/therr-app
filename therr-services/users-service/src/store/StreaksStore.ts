@@ -22,6 +22,8 @@ export interface IUpdateStreakParams {
     gracePeriodDays?: number;
     graceDaysUsed?: number;
     isActive?: boolean;
+    /** Plus Streak Shield weekly refill stamp — see utilities/streakShield.ts. */
+    shieldRefilledAt?: Date;
 }
 
 export interface ICreateStreakHistoryParams {
@@ -148,13 +150,50 @@ export default class StreaksStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
+    /**
+     * The (user, habit) streak row, created on first use.
+     *
+     * Race-safe: `habits.streaks` is UNIQUE (userId, habitGoalId), so two first check-ins in
+     * flight at once (a double tap, the tray action plus the app, a replayed offline check-in)
+     * used to both miss the read, both INSERT, and the loser answered 500 — which the app reads
+     * as a failed check-in. The insert now yields to the winner and reads its row back from the
+     * write pool, where it is guaranteed visible.
+     */
     getOrCreate(userId: string, habitGoalId: string, pactId?: string) {
         return this.getByUserAndHabit(userId, habitGoalId)
             .then((existing) => {
                 if (existing) {
                     return existing;
                 }
-                return this.create({ userId, habitGoalId, pactId });
+                const insertQuery = knexBuilder
+                    .insert({
+                        userId,
+                        habitGoalId,
+                        pactId,
+                        currentStreak: 0,
+                        longestStreak: 0,
+                        gracePeriodDays: DEFAULT_STARTING_GRACE_PERIOD_DAYS,
+                        graceDaysUsed: 0,
+                        isActive: true,
+                    })
+                    .into(STREAKS_TABLE_NAME)
+                    .onConflict(['userId', 'habitGoalId'])
+                    .ignore()
+                    .returning('*')
+                    .toString();
+
+                return this.db.write.query(insertQuery).then((response) => {
+                    if (response.rows[0]) {
+                        return response.rows[0];
+                    }
+                    const readBack = knexBuilder
+                        .select('*')
+                        .from(STREAKS_TABLE_NAME)
+                        .where({ userId, habitGoalId })
+                        .limit(1)
+                        .toString();
+                    return this.db.write.query(readBack).then((winner) => winner.rows[0]);
+                });
             });
     }
 
@@ -260,6 +299,26 @@ export default class StreaksStore {
             .where({ id })
             .update({
                 graceDaysUsed: knexBuilder.raw('GREATEST(0, COALESCE("graceDaysUsed", 0) - 1)'),
+                updatedAt: new Date(),
+            })
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Streak Shield repair (utilities/streakShield.ts): set the restored count, but only
+     * while the streak still reads `expectedCurrent`. Two repair taps racing both read
+     * the same streak; only the first write matches, the second returns undefined.
+     */
+    repairStreak(id: string, expectedCurrent: number, restoredStreak: number, longestStreak: number) {
+        const queryString = knexBuilder
+            .into(STREAKS_TABLE_NAME)
+            .where({ id, currentStreak: expectedCurrent })
+            .update({
+                currentStreak: restoredStreak,
+                longestStreak,
                 updatedAt: new Date(),
             })
             .returning('*')

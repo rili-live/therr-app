@@ -13,10 +13,11 @@ import { FeatureFlags } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { WeeklyRecapService } from 'therr-react/services';
 import type { IWeeklyRecap, IWeeklyRecapDay } from 'therr-react/services';
-import { IHabitsLifetimeOffer, IUserState } from 'therr-react/types';
+import { IHabitsLifetimeOffer, IHabitsPremiumOffer, IUserState } from 'therr-react/types';
 import getConfig from '../../utilities/getConfig';
 import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
-import { UpgradeNudgeCard } from '../../components/Habits';
+import { UpgradeNudgeCard, UpsellGate } from '../../components/Habits';
+import { isUpgradePurchasable } from '../../utilities/upgradeNudge';
 import { formatSeatCount } from '../Habits/paywallPresentation';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildMenuStyles, buttonMenuHeight } from '../../styles/navigation/buttonMenu';
@@ -35,7 +36,9 @@ import {
 interface IStoreProps {
     user: IUserState;
     lifetimeOffer?: IHabitsLifetimeOffer | null;
+    premiumOffer?: IHabitsPremiumOffer | null;
     getLifetimeOffer?: Function;
+    getPremiumOffer?: Function;
 }
 
 export interface IWeeklyRecapProps extends IStoreProps {
@@ -65,10 +68,12 @@ interface IWeeklyRecapState {
 const mapStateToProps = (state: any) => ({
     user: state.user,
     lifetimeOffer: state.habits?.lifetimeOffer,
+    premiumOffer: state.habits?.premiumOffer,
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     getLifetimeOffer: HabitActions.getLifetimeOffer,
+    getPremiumOffer: HabitActions.getPremiumOffer,
 }, dispatch);
 
 /**
@@ -127,6 +132,7 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
         // as everywhere else: the card fails closed without an offer.
         if (getConfig().featureFlags?.[FeatureFlags.ENABLE_HABITS_LIFETIME_OFFER] === true) {
             this.props.getLifetimeOffer?.()?.catch?.(() => {});
+            this.props.getPremiumOffer?.()?.catch?.(() => {});
         }
 
         logAppEvent('weekly_recap_view', {
@@ -347,27 +353,38 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
      * disappears for founders, subscribers and once the seats are gone.
      */
     renderFounderCard = () => {
-        const { lifetimeOffer, navigation, user } = this.props;
+        const {
+            lifetimeOffer, premiumOffer, navigation, user,
+        } = this.props;
 
         if (getConfig().featureFlags?.[FeatureFlags.ENABLE_HABITS_LIFETIME_OFFER] !== true) {
             return null;
         }
 
-        if (!shouldShowFounderCta(lifetimeOffer)) {
-            return null;
-        }
+        // The Founder Pass while it is on sale; Plus after that (#3276). Either way the
+        // shared upsell policy decides whether this week gets an ask at all.
+        const isFounder = shouldShowFounderCta(lifetimeOffer);
+        const isEligible = isUpgradePurchasable(lifetimeOffer, premiumOffer);
+        const copyKey = isFounder ? 'founderCard' : 'plusCard';
 
         return (
-            <UpgradeNudgeCard
-                variant="card"
-                source="weekly-recap"
-                title={this.translate('pages.weeklyRecap.founderCard.title')}
-                body={this.translate('pages.weeklyRecap.founderCard.body', {
-                    remaining: formatSeatCount(lifetimeOffer?.remaining, user.settings?.locale || 'en-us'),
-                })}
-                onPress={() => navigation.navigate('UpgradePaywall', { source: 'weekly-recap' })}
-                themeHabits={this.themeHabits}
-            />
+            <UpsellGate moment="weekly-recap" isEligible={isEligible}>
+                {(onDismiss) => (
+                    <UpgradeNudgeCard
+                        variant="card"
+                        source="weekly-recap"
+                        nudgeVariant={isFounder ? 'founder' : 'plus'}
+                        onDismiss={onDismiss}
+                        dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
+                        title={this.translate(`pages.weeklyRecap.${copyKey}.title`)}
+                        body={this.translate(`pages.weeklyRecap.${copyKey}.body`, {
+                            remaining: formatSeatCount(lifetimeOffer?.remaining, user.settings?.locale || 'en-us'),
+                        })}
+                        onPress={() => navigation.navigate('UpgradePaywall', { source: 'weekly-recap' })}
+                        themeHabits={this.themeHabits}
+                    />
+                )}
+            </UpsellGate>
         );
     };
 

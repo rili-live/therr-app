@@ -1,0 +1,5 @@
+Nouveautés :
+• Les enregistrements sont instantanés, même hors ligne : ils se synchronisent dès que tu es de retour en ligne
+• Continuer avec Google est maintenant en tête de la connexion et de l'inscription : un seul toucher pour commencer
+• Les liens des courriels de rappel ouvrent directement ton habitude, prête à être enregistrée
+• Les séries montrent où elles en sont aujourd'hui, et les habitudes hebdomadaires comptent les enregistrements, pas les jours
