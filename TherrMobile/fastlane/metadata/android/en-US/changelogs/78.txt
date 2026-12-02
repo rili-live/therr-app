@@ -1,0 +1,4 @@
+What's new:
+• Messages to your pact partners arrive reliably, even after you've been signed in a while
+• Inviting friends to a pact lists all your friends, not just the ones online right now
+• An open pact you haven't invited anyone to now says it's looking for partners, and shows where it's listed

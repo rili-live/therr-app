@@ -1,0 +1,4 @@
+Nouveautés :
+• Les messages à tes partenaires de pacte arrivent de façon fiable, même après une longue session
+• Inviter des amis à un pacte affiche tous tes amis, pas seulement ceux en ligne à ce moment
+• Un pacte ouvert où tu n'as invité personne indique maintenant qu'il cherche des partenaires et où il est affiché
