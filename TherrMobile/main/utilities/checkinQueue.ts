@@ -15,6 +15,15 @@
  * A refusal (402 habit cap, 403 solo grace ended) is not retried: it is handed back to the caller,
  * which rolls the optimistic state back and shows the paywall / invite path it always has.
  *
+ * Every entry carries the id of the account that tapped it (#3330). The queue outlives a logout,
+ * so without an owner a check-in queued by one account would replay under the next account to
+ * sign in on the device — and checking into a goal nothing tracks yet starts tracking it, so that
+ * account would silently gain someone else's habit (or hit the paywall for it). A drain only sends
+ * the signed-in user's entries; another account's stay parked for that account until they age out,
+ * and an entry with no owner (queued by a build before this one) is dropped, never sent.
+ * Stamping rather than clearing on logout also covers the exits that never reach the logout
+ * handler: token expiry, or a reinstall that restores AsyncStorage.
+ *
  * Pure apart from the storage adapter, which is injectable for tests.
  */
 
@@ -24,6 +33,8 @@ export interface IQueuedCheckin {
     localDate?: string;
     timeZone?: string;
     status: 'completed';
+    /** The account that tapped it. Only that account's drain ever sends it (#3330). */
+    userId: string;
     /** When it was tapped, for the order of replay. */
     queuedAt: number;
 }
@@ -38,7 +49,7 @@ export const CHECKIN_QUEUE_KEY = 'habits.pendingCheckins.v1';
 /** Older than this, a queued check-in is for a day the server would no longer move the streak on. */
 const MAX_QUEUE_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
-const keyOf = (entry: Pick<IQueuedCheckin, 'habitGoalId' | 'scheduledDate'>) => `${entry.habitGoalId}|${entry.scheduledDate}`;
+const keyOf = (entry: Pick<IQueuedCheckin, 'userId' | 'habitGoalId' | 'scheduledDate'>) => `${entry.userId}|${entry.habitGoalId}|${entry.scheduledDate}`;
 
 /**
  * True for a failure worth retrying later: no response at all (offline, timeout, DNS), a gateway
@@ -84,6 +95,10 @@ export const enqueueCheckin = async (
     now: number = Date.now(),
 ): Promise<IQueuedCheckin[]> => {
     const queue = await readQueue(storage);
+    if (!entry.userId) {
+        // No owner, no replay: an entry nobody can claim would be dropped by every drain anyway.
+        return queue;
+    }
     const next = queue.filter((existing) => keyOf(existing) !== keyOf(entry));
     next.push({ ...entry, queuedAt: now });
     await writeQueue(storage, next);
@@ -99,17 +114,21 @@ export interface IDrainResult {
 let isDraining = false;
 
 /**
- * Replays the queue in tap order. Stops at the first transient failure (still offline) and keeps
- * it and everything after; drops what was sent, refused, or too old to matter. One drain at a
- * time per process, so a reconnect event and a screen mount cannot both replay an entry.
+ * Replays the signed-in user's queued check-ins in tap order. Stops at the first transient failure
+ * (still offline) and keeps it and everything after; drops what was sent, refused, or too old to
+ * matter. Another account's entries are never sent and stay queued for that account; entries with
+ * no owner are dropped (#3330). With no signed-in user, nothing is sent and nothing is dropped.
+ * One drain at a time per process, so a reconnect event and a screen mount cannot both replay an
+ * entry.
  */
 export const drainCheckinQueue = async (
     storage: IQueueStorage,
-    send: (body: Omit<IQueuedCheckin, 'queuedAt'>) => Promise<any>,
+    currentUserId: string | null | undefined,
+    send: (body: Omit<IQueuedCheckin, 'queuedAt' | 'userId'>) => Promise<any>,
     now: number = Date.now(),
 ): Promise<IDrainResult> => {
     const result: IDrainResult = { sent: [], refused: [], remaining: [] };
-    if (isDraining) {
+    if (isDraining || !currentUserId) {
         result.remaining = await readQueue(storage);
         return result;
     }
@@ -122,8 +141,13 @@ export const drainCheckinQueue = async (
         const stampOf = (entry: IQueuedCheckin) => `${keyOf(entry)}|${entry.queuedAt}`;
         for (let i = 0; i < queue.length; i += 1) {
             const entry = queue[i];
-            if (now - entry.queuedAt > MAX_QUEUE_AGE_MS) {
+            if (now - entry.queuedAt > MAX_QUEUE_AGE_MS || !entry.userId) {
                 handled.add(stampOf(entry));
+                continue;
+            }
+            if (entry.userId !== currentUserId) {
+                // Another account's check-in: never sent with this account's auth. It stays
+                // queued for that account's next sign-in on this device, until it ages out.
                 continue;
             }
             const body = {
@@ -149,7 +173,9 @@ export const drainCheckinQueue = async (
         // whose request failed while this drain waited on the network was queued meanwhile, and
         // writing the snapshot's remainder would erase it — shown as done, never sent.
         const latest = await readQueue(storage);
-        result.remaining = latest.filter((entry) => !handled.has(stampOf(entry)) && now - entry.queuedAt <= MAX_QUEUE_AGE_MS);
+        result.remaining = latest.filter((entry) => !handled.has(stampOf(entry))
+            && !!entry.userId
+            && now - entry.queuedAt <= MAX_QUEUE_AGE_MS);
         await writeQueue(storage, result.remaining);
         return result;
     } finally {

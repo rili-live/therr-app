@@ -18,8 +18,10 @@ const memoryStorage = () => {
     };
 };
 
-const body = (habitGoalId: string, scheduledDate = '2026-11-30') => ({
-    habitGoalId, scheduledDate, localDate: scheduledDate, timeZone: 'Asia/Kolkata', status: 'completed' as const,
+const USER = 'user-a';
+
+const body = (habitGoalId: string, scheduledDate = '2026-11-30', userId = USER) => ({
+    userId, habitGoalId, scheduledDate, localDate: scheduledDate, timeZone: 'Asia/Kolkata', status: 'completed' as const,
 });
 
 /** A stubbed check-in service: an upsert keyed on (habit, day), like the real one. */
@@ -60,19 +62,19 @@ describe('offline check-in queue', () => {
         expect(await readQueue(storage)).toHaveLength(1);
 
         // Still offline: nothing is lost.
-        let result = await drainCheckinQueue(storage, server.createCheckin, 10);
+        let result = await drainCheckinQueue(storage, USER, server.createCheckin, 10);
         expect(result.remaining).toHaveLength(1);
         expect(server.rows.size).toBe(0);
 
         // Back online.
         server.setOnline(true);
-        result = await drainCheckinQueue(storage, server.createCheckin, 20);
+        result = await drainCheckinQueue(storage, USER, server.createCheckin, 20);
         expect(result.sent).toHaveLength(1);
         expect(server.rows.size).toBe(1);
         expect(await readQueue(storage)).toHaveLength(0);
 
         // A second reconnect event replays nothing.
-        await drainCheckinQueue(storage, server.createCheckin, 30);
+        await drainCheckinQueue(storage, USER, server.createCheckin, 30);
         expect(server.rows.size).toBe(1);
     });
 
@@ -81,7 +83,7 @@ describe('offline check-in queue', () => {
         await enqueueCheckin(storage, body('meditate'), 1);
         const refusal = { statusCode: 402, error: 'habit-limit-reached' };
 
-        const result = await drainCheckinQueue(storage, async () => { throw refusal; }, 5);
+        const result = await drainCheckinQueue(storage, USER, async () => { throw refusal; }, 5);
 
         expect(result.refused).toEqual([{ entry: expect.objectContaining({ habitGoalId: 'meditate' }), error: refusal }]);
         expect(await readQueue(storage)).toHaveLength(0);
@@ -96,7 +98,7 @@ describe('offline check-in queue', () => {
         let releaseSend: () => void = () => {};
         let markSendStarted: () => void = () => {};
         const sendStarted = new Promise<void>((resolve) => { markSendStarted = resolve; });
-        const draining = drainCheckinQueue(storage, () => new Promise<void>((done) => {
+        const draining = drainCheckinQueue(storage, USER, () => new Promise<void>((done) => {
             releaseSend = done;
             markSendStarted();
         }), 10);
@@ -114,8 +116,54 @@ describe('offline check-in queue', () => {
         const storage = memoryStorage();
         await enqueueCheckin(storage, body('read'), 0);
         const sent: any[] = [];
-        await drainCheckinQueue(storage, async (b) => { sent.push(b); }, 4 * 24 * 60 * 60 * 1000);
+        await drainCheckinQueue(storage, USER, async (b) => { sent.push(b); }, 4 * 24 * 60 * 60 * 1000);
         expect(sent).toHaveLength(0);
+        expect(await readQueue(storage)).toHaveLength(0);
+    });
+
+    it('never replays one account\'s queued check-in under the next account to sign in (#3330)', async () => {
+        const storage = memoryStorage();
+        const server = fakeServer();
+        server.setOnline(true);
+        const sentAs: string[] = [];
+        const sendAs = (userId: string) => async (request: any) => {
+            sentAs.push(userId);
+            expect(request).not.toHaveProperty('userId'); // the auth says who; the body never does
+            return server.createCheckin(request);
+        };
+
+        // A taps offline, then logs out with it still queued; B signs in on the same phone.
+        await enqueueCheckin(storage, body('read', '2026-11-30', 'user-a'), 1);
+        await enqueueCheckin(storage, body('run', '2026-11-30', 'user-b'), 2);
+
+        let result = await drainCheckinQueue(storage, 'user-b', sendAs('user-b'), 10);
+        expect(result.sent.map((entry) => entry.habitGoalId)).toEqual(['run']);
+        expect(server.rows.has('read|2026-11-30')).toBe(false);
+        // A's entry is kept for A alone.
+        expect((await readQueue(storage)).map((entry) => entry.userId)).toEqual(['user-a']);
+
+        // A signs back in: their check-in is delivered, with their auth.
+        result = await drainCheckinQueue(storage, 'user-a', sendAs('user-a'), 20);
+        expect(result.sent.map((entry) => entry.habitGoalId)).toEqual(['read']);
+        expect(sentAs).toEqual(['user-b', 'user-a']);
+        expect(await readQueue(storage)).toHaveLength(0);
+    });
+
+    it('drops an entry with no owner, and sends nothing while nobody is signed in (#3330)', async () => {
+        const storage = memoryStorage();
+        const sent: any[] = [];
+        // An entry from a build before owners were stamped.
+        storage.data['habits.pendingCheckins.v1'] = JSON.stringify([{ ...body('read'), userId: undefined, queuedAt: 1 }]);
+        await enqueueCheckin(storage, body('run'), 2);
+        // Enqueueing without an owner is refused.
+        await enqueueCheckin(storage, body('walk', '2026-11-30', ''), 3);
+
+        let result = await drainCheckinQueue(storage, undefined, async (b) => { sent.push(b); }, 10);
+        expect(sent).toHaveLength(0);
+        expect(result.remaining).toHaveLength(2);
+
+        result = await drainCheckinQueue(storage, USER, async (b) => { sent.push(b); }, 20);
+        expect(sent.map((b) => b.habitGoalId)).toEqual(['run']);
         expect(await readQueue(storage)).toHaveLength(0);
     });
 });

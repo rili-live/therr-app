@@ -776,7 +776,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         userId: this.props.user?.details?.id,
                         source: 'dashboard',
                     });
-                    enqueueCheckin(AsyncStorage, body).catch(() => {});
+                    enqueueCheckin(AsyncStorage, { ...body, userId: this.props.user?.details?.id || '' }).catch(() => {});
                     showToast.info({
                         text1: this.translate('pages.habits.checkinToast.title', { habitName: habitGoal.name }),
                         text2: this.translate('pages.habits.checkinToast.queuedBody'),
@@ -827,7 +827,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * the refresh after the drain shows the server's truth and takes the optimistic row away.
      */
     syncQueuedCheckins = () => {
-        drainCheckinQueue(AsyncStorage, (queued) => this.props.createCheckin(queued))
+        // Only this account's queued check-ins are sent: the queue outlives a logout (#3330).
+        drainCheckinQueue(AsyncStorage, this.props.user?.details?.id, (queued) => this.props.createCheckin(queued))
             .then(({ sent, refused }) => {
                 if (this.isUnmounted || (!sent.length && !refused.length)) {
                     return;
