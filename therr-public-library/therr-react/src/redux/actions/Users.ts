@@ -25,6 +25,27 @@ export interface IPhoneLoginResult {
     phoneVerificationToken?: string;
 }
 
+/**
+ * The socket handshake query to log in with: the new token, plus the client-identity keys the
+ * app set on the socket before login (`brandVariation`, `platform`).
+ *
+ * The websocket service reads `x-brand-variation` from this query on every action and falls
+ * back to Therr when it is missing. Replacing the query with `{ token }` alone therefore made
+ * every socket action of a niche app's freshly signed-in session run as Therr, until the next
+ * cold start rebuilt the query: a Friends with Habits user's DMs were written as Therr DMs
+ * (invisible to the habits read, which filters by brand) and the recipient's push went to the
+ * Therr app. Previous user identity (userId, userName) is deliberately not carried over.
+ */
+export const buildLoginSocketQuery = (previousQuery: any, idToken: string) => {
+    const { brandVariation, platform } = previousQuery || {};
+
+    return {
+        token: idToken,
+        ...(brandVariation ? { brandVariation } : {}),
+        ...(platform ? { platform } : {}),
+    };
+};
+
 interface IUpdateTourArgs {
     isTouring?: boolean;
     isNavigationTouring?: boolean;
@@ -303,9 +324,7 @@ class UsersActions {
         }
 
         const { userData, userSettingsData } = this.extractUserData(responseData);
-        this.socketIO.io.opts.query = {
-            token: idToken,
-        };
+        this.socketIO.io.opts.query = buildLoginSocketQuery(this.socketIO.io.opts.query, idToken);
         const afterIOConnectAttempt = () => {
             // These two dispatches were moved here to fix a bug when one dispatch happened before the callback
             // For some reason it caused the websocket server to NOT receive the message in the callback.

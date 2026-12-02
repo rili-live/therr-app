@@ -107,9 +107,9 @@ append new items here rather than only printing them once.
 
 ## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
 
-- [ ] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
+- [x] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). _(On 2026-12-01 via PR #3335, in `k8s/prod/users-service-deployment.yaml`.)_ It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
 - [ ] The hour after turning it on, check the `Hourly morning pass complete` log line: `hourlyMorningPass.usersInWindow` should be non-zero in the hours that cover India (22:00–23:00 UTC), the UK (04:00 UTC) and Germany (03:00 UTC), and `morningQueued` should track it less the users who already checked in or are left to the daily run (`leftToDailyRun`). All zeros all day with users in those zones means their `settingsTimezone` is unset: see #3291, which now saves it at check-in.
-- [ ] **7-day read, due 7 days after the flag goes on (write the date here when you flip it: ____).** Compare, for users whose `settingsTimezone` is outside the Americas, the share of users with an active habit who complete a check-in on a given local day, and the comeback/return rate of users lapsed 3+ days, for the 7 days before vs. the 7 days after. Use `/prod-db` (`habits.habit_checkins."localDate"` joined to `main.users."settingsTimezone"`). Also confirm morning rows now land near 08:00 local: `main."notificationQueue"` rows with `"dedupeKey" LIKE 'checkin-nudge:%'`, `"scheduledFor"` converted to each user's zone. Record the numbers here and on #3155. A flat or worse return rate means the 08:00 slot was not the problem, which is the case for Phase 1a (learned times).
+- [ ] **7-day read, due 2026-12-08 (flag turned on 2026-12-01).** Compare, for users whose `settingsTimezone` is outside the Americas, the share of users with an active habit who complete a check-in on a given local day, and the comeback/return rate of users lapsed 3+ days, for the 7 days before vs. the 7 days after. Use `/prod-db` (`habits.habit_checkins."localDate"` joined to `main.users."settingsTimezone"`). Also confirm morning rows now land near 08:00 local: `main."notificationQueue"` rows with `"dedupeKey" LIKE 'checkin-nudge:%'`, `"scheduledFor"` converted to each user's zone. Record the numbers here and on #3155. A flat or worse return rate means the 08:00 slot was not the problem, which is the case for Phase 1a (learned times).
 - [ ] Rollback: `HABIT_HOURLY_MORNING_PASS_ENABLED=false`. The daily run goes back to UTC-dated keys at once and covers everyone, as before.
 
 ## Activation and the core loop (added 2026-11-29, Kickoff 1: #3267, #3259, #3273, #3271, #3272)
@@ -1139,7 +1139,7 @@ backend change needed — it refuses to treat Play's own
   Habits product (starting points MX$49/mo, MX$299/yr; Founder Pass ~MX$199) rather than
   auto-converting. Reprice the Founder Pass (`habits_lifetime_founder`) to **$19.99**. **Do not
   activate the trial until the #3274 deploy and the RTDN setup below are live.**
-- [ ] (2026-11-30, plus-launch #3274) **Wire Play RTDN.** In therr-infra-terraform (write the change,
+- [x] (2026-11-30, plus-launch #3274) **Wire Play RTDN.** _(Done 2026-12-01: #3326 put both env vars on prod users-service; the endpoint now answers an unauthenticated POST with 401, not 503.)_ In therr-infra-terraform (write the change,
   review, then apply): a Pub/Sub topic, `google-play-developer-notifications@system.gserviceaccount.com`
   as Publisher on it, and a **push** subscription to
   `https://api.therr.com/v1/users-service/habits/billing/rtdn` with OIDC auth as a dedicated service
@@ -1148,10 +1148,10 @@ backend change needed — it refuses to treat Play's own
   Monetization setup → Real-time developer notifications → the topic → **Send test notification**;
   users-service logs `Handled a Play billing notification` with `rtdn.kind: testNotification`. Until
   then the endpoint answers 503 and the daily digest pass is the only revocation path (≤ ~1 day lag).
-- [ ] (2026-11-30, plus-launch #3274) **Grant the Play service account "Manage orders and
-  subscriptions"** (needed for `voidedpurchases.list`; it already has "View financial data"). Without
+- [x] (2026-11-30, plus-launch #3274) **Grant the Play service account "Manage orders and
+  subscriptions"** _(2026-12-01: already granted, no change needed.)_ (needed for `voidedpurchases.list`; it already has "View financial data"). Without
   it the digest's voided pass logs `Habits voided-purchase pass failed` and refunds are not revoked.
-- [ ] (2026-11-30, plus-launch #3274/#3276/#3277) **Confirm the two users-service migrations ran**:
+- [x] (2026-11-30, plus-launch #3274/#3276/#3277) **Confirm the two users-service migrations ran**: _(Confirmed in prod 2026-12-01.)_
   `20261129000002_habits.subscription_purchases.basePlanId` and `20261129000003_habits.streaks.shieldRefilledAt`
   (`\d habits.subscription_purchases` shows `basePlanId`/`offerId`; `\d habits.streaks` shows
   `shieldRefilledAt`). Without the second, a Plus check-in's refill write fails and is logged, not fatal.
@@ -2216,6 +2216,7 @@ backend change needed — it refuses to treat Play's own
   after the next deploy — added `/challenges`, `/es/retos`, `/fr/defis` and 63 challenge guides under them.
 - [ ] (2026-10-27, /mobile-release-preflight) **Deploy `stage → main` (and run migration `20261023000001`) before promoting Habits 1.25.0 (66) to production.** Its two headline release notes, challenges and the 3-friends referral reward, call `/users-service/habits/challenges*` and `/users-service/habits/referral-reward`, which are on `stage` (`313e9021e`) but not `main`. Until the backend ships, the challenge screens and the referral card hit 404s in production. Fine to sit on the internal track; the constraint is on promotion.
 - [ ] (2026-11-11, /quality-peer-review) **Deploy `general → stage → main` (users-service) before 2026-11-14 ~14:03 UTC, then get the two 2026-11-11 `habits_lifetime_founder` promo-code redeemers to reopen the paywall.** Their verifies 500'd (client sent the purchase token as `orderId`, overflowing varchar(120)), so nothing was recorded or acknowledged and Play auto-refunds an unacknowledged purchase three days after it was made. After deploy, confirm via `/prod-db` that each has a `habits.lifetime_purchases` row (NULL `orderId`, `verificationPayload->>'purchaseType' = '1'`) and an `acknowledgedAt`. Accounts are in `context/memory/2026-11-11.md`. If either does not retry in time, the fallback is a manual `accessLevels` grant (prod write, needs go-ahead). Introduced by the fix in b95f9c791.
+- [ ] (2026-12-02, /quality-peer-review) **Size, then decide whether to backfill, the direct messages that Friends with Habits users sent as `brandVariation = 'therr'`.** Before `15e4b8fb3`/`cea5807c5`, sign-in replaced the socket query with `{ token }`, so every DM sent from a freshly signed-in habits session was written as a Therr DM. The habits thread and list filter by brand, so those messages stay invisible after the fix ships. The prod-db runner has no messages-service credentials, so sizing them needs those credentials first. To find candidates, take therr-branded `main."directMessages"` rows whose sender and recipient are both habits pact partners. Any backfill is a prod write and needs a go-ahead.
 <!-- skill-followups:end -->
 
 ---

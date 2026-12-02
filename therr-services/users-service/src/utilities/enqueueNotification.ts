@@ -30,6 +30,10 @@ export interface IEnqueueNotificationArgs {
      *   - A once-per-event notification must contain the event id and nothing
      *     time-varying:
      *       `pact-accepted:<pactId>:<memberId>`
+     *   - An event that can recur with the same ids (a second handoff of one
+     *     pact from the same former creator) also needs its date. The queue
+     *     keeps a sent row's key until retention prunes it, so the repeat is
+     *     otherwise dropped silently. See `openPactHandoffNoticeDedupeKey`.
      *   - Never interpolate `Date.now()` or a random value. That makes every
      *     enqueue unique, which silently turns dedup off.
      */
