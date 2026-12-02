@@ -3047,7 +3047,8 @@
                 "abandoned": "Abandonné",
                 "expired": "Expiré",
                 "awaitingAcceptance": "En attente d’acceptation",
-                "needsYourReply": "Nécessite votre réponse"
+                "needsYourReply": "Nécessite votre réponse",
+                "openLookingForPartners": "Ouvert — à la recherche de partenaires"
             },
             "pactType": {
                 "accountability": "Responsabilité",
@@ -3136,6 +3137,11 @@
                 "declineFor": "Refuser {name}",
                 "findCta": "Trouver un pacte ouvert pour cette habitude",
                 "findHint": "Pas encore de réponse? Demande plutôt à te joindre au pacte de quelqu'un d'autre.",
+                "listedHint": "Visible pour les personnes qui travaillent sur {habitName}. On vous avertira quand quelqu'un demandera à se joindre, et vous approuvez chaque personne.",
+                "listedHintGeneric": "Visible pour les personnes qui travaillent sur la même habitude. On vous avertira quand quelqu'un demandera à se joindre, et vous approuvez chaque personne.",
+                "findCtaOpen": "Joindre le pacte de quelqu'un d'autre pour {habitName}",
+                "findCtaOpenGeneric": "Joindre le pacte de quelqu'un d'autre pour cette habitude",
+                "findHintOpen": "D'autres personnes suivent aussi cette habitude. Demandez à vous joindre à leur pacte au lieu d'attendre que le vôtre se remplisse.",
                 "openedToast": "Ton pacte accepte les demandes pour s'y joindre",
                 "closedToast": "Ton pacte n'accepte plus de nouvelles demandes",
                 "toggleError": "On n'a pas pu mettre à jour ce pacte. Réessaie.",
