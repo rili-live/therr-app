@@ -30,8 +30,10 @@ jest.mock('../main/redux/actions/UsersActions', () => ({
     },
 }));
 
+const mockReconnectSocketWithToken = jest.fn();
 jest.mock('../main/socket-io-middleware', () => ({
     socketIO: { disconnect: jest.fn() },
+    reconnectSocketWithToken: (...args: any[]) => mockReconnectSocketWithToken(...args),
 }));
 
 const mockRefreshToken = jest.fn();
@@ -325,6 +327,10 @@ describe('interceptors', () => {
                 type: SocketClientActionTypes.UPDATE_USER,
                 data: { details: { idToken: 'new-id-token' } },
             });
+            // Regression: the socket authenticates against its handshake token, so it must be
+            // re-opened with the refreshed one. Otherwise the server answers UNAUTHORIZED, the
+            // socket is disconnected for good, and DMs sent afterwards are silently dropped.
+            expect(mockReconnectSocketWithToken).toHaveBeenCalledWith(store.getState().user);
         });
 
         it('does NOT logout or corrupt storage when refresh returns no tokens', async () => {
@@ -353,6 +359,7 @@ describe('interceptors', () => {
             expect(SecureStorage.setItem).not.toHaveBeenCalledWith('therrRefreshToken', undefined);
             // And we must not log the user out on a malformed (non-auth) response
             expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+            expect(mockReconnectSocketWithToken).not.toHaveBeenCalled();
         });
     });
 
