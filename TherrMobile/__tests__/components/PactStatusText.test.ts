@@ -49,4 +49,18 @@ describe('getStatusText', () => {
     it('ignores the response flag for a pact that is not pending', () => {
         expect(getStatusText('active', translate, true)).toBe('pages.pacts.status.active');
     });
+
+    it('names an open pact nobody was invited to for what it is waiting on', () => {
+        expect(getStatusText('pending', translate, false, true))
+            .toBe('pages.pacts.status.openLookingForPartners');
+    });
+
+    it('keeps "needs your reply" for an invitee even on an open pact', () => {
+        expect(getStatusText('pending', translate, true, true))
+            .toBe('pages.pacts.status.needsYourReply');
+    });
+
+    it('ignores the open flag once the pact has started', () => {
+        expect(getStatusText('active', translate, false, true)).toBe('pages.pacts.status.active');
+    });
 });

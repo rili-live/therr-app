@@ -18,6 +18,13 @@ interface IOpenPactCardProps {
     onDecline: (request: IPactJoinRequest) => void;
     /** Offered only while nobody has accepted: "your invite went unanswered, look elsewhere". */
     onFindOpenPacts?: () => void;
+    /**
+     * Posted open with nobody invited (`isOpenPactAwaitingPartners`). There is no invite to go
+     * unanswered, so the find link is pitched as a way to start sooner rather than as a fallback.
+     */
+    isAwaitingPartners?: boolean;
+    /** Named in the "listed for people working on …" hint once the pact is open. */
+    habitName?: string;
     translate: (key: string, params?: any) => string;
     themeHabits: any;
     themeButtons: any;
@@ -39,6 +46,8 @@ const OpenPactCard = ({
     onApprove,
     onDecline,
     onFindOpenPacts,
+    isAwaitingPartners = false,
+    habitName,
     translate,
     themeHabits,
     themeButtons,
@@ -46,6 +55,13 @@ const OpenPactCard = ({
     if (!canToggle && !joinRequests.length && !onFindOpenPacts) {
         return null;
     }
+
+    // "Find an open pact" under your own open pact's toggle reads as if yours is not open.
+    const findCta = isAwaitingPartners
+        ? (habitName
+            ? translate('pages.pacts.openPact.findCtaOpen', { habitName })
+            : translate('pages.pacts.openPact.findCtaOpenGeneric'))
+        : translate('pages.pacts.openPact.findCta');
 
     return (
         <View style={themeHabits.styles.streakWidgetContainer}>
@@ -56,7 +72,13 @@ const OpenPactCard = ({
                             {translate('pages.pacts.openPact.toggleLabel')}
                         </Text>
                         <Text style={themeHabits.styles.habitNotificationPrefsHint}>
-                            {translate('pages.pacts.openPact.toggleHint')}
+                            {/* Once open, say where it is listed: the creator never sees their own
+                                pact in the feed or the open-pact list, so this is the only sign it is. */}
+                            {isOpen
+                                ? (habitName
+                                    ? translate('pages.pacts.openPact.listedHint', { habitName })
+                                    : translate('pages.pacts.openPact.listedHintGeneric'))
+                                : translate('pages.pacts.openPact.toggleHint')}
                         </Text>
                     </View>
                     {isSaving ? (
@@ -131,7 +153,7 @@ const OpenPactCard = ({
             {onFindOpenPacts && (
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={translate('pages.pacts.openPact.findCta')}
+                    accessibilityLabel={findCta}
                     onPress={onFindOpenPacts}
                     style={({ pressed }) => [
                         themeHabits.styles.pactLinkRow,
@@ -141,10 +163,10 @@ const OpenPactCard = ({
                 >
                     <View style={{ flex: 1, paddingRight: 8 }}>
                         <Text style={themeHabits.styles.pactLinkText}>
-                            {translate('pages.pacts.openPact.findCta')}
+                            {findCta}
                         </Text>
                         <Text style={themeHabits.styles.habitNotificationPrefsHint}>
-                            {translate('pages.pacts.openPact.findHint')}
+                            {translate(isAwaitingPartners ? 'pages.pacts.openPact.findHintOpen' : 'pages.pacts.openPact.findHint')}
                         </Text>
                     </View>
                     <MaterialIcon

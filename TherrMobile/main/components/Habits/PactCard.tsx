@@ -8,6 +8,7 @@ import { ITherrThemeColors } from '../../styles/themes';
 import { getCheckedInToday } from './PactMemberRow';
 import { isPactRenewable, isPactSuperseded } from '../../routes/Habits/pactState';
 import { formatUnreadCount } from '../../routes/Pacts/pactChatState';
+import { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
 import { BRAND_WHITE } from '../../styles/themes/brandConstants';
 
 const localStyles = StyleSheet.create({
@@ -68,15 +69,23 @@ interface IPactCardProps {
  * `isAwaitingMyResponse` comes from the caller because only it knows: a group
  * pact can be `active` for the pact while this user's own member row is still an
  * open invite (see `isPactInviteAwaitingResponse`).
+ *
+ * An open pact nobody was invited to has no invite to accept, so it is named for
+ * what it is waiting on instead: "Open — looking for partners" (see
+ * `isOpenPactAwaitingPartners`).
  */
 export const getStatusText = (
     status: string,
     translate: (key: string, params?: any) => string,
     isAwaitingMyResponse: boolean,
+    isOpenAwaitingPartners = false,
 ): string => {
     if (status === 'pending') {
-        return isAwaitingMyResponse
-            ? translate('pages.pacts.status.needsYourReply')
+        if (isAwaitingMyResponse) {
+            return translate('pages.pacts.status.needsYourReply');
+        }
+        return isOpenAwaitingPartners
+            ? translate('pages.pacts.status.openLookingForPartners')
             : translate('pages.pacts.status.awaitingAcceptance');
     }
 
@@ -252,7 +261,7 @@ const PactCard: React.FC<IPactCardProps> = ({
             <View style={[themeHabits.styles.pactCardStatusBadge, statusStyles.container]}>
                 <View style={[themeHabits.styles.pactCardStatusDot, { backgroundColor: statusStyles.dot }]} />
                 <Text style={[themeHabits.styles.pactCardStatusText, statusStyles.label]}>
-                    {getStatusText(pact.status, translate, showInviteActions)}
+                    {getStatusText(pact.status, translate, showInviteActions, isOpenPactAwaitingPartners(pact))}
                 </Text>
             </View>
 
