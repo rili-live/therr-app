@@ -333,6 +333,37 @@ describe('interceptors', () => {
             expect(mockReconnectSocketWithToken).toHaveBeenCalledWith(store.getState().user);
         });
 
+        it('does not re-refresh or logout when the socket reconnect throws after a successful refresh', async () => {
+            const error401 = {
+                config: { url: '/api/data', _isRetry: false, headers: {}, adapter: mockAdapter },
+                response: { status: 401, data: {} },
+                message: 'Unauthorized',
+            };
+
+            (SecureStorage.getItem as jest.Mock)
+                .mockResolvedValueOnce('old-refresh-token')
+                .mockResolvedValueOnce(JSON.stringify({ id: '1' }));
+            (SecureStorage.setItem as jest.Mock).mockResolvedValue(undefined);
+            mockRefreshToken.mockResolvedValueOnce({
+                data: { idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+            });
+            mockReconnectSocketWithToken.mockImplementationOnce(() => {
+                throw new Error('socket exploded');
+            });
+
+            const promise = responseInterceptorError(error401);
+            await flushAsync();
+            await jest.advanceTimersByTimeAsync(3000);
+            await flushAsync();
+            await promise.catch(() => {});
+
+            // Regression: a socket failure inside the refresh chain fell into the refresh catch, which
+            // treated it as a transient refresh failure and refreshed again with a rotated token.
+            expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+            expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+            expect(mockAdapter).toHaveBeenCalled();
+        });
+
         it('does NOT logout or corrupt storage when refresh returns no tokens', async () => {
             const error401 = {
                 config: {

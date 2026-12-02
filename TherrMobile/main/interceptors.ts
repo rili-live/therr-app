@@ -134,12 +134,21 @@ const attemptRefresh = (store) => {
                 },
             });
 
-            // The socket's handshake still carries the expired token; re-open it with the new one.
-            reconnectSocketWithToken(store.getState().user);
-
             isRefreshing = false;
             refreshRetryCount = 0;
             onTokenRefreshed(newIdToken);
+
+            // The socket's handshake still carries the expired token; re-open it with the new one.
+            // Isolated, and after the queue is released: the HTTP refresh has already succeeded, so a
+            // socket failure here must not reach the catch below, which would treat it as a failed
+            // refresh and retry with a refresh token that has already been rotated.
+            try {
+                reconnectSocketWithToken(store.getState().user);
+            } catch (socketErr) {
+                if (__DEV__) {
+                    console.log('[Interceptor] Socket reconnect after token refresh failed', socketErr);
+                }
+            }
         })
         .catch((refreshErr) => {
             if (isAuthFailure(refreshErr)) {
