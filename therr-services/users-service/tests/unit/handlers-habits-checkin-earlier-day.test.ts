@@ -69,6 +69,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
     let recordMilestone: sinon.SinonStub;
     let incrementCheckinStats: sinon.SinonStub;
     let markContributed: sinon.SinonStub;
+    let releaseContributed: sinon.SinonStub;
     let updatePactStreak: sinon.SinonStub;
     let createPactStreakDay: sinon.SinonStub;
     let setTimezoneIfUnset: sinon.SinonStub;
@@ -107,6 +108,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         // The claim succeeds only for a row the upsert returned uncredited — as in Postgres,
         // where its WHERE "contributedToStreak" = false matches nothing otherwise.
         markContributed = sinon.stub(Store.habitCheckins, 'claimStreakContribution').resolves(!contributedToStreak);
+        releaseContributed = sinon.stub(Store.habitCheckins, 'releaseStreakContribution').resolves(true);
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves([]);
         sinon.stub(Store.habitCheckins, 'countCompletedActiveMembersForPact').resolves(2);
 
@@ -158,6 +160,58 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(incrementCheckinStats.called, 'inflated pact check-in stats').to.equal(false);
         expect(useGraceDay.called).to.equal(false);
         expect(resetStreak.called).to.equal(false);
+    });
+
+    // #3325: the claim commits before the streak write. A throw in between must hand the
+    // claim back, or the row says credited while the streak never moved, and every retry
+    // takes the resubmission branch.
+    it('releases the streak claim when the credit path throws before the streak is incremented', async () => {
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            streak: {
+                currentStreak: 4, longestStreak: 4, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+        incrementStreak.rejects(new Error('connection reset'));
+
+        const captured = await callHandler(TODAY);
+
+        expect(captured.statusCode).to.equal(500);
+        expect(markContributed.calledOnceWith('checkin-1')).to.equal(true);
+        expect(releaseContributed.calledOnceWith('checkin-1'), 'left the claim set with no credit').to.equal(true);
+
+        // The retry: the release left the row uncredited, so it claims and credits once.
+        sinon.restore();
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            streak: {
+                currentStreak: 4, longestStreak: 4, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+        const retried = await callHandler(TODAY);
+
+        expect(retried.statusCode).to.equal(201);
+        expect(incrementStreak.calledOnce, 'retry did not credit exactly once').to.equal(true);
+        expect(releaseContributed.called).to.equal(false);
+    });
+
+    it('keeps the streak claim when a failure comes after the streak was incremented', async () => {
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            streak: {
+                currentStreak: 4, longestStreak: 4, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+        (Store.streaks.getById as sinon.SinonStub).rejects(new Error('read replica down'));
+
+        const captured = await callHandler(TODAY);
+
+        expect(captured.statusCode).to.equal(500);
+        expect(incrementStreak.calledOnce).to.equal(true);
+        expect(releaseContributed.called, 'released a claim whose credit already landed').to.equal(false);
     });
 
     // #3284: two concurrent requests both read contributedToStreak=false from the upsert. The one

@@ -313,6 +313,10 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     });
 
     // Create or update the checkin
+    // Set while this request holds the check-in's streak-credit claim but has not yet written
+    // the streak it stands for; see the `.catch` at the end of the chain (#3325).
+    let heldStreakClaimId: string | null = null;
+
     return Store.habitCheckins.createOrUpdate({
         userId,
         pactId: attributedPactId,
@@ -439,9 +443,16 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // `contributedToStreak` false → true in one UPDATE — before anything is
                 // credited, and the loser takes this resubmission branch. The claim used to be
                 // the last write of the credit path, ~30 awaits after the reads.
-                const alreadyCredited = lastCompletedStr === checkinDate
-                    || checkin.contributedToStreak
-                    || !(await Store.habitCheckins.claimStreakContribution(checkin.id));
+                let alreadyCredited = lastCompletedStr === checkinDate || !!checkin.contributedToStreak;
+                if (!alreadyCredited) {
+                    alreadyCredited = !(await Store.habitCheckins.claimStreakContribution(checkin.id));
+                    // Held until the streak write below resolves. A throw before then is
+                    // released in the `.catch` (#3325): otherwise the row says credited, the
+                    // streak never moved, and every retry takes this resubmission branch.
+                    if (!alreadyCredited) {
+                        heldStreakClaimId = checkin.id;
+                    }
+                }
                 if (alreadyCredited) {
                     // The daily streak was credited by the check-in this one updated, so it is
                     // read rather than re-driven — but it is still returned, since this is the
@@ -731,6 +742,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 if (isStreakCredited) {
                     await Store.streaks.incrementStreak(streak.id, checkinDate);
                 }
+                // The credit is real from here (or, for an earlier day, there is none to lose).
+                // Releasing the claim after this point would let a retry credit it twice.
+                heldStreakClaimId = null;
                 const updatedStreak = isStreakCredited ? await Store.streaks.getById(streak.id) : streak;
 
                 recordFunnelMetric(MetricNames.FUNNEL_HABIT_CHECKIN, userId, {
@@ -1096,7 +1110,21 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 } : {}),
             });
         })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' }));
+        .catch(async (err) => {
+            if (heldStreakClaimId) {
+                const claimId = heldStreakClaimId;
+                heldStreakClaimId = null;
+                await Store.habitCheckins.releaseStreakContribution(claimId).catch((releaseErr) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Failed to release streak credit claim after a failed check-in'],
+                        traceArgs: { 'error.message': releaseErr?.message, 'checkin.id': claimId },
+                    });
+                });
+            }
+            return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
+        });
 };
 
 // SHARE — turn a check-in with a proof photo into a public post (main.thoughts).
