@@ -85,6 +85,36 @@ describe('UserHabitsStore', () => {
             expect(sql).to.match(/ORDER BY uh\."startedAt" ASC, uh\."id" ASC/);
         });
 
+        // #3324: the hourly morning pass. Unfiltered, the LIMIT counted every active habit, so a
+        // user whose habit sorted past the cap was never read in any hour.
+        it('filters to the local-hour window in SQL, before the LIMIT, when one is given', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.getActiveForReminders('2026-11-30', '2026-11-30', 2000, {
+                at: new Date('2026-11-29T23:05:00Z'),
+                localHour: 4,
+            });
+
+            const sql = lastSql(mockConnection);
+            expect(sql).to.match(/^WITH window_zones AS MATERIALIZED/);
+            expect(sql).to.match(/FROM pg_timezone_names tz/);
+            expect(sql).to.contain("'2026-11-29T23:05:00.000Z'::timestamptz AT TIME ZONE tz.\"name\")) = 4");
+            expect(sql).to.contain("::date = '2026-11-30'::date");
+            expect(sql).to.match(/FROM main\.users u\s+WHERE TRIM\(u\."settingsTimezone"\) IN \(SELECT wz\."name" FROM window_zones wz\)/);
+            expect(sql.indexOf('window_zones wz')).to.be.lessThan(sql.indexOf('LIMIT 2000'));
+            // The other bindings still land where they belong.
+            expect(sql).to.match(/c2\."scheduledDate" >= '2026-11-30'/);
+        });
+
+        it('leaves the daily run\'s read unfiltered', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.getActiveForReminders('2026-08-26', '2026-08-24', 2000);
+
+            const sql = lastSql(mockConnection);
+            expect(sql).not.to.match(/window_zones|pg_timezone_names/);
+        });
+
         it('reads through the read pool, never the write pool', async () => {
             const { store, mockConnection } = buildStore();
 

@@ -188,7 +188,10 @@ export const runHourlyMorningPass = async ({
     for (const localToday of getMorningPassLocalDates(now)) {
         // eslint-disable-next-line no-await-in-loop
         const habits: IUserHabitReminderRow[] = await Store.userHabits
-            .getActiveForReminders(localToday, getWeekStart(localToday), MORNING_PASS_MAX_HABITS)
+            .getActiveForReminders(localToday, getWeekStart(localToday), MORNING_PASS_MAX_HABITS, {
+                at: now,
+                localHour: MORNING_PASS_LOCAL_HOUR,
+            })
             .catch((err: any) => {
                 counters.errors += 1;
                 logSpan({
@@ -200,7 +203,16 @@ export const runHourlyMorningPass = async ({
             });
         counters.habitsEvaluated += habits.length;
         if (habits.length >= MORNING_PASS_MAX_HABITS) {
+            // The read is already one hour's cohort, so this is a real overflow: the habits past
+            // the cap get the daily run's 08:00 UTC slot instead. Loud, so it is seen before it
+            // is common.
             counters.habitsCapped = true;
+            logSpan({
+                level: 'warn',
+                messageOrigin: 'API_SERVER',
+                messages: ['Hourly morning pass: habit read hit its cap; the rest fall back to the daily run'],
+                traceArgs: { localToday, cap: MORNING_PASS_MAX_HABITS },
+            });
         }
         if (!habits.length) {
             // eslint-disable-next-line no-continue
