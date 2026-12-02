@@ -123,6 +123,11 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         sinon.stub(Store.streaks, 'recordMissed').resolves({} as any);
         sinon.stub(Store.streaks, 'recordGraceUsed').resolves({} as any);
         hasGraceUsedForCheckin = sinon.stub(Store.streaks, 'hasGraceUsedForCheckin').resolves(false);
+        // Read only when there is a gap to judge. Unstubbed, it reaches whatever database the
+        // runner has: a local dev DB answers with no rows, but CI has none, so it threw and the
+        // handler answered 500 before spending a freeze — a 500 the gap tests could not tell
+        // apart from the one they force.
+        sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
 
         sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ id: 'member-1', status: 'active' } as any);
         sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
