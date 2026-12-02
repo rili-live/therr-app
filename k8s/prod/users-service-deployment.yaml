@@ -184,6 +184,18 @@ spec:
         # four new message types on top. See docs/HABIT_LIFECYCLE_MESSAGING.md.
         - name: HABIT_PHASE_ENGINE_ENABLED
           value: "true"
+        # Hourly morning pass (#3155, src/handlers/helpers/hourlyMorningPass.ts) —
+        # must be exactly "true". Once an hour, users whose local time is 04:xx get
+        # their check-in nudges queued for their own morning and evening, instead of
+        # waiting for the 14:00 UTC daily digest (Europe got its "morning" nudge at
+        # 16:00, India at ~20:30). With it on, the daily run also keys check-in
+        # nudges by local date, so a user this pass reached collides on the queue's
+        # UNIQUE dedupe key; anyone it missed still gets the daily run's. Users
+        # with no saved timezone are untouched. Depends on the queue worker above.
+        # Unset to revert to the daily-run-only behavior. 7-day read: see
+        # docs/WORK_IN_PROGRESS.md → Hourly morning pass.
+        - name: HABIT_HOURLY_MORNING_PASS_ENABLED
+          value: "true"
         # Leaderboard leagues rollout switch (src/utilities/leaderboardLeagues.ts):
         # comma-separated brands whose weekly close runs leagues, with promotion
         # and relegation. Unset = off for every brand. A brand also needs
@@ -357,6 +369,16 @@ spec:
             secretKeyRef:
               name: google-play-service-account-json
               key: GOOGLEPLAYSERVICEACCOUNTJSON
+        # Play Real-Time Developer Notifications (src/handlers/habitsBilling.ts, #3274).
+        # The push subscription in therr-infra-terraform (PubSub/play-billing-rtdn.tf)
+        # signs an OIDC token as this account for this audience; the handler 401s any
+        # other token. Both must match the terraform outputs habits_rtdn_service_account_email
+        # and habits_rtdn_audience exactly. Unset -> the endpoint answers 503 and the
+        # daily digest reconcile is the only revocation path.
+        - name: HABITS_RTDN_AUDIENCE
+          value: "https://api.therr.com/v1/users-service/habits/billing/rtdn"
+        - name: HABITS_RTDN_SERVICE_ACCOUNT_EMAIL
+          value: "play-rtdn-pusher@therr-app.iam.gserviceaccount.com"
       - name: cloud-sql-proxy
         # It is recommended to use the latest version of the Cloud SQL proxy
         # Make sure to update on a regular schedule!

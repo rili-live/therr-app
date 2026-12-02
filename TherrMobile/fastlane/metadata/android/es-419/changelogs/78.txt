@@ -1,0 +1,4 @@
+Novedades:
+• Los mensajes a tus compañeros de pacto llegan de forma confiable, aunque lleves tiempo con la sesión iniciada
+• Al invitar amigos a un pacto aparecen todos tus amigos, no solo los que están en línea en ese momento
+• Un pacto abierto al que no invitaste a nadie ahora indica que busca compañeros y dónde aparece

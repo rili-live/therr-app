@@ -19,7 +19,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
-import { HabitActions } from 'therr-react/redux/actions';
+import { HabitActions, UserConnectionsActions } from 'therr-react/redux/actions';
 import { PactsService, UserHabitsService } from 'therr-react/services';
 import {
     FeatureFlags,
@@ -87,6 +87,7 @@ import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
+import { buildPactConnectionsQuery, getPactConnectionPartners } from '../../utilities/pactConnections';
 
 /** Sunday-first, matching `targetDaysOfWeek` and the `daysOfWeekShort` dictionary. */
 const CADENCE_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -111,6 +112,7 @@ interface IDispatchProps {
     startUserHabit: Function;
     getUserHabitEligibility: Function;
     searchUsers: Function;
+    searchUserConnections: Function;
 }
 
 interface IStoreProps extends IDispatchProps {
@@ -214,17 +216,8 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     startUserHabit: HabitActions.startUserHabit,
     getUserHabitEligibility: HabitActions.getUserHabitEligibility,
     searchUsers: UsersActions.search,
+    searchUserConnections: UserConnectionsActions.search,
 }, dispatch);
-
-const resolvePartnerDetails = (
-    connection: any,
-    currentUserId: string,
-): IConnectionDetails => {
-    if (connection?.users) {
-        return connection.users.find((u: any) => u.id !== currentUserId) || connection.users[0] || {};
-    }
-    return connection;
-};
 
 const partnerDisplayName = (
     details: IConnectionDetails,
@@ -341,6 +334,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // does when `setStep` reaches it.
         if (this.state.step === 'partners') {
             this.runUserSearch('');
+            this.loadConnections();
         }
 
         if (!this.props.habits.templates?.length) {
@@ -447,6 +441,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             // Fetch a default browse list (no query) so the user has people to
             // pick from immediately, including non-friends.
             this.runUserSearch('');
+            this.loadConnections();
         }
     };
 
@@ -519,6 +514,21 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
 
     setCustomName = (text: string) => {
         this.setState({ customHabitName: text, selectedTemplateId: null, isCustomHabit: true });
+    };
+
+    /**
+     * The "Friends" section needs the user's complete connection list, which nothing else in
+     * Friends with Habits loads; without it the section showed only friends online at that moment
+     * (see utilities/pactConnections.ts). Fire-and-forget: rows already in the store render now.
+     */
+    loadConnections = () => {
+        const { user, searchUserConnections } = this.props;
+        const currentUserId = user.details?.id;
+        if (!currentUserId || typeof searchUserConnections !== 'function') {
+            return;
+        }
+        Promise.resolve(searchUserConnections(buildPactConnectionsQuery(currentUserId), currentUserId))
+            .catch(() => undefined);
     };
 
     runUserSearch = (query: string) => {
@@ -2002,17 +2012,9 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             selectedPartnerIds, searchQuery, isSearching, isStartingSolo,
         } = this.state;
         const currentUserId = user.details?.id || '';
-        const connections = (userConnections?.activeConnections || userConnections?.connections || []) as any[];
-
+        const friends: IConnectionDetails[] = getPactConnectionPartners(userConnections, currentUserId);
         const friendsById: { [id: string]: IConnectionDetails } = {};
-        const friends: IConnectionDetails[] = [];
-        connections.forEach((c: any) => {
-            const partner = resolvePartnerDetails(c, currentUserId);
-            if (partner?.id && partner.id !== currentUserId && !friendsById[partner.id]) {
-                friendsById[partner.id] = partner;
-                friends.push(partner);
-            }
-        });
+        friends.forEach((f) => { friendsById[f.id] = f; });
 
         const usersMap = ((this.props.user as any).users || {}) as { [id: string]: IConnectionDetails };
         const searchResults: IConnectionDetails[] = Object.values(usersMap)

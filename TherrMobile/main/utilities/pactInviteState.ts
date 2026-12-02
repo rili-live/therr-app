@@ -69,9 +69,28 @@ const getSentInviteState = (
     };
 };
 
+/**
+ * A pending pact that was posted open with nobody invited: it waits for a stranger on the same
+ * habit to ask to join, not for anyone to accept an invite.
+ *
+ * The pact screens otherwise assume a pending pact is a sent invite ("Awaiting acceptance",
+ * "No answer yet?"), which reads as stuck to someone who invited no one. A 1:1 invite sets
+ * `partnerUserId`; a group invite leaves a non-creator member row `pending` (or `active` once
+ * someone accepted). Either means there is an invite to wait on.
+ */
+const isOpenPactAwaitingPartners = (pact?: IPact): boolean => {
+    if (!pact || pact.status !== 'pending' || !pact.isOpen || pact.partnerUserId) {
+        return false;
+    }
+
+    return !(pact.members || []).some((m) => m.userId !== pact.creatorUserId
+        && (m.status === 'pending' || m.status === 'active'));
+};
+
 export default isPactInviteAwaitingResponse;
 
 export {
+    isOpenPactAwaitingPartners,
     isPactInviteAwaitingResponse,
     getSentInviteState,
     NUDGE_RECOVERY_AFTER_MS,

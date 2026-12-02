@@ -1,6 +1,6 @@
 import { it, describe, expect } from '@jest/globals';
 import { IPact } from 'therr-react/types';
-import isPactInviteAwaitingResponse, { getSentInviteState } from '../../main/utilities/pactInviteState';
+import isPactInviteAwaitingResponse, { getSentInviteState, isOpenPactAwaitingPartners } from '../../main/utilities/pactInviteState';
 
 /**
  * Pact invite response-gating regression tests.
@@ -182,5 +182,49 @@ describe('getSentInviteState', () => {
         expect(state.partnerMember).toBeUndefined();
         expect(state.invitedAt.getTime()).toBe(NOW - (5 * HOUR));
         expect(state.canNudge).toBe(true);
+    });
+});
+
+/**
+ * An open pact posted with nobody invited is waiting for a stranger to ask to join, not for an
+ * invite to be accepted. Treating it as a sent invite badged it "Awaiting acceptance" and pitched
+ * other open pacts with "No answer yet?" to a creator who had invited no one.
+ */
+describe('isOpenPactAwaitingPartners', () => {
+    it('is true for a pending open pact with only its creator', () => {
+        const pact = buildPact({
+            isOpen: true,
+            members: [buildMember(CREATOR, 'creator', 'active')],
+        } as Partial<IPact>);
+
+        expect(isOpenPactAwaitingPartners(pact)).toBe(true);
+    });
+
+    it('is false once a 1:1 partner is invited', () => {
+        expect(isOpenPactAwaitingPartners(buildPact({ isOpen: true, partnerUserId: ME }))).toBe(false);
+    });
+
+    it('is false while a group invite is pending', () => {
+        const pact = buildPact({
+            isOpen: true,
+            members: [buildMember(CREATOR, 'creator', 'active'), buildMember(ME, 'partner', 'pending')],
+        } as Partial<IPact>);
+
+        expect(isOpenPactAwaitingPartners(pact)).toBe(false);
+    });
+
+    it('is true again when the only invitee declined', () => {
+        const pact = buildPact({
+            isOpen: true,
+            members: [buildMember(CREATOR, 'creator', 'active'), buildMember(ME, 'partner', 'declined')],
+        } as Partial<IPact>);
+
+        expect(isOpenPactAwaitingPartners(pact)).toBe(true);
+    });
+
+    it('is false for a closed pact or one that has started', () => {
+        expect(isOpenPactAwaitingPartners(buildPact({ isOpen: false }))).toBe(false);
+        expect(isOpenPactAwaitingPartners(buildPact({ isOpen: true, status: 'active' }))).toBe(false);
+        expect(isOpenPactAwaitingPartners(undefined)).toBe(false);
     });
 });

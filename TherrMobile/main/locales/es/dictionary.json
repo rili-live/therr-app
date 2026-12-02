@@ -3047,7 +3047,8 @@
                 "abandoned": "Abandonado",
                 "expired": "Expirado",
                 "awaitingAcceptance": "Esperando aceptación",
-                "needsYourReply": "Necesita tu respuesta"
+                "needsYourReply": "Necesita tu respuesta",
+                "openLookingForPartners": "Abierto — buscando compañeros"
             },
             "pactType": {
                 "accountability": "Responsabilidad",
@@ -3136,6 +3137,11 @@
                 "declineFor": "Rechazar a {name}",
                 "findCta": "Busca un pacto abierto para este hábito",
                 "findHint": "¿Sin respuesta todavía? Pide unirte al pacto de otra persona.",
+                "listedHint": "Visible para quienes trabajan en {habitName}. Te avisaremos cuando alguien pida unirse, y tú apruebas a cada persona.",
+                "listedHintGeneric": "Visible para quienes trabajan en el mismo hábito. Te avisaremos cuando alguien pida unirse, y tú apruebas a cada persona.",
+                "findCtaOpen": "Únete al pacto de otra persona para {habitName}",
+                "findCtaOpenGeneric": "Únete al pacto de otra persona en este hábito",
+                "findHintOpen": "Hay más personas con este hábito. Pide unirte a su pacto en lugar de esperar a que se llene el tuyo.",
                 "openedToast": "Tu pacto acepta solicitudes para unirse",
                 "closedToast": "Tu pacto ya no acepta nuevas solicitudes",
                 "toggleError": "No pudimos actualizar este pacto. Inténtalo de nuevo.",

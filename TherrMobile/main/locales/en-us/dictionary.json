@@ -3047,7 +3047,8 @@
                 "abandoned": "Abandoned",
                 "expired": "Expired",
                 "awaitingAcceptance": "Awaiting acceptance",
-                "needsYourReply": "Needs your reply"
+                "needsYourReply": "Needs your reply",
+                "openLookingForPartners": "Open — looking for partners"
             },
             "pactType": {
                 "accountability": "Accountability",
@@ -3136,6 +3137,11 @@
                 "declineFor": "Decline {name}",
                 "findCta": "Find an open pact for this habit",
                 "findHint": "No answer yet? Ask to join someone else's pact instead.",
+                "listedHint": "Listed for people working on {habitName}. We'll notify you when someone asks to join, and you approve each one.",
+                "listedHintGeneric": "Listed for people working on the same habit. We'll notify you when someone asks to join, and you approve each one.",
+                "findCtaOpen": "Join someone else's {habitName} pact",
+                "findCtaOpenGeneric": "Join someone else's pact on this habit",
+                "findHintOpen": "Others are on this habit too. Ask to join their pact instead of waiting for yours to fill.",
                 "openedToast": "Your pact is open to join requests",
                 "closedToast": "Your pact is closed to new requests",
                 "toggleError": "We couldn't update this pact. Try again.",

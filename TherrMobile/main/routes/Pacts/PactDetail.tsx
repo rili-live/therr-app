@@ -12,7 +12,7 @@ import getFormerMemberState, { IFormerMemberState } from '../../utilities/pactFo
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
 import permissions from '../../utilities/permissionsOrchestrator';
-import isPactInviteAwaitingResponse from '../../utilities/pactInviteState';
+import isPactInviteAwaitingResponse, { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
 import { canAddPactPledge, canEditPactPledge, getValidPledge } from '../../utilities/pactPledge';
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
@@ -1139,6 +1139,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const canToggleOpen = canManageOpenPact && !isRenewable
             && (pact?.status === 'pending' || pact?.status === 'active');
         const canFindOpenPacts = canManageOpenPact && pact?.status === 'pending';
+        // Posted open with nobody invited: nothing to accept, so the screen says it is looking for
+        // partners and the find link drops its "no answer yet?" framing.
+        const isOpenAwaitingPartners = isOpenPactAwaitingPartners(pact);
 
         if (!pact) {
             return (
@@ -1220,7 +1223,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                     : this.themeHabits.styles.pactCardStatusPending,
                             ]}>
                                 <Text style={this.themeHabits.styles.pactCardStatusText}>
-                                    {getStatusText(pact.status, this.translate, isInvitedUser).toUpperCase()}
+                                    {getStatusText(pact.status, this.translate, isInvitedUser, isOpenAwaitingPartners).toUpperCase()}
                                 </Text>
                             </View>
 
@@ -1290,6 +1293,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             onApprove={(request) => this.handleAnswerJoinRequest(request, 'approve')}
                             onDecline={(request) => this.handleAnswerJoinRequest(request, 'decline')}
                             onFindOpenPacts={canFindOpenPacts ? () => this.goToOpenPacts(pact) : undefined}
+                            isAwaitingPartners={isOpenAwaitingPartners}
+                            habitName={pact.habitGoalName}
                             translate={this.translate}
                             themeHabits={this.themeHabits}
                             themeButtons={this.themeButtons}
