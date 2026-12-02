@@ -672,15 +672,24 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         effectiveMissed = Math.max(0, missedDays - coveredDays);
                     }
 
-                    if (effectiveMissed > 0) {
+                    // A retry of this check-in after an attempt that spent freezes on this gap and
+                    // then failed before the credit (its claim was released, #3325) sees the same
+                    // gap with `graceDaysUsed` already raised. Judging it again would spend the
+                    // freezes twice, or reset the streak they saved.
+                    const freezesAlreadySpent = effectiveMissed > 0
+                        && await Store.streaks.hasGraceUsedForCheckin(streak.id, checkin.id).catch(() => false);
+                    if (effectiveMissed > 0 && !freezesAlreadySpent) {
                         const graceAvailable = (streak.gracePeriodDays || 0) - (streak.graceDaysUsed || 0);
                         if (effectiveMissed <= graceAvailable) {
+                            // The history row goes first: it is the marker the guard above reads,
+                            // so a failure part-way through the spend errs toward a freeze unspent
+                            // rather than one spent twice.
+                            await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id);
                             // eslint-disable-next-line no-plusplus
                             for (let i = 0; i < effectiveMissed; i++) {
                                 // eslint-disable-next-line no-await-in-loop
                                 await Store.streaks.useGraceDay(streak.id);
                             }
-                            await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak);
                             graceDaysConsumed = effectiveMissed;
                             streakSavedByFreeze = streak.currentStreak;
                         } else {

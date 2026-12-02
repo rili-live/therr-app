@@ -70,6 +70,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
     let incrementCheckinStats: sinon.SinonStub;
     let markContributed: sinon.SinonStub;
     let releaseContributed: sinon.SinonStub;
+    let hasGraceUsedForCheckin: sinon.SinonStub;
     let updatePactStreak: sinon.SinonStub;
     let createPactStreakDay: sinon.SinonStub;
     let setTimezoneIfUnset: sinon.SinonStub;
@@ -121,6 +122,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         recordMilestone = sinon.stub(Store.streaks, 'recordMilestone').resolves({} as any);
         sinon.stub(Store.streaks, 'recordMissed').resolves({} as any);
         sinon.stub(Store.streaks, 'recordGraceUsed').resolves({} as any);
+        hasGraceUsedForCheckin = sinon.stub(Store.streaks, 'hasGraceUsedForCheckin').resolves(false);
 
         sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ id: 'member-1', status: 'active' } as any);
         sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
@@ -195,6 +197,37 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(retried.statusCode).to.equal(201);
         expect(incrementStreak.calledOnce, 'retry did not credit exactly once').to.equal(true);
         expect(releaseContributed.called).to.equal(false);
+    });
+
+    // The release above lets a retry re-run the gap judgement. When the failed attempt had
+    // already spent a freeze on that gap, the retry reads the streak with `graceDaysUsed` raised;
+    // judging the gap again spent a second freeze, or reset the streak the first one saved.
+    it('does not spend freezes twice when a check-in that spent them is retried', async () => {
+        const gapStreak = {
+            currentStreak: 4, longestStreak: 4, lastCompletedDate: TWO_DAYS_AGO, gracePeriodDays: 1, graceDaysUsed: 0,
+        };
+        setup({ checkinDate: TODAY, contributedToStreak: false, streak: gapStreak });
+        incrementStreak.rejects(new Error('connection reset'));
+
+        const failed = await callHandler(TODAY);
+
+        expect(failed.statusCode).to.equal(500);
+        expect(useGraceDay.calledOnce, 'the first attempt should spend the freeze').to.equal(true);
+        expect((Store.streaks.recordGraceUsed as sinon.SinonStub).firstCall.args[4]).to.equal('checkin-1');
+        expect(releaseContributed.calledOnceWith('checkin-1')).to.equal(true);
+
+        // The retry: the freeze is spent (graceDaysUsed 1 of 1) and its history row names this check-in.
+        sinon.restore();
+        setup({ checkinDate: TODAY, contributedToStreak: false, streak: { ...gapStreak, graceDaysUsed: 1 } });
+        hasGraceUsedForCheckin.resolves(true);
+
+        const retried = await callHandler(TODAY);
+
+        expect(retried.statusCode).to.equal(201);
+        expect(hasGraceUsedForCheckin.calledWith(STREAK_ID, 'checkin-1')).to.equal(true);
+        expect(useGraceDay.called, 'spent a second freeze on the same gap').to.equal(false);
+        expect(resetStreak.called, 'reset the streak the freeze had saved').to.equal(false);
+        expect(incrementStreak.calledOnce).to.equal(true);
     });
 
     it('keeps the streak claim when a failure comes after the streak was incremented', async () => {
