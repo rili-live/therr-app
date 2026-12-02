@@ -101,9 +101,9 @@ export const reconnectSocketWithToken = (user) => {
         return;
     }
 
-    if (socketIO.connected || socketIO.active) {
-        socketIO.disconnect();
-    }
+    // Unconditional: a no-op on a closed socket, and it also cancels any pending
+    // auto-reconnect, which would otherwise hand the server the expired token again.
+    socketIO.disconnect();
     updateSocketToken(user, true);
 };
 
