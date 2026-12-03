@@ -65,6 +65,7 @@ import {
     IForumMsgList,
     IForumMsgs,
     IDirectMsg,
+    IDirectMsgReaction,
     IMessagesState,
     MessageActionTypes,
 } from './messages';
@@ -166,6 +167,7 @@ export {
     IForumMsgList,
     IForumMsgs,
     IDirectMsg,
+    IDirectMsgReaction,
     IMessagesState,
     MessageActionTypes,
 

@@ -1,4 +1,4 @@
-import { MessageActionTypes } from '../../types/redux/messages';
+import { IDirectMsgReaction, MessageActionTypes } from '../../types/redux/messages';
 import MessagesService from '../../services/MessagesService';
 
 const Messages = {
@@ -14,6 +14,7 @@ const Messages = {
                     : 'You',
                 text: directMessage.message,
                 time: `${directMessage.createdAt}`, // TODO: Format date with local timezone in mind
+                reactions: Array.isArray(directMessage.reactions) ? directMessage.reactions : [],
             })),
             contextUserId: query.query,
             isLastPage: response.data.results.length < query.itemsPerPage,
@@ -33,6 +34,44 @@ const Messages = {
 
         return response?.data;
     }).catch((err) => { console.log(err); throw err; }),
+    /**
+     * Sets (or, with `emoji: null`, clears) the viewer's reaction on one DM in the thread with
+     * `contextUserId`. Optimistic: `optimisticReactions` show at once, the server's answer replaces
+     * them, and a failure puts `previousReactions` back and rejects so the screen can say so.
+     */
+    setDMReaction: ({
+        contextUserId,
+        directMessageId,
+        emoji,
+        optimisticReactions,
+        previousReactions,
+    }: {
+        contextUserId: string;
+        directMessageId: string;
+        emoji: string | null;
+        optimisticReactions: IDirectMsgReaction[];
+        previousReactions: IDirectMsgReaction[];
+    }) => (dispatch: any) => {
+        const update = (reactions: IDirectMsgReaction[]) => dispatch({
+            type: MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS,
+            data: { contextUserId, directMessageId, reactions },
+        });
+
+        update(optimisticReactions);
+
+        return MessagesService.setDMReaction(directMessageId, emoji)
+            .then((response: any) => {
+                const reactions = response?.data?.reactions;
+                if (Array.isArray(reactions)) {
+                    update(reactions);
+                }
+                return reactions;
+            })
+            .catch((err) => {
+                update(previousReactions);
+                throw err;
+            });
+    },
     markDmsRead: () => (dispatch: any) => {
         dispatch({ type: MessageActionTypes.MARK_DMS_READ });
     },
