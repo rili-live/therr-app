@@ -199,7 +199,7 @@ spec:
         # Leaderboard leagues rollout switch (src/utilities/leaderboardLeagues.ts):
         # comma-separated brands whose weekly close runs leagues, with promotion
         # and relegation. Unset = off for every brand. A brand also needs
-        # LEADERBOARD_LEAGUES_MIN_PARTICIPANTS (default 30) eligible participants
+        # LEADERBOARD_LEAGUES_MIN_PARTICIPANTS (default 20) eligible participants
         # in the elapsed week, or that Monday's close stays brand-wide and nobody
         # moves. Decided at each Monday close, so turning it on takes effect from
         # the next close, never mid-week. Add a brand only once its mobile build
@@ -207,12 +207,6 @@ spec:
         # pushes turn league-relative. See docs/FEATURES.md → Leaderboard leagues.
         - name: LEADERBOARD_LEAGUES_BRANDS
           value: "habits"
-        # Activation threshold for the above (default 30). One value for every
-        # brand in LEADERBOARD_LEAGUES_BRANDS. Lowered to 20 on 2026-12-03 so
-        # Friends with Habits' weekly closes actually run leagues; revisit before
-        # adding a second brand, which would inherit it.
-        - name: LEADERBOARD_LEAGUES_MIN_PARTICIPANTS
-          value: "20"
         # Store-review / QA accounts (src/utilities/testAccountCleanupWorker.ts,
         # docs/TEST_ACCOUNTS.md). Every account listed is granted the
         # user.test.account access level, which keeps what it posts off every
