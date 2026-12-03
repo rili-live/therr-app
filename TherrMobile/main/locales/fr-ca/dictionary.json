@@ -1468,7 +1468,9 @@
     },
     "directMessage": {
       "inputPlaceholder": "Écrivez un message...",
-      "noMessagesFound": "Aucun message récent avec {userName}"
+      "noMessagesFound": "Aucun message récent avec {userName}",
+      "reactHint": "Appuie longuement sur un message pour réagir",
+      "reactionFailed": "Cette réaction n'a pas été enregistrée"
     },
     "editChat": {
       "headerTitleCreate": "Créer un groupe",

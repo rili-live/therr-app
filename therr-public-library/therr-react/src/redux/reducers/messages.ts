@@ -90,6 +90,14 @@ const messages = produce((draft: IMessagesState, action: any) => {
             draft.hasUnreadDms = true;
             break;
         }
+        case MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS: {
+            const thread = draft.dms[action.data?.contextUserId] as any[] | undefined;
+            const message = thread?.find((dm) => dm.id === action.data?.directMessageId);
+            if (message) {
+                message.reactions = action.data.reactions || [];
+            }
+            break;
+        }
         case MessageActionTypes.MARK_DMS_READ:
             draft.hasUnreadDms = false;
             break;
