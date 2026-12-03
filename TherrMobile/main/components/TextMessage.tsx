@@ -2,9 +2,18 @@ import * as React from 'react';
 import { ActivityIndicator, StyleSheet, View, Text, Pressable } from 'react-native';
 import { Image } from './BaseImage';
 import { getUserImageUri } from '../utilities/content';
+import { getMyReaction, isReactableMessage, summarizeReactions } from '../utilities/messageReactions';
 import RichText from './RichText';
 import handleMentionPress from '../utilities/handleMentionPress';
 
+/**
+ * One bubble in a direct message thread.
+ *
+ * Long-press opens an emoji picker under the bubble; the reactions a message has are chips
+ * beneath it, and tapping one toggles yours. Both only when the parent passes `onReact` and the
+ * message has a server id to attach a reaction to — the parent owns which bubble's picker is open
+ * (`isPickerOpen`) so at most one is open at a time.
+ */
 const TextMessage = ({
     connectionDetails,
     goToUser,
@@ -15,6 +24,24 @@ const TextMessage = ({
     theme,
     themeMessage,
     translate,
+    isPickerOpen = false,
+    reactionOptions = [],
+    onLongPressMessage,
+    onReact,
+}: {
+    connectionDetails: any;
+    goToUser: (userId: string) => void;
+    userDetails: any;
+    isLeft: boolean;
+    isFirstOfMessage: boolean;
+    message: any;
+    theme: any;
+    themeMessage: any;
+    translate: Function;
+    isPickerOpen?: boolean;
+    reactionOptions?: readonly string[];
+    onLongPressMessage?: (message: any) => void;
+    onReact?: (message: any, emoji: string) => void;
 }) => {
     const isYou = () => (message.fromUserId
         ? message.fromUserId === userDetails?.id
@@ -32,9 +59,18 @@ const TextMessage = ({
         return fullName;
     };
     const onUserPress = () => goToUser(isYou() ? userDetails.id : connectionDetails.id);
+    const canReact = !!onReact && isReactableMessage(message);
+    const viewerUserId = userDetails?.id || '';
+    const summaries = canReact ? summarizeReactions(message.reactions, viewerUserId) : [];
+    const myReaction = canReact ? getMyReaction(message.reactions, viewerUserId) : null;
+
     return (
         <>
-            <View style={isLeft ? themeMessage.styles.messageContainerLeft : themeMessage.styles.messageContainerRight}>
+            <Pressable
+                accessibilityHint={canReact ? translate('pages.directMessage.reactHint') : undefined}
+                onLongPress={canReact ? () => onLongPressMessage?.(message) : undefined}
+                style={isLeft ? themeMessage.styles.messageContainerLeft : themeMessage.styles.messageContainerRight}
+            >
                 <RichText
                     style={isLeft ? themeMessage.styles.messageTextLeft : themeMessage.styles.messageTextRight}
                     text={message.text}
@@ -44,7 +80,53 @@ const TextMessage = ({
                 <Text style={isLeft ? themeMessage.styles.messageDateLeft : themeMessage.styles.messageDateRight}>
                     {message.time}
                 </Text>
-            </View>
+            </Pressable>
+            {
+                summaries.length > 0 &&
+                <View
+                    style={[
+                        themeMessage.styles.reactionRow,
+                        isLeft ? themeMessage.styles.reactionRowLeft : themeMessage.styles.reactionRowRight,
+                    ]}
+                >
+                    {summaries.map((summary) => (
+                        <Pressable
+                            key={summary.emoji}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${summary.emoji} ${summary.count}`}
+                            accessibilityState={{ selected: summary.isMine }}
+                            onPress={() => onReact?.(message, summary.emoji)}
+                            style={[themeMessage.styles.reactionChip, summary.isMine && themeMessage.styles.reactionChipMine]}
+                        >
+                            <Text style={themeMessage.styles.reactionChipText}>
+                                {summary.count > 1 ? `${summary.emoji} ${summary.count}` : summary.emoji}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </View>
+            }
+            {
+                canReact && isPickerOpen &&
+                <View
+                    style={[
+                        themeMessage.styles.pickerRow,
+                        isLeft ? themeMessage.styles.pickerRowLeft : themeMessage.styles.pickerRowRight,
+                    ]}
+                >
+                    {reactionOptions.map((emoji) => (
+                        <Pressable
+                            key={emoji}
+                            accessibilityRole="button"
+                            accessibilityLabel={emoji}
+                            accessibilityState={{ selected: myReaction === emoji }}
+                            onPress={() => onReact?.(message, emoji)}
+                            style={myReaction === emoji ? themeMessage.styles.pickerEmojiSelected : undefined}
+                        >
+                            <Text style={themeMessage.styles.pickerEmoji}>{emoji}</Text>
+                        </Pressable>
+                    ))}
+                </View>
+            }
             {
                 isFirstOfMessage &&
                 <View style={[themeMessage.styles.sectionContainer, isYou() ? localStyles.justifyEnd : localStyles.justifyStart]}>
@@ -68,16 +150,21 @@ const TextMessage = ({
 
 // Custom equality: parent passes inline arrow handlers per render in chat
 // scrolls; bail out when message identity, styling flags, and theme refs are
-// unchanged so older messages skip re-render as new ones arrive.
+// unchanged so older messages skip re-render as new ones arrive. The reaction
+// handlers are bound class methods on the parent, so they are stable and safe
+// to leave out; the reactions array and the open picker are what change.
 export default React.memo(TextMessage, (prev, next) => (
     prev.message?.id === next.message?.id
     && prev.message?.text === next.message?.text
     && prev.message?.time === next.message?.time
     && prev.message?.fromUserId === next.message?.fromUserId
+    && prev.message?.reactions === next.message?.reactions
+    && prev.isPickerOpen === next.isPickerOpen
     && prev.isLeft === next.isLeft
     && prev.isFirstOfMessage === next.isFirstOfMessage
     && prev.theme === next.theme
     && prev.themeMessage === next.themeMessage
+    && prev.translate === next.translate
 ));
 
 const localStyles = StyleSheet.create({

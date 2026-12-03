@@ -3,6 +3,7 @@ import {
     createDirectMessage,
     searchDirectMessages,
     searchMyDirectMessages,
+    setDirectMessageReaction,
 } from '../handlers/directMessages';
 
 const router = express.Router();
@@ -13,5 +14,8 @@ router.post('/', createDirectMessage);
 // READ
 router.get('/', searchDirectMessages);
 router.get('/me', searchMyDirectMessages);
+
+// UPDATE
+router.put('/:directMessageId/reaction', setDirectMessageReaction);
 
 export default router;

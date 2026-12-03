@@ -37,6 +37,16 @@ class MessagesService {
         });
     };
 
+    /**
+     * Sets, replaces or clears (`emoji: null`) the viewer's one reaction on a direct message.
+     * Resolves with `{ directMessageId, reactions }` — the message's reactions as they now stand.
+     */
+    setDMReaction = (directMessageId: string, emoji: string | null) => axios({
+        method: 'put',
+        url: `/messages-service/direct-messages/${directMessageId}/reaction`,
+        data: { emoji },
+    });
+
     searchForumMessages = (forumId: string, query: ISearchQuery) => {
         const queryString = getSearchQueryString(query);
 

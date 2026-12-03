@@ -2,9 +2,44 @@ import { RequestHandler } from 'express';
 import moment from 'moment';
 // eslint-disable-next-line import/extensions, import/no-unresolved
 import { getBrandContext, getSearchQueryArgs, parseHeaders } from 'therr-js-utilities/http';
+import { ErrorCodes, IDirectMessageReaction, isDirectMessageReaction } from 'therr-js-utilities/constants';
+import logSpan from 'therr-js-utilities/log-or-update-span';
 import handleHttpError from '../utilities/handleHttpError';
+import translate from '../utilities/translator';
 import Store from '../store';
+import { IDirectMessageReactionRow } from '../store/DirectMessageReactionsStore';
 import { findUsers } from '../api/usersService';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const toReactions = (rows: IDirectMessageReactionRow[]): IDirectMessageReaction[] => rows
+    .map((row) => ({ userId: row.userId, emoji: row.emoji }));
+
+/**
+ * Each message's reactions, keyed by message id. Never rejects: reactions decorate a thread, so
+ * a failure here (including a deploy where the code is ahead of its migration) logs and serves
+ * the messages without them rather than failing the whole thread read.
+ */
+const getReactionsByMessageId = (messageIds: string[], userId: string): Promise<Record<string, IDirectMessageReaction[]>> => Store
+    .directMessageReactions.getByMessageIds(messageIds)
+    .then((rows) => rows.reduce((acc: Record<string, IDirectMessageReaction[]>, row) => {
+        acc[row.directMessageId] = acc[row.directMessageId] || [];
+        acc[row.directMessageId].push({ userId: row.userId, emoji: row.emoji });
+        return acc;
+    }, {}))
+    .catch((err) => {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Direct messages: reactions unavailable; serving the thread without them'],
+            traceArgs: {
+                'error.message': err?.message,
+                'user.id': userId,
+                source: 'messages-service',
+            },
+        });
+        return {};
+    });
 
 // CREATE
 const createDirectMessage = (req, res) => {
@@ -35,7 +70,12 @@ const searchDirectMessages: RequestHandler = (req: any, res: any) => {
     } = req.query;
     const integerColumns = [];
     const searchArgs = getSearchQueryArgs(req.query, integerColumns);
-    const searchPromise = Store.directMessages.searchDirectMessages(brandVariation, userId, searchArgs[0], searchArgs[1], shouldCheckReverse);
+    const searchPromise = Store.directMessages.searchDirectMessages(brandVariation, userId, searchArgs[0], searchArgs[1], shouldCheckReverse)
+        .then((results) => getReactionsByMessageId((results || []).map((result) => result.id), userId)
+            .then((reactionsByMessageId) => (results || []).map((result) => ({
+                ...result,
+                reactions: reactionsByMessageId[result.id] || [],
+            }))));
     // const countPromise = Store.directMessages.countRecords({
     //     filterBy,
     //     query,
@@ -106,8 +146,59 @@ const searchMyDirectMessages: RequestHandler = (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:DIRECT_MESSAGES_ROUTES:ERROR' }));
 };
 
+// UPDATE
+/**
+ * Sets, replaces or clears the caller's one reaction on a direct message. `emoji: null` clears it.
+ *
+ * The message must be in the caller's brand and the caller must be one of its two participants;
+ * anything else is a 404, so the endpoint cannot be used to probe other people's threads. Answers
+ * with the message's reactions as they now stand, which the client adopts over its optimistic copy.
+ */
+const setDirectMessageReaction: RequestHandler = (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { brandVariation } = getBrandContext(req.headers);
+    const { directMessageId } = req.params;
+    const emoji = req.body?.emoji ?? null;
+
+    if (!userId) {
+        return handleHttpError({ res, message: translate(locale, 'errorMessages.accessDenied'), statusCode: 401 });
+    }
+    if (!UUID_PATTERN.test(String(directMessageId || ''))) {
+        return handleHttpError({
+            res, message: translate(locale, 'errorMessages.directMessages.messageNotFound'), statusCode: 404, errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+    if (emoji !== null && !isDirectMessageReaction(emoji)) {
+        return handleHttpError({
+            res, message: translate(locale, 'errorMessages.directMessages.invalidReaction'), statusCode: 400, errorCode: ErrorCodes.BAD_REQUEST,
+        });
+    }
+
+    return Store.directMessages.getParticipantMessage(brandVariation, directMessageId, userId)
+        .then((message) => {
+            if (!message) {
+                return handleHttpError({
+                    res, message: translate(locale, 'errorMessages.directMessages.messageNotFound'), statusCode: 404, errorCode: ErrorCodes.NOT_FOUND,
+                });
+            }
+
+            const write = emoji === null
+                ? Store.directMessageReactions.clearReaction(directMessageId, userId)
+                : Store.directMessageReactions.setReaction(directMessageId, userId, emoji);
+
+            return write
+                .then(() => Store.directMessageReactions.getByMessageIdFromPrimary(directMessageId))
+                .then((rows) => res.status(200).send({
+                    directMessageId,
+                    reactions: toReactions(rows),
+                }));
+        })
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:DIRECT_MESSAGES_ROUTES:ERROR' }));
+};
+
 export {
     createDirectMessage,
     searchDirectMessages,
     searchMyDirectMessages,
+    setDirectMessageReaction,
 };

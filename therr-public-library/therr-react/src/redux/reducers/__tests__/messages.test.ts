@@ -154,6 +154,50 @@ describe('messages reducer', () => {
         expect(result.dms.user1[0].text).toBe('New message');
     });
 
+    describe('UPDATE_DIRECT_MESSAGE_REACTIONS', () => {
+        const withThread = () => reducer(initialState, {
+            type: MessageActionTypes.GET_DIRECT_MESSAGES,
+            data: {
+                contextUserId: 'user1',
+                messages: [
+                    {
+                        id: 'dm1', key: 'dm1', text: 'Hi', reactions: [],
+                    },
+                    {
+                        id: 'dm2', key: 'dm2', text: 'Hey', reactions: [{ userId: 'user1', emoji: '😂' }],
+                    },
+                ],
+            },
+        });
+
+        it('replaces only the targeted message\'s reactions', () => {
+            const before = withThread();
+            const result = reducer(before, {
+                type: MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS,
+                data: { contextUserId: 'user1', directMessageId: 'dm1', reactions: [{ userId: 'me', emoji: '❤️' }] },
+            });
+            expect(result.dms.user1[0].reactions).toEqual([{ userId: 'me', emoji: '❤️' }]);
+            expect(result.dms.user1[1]).toBe(before.dms.user1[1]);
+        });
+
+        it('ignores a message that is not in the cached thread', () => {
+            const before = withThread();
+            const result = reducer(before, {
+                type: MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS,
+                data: { contextUserId: 'user1', directMessageId: 'missing', reactions: [{ userId: 'me', emoji: '❤️' }] },
+            });
+            expect(result).toBe(before);
+        });
+
+        it('ignores a thread that is not cached', () => {
+            const result = reducer(initialState, {
+                type: MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS,
+                data: { contextUserId: 'nobody', directMessageId: 'dm1', reactions: [] },
+            });
+            expect(result).toBe(initialState);
+        });
+    });
+
     it('handles LOGOUT by clearing', () => {
         const populated = reducer(initialState, {
             type: MessageActionTypes.GET_FORUM_MESSAGES,

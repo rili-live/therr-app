@@ -1468,7 +1468,9 @@
     },
     "directMessage": {
       "inputPlaceholder": "Enter a message...",
-      "noMessagesFound": "No recent messages with {userName}"
+      "noMessagesFound": "No recent messages with {userName}",
+      "reactHint": "Long-press a message to react",
+      "reactionFailed": "That reaction didn't save"
     },
     "editChat": {
       "headerTitleCreate": "Create a Group",
