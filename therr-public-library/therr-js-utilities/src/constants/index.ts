@@ -5,6 +5,11 @@ import ErrorCodes from './ErrorCodes';
 import FilePaths from './FilePaths';
 import Location from './Location';
 import Reactions from './Reactions';
+import {
+    DIRECT_MESSAGE_REACTIONS,
+    IDirectMessageReaction,
+    isDirectMessageReaction,
+} from './directMessages';
 import LogLevelMap, { ILogLevel } from './LogLevelMap';
 import {
     CurrentSocialValuations,
@@ -161,6 +166,9 @@ export const HABIT_CHECKIN_THOUGHT_CATEGORY = 'habit-checkin';
 
 export {
     AccessLevels,
+    DIRECT_MESSAGE_REACTIONS,
+    IDirectMessageReaction,
+    isDirectMessageReaction,
     BrandVariations,
     BRAND_THOUGHTS_VISIBILITY,
     BRAND_NAMES,
