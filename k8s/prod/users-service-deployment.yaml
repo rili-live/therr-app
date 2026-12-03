@@ -207,6 +207,12 @@ spec:
         # pushes turn league-relative. See docs/FEATURES.md → Leaderboard leagues.
         - name: LEADERBOARD_LEAGUES_BRANDS
           value: "habits"
+        # Activation threshold for the above (default 30). One value for every
+        # brand in LEADERBOARD_LEAGUES_BRANDS. Lowered to 20 on 2026-12-03 so
+        # Friends with Habits' weekly closes actually run leagues; revisit before
+        # adding a second brand, which would inherit it.
+        - name: LEADERBOARD_LEAGUES_MIN_PARTICIPANTS
+          value: "20"
         # Store-review / QA accounts (src/utilities/testAccountCleanupWorker.ts,
         # docs/TEST_ACCOUNTS.md). Every account listed is granted the
         # user.test.account access level, which keeps what it posts off every
