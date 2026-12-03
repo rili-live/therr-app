@@ -6,7 +6,8 @@ import { SUPER_ADMIN_ID } from '../constants';
 /**
  * When a user is deleted, this endpoint is requested to delete all user related data.
  *
- * Direct messages, the user's own forum messages, their group read state and the group reports
+ * Direct messages (and the reactions on them), the reactions the user left on other people's
+ * direct messages, the user's own forum messages, their group read state and the group reports
  * they filed are removed outright. Forums they created are reassigned to the super admin instead,
  * so the other members' conversations survive — the same trade-off maps-service makes for spaces.
  *
@@ -27,8 +28,10 @@ const deleteUserData = (req, res) => {
                 .then((forums) => Promise.all([
                     Store.forumReadStates.deleteByUserId(userId),
                     Store.forumReports.deleteByUserId(userId),
-                ]).then(([forumReadStates, forumReports]) => res.status(202).send({
+                    Store.directMessageReactions.deleteByUserId(userId),
+                ]).then(([forumReadStates, forumReports, directMessageReactions]) => res.status(202).send({
                     directMessages,
+                    directMessageReactions,
                     forumMessages,
                     forums,
                     forumReadStates,
