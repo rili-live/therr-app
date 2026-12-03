@@ -1,7 +1,13 @@
 import { StyleSheet } from 'react-native';
+import Color from 'color';
 import { IMobileThemeName } from 'therr-react/types';
+import { therrFontFamily } from '../../font';
+import { space } from '../../layouts/spacing';
+import { radius } from '../../radii';
 import { bottomSafeAreaInset } from '../../navigation/buttonMenu';
 import { getTheme, ITherrTheme } from '../../themes';
+
+const tint = (color: string, alpha: number) => new Color(color).alpha(alpha).string();
 
 const containerStyles: any = {
     display: 'flex',
@@ -104,6 +110,79 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             margin: 0,
             marginLeft: 8,
             borderRadius: 22,
+        },
+        // Long-press reactions. Same look as Friends with Habits' pact chat
+        // (styles/habits/pactChat on niche/HABITS-general), so the two threads read as one app.
+        reactionRow: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            marginTop: -4,
+            marginBottom: space.sm,
+        },
+        reactionRowLeft: {
+            alignSelf: 'flex-start',
+            marginLeft: '3%',
+        },
+        reactionRowRight: {
+            alignSelf: 'flex-end',
+            marginRight: '3%',
+        },
+        reactionChip: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            paddingVertical: 2,
+            paddingHorizontal: space.sm,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            borderColor: therrTheme.colors.accentDivider,
+            backgroundColor: therrTheme.colors.surface,
+            marginRight: space.xs,
+            marginTop: space.xs,
+        },
+        reactionChipMine: {
+            borderColor: therrTheme.colors.brand,
+            backgroundColor: tint(therrTheme.colors.brand, 0.12),
+        },
+        reactionChipText: {
+            fontFamily: therrFontFamily,
+            fontSize: 13,
+            color: therrTheme.colors.onSurface,
+        },
+        pickerRow: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            paddingVertical: space.xs,
+            paddingHorizontal: space.sm,
+            marginBottom: space.sm,
+            borderRadius: radius.pill,
+            backgroundColor: therrTheme.colors.surface,
+            borderWidth: 1,
+            borderColor: therrTheme.colors.accentDivider,
+        },
+        pickerRowLeft: {
+            alignSelf: 'flex-start',
+            marginLeft: '2%',
+        },
+        pickerRowRight: {
+            alignSelf: 'flex-end',
+            marginRight: '2%',
+        },
+        pickerEmoji: {
+            fontSize: 24,
+            paddingHorizontal: space.xs,
+        },
+        pickerEmojiSelected: {
+            backgroundColor: tint(therrTheme.colors.brand, 0.16),
+            borderRadius: radius.pill,
+        },
+        reactHint: {
+            fontFamily: therrFontFamily,
+            fontSize: 12,
+            color: therrTheme.colors.onSurface,
+            opacity: 0.7,
+            textAlign: 'center',
+            paddingVertical: space.xs,
         },
     });
 
