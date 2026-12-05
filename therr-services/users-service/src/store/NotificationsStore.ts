@@ -151,6 +151,31 @@ export default class NotificationsStore extends BrandScopedStore {
         return this.db.write.query(queryString).then((response) => response.rows);
     }
 
+    /**
+     * Marks one user's unread notifications of a type about one association (e.g. a pact) as
+     * read, for when the user acted on it somewhere other than the notification list. Rows are
+     * kept as history. All three conditions are required so this can never mark a whole list.
+     */
+    markReadByAssociation(brand: BrandValue, { userId, type, associationId }: { userId: string; type: string; associationId: string; }) {
+        if (!userId || !type || !associationId) {
+            return Promise.resolve([]);
+        }
+        const queryString = this.scopedUpdate(brand, {
+            userId,
+            type,
+            associationId,
+            isUnread: true,
+        })
+            .update({
+                isUnread: false,
+                updatedAt: new Date(),
+            })
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
     updateNotification(brand: BrandValue, conditions: IUpdateNotificationConditions, params: IUpdateNotificationParams) {
         const queryString = this.scopedUpdate(brand, { ...conditions })
             .update({
