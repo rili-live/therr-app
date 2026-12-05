@@ -43,7 +43,8 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
     socket.join(roomKey);
 
     const socketMessage = `You joined the room, ${data.roomName}`;
-    const dbMessage = `${data.userName} joined the room, ${data.roomName}`;
+    // Name the joiner from the token, not the client payload (#3349).
+    const dbMessage = `${decodedAuthenticationToken?.userName || data.userName} joined the room, ${data.roomName}`;
 
     restRequest(internalConfig, {
         method: 'post',
@@ -51,7 +52,6 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         data: {
             forumId: data.roomId,
             message: dbMessage,
-            fromUserId: data.userId,
             isUnread: false, // TODO: RSERV-36 - derive from frontend message
             isAnnouncement: true,
         },

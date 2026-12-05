@@ -42,14 +42,21 @@ const getReactionsByMessageId = (messageIds: string[], userId: string): Promise<
     });
 
 // CREATE
+// The sender is always the authenticated caller (`x-userid`, set from the verified JWT by the
+// gateway and from the decoded socket token by websocket-service). A `fromUserId` in the body
+// is ignored, so no client can store a message as sent by someone else (#3349).
 const createDirectMessage = (req, res) => {
-    const locale = req.headers['x-localecode'] || 'en-us';
+    const { locale, userId } = parseHeaders(req.headers);
     const { brandVariation } = getBrandContext(req.headers);
+
+    if (!userId) {
+        return handleHttpError({ res, message: translate(locale, 'errorMessages.accessDenied'), statusCode: 401 });
+    }
 
     return Store.directMessages.createDirectMessage(brandVariation, {
         message: req.body.message,
         toUserId: req.body.toUserId,
-        fromUserId: req.body.fromUserId,
+        fromUserId: userId,
         isUnread: req.body.isUnread,
         locale,
     })
