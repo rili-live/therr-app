@@ -14,14 +14,23 @@ import globalConfig from '../../../../global-config';
 import { getRoomKey } from './rooms';
 import { COMMON_DATE_FORMAT } from '../constants';
 
+/**
+ * The sender's identity comes from the decoded socket token, never from the client's action
+ * payload: `data.userId` / `data.userName` are whatever the client chose to send (#3349).
+ */
+const getSender = (decodedAuthenticationToken: any) => ({
+    id: decodedAuthenticationToken?.id as string,
+    userName: (decodedAuthenticationToken?.userName || '') as string,
+});
+
 const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+    const sender = getSender(decodedAuthenticationToken);
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/direct-messages`,
         data: {
             message: data.message,
             toUserId: data.to.id,
-            fromUserId: data.userId,
             isUnread: !data.to.socketId, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
@@ -33,7 +42,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                 contextUserId: data.to.id,
                 message: {
                     id: message.id,
-                    fromUserId: data.userId,
+                    fromUserId: sender.id,
                     fromUserName: 'you',
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
@@ -45,11 +54,11 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
             socket.broadcast.to(data.to.socketId).emit(SOCKET_MIDDLEWARE_ACTION, {
                 type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
                 data: {
-                    contextUserId: data.userId,
+                    contextUserId: sender.id,
                     message: {
                         id: message.id,
-                        fromUserId: data.userId,
-                        fromUserName: data.userName,
+                        fromUserId: sender.id,
+                        fromUserName: sender.userName,
                         fromUserImgSrc: data.userImgSrc,
                         time: timeFormatted,
                         text: data.message,
@@ -58,7 +67,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
             });
         } else {
             // Send new direct message notification
-            redisHelper.throttleDmNotifications(data.to.id, data.userId)
+            redisHelper.throttleDmNotifications(data.to.id, sender.id)
                 .then((shouldCreateNotification) => {
                     if (shouldCreateNotification) { // fire and forget
                         restRequest(internalConfig, {
@@ -71,11 +80,11 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                                 isUnread: true,
                                 messageLocaleKey: Notifications.MessageKeys.NEW_DM_RECEIVED,
                                 messageParams: {
-                                    userId: data.userId,
-                                    userName: data.userName,
+                                    userId: sender.id,
+                                    userName: sender.userName,
                                 },
                                 shouldSendPushNotification: true,
-                                fromUserName: data.userName,
+                                fromUserName: sender.userName,
                             },
                         }, socket, decodedAuthenticationToken).catch((err) => {
                             logSpan({
@@ -127,13 +136,13 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
 };
 
 const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+    const sender = getSender(decodedAuthenticationToken);
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
         data: {
             forumId: data.roomId,
             message: data.message,
-            fromUserId: data.userId,
             isUnread: false, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
@@ -157,7 +166,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                 roomId: data.roomId,
                 message: {
                     key: Date.now().toString(),
-                    fromUserName: data.userName,
+                    fromUserName: sender.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
                     text: data.message,
@@ -173,7 +182,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
             data: {
                 groupId: data.roomId,
                 groupName: data.roomName,
-                excludedMembers: [data.userId],
+                excludedMembers: [sender.id],
             },
         }, socket, decodedAuthenticationToken).catch((err) => {
             logSpan({
