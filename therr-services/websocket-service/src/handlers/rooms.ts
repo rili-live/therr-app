@@ -46,6 +46,15 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
     // Name the joiner from the token, not the client payload (#3349).
     const dbMessage = `${decodedAuthenticationToken?.userName || data.userName} joined the room, ${data.roomName}`;
 
+    const emitJoined = (message?: any) => socket.emit(SOCKET_MIDDLEWARE_ACTION, {
+        type: SocketServerActionTypes.JOINED_ROOM,
+        data: {
+            roomId: data.roomId,
+            ...(message ? { message } : {}),
+            userName: data.userName,
+        },
+    });
+
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
@@ -57,20 +66,13 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         },
     }, socket, decodedAuthenticationToken).then(({ data: createdMessage }) => {
         // Emits an event back to the client who joined
-        socket.emit(SOCKET_MIDDLEWARE_ACTION, {
-            type: SocketServerActionTypes.JOINED_ROOM,
-            data: {
-                roomId: data.roomId,
-                message: {
-                    id: createdMessage.id,
-                    fromUserName: 'you',
-                    fromUserImgSrc: data.userImgSrc,
-                    time: now,
-                    text: socketMessage,
-                    isAnnouncement: true,
-                },
-                userName: data.userName,
-            },
+        emitJoined({
+            id: createdMessage.id,
+            fromUserName: 'you',
+            fromUserImgSrc: data.userImgSrc,
+            time: now,
+            text: socketMessage,
+            isAnnouncement: true,
         });
 
         // Broadcasts an event back to the client for all users in the specified room (excluding the user who triggered it)
@@ -89,6 +91,13 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             },
         });
     }).catch((err) => {
+        // Not a member (#3356): only approved members may post, so there is no join announcement,
+        // but the viewer still joins the room to read along and still gets JOINED_ROOM, which is
+        // what moves their client's current room to this one.
+        if (err?.response?.status === 403) {
+            emitJoined();
+            return;
+        }
         // TODO: RSERV-36 - Emit error message
         logSpan({
             level: 'error',

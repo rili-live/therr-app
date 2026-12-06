@@ -4,7 +4,8 @@
     "forums": {
       "duplicatePost": "Duplicate posts are not allowed",
       "forumNotFound": "Group not found for given ID",
-      "cannotReportOwn": "You cannot report a group you created"
+      "cannotReportOwn": "You cannot report a group you created",
+      "notAMember": "Only members of this group can post in it"
     },
     "directMessages": {
       "messageNotFound": "That message wasn't found",

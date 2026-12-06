@@ -3,6 +3,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IInternalConfig } from 'therr-js-utilities/internal-rest-request';
 import moment from 'moment';
 import {
+    BrandVariations,
     Notifications,
     SocketServerActionTypes,
     SocketClientActionTypes,
@@ -198,7 +199,8 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     }).catch((err) => {
         // TODO: RSERV-36 - Emit error message
         logSpan({
-            level: 'error',
+            // A 403 is a non-member posting into a group (#3356): expected and refused, not a fault.
+            level: err?.response?.status === 403 ? 'info' : 'error',
             messageOrigin: 'SOCKET_IO_LOGS',
             messages: err.toString(),
             traceArgs: {
@@ -209,7 +211,68 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     });
 };
 
+/**
+ * Relays a direct-message reaction to the thread's other participant, live (#3352).
+ *
+ * The client sends only the message id, after its REST write succeeded. Everything relayed comes
+ * from messages-service, read as the caller: its participant + brand check 404s for anyone
+ * outside the thread, so a client cannot relay to (or learn about) a thread it isn't in, and the
+ * reactions are the stored ones, never what a client claims. The event goes only to the other
+ * participant's socket on the message's brand; if they are offline they get the reactions on
+ * their next thread read, as before.
+ */
+const relayDirectMessageReaction = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+    const sender = getSender(decodedAuthenticationToken);
+    const directMessageId = typeof data?.directMessageId === 'string' ? data.directMessageId : '';
+    const brand = (internalConfig.headers?.['x-brand-variation'] as string | undefined) || BrandVariations.THERR;
+
+    if (!sender.id || !directMessageId) {
+        return Promise.resolve();
+    }
+
+    return restRequest(internalConfig, {
+        method: 'get',
+        url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/direct-messages/${encodeURIComponent(directMessageId)}/reactions`,
+    }, socket, decodedAuthenticationToken)
+        .then(async ({ data: result }) => {
+            const recipientId = result?.fromUserId === sender.id ? result?.toUserId : result?.fromUserId;
+            if (!recipientId || recipientId === sender.id) {
+                return;
+            }
+
+            const recipient = await redisHelper.getUserById(recipientId);
+            if (!recipient?.socketId) {
+                return;
+            }
+
+            const recipientSockets = await socket.nsp.in(recipient.socketId).fetchSockets();
+            recipientSockets
+                .filter((recipientSocket) => ((recipientSocket.handshake?.query?.brandVariation as string) || BrandVariations.THERR) === brand)
+                .forEach((recipientSocket) => recipientSocket.emit(SOCKET_MIDDLEWARE_ACTION, {
+                    type: SocketServerActionTypes.DIRECT_MESSAGE_REACTIONS_UPDATED,
+                    data: {
+                        contextUserId: sender.id,
+                        directMessageId: result.directMessageId,
+                        reactions: Array.isArray(result.reactions) ? result.reactions : [],
+                    },
+                }));
+        })
+        .catch((err) => {
+            logSpan({
+                // A 404 means the caller isn't in that thread (or it isn't in this brand): refused, not a fault.
+                level: err?.response?.status === 404 ? 'info' : 'error',
+                messageOrigin: 'SOCKET_IO_LOGS',
+                messages: err?.toString(),
+                traceArgs: {
+                    'error.message': err?.message,
+                    source: 'messages.relayDirectMessageReaction',
+                },
+            });
+        });
+};
+
 export {
+    relayDirectMessageReaction,
     sendDirectMessage,
     sendForumMessage,
 };
