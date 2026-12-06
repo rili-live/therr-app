@@ -189,6 +189,15 @@ describe('messages reducer', () => {
             expect(result).toBe(before);
         });
 
+        it('applies the other participant\'s relayed reaction to the reactor\'s thread (#3352)', () => {
+            const before = withThread();
+            const result = reducer(before, {
+                type: SocketServerActionTypes.DIRECT_MESSAGE_REACTIONS_UPDATED,
+                data: { contextUserId: 'user1', directMessageId: 'dm1', reactions: [{ userId: 'user1', emoji: '🔥' }] },
+            });
+            expect(result.dms.user1[0].reactions).toEqual([{ userId: 'user1', emoji: '🔥' }]);
+        });
+
         it('ignores a thread that is not cached', () => {
             const result = reducer(initialState, {
                 type: MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS,

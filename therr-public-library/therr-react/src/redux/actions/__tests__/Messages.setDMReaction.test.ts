@@ -1,3 +1,4 @@
+import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import Messages from '../Messages';
 import MessagesService from '../../../services/MessagesService';
 import { MessageActionTypes } from '../../../types/redux/messages';
@@ -23,6 +24,11 @@ const reactionsDispatched = (dispatch: jest.Mock) => dispatch.mock.calls
     .filter((action) => action.type === MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS)
     .map((action) => action.data.reactions);
 
+const relaysDispatched = (dispatch: jest.Mock) => dispatch.mock.calls
+    .map(([action]) => action)
+    .filter((action) => action.type === SocketClientActionTypes.RELAY_DIRECT_MESSAGE_REACTION)
+    .map((action) => action.data);
+
 const HEART = [{ userId: 'me', emoji: '❤️' }];
 const LAUGH = [{ userId: 'me', emoji: '😂' }];
 
@@ -40,6 +46,28 @@ describe('Messages.setDMReaction', () => {
         })(dispatch);
 
         expect(reactionsDispatched(dispatch)).toEqual([HEART, HEART]);
+    });
+
+    it('asks the socket to relay the saved reaction to the other participant, by id only (#3352)', async () => {
+        mockSetDMReaction.mockResolvedValue({ data: { reactions: HEART } });
+        const dispatch = jest.fn();
+
+        await Messages.setDMReaction({
+            contextUserId: 'them', directMessageId: 'dm-relay', emoji: '❤️', optimisticReactions: HEART, previousReactions: [],
+        })(dispatch);
+
+        expect(relaysDispatched(dispatch)).toEqual([{ directMessageId: 'dm-relay' }]);
+    });
+
+    it('relays nothing when the write fails', async () => {
+        mockSetDMReaction.mockRejectedValue(new Error('500'));
+        const dispatch = jest.fn();
+
+        await expect(Messages.setDMReaction({
+            contextUserId: 'them', directMessageId: 'dm-norelay', emoji: '❤️', optimisticReactions: HEART, previousReactions: [],
+        })(dispatch)).rejects.toThrow('500');
+
+        expect(relaysDispatched(dispatch)).toEqual([]);
     });
 
     it('puts the previous reactions back and rejects when the server refuses', async () => {

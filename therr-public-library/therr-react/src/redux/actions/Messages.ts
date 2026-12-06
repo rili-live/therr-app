@@ -1,3 +1,4 @@
+import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import { IDirectMsgReaction, MessageActionTypes } from '../../types/redux/messages';
 import MessagesService from '../../services/MessagesService';
 
@@ -81,6 +82,12 @@ const Messages = {
                 const reactions = response?.data?.reactions;
                 if (Array.isArray(reactions) && isLatest()) {
                     update(reactions);
+                    // Tell the other participant live (#3352). Only the id travels: the server
+                    // re-reads the stored reactions and checks this viewer is in the thread.
+                    dispatch({
+                        type: SocketClientActionTypes.RELAY_DIRECT_MESSAGE_REACTION,
+                        data: { directMessageId },
+                    });
                 }
                 settle();
                 return reactions;
