@@ -3129,6 +3129,7 @@
                 "postedToast": "Your open pact is posted",
                 "postedToastHint": "Join requests will show up on this pact for you to approve.",
                 "postError": "We couldn't post your pact. Try again.",
+                "requestsHeading": "Requests to join",
                 "requestsTitle": "Requests to join ({count})",
                 "requestHint": "Wants to join this pact",
                 "approve": "Approve",

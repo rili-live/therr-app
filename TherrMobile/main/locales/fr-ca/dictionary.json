@@ -3129,6 +3129,7 @@
                 "postedToast": "Ton pacte ouvert est publié",
                 "postedToastHint": "Les demandes pour se joindre apparaîtront dans ce pacte pour que tu les approuves.",
                 "postError": "Impossible de publier ton pacte. Réessaie.",
+                "requestsHeading": "Demandes pour se joindre",
                 "requestsTitle": "Demandes pour se joindre ({count})",
                 "requestHint": "Veut se joindre à ce pacte",
                 "approve": "Approuver",

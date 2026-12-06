@@ -1520,6 +1520,66 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         pactPressedSurface: {
             opacity: 0.75,
         },
+        // Join requests on the creator's open pact (components/Habits/OpenPactCard). The requests are
+        // the one thing on that card waiting on the creator, so they get their own divided section,
+        // a count badge, and a filled Approve beside an outlined Decline — two same-weight text
+        // buttons with no gap read as a single "Decline Approve" label.
+        openPactRequestsSection: {
+            marginTop: space.md,
+            paddingTop: space.md,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: tint(therrTheme.colors.onSurface, 0.16),
+        },
+        openPactRequestsHeader: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.sm,
+            marginBottom: space.xs,
+        },
+        openPactRequestsCount: {
+            minWidth: 22,
+            height: 22,
+            paddingHorizontal: 6,
+            borderRadius: radius.pill,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: tint(therrTheme.colors.brand, isDarkTheme(themeName) ? 0.28 : 0.12),
+        },
+        openPactRequestsCountText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.bold,
+            color: streakBar.fill,
+        },
+        openPactRequestRow: {
+            paddingVertical: space.md,
+        },
+        openPactRequestRowDivided: {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: tint(therrTheme.colors.onSurface, 0.16),
+        },
+        // The actions sit on their own line under the name, right-aligned, so a long username or
+        // the longer es / fr-ca labels ("Rechazar", "Approuver") never squeeze either button.
+        openPactRequestActions: {
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            gap: space.sm,
+            marginTop: space.sm,
+            // Same height as the sm buttons, so the row does not jump while an answer is in flight.
+            minHeight: 36,
+        },
+        openPactRequestButton: {
+            minWidth: 96,
+        },
+        // The outline variant draws in `brandingBlueGreen`, a dark purple that all but vanishes on
+        // the dark surface. Borrow the streak fill, which is the brand hue lightened on dark.
+        openPactDeclineButton: {
+            borderColor: streakBar.fill,
+        },
+        openPactDeclineTitle: {
+            color: streakBar.fill,
+        },
         // Open-pact cards (components/Habits/OpenPactListingCard), on the OpenPacts screen and
         // between posts in the feed. They sit on `pactCardContainer` so a pact someone could join
         // reads as the same object as the pacts on the user's own list.

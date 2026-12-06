@@ -3129,6 +3129,7 @@
                 "postedToast": "Tu pacto abierto está publicado",
                 "postedToastHint": "Las solicitudes para unirse aparecerán en este pacto para que las apruebes.",
                 "postError": "No pudimos publicar tu pacto. Inténtalo de nuevo.",
+                "requestsHeading": "Solicitudes para unirse",
                 "requestsTitle": "Solicitudes para unirse ({count})",
                 "requestHint": "Quiere unirse a este pacto",
                 "approve": "Aprobar",
