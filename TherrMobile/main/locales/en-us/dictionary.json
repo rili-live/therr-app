@@ -1614,6 +1614,7 @@
       "previewHeader": "Preview:"
     },
     "viewGroup": {
+      "membersOnlyPlaceholder": "Join this group to post",
       "noChatsFound": "No messages yet. Be the first to say hi!",
       "welcomeDialogTitle": "Welcome to Your New Group!",
       "welcomeDialogMessage": "Write a welcome message to get the conversation started and let members know what this group is about.",

@@ -1614,6 +1614,7 @@
       "previewHeader": "Vista previa:"
     },
     "viewGroup": {
+      "membersOnlyPlaceholder": "Únete a este grupo para publicar",
       "noChatsFound": "Aún no hay mensajes. ¡Sé el primero en saludar!",
       "welcomeDialogTitle": "¡Bienvenido a tu nuevo grupo!",
       "welcomeDialogMessage": "Escribe un mensaje de bienvenida para iniciar la conversación y deja que los miembros sepan de qué trata este grupo.",
