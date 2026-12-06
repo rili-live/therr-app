@@ -90,6 +90,8 @@ const messages = produce((draft: IMessagesState, action: any) => {
             draft.hasUnreadDms = true;
             break;
         }
+        // The other participant's reaction, relayed live (#3352); `contextUserId` is the reactor.
+        case SocketServerActionTypes.DIRECT_MESSAGE_REACTIONS_UPDATED:
         case MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS: {
             const thread = draft.dms[action.data?.contextUserId] as any[] | undefined;
             const message = thread?.find((dm) => dm.id === action.data?.directMessageId);

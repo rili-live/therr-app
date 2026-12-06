@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
+import { GroupRequestStatuses } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
+import * as usersService from '../../src/api/usersService';
 import { createDirectMessage } from '../../src/handlers/directMessages';
 import { createForumMessage } from '../../src/handlers/forumMessages';
 
@@ -76,6 +78,11 @@ describe('Message sender identity (#3349)', () => {
 
     describe('createForumMessage', () => {
         it('stores the caller as sender and ignores a forged body fromUserId', async () => {
+            // The caller is an approved member (#3356 refuses everyone else).
+            sinon.stub(Store.forums, 'getForum').resolves([{ id: 'forum-1' }] as any);
+            sinon.stub(usersService, 'getUserForums').resolves({
+                data: { userGroups: [{ groupId: 'forum-1', status: GroupRequestStatuses.APPROVED }] },
+            } as any);
             const createStub = sinon.stub(Store.forumMessages, 'createForumMessage').resolves([{ id: 'fm-1' }] as any);
 
             const res = await run(createForumMessage, {
