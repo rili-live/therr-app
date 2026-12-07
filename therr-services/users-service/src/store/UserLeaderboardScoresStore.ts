@@ -73,6 +73,20 @@ const applyLeagueFilter = (qb: Knex.QueryBuilder, brand: BrandValue, league?: st
  * Eligibility (opt-out setting, soft-deleted accounts) is enforced here at read time so
  * the write path stays a blind upsert-increment.
  */
+/**
+ * Shapes a top-scores row for the response. A private profile (`settingsIsProfilePublic` false)
+ * keeps its userName and avatar on the board but not its first/last name, the same rule
+ * `sanitizeUserResult` applies everywhere else a user is returned (#3033). The flag itself is
+ * selected only to make that call and is not sent on.
+ */
+export const toPublicLeaderboardEntry = ({ settingsIsProfilePublic, ...row }: any): ILeaderboardEntry => ({
+    ...row,
+    firstName: settingsIsProfilePublic ? row.firstName : '',
+    lastName: settingsIsProfilePublic ? row.lastName : '',
+    points: Number(row.points) || 0,
+    league: row.league || null,
+});
+
 export default class UserLeaderboardScoresStore extends BrandScopedStore {
     constructor(dbConnection: IConnection) {
         // Brand-scoped from creation per docs/NICHE_APP_DATABASE_GUIDELINES.md.
@@ -187,6 +201,7 @@ export default class UserLeaderboardScoresStore extends BrandScopedStore {
                 `${USERS_TABLE_NAME}.userName`,
                 `${USERS_TABLE_NAME}.firstName`,
                 `${USERS_TABLE_NAME}.lastName`,
+                `${USERS_TABLE_NAME}.settingsIsProfilePublic`,
                 `${USERS_TABLE_NAME}.media`,
                 `${USER_LEADERBOARD_LEAGUES_TABLE_NAME}.league`,
             ]);
@@ -217,6 +232,7 @@ export default class UserLeaderboardScoresStore extends BrandScopedStore {
                     `${USERS_TABLE_NAME}.userName`,
                     `${USERS_TABLE_NAME}.firstName`,
                     `${USERS_TABLE_NAME}.lastName`,
+                    `${USERS_TABLE_NAME}.settingsIsProfilePublic`,
                     `${USERS_TABLE_NAME}.media`,
                     `${USER_LEADERBOARD_LEAGUES_TABLE_NAME}.league`,
                 ])
@@ -230,11 +246,7 @@ export default class UserLeaderboardScoresStore extends BrandScopedStore {
             .toString();
 
         return this.db.read.query(queryString)
-            .then((response) => response.rows.map((row) => ({
-                ...row,
-                points: Number(row.points) || 0,
-                league: row.league || null,
-            })));
+            .then((response) => response.rows.map(toPublicLeaderboardEntry));
     }
 
     /**
