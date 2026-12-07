@@ -532,6 +532,7 @@
       "loadMore": "Load More"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Join this group to post",
       "pageTitle": "Group",
       "welcome": "Welcome!",
       "inputPlaceholder": "Enter a message",

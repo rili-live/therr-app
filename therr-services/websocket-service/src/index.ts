@@ -235,6 +235,11 @@ const startExpressSocketIOServer = () => {
                         socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
+                case SocketClientActionTypes.RELAY_DIRECT_MESSAGE_REACTION:
+                    if (decodedAuthenticationToken) {
+                        socketHandlers.relayDirectMessageReaction(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                    }
+                    break;
                 case SocketClientActionTypes.SEND_MESSAGE:
                     if (decodedAuthenticationToken) {
                         socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);

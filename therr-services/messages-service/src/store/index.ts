@@ -1,5 +1,6 @@
 import connection, { IConnection } from './connection';
 import CategoriesStore from './CategoriesStore';
+import DirectMessageReactionsStore from './DirectMessageReactionsStore';
 import DirectMessagesStore from './DirectMessagesStore';
 import ForumsStore from './ForumsStore';
 import ForumMessagesStore from './ForumMessagesStore';
@@ -12,6 +13,8 @@ class Store {
     categories: CategoriesStore;
 
     directMessages: DirectMessagesStore;
+
+    directMessageReactions: DirectMessageReactionsStore;
 
     forums: ForumsStore;
 
@@ -26,6 +29,7 @@ class Store {
 
         this.categories = new CategoriesStore(this.db);
         this.directMessages = new DirectMessagesStore(this.db);
+        this.directMessageReactions = new DirectMessageReactionsStore(this.db);
         this.forums = new ForumsStore(this.db);
         this.forumMessages = new ForumMessagesStore(this.db);
         this.forumReadStates = new ForumReadStatesStore(this.db);

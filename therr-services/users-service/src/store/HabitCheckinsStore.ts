@@ -825,6 +825,23 @@ export default class HabitCheckinsStore {
         return this.db.write.query(queryString).then((response) => response.rows.length > 0);
     }
 
+    /**
+     * Undo a `claimStreakContribution` whose credit path threw before the streak was
+     * incremented (#3325), so a retry of the same check-in credits it rather than taking the
+     * resubmission branch. Never call it once `incrementStreak` has resolved: the credit is
+     * real by then, and releasing the claim would re-open the double credit #3284 closed.
+     */
+    releaseStreakContribution(id: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .where({ id, contributedToStreak: true })
+            .update({ contributedToStreak: false, updatedAt: new Date() })
+            .into(HABIT_CHECKINS_TABLE_NAME)
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
     update(id: string, params: IUpdateHabitCheckinParams) {
         const queryString = knexBuilder
             .where({ id })

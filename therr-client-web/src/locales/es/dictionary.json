@@ -532,6 +532,7 @@
       "loadMore": "Cargar más"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Únete a este grupo para publicar",
       "pageTitle": "Grupo",
       "welcome": "¡Bienvenido!",
       "inputPlaceholder": "Escribe un mensaje",

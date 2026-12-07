@@ -8,6 +8,7 @@ import {
     PACT_MEMBERS_TABLE_NAME,
     STREAKS_TABLE_NAME,
     USER_HABITS_TABLE_NAME,
+    USERS_TABLE_NAME,
 } from './tableNames';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
@@ -22,6 +23,12 @@ const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
  * brand-scoping rule applies to `main.*` tables that several apps share.
  */
 export type UserHabitStatus = 'active' | 'archived';
+
+/** Narrows `getActiveForReminders` to users whose saved zone is at `localHour` on its `today`. */
+export interface IReminderLocalHourWindow {
+    at: Date;
+    localHour: number;
+}
 
 /**
  * The per-habit notification switches — see
@@ -584,9 +591,42 @@ export default class UserHabitsStore {
      * deep-link into a pact when one happens to back the habit, and is null for
      * a solo habit. Pact-scoped notifications still come from the pact loop.
      */
-    getActiveForReminders(today: string, weekStart: string, limit: number): Promise<IUserHabitReminderRow[]> {
+    getActiveForReminders(
+        today: string,
+        weekStart: string,
+        limit: number,
+        localHourWindow?: IReminderLocalHourWindow,
+    ): Promise<IUserHabitReminderRow[]> {
+        // The hourly morning pass reads only the users whose saved zone is at `localHour` on
+        // `today` at `at` (#3324). Unfiltered, its LIMIT counted every active habit in the app,
+        // so past the cap every tick re-read the same oldest rows and the newest users were
+        // never in any hour's window. Joining pg_timezone_names means a zone the server's tz
+        // database does not list (a typo, or an alias the installed tzdata omits) simply matches
+        // nothing and that user stays with the daily run, where AT TIME ZONE on it would fail the
+        // whole read. The caller still re-checks each zone with Intl, so this narrows the read and
+        // never widens it.
+        const windowCte = localHourWindow
+            ? `WITH window_zones AS MATERIALIZED (
+                SELECT tz."name"
+                FROM pg_timezone_names tz
+                WHERE EXTRACT(HOUR FROM (?::timestamptz AT TIME ZONE tz."name")) = ?
+                    AND (?::timestamptz AT TIME ZONE tz."name")::date = ?::date
+            )
+            `
+            : '';
+        const windowWhere = localHourWindow
+            ? `AND uh."userId" IN (
+                    SELECT u."id"
+                    FROM ${USERS_TABLE_NAME} u
+                    WHERE TRIM(u."settingsTimezone") IN (SELECT wz."name" FROM window_zones wz)
+                )`
+            : '';
+        const windowBindings = localHourWindow
+            ? [localHourWindow.at.toISOString(), localHourWindow.localHour, localHourWindow.at.toISOString(), today]
+            : [];
+
         const queryString = knexBuilder.raw(
-            `SELECT
+            `${windowCte}SELECT
                 uh."id",
                 uh."userId",
                 uh."habitGoalId",
@@ -656,9 +696,10 @@ export default class UserHabitsStore {
                 -- no streak-at-risk, no evening nudge. Its resume reminders are queued at pause
                 -- time instead (handlers/helpers/habitPause.ts).
                 AND NOT ${OPEN_PAUSE_EXISTS}
+                ${windowWhere}
             ORDER BY uh."startedAt" ASC, uh."id" ASC
             LIMIT ?`,
-            [today, weekStart, today, limit],
+            [...windowBindings, today, weekStart, today, limit],
         ).toString();
 
         return this.db.read.query(queryString)

@@ -22,7 +22,7 @@
  *   1. `LEADERBOARD_LEAGUES_BRANDS` (comma-separated brand list, e.g. `habits,therr`) — the
  *      rollout switch. Empty by default: leagues stay off until a brand's clients can render them.
  *   2. The activation threshold — a close only runs leagues when the elapsed week had at least
- *      `LEADERBOARD_LEAGUES_MIN_PARTICIPANTS` eligible participants (default 30). Below it the week
+ *      `LEADERBOARD_LEAGUES_MIN_PARTICIPANTS` eligible participants (default 20). Below it the week
  *      closes exactly as before (one brand-wide ranking, league columns NULL) and nobody moves.
  *
  * "Active" for the live board means the most recently closed period was closed with leagues —
@@ -43,7 +43,7 @@ export const LEAGUE_DEMOTION_SHARE = 0.2;
  */
 export const LEAGUE_MIN_SIZE_FOR_MOVEMENT = 5;
 
-export const DEFAULT_LEAGUE_ACTIVATION_MIN_PARTICIPANTS = 30;
+export const DEFAULT_LEAGUE_ACTIVATION_MIN_PARTICIPANTS = 20;
 
 /** Brands the rollout switch has turned leagues on for, limited to brands that have a ladder. */
 export const getLeagueEnabledBrands = (env: NodeJS.ProcessEnv = process.env): string[] => (env.LEADERBOARD_LEAGUES_BRANDS || '')

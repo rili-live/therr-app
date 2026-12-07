@@ -4,11 +4,14 @@ import { BrandVariations } from '../constants/enums/Branding';
  * Leaderboard leagues — the ladder a brand's weekly board is split into once leagues are active for
  * that brand. Each brand climbs its own themed ladder, lowest league first:
  *
- *   - Friends with Habits grows: a habit planted as a seedling becomes an evergreen.
+ *   - Friends with Habits changes colour, like its chameleon: Moss, Jade, Amber, Coral, Sapphire,
+ *     and finally Prism, every colour at once. (The ids still say seedling…evergreen — the ladder
+ *     was first themed on plants, and ids are never renamed; see below.)
  *   - Therr explores: a wanderer becomes a legend of the map.
  *
  * Shared by the backend (which persists the ids and computes promotion/relegation at each
- * weekly close) and the clients (which render the name, emoji and colour).
+ * weekly close) and the clients (which draw each league's badge in its colour and name it from
+ * the locale dictionaries).
  *
  * ## Ids are persisted — never rename or reorder one
  *
@@ -25,19 +28,26 @@ import { BrandVariations } from '../constants/enums/Branding';
 export interface ILeaderboardLeague {
     /** Persisted identifier. Stable forever — see the note above. */
     id: string;
-    /** Shown beside the league name; the cheapest way to make a league recognisable at a glance. */
+    /**
+     * Plain-text stand-in for the league's badge, for surfaces that cannot draw one (a push or an
+     * email subject). The app draws the badge (TherrMobile components/LeagueBadge) instead.
+     */
     emoji: string;
-    /** Accent colour for the league badge and header. Must read on both light and dark surfaces. */
+    /**
+     * The league's colour: the badge's face, rim and ornaments are shaded from it. Must hold white
+     * artwork on top of it, and read on both light and dark surfaces.
+     */
     color: string;
 }
 
+// Displayed as Moss, Jade, Amber, Coral, Sapphire, Prism (pages.leaderboard.leagues.names.habits).
 const HABITS_LEAGUES: ReadonlyArray<ILeaderboardLeague> = [
-    { id: 'seedling', emoji: '🌱', color: '#7CB342' },
-    { id: 'sprout', emoji: '🌿', color: '#43A047' },
-    { id: 'sapling', emoji: '🪴', color: '#2E7D32' },
-    { id: 'bloom', emoji: '🌸', color: '#D81B60' },
-    { id: 'oak', emoji: '🌳', color: '#8D6E63' },
-    { id: 'evergreen', emoji: '🌲', color: '#00695C' },
+    { id: 'seedling', emoji: '🍃', color: '#6E8B2D' },
+    { id: 'sprout', emoji: '💚', color: '#13A36E' },
+    { id: 'sapling', emoji: '🧡', color: '#E08E0B' },
+    { id: 'bloom', emoji: '🪸', color: '#EE5E54' },
+    { id: 'oak', emoji: '💎', color: '#2F62D6' },
+    { id: 'evergreen', emoji: '🌈', color: '#7A4FC9' },
 ];
 
 const THERR_LEAGUES: ReadonlyArray<ILeaderboardLeague> = [

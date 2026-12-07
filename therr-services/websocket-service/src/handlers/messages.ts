@@ -3,6 +3,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IInternalConfig } from 'therr-js-utilities/internal-rest-request';
 import moment from 'moment';
 import {
+    BrandVariations,
     Notifications,
     SocketServerActionTypes,
     SocketClientActionTypes,
@@ -14,14 +15,23 @@ import globalConfig from '../../../../global-config';
 import { getRoomKey } from './rooms';
 import { COMMON_DATE_FORMAT } from '../constants';
 
+/**
+ * The sender's identity comes from the decoded socket token, never from the client's action
+ * payload: `data.userId` / `data.userName` are whatever the client chose to send (#3349).
+ */
+const getSender = (decodedAuthenticationToken: any) => ({
+    id: decodedAuthenticationToken?.id as string,
+    userName: (decodedAuthenticationToken?.userName || '') as string,
+});
+
 const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+    const sender = getSender(decodedAuthenticationToken);
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/direct-messages`,
         data: {
             message: data.message,
             toUserId: data.to.id,
-            fromUserId: data.userId,
             isUnread: !data.to.socketId, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
@@ -33,7 +43,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                 contextUserId: data.to.id,
                 message: {
                     id: message.id,
-                    fromUserId: data.userId,
+                    fromUserId: sender.id,
                     fromUserName: 'you',
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
@@ -45,11 +55,11 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
             socket.broadcast.to(data.to.socketId).emit(SOCKET_MIDDLEWARE_ACTION, {
                 type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
                 data: {
-                    contextUserId: data.userId,
+                    contextUserId: sender.id,
                     message: {
                         id: message.id,
-                        fromUserId: data.userId,
-                        fromUserName: data.userName,
+                        fromUserId: sender.id,
+                        fromUserName: sender.userName,
                         fromUserImgSrc: data.userImgSrc,
                         time: timeFormatted,
                         text: data.message,
@@ -58,7 +68,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
             });
         } else {
             // Send new direct message notification
-            redisHelper.throttleDmNotifications(data.to.id, data.userId)
+            redisHelper.throttleDmNotifications(data.to.id, sender.id)
                 .then((shouldCreateNotification) => {
                     if (shouldCreateNotification) { // fire and forget
                         restRequest(internalConfig, {
@@ -71,11 +81,11 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                                 isUnread: true,
                                 messageLocaleKey: Notifications.MessageKeys.NEW_DM_RECEIVED,
                                 messageParams: {
-                                    userId: data.userId,
-                                    userName: data.userName,
+                                    userId: sender.id,
+                                    userName: sender.userName,
                                 },
                                 shouldSendPushNotification: true,
-                                fromUserName: data.userName,
+                                fromUserName: sender.userName,
                             },
                         }, socket, decodedAuthenticationToken).catch((err) => {
                             logSpan({
@@ -127,13 +137,13 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
 };
 
 const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+    const sender = getSender(decodedAuthenticationToken);
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
         data: {
             forumId: data.roomId,
             message: data.message,
-            fromUserId: data.userId,
             isUnread: false, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
@@ -157,7 +167,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                 roomId: data.roomId,
                 message: {
                     key: Date.now().toString(),
-                    fromUserName: data.userName,
+                    fromUserName: sender.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
                     text: data.message,
@@ -173,7 +183,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
             data: {
                 groupId: data.roomId,
                 groupName: data.roomName,
-                excludedMembers: [data.userId],
+                excludedMembers: [sender.id],
             },
         }, socket, decodedAuthenticationToken).catch((err) => {
             logSpan({
@@ -189,7 +199,8 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     }).catch((err) => {
         // TODO: RSERV-36 - Emit error message
         logSpan({
-            level: 'error',
+            // A 403 is a non-member posting into a group (#3356): expected and refused, not a fault.
+            level: err?.response?.status === 403 ? 'info' : 'error',
             messageOrigin: 'SOCKET_IO_LOGS',
             messages: err.toString(),
             traceArgs: {
@@ -200,7 +211,68 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     });
 };
 
+/**
+ * Relays a direct-message reaction to the thread's other participant, live (#3352).
+ *
+ * The client sends only the message id, after its REST write succeeded. Everything relayed comes
+ * from messages-service, read as the caller: its participant + brand check 404s for anyone
+ * outside the thread, so a client cannot relay to (or learn about) a thread it isn't in, and the
+ * reactions are the stored ones, never what a client claims. The event goes only to the other
+ * participant's socket on the message's brand; if they are offline they get the reactions on
+ * their next thread read, as before.
+ */
+const relayDirectMessageReaction = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+    const sender = getSender(decodedAuthenticationToken);
+    const directMessageId = typeof data?.directMessageId === 'string' ? data.directMessageId : '';
+    const brand = (internalConfig.headers?.['x-brand-variation'] as string | undefined) || BrandVariations.THERR;
+
+    if (!sender.id || !directMessageId) {
+        return Promise.resolve();
+    }
+
+    return restRequest(internalConfig, {
+        method: 'get',
+        url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/direct-messages/${encodeURIComponent(directMessageId)}/reactions`,
+    }, socket, decodedAuthenticationToken)
+        .then(async ({ data: result }) => {
+            const recipientId = result?.fromUserId === sender.id ? result?.toUserId : result?.fromUserId;
+            if (!recipientId || recipientId === sender.id) {
+                return;
+            }
+
+            const recipient = await redisHelper.getUserById(recipientId);
+            if (!recipient?.socketId) {
+                return;
+            }
+
+            const recipientSockets = await socket.nsp.in(recipient.socketId).fetchSockets();
+            recipientSockets
+                .filter((recipientSocket) => ((recipientSocket.handshake?.query?.brandVariation as string) || BrandVariations.THERR) === brand)
+                .forEach((recipientSocket) => recipientSocket.emit(SOCKET_MIDDLEWARE_ACTION, {
+                    type: SocketServerActionTypes.DIRECT_MESSAGE_REACTIONS_UPDATED,
+                    data: {
+                        contextUserId: sender.id,
+                        directMessageId: result.directMessageId,
+                        reactions: Array.isArray(result.reactions) ? result.reactions : [],
+                    },
+                }));
+        })
+        .catch((err) => {
+            logSpan({
+                // A 404 means the caller isn't in that thread (or it isn't in this brand): refused, not a fault.
+                level: err?.response?.status === 404 ? 'info' : 'error',
+                messageOrigin: 'SOCKET_IO_LOGS',
+                messages: err?.toString(),
+                traceArgs: {
+                    'error.message': err?.message,
+                    source: 'messages.relayDirectMessageReaction',
+                },
+            });
+        });
+};
+
 export {
+    relayDirectMessageReaction,
     sendDirectMessage,
     sendForumMessage,
 };
