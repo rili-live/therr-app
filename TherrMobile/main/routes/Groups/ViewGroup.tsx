@@ -385,12 +385,13 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         const { isSending, msgInputVal } = this.state;
 
         if (msgInputVal && !isSending) {
-            const { sendForumMessage, user } = this.props;
+            const { sendForumMessage, route, user } = this.props;
 
             this.setState({ isSending: true });
 
             sendForumMessage({
-                roomId: user.socketDetails.currentRoom,
+                // This screen's group, not the socket's last-joined room, which can lag behind.
+                roomId: route.params.id,
                 message: msgInputVal,
                 userId: user.details.id,
                 userName: user.details.userName,
@@ -742,8 +743,12 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
 
     render() {
         const { activeTabIndex, isSending, isTabViewLaidOut, isWelcomeDialogVisible, tabRoutes, msgInputVal } = this.state;
-        const { route, forums } = this.props;
+        const { route, forums, user } = this.props;
         const { description, subtitle, id: forumId } = route.params;
+        // Only approved members can post (#3356); everyone else reads along.
+        const canPost = user?.myUserGroups?.[forumId]?.status === GroupRequestStatuses.APPROVED
+            || (this.state.groupMembers || []).some((member) => member?.userId === user?.details?.id
+                && member?.status === GroupRequestStatuses.APPROVED);
         const group = forums?.searchResults?.find((g) => g.id === forumId)
             || forums?.myForumsSearchResults?.find((g) => g.id === forumId)
             || route.params;
@@ -855,9 +860,8 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             <RoundInput
                                 value={msgInputVal}
                                 onChangeText={this.handleInputChange}
-                                placeholder={this.translate(
-                                    'pages.directMessage.inputPlaceholder'
-                                )}
+                                placeholder={this.translate(canPost ? 'pages.directMessage.inputPlaceholder' : 'pages.viewGroup.membersOnlyPlaceholder')}
+                                disabled={!canPost}
                                 onSubmitEditing={this.handleSend}
                                 containerStyle={this.themeMessage.styles.inputContainer}
                                 inputContainerStyle={[this.themeForms.styles.inputContainerRound, { height: 40 }]}
@@ -869,7 +873,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                                 buttonStyle={this.themeMessage.styles.sendBtn}
                                 containerStyle={[this.themeMessage.styles.sendBtnContainer, this.themeChat.styles.sendBtnContainer]}
                                 onPress={this.handleSend}
-                                disabled={isSending || !msgInputVal}
+                                disabled={!canPost || isSending || !msgInputVal}
                             />
                         </View>
                     </KeyboardAvoidingView>

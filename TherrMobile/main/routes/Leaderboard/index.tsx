@@ -10,6 +10,7 @@ import { IDailyStreakPendingPlacement, IUserState } from 'therr-react/types';
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import { Avatar } from '../../components/BaseAvatar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
+import LeagueBadge from '../../components/LeagueBadge';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
@@ -255,14 +256,15 @@ export const Leaderboard = ({
             return null;
         }
         return (
-            <Text
+            <LeagueBadge
+                brand={CURRENT_BRAND_VARIATION}
+                leagueId={itemLeague.id}
+                size={22}
                 style={themeLeaderboard.styles.leagueBadge}
                 accessibilityLabel={translate('pages.leaderboard.leagues.title', {
                     league: translate(getLeagueNameKey(CURRENT_BRAND_VARIATION, itemLeague.id)),
                 })}
-            >
-                {itemLeague.emoji}
-            </Text>
+            />
         );
     };
 

@@ -1,6 +1,8 @@
 import React from 'react';
-import { FlatList, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
+import Toast from 'react-native-toast-message';
+import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/BaseButton';
 import 'react-native-gesture-handler';
@@ -8,6 +10,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { MessageActions, SocketActions } from 'therr-react/redux/actions';
 import { IUserState, IMessagesState } from 'therr-react/types';
+import { DIRECT_MESSAGE_REACTIONS } from 'therr-js-utilities/constants';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildFormsStyles } from '../../styles/forms';
 import { buildStyles as buildMessageStyles } from '../../styles/user-content/messages';
@@ -21,6 +24,12 @@ import spacingStyles from '../../styles/layouts/spacing';
 import ListEmpty from '../../components/ListEmpty';
 import permissions from '../../utilities/permissionsOrchestrator';
 import { bottomSafeAreaInset } from '../../styles/navigation/buttonMenu';
+import {
+    applyMyReaction,
+    getMyReaction,
+    getNextReaction,
+    isReactableMessage,
+} from '../../utilities/messageReactions';
 
 const ITEMS_PER_PAGE = 50;
 
@@ -56,6 +65,7 @@ const KeyboardInsetView = ({ children, style }: { children: React.ReactNode; sty
 interface IDirectMessageDispatchProps {
     searchDms: Function;
     sendDirectMessage: Function;
+    setDMReaction: Function;
 }
 
 interface IStoreProps extends IDirectMessageDispatchProps {
@@ -75,6 +85,8 @@ interface IDirectMessageState {
     msgInputVal: string;
     msgScrollPosition: number;
     pageNumber: number;
+    // The message whose reaction picker is open. One at a time; long-press toggles it.
+    selectedMessageId: string | null;
 }
 
 /**
@@ -95,6 +107,7 @@ const mapDispatchToProps = (dispatch: any) =>
         {
             searchDms: MessageActions.searchDMs,
             sendDirectMessage: SocketActions.sendDirectMessage,
+            setDMReaction: MessageActions.setDMReaction,
         },
         dispatch
     );
@@ -117,6 +130,7 @@ class DirectMessage extends React.Component<
             msgInputVal: '',
             msgScrollPosition: 0,
             pageNumber: 1,
+            selectedMessageId: null,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -220,6 +234,48 @@ class DirectMessage extends React.Component<
         }
     };
 
+    onLongPressMessage = (message) => {
+        if (!isReactableMessage(message)) { return; }
+        this.setState(({ selectedMessageId }) => ({
+            selectedMessageId: selectedMessageId === message.id ? null : message.id,
+        }));
+    };
+
+    /**
+     * Sets, replaces or clears the viewer's one reaction on a message: tapping the emoji you
+     * already chose clears it. Optimistic — the chip moves at once, and the action puts the
+     * previous reactions back if the server refuses.
+     */
+    handleReact = (message, tappedEmoji: string) => {
+        const { route, setDMReaction, user } = this.props;
+        const { connectionDetails } = route.params;
+        const viewerUserId = user.details?.id;
+
+        if (!viewerUserId || !isReactableMessage(message)) { return; }
+
+        const previousReactions = message.reactions || [];
+        const nextEmoji = getNextReaction(getMyReaction(previousReactions, viewerUserId), tappedEmoji);
+
+        this.setState({ selectedMessageId: null });
+
+        setDMReaction({
+            contextUserId: connectionDetails.id,
+            directMessageId: message.id,
+            emoji: nextEmoji,
+            optimisticReactions: applyMyReaction(previousReactions, viewerUserId, nextEmoji),
+            previousReactions,
+        }).then(() => {
+            if (nextEmoji) {
+                logEvent(getAnalytics(), 'dm_react', { userId: viewerUserId, emoji: nextEmoji }).catch(() => {});
+            }
+        }).catch(() => {
+            Toast.show({
+                type: 'error',
+                text1: this.translate('pages.directMessage.reactionFailed'),
+            });
+        });
+    };
+
     isFirstOfMessage = (messages, index) => {
         if (!messages[index + 1]) { return true; }
 
@@ -250,7 +306,7 @@ class DirectMessage extends React.Component<
     };
 
     render() {
-        const { isLoading, isSending, msgInputVal } = this.state;
+        const { isLoading, isSending, msgInputVal, selectedMessageId } = this.state;
         const { messages, route, user } = this.props;
         const { connectionDetails } = route.params;
         const dms = messages.dms ? (messages.dms[connectionDetails.id] || []) : [];
@@ -278,9 +334,14 @@ class DirectMessage extends React.Component<
                                         )} />
                                     </View> :
                                     <View style={spacingStyles.flexOne}>
+                                        <Text style={this.themeMessage.styles.reactHint} numberOfLines={1}>
+                                            {this.translate('pages.directMessage.reactHint')}
+                                        </Text>
                                         <FlatList<any>
                                             data={dms}
                                             inverted
+                                            extraData={selectedMessageId}
+                                            keyboardShouldPersistTaps="handled"
                                             keyExtractor={(item) => String(item.id || item.key)}
                                             renderItem={({ item, index }) => {
                                                 // Prefer fromUserId when available (authoritative); fall back
@@ -300,6 +361,10 @@ class DirectMessage extends React.Component<
                                                         theme={this.theme}
                                                         themeMessage={this.themeMessage}
                                                         translate={this.translate}
+                                                        isPickerOpen={!!item.id && item.id === selectedMessageId}
+                                                        reactionOptions={DIRECT_MESSAGE_REACTIONS}
+                                                        onLongPressMessage={this.onLongPressMessage}
+                                                        onReact={this.handleReact}
                                                     />
                                                 );
                                             }}

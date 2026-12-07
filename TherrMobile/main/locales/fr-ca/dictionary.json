@@ -1557,7 +1557,9 @@
         },
         "directMessage": {
             "inputPlaceholder": "Écrivez un message...",
-            "noMessagesFound": "Aucun message récent avec {userName}"
+            "noMessagesFound": "Aucun message récent avec {userName}",
+            "reactHint": "Appuie longuement sur un message pour réagir",
+            "reactionFailed": "Cette réaction n'a pas été enregistrée"
         },
         "editChat": {
             "headerTitleCreate": "Créer un groupe",
@@ -1662,12 +1664,12 @@
                 "youAreDemoting": "Tu es sous la ligne de relégation — fais ton suivi aujourd'hui pour remonter",
                 "names": {
                     "habits": {
-                        "seedling": "Semis",
-                        "sprout": "Pousse",
-                        "sapling": "Arbrisseau",
-                        "bloom": "Floraison",
-                        "oak": "Chêne",
-                        "evergreen": "Sapin"
+                        "seedling": "Mousse",
+                        "sprout": "Jade",
+                        "sapling": "Ambre",
+                        "bloom": "Corail",
+                        "oak": "Saphir",
+                        "evergreen": "Prisme"
                     },
                     "therr": {
                         "wanderer": "Vagabond",
@@ -1743,7 +1745,8 @@
             "buttons": {
                 "createEvent": "Créer un événement",
                 "back": "Retour"
-            }
+            },
+            "membersOnlyPlaceholder": "Rejoins ce groupe pour publier"
         },
         "viewSpace": {
             "actionLinks": {

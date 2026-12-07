@@ -2,7 +2,7 @@ import express from 'express';
 import * as globalConfig from '../../../../global-config';
 import handleServiceRequest from '../../middleware/handleServiceRequest';
 import { validate } from '../../validation';
-import { createDirectMessageValidation } from './validation/directMessages';
+import { createDirectMessageValidation, setDirectMessageReactionValidation } from './validation/directMessages';
 import { createForumMessageValidation } from './validation/forumMessages';
 import {
     createActivityValidation,
@@ -37,6 +37,11 @@ messagesServiceRouter.get('/direct-messages', handleServiceRequest({
 messagesServiceRouter.get('/direct-messages/me', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMessagesServiceRoute}`,
     method: 'get',
+}));
+
+messagesServiceRouter.put('/direct-messages/:directMessageId/reaction', setDirectMessageReactionValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseMessagesServiceRoute}`,
+    method: 'put',
 }));
 
 // Forum Messages
