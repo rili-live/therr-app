@@ -321,7 +321,8 @@ export class ForumComponent extends React.Component<IForumProps, IForumState> {
                     return undefined;
                 }
                 this.props.sendForumMessage({
-                    roomId: this.props.user.socketDetails.currentRoom,
+                    // This page's group (the one canPost checked), not the socket's last-joined room, which can lag behind.
+                    roomId: this.props.routeParams?.groupId,
                     message: this.state.inputs.message,
                     userId: this.props.user.details.id,
                     userName: this.props.user.details.userName,

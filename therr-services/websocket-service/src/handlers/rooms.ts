@@ -61,6 +61,8 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         data: {
             forumId: data.roomId,
             message: dbMessage,
+            // The token's id, for a messages-service pod from before #3349 that still reads it.
+            fromUserId: decodedAuthenticationToken?.id,
             isUnread: false, // TODO: RSERV-36 - derive from frontend message
             isAnnouncement: true,
         },

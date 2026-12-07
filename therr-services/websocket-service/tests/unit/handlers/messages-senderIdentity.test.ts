@@ -32,7 +32,7 @@ describe('Socket message sender identity (#3349)', () => {
         sinon.restore();
     });
 
-    it('sendDirectMessage never forwards the payload\'s userId and echoes the token user to the recipient', async () => {
+    it('sendDirectMessage sends the token user, never the payload\'s userId, and echoes the token user to the recipient', async () => {
         const rest = sinon.stub(restRequestModule, 'default').resolves({ data: { id: 'dm-1', createdAt: new Date().toISOString() } } as any);
         const { socket, broadcastEmit } = buildSocket();
 
@@ -41,7 +41,7 @@ describe('Socket message sender identity (#3349)', () => {
         }, token);
         await flush();
 
-        expect(rest.args[0][1].data).to.not.have.property('fromUserId');
+        expect(rest.args[0][1].data.fromUserId).to.equal('caller-id');
         const [type, action] = broadcastEmit.args[0];
         expect(type).to.equal(SOCKET_MIDDLEWARE_ACTION);
         expect(action.data.contextUserId).to.equal('caller-id');
@@ -67,7 +67,7 @@ describe('Socket message sender identity (#3349)', () => {
         expect(notification.fromUserName).to.equal('caller');
     });
 
-    it('sendForumMessage never forwards the payload\'s userId and broadcasts the token user\'s name', async () => {
+    it('sendForumMessage sends the token user, never the payload\'s userId, and broadcasts the token user\'s name', async () => {
         const rest = sinon.stub(restRequestModule, 'default').resolves({ data: { id: 'fm-1' } } as any);
         const { socket, broadcastEmit } = buildSocket();
 
@@ -76,7 +76,7 @@ describe('Socket message sender identity (#3349)', () => {
         }, token);
         await flush();
 
-        expect(rest.args[0][1].data).to.not.have.property('fromUserId');
+        expect(rest.args[0][1].data.fromUserId).to.equal('caller-id');
         expect(broadcastEmit.args[0][1].data.message.fromUserName).to.equal('caller');
         expect(rest.args[1][1].data.excludedMembers).to.deep.equal(['caller-id']);
     });
