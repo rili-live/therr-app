@@ -6,7 +6,6 @@ import {
     BrandVariations,
     Notifications,
     SocketServerActionTypes,
-    SocketClientActionTypes,
     SOCKET_MIDDLEWARE_ACTION,
 } from 'therr-js-utilities/constants';
 import restRequest from '../utilities/restRequest';
@@ -32,6 +31,10 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
         data: {
             message: data.message,
             toUserId: data.to.id,
+            // Still sent, but always the token's id: messages-service ignores it now (#3349), and a
+            // messages-service pod from before that change, rolling in the same deploy wave as this
+            // one, needs it for the NOT NULL sender column. Drop it once both have shipped.
+            fromUserId: sender.id,
             isUnread: !data.to.socketId, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
@@ -144,6 +147,10 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
         data: {
             forumId: data.roomId,
             message: data.message,
+            // Still sent, but always the token's id: messages-service ignores it now (#3349), and a
+            // messages-service pod from before that change, rolling in the same deploy wave as this
+            // one, needs it for the NOT NULL sender column. Drop it once both have shipped.
+            fromUserId: sender.id,
             isUnread: false, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
