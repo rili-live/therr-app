@@ -532,6 +532,7 @@
       "backToParent": "Retour au fil"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Rejoins ce groupe pour publier",
       "pageTitle": "Clavardage hébergé",
       "welcome": "Bienvenue!",
       "inputPlaceholder": "Écrivez un message",

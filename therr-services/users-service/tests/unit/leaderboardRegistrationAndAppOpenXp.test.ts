@@ -13,6 +13,7 @@ import Store from '../../src/store';
 import redisEphemeralClient, * as redisClient from '../../src/store/redisClient';
 import { recordAppOpen } from '../../src/handlers/leaderboards';
 import { createUserHelper } from '../../src/handlers/helpers/user';
+import * as rankMilestones from '../../src/handlers/helpers/leaderboardRankMilestones';
 import { APP_OPEN_XP_DAILY_LIMIT, LeaderboardXpValues, getLeaderboardPeriodStart } from '../../src/utilities/leaderboardHelpers';
 
 const habitsHeaders = {
@@ -181,6 +182,20 @@ describe('createUserHelper — registration XP', () => {
             getLeaderboardPeriodStart(),
             LeaderboardXpValues.registration,
         )).to.equal(true);
+    });
+
+    it('skips rank-milestone detection for registration XP (#3100)', async () => {
+        incrementStub.resolves([{ points: LeaderboardXpValues.registration }]);
+        const detector = sinon.stub(rankMilestones, 'detectAndCelebrateRankMilestones').resolves();
+
+        await createUserHelper(registrationHeaders as any, {
+            email: 'new.user@example.com',
+            password: 'strinG123!',
+        });
+        await new Promise((resolve) => { setImmediate(resolve); });
+
+        expect(incrementStub.calledOnce).to.equal(true);
+        expect(detector.called).to.equal(false);
     });
 
     it('pays nothing for a placeholder account created by someone else\'s invite', async () => {

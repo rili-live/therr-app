@@ -122,17 +122,17 @@ describe('LeagueHeader', () => {
     it('shows the branded league and both move lines with the neighbouring leagues', async () => {
         const text = await renderText({ brand: 'habits', league: league() });
 
-        expect(text).toContain('🪴');
         expect(text).toContain('pages.leaderboard.leagues.title');
         expect(text).toContain('pages.leaderboard.leagues.promotionZone');
-        expect(text).toContain('🌸 pages.leaderboard.leagues.names.habits.bloom');
-        expect(text).toContain('🌿 pages.leaderboard.leagues.names.habits.sprout');
+        expect(text).toContain('pages.leaderboard.leagues.names.habits.bloom');
+        expect(text).toContain('pages.leaderboard.leagues.names.habits.sprout');
+        // The league is drawn as a badge, not an emoji.
+        expect(text).not.toMatch(/🪴|🌸|🌿/);
         expect(text).not.toContain('pages.leaderboard.leagues.topLeague');
     });
 
     it('has nothing to drop to from the lowest league and nothing to climb from the top one', async () => {
         const lowest = await renderText({ brand: 'therr', league: league({ id: 'wanderer', leagueIndex: 0, demoteCount: 0 }) });
-        expect(lowest).toContain('🥾');
         expect(lowest).not.toContain('pages.leaderboard.leagues.demotionZone');
 
         const top = await renderText({ brand: 'therr', league: league({ id: 'legend', leagueIndex: 5, promoteCount: 0 }) });

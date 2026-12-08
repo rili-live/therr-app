@@ -42,14 +42,21 @@ const getReactionsByMessageId = (messageIds: string[], userId: string): Promise<
     });
 
 // CREATE
+// The sender is always the authenticated caller (`x-userid`, set from the verified JWT by the
+// gateway and from the decoded socket token by websocket-service). A `fromUserId` in the body
+// is ignored, so no client can store a message as sent by someone else (#3349).
 const createDirectMessage = (req, res) => {
-    const locale = req.headers['x-localecode'] || 'en-us';
+    const { locale, userId } = parseHeaders(req.headers);
     const { brandVariation } = getBrandContext(req.headers);
+
+    if (!userId) {
+        return handleHttpError({ res, message: translate(locale, 'errorMessages.accessDenied'), statusCode: 401 });
+    }
 
     return Store.directMessages.createDirectMessage(brandVariation, {
         message: req.body.message,
         toUserId: req.body.toUserId,
-        fromUserId: req.body.fromUserId,
+        fromUserId: userId,
         isUnread: req.body.isUnread,
         locale,
     })
@@ -146,6 +153,46 @@ const searchMyDirectMessages: RequestHandler = (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:DIRECT_MESSAGES_ROUTES:ERROR' }));
 };
 
+/**
+ * GET /direct-messages/:directMessageId/reactions — one message's reactions as they stand, with
+ * its two participants. Internal: websocket-service reads this to relay a reaction to the other
+ * participant (#3352), so the relay never trusts reactions a client sent it. Same participant and
+ * brand check as the write: anyone outside the thread gets a 404. Reads the primary, because the
+ * relay runs straight after the write it reports.
+ */
+const getDirectMessageReactions: RequestHandler = (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { brandVariation } = getBrandContext(req.headers);
+    const { directMessageId } = req.params;
+
+    if (!userId) {
+        return handleHttpError({ res, message: translate(locale, 'errorMessages.accessDenied'), statusCode: 401 });
+    }
+    if (!UUID_PATTERN.test(String(directMessageId || ''))) {
+        return handleHttpError({
+            res, message: translate(locale, 'errorMessages.directMessages.messageNotFound'), statusCode: 404, errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+
+    return Store.directMessages.getParticipantMessage(brandVariation, directMessageId, userId)
+        .then((message) => {
+            if (!message) {
+                return handleHttpError({
+                    res, message: translate(locale, 'errorMessages.directMessages.messageNotFound'), statusCode: 404, errorCode: ErrorCodes.NOT_FOUND,
+                });
+            }
+
+            return Store.directMessageReactions.getByMessageIdFromPrimary(directMessageId)
+                .then((rows) => res.status(200).send({
+                    directMessageId,
+                    fromUserId: message.fromUserId,
+                    toUserId: message.toUserId,
+                    reactions: toReactions(rows),
+                }));
+        })
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:DIRECT_MESSAGES_ROUTES:ERROR' }));
+};
+
 // UPDATE
 /**
  * Sets, replaces or clears the caller's one reaction on a direct message. `emoji: null` clears it.
@@ -198,6 +245,7 @@ const setDirectMessageReaction: RequestHandler = (req: any, res: any) => {
 
 export {
     createDirectMessage,
+    getDirectMessageReactions,
     searchDirectMessages,
     searchMyDirectMessages,
     setDirectMessageReaction,

@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
+import LeagueBadge from '../../components/LeagueBadge';
 import { LEAGUE_ZONE_COLORS } from '../../styles/leaderboard';
 import {
     ILeaderboardLeagueStatus,
@@ -16,9 +17,15 @@ interface ILeagueHeaderProps {
     translate: (key: string, params?: any) => string;
 }
 
+// Badge sizes, in dp: the requester's league, and each step of the ladder beneath it.
+const HEADER_BADGE_SIZE = 64;
+const LADDER_BADGE_SIZE = 30;
+const LADDER_CURRENT_BADGE_SIZE = 40;
+
 /**
- * The requester's league above the league board: their branded league, where it sits on the
- * brand's ladder, and the two lines that decide next week — how many move up, how many drop.
+ * The requester's league above the league board: their league's badge, where it sits on the
+ * brand's ladder (every league's badge, those not yet reached in grey), and the two lines that
+ * decide next week — how many move up, how many drop.
  * Renders nothing for a league this build does not know (a newer server's ladder), rather than a
  * blank card.
  */
@@ -44,75 +51,86 @@ const LeagueHeader = ({
 
     return (
         <View
-            style={[styles.leagueHeader, { borderLeftColor: current.color }]}
+            style={styles.leagueHeader}
             accessibilityLabel={translate('pages.leaderboard.leagues.title', { league: leagueName })}
         >
-            <View style={styles.leagueHeaderTitleRow}>
-                <Text style={styles.leagueHeaderEmoji}>{current.emoji}</Text>
+            <View style={[styles.leagueHeaderHero, { backgroundColor: `${current.color}14` }]}>
+                <LeagueBadge brand={brand} leagueId={current.id} size={HEADER_BADGE_SIZE} />
                 <View style={styles.leagueHeaderTitleContainer}>
-                    <Text style={[styles.leagueHeaderTitle, { color: current.color }]}>
-                        {translate('pages.leaderboard.leagues.title', { league: leagueName })}
-                    </Text>
-                    <Text style={styles.leagueHeaderSubtitle}>
+                    <Text style={styles.leagueHeaderKicker}>
                         {translate('pages.leaderboard.leagues.positionOf', {
                             position: leagueIndex + 1,
                             count: ladder.length,
                         })}
                     </Text>
+                    <Text style={styles.leagueHeaderTitle}>
+                        {translate('pages.leaderboard.leagues.title', { league: leagueName })}
+                    </Text>
                 </View>
             </View>
             <View style={styles.leagueLadder} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 {ladder.map((ladderLeague, index) => (
-                    <View
-                        key={ladderLeague.id}
-                        style={[
-                            styles.leagueLadderStep,
-                            index < leagueIndex ? styles.leagueLadderStepPassed : null,
-                            index === leagueIndex ? styles.leagueLadderStepCurrent : null,
-                        ]}
-                    >
-                        <Text style={styles.leagueLadderEmoji}>{ladderLeague.emoji}</Text>
-                    </View>
+                    <React.Fragment key={ladderLeague.id}>
+                        {
+                            index > 0
+                            && <View
+                                style={[
+                                    styles.leagueLadderTrack,
+                                    { backgroundColor: index <= leagueIndex ? current.color : undefined },
+                                ]}
+                            />
+                        }
+                        <View style={index === leagueIndex ? [styles.leagueLadderStepCurrent, { borderColor: current.color }] : null}>
+                            <LeagueBadge
+                                brand={brand}
+                                leagueId={ladderLeague.id}
+                                size={index === leagueIndex ? LADDER_CURRENT_BADGE_SIZE : LADDER_BADGE_SIZE}
+                                isLocked={index > leagueIndex}
+                            />
+                        </View>
+                    </React.Fragment>
                 ))}
             </View>
-            {
-                league.promoteCount > 0 && nextLeague
+            <View style={styles.leagueHeaderBody}>
+                {
+                    league.promoteCount > 0 && nextLeague
                 && <View style={styles.leagueZoneLine}>
                     <FontAwesome5Icon name="arrow-up" size={12} color={LEAGUE_ZONE_COLORS.promote} />
                     <Text style={styles.leagueZoneText}>
                         {translate('pages.leaderboard.leagues.promotionZone', {
                             count: league.promoteCount,
-                            league: `${nextLeague.emoji} ${translate(getLeagueNameKey(brand, nextLeague.id))}`,
+                            league: translate(getLeagueNameKey(brand, nextLeague.id)),
                         })}
                     </Text>
                 </View>
-            }
-            {
-                league.demoteCount > 0 && previousLeague
+                }
+                {
+                    league.demoteCount > 0 && previousLeague
                 && <View style={styles.leagueZoneLine}>
                     <FontAwesome5Icon name="arrow-down" size={12} color={LEAGUE_ZONE_COLORS.demote} />
                     <Text style={styles.leagueZoneText}>
                         {translate('pages.leaderboard.leagues.demotionZone', {
                             count: league.demoteCount,
-                            league: `${previousLeague.emoji} ${translate(getLeagueNameKey(brand, previousLeague.id))}`,
+                            league: translate(getLeagueNameKey(brand, previousLeague.id)),
                         })}
                     </Text>
                 </View>
-            }
-            {
-                !nextLeague
+                }
+                {
+                    !nextLeague
                 && <View style={styles.leagueZoneLine}>
                     <FontAwesome5Icon name="crown" size={12} color={current.color} />
                     <Text style={styles.leagueZoneText}>{translate('pages.leaderboard.leagues.topLeague')}</Text>
                 </View>
-            }
-            {
-                isFrozen
+                }
+                {
+                    isFrozen
                 && <View style={styles.leagueZoneLine}>
                     <FontAwesome5Icon name="hourglass-half" size={12} color={current.color} />
                     <Text style={styles.leagueZoneText}>{translate('pages.leaderboard.leagues.tooSmall')}</Text>
                 </View>
-            }
+                }
+            </View>
         </View>
     );
 };

@@ -94,6 +94,27 @@ const createPactInvitationNotification = (brandVariation: string, {
     });
 });
 
+/**
+ * Marks the invitee's PACT_INVITATION row(s) for this pact read once they accept or decline it
+ * anywhere (push, dashboard, pact preview), so the badge stops counting an invite they already
+ * answered (#3025). Fire and forget, deferred into the promise for the same reason as
+ * `createPactInvitationNotification`: a failure here must never change the accept/decline response.
+ */
+const markPactInvitationRead = (brandVariation: string, userId: string, pactId: string) => Promise.resolve()
+    .then(() => Store.notifications.markReadByAssociation(brandVariation, {
+        userId,
+        type: Notifications.Types.PACT_INVITATION,
+        associationId: pactId,
+    }))
+    .catch((err) => {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error marking pact invitation notification read'],
+            traceArgs: { 'error.message': err?.message, userId, pactId },
+        });
+    });
+
 // CREATE
 const createPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -680,6 +701,8 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
                 via: 'in-app',
             });
 
+            markPactInvitationRead(brandVariation, userId, id);
+
             // Award accepting partner for joining their first pact
             awardAccountabilitySelfAchievement(req.headers, 1);
 
@@ -823,6 +846,7 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     // accepted): only mark this member as left, leave the pact running.
     if (pact.status !== 'pending' && member) {
         await Store.pactMembers.leave(id, userId);
+        markPactInvitationRead(brandVariation, userId, id);
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
             authorization,
             fromUser: { id: userId, userName },
@@ -844,6 +868,8 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
 
     return Store.pacts.update(id, { status: 'abandoned', endReason: 'abandoned_partner' })
         .then((updatedPact) => {
+            markPactInvitationRead(brandVariation, userId, id);
+
             // Notify creator
             sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                 authorization,
