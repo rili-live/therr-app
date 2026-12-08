@@ -5,6 +5,7 @@ import Store from '../../src/store';
 import * as googlePlay from '../../src/api/googlePlay';
 import {
     reconcileDueSubscriptions,
+    readAutoRenewEnabled,
     reconcileSubscription,
     resolveReconciledStatus,
     voidPurchaseToken,
@@ -47,13 +48,19 @@ const makeRow = (overrides: any = {}) => ({
     ...overrides,
 });
 
+// Shaped the way Play actually sends it: a `false` auto-renew flag is left OUT of
+// the JSON, not sent as `false`. A fixture that wrote `autoRenewEnabled: false`
+// let the stale-`true` bug pass these tests for months.
 const playSub = (state: string, expiryOffsetMs: number, autoRenewEnabled = true) => ({
     subscriptionState: state,
     latestOrderId: 'GPA.1',
     lineItems: [{
         productId: PRODUCT_ID,
         expiryTime: iso(expiryOffsetMs),
-        autoRenewingPlan: { autoRenewEnabled },
+        autoRenewingPlan: {
+            recurringPrice: { currencyCode: 'USD', units: '3', nanos: 990000000 },
+            ...(autoRenewEnabled ? { autoRenewEnabled: true } : {}),
+        },
         offerDetails: { basePlanId: 'monthly' },
     }],
 });
@@ -123,6 +130,34 @@ describe('Habits subscription reconcile', () => {
         expect(upsertStub.firstCall.args[0].status).to.equal('active');
         expect(upsertStub.firstCall.args[0].autoRenewing).to.equal(false);
         expect(updateUserStub.called).to.equal(false);
+    });
+
+    it('records a cancelled trial as not renewing when Play omits the false flag (prod 2026-12-08)', async () => {
+        // The row verify wrote at purchase time, then the cancel notification's re-read.
+        getSubStub.resolves(playSub('SUBSCRIPTION_STATE_CANCELED', 7 * DAY, false));
+
+        await reconcileSubscription(makeRow({
+            autoRenewing: true,
+            expiryTime: new Date(Date.now() + 7 * DAY),
+        }) as any);
+
+        expect(upsertStub.calledOnce).to.equal(true);
+        expect(upsertStub.firstCall.args[0].subscriptionState).to.equal('SUBSCRIPTION_STATE_CANCELED');
+        expect(upsertStub.firstCall.args[0].autoRenewing).to.equal(false);
+    });
+
+    describe('readAutoRenewEnabled', () => {
+        it('reads an auto-renewing plan with the flag missing as off', () => {
+            expect(readAutoRenewEnabled({ autoRenewingPlan: { recurringPrice: { units: '24' } } } as any)).to.equal(false);
+            expect(readAutoRenewEnabled({ autoRenewingPlan: {} } as any)).to.equal(false);
+            expect(readAutoRenewEnabled({ autoRenewingPlan: { autoRenewEnabled: false } } as any)).to.equal(false);
+            expect(readAutoRenewEnabled({ autoRenewingPlan: { autoRenewEnabled: true } } as any)).to.equal(true);
+        });
+
+        it('cannot say without an auto-renewing plan, so the caller keeps what it had', () => {
+            expect(readAutoRenewEnabled(undefined)).to.equal(undefined);
+            expect(readAutoRenewEnabled({ productId: PRODUCT_ID } as any)).to.equal(undefined);
+        });
     });
 
     it('a renewal moves the expiry forward and keeps premium', async () => {

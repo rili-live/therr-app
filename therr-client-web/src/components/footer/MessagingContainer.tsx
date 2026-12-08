@@ -5,6 +5,13 @@ import { SvgButton } from 'therr-react/components';
 import { MantineInput } from 'therr-react/components/mantine';
 import { SocketActions, MessageActions } from 'therr-react/redux/actions';
 import scrollTo from 'therr-js-utilities/scroll-to';
+import {
+    applyMyReaction,
+    getMyReaction,
+    getNextReaction,
+    isReactableMessage,
+    summarizeReactions,
+} from 'therr-js-utilities/constants';
 import { bindActionCreators } from 'redux';
 import {
     IDirectMsg,
@@ -19,6 +26,7 @@ export type IMessagingContext = any;
 interface IMessagingContainerDispatchProps {
     searchMyDMs: Function;
     sendDirectMessage: Function;
+    setDMReaction: Function;
 }
 
 interface IStoreProps extends IMessagingContainerDispatchProps {
@@ -52,6 +60,7 @@ const mapStateToProps = (state: any) => ({
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     searchMyDMs: MessageActions.searchMyDMs,
     sendDirectMessage: SocketActions.sendDirectMessage,
+    setDMReaction: MessageActions.setDMReaction,
 }, dispatch);
 
 export class MessagingContainerComponent extends React.Component<IMessagingContainerProps, IMessagingContainerState> {
@@ -206,6 +215,65 @@ export class MessagingContainerComponent extends React.Component<IMessagingConta
         }
     };
 
+    /**
+     * Tap a reaction chip to toggle it: the same rules as the mobile thread (#3353). Tapping your
+     * own emoji clears it, tapping someone else's makes it yours (one per person). The chip moves at
+     * once; setDMReaction rolls it back if the server refuses.
+     */
+    handleToggleReaction = (message: IDirectMsg, tappedEmoji: string) => {
+        const { messagingContext, setDMReaction, user } = this.props;
+        const viewerUserId = user?.details?.id;
+
+        if (!viewerUserId || !messagingContext?.id || !isReactableMessage(message)) { return; }
+
+        const previousReactions = message.reactions || [];
+        const nextEmoji = getNextReaction(getMyReaction(previousReactions, viewerUserId), tappedEmoji);
+
+        setDMReaction({
+            contextUserId: messagingContext.id,
+            directMessageId: message.id,
+            emoji: nextEmoji,
+            optimisticReactions: applyMyReaction(previousReactions, viewerUserId, nextEmoji),
+            previousReactions,
+        }).catch(() => {
+            // Rolled back by the action; the chip returning to its old state is the feedback.
+        });
+    };
+
+    renderReactions = (message: IDirectMsg) => {
+        const { translate, user } = this.props;
+        const summaries = summarizeReactions(message.reactions, user?.details?.id);
+
+        if (!summaries.length) { return null; }
+
+        const canReact = isReactableMessage(message);
+
+        return (
+            <span className="dm-reactions">
+                {summaries.map((summary) => {
+                    const label = summary.isMine
+                        ? translate('components.messagingContainer.reactions.removeMine', { emoji: summary.emoji })
+                        : translate('components.messagingContainer.reactions.reactWith', { emoji: summary.emoji });
+                    return (
+                        <button
+                            key={summary.emoji}
+                            type="button"
+                            className={`dm-reaction-chip${summary.isMine ? ' is-mine' : ''}`}
+                            aria-pressed={summary.isMine}
+                            aria-label={label}
+                            title={label}
+                            disabled={!canReact}
+                            onClick={() => this.handleToggleReaction(message, summary.emoji)}
+                        >
+                            <span aria-hidden="true">{summary.emoji}</span>
+                            {summary.count > 1 && <span className="dm-reaction-count">{summary.count}</span>}
+                        </button>
+                    );
+                })}
+            </span>
+        );
+    };
+
     handleChatClick = (e, dm) => {
         const { onInitMessaging } = this.props;
         const connectionDetails = {
@@ -306,6 +374,7 @@ export class MessagingContainerComponent extends React.Component<IMessagingConta
                                         return (
                                             <li className={className} key={message.key}>
                                                 <span className="dm-message">{message.text}</span>
+                                                {this.renderReactions(message)}
                                                 <span className="dm-date">({message.time})</span>
                                             </li>
                                         );
