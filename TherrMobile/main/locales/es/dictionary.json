@@ -2121,12 +2121,12 @@
                 "founder": "Miembro fundador",
                 "founderWithNumber": "Fundador n.º {number}",
                 "premium": "Premium",
-                "premiumBody": "Facturación mensual. Todas las funciones desbloqueadas.",
+                "premiumBody": "Suscripción Plus. Todas las funciones desbloqueadas.",
                 "entitledBody": "Todas las funciones desbloqueadas, de por vida.",
                 "founderOfferTitle": "Obtén Plus de por vida",
                 "founderOfferBody": "Un solo pago, nada que renovar. Quedan {remaining} lugares de fundador.",
                 "premiumOfferTitle": "Hazte premium",
-                "premiumOfferBody": "Hábitos y pactos ilimitados, con facturación mensual. Cancela cuando quieras."
+                "premiumOfferBody": "Hábitos y pactos ilimitados, al mes o al año. Cancela cuando quieras."
             }
         },
         "socialSync": {
@@ -3477,6 +3477,7 @@
                 "subscribing": "Iniciando suscripción…",
                 "unavailable": "Plus no está disponible en tu dispositivo en este momento.",
                 "owned": "Tienes una suscripción Plus activa.",
+                "manageSubscription": "Administrar suscripción en Google Play",
                 "success": {
                     "title": "Todo listo",
                     "message": "Plus desbloqueado. Gracias por apoyar a Friends with Habits."

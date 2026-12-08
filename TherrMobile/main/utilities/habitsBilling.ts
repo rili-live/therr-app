@@ -1,4 +1,5 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import DeviceInfo from 'react-native-device-info';
 
 /**
  * Thin wrapper around `react-native-iap` for the Friends with Habits founder
@@ -630,6 +631,69 @@ export const getOwnedFounderPurchase = (productId: string): Promise<IHabitsPurch
  * alongside products, so the same match-by-product-id logic serves both.
  */
 export const getOwnedSubscription = (productId: string): Promise<IHabitsPurchaseResult | null> => getOwnedPurchase(productId);
+
+/** Google Play's subscription center: where a subscriber cancels, changes plan or fixes payment. */
+export const PLAY_SUBSCRIPTION_CENTER_URL = 'https://play.google.com/store/account/subscriptions';
+
+/**
+ * The Play subscription-center link for one subscription, or the whole list when
+ * the product or package is unknown.
+ *
+ * WHY A LINK, NOT A CANCEL BUTTON
+ *
+ * Play Billing has no client-side cancel API. Cancelling, switching plans and fixing
+ * a failed payment all happen in Play's own subscription center. Play's subscription
+ * policy and its billing guidance ask apps to link there ("Manage subscription") so
+ * a subscriber can always find the way out. With both `sku` and `package`, Play opens
+ * this subscription's own page. With either missing it falls back to the list of every
+ * subscription the account has, which still works, so the link is never dead.
+ */
+export const getManageSubscriptionUrl = (
+    productId?: string | null,
+    packageName?: string | null,
+): string => {
+    if (!productId || !packageName) {
+        return PLAY_SUBSCRIPTION_CENTER_URL;
+    }
+
+    return `${PLAY_SUBSCRIPTION_CENTER_URL}?sku=${encodeURIComponent(productId)}&package=${encodeURIComponent(packageName)}`;
+};
+
+/**
+ * Whether to offer "Manage subscription": Android only, because Play is the only
+ * store this app sells through (see `isBillingSupported`). It does not require the
+ * billing module: opening a URL is all it takes, so a build whose IAP module failed
+ * to load can still send a subscriber to cancel.
+ */
+export const canManageSubscription = (): boolean => Platform.OS === 'android';
+
+/**
+ * Open Play's subscription center at this subscription. The package name is read
+ * from the running app (`com.therr.habits` on Friends with Habits) and is not
+ * hard-coded, so the link always matches the app the user is holding. If the deep
+ * link fails, it retries with the bare subscription list. Resolves whether either opened.
+ */
+export const openManageSubscription = async (productId?: string | null): Promise<boolean> => {
+    let packageName: string | null = null;
+
+    try {
+        packageName = DeviceInfo.getBundleId() || null;
+    } catch {
+        packageName = null;
+    }
+
+    try {
+        await Linking.openURL(getManageSubscriptionUrl(productId, packageName));
+        return true;
+    } catch {
+        try {
+            await Linking.openURL(PLAY_SUBSCRIPTION_CENTER_URL);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+};
 
 export type RecoveredPurchaseKind = 'founder' | 'premium';
 

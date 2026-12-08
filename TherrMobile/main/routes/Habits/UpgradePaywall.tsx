@@ -27,6 +27,7 @@ import {
     getSeatFillRatio,
 } from './paywallPresentation';
 import {
+    canManageSubscription,
     endBilling,
     finishPurchase,
     fetchFounderProduct,
@@ -41,6 +42,7 @@ import {
     isBillingSupported,
     isUserCancelledPurchase,
     listPlusPlans,
+    openManageSubscription,
     requestFounderPurchase,
     requestSubscriptionPurchase,
     resolvePurchaseValue,
@@ -575,6 +577,45 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         this.props.navigation.goBack();
     };
 
+    handleManageSubscription = () => {
+        const premiumOffer = this.props.habits.premiumOffer;
+
+        logAppEvent('habits_manage_subscription_open', {
+            source: 'paywall',
+            userId: this.props.user.details?.id,
+        });
+        openManageSubscription(premiumOffer?.subscription?.productId || premiumOffer?.productId);
+    };
+
+    /**
+     * "Manage subscription in Google Play", for an account holding a Plus subscription.
+     * Cancelling or changing plan happens only in Play's subscription center, so this
+     * is the subscriber's way out. Shown even when the account is also a founder: someone
+     * who bought the Founder Pass while subscribed is still being billed and needs this link most.
+     */
+    renderManageSubscriptionLink = () => {
+        const { styles } = this.themeHabits;
+
+        if (!this.props.habits.premiumOffer?.subscription || !canManageSubscription()) {
+            return null;
+        }
+
+        return (
+            <Pressable
+                accessibilityRole="link"
+                style={({ pressed }) => [
+                    styles.paywallTextLink,
+                    pressed && styles.pressedOpacity,
+                ]}
+                onPress={this.handleManageSubscription}
+            >
+                <Text style={styles.paywallTextLinkLabel}>
+                    {this.translate('pages.upgrade.premium.manageSubscription')}
+                </Text>
+            </Pressable>
+        );
+    };
+
     renderBenefit = (label: string, iconStyle: any, textStyle: any) => (
         <View key={label} style={this.themeHabits.styles.paywallBenefitRow}>
             <FontAwesome5Icon name="check-circle" solid size={16} style={iconStyle} />
@@ -1004,6 +1045,8 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                             })(),
                             this.translate('pages.upgrade.done'),
                         )}
+
+                        {!isLoading && isEntitled && this.renderManageSubscriptionLink()}
 
                         {!isLoading && !isEntitled && this.renderFounderCard(canPurchase)}
 
