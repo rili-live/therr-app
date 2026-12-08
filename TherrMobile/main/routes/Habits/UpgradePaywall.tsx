@@ -1075,6 +1075,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                                 translate={this.translate as any}
                                 source="paywall"
                                 userId={this.props.user.details?.id}
+                                style={styles.paywallReferralCard}
                             />
                         )}
 
