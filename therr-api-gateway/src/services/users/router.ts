@@ -12,6 +12,7 @@ import {
     revokeAllUserRefreshTokens,
     revokeRefreshToken,
     revokeUserBrandRefreshTokens,
+    setMinTokenVersion,
     storeRefreshToken,
 } from '../../store/redisClient';
 import { validate } from '../../validation';
@@ -149,6 +150,30 @@ usersServiceRouter.post('/users/leaderboards/app-opens', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
+
+/**
+ * A password change answers with new tokens for the device that made it, minted at the user's new
+ * token version. Recording that version lets `authenticate` refuse every older access token now,
+ * rather than when it expires. Responses without an idToken (any other profile update) are skipped.
+ */
+const recordPasswordChangeRevocation = (responseData) => {
+    try {
+        if (responseData?.idToken) {
+            const decoded = jwt.decode(responseData.idToken) as { id?: string; tv?: number } | null;
+            if (decoded?.id && decoded.tv) {
+                setMinTokenVersion(decoded.id, decoded.tv);
+            }
+        }
+    } catch (err) {
+        // Non-critical: the refresh-time check in users-service still ends the old sessions
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_GATEWAY_USERS_ROUTER',
+            messages: ['Failed to record token version after password change'],
+            traceArgs: { 'error.message': err instanceof Error ? err.message : String(err) },
+        });
+    }
+};
 
 // Auth
 // Optional auth when already logged in and using oauth2 providers
@@ -487,7 +512,7 @@ usersServiceRouter.put('/users/:id/report', reportUserValidation, validate, hand
 usersServiceRouter.put('/users/change-password', changePasswordValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}));
+}, recordPasswordChangeRevocation));
 
 usersServiceRouter.delete('/users/:id', deleteUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
@@ -1173,7 +1198,7 @@ usersServiceRouter.get('/users/:id', authenticateOptional, handleServiceRequest(
 usersServiceRouter.put('/users/:id', updateUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}));
+}, recordPasswordChangeRevocation));
 
 usersServiceRouter.post('/users/:id', [param('id').exists().isUUID(4)], validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,

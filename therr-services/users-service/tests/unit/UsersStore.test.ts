@@ -251,6 +251,33 @@ describe('UsersStore', () => {
     });
 
     // Should not allow updating email (for security purposes)
+    describe('updatePasswordAndRevokeSessions', () => {
+        // One statement, so there is no moment where the new password is live and the old
+        // sessions still are, and nothing a concurrent change could interleave with.
+        it('sets the hash, spends the one-time password and bumps tokenVersion in one UPDATE', () => {
+            const mockStore = {
+                write: {
+                    query: sinon.stub().callsFake(() => Promise.resolve({ rows: [] })),
+                },
+            };
+            const store = new UsersStore(mockStore);
+            store.updatePasswordAndRevokeSessions('user-1', 'new-hash');
+
+            const sql = mockStore.write.query.args[0][0];
+            expect(sql).to.match(/^update "main"\."users" set /);
+            expect(sql).to.contain(`"password" = 'new-hash'`);
+            expect(sql).to.contain(`"oneTimePassword" = NULL`);
+            expect(sql).to.contain(`"tokenVersion" = "tokenVersion" + 1`);
+            expect(sql).to.contain(`where "id" = 'user-1' returning *`);
+        });
+
+        it('refuses to run without a user id, rather than updating every row', () => {
+            const store = new UsersStore({ write: { query: sinon.stub() } });
+
+            expect(() => store.updatePasswordAndRevokeSessions('', 'new-hash')).to.throw();
+        });
+    });
+
     describe('updateUser', () => {
         it('only updates specific properties', () => {
             const expected = `update "main"."users" set "userName" = 'tests', "phoneNumber" = '+3176665849', "updatedAt" =`;

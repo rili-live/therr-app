@@ -20,6 +20,7 @@
 - **Accounts per phone number** — brand-configurable cap (`getMaxAccountsPerPhone`): Therr allows one personal + one creator + one business account per number, Friends with Habits allows exactly one. When a number already holds an account, sign-up asks which type the new one is and offers only the free types; a first account still picks its type on the profile-creation screen
 - **Remembered profiles** (mobile) — the sign-in field pre-fills the account last used on the device, with a chevron that opens a switcher to change accounts, remove a saved one, or start fresh. Stored locally through `SecureStorage`; holds no credentials or tokens
 - **Password reset** — forgot-password email flow
+- **Password change signs out every other session** — changing the password (`PUT /users/change-password` on web, `PUT /users/:id` with `oldPassword` on mobile) bumps `main.users."tokenVersion"`, which every id and refresh token carries as its `tv` claim. users-service refuses to refresh a token minted below the row's version, and the gateway refuses such an access token per request (`token-version:<userId>` in Redis, checked in the same `MGET` as the logout blacklist; fails open to the refresh-time check). The response carries new tokens for the device that made the change, which therr-react adopts. The change also spends the one-time password, which otherwise stayed valid for the rest of its 48 hours
 - **Account types** — personal, business, and creator accounts
 - **Organization management** — business account grouping
 

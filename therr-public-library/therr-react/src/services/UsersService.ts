@@ -76,7 +76,7 @@ interface IUpdateUser {
     }
 }
 
-interface IChangePasswordArgs {
+export interface IChangePasswordArgs {
     oldPassword: string;
     newPassword: string;
     email: string;
