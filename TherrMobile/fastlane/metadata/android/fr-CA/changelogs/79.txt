@@ -1,0 +1,4 @@
+Nouveautés :
+• Les ligues ont de nouveaux insignes : grimpe de Mousse, Jade, Ambre, Corail et Saphir jusqu'à Prisme, et vois toute l'échelle d'un coup d'œil
+• Appuie longuement sur un message direct pour réagir avec un emoji
+• Les suivis enregistrés hors ligne ne sont envoyés que pour le compte qui les a faits
