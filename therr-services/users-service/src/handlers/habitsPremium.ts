@@ -17,7 +17,7 @@ import {
     isGooglePlayConfigured,
 } from '../api/googlePlay';
 import { mergeAccessLevels } from './helpers/checkoutSessionAccessLevels';
-import { extractPlanDetails, findLineItem } from './helpers/subscriptionReconcile';
+import { extractPlanDetails, findLineItem, readAutoRenewEnabled } from './helpers/subscriptionReconcile';
 import { ISubscriptionPurchaseRow } from '../store/SubscriptionPurchasesStore';
 
 /**
@@ -285,7 +285,7 @@ const verifyPremiumPurchase: RequestHandler = async (req: any, res: any) => {
             orderId: playSub.latestOrderId || null,
             status: 'active',
             subscriptionState: playSub.subscriptionState || null,
-            autoRenewing: lineItem.autoRenewingPlan?.autoRenewEnabled ?? null,
+            autoRenewing: readAutoRenewEnabled(lineItem) ?? null,
             startTime: playSub.startTime ? new Date(playSub.startTime) : null,
             expiryTime,
             // Plan, offer and price from the verified line item (#3277), so a

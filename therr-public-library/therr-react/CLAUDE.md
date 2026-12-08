@@ -254,6 +254,7 @@ export default new NewFeatureService();
 - **Immer**: Redux reducers use `immer` (curried `produce`) for immutable state updates
 - **Storage abstraction**: Supports localStorage (web) and AsyncStorage (mobile)
 - Changes require rebuilding consuming packages (web, dashboard, mobile)
+- **Socket handshake query**: must carry `brandVariation` and `platform` alongside the token (`buildLoginSocketQuery` in `actions/Users.ts`), and the socket must reconnect after every token refresh (mobile: `reconnectSocketWithToken` in `socket-io-middleware.ts`). Without the brand, websocket-service falls back to `therr` and writes niche DMs under the wrong brand; with a stale token it gets UNAUTHORIZED, never reconnects, and drops sends silently
 
 ### Adding a new Redux types slice (barrel re-export rule)
 

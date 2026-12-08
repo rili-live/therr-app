@@ -10,7 +10,8 @@ import {
  * The weekly leaderboard row on the habits dashboard's progress card.
  *
  * The leaderboard is only reachable from Achievements otherwise, and the habits dashboard is the
- * screen users open every day. These lock in that the row loads the user's own weekly rank, keeps
+ * screen users open every day. These lock in that the row loads the user's own weekly rank — in
+ * their league while leagues run, the same board the Leaderboard screen opens on — keeps
  * the last one when a refresh comes back empty offline, invites rather than reporting a rank the
  * user has not earned, and opens the board when tapped.
  */
@@ -118,28 +119,45 @@ describe('habits dashboard leaderboard row', () => {
         celebrationQueue.reset();
     });
 
-    it('loads only the requester\'s weekly rank', async () => {
+    it('loads only the requester\'s weekly rank, from their league board', async () => {
         mockGetLeaderboard.mockResolvedValue({
-            data: { entries: [], currentUser: { userId: 'me', rank: 7, points: 120 } },
+            data: {
+                entries: [], currentUser: { userId: 'me', rank: 5, points: 61 }, scope: 'league', league: { id: 'sprout' },
+            },
         });
         const instance = buildInstance();
 
         instance.fetchWeeklyRank();
         await flushPromises();
 
-        expect(mockGetLeaderboard).toHaveBeenCalledWith({ period: 'week', scope: 'global', limit: 1 });
-        expect(instance.state.weeklyRank).toEqual({ rank: 7, points: 120 });
+        expect(mockGetLeaderboard).toHaveBeenCalledWith({ period: 'week', scope: 'league', limit: 1 });
+        expect(instance.state.weeklyRank).toEqual({ rank: 5, points: 61, leagueId: 'sprout' });
+    });
+
+    it('falls back to the global rank when the server serves the global board', async () => {
+        // Leagues not running for the brand: the server answers a league request globally.
+        mockGetLeaderboard.mockResolvedValue({
+            data: {
+                entries: [], currentUser: { userId: 'me', rank: 7, points: 120 }, scope: 'global', league: null,
+            },
+        });
+        const instance = buildInstance();
+
+        instance.fetchWeeklyRank();
+        await flushPromises();
+
+        expect(instance.state.weeklyRank).toEqual({ rank: 7, points: 120, leagueId: null });
     });
 
     it('keeps the last rank when an offline refresh resolves empty', async () => {
         mockGetLeaderboard.mockResolvedValue({ data: {}, isOfflineFallback: true });
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 3, points: 90 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 3, points: 90, leagueId: null } };
 
         instance.fetchWeeklyRank();
         await flushPromises();
 
-        expect(instance.state.weeklyRank).toEqual({ rank: 3, points: 90 });
+        expect(instance.state.weeklyRank).toEqual({ rank: 3, points: 90, leagueId: null });
     });
 
     it('swallows a failed lookup rather than surfacing it on the dashboard', async () => {
@@ -154,16 +172,34 @@ describe('habits dashboard leaderboard row', () => {
 
     it('shows the rank and XP once the user has earned some this week', () => {
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340, leagueId: null } };
 
         const { texts } = renderRow(instance);
 
         expect(texts).toEqual(['#12 this week', '340 XP · See the leaderboard']);
     });
 
+    it('names the league when the rank is a league rank', () => {
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'sprout' } };
+
+        const { texts } = renderRow(instance);
+
+        expect(texts).toEqual(['#5 in Jade League', '61 XP · See the leaderboard']);
+    });
+
+    it('keeps the weekly wording for a league this build does not know', () => {
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'from-a-newer-server' } };
+
+        const { texts } = renderRow(instance);
+
+        expect(texts[0]).toBe('#5 this week');
+    });
+
     it('invites instead of reporting a last place nobody has earned at 0 XP', () => {
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0, leagueId: null } };
 
         const { texts } = renderRow(instance);
 
@@ -204,14 +240,14 @@ describe('habits dashboard rank-up toast', () => {
     it('announces the new rank once the check-in toast has gone', async () => {
         withRank(9, 150);
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
 
         instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
         await flushPromises();
 
         // Only the check-in toast so far; the rank-up is waiting behind it.
         expect(shownTitles()).not.toContain(RANK_UP);
-        expect(instance.state.weeklyRank).toEqual({ rank: 9, points: 150 });
+        expect(instance.state.weeklyRank).toEqual({ rank: 9, points: 150, leagueId: null });
 
         const checkinToast = (Toast.show as any).mock.calls[0][0];
         checkinToast.onHide();
@@ -225,7 +261,7 @@ describe('habits dashboard rank-up toast', () => {
     it('stands down when the note screen or a celebration holds the queue', async () => {
         withRank(9, 150);
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
 
         instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
         await flushPromises();
@@ -240,7 +276,7 @@ describe('habits dashboard rank-up toast', () => {
     it('stays quiet when the rank did not improve', async () => {
         withRank(14, 150);
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
 
         instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
         await flushPromises();
@@ -260,10 +296,43 @@ describe('habits dashboard rank-up toast', () => {
         expect(shownTitles()).not.toContain(RANK_UP);
     });
 
+    it('names the league when announcing a league climb', async () => {
+        mockGetLeaderboard.mockResolvedValue({
+            data: {
+                entries: [], currentUser: { userId: 'me', rank: 2, points: 150 }, scope: 'league', league: { id: 'sprout' },
+            },
+        });
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 4, points: 100, leagueId: 'sprout' } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+        (Toast.show as any).mock.calls[0][0].onHide();
+
+        expect(shownTitles()).toContain('🏆 You climbed to #2 in Jade League');
+    });
+
+    it('does not compare ranks across boards', async () => {
+        // The card held a global rank; the league board's #2 is not a climb from global #14.
+        mockGetLeaderboard.mockResolvedValue({
+            data: {
+                entries: [], currentUser: { userId: 'me', rank: 2, points: 150 }, scope: 'league', league: { id: 'sprout' },
+            },
+        });
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+        (Toast.show as any).mock.calls[0][0].onHide();
+
+        expect(Toast.show).toHaveBeenCalledTimes(1);
+    });
+
     it('does not announce on an ordinary refresh', async () => {
         withRank(9, 150);
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100 } };
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
 
         instance.fetchWeeklyRank();
         await flushPromises();
