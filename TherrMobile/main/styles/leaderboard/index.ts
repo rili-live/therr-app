@@ -151,61 +151,64 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             letterSpacing: 0.5,
             textTransform: 'uppercase',
         },
-        // Leagues: the requester's league, its ladder and the move lines. The accent colour is
-        // per league (therr-js-utilities/config LEADERBOARD_LEAGUES_BY_BRAND), so it is applied
-        // inline on top of these.
+        // Leagues: the requester's league, its ladder and the move lines. The league colour
+        // (therr-js-utilities/config LEADERBOARD_LEAGUES_BY_BRAND) tints the hero and the climbed
+        // part of the ladder, so it is applied inline on top of these.
         leagueHeader: {
             marginHorizontal: 10,
             marginTop: 10,
-            paddingVertical: 12,
-            paddingHorizontal: 14,
-            borderRadius: 12,
-            borderLeftWidth: 4,
+            borderRadius: 16,
+            overflow: 'hidden',
+            borderWidth: 1,
+            borderColor: therrTheme.colors.accentDivider,
             backgroundColor: therrTheme.colors.backgroundWhite,
         },
-        leagueHeaderTitleRow: {
+        leagueHeaderHero: {
             flexDirection: 'row',
             alignItems: 'center',
-        },
-        leagueHeaderEmoji: {
-            fontSize: 28,
-            marginRight: 10,
+            paddingVertical: 12,
+            paddingHorizontal: 14,
         },
         leagueHeaderTitleContainer: {
             flex: 1,
+            marginLeft: 12,
         },
-        leagueHeaderTitle: {
-            fontSize: 17,
+        leagueHeaderKicker: {
+            fontSize: 11,
             fontWeight: '700',
-            color: therrTheme.colors.textWhite,
-        },
-        leagueHeaderSubtitle: {
-            fontSize: 12,
-            marginTop: 2,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
             color: therrTheme.colors.textGray,
         },
+        leagueHeaderTitle: {
+            fontSize: 20,
+            fontWeight: '800',
+            marginTop: 2,
+            color: therrTheme.colors.textWhite,
+        },
+        // The ladder: every league's badge on one track, the climbed stretch in the league colour.
         leagueLadder: {
             flexDirection: 'row',
-            justifyContent: 'space-between',
-            marginTop: 10,
-        },
-        leagueLadderStep: {
-            flex: 1,
             alignItems: 'center',
-            paddingVertical: 4,
+            paddingHorizontal: 14,
+            paddingTop: 12,
+            paddingBottom: 4,
+        },
+        leagueLadderTrack: {
+            flex: 1,
+            height: 3,
             marginHorizontal: 2,
-            borderRadius: 8,
-            opacity: 0.45,
+            borderRadius: 2,
+            backgroundColor: therrTheme.colors.accentDivider,
         },
         leagueLadderStepCurrent: {
-            opacity: 1,
-            backgroundColor: therrTheme.colors.backgroundNeutral,
+            padding: 2,
+            borderRadius: 24,
+            borderWidth: 2,
         },
-        leagueLadderStepPassed: {
-            opacity: 0.8,
-        },
-        leagueLadderEmoji: {
-            fontSize: 18,
+        leagueHeaderBody: {
+            paddingHorizontal: 14,
+            paddingBottom: 12,
         },
         leagueZoneLine: {
             flexDirection: 'row',
@@ -224,7 +227,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginLeft: 8,
         },
         leagueBadge: {
-            fontSize: 14,
             marginLeft: 8,
         },
         emptyContainer: {

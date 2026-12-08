@@ -402,15 +402,33 @@ export default class StreaksStore {
         });
     }
 
-    recordGraceUsed(streakId: string, userId: string, eventDate: string, currentStreak: number) {
+    recordGraceUsed(streakId: string, userId: string, eventDate: string, currentStreak: number, checkinId?: string) {
         return this.createHistoryEntry({
             streakId,
             userId,
+            ...(checkinId ? { checkinId } : {}),
             eventType: 'grace_used',
             eventDate,
             streakBefore: currentStreak,
             streakAfter: currentStreak,
         });
+    }
+
+    /**
+     * Whether an earlier attempt of this check-in already spent freezes on its gap. The
+     * check-in path releases its streak claim when it fails before crediting (#3325), so a
+     * retry re-judges the same gap; this is what stops it spending the freezes a second time.
+     * Reads the write pool: the retry can arrive before a replica has the row.
+     */
+    hasGraceUsedForCheckin(streakId: string, checkinId: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .select('id')
+            .from(STREAK_HISTORY_TABLE_NAME)
+            .where({ streakId, checkinId, eventType: 'grace_used' })
+            .limit(1)
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
     }
 
     recordMilestone(streakId: string, userId: string, checkinId: string, eventDate: string, streakBefore: number, milestoneReached: number) {

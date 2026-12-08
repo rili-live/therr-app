@@ -1557,7 +1557,9 @@
         },
         "directMessage": {
             "inputPlaceholder": "Escribe un mensaje...",
-            "noMessagesFound": "Sin mensajes recientes con {userName}"
+            "noMessagesFound": "Sin mensajes recientes con {userName}",
+            "reactHint": "Mantén presionado un mensaje para reaccionar",
+            "reactionFailed": "No se guardó esa reacción"
         },
         "editChat": {
             "headerTitleCreate": "Crear un grupo",
@@ -1662,12 +1664,12 @@
                 "youAreDemoting": "Estás bajo la línea de descenso — registra tu hábito hoy para salir",
                 "names": {
                     "habits": {
-                        "seedling": "Plántula",
-                        "sprout": "Brote",
-                        "sapling": "Arbolito",
-                        "bloom": "Floración",
-                        "oak": "Roble",
-                        "evergreen": "Perenne"
+                        "seedling": "Musgo",
+                        "sprout": "Jade",
+                        "sapling": "Ámbar",
+                        "bloom": "Coral",
+                        "oak": "Zafiro",
+                        "evergreen": "Prisma"
                     },
                     "therr": {
                         "wanderer": "Trotamundos",
@@ -1743,7 +1745,8 @@
             "buttons": {
                 "createEvent": "Crear Evento",
                 "back": "Atrás"
-            }
+            },
+            "membersOnlyPlaceholder": "Únete a este grupo para publicar"
         },
         "viewSpace": {
             "actionLinks": {

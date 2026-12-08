@@ -573,12 +573,13 @@ const createUserHelper = (
             // Registration XP, so a new user shows up on this week's leaderboard straight away.
             // Paid once because the account is created once. Not for a placeholder account made
             // when someone else invites an unknown email — that person hasn't registered.
-            // Never throws: a failed award is logged inside.
+            // Never throws: a failed award is logged inside. No rank-milestone detection: signing
+            // up is not a climb, and must not push an engaged user off the podium (#3100).
             if (!userByInviteDetails) {
                 awardLeaderboardPoints({
                     ...headers,
                     'x-userid': user.id,
-                }, LeaderboardXpValues.registration, 'registration');
+                }, LeaderboardXpValues.registration, 'registration', { skipRankMilestones: true });
             }
 
             if (hasInviteCode) {

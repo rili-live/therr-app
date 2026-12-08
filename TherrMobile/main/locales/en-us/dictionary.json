@@ -1557,7 +1557,9 @@
         },
         "directMessage": {
             "inputPlaceholder": "Enter a message...",
-            "noMessagesFound": "No recent messages with {userName}"
+            "noMessagesFound": "No recent messages with {userName}",
+            "reactHint": "Long-press a message to react",
+            "reactionFailed": "That reaction didn't save"
         },
         "editChat": {
             "headerTitleCreate": "Create a Group",
@@ -1662,12 +1664,12 @@
                 "youAreDemoting": "You're below the demotion line — check in today to climb out",
                 "names": {
                     "habits": {
-                        "seedling": "Seedling",
-                        "sprout": "Sprout",
-                        "sapling": "Sapling",
-                        "bloom": "Bloom",
-                        "oak": "Oak",
-                        "evergreen": "Evergreen"
+                        "seedling": "Moss",
+                        "sprout": "Jade",
+                        "sapling": "Amber",
+                        "bloom": "Coral",
+                        "oak": "Sapphire",
+                        "evergreen": "Prism"
                     },
                     "therr": {
                         "wanderer": "Wanderer",
@@ -1743,7 +1745,8 @@
             "buttons": {
                 "createEvent": "Create Event",
                 "back": "Back"
-            }
+            },
+            "membersOnlyPlaceholder": "Join this group to post"
         },
         "viewSpace": {
             "actionLinks": {
