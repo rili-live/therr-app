@@ -3422,8 +3422,11 @@
         "upgrade": {
             "title": "Friends with Habits Plus",
             "subtitle": "Un seul paiement. Plus pour la vie.",
+            "subtitlePlus": "Habitudes illimitées et protection de tes séries quand la vie s'en mêle.",
+            "subtitleChoice": "Abonne-toi à l'année ou au mois, ou paie une seule fois et garde Plus à vie.",
             "limitTitle": "Tu as atteint la limite gratuite",
             "limitSubtitle": "Les comptes gratuits suivent {limit} habitudes à la fois. Archive-en une, ou obtiens Plus à vie.",
+            "limitSubtitlePlus": "Les comptes gratuits suivent {limit} habitudes à la fois. Archive-en une, ou obtiens Plus.",
             "limitMeterLabel": "Les {limit} places gratuites sont utilisées",
             "startLimitTitle": "Tu as commencé beaucoup d'habitudes dernièrement",
             "startLimitSubtitle": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Avec Plus, commence-en autant que tu veux.",

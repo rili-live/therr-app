@@ -78,3 +78,41 @@ export const formatSeatCount = (value: number | undefined | null, locale: string
         return `${value}`;
     }
 };
+
+export interface IPaywallHeaderState {
+    /** The account bought the Founder Pass (a lifetime purchase is on record). */
+    ownsFounderPass: boolean;
+    /** The account is entitled to Plus by any route: subscription, founder, referral reward, admin. */
+    isEntitled: boolean;
+    /** The Founder Pass is purchasable right now (`shouldShowFounderCta`). */
+    isFounderOffered: boolean;
+}
+
+/**
+ * The header subtitle key for the paywall when it was opened by choice (not by a
+ * 402, which has its own limit copy).
+ *
+ * "Pay once. Plus for life." describes only the Founder Pass. It used to show to
+ * everyone, including a Plus subscriber who will be billed again, and it would have
+ * kept showing after the pass ends. It now shows only to a founder, and the offer
+ * line names the founder option only while that option is on offer.
+ */
+export const getPaywallSubtitleKey = ({ ownsFounderPass, isEntitled, isFounderOffered }: IPaywallHeaderState): string => {
+    if (ownsFounderPass) {
+        return 'pages.upgrade.subtitle';
+    }
+
+    if (!isEntitled && isFounderOffered) {
+        return 'pages.upgrade.subtitleChoice';
+    }
+
+    return 'pages.upgrade.subtitlePlus';
+};
+
+/**
+ * The 402 ("you've reached the free limit") subtitle key. It offers "Plus for life" only
+ * while the Founder Pass can actually be bought, and plain "Plus" otherwise.
+ */
+export const getPaywallLimitSubtitleKey = (isFounderOffered: boolean): string => (isFounderOffered
+    ? 'pages.upgrade.limitSubtitle'
+    : 'pages.upgrade.limitSubtitlePlus');

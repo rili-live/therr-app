@@ -3422,8 +3422,11 @@
         "upgrade": {
             "title": "Friends with Habits Plus",
             "subtitle": "Pay once. Plus for life.",
+            "subtitlePlus": "Unlimited habits, and streak protection when life gets in the way.",
+            "subtitleChoice": "Subscribe yearly or monthly, or pay once and keep Plus for life.",
             "limitTitle": "You've reached the free limit",
             "limitSubtitle": "Free accounts track {limit} habits at a time. Archive one, or get Plus for life.",
+            "limitSubtitlePlus": "Free accounts track {limit} habits at a time. Archive one, or get Plus.",
             "limitMeterLabel": "All {limit} free slots in use",
             "startLimitTitle": "You've started a lot of habits lately",
             "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Get Plus to start as many as you like.",

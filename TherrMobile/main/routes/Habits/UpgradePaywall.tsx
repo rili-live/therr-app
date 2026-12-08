@@ -16,6 +16,7 @@ import { IHabitsState, IUserState } from 'therr-react/types';
 import UsersActions from '../../redux/actions/UsersActions';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ReferralRewardCard from '../../components/Habits/ReferralRewardCard';
+import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
 import { logAppEvent } from '../../utilities/analyticsEvents';
@@ -25,6 +26,8 @@ import {
     formatSeatCount,
     getFounderValueAnchorMonths,
     getSeatFillRatio,
+    getPaywallLimitSubtitleKey,
+    getPaywallSubtitleKey,
 } from './paywallPresentation';
 import {
     canManageSubscription,
@@ -630,7 +633,15 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
      * ad. Arriving by choice, it leads with the offer.
      */
     renderHeader = () => {
-        const { route } = this.props;
+        const { route, habits } = this.props;
+        const lifetimeOffer = habits.lifetimeOffer;
+        const premiumOffer = habits.premiumOffer;
+        const isFounderOffered = shouldShowFounderCta(lifetimeOffer);
+        const subtitleKey = getPaywallSubtitleKey({
+            ownsFounderPass: !!lifetimeOffer?.purchase,
+            isEntitled: !!lifetimeOffer?.isEntitled || !!premiumOffer?.isEntitled,
+            isFounderOffered,
+        });
         const reason = route?.params?.reason;
         const isLimit = reason === 'habit-limit-reached';
         // The start window: slots are free but the next start was refused.
@@ -663,14 +674,14 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                     {!isLimit && !isStartLimit && this.translate('pages.upgrade.title')}
                 </Text>
                 <Text style={this.themeHabits.styles.dashboardSubtitle}>
-                    {isLimit && this.translate('pages.upgrade.limitSubtitle', {
+                    {isLimit && this.translate(getPaywallLimitSubtitleKey(isFounderOffered), {
                         limit: route?.params?.limit ?? '',
                     })}
                     {isStartLimit && this.translate('pages.upgrade.startLimitSubtitle', {
                         limit: startLimit ?? '',
                         days: startWindowDays ?? '',
                     })}
-                    {!isLimit && !isStartLimit && this.translate('pages.upgrade.subtitle')}
+                    {!isLimit && !isStartLimit && this.translate(subtitleKey)}
                 </Text>
             </View>
         );
