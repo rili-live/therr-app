@@ -65,6 +65,27 @@ export const findLineItem = (playSub: IPlaySubscriptionPurchase | undefined | nu
     .find((item) => item?.productId === productId);
 
 /**
+ * Whether a line item auto-renews, or `undefined` when Play's answer cannot say.
+ *
+ * Play's JSON leaves out a boolean field whose value is `false` (standard proto3
+ * JSON serialization). A subscriber who has turned auto-renew off therefore comes back
+ * as `autoRenewingPlan: { recurringPrice: … }` with no `autoRenewEnabled` at all, not
+ * as `autoRenewEnabled: false`. Reading the field with `?? fallback` treats that missing
+ * `false` as "unknown" and keeps the stale `true`. That is what prod recorded for the first
+ * cancelled Plus trial (2026-12-08).
+ *
+ * So: an auto-renewing plan with the flag missing means off. No auto-renewing plan at all
+ * (no line item, or a prepaid plan) is genuinely unknown, and the caller keeps what it had.
+ */
+export const readAutoRenewEnabled = (lineItem: IPlaySubscriptionLineItem | undefined | null): boolean | undefined => {
+    if (!lineItem?.autoRenewingPlan) {
+        return undefined;
+    }
+
+    return lineItem.autoRenewingPlan.autoRenewEnabled === true;
+};
+
+/**
  * Plan and price, as stored on a subscription row (#3277). Read from the verified
  * line item, never from the client: `recurringPrice` is what the next renewal
  * charges, which for a trial start is the price the trial converts to — the figure
@@ -180,7 +201,7 @@ export const reconcileSubscription = async (
     }
 
     const subscriptionState = playSub?.subscriptionState ?? row.subscriptionState;
-    const autoRenewing = lineItem?.autoRenewingPlan?.autoRenewEnabled ?? row.autoRenewing;
+    const autoRenewing = readAutoRenewEnabled(lineItem) ?? row.autoRenewing;
     const isRowUnchanged = status === row.status
         && subscriptionState === row.subscriptionState
         && autoRenewing === row.autoRenewing
@@ -395,7 +416,7 @@ export const adoptLinkedSubscription = async (
         orderId: playSub.latestOrderId || null,
         status: 'active',
         subscriptionState: playSub.subscriptionState || null,
-        autoRenewing: lineItem.autoRenewingPlan?.autoRenewEnabled ?? null,
+        autoRenewing: readAutoRenewEnabled(lineItem) ?? null,
         startTime: playSub.startTime ? new Date(playSub.startTime) : null,
         expiryTime,
         ...extractPlanDetails(lineItem),
