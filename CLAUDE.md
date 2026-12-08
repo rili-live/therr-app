@@ -30,6 +30,9 @@ differs. It refuses to deploy — before touching the cluster — when a publish
 missing or predates the code being promoted, rather than deploying a stale version and
 reporting green. Full detail: [`docs/DEPLOY_PIPELINE.md`](docs/DEPLOY_PIPELINE.md).
 
+So merge `stage → main` only after stage's `[skip ci] Publish …` commit has landed. Merged
+earlier, the deploy refuses as `stale-build` and you burn a full pipeline cycle.
+
 > `VERSIONS.txt` has exactly one writer: the publish job, on `stage`. Never hand-edit it,
 > and never resolve a merge conflict on it toward anything but the `stage` side — that file
 > is what decides which image version production runs.
