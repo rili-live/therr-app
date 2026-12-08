@@ -1561,12 +1561,12 @@
         "youAreDemoting": "You're below the demotion line — check in today to climb out",
         "names": {
           "habits": {
-            "seedling": "Seedling",
-            "sprout": "Sprout",
-            "sapling": "Sapling",
-            "bloom": "Bloom",
-            "oak": "Oak",
-            "evergreen": "Evergreen"
+            "seedling": "Moss",
+            "sprout": "Jade",
+            "sapling": "Amber",
+            "bloom": "Coral",
+            "oak": "Sapphire",
+            "evergreen": "Prism"
           },
           "therr": {
             "wanderer": "Wanderer",
@@ -1614,6 +1614,7 @@
       "previewHeader": "Preview:"
     },
     "viewGroup": {
+      "membersOnlyPlaceholder": "Join this group to post",
       "noChatsFound": "No messages yet. Be the first to say hi!",
       "welcomeDialogTitle": "Welcome to Your New Group!",
       "welcomeDialogMessage": "Write a welcome message to get the conversation started and let members know what this group is about.",

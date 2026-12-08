@@ -317,8 +317,12 @@ export class ForumComponent extends React.Component<IForumProps, IForumState> {
         switch (event.target.id) {
             case 'enter_message':
             case 'message':
+                if (!this.canPost()) {
+                    return undefined;
+                }
                 this.props.sendForumMessage({
-                    roomId: this.props.user.socketDetails.currentRoom,
+                    // This page's group (the one canPost checked), not the socket's last-joined room, which can lag behind.
+                    roomId: this.props.routeParams?.groupId,
                     message: this.state.inputs.message,
                     userId: this.props.user.details.id,
                     userName: this.props.user.details.userName,
@@ -329,10 +333,20 @@ export class ForumComponent extends React.Component<IForumProps, IForumState> {
         }
     };
 
+    // Only approved members can post (#3356); everyone else reads along.
+    canPost = () => {
+        const { routeParams, user } = this.props as any;
+        const groupId = routeParams?.groupId;
+        const isApproved = (membership: any) => membership?.status === GroupRequestStatuses.APPROVED;
+
+        return isApproved(user?.myUserGroups?.[groupId])
+            || (this.state.groupMembers || []).some((member) => member?.userId === user?.details?.id && isApproved(member));
+    };
+
     shouldDisableInput = (buttonName: string) => {
         switch (buttonName) {
             case 'sendForumMessage':
-                return !this.state.inputs.message;
+                return !this.canPost() || !this.state.inputs.message;
             default:
                 return false;
         }
@@ -405,7 +419,10 @@ export class ForumComponent extends React.Component<IForumProps, IForumState> {
                                 value={this.state.inputs.message}
                                 onChange={this.onInputChange}
                                 onEnter={this.onButtonClick}
-                                placeholder={this.props.translate('pages.chatForum.inputPlaceholder')}
+                                disabled={!this.canPost()}
+                                placeholder={this.props.translate(this.canPost()
+                                    ? 'pages.chatForum.inputPlaceholder'
+                                    : 'pages.chatForum.membersOnlyPlaceholder')}
                                 translateFn={this.props.translate}
                             />
                         </div>
