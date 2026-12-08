@@ -2222,11 +2222,13 @@
             "todayProgress": "Today",
             "bestStreak": "Best Streak",
             "leaderboardRankTitle": "#{rank} this week",
+            "leaderboardLeagueRankTitle": "#{rank} in {league}",
             "leaderboardRankSubtitle": "{points} XP · See the leaderboard",
             "leaderboardJoinTitle": "This week's leaderboard",
             "leaderboardJoinSubtitle": "Check in to earn XP and claim your spot",
             "rankUpToast": {
                 "title": "🏆 You climbed to #{rank} this week",
+                "leagueTitle": "🏆 You climbed to #{rank} in {league}",
                 "body": "Tap to see the leaderboard"
             },
             "currentStreak": "Current Streak",
