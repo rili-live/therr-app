@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import Store from '../../src/store';
-import { createSubscriber } from '../../src/handlers/subscribers';
+import { createSubscriber, sanitizeCoachesWaitlistDetails } from '../../src/handlers/subscribers';
 
 /**
  * The iOS waitlist path through createSubscriber.
@@ -134,6 +134,8 @@ describe('Subscribers Handler', () => {
 
             expect(res.statusCode).to.eq(200);
             expect(updateStub.called).to.eq(false);
+            // Unauthenticated and keyed on a typed address: never echo the stored row.
+            expect(res.body).to.deep.equal({ email: 'streakqueen@example.com' });
         });
 
         it('still rejects a plain duplicate subscribe, which therr-landing depends on', async () => {
@@ -157,6 +159,181 @@ describe('Subscribers Handler', () => {
             await createSubscriber(buildReq({}) as any, res, (() => {}) as any);
 
             expect(res.statusCode).to.eq(400);
+        });
+    });
+
+    /**
+     * The coach waitlist on habits.therr.com/coaches. Its answers decide whether the coach view
+     * gets built, so what matters is that only whitelisted answers are stored and that an
+     * existing subscriber is upgraded rather than turned away.
+     */
+    describe('createSubscriber (coaches waitlist)', () => {
+        it('stores a new coach with only whitelisted answers', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber').resolves([]);
+            const createStub = sinon.stub(Store.subscribers, 'createSubscriber').resolves([{ id: 'sub-1' }]);
+
+            const res = buildRes();
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToCoachesWaitlist: true,
+                coachesWaitlistDetails: {
+                    coachingType: 'nutrition',
+                    clientCount: '6-15',
+                    monthlyBudget: 'a million dollars',
+                    notes: '<script>',
+                },
+            }, 'habits') as any, res, (() => {}) as any);
+
+            expect(createStub.args[0][0]).to.deep.equal({
+                email: 'coach@example.com',
+                brandVariation: 'habits',
+                isSubscribedToIosWaitlist: false,
+                isSubscribedToCoachesWaitlist: true,
+                coachesWaitlistDetails: JSON.stringify({ coachingType: 'nutrition', clientCount: '6-15' }),
+            });
+            expect(res.statusCode).to.eq(201);
+            expect(res.body).to.deep.equal({ email: 'coach@example.com' });
+        });
+
+        it('upgrades an existing subscriber onto the coach waitlist', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber')
+                .resolves([{ id: 'sub-1', email: 'coach@example.com', isSubscribedToCoachesWaitlist: false }]);
+            const updateStub = sinon.stub(Store.subscribers, 'updateSubscriber').resolves([{ id: 'sub-1' }]);
+
+            const res = buildRes();
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToCoachesWaitlist: 'true',
+                coachesWaitlistDetails: { monthlyBudget: '20-40' },
+            }, 'habits') as any, res, (() => {}) as any);
+
+            expect(updateStub.args[0][0]).to.deep.equal({
+                isSubscribedToCoachesWaitlist: true,
+                coachesWaitlistDetails: JSON.stringify({ monthlyBudget: '20-40' }),
+            });
+            expect(res.statusCode).to.eq(200);
+        });
+
+        it('keeps the latest answers when a coach submits again', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber')
+                .resolves([{ id: 'sub-1', email: 'coach@example.com', isSubscribedToCoachesWaitlist: true }]);
+            const updateStub = sinon.stub(Store.subscribers, 'updateSubscriber').resolves([{ id: 'sub-1' }]);
+
+            const res = buildRes();
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToCoachesWaitlist: true,
+                coachesWaitlistDetails: { clientCount: '41-plus' },
+            }) as any, res, (() => {}) as any);
+
+            expect(updateStub.args[0][0]).to.deep.equal({
+                coachesWaitlistDetails: JSON.stringify({ clientCount: '41-plus' }),
+            });
+            expect(res.statusCode).to.eq(200);
+            expect(res.body).to.deep.equal({ email: 'coach@example.com' });
+        });
+    });
+
+    /**
+     * Waitlist attribution. A waitlist signup is not a registration, so this column is the only
+     * place a paid click that ends on a waitlist can be tied back to its campaign.
+     */
+    describe('createSubscriber (attribution)', () => {
+        const leapd = {
+            utmSource: 'facebook',
+            utmMedium: 'paid_social',
+            utmCampaign: 'leapd-coaches-2026-11',
+            landingPath: '/coaches?token=secret',
+            surface: 'habits',
+            userId: 'injected',
+            somethingElse: 'DROP TABLE',
+        };
+        const stored = JSON.stringify({
+            utmSource: 'facebook',
+            utmMedium: 'paid_social',
+            utmCampaign: 'leapd-coaches-2026-11',
+            landingPath: '/coaches',
+            surface: 'habits',
+        });
+
+        it('stores sanitized attribution on a new row: known fields only, no query string', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber').resolves([]);
+            const createStub = sinon.stub(Store.subscribers, 'createSubscriber').resolves([{ id: 'sub-1' }]);
+
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToCoachesWaitlist: true,
+                userAcquisition: leapd,
+            }, 'habits') as any, buildRes(), (() => {}) as any);
+
+            expect(createStub.args[0][0].acquisition).to.eq(stored);
+        });
+
+        it('leaves the column out when no usable attribution arrives', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber').resolves([]);
+            const createStub = sinon.stub(Store.subscribers, 'createSubscriber').resolves([{ id: 'sub-1' }]);
+
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToIosWaitlist: true,
+                userAcquisition: { utmSource: '   ', bogus: 'x' },
+            }) as any, buildRes(), (() => {}) as any);
+
+            expect(createStub.args[0][0]).to.not.have.property('acquisition');
+        });
+
+        it('overwrites attribution when an existing address joins a new list', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber').resolves([{
+                id: 'sub-1', email: 'coach@example.com', isSubscribedToCoachesWaitlist: false, acquisition: { utmSource: 'google' },
+            }]);
+            const updateStub = sinon.stub(Store.subscribers, 'updateSubscriber').resolves([{ id: 'sub-1' }]);
+
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToCoachesWaitlist: true,
+                userAcquisition: leapd,
+            }) as any, buildRes(), (() => {}) as any);
+
+            expect(updateStub.args[0][0].acquisition).to.eq(stored);
+        });
+
+        it('keeps existing attribution when a coach only resubmits answers', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber').resolves([{
+                id: 'sub-1', email: 'coach@example.com', isSubscribedToCoachesWaitlist: true, acquisition: { utmSource: 'google' },
+            }]);
+            const updateStub = sinon.stub(Store.subscribers, 'updateSubscriber').resolves([{ id: 'sub-1' }]);
+
+            await createSubscriber(buildReq({
+                email: 'coach@example.com',
+                isSubscribedToCoachesWaitlist: true,
+                coachesWaitlistDetails: { clientCount: '1-5' },
+                userAcquisition: leapd,
+            }) as any, buildRes(), (() => {}) as any);
+
+            expect(updateStub.args[0][0]).to.not.have.property('acquisition');
+        });
+
+        it('never turns a plain duplicate subscribe into a success just because attribution arrived', async () => {
+            sinon.stub(Store.subscribers, 'findSubscriber')
+                .resolves([{ id: 'sub-1', email: 'a@example.com', isSubscribedToIosWaitlist: false }]);
+            const updateStub = sinon.stub(Store.subscribers, 'updateSubscriber').resolves([]);
+
+            const res = buildRes();
+            await createSubscriber(buildReq({ email: 'a@example.com', userAcquisition: leapd }) as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.eq(400);
+            expect(updateStub.called).to.eq(false);
+        });
+    });
+
+    describe('sanitizeCoachesWaitlistDetails', () => {
+        it('returns an empty object for anything that is not an object', () => {
+            expect(sanitizeCoachesWaitlistDetails(undefined)).to.deep.equal({});
+            expect(sanitizeCoachesWaitlistDetails('nutrition')).to.deep.equal({});
+        });
+
+        it('drops non-string values', () => {
+            expect(sanitizeCoachesWaitlistDetails({ clientCount: ['1-5'] })).to.deep.equal({});
         });
     });
 });

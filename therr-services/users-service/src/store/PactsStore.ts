@@ -1,6 +1,20 @@
 import KnexBuilder, { Knex } from 'knex';
+import { AccessLevels } from 'therr-js-utilities/constants';
 import { IConnection } from './connection';
-import { PACTS_TABLE_NAME, HABIT_GOALS_TABLE_NAME, PACT_MEMBERS_TABLE_NAME } from './tableNames';
+import {
+    PACTS_TABLE_NAME,
+    HABIT_GOALS_TABLE_NAME,
+    PACT_JOIN_REQUESTS_TABLE_NAME,
+    PACT_MEMBERS_TABLE_NAME,
+    USER_HABITS_TABLE_NAME,
+    USERS_TABLE_NAME,
+} from './tableNames';
+import {
+    IHabitMatchKey,
+    JOINABLE_PACT_STATUSES,
+    MAX_OPEN_PACT_MEMBERS,
+    OPEN_PACTS_LIST_LIMIT,
+} from '../utilities/openPacts';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -18,6 +32,8 @@ export interface ICreatePactParams {
     renewedFromPactId?: string;
     /** 1 for a first cycle; the predecessor's value plus one for a renewal. */
     renewalCycleNumber?: number;
+    /** Whether people outside the pact may ask to join it. See utilities/openPacts.ts. */
+    isOpen?: boolean;
 }
 
 /**
@@ -65,7 +81,82 @@ export interface IUpdatePactParams {
     longestPactStreak?: number;
     lastPactStreakDate?: string;
     isSolo?: boolean;
+    isOpen?: boolean;
 }
+
+/**
+ * One open pact as a prospective member sees it — enough to decide whether to ask, and nothing
+ * about the members beyond how many there are. See `getOpenPacts`.
+ */
+export interface IOpenPactRow {
+    id: string;
+    status: string;
+    habitGoalId: string;
+    durationDays: number;
+    startDate: Date | null;
+    endDate: Date | null;
+    createdAt: Date;
+    creatorUserId: string;
+    creatorUserName: string;
+    habitGoalName: string;
+    habitGoalEmoji: string | null;
+    habitGoalCategory: string | null;
+    habitGoalFrequencyType: string | null;
+    habitGoalFrequencyCount: number | null;
+    memberCount: number;
+    /** Every seat is taken. Only ever true when the listing was asked to `includeFull`. */
+    isFull: boolean;
+    hasPendingJoinRequest: boolean;
+}
+
+export interface IGetOpenPactsOptions {
+    /**
+     * List pacts with no seat left too, after every pact with one. Opt-in, because an installed
+     * build that predates `isFull` would offer "Ask to join" on a full pact and meet a 400.
+     */
+    includeFull?: boolean;
+}
+
+/**
+ * Someone who may want to join a newly opened pact: they track the same habit, are in no pact on
+ * it, and can be pushed to. See `getInterestedUsersForOpenPact`.
+ */
+export interface IOpenPactProspectRow {
+    userId: string;
+    settingsLocale: string | null;
+    settingsTimezone: string | null;
+    settingsQuietHoursStart: string | null;
+    settingsQuietHoursEnd: string | null;
+    settingsPreferredReminderTime: string | null;
+    settingsPreferredEveningReminderTime: string | null;
+}
+
+/**
+ * One unanswered pact the open-pact suggestion pass may prompt about, with what the prompt needs
+ * about its creator. See `getStalePendingForOpenSuggestion`.
+ */
+export interface IStalePendingPactRow {
+    pactId: string;
+    creatorUserId: string;
+    habitGoalId: string;
+    habitGoalName: string;
+    templateKey: string | null;
+    sourceTemplateKey: string | null;
+    userName: string | null;
+    firstName: string | null;
+    email: string | null;
+    isUnclaimed: boolean | null;
+    settingsEmailReminders: boolean | null;
+    settingsLocale: string | null;
+}
+
+// A pact's occupied seats: every member who is in it or has been asked and not yet answered. Left,
+// removed and declined members free their seat.
+const seatCountSql = () => `(SELECT COUNT(*) FROM ${PACT_MEMBERS_TABLE_NAME} AS seat`
+    + ` WHERE seat."pactId" = ${PACTS_TABLE_NAME}."id" AND seat."status" IN ('pending', 'active'))`;
+
+// Must stay the SQL twin of `normalizeHabitName` in utilities/openPacts.ts.
+const normalizedGoalNameSql = (table: string = HABIT_GOALS_TABLE_NAME) => `LOWER(REGEXP_REPLACE(TRIM(${table}."name"), '\\s+', ' ', 'g'))`;
 
 export default class PactsStore {
     db: IConnection;
@@ -108,6 +199,8 @@ export default class PactsStore {
                 `${HABIT_GOALS_TABLE_NAME}.category as habitGoalCategory`,
                 `${HABIT_GOALS_TABLE_NAME}.frequencyType as habitGoalFrequencyType`,
                 `${HABIT_GOALS_TABLE_NAME}.frequencyCount as habitGoalFrequencyCount`,
+                // So the pact screen knows to offer an amount field without a goal fetch.
+                `${HABIT_GOALS_TABLE_NAME}.amountUnit as habitGoalAmountUnit`,
                 supersededByPactIdSelect(),
             ])
             .from(PACTS_TABLE_NAME)
@@ -150,6 +243,18 @@ export default class PactsStore {
                 builder.where(`${PACTS_TABLE_NAME}.creatorUserId`, userId)
                     .orWhere(`${PACTS_TABLE_NAME}.partnerUserId`, userId)
                     .orWhereNotNull(`${PACT_MEMBERS_TABLE_NAME}.id`);
+            })
+            // A pact the user left (or was removed from) while it carries on for everyone else
+            // is not theirs any more. Listed, it came back with the pact's own status — still
+            // `active` — so the app went on showing a pact they had walked out of as running.
+            // Once the pact itself has ended it is history, and stays listed: the 1:1 abandoner's
+            // own row is `left` too, and their abandoned pact must not vanish from their list.
+            // Spelled out rather than `whereNot`, which a missing member row (NULL status) would
+            // turn into NULL and drop every legacy pact with no pact_members rows.
+            .andWhere((visible) => {
+                visible.whereNull(`${PACT_MEMBERS_TABLE_NAME}.id`)
+                    .orWhereNotIn(`${PACT_MEMBERS_TABLE_NAME}.status`, ['left', 'removed'])
+                    .orWhereNotIn(`${PACTS_TABLE_NAME}.status`, ['pending', 'active']);
             })
             .orderBy(`${PACTS_TABLE_NAME}.createdAt`, 'desc');
 
@@ -463,6 +568,343 @@ export default class PactsStore {
      */
     setSolo(id: string) {
         return this.update(id, { isSolo: true });
+    }
+
+    setOpen(id: string, isOpen: boolean) {
+        return this.update(id, { isOpen });
+    }
+
+    /**
+     * Open pacts someone outside them could ask to join, optionally only those on the same habit as
+     * `matchKey` (see `getHabitMatchKey`). Never the viewer's own, never one they are already in or
+     * invited to, never a full or finished one, never one whose creator deleted their account.
+     *
+     * `hasPendingJoinRequest` is the viewer's own request state, so the list can show "Requested"
+     * instead of offering the button twice.
+     *
+     * Store-review / QA accounts (AccessLevels.TEST_ACCOUNT) and real users are kept apart in both
+     * directions: a reviewer's open pact is never offered to a real user, and a reviewer is only
+     * offered other test accounts' pacts, so their join request can never land on a stranger.
+     *
+     * With `includeFull`, a pact with no seat left is listed too (`isFull`), but always after every
+     * pact that still has one — it is there so the list does not silently lose a pact someone was
+     * looking at, not to compete with the ones they can actually ask to join.
+     */
+    getOpenPacts(
+        viewerUserId: string,
+        matchKey?: IHabitMatchKey,
+        limit = OPEN_PACTS_LIST_LIMIT,
+        viewerIsTestAccount = false,
+        { includeFull = false }: IGetOpenPactsOptions = {},
+    ): Promise<IOpenPactRow[]> {
+        let queryString = knexBuilder
+            .select([
+                `${PACTS_TABLE_NAME}.id`,
+                `${PACTS_TABLE_NAME}.status`,
+                `${PACTS_TABLE_NAME}.habitGoalId`,
+                `${PACTS_TABLE_NAME}.durationDays`,
+                `${PACTS_TABLE_NAME}.startDate`,
+                `${PACTS_TABLE_NAME}.endDate`,
+                `${PACTS_TABLE_NAME}.createdAt`,
+                `${PACTS_TABLE_NAME}.creatorUserId`,
+                `${USERS_TABLE_NAME}.userName as creatorUserName`,
+                `${HABIT_GOALS_TABLE_NAME}.name as habitGoalName`,
+                `${HABIT_GOALS_TABLE_NAME}.emoji as habitGoalEmoji`,
+                `${HABIT_GOALS_TABLE_NAME}.category as habitGoalCategory`,
+                `${HABIT_GOALS_TABLE_NAME}.frequencyType as habitGoalFrequencyType`,
+                `${HABIT_GOALS_TABLE_NAME}.frequencyCount as habitGoalFrequencyCount`,
+                knexBuilder.raw(`${seatCountSql()} as "memberCount"`),
+                knexBuilder.raw(`(${seatCountSql()} >= ?) as "isFull"`, [MAX_OPEN_PACT_MEMBERS]),
+                knexBuilder.raw(
+                    `EXISTS (SELECT 1 FROM ${PACT_JOIN_REQUESTS_TABLE_NAME} AS jr`
+                    + ` WHERE jr."pactId" = ${PACTS_TABLE_NAME}."id" AND jr."requesterUserId" = ? AND jr."status" = 'pending')`
+                    + ' as "hasPendingJoinRequest"',
+                    [viewerUserId],
+                ),
+            ])
+            .from(PACTS_TABLE_NAME)
+            .innerJoin(HABIT_GOALS_TABLE_NAME, `${PACTS_TABLE_NAME}.habitGoalId`, `${HABIT_GOALS_TABLE_NAME}.id`)
+            .innerJoin(USERS_TABLE_NAME, `${PACTS_TABLE_NAME}.creatorUserId`, `${USERS_TABLE_NAME}.id`)
+            .where(`${PACTS_TABLE_NAME}.isOpen`, true)
+            .whereIn(`${PACTS_TABLE_NAME}.status`, JOINABLE_PACT_STATUSES)
+            .andWhere((builder) => {
+                builder.whereNull(`${PACTS_TABLE_NAME}.endDate`)
+                    .orWhere(`${PACTS_TABLE_NAME}.endDate`, '>', new Date());
+            })
+            .andWhereNot(`${PACTS_TABLE_NAME}.creatorUserId`, viewerUserId)
+            .andWhere((builder) => {
+                builder.where(`${USERS_TABLE_NAME}.settingsIsAccountSoftDeleted`, false)
+                    .orWhereNull(`${USERS_TABLE_NAME}.settingsIsAccountSoftDeleted`);
+            })
+            .andWhereRaw(
+                `NOT EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS mine`
+                + ` WHERE mine."pactId" = ${PACTS_TABLE_NAME}."id" AND mine."userId" = ? AND mine."status" IN ('pending', 'active'))`,
+                [viewerUserId],
+            )
+            .andWhereRaw(
+                `(COALESCE(${USERS_TABLE_NAME}."accessLevels", '[]'::jsonb) @> '["${AccessLevels.TEST_ACCOUNT}"]'::jsonb) = ?`,
+                [viewerIsTestAccount],
+            );
+
+        if (matchKey) {
+            const { templateKey, normalizedName } = matchKey;
+            if (!templateKey && !normalizedName) {
+                return Promise.resolve([]);
+            }
+            queryString = queryString.andWhere((builder) => {
+                if (templateKey) {
+                    builder.where(`${HABIT_GOALS_TABLE_NAME}.templateKey`, templateKey)
+                        .orWhere(`${HABIT_GOALS_TABLE_NAME}.sourceTemplateKey`, templateKey);
+                }
+                if (normalizedName) {
+                    builder.orWhereRaw(`${normalizedGoalNameSql()} = ?`, [normalizedName]);
+                }
+            });
+        }
+
+        if (includeFull) {
+            // Full pacts last. Ordered here rather than after the fact so the limit keeps the pacts
+            // with room, and a page of twenty full pacts can never crowd out one that is joinable.
+            queryString = queryString.orderByRaw(`(${seatCountSql()} >= ?) ASC`, [MAX_OPEN_PACT_MEMBERS]);
+        } else {
+            queryString = queryString.andWhereRaw(`${seatCountSql()} < ?`, [MAX_OPEN_PACT_MEMBERS]);
+        }
+
+        queryString = queryString
+            .orderBy(`${PACTS_TABLE_NAME}.updatedAt`, 'desc')
+            .limit(Math.max(1, Math.min(limit, OPEN_PACTS_LIST_LIMIT)));
+
+        return this.db.read.query(queryString.toString())
+            .then((response) => response.rows.map((row: any) => ({
+                ...row,
+                memberCount: parseInt(row.memberCount ?? '0', 10),
+                isFull: !!row.isFull,
+                hasPendingJoinRequest: !!row.hasPendingJoinRequest,
+            })));
+    }
+
+    /**
+     * Makes `toUserId` the pact's creator — its host, the one who answers join requests. Conditional
+     * on `fromUserId` still being the creator, so an overlapping digest run (or anything else that
+     * moved the pact first) gets undefined back and hands nothing off twice. `partnerUserId` is the
+     * legacy 1:1 column; it is cleared if it named the new host, who cannot be both.
+     * Used only by helpers/openPactHandoff.ts.
+     */
+    transferCreator(id: string, fromUserId: string, toUserId: string): Promise<any | undefined> {
+        const queryString = knexBuilder
+            .where({ id, creatorUserId: fromUserId })
+            .update({
+                creatorUserId: toUserId,
+                partnerUserId: knexBuilder.raw('CASE WHEN "partnerUserId" = ? THEN NULL ELSE "partnerUserId" END', [toUserId]),
+                updatedAt: new Date(),
+            })
+            .into(PACTS_TABLE_NAME)
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /** Occupied seats on one pact — see `seatCountSql`. Checked again at approval time. */
+    countSeats(id: string): Promise<number> {
+        const queryString = knexBuilder
+            .from(PACT_MEMBERS_TABLE_NAME)
+            .where({ pactId: id })
+            .whereIn('status', ['pending', 'active'])
+            .count('id as count')
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => parseInt(response.rows[0]?.count ?? '0', 10));
+    }
+
+    /**
+     * First-cycle pacts nobody has accepted, created inside the suggestion window, that have not
+     * been prompted about yet — the population of the digest's open-pact suggestion pass.
+     *
+     * `status = 'pending'` already means no invitee accepted (the first acceptance activates the
+     * pact); the EXISTS keeps out a pending pact with no invitees left to wait on. Renewals are
+     * excluded: their invitees are past partners, a different situation from strangers who never
+     * answered.
+     */
+    getStalePendingForOpenSuggestion(createdBefore: Date, createdAfter: Date, limit: number): Promise<IStalePendingPactRow[]> {
+        const queryString = knexBuilder
+            .select([
+                `${PACTS_TABLE_NAME}.id as pactId`,
+                `${PACTS_TABLE_NAME}.creatorUserId`,
+                `${PACTS_TABLE_NAME}.habitGoalId`,
+                `${HABIT_GOALS_TABLE_NAME}.name as habitGoalName`,
+                `${HABIT_GOALS_TABLE_NAME}.templateKey`,
+                `${HABIT_GOALS_TABLE_NAME}.sourceTemplateKey`,
+                `${USERS_TABLE_NAME}.userName`,
+                `${USERS_TABLE_NAME}.firstName`,
+                `${USERS_TABLE_NAME}.email`,
+                `${USERS_TABLE_NAME}.isUnclaimed`,
+                `${USERS_TABLE_NAME}.settingsEmailReminders`,
+                `${USERS_TABLE_NAME}.settingsLocale`,
+            ])
+            .from(PACTS_TABLE_NAME)
+            .innerJoin(HABIT_GOALS_TABLE_NAME, `${PACTS_TABLE_NAME}.habitGoalId`, `${HABIT_GOALS_TABLE_NAME}.id`)
+            .innerJoin(USERS_TABLE_NAME, `${PACTS_TABLE_NAME}.creatorUserId`, `${USERS_TABLE_NAME}.id`)
+            .where(`${PACTS_TABLE_NAME}.status`, 'pending')
+            .whereNull(`${PACTS_TABLE_NAME}.renewedFromPactId`)
+            .whereNull(`${PACTS_TABLE_NAME}.openSuggestionSentAt`)
+            .andWhere(`${PACTS_TABLE_NAME}.createdAt`, '<=', createdBefore)
+            .andWhere(`${PACTS_TABLE_NAME}.createdAt`, '>=', createdAfter)
+            .andWhere((builder) => {
+                builder.where(`${USERS_TABLE_NAME}.settingsIsAccountSoftDeleted`, false)
+                    .orWhereNull(`${USERS_TABLE_NAME}.settingsIsAccountSoftDeleted`);
+            })
+            .andWhereRaw(
+                `EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS invitee`
+                + ` WHERE invitee."pactId" = ${PACTS_TABLE_NAME}."id" AND invitee."role" = 'partner' AND invitee."status" = 'pending')`,
+            )
+            .orderBy(`${PACTS_TABLE_NAME}.createdAt`, 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Claims the once-per-pact open-pact suggestion. Conditional on it being unclaimed, so two
+     * overlapping digest runs cannot both send; the loser gets false. Claimed *before* sending —
+     * a crash between claim and send costs one suggestion, which is the right way round for a
+     * nice-to-have prompt.
+     */
+    claimOpenSuggestion(id: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .where({ id })
+            .whereNull('openSuggestionSentAt')
+            .update({ openSuggestionSentAt: new Date() })
+            .into(PACTS_TABLE_NAME)
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
+    /**
+     * Claims a pact's first opening (see migration 20261113000001). Conditional on it being
+     * unclaimed, so a pact toggled closed and open again — or two racing requests — claims once;
+     * the loser gets false. Whatever is paid for opening a pact is paid only on a true.
+     */
+    claimFirstOpen(id: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .where({ id, isOpen: true })
+            .whereNull('firstOpenedAt')
+            .update({ firstOpenedAt: new Date() })
+            .into(PACTS_TABLE_NAME)
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
+    /**
+     * People who may want to join a newly opened pact on the habit `matchKey` describes: they
+     * actively track the same habit (see `getHabitMatchKey`), and are in no pending or active pact
+     * on it — someone who already has partners for this habit is not looking for more. "On it"
+     * means any pact whose goal matches the same key, not only one on the very goal row the match
+     * came through: a user tracking their own "Morning run" while in a pact on the template one
+     * is already partnered for that habit. Never the
+     * pact's own members, never a soft-deleted account, never someone who muted habit reminders.
+     *
+     * Test accounts and real users are kept apart exactly as `getOpenPacts` keeps them, so a store
+     * reviewer's pact is never announced to a real user and a real user's never to a reviewer.
+     *
+     * Most recently started tracking first: the freshest intent is the likeliest to act. Whether
+     * they have the Habits app to receive the push is decided by the caller, from the brand-scoped
+     * device-token store, which this table may not reference directly.
+     */
+    getInterestedUsersForOpenPact(
+        pactId: string,
+        matchKey: IHabitMatchKey,
+        isTestAccountPact: boolean,
+        limit: number,
+    ): Promise<IOpenPactProspectRow[]> {
+        const { templateKey, normalizedName } = matchKey;
+        if (!templateKey && !normalizedName) {
+            return Promise.resolve([]);
+        }
+
+        // The same habit match, applied to the goal behind each pact the user is already in.
+        const busyGoalMatch: string[] = [`busyPact."habitGoalId" = ${USER_HABITS_TABLE_NAME}."habitGoalId"`];
+        const busyGoalBindings: string[] = [];
+        if (templateKey) {
+            busyGoalMatch.push('busyGoal."templateKey" = ?', 'busyGoal."sourceTemplateKey" = ?');
+            busyGoalBindings.push(templateKey, templateKey);
+        }
+        if (normalizedName) {
+            busyGoalMatch.push(`${normalizedGoalNameSql('busyGoal')} = ?`);
+            busyGoalBindings.push(normalizedName);
+        }
+
+        const queryString = knexBuilder
+            .select([
+                `${USER_HABITS_TABLE_NAME}.userId`,
+                knexBuilder.raw(`MAX(${USER_HABITS_TABLE_NAME}."startedAt") as "lastStartedAt"`),
+                `${USERS_TABLE_NAME}.settingsLocale`,
+                `${USERS_TABLE_NAME}.settingsTimezone`,
+                `${USERS_TABLE_NAME}.settingsQuietHoursStart`,
+                `${USERS_TABLE_NAME}.settingsQuietHoursEnd`,
+                `${USERS_TABLE_NAME}.settingsPreferredReminderTime`,
+                `${USERS_TABLE_NAME}.settingsPreferredEveningReminderTime`,
+            ])
+            .from(USER_HABITS_TABLE_NAME)
+            .innerJoin(HABIT_GOALS_TABLE_NAME, `${USER_HABITS_TABLE_NAME}.habitGoalId`, `${HABIT_GOALS_TABLE_NAME}.id`)
+            .innerJoin(USERS_TABLE_NAME, `${USER_HABITS_TABLE_NAME}.userId`, `${USERS_TABLE_NAME}.id`)
+            .where(`${USER_HABITS_TABLE_NAME}.status`, 'active')
+            .andWhere((builder) => {
+                if (templateKey) {
+                    builder.where(`${HABIT_GOALS_TABLE_NAME}.templateKey`, templateKey)
+                        .orWhere(`${HABIT_GOALS_TABLE_NAME}.sourceTemplateKey`, templateKey);
+                }
+                if (normalizedName) {
+                    builder.orWhereRaw(`${normalizedGoalNameSql()} = ?`, [normalizedName]);
+                }
+            })
+            .andWhere((builder) => {
+                builder.where(`${USERS_TABLE_NAME}.settingsIsAccountSoftDeleted`, false)
+                    .orWhereNull(`${USERS_TABLE_NAME}.settingsIsAccountSoftDeleted`);
+            })
+            .andWhere((builder) => {
+                builder.where(`${USERS_TABLE_NAME}.settingsPushHabitReminders`, true)
+                    .orWhereNull(`${USERS_TABLE_NAME}.settingsPushHabitReminders`);
+            })
+            .andWhereRaw(
+                `NOT EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS own`
+                + ` WHERE own."pactId" = ? AND own."userId" = ${USER_HABITS_TABLE_NAME}."userId")`,
+                [pactId],
+            )
+            .andWhereRaw(
+                `NOT EXISTS (SELECT 1 FROM ${PACT_MEMBERS_TABLE_NAME} AS busy`
+                + ` INNER JOIN ${PACTS_TABLE_NAME} AS busyPact ON busyPact."id" = busy."pactId"`
+                + ` INNER JOIN ${HABIT_GOALS_TABLE_NAME} AS busyGoal ON busyGoal."id" = busyPact."habitGoalId"`
+                + ` WHERE busy."userId" = ${USER_HABITS_TABLE_NAME}."userId"`
+                + ` AND (${busyGoalMatch.join(' OR ')})`
+                + ' AND busy."status" IN (\'pending\', \'active\')'
+                + ' AND busyPact."status" IN (\'pending\', \'active\'))',
+                busyGoalBindings,
+            )
+            .andWhereRaw(
+                `(COALESCE(${USERS_TABLE_NAME}."accessLevels", '[]'::jsonb) @> '["${AccessLevels.TEST_ACCOUNT}"]'::jsonb) = ?`,
+                [isTestAccountPact],
+            )
+            .groupBy([
+                `${USER_HABITS_TABLE_NAME}.userId`,
+                `${USERS_TABLE_NAME}.settingsLocale`,
+                `${USERS_TABLE_NAME}.settingsTimezone`,
+                `${USERS_TABLE_NAME}.settingsQuietHoursStart`,
+                `${USERS_TABLE_NAME}.settingsQuietHoursEnd`,
+                `${USERS_TABLE_NAME}.settingsPreferredReminderTime`,
+                `${USERS_TABLE_NAME}.settingsPreferredEveningReminderTime`,
+            ])
+            .orderBy('lastStartedAt', 'desc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
     }
 
     delete(id: string, userId: string) {

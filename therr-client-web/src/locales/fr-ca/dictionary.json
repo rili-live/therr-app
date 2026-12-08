@@ -154,7 +154,11 @@
       "inputPlaceholder": "Écrivez un message...",
       "welcome": "Ceci est le début d'une nouvelle conversation...",
       "panelTitle": "Messagerie",
-      "noRecentConversations": "Aucune conversation récente"
+      "noRecentConversations": "Aucune conversation récente",
+      "reactions": {
+        "reactWith": "Réagir avec {emoji}",
+        "removeMine": "Retirer votre réaction {emoji}"
+      }
     },
     "messagesMenu": {
       "buttons": {
@@ -532,6 +536,7 @@
       "backToParent": "Retour au fil"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Rejoins ce groupe pour publier",
       "pageTitle": "Clavardage hébergé",
       "welcome": "Bienvenue!",
       "inputPlaceholder": "Écrivez un message",
@@ -979,6 +984,7 @@
     },
     "inviteLanding": {
       "title": "{username} vous a invité sur Therr!",
+      "titleGeneric": "Vous avez été invité sur Therr!",
       "description": "Rejoignez l'application de communauté locale et de récompenses. Inscrivez-vous avec leur code d'invitation et vous gagnez tous les deux des pièces!",
       "joinButton": "Rejoindre et gagner 5 pièces",
       "appStoreText": "Aussi disponible sur mobile",

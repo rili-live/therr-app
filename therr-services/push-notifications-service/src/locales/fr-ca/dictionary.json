@@ -8,6 +8,20 @@
       "title": "Jalon du classement!",
       "body": "Tu viens de grimper au rang #{rank} du classement de cette semaine. Continue de gagner des XP pour défendre ta place!"
     },
+    "leaderboardDemotionRisk": {
+      "title": "Tu es sous la ligne de relégation",
+      "bodyDays": "Tu es au rang #{rank} de ta ligue, à {pointsBehind} XP de la zone sûre. La semaine se termine dans {daysLeft} jours — fais ton suivi aujourd'hui pour ne pas descendre de ligue!",
+      "bodyHours": "Tu es au rang #{rank} de ta ligue, à {pointsBehind} XP de la zone sûre. La semaine se termine dans {hoursLeft} heures — fais ton suivi aujourd'hui pour ne pas descendre de ligue!"
+    },
+    "leaderboardPodiumWithinReach": {
+      "title": "Le podium est à ta portée",
+      "body": "Tu es au rang #{rank}, à seulement {pointsBehind} XP du #3. Le classement se réinitialise dans {hoursLeft} heures — un dernier effort pourrait suffire!"
+    },
+    "leaderboardRankLost": {
+      "title": "Sorti du top 3",
+      "body": "{userName} vient de te dépasser — tu es au rang #{rank} du classement de cette semaine. Gagne quelques XP aujourd'hui pour reprendre ta place!",
+      "bodyAnonymous": "Quelqu'un vient de te dépasser — tu es au rang #{rank} du classement de cette semaine. Gagne quelques XP aujourd'hui pour reprendre ta place!"
+    },
     "connectionRequestAccepted": {
       "title": "Vous êtes connectés!",
       "body": "{userName} a accepté ta demande — dis bonjour et commence une conversation!",
@@ -88,6 +102,18 @@
       "body": "{userName} a republié ta publication — elle rejoint un nouveau public",
       "pressActionView": "Voir la publication"
     },
+    "dropReceived": {
+      "title": "{userName} t'a laissé un drop",
+      "body": "Il t'attend à {placeName}. Vas-y pour l'ouvrir",
+      "bodyNoPlace": "Il t'attend à un endroit choisi pour toi. Vas-y pour l'ouvrir",
+      "pressActionView": "Voir où"
+    },
+    "dropOpened": {
+      "title": "Ton drop a été ouvert",
+      "body": "{userName} a trouvé le drop que tu as laissé à {placeName}",
+      "bodyNoPlace": "{userName} a trouvé le drop que tu lui as laissé",
+      "pressActionView": "Voir le drop"
+    },
     "newAreasActivated": {
       "title": "Nouveaux secteurs débloqués!",
       "body": "Tu viens de débloquer {totalAreasActivated} nouveau(x) secteur(s) — explore ce qui a été partagé à proximité"
@@ -99,7 +125,7 @@
     },
     "unclaimedAchievementsReminder": {
       "title": "Des récompenses t'attendent",
-      "body": "Tu as {achievementsCount} récompense(s) non réclamée(s) — ne les laisse pas passer!"
+      "body": "Tu as {achievementsCount} récompense(s) qui t'attendent — appuie pour les récupérer."
     },
     "unreadNotificationsReminder": {
       "title": "Tu as des nouveautés",
@@ -110,14 +136,21 @@
       "body": "Partage ton lien d'invitation et vous gagnerez tous les deux des récompenses quand tes amis s'inscriront!"
     },
     "streakAtRisk": {
-      "title": "Ne brise pas ta série",
-      "body": "Ta série de {streakCount} jours sur {habitName} est en jeu — enregistre-toi avant minuit pour la garder.",
-      "bodyWithFreeze": "Ta série de {streakCount} jours sur {habitName} est en jeu. Un gel de série couvrira ce soir si tu manques ({freezesRemaining} restant(s)) — mais t'enregistrer te le garde en réserve.",
-      "bodyMultiple": "{habitCount} séries sont en jeu — {habitNames}. Enregistre-toi avant minuit pour les garder."
+      "title": "Continue ta série",
+      "body": "Ta série de {streakCount} jours sur {habitName} t'attend aujourd'hui. Un suivi avant la fin de la journée la prolonge.",
+      "bodyWithFreeze": "Ta série de {streakCount} jours sur {habitName} t'attend aujourd'hui. Un gel de série te couvre si tu manques ({freezesRemaining} restant(s)) — et t'enregistrer te le garde en réserve.",
+      "bodyMultiple": "{habitCount} séries t'attendent aujourd'hui — {habitNames}. Enregistre-toi avant la fin de la journée pour les prolonger.",
+      "bodyWeekly": "{weekDone} sur {weekTarget} pour {habitName} cette semaine, et il reste {daysLeft} jour(s). Garde tes {streakCount} d'affilée.",
+      "bodyOfferPause": "Ta série de {streakCount} jours sur {habitName} t'attend aujourd'hui et tu n'as plus de gels de série. Fais ton suivi avant la fin de la journée pour la prolonger — ou mets-la en pause si tu as besoin d'un répit."
     },
     "streakFreezeUsed": {
       "title": "Ta série a tenu",
       "body": "Tu as manqué une journée sur {habitName}, alors un gel de série l'a couverte — ta série de {streakCount} jours est intacte. Il t'en reste {freezesRemaining}."
+    },
+    "pledgeMissed": {
+      "title": "Ton engagement pour {habitName}",
+      "body": "Tu n'as pas atteint ton objectif {habitName} la semaine dernière. Ton engagement : {pledgeAmount} $ US à {charityName}. Ouvre l'appli quand tu voudras l'honorer.",
+      "charityFallback": "un organisme de bienfaisance"
     },
     "streakBroken": {
       "title": "Série réinitialisée",
@@ -133,11 +166,16 @@
     },
     "partnerCheckedIn": {
       "title": "{partnerName} vient de s'enregistrer",
-      "body": "{partnerName} a atteint le jour {streakCount} sur {habitName} — ne te laisse pas distancer."
+      "body": "{partnerName} a atteint le jour {streakCount} sur {habitName} — enregistre-toi et gardez le rythme ensemble."
     },
     "partnerMissedDay": {
       "title": "{partnerName} a manqué un jour",
       "body": "{partnerName} n'a pas enregistré {habitName} hier — envoie-lui un peu de soutien."
+    },
+    "pactMessage": {
+      "title": "Pacte {habitName}",
+      "body": "{userName} : {messagePreview}",
+      "bodyNoPreview": "{userName} a envoyé un message à ton pacte."
     },
     "partnerCelebrated": {
       "title": "{partnerName} t'a envoyé une célébration",
@@ -157,38 +195,129 @@
     },
     "pactAccepted": {
       "title": "Pacte accepté!",
-      "body": "{partnerName} est partant. Vous êtes engagés sur {habitName} — le premier enregistrement lance la série."
+      "body": "{partnerName} est partant. Vous êtes engagés sur {habitName} — le premier suivi lance la série."
     },
     "pactDeclined": {
       "title": "Pacte refusé",
       "body": "{partnerName} ne peut pas s'engager sur celui-ci. Invite quelqu'un d'autre pour garder l'objectif vivant."
+    },
+    "pactMemberLeft": {
+      "title": "Départ dans ton pacte",
+      "body": "{partnerName} a quitté ton pacte de groupe. Les autres sont toujours là — ta série continue."
     },
     "pactCompleted": {
       "title": "Pacte complété!",
       "body": "Toi et {partnerName} avez terminé votre pacte sur {habitName} — une victoire pour vous deux."
     },
     "pactExpiring": {
-      "title": "Ton pacte arrive à sa fin",
-      "body": "Il reste {daysRemaining} jour(s) sur ton pacte {habitName} — termine en force."
+      "title": "{habitName} : il reste {daysRemaining} jour(s)",
+      "body": "Renouvelle maintenant pour {durationDays} jours de plus, en un toucher.",
+      "bodyWithStreak": "Tu es à {streakCount} jours de série. Renouvelle pour {durationDays} jours de plus et continue."
     },
     "pactEnded": {
       "title": "Ton pacte {habitName} est terminé",
-      "body": "{durationDays} jours accomplis. La plupart des habitudes prennent des mois, pas des semaines — lance un nouveau cycle et ta série se poursuit."
+      "body": "{durationDays} jours accomplis. La plupart des habitudes prennent des mois, pas des semaines — lance un nouveau cycle et ta série se poursuit.",
+      "bodyWithStreak": "Ta série de {streakCount} jours te suit. Lance {durationDays} jours de plus en un toucher."
+    },
+    "pactJoinRequested": {
+      "title": "Nouvelle demande pour ton pacte",
+      "body": "{userName} a demandé à se joindre à ton pacte {habitName}. Ouvre le pacte pour accepter ou refuser."
+    },
+    "pactJoinApproved": {
+      "title": "Tu es dedans!",
+      "body": "{userName} t'a accepté dans son pacte {habitName}. Fais ton suivi aujourd'hui pour commencer.",
+      "bodyHandoff": "Tu fais partie du pacte {habitName}. {userName} l'anime maintenant. Fais ton suivi aujourd'hui pour commencer.",
+      "bodyHandoffHost": "Le créateur du pacte {habitName} ne répond plus : c'est toi qui l'animes maintenant. Fais ton suivi aujourd'hui et réponds à ceux qui demandent à se joindre.",
+      "titleNewHost": "Ton pacte a un nouvel animateur",
+      "bodyHandoffFormerCreator": "Quelqu'un a demandé à se joindre à ton pacte {habitName} pendant une semaine sans suivi de ta part, alors {userName} l'anime maintenant. Il est toujours ouvert : demande à te joindre de nouveau quand tu veux.",
+      "bodyHandoffPartner": "{userName} anime maintenant ton pacte {habitName}. Rien d'autre ne change : continue ton suivi.",
+      "titleBuddyMatched": "Tu as un partenaire de pacte",
+      "bodyBuddyMatched": "{userName} vient aussi de commencer {habitName}, et vous êtes jumelés. Dis-lui bonjour dans le clavardage du pacte et fais ton suivi aujourd'hui."
+    },
+    "openPactSuggestion": {
+      "title": "Toujours en attente d'un partenaire?",
+      "body": "Personne n'a encore répondu à ton invitation {habitName}. D'autres le font dans des pactes ouverts — demande à t'y joindre."
+    },
+    "openPactAvailable": {
+      "title": "Un nouveau pacte {habitName} est ouvert",
+      "body": "Quelqu'un vient d'ouvrir un pacte {habitName} avec des places libres. Demande à t'y joindre — les suivis en pacte ouvert rapportent de l'XP en bonus."
+    },
+    "habitsFirstHabitNudge": {
+      "title": "Le jour 1 prend dix secondes",
+      "body": "Choisis une habitude et fais ton premier suivi. C'est ta série qui commence."
+    },
+    "pactInviteUnclaimed": {
+      "title": "{partnerName} ne s'est pas encore joint",
+      "body": "Ton invitation pour {habitName} attend toujours. Renvoie-la — un rappel de ta part marche mieux qu'un des nôtres."
+    },
+    "habitsFounderOffer": {
+      "title": "{checkinCount} suivis. Tu bâtis quelque chose.",
+      "body": "Obtiens Plus à vie en un seul paiement sur Google Play : habitudes illimitées, rien à renouveler."
+    },
+    "habitsNewYearPact": {
+      "title": "Nouvelle année, nouveau pacte",
+      "body": "Choisis ton habitude pour {year} et invite un ami à commencer avec toi le 1er janvier."
+    },
+    "habitsSoloGraceEnding": {
+      "title": "Ta semaine en solo pour {habitName} se termine demain",
+      "body": "Invite un ami pour continuer à t'enregistrer seul, ou commencez un pacte ensemble."
+    },
+    "pactAutoContinued": {
+      "title": "Pacte {habitName} : le cycle {cycleNumber} a commencé",
+      "body": "Tout le monde dans ton pacte a été au rendez-vous, alors on vous garde ensemble {durationDays} jours de plus. Tu peux quitter quand tu veux."
+    },
+    "challengeJoined": {
+      "title": "{userName} a rejoint ton défi",
+      "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance."
+    },
+    "habitsReferralRewardEarned": {
+      "title": "Tu as débloqué Friends with Habits Plus à vie",
+      "body": "Tes amis ont été constants, alors Plus est à toi pour la vie. Sans rien payer. Merci de les avoir amenés."
     },
     "dailyHabitReminder": {
       "title": "C'est l'heure de t'enregistrer",
       "body": "Enregistre {habitName} aujourd'hui — un seul enregistrement lance ta série.",
-      "bodyMultiple": "{habitCount} habitudes t'attendent aujourd'hui — {habitNames}. Un seul enregistrement te lance."
+      "bodyMultiple": "{habitCount} habitudes t'attendent aujourd'hui — {habitNames}. Un seul enregistrement te lance.",
+      "bodyWeekly": "{weekDone} sur {weekTarget} pour {habitName} cette semaine — il reste {daysLeft} jour(s) pour la terminer."
+    },
+    "habitRetention": {
+      "firstCheckin": {
+        "title": "Jour 1 de {habitName}",
+        "body": "Un toucher et ta série commence aujourd’hui.",
+        "bodyWithPartner": "{partnerName} est partant. Un toucher et ta série commence aujourd’hui."
+      },
+      "dayTwo": {
+        "title": "Jour 2 de {habitName}",
+        "body": "Hier, tu as commencé. Aujourd’hui, ça devient une série.",
+        "bodyWithPartner": "{partnerName} est avec toi là-dedans. Aujourd’hui, ça devient une série."
+      },
+      "comeback": {
+        "title": "{habitName} t’attend toujours",
+        "body": "Un enregistrement relance tout, et le premier au retour te donne un bonus de retour.",
+        "bodyWithPartner": "{partnerName} est toujours là. Un enregistrement relance tout, avec un bonus de retour."
+      },
+      "comebackNoBonus": {
+        "title": "{habitName} t’attend toujours",
+        "body": "Un enregistrement relance tout. Rien à rattraper.",
+        "bodyWithPartner": "{partnerName} est toujours là. Un enregistrement relance tout."
+      },
+      "freshStart": {
+        "title": "Tu veux toujours commencer {habitName}?",
+        "body": "Le jour 1, c’est un toucher. Rien à rattraper.",
+        "bodyWithPartner": "{partnerName} est prêt quand tu l’es. Le jour 1, c’est un toucher."
+      }
     },
     "morningMotivation": {
       "title": "Bon matin",
       "body": "Aujourd'hui est une nouvelle chance de bâtir l'habitude à laquelle tu t'es engagé. Allons-y."
     },
     "eveningCheckIn": {
-      "title": "Dernière chance ce soir",
-      "body": "Ta série de {streakCount} jours sur {habitName} se termine à minuit. Un seul suivi la garde en vie.",
-      "bodyWithFreeze": "Ta série de {streakCount} jours sur {habitName} se termine à minuit. Un gel de série te couvrira ({freezesRemaining} restant(s)) — mais t'enregistrer maintenant te le garde en réserve.",
-      "bodyMultiple": "Dernier appel pour {habitCount} séries — {habitNames}. Enregistre-toi avant minuit pour les garder."
+      "title": "Ta chance de prolonger ta série",
+      "body": "Prolonge ta série de {streakCount} jours sur {habitName} avant la fin de la soirée. Un seul suivi suffit.",
+      "bodyWithFreeze": "Prolonge ta série de {streakCount} jours sur {habitName} avant la fin de la soirée. Un gel de série te couvre ({freezesRemaining} restant(s)) — et t'enregistrer maintenant te le garde en réserve.",
+      "bodyMultiple": "Il reste du temps ce soir pour prolonger {habitCount} séries — {habitNames}.",
+      "bodyWeekly": "{weekDone} sur {weekTarget} pour {habitName}, avec {daysLeft} jour(s) restants. Un suivi ce soir garde ta semaine sur la bonne voie.",
+      "bodyOfferPause": "Prolonge ta série de {streakCount} jours sur {habitName} avant la fin de la soirée — ou, sans gel restant, mets-la en pause pour la protéger pendant ton répit."
     },
     "weeklyRecap": {
       "title": "Ta semaine en revue",
@@ -217,10 +346,29 @@
       "title": "Envie de relancer {habitName}?",
       "body": "Tu l'as déjà tenue {bestStreakCount} jours — ça ne s'efface pas. Prêt à repartir sur une nouvelle série?"
     },
+    "habitPauseReminder": {
+      "week": {
+        "title": "Prêt à reprendre {habitName}?",
+        "body": "Ça fait une semaine que tu as mis en pause. Reprends quand tu veux : un seul suivi relance tout.",
+        "bodyWithStreak": "Ça fait une semaine que tu as mis en pause. Ta série de {streakCount} jours est là où tu l'as laissée : un seul suivi la relance."
+      },
+      "twoWeeks": {
+        "title": "Toujours en pause pour {habitName}?",
+        "body": "Deux semaines en pause. Un petit suivi aujourd'hui, c'est tout ce qu'il faut pour repartir.",
+        "bodyWithStreak": "Deux semaines en pause, et ta série de {streakCount} jours est toujours protégée. Un petit suivi aujourd'hui la relance."
+      },
+      "final": {
+        "title": "Dernier rappel pour {habitName}",
+        "body": "Un mois en pause. C'est la dernière fois qu'on te le demande : reprends quand tu es prêt, ou archive-le s'il a fait son temps.",
+        "bodyWithStreak": "Un mois en pause. Ta série de {streakCount} jours reste sauvegardée, et c'est la dernière fois qu'on te le demande : reprends quand tu es prêt, ou archive-le s'il a fait son temps."
+      }
+    },
     "shared": {
       "pressActionCheckIn": "S'enregistrer",
+      "pressActionLogAmount": "Inscrire le montant",
       "pressActionRenew": "Nouveau cycle",
-      "pressActionView": "Voir"
+      "pressActionView": "Voir",
+      "pressActionPause": "Pause"
     }
   },
   "validation": "Les paramètres requis n'ont pas été fournis."

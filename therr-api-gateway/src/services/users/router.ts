@@ -1,6 +1,6 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { param } from 'express-validator';
+import { body, param } from 'express-validator';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import * as globalConfig from '../../../../global-config';
@@ -47,7 +47,12 @@ import {
     sendFeedbackValidation,
     subscribersSignupValidation,
 } from './validation/subscribers';
-import { updateNotificationValidation } from './validation/notifications';
+import { recordPushOpenValidation, updateNotificationValidation } from './validation/notifications';
+import {
+    createDropValidation,
+    dropIdValidation,
+    openDropValidation,
+} from './validation/drops';
 import {
     feedbackAttemptLimiter,
     forgotPasswordLimiter,
@@ -62,6 +67,7 @@ import {
     unsubscribeAttemptLimiter,
     emailPrecheckLimiter,
     handoffMintLimiter,
+    pactMessageLimiter,
 } from './limitation/auth';
 import { createApiKeyValidation, revokeApiKeyValidation } from './validation/apiKeys';
 import { createCheckoutSessionValidation } from './validation/payments';
@@ -135,6 +141,11 @@ usersServiceRouter.get('/users/leaderboards', handleServiceRequest({
 // Dismissing an end-of-period placement (the celebration screen or the inline card).
 // `periodStart` (YYYY-MM-DD, the Monday of the week) is the period id.
 usersServiceRouter.post('/users/leaderboards/periods/:periodStart/acknowledge', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+// The app was opened. The users-service caps how many opens a day earn XP.
+usersServiceRouter.post('/users/leaderboards/app-opens', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
@@ -301,6 +312,13 @@ usersServiceRouter.get('/rewards/exchange-rate', validate, async (req, res, next
 }, (response) => CacheStore.usersService.setExchangeRate(response.exchangeRate)));
 
 // Interests / User Interests
+// Public: a signed-out install must still learn that it is too old to use. Reads only
+// `x-app-version` / `x-app-os` / `x-brand-variation`; see users-service utilities/appVersionPolicy.ts.
+usersServiceRouter.get('/app-version/policy', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+
 usersServiceRouter.get('/interests', validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
@@ -543,6 +561,13 @@ usersServiceRouter.post('/users/notifications', createNotificationValidation, va
     method: 'post',
 }));
 
+// A tap on a push sent through the notification queue. Fire-and-forget from the device;
+// see users-service recordPushOpen.
+usersServiceRouter.post('/users/notifications/push-opens', recordPushOpenValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+
 usersServiceRouter.get('/users/notifications/:notificationId', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
@@ -696,6 +721,25 @@ usersServiceRouter.get('/habits/pacts/invites', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
+// HABITS — Open pacts. Registered before '/habits/pacts/:id', which would otherwise read "open" as an id.
+usersServiceRouter.get('/habits/pacts/open', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+// HABITS — Pact buddies: "pair me with someone on this habit". Also before '/habits/pacts/:id'.
+// Bodies are validated in users-service (handlers/pactBuddies.ts).
+usersServiceRouter.get('/habits/pacts/buddies', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/habits/pacts/buddies', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.delete('/habits/pacts/buddies/:requestId', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'delete',
+}));
 usersServiceRouter.get('/habits/pacts/:id', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
@@ -740,6 +784,43 @@ usersServiceRouter.put('/habits/pacts/:id/continue-solo', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
+// HABITS — the caller's own charity pledge on a pact. The body ({ amount, charityKey }) is
+// validated in users-service against the shared `getPledgeInputError`, so the curated charity
+// list has one definition rather than a second copy in a validator here.
+usersServiceRouter.put('/habits/pacts/:id/pledge', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.delete('/habits/pacts/:id/pledge', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'delete',
+}));
+// HABITS — Open pacts: the creator opens a pact to join requests and answers them; anyone
+// else may ask to join an open one. Bodies are validated in users-service.
+usersServiceRouter.put('/habits/pacts/:id/open', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.get('/habits/pacts/:id/join-requests', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/habits/pacts/:id/join-requests', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.delete('/habits/pacts/:id/join-requests/mine', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'delete',
+}));
+usersServiceRouter.put('/habits/pacts/:id/join-requests/:requestId/approve', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.put('/habits/pacts/:id/join-requests/:requestId/decline', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
 // HABITS — Pact members (add/remove people from an existing pact)
 usersServiceRouter.post('/habits/pacts/:id/members', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
@@ -769,6 +850,33 @@ usersServiceRouter.get('/habits/pacts/:pactId/activities', handleServiceRequest(
 usersServiceRouter.post('/habits/pacts/:pactId/activities', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
+}));
+
+// HABITS — Pact chat (docs/niche-sub-apps/habits/HABITS_PACT_CHAT_DESIGN.md). Members only;
+// bodies are validated in users-service, which owns the membership check.
+usersServiceRouter.get('/habits/pacts/:pactId/chat', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/habits/pacts/:pactId/chat/messages', pactMessageLimiter, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.put('/habits/pacts/:pactId/chat/read', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.put('/habits/pacts/:pactId/chat/reactions', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.put('/habits/pacts/:pactId/chat/messages/:messageId/report', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.put('/habits/pacts/:pactId/chat/mute', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
 }));
 
 // HABITS — Check-ins
@@ -826,6 +934,10 @@ usersServiceRouter.get('/habits/daily-streak/me', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
+usersServiceRouter.get('/habits/daily-streak/me/calendar', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
 usersServiceRouter.post('/habits/daily-streak/me/celebrated', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
@@ -875,6 +987,11 @@ usersServiceRouter.put('/habits/streaks/:id/grace', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
+// Plus Streak Shield repair: 402 for free accounts (never 401/403 — the mobile interceptor logs out on those).
+usersServiceRouter.post('/habits/streaks/:id/repair', [param('id').isUUID()], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 
 // HABITS — Tracked habits (including solo/personal habits)
 // `eligibility` before any `:id` sibling; assertNoShadowedRoutes fails the boot
@@ -903,6 +1020,29 @@ usersServiceRouter.put('/habits/user-habits/:id/continue-solo', handleServiceReq
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
+// Pause / resume. `timeZone` is the device zone, used only when the user has no saved one, to
+// decide which local day the pause starts or ends on.
+usersServiceRouter.put('/habits/user-habits/:id/pause', [
+    body('timeZone').optional({ nullable: true }).isString().isLength({ max: 64 }),
+], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.put('/habits/user-habits/:id/resume', [
+    body('timeZone').optional({ nullable: true }).isString().isLength({ max: 64 }),
+], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+usersServiceRouter.put('/habits/user-habits/:id/notification-preferences', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+// A completed share of the invite link counts as one invite toward keeping the solo-grace habit (#3267).
+usersServiceRouter.post('/habits/user-habits/:id/invite-shared', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 
 // HABITS — Lifetime founder purchase (Google Play Billing)
 usersServiceRouter.get('/habits/lifetime', handleServiceRequest({
@@ -914,12 +1054,60 @@ usersServiceRouter.post('/habits/lifetime/verify', handleServiceRequest({
     method: 'post',
 }));
 
+// HABITS — Join-by-link challenges. Literal paths before `:id` siblings.
+usersServiceRouter.post('/habits/challenges', [
+    body('habitGoalId').isUUID(),
+    body('durationDays').optional().isInt({ min: 1, max: 365 }),
+    body('title').optional({ nullable: true }).isString().isLength({ max: 100 }),
+], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.get('/habits/challenges/mine', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+// PUBLIC (see config/unauthenticatedPaths.ts): the share link's page, before signup.
+usersServiceRouter.get('/habits/challenges/by-token/:token', authenticateOptional, [
+    param('token').matches(/^[A-Za-z0-9]{12}$/),
+], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/habits/challenges/by-token/:token/join', [
+    param('token').matches(/^[A-Za-z0-9]{12}$/),
+], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.post('/habits/challenges/:id/leave', [param('id').isUUID()], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.post('/habits/challenges/:id/cancel', [param('id').isUUID()], validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+
+// HABITS — Founder unlock earned by bringing active friends (progress only; granted on check-in)
+usersServiceRouter.get('/habits/referral-reward', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+
 // HABITS — Premium subscription ($6.99/month, Google Play Billing)
 usersServiceRouter.get('/habits/premium', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
 usersServiceRouter.post('/habits/premium/verify', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+// PUBLIC (see config/unauthenticatedPaths.ts): Google Play RTDN via Pub/Sub push. The
+// users-service handler verifies the push's Google-signed OIDC token and re-reads every
+// purchase from Play, so reaching it grants nothing.
+usersServiceRouter.post('/habits/billing/rtdn', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
@@ -938,6 +1126,32 @@ usersServiceRouter.put('/habits/journal/:id', handleServiceRequest({
     method: 'put',
 }));
 usersServiceRouter.delete('/habits/journal/:id', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'delete',
+}));
+
+// DROPS — a note or photo left at a place for one connection (docs/DROPS.md)
+usersServiceRouter.get('/drops/received', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.get('/drops/sent', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.get('/drops/:id', dropIdValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+usersServiceRouter.post('/drops', createDropValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.post('/drops/:id/open', openDropValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+usersServiceRouter.delete('/drops/:id', dropIdValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
 }));

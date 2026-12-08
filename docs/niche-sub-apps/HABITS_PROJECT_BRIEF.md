@@ -113,7 +113,7 @@ Making social accountability **MANDATORY, not optional**. This is uncomfortable 
 ## PRODUCT FEATURES
 
 ### MVP (Weeks 3-6) - FREE TIER
-- ✅ Track **5 active habits** at a time (revised 2026-08 — see the note below)
+- ✅ Track **3 active habits** at a time, and start up to 5 new ones per rolling 30 days (revised 2026-09 — see the notes below)
 - ✅ Invite friends to be accountability partners (REQUIRED to get started)
 - ✅ Track habits on your own — unlocked by inviting 3 friends, shown as progress
 - ✅ Daily check-in system with photo/note proof
@@ -129,13 +129,28 @@ Making social accountability **MANDATORY, not optional**. This is uncomfortable 
 > limit, while a user with five solo habits and no friends did not. The limit
 > now counts habits tracked, which is also the number a user can see on their
 > own dashboard. Archiving a habit frees a slot and loses nothing.
+>
+> **Lowered to 3 active habits, plus a start window, in September 2026.** Five
+> was more than most people ever tracked at once, so almost nobody met the cap
+> and almost nobody saw the offer. And because only *active* habits counted, a
+> user could archive one and start another indefinitely. The cap is now 3
+> active habits **and** at most 5 habits *started* in any rolling 30 days
+> (env-tunable: `HABITS_FREE_HABIT_LIMIT`, `HABITS_FREE_HABIT_STARTS_PER_WINDOW`,
+> `HABITS_FREE_HABIT_START_WINDOW_DAYS`). Archiving still frees a slot and is
+> never a trap — restoring an old habit is not a new start — but the slot
+> cannot be cycled through. Existing free users over 3 keep what they have and
+> simply cannot add until they archive down.
 
-### FOUNDER UNLOCK ($20 once, first 5,000 accounts)
+### FOUNDER PASS ($19.99 once, sold until 2027-01-31)
 One payment, premium forever. Sold through Google Play Billing and granted as
 `AccessLevels.HABITS_LIFETIME`. Lifts the habit cap and every current and
 future premium gate. See `habits/HABITS_PAYMENT_WORKFLOW.md`.
 
-### PREMIUM TIER ($6.99/month — not yet built)
+### PLUS ($24.99/yr default with a 7-day trial, or $3.99/mo — decided 2026-11-29)
+Built and verified server-side; awaiting the Play subscription product. Ships with
+unlimited habits and starts plus **Streak Shield** (5 freezes, weekly refill, 48 h
+repair). The list below is the longer-term wishlist — none of it is built, and none
+of it may be sold until it is. Decision record: `habits/HABITS_PAYMENT_WORKFLOW.md`.
 - ✅ **Unlimited active habits and pacts**
 - ✅ Custom consequences with auto-enforcement
 - ✅ Video proof of habit completion
@@ -147,7 +162,7 @@ future premium gate. See `habits/HABITS_PAYMENT_WORKFLOW.md`.
 
 ### Phase 2 Features (Post-Launch)
 - 'Friends with Habits' tournaments and competitions
-- Cash stakes option (winners split pot)
+- Charity stakes: a missed week donates a pledged amount to charity. Not "winners split pot", which is real-money gambling under Play policy. See `docs/WORK_IN_PROGRESS.md` § 2.8
 - Corporate wellness programs ($99-199/month per company)
 - Habit coaches marketplace
 - Custom branded white-label versions
@@ -321,7 +336,7 @@ future premium gate. See `habits/HABITS_PAYMENT_WORKFLOW.md`.
 ## REVENUE MODEL & PROJECTIONS
 
 ### Monetization Strategy
-**Primary:** Freemium subscription ($6.99/month)
+**Primary:** Freemium subscription — Plus, $24.99/yr or $3.99/mo (see `habits/HABITS_PAYMENT_WORKFLOW.md`)
 **Secondary (Year 2+):** Corporate wellness, white-label, affiliate partnerships
 
 ### Conservative Growth Projections
@@ -334,9 +349,9 @@ future premium gate. See `habits/HABITS_PAYMENT_WORKFLOW.md`.
 - **Users:** 50,000
 - **Premium Conversion:** 15% (industry standard: 10-30%)
 - **Premium Subscribers:** 7,500
-- **Monthly Price:** $6.99
-- **Monthly Recurring Revenue:** **$52,425**
-- **Annual Revenue:** **$629,100**
+- **Price:** ~$2.08/mo blended (annual $24.99 default; $3.99 monthly) — the original $6.99 projection is superseded
+- **Monthly Recurring Revenue:** ~**$15,600** at 7,500 subscribers
+- **Annual Revenue:** ~**$187,000**
 
 ### Year 2 Revenue Streams
 - Corporate wellness: $99-199/month per company
@@ -439,7 +454,7 @@ When starting development work with Claude Code, reference this brief and:
 1. **Immediate:** Rebase `niche/HABITS-general` branch from `general` to pull in all revitalization work
 2. **Phase 2:** Build core pact creation and check-in features
 3. **Phase 3:** Implement viral referral mechanics (mandatory invite flow)
-4. **Phase 4:** Add premium features and payment processing ($6.99/mo)
+4. **Phase 4:** Add premium features and payment processing (Plus: $24.99/yr or $3.99/mo)
 5. **Phase 5:** Polish UI/UX and optimize onboarding
 6. **Phase 6:** Submit to App Store (iOS developer account needed) and update Google Play listing
 

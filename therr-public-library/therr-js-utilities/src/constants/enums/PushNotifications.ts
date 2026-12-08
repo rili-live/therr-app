@@ -20,8 +20,28 @@ export enum Types {
     newThoughtRepostReceived = 'new-thought-repost-received',
     reportConfirmed = 'report-confirmed',
 
+    // Drops (docs/DROPS.md): a note or photo a connection left at a place for one person, which
+    // opens only once that person goes there. Therr only — excluded from HABITS in
+    // push-notifications-service. Both are data-only with the `dropView` press action, and both
+    // carry `drop` ({ id, placeName }) in the data map so the tap lands on the drop itself.
+    //
+    // To the recipient, when a connection leaves them a drop. Sent inline: it is the direct
+    // consequence of the sender's tap, and the drop is useless to someone who never hears of it.
+    dropReceived = 'drop-received',
+    // To the sender, when the recipient opens it — unless the recipient chose not to tell them.
+    dropOpened = 'drop-opened',
+
     // Leaderboards (all brands)
     leaderboardRankMilestone = 'leaderboard-rank-milestone',
+    // Sent to a user bumped out of the weekly top 3 by someone climbing past them.
+    // Reuses the LEADERBOARD_RANK_MILESTONE intent action, so it needs no native change.
+    leaderboardRankLost = 'leaderboard-rank-lost',
+    // Sunday's last digest before the Monday (UTC) reset, to users a short XP gap from #3.
+    // Same intent-action reuse as leaderboardRankLost.
+    leaderboardPodiumWithinReach = 'leaderboard-podium-within-reach',
+    // Late-week digests, to a Habits user below their league's demotion line who has not checked
+    // in yet that day. Same intent-action reuse as leaderboardRankLost.
+    leaderboardDemotionRisk = 'leaderboard-demotion-risk',
 
     // Automation
     createYourProfileReminder = 'create-your-profile-reminder',
@@ -51,11 +71,60 @@ export enum Types {
     // false for a pact that has not yet passed its `endDate`, so the renew
     // CTA cannot ride `pactExpiring`.
     pactEnded = 'pact-ended',
+    // Open pacts (habits.pacts.isOpen). All three are display notifications with no click
+    // action, for the reason `pledgeMissed` is: they render on every installed build today, and
+    // the tap opens the app rather than dead-ending on an intent action an older manifest lacks.
+    //
+    // To the creator of an open pact, when someone outside it asks to join. Sent inline — it
+    // is the direct consequence of the requester's tap. The in-app PACT_JOIN_REQUEST
+    // notification row is what routes to the pact.
+    pactJoinRequested = 'pact-join-requested',
+    // To the requester, when the creator approves them. A decline is deliberately silent.
+    pactJoinApproved = 'pact-join-approved',
+    // Queued by the daily habits digest, once per pact ever, to a creator whose invitees never
+    // answered — when someone else's open pact on the same habit could take them instead.
+    openPactSuggestion = 'open-pact-suggestion',
+    // To people tracking the same habit with no pact on it, the first time a pact is opened.
+    // Queued, once per pact and at most one per recipient per day (users-service
+    // handlers/helpers/openPactAnnouncement.ts).
+    openPactAvailable = 'open-pact-available',
+
+    // HABITS: Onboarding nurture (#3011), queued by the daily habits digest, once per user (or per
+    // invite) ever. Display pushes with no click action, like the open-pact set above, so they
+    // render on every installed build and the tap opens the app.
+    //
+    // To an account a day or more old with no habit and no pact.
+    habitsFirstHabitNudge = 'habits-first-habit-nudge',
+    // To an inviter whose invite has gone unanswered for a day.
+    pactInviteUnclaimed = 'pact-invite-unclaimed',
+    // To a user who has checked in 3+ times over their first week and still has no partner.
+    habitsFounderOffer = 'habits-founder-offer',
+    // To a user whose first solo habit's grace week ends within a day, with no invite sent yet (#3267).
+    habitsSoloGraceEnding = 'habits-solo-grace-ending',
+    // To every member of a pact the digest carried into its next cycle, all members still active (#3271).
+    pactAutoContinued = 'pact-auto-continued',
+
+    // HABITS: Seasonal (#3296). To every Friends with Habits user with habit and marketing pushes on,
+    // once per year: on Dec 31, at their local morning, "pick your <year> habit and invite one friend".
+    // Display, no click action, so it renders on every installed build and the tap opens the app.
+    habitsNewYearPact = 'habits-new-year-pact',
+
+    // HABITS: Growth loops. Display pushes with no click action, like the onboarding set above.
+    //
+    // To a challenge's creator when someone joins it from the share link. Once per joiner.
+    challengeJoined = 'challenge-joined',
+    // To a user whose invited friends just became active enough to earn them the founder unlock.
+    habitsReferralRewardEarned = 'habits-referral-reward-earned',
 
     // HABITS: Partner Activity
     partnerCheckedIn = 'partner-checked-in',
     partnerMissedDay = 'partner-missed-day',
     partnerCelebrated = 'partner-celebrated',
+    // Pact chat (docs/niche-sub-apps/habits/HABITS_PACT_CHAT_DESIGN.md). Queued by users-service,
+    // at most one per pact per recipient per hour (the dedupe key carries the message's UTC hour),
+    // and skipped at send time when the recipient has already read the thread. Data-only, with
+    // the `pactView` press action; the tap opens the pact's chat.
+    pactMessage = 'pact-message',
 
     // HABITS: Streaks
     streakMilestone = 'streak-milestone',
@@ -82,6 +151,15 @@ export enum Types {
     // lapsed user, and it says something more useful.
     weeklyRecap = 'weekly-recap',
 
+    // HABITS: Charity pledges (WORK_IN_PROGRESS § 2.8, Phase A)
+    //
+    // Sent on the user's local Monday when the week that just closed missed a pact habit they
+    // had pledged against. Like `weeklyRecap` it is about a closed week, so its dedupe key is
+    // stamped with that week's start. No money moves: the copy reminds the member of their
+    // own promise and the app links out to the charity. A week a streak freeze covered is
+    // never a miss — the pledge must not contradict the streak rules.
+    pledgeMissed = 'pledge-missed',
+
     // HABITS: Reminders
     dailyHabitReminder = 'daily-habit-reminder',
     morningMotivation = 'morning-motivation',
@@ -98,6 +176,14 @@ export enum Types {
     habitAutomaticity = 'habit-automaticity',
     habitMaintenanceCheckIn = 'habit-maintenance-check-in',
     habitComeback = 'habit-comeback',
+
+    // HABITS: Paused habits (see docs/FEATURES.md → Pausing a habit)
+    //
+    // Queued when a user pauses a habit, at 7, 14 and 30 days out, and dropped at send time
+    // once the pause has ended (utilities/checkinNudgeFreshness.ts). The day it is sent for
+    // rides in the payload as `dayCount` and picks the copy; the last one says it is the last.
+    // Keyed on the pause, never on a date, so it is in the worker's UNCAPPABLE_TYPES.
+    habitPauseReminder = 'habit-pause-reminder',
 }
 
 export enum PressActionIds {
@@ -114,6 +200,8 @@ export enum PressActionIds {
     groupReplyToMsg = 'reply-to-group-msg',
     reportView = 'view-report',
     thoughtView = 'view-thought',
+    // Opens one drop (docs/DROPS.md). The payload must carry `drop` with its id.
+    dropView = 'view-drop',
     spaceView = 'view-space',
     userView = 'view-user',
     userAcceptConnectionRequest = 'accept-user-connection-request',
@@ -140,6 +228,27 @@ export enum PressActionIds {
     // that rolls several habits together has nothing to check into and must
     // offer `checkinView` instead.
     habitCheckin = 'habit-checkin',
+    // Opens one habit with its pause dialog up — the way out offered on a check-in nudge whose
+    // streak ends tonight with no freezes left. Navigation, not a mutation: pausing changes what
+    // the user's streaks promise, so it is confirmed in the app, never fired from the tray. The
+    // payload must carry an unambiguous `habitGoalId`. An older build that does not know this id
+    // falls through to the type route, which opens the same habit without the dialog.
+    habitPause = 'habit-pause',
+    // Completes a check-in on a *savings* habit and records an amount with it, from a
+    // text field on the notification itself (Android RemoteInput / iOS
+    // UNTextInputNotificationAction).
+    //
+    // Separate from `habitCheckin` rather than a flag on it because the two need
+    // different notification actions built at render time — one is a button, the other
+    // is a button that opens an input — and the decision has to be made from the data
+    // map before the notification is displayed. Like `habitCheckin` it names a mutation,
+    // so the payload carrying it must also carry an unambiguous `habitGoalId`; a
+    // rolled-up nudge covering several habits has nothing to record an amount against.
+    //
+    // Whatever the user types arrives unsanitized — currency symbols, a comma decimal,
+    // stray spaces — and must go through `parseSavingsAmount` rather than `Number()`.
+    // The users-service check-in endpoint applies it server-side regardless.
+    habitCheckinSavings = 'habit-checkin-savings',
     // Leaderboards
     leaderboardView = 'view-leaderboard',
 }
@@ -162,6 +271,8 @@ export type IntentActionKey = 'ACHIEVEMENT_COMPLETED'
 | 'NEW_LIKE_RECEIVED'
 | 'NEW_THOUGHT_REPLY_RECEIVED'
 | 'NEW_THOUGHT_REPOST_RECEIVED'
+| 'DROP_RECEIVED'
+| 'DROP_OPENED'
 | 'NEW_SUPER_LIKE_RECEIVED'
 | 'UNREAD_NOTIFICATIONS_REMINDER'
 | 'UNCLAIMED_ACHIEVEMENTS_REMINDER'
@@ -179,6 +290,7 @@ export type IntentActionKey = 'ACHIEVEMENT_COMPLETED'
 | 'PARTNER_CHECKED_IN'
 | 'PARTNER_MISSED_DAY'
 | 'PARTNER_CELEBRATED'
+| 'PACT_MESSAGE'
 | 'STREAK_MILESTONE'
 | 'STREAK_AT_RISK'
 | 'STREAK_BROKEN'
@@ -207,6 +319,8 @@ enum TeemAndroidIntentActions {
     NEW_LIKE_RECEIVED = 'com.therr.mobile.NEW_LIKE_RECEIVED',
     NEW_THOUGHT_REPLY_RECEIVED = 'com.therr.mobile.NEW_THOUGHT_REPLY_RECEIVED',
     NEW_THOUGHT_REPOST_RECEIVED = 'com.therr.mobile.NEW_THOUGHT_REPOST_RECEIVED',
+    DROP_RECEIVED = 'com.therr.mobile.DROP_RECEIVED',
+    DROP_OPENED = 'com.therr.mobile.DROP_OPENED',
     NEW_SUPER_LIKE_RECEIVED = 'com.therr.mobile.NEW_SUPER_LIKE_RECEIVED',
     UNREAD_NOTIFICATIONS_REMINDER = 'com.therr.mobile.UNREAD_NOTIFICATIONS_REMINDER',
     UNCLAIMED_ACHIEVEMENTS_REMINDER = 'com.therr.mobile.UNCLAIMED_ACHIEVEMENTS_REMINDER',
@@ -234,6 +348,8 @@ enum TherrAndroidIntentActions {
     NEW_LIKE_RECEIVED = 'app.therrmobile.NEW_LIKE_RECEIVED',
     NEW_THOUGHT_REPLY_RECEIVED = 'app.therrmobile.NEW_THOUGHT_REPLY_RECEIVED',
     NEW_THOUGHT_REPOST_RECEIVED = 'app.therrmobile.NEW_THOUGHT_REPOST_RECEIVED',
+    DROP_RECEIVED = 'app.therrmobile.DROP_RECEIVED',
+    DROP_OPENED = 'app.therrmobile.DROP_OPENED',
     NEW_SUPER_LIKE_RECEIVED = 'app.therrmobile.NEW_SUPER_LIKE_RECEIVED',
     UNREAD_NOTIFICATIONS_REMINDER = 'app.therrmobile.UNREAD_NOTIFICATIONS_REMINDER',
     UNCLAIMED_ACHIEVEMENTS_REMINDER = 'app.therrmobile.UNCLAIMED_ACHIEVEMENTS_REMINDER',
@@ -261,6 +377,8 @@ enum HabitsAndroidIntentActions {
     NEW_LIKE_RECEIVED = 'com.therr.mobile.habits.NEW_LIKE_RECEIVED',
     NEW_THOUGHT_REPLY_RECEIVED = 'com.therr.mobile.habits.NEW_THOUGHT_REPLY_RECEIVED',
     NEW_THOUGHT_REPOST_RECEIVED = 'com.therr.mobile.habits.NEW_THOUGHT_REPOST_RECEIVED',
+    DROP_RECEIVED = 'com.therr.mobile.habits.DROP_RECEIVED',
+    DROP_OPENED = 'com.therr.mobile.habits.DROP_OPENED',
     NEW_SUPER_LIKE_RECEIVED = 'com.therr.mobile.habits.NEW_SUPER_LIKE_RECEIVED',
     UNREAD_NOTIFICATIONS_REMINDER = 'com.therr.mobile.habits.UNREAD_NOTIFICATIONS_REMINDER',
     UNCLAIMED_ACHIEVEMENTS_REMINDER = 'com.therr.mobile.habits.UNCLAIMED_ACHIEVEMENTS_REMINDER',
@@ -278,6 +396,10 @@ enum HabitsAndroidIntentActions {
     PARTNER_CHECKED_IN = 'com.therr.mobile.habits.PARTNER_CHECKED_IN',
     PARTNER_MISSED_DAY = 'com.therr.mobile.habits.PARTNER_MISSED_DAY',
     PARTNER_CELEBRATED = 'com.therr.mobile.habits.PARTNER_CELEBRATED',
+    // Declared in niche/HABITS-general's AndroidManifest.xml in the same change that adds the
+    // PactChat screen. Data-only, so an older build still renders it (Notifee) and routes the
+    // `pactView` press through its type fallback.
+    PACT_MESSAGE = 'com.therr.mobile.habits.PACT_MESSAGE',
     STREAK_MILESTONE = 'com.therr.mobile.habits.STREAK_MILESTONE',
     STREAK_AT_RISK = 'com.therr.mobile.habits.STREAK_AT_RISK',
     STREAK_BROKEN = 'com.therr.mobile.habits.STREAK_BROKEN',
@@ -315,6 +437,13 @@ export interface INotificationData {
     thought?: {
         id: string;
         fromUserId?: string;
+    };
+    // Drops (docs/DROPS.md). `placeName` is the sender's label for where it was left; it is
+    // copy for the push body as well as routing, and may be absent.
+    drop?: {
+        id: string;
+        fromUserId?: string;
+        placeName?: string;
     };
 }
 

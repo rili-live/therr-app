@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { BrandVariations, PushNotifications } from 'therr-js-utilities/constants';
+import { BrandVariations, getPledgeCharity, PushNotifications } from 'therr-js-utilities/constants';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import translate from '../utilities/translator';
@@ -10,19 +10,38 @@ import {
     formatHabitNames,
     selectCheckinNudgeBodyKey,
     shouldOfferOnePressCheckin,
+    shouldOfferPauseAction,
 } from './checkinNudgeCopy';
 import { selectWeeklyRecapBodyKey, selectWeeklyRecapTitleKey } from './weeklyRecapCopy';
+import { isRetentionMessageVariant, selectPactRenewalBodyKey, selectRetentionCopyKeys } from './retentionCopy';
+import { PactDeclineReason, selectPactDeclinedCopyKey } from './pactDeclinedCopy';
+import { selectPauseReminderCopyKeys } from './pauseReminderCopy';
+import { withTitleEmoji } from './notificationTitleEmoji';
 
 // FCM error codes for tokens that should be removed from the database.
 // See https://firebase.google.com/docs/cloud-messaging/send-message#admin
 const INVALID_TOKEN_ERROR_CODES = new Set([
     'messaging/registration-token-not-registered',
     'messaging/invalid-registration-token',
-    'messaging/invalid-argument', // FCM returns this when the token is malformed
 ]);
 
-const isInvalidTokenError = (error: any): boolean => INVALID_TOKEN_ERROR_CODES.has(error?.code)
-    || INVALID_TOKEN_ERROR_CODES.has(error?.errorInfo?.code);
+// `messaging/invalid-argument` is FCM v1's INVALID_ARGUMENT, which it returns for a
+// malformed token ("The registration token is not a valid FCM registration token") and
+// equally for a malformed *message* — a bad Android colour, an oversize payload. Only the
+// first is about the token. Counting both meant one payload bug in a digest run would
+// delete the token of every recipient it reached; that stayed theoretical only while
+// cleanup itself was broken (users-service rejected every clear until 2026-10-27).
+// users-service's notification queue applies the same rule: utilities/pushSendError.ts.
+const isInvalidTokenArgumentError = (code: string | undefined, message: string | undefined): boolean => (
+    code === 'messaging/invalid-argument' && /registration token/i.test(message || '')
+);
+
+// Exported for unit testing.
+export const isInvalidTokenError = (error: any): boolean => {
+    const code = error?.code || error?.errorInfo?.code;
+    const message = error?.message || error?.errorInfo?.message;
+    return INVALID_TOKEN_ERROR_CODES.has(code) || isInvalidTokenArgumentError(code, message);
+};
 
 // Brand → credential-env-key mapping lives in ./firebaseCredentialEnvKey so it can be
 // imported by unit tests without triggering this module's startup-time validation.
@@ -153,6 +172,18 @@ interface ICreateMessageConfig {
     groupId?: string;
     groupName?: string;
     userId: string | string[];
+    /**
+     * The recipient — the user `deviceToken` belongs to. Distinct from `userId`, which the
+     * single-send route fills from `x-userid`, and users-service sets that header to the
+     * *sender* (empty for system pushes like reminders). Only used to clear a dead token.
+     */
+    toUserId?: string;
+    /**
+     * The users-service `main.notificationQueue` row this push was sent from, when it came
+     * through the queue. Echoed back by the device on tap so the open lands on the row that
+     * recorded the send — see users-service `recordPushOpen`. Absent for inline sends.
+     */
+    notificationQueueId?: string;
     userLocale: string;
     viewCount?: number;
     groupMembersList?: string[],
@@ -171,6 +202,16 @@ interface ICreateMessageConfig {
     // /habits/checkins, so it is only ever set when the notification names
     // exactly one habit.
     habitGoalId?: string;
+    // True when that one habit is a `savings_goal`. Turns the check-in action into one
+    // that asks how much was put away, so the amount can be recorded without opening
+    // the app — which is the point, since a user who checks in from the tray is exactly
+    // the user who will not come back later to add the detail.
+    //
+    // Only ever set alongside `habitGoalId` and a `habitCount` of one: an amount has to
+    // be recorded against a specific habit.
+    isSavingsGoal?: boolean;
+    // The goal's ISO 4217 code, for the input's prefix. Display only.
+    currencyCode?: string;
     // Set by the digest's per-user roll-up. `habitCount > 1` means the nudge
     // covers several habits, which selects the plural copy AND suppresses the
     // check-in action — there is no single goal to complete.
@@ -185,6 +226,15 @@ interface ICreateMessageConfig {
     // the net instead of only naming the threat.
     freezesRemaining?: number;
     freezeDaysUsed?: number;
+    // HABITS weekly cadence. Where the user stands in their own Monday-Sunday week, for a habit
+    // that asks for fewer than seven check-ins. `weekTarget` is what selects the weekly body at
+    // all: absent or 7 means daily, and daily copy is unchanged.
+    weekDone?: number;
+    weekTarget?: number;
+    daysLeft?: number;
+    // Offer "Pause" on a single-habit check-in nudge whose streak has no freezes left. Decided by
+    // the producer, which alone knows whether the habit can be paused right now.
+    offerPause?: boolean;
     // HABITS lifecycle payload (docs/HABIT_LIFECYCLE_MESSAGING.md). Mirrors the
     // fields users-service puts on the queue row in
     // `sendEmailAndOrPushNotification.ts` — age of the habit in days,
@@ -196,6 +246,9 @@ interface ICreateMessageConfig {
     bestStreakCount?: number;
     // Leaderboards: new weekly rank for rank-milestone copy
     rank?: number;
+    // Leaderboards: XP short of the podium, and hours until the weekly reset (podium-within-reach copy)
+    pointsBehind?: number;
+    hoursLeft?: number;
     // HABITS weekly recap. `weekStartDate` is promoted into the FCM data map
     // (see routingIds) because the client acts on it: the recap screen opens
     // that week, not the current one. The rest are copy only.
@@ -204,7 +257,31 @@ interface ICreateMessageConfig {
     // the mobile screen cannot pick different framings from the same numbers.
     recapHeadline?: string;
     checkinCount?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started.
+    cycleNumber?: number;
     perfectDays?: number;
+    // HABITS seasonal push (#3296). Copy only.
+    year?: number;
+    // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only — `pactId` and `weekStartDate`
+    // already ride the data map as routing ids. `charityKey` is resolved to the charity's own
+    // name through PLEDGE_CHARITIES, so the name has one definition shared with the client.
+    pledgeAmount?: number;
+    charityKey?: string;
+    // `pactDeclined` covers both an invitee saying no and an active group member leaving a
+    // pact that carries on without them. One type, so the tap routes and the channel are the
+    // ones every installed app already knows; this only picks the copy. Copy only.
+    pactDeclineReason?: PactDeclineReason;
+    // `pactJoinApproved` copy selector, set when users-service handed an open pact whose creator went
+    // quiet to its waiting requesters (users-service helpers/openPactHandoff.ts). Copy only.
+    // 'buddyMatched': the recipient was waiting for a pact buddy and has just been paired (users-service
+    // handlers/pactBuddies.ts) — nobody approved anyone, so it gets its own title and body.
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
+    // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
+    // and capped by users-service. Copy only.
+    messagePreview?: string;
+    // HABITS retention variant on a `dailyHabitReminder` — selects its copy (see retentionCopy.ts)
+    // and rides the data map so a tap can be attributed to the variant.
+    messageVariant?: string;
 }
 
 interface INotificationMetrics {
@@ -257,9 +334,28 @@ const buildCheckinPressActions = (
     const actions: { id: string; title: string; }[] = [];
 
     if (shouldOfferOnePressCheckin(config.habitGoalId, config.habitCount)) {
+        // A savings habit gets the input variant instead of the plain button — never
+        // both. Two check-in buttons side by side would be a choice between recording
+        // an amount and not recording one, and the notification's whole job here is to
+        // capture the amount at the moment the user is already acting.
+        actions.push(config.isSavingsGoal
+            ? {
+                id: PushNotifications.PressActionIds.habitCheckinSavings,
+                title: translate(userLocale, 'notifications.shared.pressActionLogAmount'),
+            }
+            : {
+                id: PushNotifications.PressActionIds.habitCheckin,
+                title: translate(userLocale, 'notifications.shared.pressActionCheckIn'),
+            });
+    }
+
+    // The way out for a streak that ends tonight with no freezes left. Second, beside Check In,
+    // because they are the two real answers to "your streak ends at midnight". It needs a single
+    // habit for the same reason the check-in does: the press opens that habit's pause dialog.
+    if (shouldOfferPauseAction(config)) {
         actions.push({
-            id: PushNotifications.PressActionIds.habitCheckin,
-            title: translate(userLocale, 'notifications.shared.pressActionCheckIn'),
+            id: PushNotifications.PressActionIds.habitPause,
+            title: translate(userLocale, 'notifications.shared.pressActionPause'),
         });
     }
 
@@ -272,14 +368,14 @@ const buildCheckinPressActions = (
 };
 
 /**
- * The action buttons on the "your pact ended" notification.
+ * The action buttons on the "your pact ended" and "your pact ends in N days" notifications.
  *
- * This notification exists because of the fresh-start effect (Dai, Milkman &
- * Riis 2014): the end of a cycle is a temporal landmark, and a landmark is when
- * people will restart. The renew button is the whole reason the push is sent at
- * this moment rather than three days earlier — `isPactRenewable` is false until
- * the pact's window has passed, so the same button on `pactExpiring` would only
- * produce a rejected request.
+ * `pactEnded` exists because of the fresh-start effect (Dai, Milkman & Riis 2014):
+ * the end of a cycle is a temporal landmark, and a landmark is when people will
+ * restart. `pactExpiring` carries the same button since users-service accepts a
+ * renewal inside the pact's final `PACT_EARLY_RENEWAL_DAYS` (`isPactRenewable`'s
+ * early window): 0 of 14 expired pacts were renewed while the only offer arrived
+ * after the cycle had closed and the habit had usually gone quiet.
  *
  * "Start New Cycle" is offered only when the payload names one pact, for the
  * same reason `buildCheckinPressActions` gates its check-in action: the id is
@@ -437,6 +533,9 @@ const BRAND_EXCLUDED_NOTIFICATION_TYPES: Partial<Record<BrandVariations, Set<Pus
         PushNotifications.Types.proximityRequiredSpace,
         PushNotifications.Types.latestPostLikesStats,
         PushNotifications.Types.latestPostViewcountStats,
+        // Drops are a Therr surface; Friends with Habits has no screen to open one on.
+        PushNotifications.Types.dropReceived,
+        PushNotifications.Types.dropOpened,
     ]),
 };
 
@@ -467,13 +566,27 @@ const HABITS_ONLY_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.pactCompleted,
     PushNotifications.Types.pactExpiring,
     PushNotifications.Types.pactEnded,
+    PushNotifications.Types.pactJoinRequested,
+    PushNotifications.Types.pactJoinApproved,
+    PushNotifications.Types.openPactSuggestion,
+    PushNotifications.Types.openPactAvailable,
+    PushNotifications.Types.habitsFirstHabitNudge,
+    PushNotifications.Types.pactInviteUnclaimed,
+    PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
+    PushNotifications.Types.challengeJoined,
+    PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.partnerCheckedIn,
     PushNotifications.Types.partnerMissedDay,
     PushNotifications.Types.partnerCelebrated,
+    PushNotifications.Types.pactMessage,
     PushNotifications.Types.streakMilestone,
     PushNotifications.Types.streakAtRisk,
     PushNotifications.Types.streakBroken,
     PushNotifications.Types.streakFreezeUsed,
+    PushNotifications.Types.pledgeMissed,
     PushNotifications.Types.newPersonalRecord,
     PushNotifications.Types.dailyHabitReminder,
     PushNotifications.Types.morningMotivation,
@@ -482,7 +595,11 @@ const HABITS_ONLY_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.habitAutomaticity,
     PushNotifications.Types.habitMaintenanceCheckIn,
     PushNotifications.Types.habitComeback,
+    PushNotifications.Types.habitPauseReminder,
     PushNotifications.Types.weeklyRecap,
+    // Its copy asks for a habit check-in, which only the Habits app has. The other leaderboard
+    // types stay cross-brand: their copy is about XP.
+    PushNotifications.Types.leaderboardDemotionRisk,
 ]);
 
 export const isHabitsOnlyType = (type: PushNotifications.Types): boolean => HABITS_ONLY_TYPES.has(type);
@@ -631,9 +748,15 @@ const createDataOnlyMessage = (
     clickActionId: string,
     brandVariation: BrandVariations,
 ): admin.messaging.Message | false => {
+    // Prefixed here, once, so Notifee on Android and the APNS alert below both
+    // render the same title.
+    const title = typeof data.notificationTitle === 'string'
+        ? withTitleEmoji(data.notificationTitle, data.type, brandVariation)
+        : '';
     const baseMessage = createBaseMessage({
         data: {
             ...data,
+            ...(title ? { notificationTitle: title } : {}),
             clickActionId,
         },
         deviceToken,
@@ -671,12 +794,11 @@ const createDataOnlyMessage = (
     // APIs. Tracked for a future PR — the data payload this function sends
     // already contains everything the NSE would need (notificationLinkPress-
     // Actions, notificationPressActionId, clickActionId).
-    const iosTitle = typeof data.notificationTitle === 'string' ? data.notificationTitle : '';
     const iosBody = typeof data.notificationBody === 'string' ? data.notificationBody : '';
     baseMessage.apns = {
         payload: {
             aps: {
-                alert: { title: iosTitle, body: iosBody },
+                alert: { title, body: iosBody },
                 sound: 'default',
                 mutableContent: true,
             },
@@ -719,7 +841,7 @@ const createNotificationMessage = ({
         },
     },
     notification: {
-        title: notificationTitle,
+        title: withTitleEmoji(notificationTitle, data?.type, brandVariation),
         body: notificationBody,
     },
     token: deviceToken,
@@ -779,6 +901,12 @@ const createMessage = (
         habitGoalId: config.habitGoalId,
         pactId: config.pactId,
         habitCount: config.habitCount,
+        // Both reach the device so the background handler can build the amount input
+        // and label it with the right currency. `isSavingsGoal` is coerced to the
+        // string "true" by the loop below and is only ever set when true — an absent
+        // key is the false case, because the string "false" is truthy on the client.
+        isSavingsGoal: config.isSavingsGoal ? true : undefined,
+        currencyCode: config.currencyCode,
         // Not an identifier, but the renewal flow needs it for the same reason
         // the ids are here: the confirmation names the cycle it is about to
         // start ("another 30 days"), and a plan that states its own when is
@@ -790,6 +918,13 @@ const createMessage = (
         // the tap can only open "the latest week", which is the wrong week for
         // anyone who opens the notification a day or more after it arrived.
         weekStartDate: config.weekStartDate,
+        // Not routing either: the queue row the device reports a tap against. Without it an
+        // open can only be attributed to a type and a time, never to the send it answers,
+        // so there is no open rate per type or per local hour to tune the cap against.
+        notificationQueueId: config.notificationQueueId,
+        // Analytics, not routing: the device logs it with `push_open` so a first-checkin,
+        // day-two or comeback tap is countable apart from an ordinary reminder.
+        messageVariant: isRetentionMessageVariant(config.messageVariant) ? config.messageVariant : undefined,
     };
     Object.keys(routingIds).forEach((key) => {
         const value = routingIds[key];
@@ -1159,13 +1294,51 @@ const createMessage = (
             }, getAppBrandingClickAction(brandVariation, 'NEW_THOUGHT_REPOST_RECEIVED'), brandVariation);
             return baseMessage;
 
+        // Drops (docs/DROPS.md). Data-only like the thought pushes above, so the `dropView` press
+        // action can carry the drop into the tap. `drop` is already in `modifiedData` (stringified
+        // by the loop at the top of this function); its place name is read here for the copy.
+        case PushNotifications.Types.dropReceived:
+        case PushNotifications.Types.dropOpened: {
+            const isReceived = type === PushNotifications.Types.dropReceived;
+            const copyKey = isReceived ? 'dropReceived' : 'dropOpened';
+            const placeName = typeof data.drop?.placeName === 'string' ? data.drop.placeName.trim() : '';
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, `notifications.${copyKey}.title`, {
+                        userName: String(config.fromUserName || ''),
+                    }),
+                    notificationBody: translate(
+                        config.userLocale,
+                        placeName ? `notifications.${copyKey}.body` : `notifications.${copyKey}.bodyNoPlace`,
+                        {
+                            userName: String(config.fromUserName || ''),
+                            placeName,
+                        },
+                    ),
+                    notificationPressActionId: PushNotifications.PressActionIds.dropView,
+                    notificationLinkPressActions: JSON.stringify([
+                        {
+                            id: PushNotifications.PressActionIds.dropView,
+                            title: translate(config.userLocale, `notifications.${copyKey}.pressActionView`),
+                        },
+                    ]),
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, isReceived ? 'DROP_RECEIVED' : 'DROP_OPENED'), brandVariation);
+            return baseMessage;
+        }
+
         // HABITS — Streak framing & pact lifecycle.
-        // These notifications are HABITS' core retention loop. Loss-aversion
-        // copy ("Don't break your N-day streak") and partner-anchored copy
-        // ("Sam just hit Day N — don't let them lap you") consistently
-        // out-perform generic reminders for habit apps.
+        // These notifications are HABITS' core retention loop. Streak-framed
+        // copy ("Keep your N-day streak going") and partner-anchored copy
+        // ("Sam just hit Day N — check in and keep pace together") consistently
+        // out-perform generic reminders for habit apps. Keep the tone inviting
+        // ("extend your streak") rather than threatening ("last chance",
+        // "don't break it"): gentler framing reads as encouragement and earns
+        // more engagement than alarm does.
         case PushNotifications.Types.streakAtRisk: {
-            // Loss aversion, but stated inside the rule the app actually plays
+            // A streak reminder, stated inside the rule the app actually plays
             // by. Warning that a streak is on the line while quietly holding a
             // freeze that covers tonight teaches the user the threat is
             // overstated; naming the freeze is what makes "build in the miss" a
@@ -1184,7 +1357,10 @@ const createMessage = (
                         selectCheckinNudgeBodyKey(
                             type,
                             config.habitCount,
-                            selectStreakAtRiskBodyKey(atRiskFreezesRemaining),
+                            shouldOfferPauseAction(config)
+                                ? 'notifications.streakAtRisk.bodyOfferPause'
+                                : selectStreakAtRiskBodyKey(atRiskFreezesRemaining),
+                            config.weekTarget,
                         ),
                         {
                             streakCount: Number(config.streakCount || 0),
@@ -1192,6 +1368,9 @@ const createMessage = (
                             habitCount: Number(config.habitCount || 1),
                             habitNames: formatHabitNames(config.habitNames),
                             freezesRemaining: atRiskFreezesRemaining,
+                            weekDone: Number(config.weekDone || 0),
+                            weekTarget: Number(config.weekTarget || 0),
+                            daysLeft: Number(config.daysLeft || 0),
                         },
                     ),
                     notificationPressActionId: PushNotifications.PressActionIds.checkinView,
@@ -1217,6 +1396,210 @@ const createMessage = (
                     freezesRemaining: Number(config.freezesRemaining || 0),
                 }),
                 channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pledgeMissed: {
+            // Display, not data-only, for the reason `streakFreezeUsed` is: it needs no action
+            // button, and a display push renders on every installed build today — no manifest
+            // entry or Notifee handler has to ship first. The tap opens the app; routing it to
+            // the pact's miss card is the niche/HABITS-general half, and adding a clickAction
+            // here before that build is out would turn the tap into a no-op.
+            //
+            // The copy names the member's own promise and nothing else. No money moves in
+            // Phase A — the app links out to the charity, it never takes the payment.
+            const charityName = getPledgeCharity(config.charityKey)?.name
+                || translate(config.userLocale, 'notifications.pledgeMissed.charityFallback');
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pledgeMissed.title', {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.pledgeMissed.body', {
+                    habitName: String(config.habitName || ''),
+                    pledgeAmount: Number(config.pledgeAmount || 0),
+                    charityName,
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        }
+        // Open pacts. Display, with no click action, for the reason `pledgeMissed` is: these need no
+        // action button, and a display push renders on every installed build today — a click
+        // action naming an intent the installed manifest lacks would turn the tap into a no-op.
+        // The tap opens the app; the creator's PACT_JOIN_REQUEST in-app notification is what
+        // routes to the pact.
+        case PushNotifications.Types.pactJoinRequested:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pactJoinRequested.title'),
+                notificationBody: translate(config.userLocale, 'notifications.pactJoinRequested.body', {
+                    userName: String(config.fromUserName || ''),
+                    habitName: String(config.habitName || ''),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pactJoinApproved: {
+            // An ordinary approval names the creator who said yes. A handoff has nobody who said yes:
+            // the new host is told the pact is theirs now, the requesters whose pact they joined, the
+            // former creator that it moved on without them, and partners already in it who hosts now.
+            // The last two were not let in anywhere, so they get their own title.
+            const reason = config.pactJoinApprovedReason as string;
+            const bodyKey = {
+                handoff: 'bodyHandoff',
+                handoffHost: 'bodyHandoffHost',
+                handoffFormerCreator: 'bodyHandoffFormerCreator',
+                handoffPartner: 'bodyHandoffPartner',
+                buddyMatched: 'bodyBuddyMatched',
+            }[reason] || 'body';
+            let titleKey = 'title';
+            if (reason === 'handoffFormerCreator' || reason === 'handoffPartner') {
+                titleKey = 'titleNewHost';
+            } else if (reason === 'buddyMatched') {
+                titleKey = 'titleBuddyMatched';
+            }
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, `notifications.pactJoinApproved.${titleKey}`),
+                notificationBody: translate(config.userLocale, `notifications.pactJoinApproved.${bodyKey}`, {
+                    userName: String(config.fromUserName || ''),
+                    habitName: String(config.habitName || ''),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        }
+        case PushNotifications.Types.openPactSuggestion:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.openPactSuggestion.title'),
+                notificationBody: translate(config.userLocale, 'notifications.openPactSuggestion.body', {
+                    habitName: String(config.habitName || ''),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.openPactAvailable:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.openPactAvailable.title', {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.openPactAvailable.body', {
+                    habitName: String(config.habitName || ''),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        // Onboarding nurture (#3011). Display pushes with no click action, for the reason the
+        // open-pact set above is: they render on installed builds and the tap opens the app.
+        case PushNotifications.Types.habitsFirstHabitNudge:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsFirstHabitNudge.title'),
+                notificationBody: translate(config.userLocale, 'notifications.habitsFirstHabitNudge.body'),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pactInviteUnclaimed:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pactInviteUnclaimed.title', {
+                    partnerName: String(config.partnerName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.pactInviteUnclaimed.body', {
+                    habitName: String(config.habitName || ''),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.habitsFounderOffer:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsFounderOffer.title', {
+                    checkinCount: Number(config.checkinCount || 0),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.habitsFounderOffer.body'),
+                channelId: AndroidChannelId.rewardUpdates,
+            });
+            return baseMessage;
+        case PushNotifications.Types.habitsNewYearPact:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsNewYearPact.title'),
+                notificationBody: translate(config.userLocale, 'notifications.habitsNewYearPact.body', {
+                    year: String(config.year || ''),
+                }),
+                channelId: AndroidChannelId.rewardUpdates,
+            });
+            return baseMessage;
+        case PushNotifications.Types.habitsSoloGraceEnding:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.title', {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.habitsSoloGraceEnding.body'),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.pactAutoContinued:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.pactAutoContinued.title', {
+                    cycleNumber: Number(config.cycleNumber || 2),
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.pactAutoContinued.body', {
+                    durationDays: Number(config.durationDays || 30),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.challengeJoined:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.challengeJoined.title', {
+                    userName: String(config.fromUserName || ''),
+                }),
+                notificationBody: translate(config.userLocale, 'notifications.challengeJoined.body', {
+                    habitName: String(config.habitName || ''),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            return baseMessage;
+        case PushNotifications.Types.habitsReferralRewardEarned:
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, 'notifications.habitsReferralRewardEarned.title'),
+                notificationBody: translate(config.userLocale, 'notifications.habitsReferralRewardEarned.body'),
+                channelId: AndroidChannelId.rewardUpdates,
             });
             return baseMessage;
         case PushNotifications.Types.streakBroken:
@@ -1246,6 +1629,70 @@ const createMessage = (
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'LEADERBOARD_RANK_MILESTONE'), brandVariation);
             return baseMessage;
+        case PushNotifications.Types.leaderboardRankLost:
+            // Deliberately borrows the milestone's intent action: it is already declared in
+            // every brand's manifest and bucketed into a channel on the habits build, so this
+            // type is tappable on installs that shipped before it existed. The tap opens the
+            // leaderboard either way, via the shared press action.
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, 'notifications.leaderboardRankLost.title'),
+                    notificationBody: config.fromUserName
+                        ? translate(config.userLocale, 'notifications.leaderboardRankLost.body', {
+                            userName: String(config.fromUserName),
+                            rank: Number(config.rank || 0),
+                        })
+                        : translate(config.userLocale, 'notifications.leaderboardRankLost.bodyAnonymous', {
+                            rank: Number(config.rank || 0),
+                        }),
+                    notificationPressActionId: PushNotifications.PressActionIds.leaderboardView,
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, 'LEADERBOARD_RANK_MILESTONE'), brandVariation);
+            return baseMessage;
+        case PushNotifications.Types.leaderboardPodiumWithinReach:
+            // Same intent-action reuse as leaderboardRankLost, for the same reason.
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, 'notifications.leaderboardPodiumWithinReach.title'),
+                    notificationBody: translate(config.userLocale, 'notifications.leaderboardPodiumWithinReach.body', {
+                        rank: Number(config.rank || 0),
+                        pointsBehind: Number(config.pointsBehind || 0),
+                        hoursLeft: Number(config.hoursLeft || 0),
+                    }),
+                    notificationPressActionId: PushNotifications.PressActionIds.leaderboardView,
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, 'LEADERBOARD_RANK_MILESTONE'), brandVariation);
+            return baseMessage;
+        case PushNotifications.Types.leaderboardDemotionRisk: {
+            // Same intent-action reuse as leaderboardRankLost, for the same reason. Counts hours in
+            // the last two days and days before that: "ends in 58 hours" reads worse than "in 3
+            // days", and below 48 hours the day count would be 1 and need a singular form.
+            const hoursLeft = Number(config.hoursLeft || 0);
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, 'notifications.leaderboardDemotionRisk.title'),
+                    notificationBody: hoursLeft < 48
+                        ? translate(config.userLocale, 'notifications.leaderboardDemotionRisk.bodyHours', {
+                            rank: Number(config.rank || 0),
+                            pointsBehind: Number(config.pointsBehind || 0),
+                            hoursLeft,
+                        })
+                        : translate(config.userLocale, 'notifications.leaderboardDemotionRisk.bodyDays', {
+                            rank: Number(config.rank || 0),
+                            pointsBehind: Number(config.pointsBehind || 0),
+                            daysLeft: Math.ceil(hoursLeft / 24),
+                        }),
+                    notificationPressActionId: PushNotifications.PressActionIds.leaderboardView,
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, 'LEADERBOARD_RANK_MILESTONE'), brandVariation);
+            return baseMessage;
+        }
         case PushNotifications.Types.streakMilestone:
             baseMessage = createDataOnlyMessage({
                 data: {
@@ -1338,6 +1785,27 @@ const createMessage = (
             });
             baseMessage.android.notification.clickAction = getAppBrandingClickAction(brandVariation, 'STREAK_BROKEN');
             return baseMessage;
+        case PushNotifications.Types.habitPauseReminder: {
+            // Display, like `habitComeback`: it is aimed at someone who deliberately stepped
+            // away, so it has to render whether or not the app wakes. It borrows the
+            // STREAK_BROKEN click action because that action already opens the habit named by
+            // `habitGoalId` on every installed build — no manifest change, nothing to ship first.
+            const { titleKey, bodyKey } = selectPauseReminderCopyKeys(config.dayCount, config.streakCount);
+            baseMessage = createNotificationMessage({
+                data: modifiedData,
+                deviceToken: config.deviceToken,
+                brandVariation,
+                notificationTitle: translate(config.userLocale, titleKey, {
+                    habitName: String(config.habitName || ''),
+                }),
+                notificationBody: translate(config.userLocale, bodyKey, {
+                    streakCount: Number(config.streakCount || 0),
+                }),
+                channelId: AndroidChannelId.reminders,
+            });
+            baseMessage.android.notification.clickAction = getAppBrandingClickAction(brandVariation, 'STREAK_BROKEN');
+            return baseMessage;
+        }
         case PushNotifications.Types.newPersonalRecord:
             baseMessage = createDataOnlyMessage({
                 data: {
@@ -1357,7 +1825,7 @@ const createMessage = (
         // only substitutes params it is handed (see
         // therr-js-utilities/src/localization.ts), so calling it without them —
         // as all three of these did — shipped the literal braces to the
-        // notification tray: "{partnerName} Just Checked In".
+        // notification tray: "{partnerName} just checked in".
         case PushNotifications.Types.partnerCheckedIn: {
             const checkedInPartnerName = String(config.partnerName || config.fromUserName || '');
             baseMessage = createDataOnlyMessage({
@@ -1372,7 +1840,7 @@ const createMessage = (
                         habitName: String(config.habitName || ''),
                     }),
                     notificationPressActionId: PushNotifications.PressActionIds.pactView,
-                    // "don't let them lap you" is a call to check in, so the
+                    // "check in and keep pace together" is a call to check in, so the
                     // notification should let the user do exactly that. The
                     // action only renders when the payload named one habit goal.
                     notificationLinkPressActions: buildCheckinPressActions(config.userLocale, config),
@@ -1414,6 +1882,34 @@ const createMessage = (
                 },
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'PARTNER_CELEBRATED'), brandVariation);
+            return baseMessage;
+        }
+        // Pact chat. Data-only like the `partner*` family, so iOS gets an alert and the tap carries
+        // `pactId`; `pactView` routes through the client's type fallback, which opens the chat on a
+        // build that has it and the pact on one that does not. One push per pact per hour at most —
+        // the batching is the producer's dedupe key, so the body quotes the message that opened the
+        // hour rather than claiming a count it cannot know.
+        case PushNotifications.Types.pactMessage: {
+            const senderName = String(config.fromUserName || config.partnerName || '');
+            const preview = String(config.messagePreview || '');
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, 'notifications.pactMessage.title', {
+                        habitName: String(config.habitName || ''),
+                    }),
+                    notificationBody: preview
+                        ? translate(config.userLocale, 'notifications.pactMessage.body', {
+                            userName: senderName,
+                            messagePreview: preview,
+                        })
+                        : translate(config.userLocale, 'notifications.pactMessage.bodyNoPreview', {
+                            userName: senderName,
+                        }),
+                    notificationPressActionId: PushNotifications.PressActionIds.pactView,
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, 'PACT_MESSAGE'), brandVariation);
             return baseMessage;
         }
         case PushNotifications.Types.pactInvitation:
@@ -1478,19 +1974,22 @@ const createMessage = (
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'PACT_ACCEPTED'), brandVariation);
             return baseMessage;
-        case PushNotifications.Types.pactDeclined:
+        case PushNotifications.Types.pactDeclined: {
+            // A group member leaving rides this type too; only the copy differs (pactDeclinedCopy.ts).
+            const copyKey = selectPactDeclinedCopyKey(config.pactDeclineReason);
             baseMessage = createNotificationMessage({
                 data: modifiedData,
                 deviceToken: config.deviceToken,
                 brandVariation,
-                notificationTitle: translate(config.userLocale, 'notifications.pactDeclined.title'),
-                notificationBody: translate(config.userLocale, 'notifications.pactDeclined.body', {
+                notificationTitle: translate(config.userLocale, `notifications.${copyKey}.title`),
+                notificationBody: translate(config.userLocale, `notifications.${copyKey}.body`, {
                     partnerName: String(config.partnerName || config.fromUserName || ''),
                 }),
                 channelId: AndroidChannelId.reminders,
             });
             baseMessage.android.notification.clickAction = getAppBrandingClickAction(brandVariation, 'PACT_DECLINED');
             return baseMessage;
+        }
         case PushNotifications.Types.pactCompleted:
             baseMessage = createDataOnlyMessage({
                 data: {
@@ -1509,12 +2008,27 @@ const createMessage = (
             baseMessage = createDataOnlyMessage({
                 data: {
                     ...modifiedData,
-                    notificationTitle: translate(config.userLocale, 'notifications.pactExpiring.title'),
-                    notificationBody: translate(config.userLocale, 'notifications.pactExpiring.body', {
-                        daysRemaining: Number(config.daysRemaining || 0),
+                    notificationTitle: translate(config.userLocale, 'notifications.pactExpiring.title', {
                         habitName: String(config.habitName || ''),
+                        daysRemaining: Number(config.daysRemaining || 0),
                     }),
+                    notificationBody: translate(
+                        config.userLocale,
+                        selectPactRenewalBodyKey('pactExpiring', config.streakCount),
+                        {
+                            daysRemaining: Number(config.daysRemaining || 0),
+                            habitName: String(config.habitName || ''),
+                            streakCount: Number(config.streakCount || 0),
+                            durationDays: Number(config.durationDays || 30),
+                        },
+                    ),
                     notificationPressActionId: PushNotifications.PressActionIds.pactView,
+                    // The Renew button, now that renewal is accepted inside the pact's final
+                    // days (users-service isPactRenewable's early window). The mobile press
+                    // handler acts on the `renew-pact` id whatever the type, so this needs no
+                    // native change. Without a pactId there is nothing to renew and only View is
+                    // offered.
+                    notificationLinkPressActions: buildPactEndedPressActions(config.userLocale, config),
                 },
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'PACT_EXPIRING'), brandVariation);
@@ -1536,16 +2050,21 @@ const createMessage = (
                     notificationTitle: translate(config.userLocale, 'notifications.pactEnded.title', {
                         habitName: String(config.habitName || ''),
                     }),
-                    notificationBody: translate(config.userLocale, 'notifications.pactEnded.body', {
-                        durationDays: Number(config.durationDays || 0),
-                    }),
+                    notificationBody: translate(
+                        config.userLocale,
+                        selectPactRenewalBodyKey('pactEnded', config.streakCount),
+                        {
+                            durationDays: Number(config.durationDays || 0),
+                            streakCount: Number(config.streakCount || 0),
+                        },
+                    ),
                     notificationPressActionId: PushNotifications.PressActionIds.pactView,
                     notificationLinkPressActions: buildPactEndedPressActions(config.userLocale, config),
                 },
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'PACT_ENDED'), brandVariation);
             return baseMessage;
-        case PushNotifications.Types.dailyHabitReminder:
+        case PushNotifications.Types.dailyHabitReminder: {
             // Data-only, where this used to be an OS-rendered notification.
             // Action buttons are the reason: Android renders them from Notifee,
             // and Notifee only ever sees a message that arrives as data
@@ -1560,18 +2079,37 @@ const createMessage = (
             // niche/HABITS-general) or an installed app posts this on the
             // DEFAULT-importance "General" channel with no heads-up banner.
             // Ship the mobile release first.
+            //
+            // RETENTION VARIANTS: `messageVariant` (first-checkin, day-two, comeback, …) swaps the
+            // words and nothing else — same type, buttons, channel and tap route. See
+            // retentionCopy.ts for why these are not new types.
+            const retentionCopy = selectRetentionCopyKeys(config.messageVariant, config.partnerName);
+            const reminderParams = {
+                habitName: String(config.habitName || ''),
+                habitCount: Number(config.habitCount || 1),
+                habitNames: formatHabitNames(config.habitNames),
+                weekDone: Number(config.weekDone || 0),
+                weekTarget: Number(config.weekTarget || 0),
+                daysLeft: Number(config.daysLeft || 0),
+                partnerName: String(config.partnerName || ''),
+            };
             baseMessage = createDataOnlyMessage({
                 data: {
                     ...modifiedData,
-                    notificationTitle: translate(config.userLocale, 'notifications.dailyHabitReminder.title'),
+                    notificationTitle: translate(
+                        config.userLocale,
+                        retentionCopy ? retentionCopy.titleKey : 'notifications.dailyHabitReminder.title',
+                        reminderParams,
+                    ),
                     notificationBody: translate(
                         config.userLocale,
-                        selectCheckinNudgeBodyKey(type, config.habitCount, 'notifications.dailyHabitReminder.body'),
-                        {
-                            habitName: String(config.habitName || ''),
-                            habitCount: Number(config.habitCount || 1),
-                            habitNames: formatHabitNames(config.habitNames),
-                        },
+                        retentionCopy ? retentionCopy.bodyKey : selectCheckinNudgeBodyKey(
+                            type,
+                            config.habitCount,
+                            'notifications.dailyHabitReminder.body',
+                            config.weekTarget,
+                        ),
+                        reminderParams,
                     ),
                     notificationPressActionId: PushNotifications.PressActionIds.checkinView,
                     notificationLinkPressActions: buildCheckinPressActions(config.userLocale, config),
@@ -1579,6 +2117,7 @@ const createMessage = (
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'DAILY_HABIT_REMINDER'), brandVariation);
             return baseMessage;
+        }
         case PushNotifications.Types.morningMotivation:
             baseMessage = createNotificationMessage({
                 data: modifiedData,
@@ -1622,7 +2161,10 @@ const createMessage = (
                         selectCheckinNudgeBodyKey(
                             type,
                             config.habitCount,
-                            selectFreezeAwareBodyKey('notifications.eveningCheckIn', eveningFreezesRemaining),
+                            shouldOfferPauseAction(config)
+                                ? 'notifications.eveningCheckIn.bodyOfferPause'
+                                : selectFreezeAwareBodyKey('notifications.eveningCheckIn', eveningFreezesRemaining),
+                            config.weekTarget,
                         ),
                         {
                             streakCount: Number(config.streakCount || 0),
@@ -1630,6 +2172,9 @@ const createMessage = (
                             habitCount: Number(config.habitCount || 1),
                             habitNames: formatHabitNames(config.habitNames),
                             freezesRemaining: eveningFreezesRemaining,
+                            weekDone: Number(config.weekDone || 0),
+                            weekTarget: Number(config.weekTarget || 0),
+                            daysLeft: Number(config.daysLeft || 0),
                         },
                     ),
                     notificationPressActionId: PushNotifications.PressActionIds.checkinView,
@@ -1707,14 +2252,27 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.createAMomentReminder,
     PushNotifications.Types.createYourProfileReminder,
     PushNotifications.Types.dailyHabitReminder,
+    PushNotifications.Types.dropOpened,
+    PushNotifications.Types.dropReceived,
     PushNotifications.Types.eveningCheckIn,
     PushNotifications.Types.habitAutomaticity,
     PushNotifications.Types.habitComeback,
     PushNotifications.Types.habitEstablished,
     PushNotifications.Types.habitMaintenanceCheckIn,
+    PushNotifications.Types.habitPauseReminder,
+    PushNotifications.Types.habitsFirstHabitNudge,
+    PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
+    PushNotifications.Types.habitsReferralRewardEarned,
+    PushNotifications.Types.challengeJoined,
     PushNotifications.Types.inviteFriendsReminder,
     PushNotifications.Types.latestPostLikesStats,
     PushNotifications.Types.latestPostViewcountStats,
+    PushNotifications.Types.leaderboardDemotionRisk,
+    PushNotifications.Types.leaderboardPodiumWithinReach,
+    PushNotifications.Types.leaderboardRankLost,
     PushNotifications.Types.leaderboardRankMilestone,
     PushNotifications.Types.morningMotivation,
     PushNotifications.Types.newAreasActivated,
@@ -1735,10 +2293,17 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.pactEnded,
     PushNotifications.Types.pactExpiring,
     PushNotifications.Types.pactInvitation,
+    PushNotifications.Types.pactInviteUnclaimed,
+    PushNotifications.Types.pactJoinApproved,
+    PushNotifications.Types.pactJoinRequested,
     PushNotifications.Types.pactNudge,
+    PushNotifications.Types.openPactSuggestion,
+    PushNotifications.Types.openPactAvailable,
     PushNotifications.Types.partnerCelebrated,
     PushNotifications.Types.partnerCheckedIn,
     PushNotifications.Types.partnerMissedDay,
+    PushNotifications.Types.pactMessage,
+    PushNotifications.Types.pledgeMissed,
     PushNotifications.Types.proximityRequiredMoment,
     PushNotifications.Types.proximityRequiredSpace,
     PushNotifications.Types.streakAtRisk,
@@ -1868,7 +2433,13 @@ const predictAndSendNotification = (
         .catch((error) => {
             const fcmErrorCode = error?.code || error?.errorInfo?.code;
             const tokenInvalid = isInvalidTokenError(error);
-            const targetUserId = typeof config.userId === 'string' ? config.userId : undefined;
+            // The token's owner. `config.userId` is the sender on the single-send route, and
+            // empty for system pushes, which made clearInvalidDeviceToken return early: dead
+            // tokens for reminder recipients were never deleted and failed every send, daily,
+            // for months. The sender fallback remains for callers that predate `toUserId`;
+            // users-service's cleanup also deletes the brand-scoped row by token alone.
+            const senderUserId = typeof config.userId === 'string' ? config.userId : undefined;
+            const targetUserId = config.toUserId || senderUserId || undefined;
 
             logSpan({
                 level: 'error',

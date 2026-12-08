@@ -1,7 +1,10 @@
 import { RequestHandler } from 'express';
 import {
     ErrorCodes,
+    getPledgeInputError,
+    IHabitPledge,
     MetricNames,
+    Notifications,
     PushNotifications,
 } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
@@ -18,9 +21,14 @@ import {
     getCooldownOutcome,
 } from '../utilities/pactNudgeOutcome';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
+import { resolveUserDisplayName } from '../utilities/notificationNames';
 import { checkHabitCapacity } from './helpers/habitCapacity';
-import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import { activatePactMembership } from './helpers/pactMembership';
 import { attachMemberStatsToPact, attachPactMemberStats } from './helpers/pactMemberStats';
+import { attachUnreadMessageCounts } from './pactChat';
+import { withAmountProgress, withSavingsProgress } from './helpers/savings';
+import resolveWeekBounds from './helpers/weekBounds';
+import { announceOpenedPact } from './helpers/openPactAnnouncement';
 import {
     validatePactParams,
     isUserInPact,
@@ -44,6 +52,69 @@ const MAX_BULK_INVITEES = 5;
 
 const dedupeUserIds = (ids: string[]): string[] => Array.from(new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0)));
 
+/**
+ * Writes the invitee's in-app notification row. The push alone never reached the notification
+ * list, so an invitee already signed in to the app had nothing in it to act on. Written whatever
+ * channel `dispatchPactInvitation` picks: a row in this brand's list is what a partner who is
+ * not yet on Habits finds after they install and sign in. Fire and forget — the pact and its
+ * pending member row already exist, and a failed notification must not fail the request.
+ * The insert is deferred into the promise because `scopedInsert` throws synchronously on a
+ * missing or unknown brand, which `.catch` alone would not see.
+ */
+const createPactInvitationNotification = (brandVariation: string, {
+    toUserId,
+    pactId,
+    fromUserId,
+    fromUserName,
+    habitName,
+}: {
+    toUserId: string;
+    pactId: string;
+    fromUserId: string;
+    fromUserName: string;
+    habitName: string;
+}) => Promise.resolve().then(() => Store.notifications.createNotification(brandVariation, {
+    userId: toUserId,
+    type: Notifications.Types.PACT_INVITATION,
+    associationId: pactId,
+    isUnread: true,
+    messageLocaleKey: Notifications.MessageKeys.PACT_INVITATION,
+    messageParams: {
+        pactId,
+        userId: fromUserId,
+        fromUserName,
+        habitName,
+    },
+})).catch((err) => {
+    logSpan({
+        level: 'error',
+        messageOrigin: 'API_SERVER',
+        messages: ['Error creating pact invitation notification'],
+        traceArgs: { 'error.message': err?.message, toUserId, pactId },
+    });
+});
+
+/**
+ * Marks the invitee's PACT_INVITATION row(s) for this pact read once they accept or decline it
+ * anywhere (push, dashboard, pact preview), so the badge stops counting an invite they already
+ * answered (#3025). Fire and forget, deferred into the promise for the same reason as
+ * `createPactInvitationNotification`: a failure here must never change the accept/decline response.
+ */
+const markPactInvitationRead = (brandVariation: string, userId: string, pactId: string) => Promise.resolve()
+    .then(() => Store.notifications.markReadByAssociation(brandVariation, {
+        userId,
+        type: Notifications.Types.PACT_INVITATION,
+        associationId: pactId,
+    }))
+    .catch((err) => {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error marking pact invitation notification read'],
+            traceArgs: { 'error.message': err?.message, userId, pactId },
+        });
+    });
+
 // CREATE
 const createPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -62,6 +133,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
         durationDays,
         consequenceType,
         consequenceDetails,
+        isOpen,
     } = req.body;
 
     if (!habitGoalId) {
@@ -113,6 +185,10 @@ const createPact: RequestHandler = async (req: any, res: any) => {
         durationDays,
         consequenceType,
         consequenceDetails,
+        // Opt-in: only an explicit `true` opens the pact to join requests (handlers/pactJoinRequests.ts).
+        // Sent only when true — the column defaults to false — so a closed pact's insert keeps its old
+        // column list and still works in the window before migration 20261005000001 has run.
+        ...(isOpen === true ? { isOpen: true } : {}),
     })
         .then(async (pact) => {
             // Create pact member entry for creator
@@ -144,11 +220,22 @@ const createPact: RequestHandler = async (req: any, res: any) => {
 
             // If partner is specified, create their member entry and send notification
             if (partnerUserId) {
+                // The push names the inviter. The header `userName` is empty for an account with no handle,
+                // which rendered " invited you to …"; this falls back to a first name, then "Your partner".
+                const inviterName = await resolveUserDisplayName(userId);
                 const partnerMember = await Store.pactMembers.create({
                     pactId: pact.id,
                     userId: partnerUserId,
                     role: 'partner',
                     status: 'pending',
+                });
+
+                createPactInvitationNotification(brandVariation, {
+                    toUserId: partnerUserId,
+                    pactId: pact.id,
+                    fromUserId: userId,
+                    fromUserName: userName,
+                    habitName: habitGoal.name,
                 });
 
                 // Cross-app routing: if the partner has not used Habits, send
@@ -175,10 +262,16 @@ const createPact: RequestHandler = async (req: any, res: any) => {
                 if (dispatchResult.isOnBrand) {
                     sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                         authorization,
-                        fromUser: { id: userId, userName },
+                        fromUser: { id: userId, userName: inviterName },
                         locale,
                         toUserId: partnerUserId,
                         type: PushNotifications.Types.pactInvitation,
+                        // Both are read by the push itself: `habitName` fills the body's
+                        // "{habitName}", and `pactId` is what its Accept button accepts.
+                        // Without them the body read "invited you to do  together" and
+                        // Accept could only open the pending tab.
+                        pactId: pact.id,
+                        habitName: habitGoal.name,
                         whiteLabelOrigin,
                         brandVariation,
                     }).catch((err) => {
@@ -197,6 +290,11 @@ const createPact: RequestHandler = async (req: any, res: any) => {
 
                 // Increment habit goal usage count (fire and forget)
                 Store.habitGoals.incrementUsageCount(habitGoalId).catch((e) => e);
+            }
+
+            // An open pact is announced to people on the same habit, once (fire and forget; never throws).
+            if (pact.isOpen === true) {
+                announceOpenedPact(req.headers, pact);
             }
 
             return res.status(201).send(pact);
@@ -224,6 +322,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
         durationDays,
         consequenceType,
         consequenceDetails,
+        isOpen,
     } = req.body;
 
     if (!habitGoalId) {
@@ -295,6 +394,8 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
         durationDays,
         consequenceType,
         consequenceDetails,
+        // Only when true, for the same pre-migration reason as createPact.
+        ...(isOpen === true ? { isOpen: true } : {}),
     })
         .then(async (pact) => {
             await Store.pactMembers.create({
@@ -323,8 +424,16 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                 brandVariation: brandVariation || '',
             }, String(invitees.length));
 
+            const inviterName = await resolveUserDisplayName(userId);
             partnerMembers.forEach((member: any) => {
                 const toUserId = member.userId;
+                createPactInvitationNotification(brandVariation, {
+                    toUserId,
+                    pactId: pact.id,
+                    fromUserId: userId,
+                    fromUserName: userName,
+                    habitName: habitGoal.name,
+                });
                 // Mirror createPact's recovery: a dispatch error must still
                 // try the on-brand push, otherwise a transient DB error in
                 // partner lookup silently drops the notification for a Habits
@@ -351,10 +460,12 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                     }
                     return sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                         authorization,
-                        fromUser: { id: userId, userName },
+                        fromUser: { id: userId, userName: inviterName },
                         locale,
                         toUserId,
                         type: PushNotifications.Types.pactInvitation,
+                        pactId: pact.id,
+                        habitName: habitGoal.name,
                         whiteLabelOrigin,
                         brandVariation,
                     });
@@ -369,6 +480,11 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
             });
 
             Store.habitGoals.incrementUsageCount(habitGoalId).catch((e) => e);
+
+            // See createPact. Skipped by the helper when the invitees already fill every seat.
+            if (pact.isOpen === true) {
+                announceOpenedPact(req.headers, pact);
+            }
 
             const members = await Store.pactMembers.getByPactId(pact.id);
             return res.status(201).send(await attachMemberStatsToPact({ ...pact, members }));
@@ -409,7 +525,24 @@ const getPact: RequestHandler = async (req: any, res: any) => {
                 });
             }
 
-            return res.status(200).send(await attachMemberStatsToPact({ ...pact, members }));
+            const withStats = await attachMemberStatsToPact({ ...pact, members });
+
+            // Savings totals ride the detail response rather than a second endpoint:
+            // the pact detail view renders them inline with the member list, and a
+            // separate fetch would make the money appear a beat after the people it
+            // belongs to. Only computed for savings pacts — see helpers/savings.
+            const withSavings = await withSavingsProgress(withStats, members, userId);
+
+            // Weekly amounts on a measured pact, in the viewer's own week. Skipped for
+            // savings pacts, which never carry a unit, and for any pact whose goal has no
+            // unit — most of them — so an unmeasured pact pays for neither the week lookup
+            // nor the goal read in `withAmountProgress`.
+            const weekBounds = withSavings.savingsProgress || !withSavings.habitGoalAmountUnit
+                ? undefined
+                : await resolveWeekBounds(userId, req.query?.timeZone);
+            const withAmounts = await withAmountProgress(withSavings, members, userId, weekBounds);
+            const [withUnread] = await attachUnreadMessageCounts([withAmounts], userId);
+            return res.status(200).send(withUnread);
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
@@ -465,6 +598,7 @@ const getUserPacts: RequestHandler = async (req: any, res: any) => {
         includeSuperseded === 'true' || includeSuperseded === true,
     )
         .then(withMembers)
+        .then((pacts) => attachUnreadMessageCounts(pacts, userId))
         .then((pacts) => res.status(200).send(pacts))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
@@ -474,6 +608,7 @@ const getActivePacts: RequestHandler = async (req: any, res: any) => {
 
     return Store.pacts.getActivePactsByUserId(userId)
         .then(withMembers)
+        .then((pacts) => attachUnreadMessageCounts(pacts, userId))
         .then((pacts) => res.status(200).send(pacts))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
@@ -544,87 +679,29 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // Accepting an invite starts tracking a habit, so it consumes a free-tier
-    // slot like any other way of starting one. A user at their limit gets the
-    // same 402 the create paths return, and the client offers archiving an
-    // existing habit as the free way through — the alternative, an uncapped
-    // accept path, would make the limit meaningless for anyone with friends.
-    const capacityDenial = await checkHabitCapacity({ userId, brandVariation, locale });
+    // Accepting an invite starts tracking a habit, but the invitee is the growth
+    // loop, not the revenue: a paywall here is a paywall on the friend who invited
+    // them (#3314, #3014 D8). So an accept gets one guest seat over the active cap
+    // and skips the start window. It is one seat, not an exemption — an uncapped
+    // accept path would make the limit meaningless for anyone with friends — so a
+    // user already at limit + 1 gets the same 402 the create paths return.
+    const capacityDenial = await checkHabitCapacity({
+        userId, brandVariation, locale, guestSeat: true,
+    });
     if (capacityDenial) {
         return res.status(402).send(capacityDenial);
     }
 
-    // Activate the pact only on the first acceptance (status=pending);
-    // subsequent group acceptances just join an already-active pact.
-    const activationPromise = pact.status === 'pending'
-        ? Store.pacts.activate(id)
-        : Promise.resolve(pact);
-
-    return activationPromise
+    // The first acceptance activates the pact (and the creator); later group acceptances just
+    // join an already-active pact. Shared with join-request approval — see helpers/pactMembership.
+    return activatePactMembership(pact, userId)
         .then(async (updatedPact) => {
-            // Activate creator member only on first acceptance — getOrCreate
-            // semantics aren't available here, but activate() is a no-op
-            // idempotent UPDATE so calling it on an already-active member is
-            // safe and cheap.
-            const memberActivations: Promise<any>[] = [Store.pactMembers.activate(id, userId)];
-            if (pact.status === 'pending') {
-                memberActivations.push(Store.pactMembers.activate(id, pact.creatorUserId));
-            }
-            await Promise.all(memberActivations);
-
-            // Streaks: always create for the accepting user; for the creator
-            // create only on first acceptance (when transitioning the pact
-            // from pending → active). getOrCreate makes this idempotent.
-            const streakPromises: Promise<any>[] = [
-                Store.streaks.getOrCreate(userId, pact.habitGoalId, id),
-            ];
-            if (pact.status === 'pending') {
-                streakPromises.push(Store.streaks.getOrCreate(pact.creatorUserId, pact.habitGoalId, id));
-            }
-            await Promise.all(streakPromises);
-
-            // Tracking rows, mirroring the streak logic above: always for the
-            // accepter, and for the creator only on first acceptance.
-            //
-            // Both go through getOrCreate *and* reviveArchivedByHabit. getOrCreate
-            // deliberately will not resurrect an archived row (a stray check-in must
-            // not un-archive a habit and put the user back over the cap), but a
-            // partner accepting the invite is precisely the event that should:
-            //   - the creator may have archived this habit to stop the reminders
-            //     while nobody had accepted — "revive only if an invitee accepts
-            //     after the fact" is exactly this path;
-            //   - the accepter may have archived the same goal in a past life, and
-            //     they just passed the capacity check above for the slot.
-            // reviveArchivedByHabit is a no-op when the row is already active, so
-            // every acceptance after the first costs one guarded UPDATE and nothing
-            // else.
-            const ensureActiveTracking = async (trackingUserId: string) => {
-                await Store.userHabits.getOrCreate(trackingUserId, pact.habitGoalId);
-                await Store.userHabits.reviveArchivedByHabit(trackingUserId, pact.habitGoalId);
-            };
-            const trackingPromises: Promise<any>[] = [ensureActiveTracking(userId)];
-            if (pact.status === 'pending') {
-                trackingPromises.push(ensureActiveTracking(pact.creatorUserId));
-            }
-            await Promise.all(trackingPromises);
-
             recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_ACCEPTED, userId, {
                 brandVariation: brandVariation || '',
                 via: 'in-app',
             });
 
-            // Accountability partners are connections by definition — guarantee
-            // the userConnection exists so each partner appears in the other's
-            // connections list (invited-user-is-connected-to-inviter contract).
-            // Fire-and-forget: a connection failure must not block acceptance.
-            ensureCompletedUserConnection(pact.creatorUserId, userId).catch((err) => {
-                logSpan({
-                    level: 'error',
-                    messageOrigin: 'API_SERVER',
-                    messages: ['Failed to ensure connection between pact partners on accept'],
-                    traceArgs: { 'error.message': err?.message, pactId: id },
-                });
-            });
+            markPactInvitationRead(brandVariation, userId, id);
 
             // Award accepting partner for joining their first pact
             awardAccountabilitySelfAchievement(req.headers, 1);
@@ -769,6 +846,7 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     // accepted): only mark this member as left, leave the pact running.
     if (pact.status !== 'pending' && member) {
         await Store.pactMembers.leave(id, userId);
+        markPactInvitationRead(brandVariation, userId, id);
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
             authorization,
             fromUser: { id: userId, userName },
@@ -790,6 +868,8 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
 
     return Store.pacts.update(id, { status: 'abandoned', endReason: 'abandoned_partner' })
         .then((updatedPact) => {
+            markPactInvitationRead(brandVariation, userId, id);
+
             // Notify creator
             sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                 authorization,
@@ -834,7 +914,13 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    if (!isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)) {
+    // Authorized via pact_members as well as the 1:1 columns. A group pact has no
+    // partnerUserId, so checking the columns alone answered 403 to every group member who
+    // tapped "Abandon pact" — the only way out was to ask the creator to remove them.
+    const isCreatorOrPartner = isUserInPact(userId, pact.creatorUserId, pact.partnerUserId);
+    const member = isCreatorOrPartner ? null : await Store.pactMembers.getByPactAndUser(id, userId);
+    const isGroupMember = member?.status === 'active';
+    if (!isCreatorOrPartner && !isGroupMember) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -852,6 +938,37 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
+    // A group member leaving ends their own involvement, not the pact: everyone else is still
+    // carrying it. Same rule as a group invitee declining (declinePact). When this leaves one
+    // active member, `continueSolo` is how they keep it going.
+    if (isGroupMember) {
+        try {
+            await Store.pactMembers.leave(id, userId);
+        } catch (err: any) {
+            return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+        }
+
+        sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
+            authorization,
+            fromUser: { id: userId, userName },
+            locale,
+            toUserId: pact.creatorUserId,
+            type: PushNotifications.Types.pactDeclined,
+            pactDeclineReason: 'memberLeft',
+            whiteLabelOrigin,
+            brandVariation,
+        }).catch((err) => {
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: ['Error sending pact member left notification'],
+                traceArgs: { 'error.message': err?.message },
+            });
+        });
+
+        return res.status(200).send(pact);
+    }
+
     const userIsCreator = isCreator(userId, pact.creatorUserId);
     const partnerId = userIsCreator ? pact.partnerUserId : pact.creatorUserId;
 
@@ -860,9 +977,13 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
             // Mark members as left
             await Store.pactMembers.leave(id, userId);
 
-            // Deactivate streaks
-            const streaks = await Store.streaks.getByPactId(id);
-            await Promise.all(streaks.map((s) => Store.streaks.deactivate(s.id)));
+            // Streaks are deliberately left alone. `habits.streaks` is one row per
+            // (userId, habitGoalId) that carries across pacts (see renewPact), so this used to
+            // deactivate the *partner's* streak too — someone who did nothing wrong — and
+            // nothing ever re-activated it: the habit's freezes stopped covering their daily
+            // streak, it vanished from /streaks/active, and the digest stopped warning them
+            // when it was at risk. Ending the pact is not the user stopping the habit; archiving
+            // the habit is.
 
             // Notify partner
             if (partnerId) {
@@ -1064,8 +1185,9 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
         }
 
         // Only a finished cycle can be renewed — see isPactRenewable for which
-        // statuses qualify and why `abandoned` is not one of them.
-        if (!isPactRenewable(pact)) {
+        // statuses qualify and why `abandoned` is not one of them — or one inside its
+        // final days, which is what the `pactExpiring` push's Renew button sends.
+        if (!isPactRenewable(pact, { allowEarly: true })) {
             return handleHttpError({
                 res,
                 message: translate(locale, 'errorMessages.pacts.notRenewable'),
@@ -1090,9 +1212,43 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
         // had gone stale. 201-vs-200 is what tells the two apart.
         const existingRenewal = await Store.pacts.getLatestRenewalOf(pact.id);
         if (existingRenewal) {
-            const existingMembers = await Store.pactMembers.getByPactId(existingRenewal.id);
+            let continuing = existingRenewal;
+            let existingMembers = await Store.pactMembers.getByPactId(existingRenewal.id);
+            // The partner's tap. Both members get the Renew button, and whoever taps second
+            // finds the first one's renewal — in which they are a *pending* invitee. Handing
+            // it back unchanged left them pending: they had said "renew" and the cycle still
+            // waited on an invite they would have to find and accept separately, so a pact
+            // both partners renewed could sit `pending` forever. Tapping renew on a cycle you
+            // are invited to is accepting it, so accept it here. No capacity check, for the
+            // reason the create path below has none: this habit is already one they track.
+            const ownSeat = existingMembers.find((member: any) => member.userId === userId);
+            const isOpenCycle = existingRenewal.status === 'pending' || existingRenewal.status === 'active';
+            if (ownSeat && ownSeat.status === 'pending' && ownSeat.role === 'partner' && isOpenCycle) {
+                continuing = await activatePactMembership(existingRenewal, userId);
+                existingMembers = await Store.pactMembers.getByPactId(existingRenewal.id);
+                recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_ACCEPTED, userId, {
+                    brandVariation: brandVariation || '',
+                    via: 'renew-tap',
+                });
+                sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
+                    authorization,
+                    fromUser: { id: userId, userName },
+                    locale,
+                    toUserId: existingRenewal.creatorUserId,
+                    type: PushNotifications.Types.pactAccepted,
+                    whiteLabelOrigin,
+                    brandVariation,
+                }).catch((err) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Error sending pact accepted notification after a renew tap'],
+                        traceArgs: { 'error.message': err?.message },
+                    });
+                });
+            }
             return res.status(200).send(await attachMemberStatsToPact({
-                ...existingRenewal,
+                ...continuing,
                 members: existingMembers,
             }));
         }
@@ -1174,6 +1330,12 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
             // is a first cycle as far as anything can know — so an unset value counts as 1
             // and its renewal becomes cycle 2.
             renewalCycleNumber: (pact.renewalCycleNumber || 1) + 1,
+            // An open pact stays open into its next cycle — the creator chose it, and re-committing
+            // is not the moment to quietly undo that choice. Carried only when the renewer is the
+            // one who opened it: whoever renews becomes the new cycle's creator, and a partner
+            // renewing must not inherit someone else's decision to let strangers ask in. Only sent when
+            // true, for the same pre-migration reason as createPact.
+            ...(pact.isOpen === true && pact.creatorUserId === userId ? { isOpen: true } : {}),
         })
             .then(async (renewed) => {
                 await Store.pactMembers.create({
@@ -1226,8 +1388,16 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                     }, String(partnerMembers.length));
                 }
 
+                const inviterName = await resolveUserDisplayName(userId);
                 partnerMembers.forEach((member: any) => {
                     const toUserId = member.userId;
+                    createPactInvitationNotification(brandVariation, {
+                        toUserId,
+                        pactId: renewed.id,
+                        fromUserId: userId,
+                        fromUserName: userName,
+                        habitName: habitGoal.name,
+                    });
                     dispatchPactInvitation({
                         pactMemberId: member.id,
                         partnerUserId: toUserId,
@@ -1250,10 +1420,12 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                         }
                         return sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                             authorization,
-                            fromUser: { id: userId, userName },
+                            fromUser: { id: userId, userName: inviterName },
                             locale,
                             toUserId,
                             type: PushNotifications.Types.pactInvitation,
+                            pactId: renewed.id,
+                            habitName: habitGoal.name,
                             whiteLabelOrigin,
                             brandVariation,
                         });
@@ -1376,8 +1548,16 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
             brandVariation: brandVariation || '',
         }, String(invitees.length));
 
+        const inviterName = await resolveUserDisplayName(userId);
         newMembers.forEach((member: any) => {
             const toUserId = member.userId;
+            createPactInvitationNotification(brandVariation, {
+                toUserId,
+                pactId: id,
+                fromUserId: userId,
+                fromUserName: userName,
+                habitName,
+            });
             dispatchPactInvitation({
                 pactMemberId: member.id,
                 partnerUserId: toUserId,
@@ -1400,10 +1580,12 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
                 }
                 return sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                     authorization,
-                    fromUser: { id: userId, userName },
+                    fromUser: { id: userId, userName: inviterName },
                     locale,
                     toUserId,
                     type: PushNotifications.Types.pactInvitation,
+                    pactId: id,
+                    habitName,
                     whiteLabelOrigin,
                     brandVariation,
                 });
@@ -1544,6 +1726,111 @@ const continueSoloPact: RequestHandler = async (req: any, res: any) => {
             Store.pactMembers.getByPactId(id),
         ]);
         return res.status(200).send(await attachMemberStatsToPact({ ...updatedPact, members }));
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
+};
+
+// PLEDGE — a member's own charity pledge on a pact (WORK_IN_PROGRESS § 2.8, Phase A). No money
+// moves: the weekly verdict in the habits digest reminds the member of it after a missed week.
+//
+// Per member, never per pact: a pledge on habits.pacts would bind every member to a promise one
+// of them made. Only an `active` member of a pact still in play can pledge — a pending invitee
+// has not joined, and a finished pact has no week left to judge.
+const PLEDGEABLE_PACT_STATUSES = ['pending', 'active'];
+
+const resolvePledgeablePact = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+
+    const pact = await Store.pacts.getById(id);
+    if (!pact) {
+        handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.notFound'),
+            statusCode: 404,
+            errorCode: ErrorCodes.NOT_FOUND,
+        });
+        return null;
+    }
+
+    const member = await Store.pactMembers.getByPactAndUser(id, userId);
+    if (!member || member.status !== 'active') {
+        handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.notParticipant'),
+            statusCode: 403,
+            errorCode: ErrorCodes.NOT_PERMITTED,
+        });
+        return null;
+    }
+
+    if (!PLEDGEABLE_PACT_STATUSES.includes(pact.status)) {
+        handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.pledgeNotAllowed'),
+            statusCode: 409,
+            errorCode: ErrorCodes.BAD_REQUEST,
+        });
+        return null;
+    }
+
+    return { pact, member };
+};
+
+const setPactPledge: RequestHandler = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+    const { amount, charityKey } = req.body || {};
+
+    const inputError = getPledgeInputError({ amount, charityKey });
+    if (inputError) {
+        return handleHttpError({
+            res,
+            message: translate(locale, inputError === 'invalidAmount'
+                ? 'errorMessages.pacts.invalidPledgeAmount'
+                : 'errorMessages.pacts.invalidPledgeCharity'),
+            statusCode: 400,
+            errorCode: ErrorCodes.BAD_REQUEST,
+        });
+    }
+
+    try {
+        const resolved = await resolvePledgeablePact(req, res);
+        if (!resolved) {
+            return undefined;
+        }
+
+        // Editing the amount or the charity keeps the original `pledgedAt`. It dates which weeks
+        // the pledge governs, and changing the recipient should not quietly postpone that.
+        const existing: IHabitPledge | null = resolved.member.pledge || null;
+        const pledge: IHabitPledge = {
+            amount: Number(amount),
+            charityKey,
+            pledgedAt: existing?.pledgedAt || new Date().toISOString(),
+        };
+
+        const updated = await Store.pactMembers.setPledge(id, userId, pledge);
+        return res.status(200).send({ pactId: id, pledge: updated?.pledge ?? pledge });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
+};
+
+// Clearing takes effect for the week in progress: the verdict reads the pledge at the moment the
+// week closes, so a pledge removed on Sunday evening is never judged.
+const clearPactPledge: RequestHandler = async (req: any, res: any) => {
+    const { userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+
+    try {
+        const resolved = await resolvePledgeablePact(req, res);
+        if (!resolved) {
+            return undefined;
+        }
+
+        await Store.pactMembers.setPledge(id, userId, null);
+        return res.status(200).send({ pactId: id, pledge: null });
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
     }
@@ -1735,5 +2022,7 @@ export {
     addPactMembers,
     removePactMember,
     continueSoloPact,
+    setPactPledge,
+    clearPactPledge,
     deletePact,
 };

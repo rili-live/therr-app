@@ -91,10 +91,18 @@ const stubDigestReads = () => {
     // suite's own setup depending on file order.
     process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED = 'false';
 
+    // The weekly recap is off for the same reason. It goes out on the
+    // recipient's local Monday, so on a Monday every run here gains a
+    // `weekly-recap` row per user and the counts below are off by one. Its
+    // rules are covered, against pinned dates, in weeklyRecap.test.ts.
+    process.env.HABIT_WEEKLY_RECAPS_ENABLED = 'false';
+
     // The expiry sweep runs before the active-pact read. Nothing is past its
     // endDate in this fixture, so the sweep is a no-op here — it has its own
     // tests below.
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // No live successor by default: an expired pact ends (or auto-continues) normally.
+    sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);
 
     sinon.stub(Store.pacts, 'get').resolves([{
@@ -230,6 +238,39 @@ describe('Habits digest — queues instead of sending', () => {
         expect(streakRow.payload.pactId).to.equal(PACT_ID);
         // The row outlives the request, so the send-time locale has to travel with it.
         expect(streakRow.payload.locale).to.equal('en-us');
+    });
+
+    it("stamps each row with its recipient's settingsLocale, not the scheduler's header locale", async () => {
+        // The automator calls with `x-localecode: en-us` for everyone. Before
+        // this, that header was stamped on every row, so an `es` user got
+        // English pushes with nothing failing anywhere.
+        const storedLocales: Record<string, string> = { [MEMBER_A]: 'es', [MEMBER_B]: 'fr-ca' };
+        (Store.users.findUser as any).restore();
+        sinon.stub(Store.users, 'findUser').callsFake((params: any) => Promise.resolve([{
+            firstName: 'Alex',
+            settingsLocale: storedLocales[params?.id] || null,
+        }]) as any);
+
+        await runDigest({ 'x-brand-variation': 'habits', 'x-localecode': 'en-us' });
+
+        const rowsFor = (userId: string) => queue.calls.filter((call) => call.userId === userId);
+        expect(rowsFor(MEMBER_A).length).to.be.greaterThan(0);
+        expect(rowsFor(MEMBER_B).length).to.be.greaterThan(0);
+        expect(rowsFor(MEMBER_C).length).to.be.greaterThan(0);
+        rowsFor(MEMBER_A).forEach((call) => expect(call.payload.locale).to.equal('es'));
+        rowsFor(MEMBER_B).forEach((call) => expect(call.payload.locale).to.equal('fr-ca'));
+        // No stored locale falls back to en-us.
+        rowsFor(MEMBER_C).forEach((call) => expect(call.payload.locale).to.equal('en-us'));
+    });
+
+    it('falls back to en-us when the recipient locale read fails, rather than dropping the row', async () => {
+        (Store.users.findUser as any).restore();
+        sinon.stub(Store.users, 'findUser').rejects(new Error('read pool exhausted'));
+
+        await runDigest({ 'x-brand-variation': 'habits', 'x-localecode': 'es' });
+
+        expect(queue.calls.length).to.be.greaterThan(0);
+        queue.calls.forEach((call) => expect(call.payload.locale).to.equal('en-us'));
     });
 
     it('files under habits when the trigger sends no brand header, never under an empty brand', async () => {
@@ -467,5 +508,164 @@ describe('Habits digest — running it twice is a no-op', () => {
 
         // (That brandVariation leads the dedupe constraint at all is asserted
         // where it lives, in notificationQueueStore.test.ts.)
+    });
+});
+
+/**
+ * Auto-continue at the end of a cycle (#3271). Every pact used to end at day 30 and renewal put the
+ * partner back to pending, so 0 of 19 expired pacts were ever renewed. A pact whose members all
+ * checked in during the final week now starts its next cycle with everyone still active.
+ */
+describe('Habits digest — auto-continuing pacts whose members all showed up', () => {
+    const ENDED_PACT = 'ended-1';
+    const NEXT_PACT = 'next-1';
+    const endDate = new Date(Date.now() - 2 * 60 * 60 * 1000);
+
+    let queue: ReturnType<typeof buildFakeQueue>;
+    let completedCount: sinon.SinonStub;
+    let createPact: sinon.SinonStub;
+    let createMembers: sinon.SinonStub;
+    let activatePact: sinon.SinonStub;
+
+    beforeEach(() => {
+        queue = buildFakeQueue();
+        stubDigestReads();
+        (Store.pacts.getExpiredPacts as any).restore();
+        sinon.stub(Store.pacts, 'getExpiredPacts').resolves([{
+            id: ENDED_PACT,
+            habitGoalId: HABIT_GOAL_ID,
+            creatorUserId: MEMBER_A,
+            durationDays: 30,
+            renewalCycleNumber: 1,
+            pactType: 'accountability',
+            status: 'active',
+            endDate: endDate.toISOString(),
+        }] as any);
+        completedCount = sinon.stub(Store.habitCheckins, 'getCompletedCountForPeriod').resolves(2);
+        createPact = sinon.stub(Store.pacts, 'create').resolves({ id: NEXT_PACT, durationDays: 30, renewalCycleNumber: 2 } as any);
+        createMembers = sinon.stub(Store.pactMembers, 'createBulk').resolves([] as any);
+        activatePact = sinon.stub(Store.pacts, 'activate')
+            .resolves({
+                id: NEXT_PACT, status: 'active', durationDays: 30, renewalCycleNumber: 2,
+            } as any);
+    });
+
+    afterEach(() => {
+        sinon.restore();
+        delete process.env.HABIT_PACT_AUTO_CONTINUE_ENABLED;
+    });
+
+    it('starts the next cycle with every member active, from the old end date, and expires the old one', async () => {
+        const counters = await runDigest();
+
+        expect(counters.pactsAutoContinued).to.equal(1);
+        expect(createPact.firstCall.args[0]).to.include({
+            creatorUserId: MEMBER_A,
+            habitGoalId: HABIT_GOAL_ID,
+            renewedFromPactId: ENDED_PACT,
+            renewalCycleNumber: 2,
+            durationDays: 30,
+        });
+        const members = createMembers.firstCall.args[0];
+        expect(members.map((m: any) => m.userId)).to.deep.equal([MEMBER_A, MEMBER_B, MEMBER_C]);
+        members.forEach((m: any) => expect(m.status).to.equal('active'));
+        expect(members[0].role).to.equal('creator');
+        expect(activatePact.calledWith(NEXT_PACT)).to.equal(true);
+        expect(activatePact.firstCall.args[1].getTime()).to.equal(endDate.getTime());
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
+    });
+
+    it('announces "cycle N started" once per member instead of pactEnded', async () => {
+        const counters = await runDigest();
+
+        const continued = queue.calls.filter((call) => call.type === 'pact-auto-continued');
+        expect(continued).to.have.length(3);
+        expect(counters.pactAutoContinuedSent).to.equal(3);
+        continued.forEach((call) => {
+            expect(call.dedupeKey).to.equal(`pact-auto-continued:${ENDED_PACT}`);
+            expect(call.payload).to.include({ pactId: NEXT_PACT, cycleNumber: 2, durationDays: 30 });
+        });
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(0);
+    });
+
+    it('keeps today\'s behaviour when any member skipped the final week', async () => {
+        completedCount.callsFake((userId: string) => Promise.resolve(userId === MEMBER_B ? 0 : 3));
+
+        const counters = await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect(counters.pactsAutoContinued).to.equal(0);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('ends a pact a member already renewed by hand without offering a renewal it would refuse', async () => {
+        (Store.pacts.getLatestRenewalOf as any).resolves({ id: 'manual-renewal' });
+
+        const counters = await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
+        expect(counters.pactsSupersededExpired).to.equal(1);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(0);
+        expect(queue.calls.filter((call) => call.type === 'pact-auto-continued')).to.have.length(0);
+    });
+
+    it('on a re-run after an expiry that did not persist, ends the old pact quietly', async () => {
+        // Run 1 built the successor and announced it; its expire() failed, so the old pact is
+        // swept again. Its members are in cycle 2: no pactEnded, and nothing created twice.
+        (Store.pacts.getLatestRenewalOf as any).resolves({ id: NEXT_PACT, status: 'active' });
+
+        await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(0);
+    });
+
+    it('rolls back a half-built successor and ends the pact as before when seating members fails', async () => {
+        createMembers.rejects(new Error('insert failed'));
+        const deletePact = sinon.stub(Store.pacts, 'delete').resolves({ id: NEXT_PACT } as any);
+
+        const counters = await runDigest();
+
+        expect(deletePact.calledWith(NEXT_PACT, MEMBER_A)).to.equal(true);
+        expect(counters.pactsAutoContinued).to.equal(0);
+        // With the successor gone, the renew offer in pactEnded is one renewPact will honour.
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('rolls back the successor when activating it fails', async () => {
+        activatePact.rejects(new Error('update failed'));
+        const deletePact = sinon.stub(Store.pacts, 'delete').resolves({ id: NEXT_PACT } as any);
+
+        await runDigest();
+
+        expect(deletePact.calledWith(NEXT_PACT, MEMBER_A)).to.equal(true);
+        expect(queue.calls.filter((call) => call.type === 'pact-auto-continued')).to.have.length(0);
+    });
+
+    it('does not continue a pact with only one active member left', async () => {
+        (Store.pactMembers.getByPactId as any).resolves([{ userId: MEMBER_A, status: 'active' }, { userId: MEMBER_B, status: 'left' }]);
+
+        await runDigest();
+
+        expect(createPact.called).to.equal(false);
+    });
+
+    it('can be switched off', async () => {
+        process.env.HABIT_PACT_AUTO_CONTINUE_ENABLED = 'false';
+
+        await runDigest();
+
+        expect(createPact.called).to.equal(false);
+    });
+
+    it('reads check-ins over the final seven days of the cycle', async () => {
+        await runDigest();
+
+        const [, goalId, start, end] = completedCount.firstCall.args;
+        expect(goalId).to.equal(HABIT_GOAL_ID);
+        expect(end).to.equal(normalizeDateString(endDate));
+        expect(start).to.equal(normalizeDateString(new Date(endDate.getTime() - 7 * 24 * 60 * 60 * 1000)));
     });
 });

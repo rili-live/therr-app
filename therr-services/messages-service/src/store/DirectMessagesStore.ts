@@ -181,12 +181,51 @@ export default class DirectMessagesStore extends BrandScopedStore {
         return this.db.read.query(native.sql, native.bindings as any[]).then((response) => response.rows);
     }
 
+    /**
+     * One message, only if it is in the requester's brand and the requester is one of its two
+     * participants. Anything else — another brand's thread, someone else's conversation, a
+     * missing id — reads as not found, so a reaction can never be attached to a DM the caller
+     * cannot see.
+     */
+    getParticipantMessage(brand: BrandValue, directMessageId: string, userId: string) {
+        this.assertBrand(brand);
+        const sql = `
+            SELECT "id", "fromUserId", "toUserId" FROM "main"."directMessages"
+            WHERE "id" = ?
+                AND "brandVariation" = ?
+                AND ("fromUserId" = ? OR "toUserId" = ?)
+            LIMIT 1
+        `;
+        const native = knexBuilder.raw(sql, [directMessageId, brand, userId, userId]).toSQL().toNative();
+
+        // The write pool: a message the sender's socket only just created may not have reached
+        // the read replica yet, and reacting to it straight away is the normal case.
+        return this.db.write.query(native.sql, native.bindings as any[])
+            .then((response) => response.rows?.[0] as { id: string; fromUserId: string; toUserId: string } | undefined);
+    }
+
     createDirectMessage(brand: BrandValue, params: ICreateDirectMessageParams) {
         const queryString = this.scopedInsert(brand, { ...params })
             .returning(['id', 'updatedAt'])
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Test account cleanup (DELETE /test-account-content, driven by users-service's
+     * testAccountCleanupWorker). Only rows older than `createdBefore`, so a reviewer
+     * mid-session keeps what they just sent. Unscoped by brand, like deleteByUserId.
+     */
+    deleteTestAccountContent(userId: string, createdBefore: Date): Promise<number> {
+        const queryString = knexBuilder
+            .from(DIRECT_MESSAGES_TABLE_NAME)
+            .where({ fromUserId: userId })
+            .andWhere('createdAt', '<', createdBefore)
+            .delete()
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rowCount || 0);
     }
 
     /**

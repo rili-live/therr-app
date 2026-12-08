@@ -26,11 +26,17 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         fromUserName,
         fromUser,
         toUserDeviceToken,
+        // The recipient, so a dead token can be cleared — `x-userid` is the sender.
+        toUserId,
         thought,
         type,
+        // The queue row this send came from, echoed back by the device on tap.
+        notificationQueueId,
 
         // optional
         area,
+        // Drops: { id, placeName }. Routes the tap and supplies the push body's place name.
+        drop,
         achievementsCount,
         fromUserId,
         groupId,
@@ -54,6 +60,11 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         // nudge covers several habits, which selects the plural copy and
         // suppresses the check-in action (there is no single goal to complete).
         habitGoalId,
+        // Whether that one habit is a savings goal, and in what currency. Together
+        // they turn the notification's check-in button into one that asks how much was
+        // put away — see buildCheckinPressActions.
+        isSavingsGoal,
+        currencyCode,
         habitCount,
         habitNames,
         daysRemaining,
@@ -65,18 +76,41 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         durationDays,
         freezesRemaining,
         freezeDaysUsed,
+        // HABITS weekly cadence — where the user stands in their own week. `weekTarget` is what
+        // selects the weekly body copy; absent or 7 keeps the unchanged daily wording.
+        weekDone,
+        weekTarget,
+        daysLeft,
+        // A check-in nudge for one habit whose streak has no freezes left and which can be
+        // paused: adds the "Pause" button and the body that names it (users-service markPauseOffers).
+        offerPause,
         // HABITS lifecycle payload (docs/HABIT_LIFECYCLE_MESSAGING.md)
         dayCount,
         consistencyPercent,
         bestStreakCount,
         // Leaderboards
         rank,
+        pointsBehind,
+        hoursLeft,
         // HABITS weekly recap. `weekStartDate` is the only one the client acts
         // on; the rest are the copy's snapshot of the week.
         weekStartDate,
         recapHeadline,
         checkinCount,
+        cycleNumber,
         perfectDays,
+        year,
+        // HABITS charity pledge — copy only.
+        pledgeAmount,
+        charityKey,
+        // Which `pactDeclined` story to tell — copy only.
+        pactDeclineReason,
+        // Which `pactJoinApproved` story to tell (an open pact handed off by the digest) — copy only.
+        pactJoinApprovedReason,
+        // Pact chat — the first line of the message being announced. Copy only.
+        messagePreview,
+        // Which retention story a `dailyHabitReminder` tells (first-checkin, day-two, comeback, …).
+        messageVariant,
     } = req.body;
 
     return predictAndSendNotification(
@@ -84,6 +118,7 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         type || PushNotifications.Types.newDirectMessage,
         {
             area,
+            drop,
             groupId,
             fromUser: fromUser || {
                 id: fromUserId,
@@ -95,6 +130,8 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         {
             deviceToken: toUserDeviceToken,
             userId: headers.userId,
+            toUserId: typeof toUserId === 'string' ? toUserId : undefined,
+            notificationQueueId: typeof notificationQueueId === 'string' ? notificationQueueId : undefined,
             userLocale: headers.locale,
             fromUserName: fromUserName || fromUser?.userName,
             achievementsCount,
@@ -112,20 +149,36 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
             habitId,
             habitName,
             habitGoalId,
+            isSavingsGoal,
+            currencyCode,
             habitCount,
             habitNames,
             daysRemaining,
             durationDays,
             freezesRemaining,
             freezeDaysUsed,
+            weekDone,
+            weekTarget,
+            daysLeft,
+            offerPause,
             dayCount,
             consistencyPercent,
             bestStreakCount,
             rank,
+            pointsBehind,
+            hoursLeft,
             weekStartDate,
             recapHeadline,
             checkinCount,
+            cycleNumber,
             perfectDays,
+            year,
+            pledgeAmount,
+            charityKey,
+            pactDeclineReason,
+            pactJoinApprovedReason,
+            messagePreview,
+            messageVariant: typeof messageVariant === 'string' ? messageVariant : undefined,
         },
         undefined,
         brandVariation,
@@ -192,6 +245,11 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
         habitId,
         habitName,
         habitGoalId,
+        // Whether that one habit is a savings goal, and in what currency. Together
+        // they turn the notification's check-in button into one that asks how much was
+        // put away — see buildCheckinPressActions.
+        isSavingsGoal,
+        currencyCode,
         habitCount,
         habitNames,
         daysRemaining,
@@ -203,18 +261,41 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
         durationDays,
         freezesRemaining,
         freezeDaysUsed,
+        // HABITS weekly cadence — where the user stands in their own week. `weekTarget` is what
+        // selects the weekly body copy; absent or 7 keeps the unchanged daily wording.
+        weekDone,
+        weekTarget,
+        daysLeft,
+        // A check-in nudge for one habit whose streak has no freezes left and which can be
+        // paused: adds the "Pause" button and the body that names it (users-service markPauseOffers).
+        offerPause,
         // HABITS lifecycle payload (docs/HABIT_LIFECYCLE_MESSAGING.md)
         dayCount,
         consistencyPercent,
         bestStreakCount,
         // Leaderboards
         rank,
+        pointsBehind,
+        hoursLeft,
         // HABITS weekly recap. `weekStartDate` is the only one the client acts
         // on; the rest are the copy's snapshot of the week.
         weekStartDate,
         recapHeadline,
         checkinCount,
+        cycleNumber,
         perfectDays,
+        year,
+        // HABITS charity pledge — copy only.
+        pledgeAmount,
+        charityKey,
+        // Which `pactDeclined` story to tell — copy only.
+        pactDeclineReason,
+        // Which `pactJoinApproved` story to tell (an open pact handed off by the digest) — copy only.
+        pactJoinApprovedReason,
+        // Pact chat — the first line of the message being announced. Copy only.
+        messagePreview,
+        // Which retention story a `dailyHabitReminder` tells (first-checkin, day-two, comeback, …).
+        messageVariant,
     } = req.body;
 
     const recipients: any[] = (users || []).filter((user: any) => !user.shouldMuteNotifs);
@@ -254,20 +335,36 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
             habitId,
             habitName,
             habitGoalId,
+            isSavingsGoal,
+            currencyCode,
             habitCount,
             habitNames,
             daysRemaining,
             durationDays,
             freezesRemaining,
             freezeDaysUsed,
+            weekDone,
+            weekTarget,
+            daysLeft,
+            offerPause,
             dayCount,
             consistencyPercent,
             bestStreakCount,
             rank,
+            pointsBehind,
+            hoursLeft,
             weekStartDate,
             recapHeadline,
             checkinCount,
+            cycleNumber,
             perfectDays,
+            year,
+            pledgeAmount,
+            charityKey,
+            pactDeclineReason,
+            pactJoinApprovedReason,
+            messagePreview,
+            messageVariant: typeof messageVariant === 'string' ? messageVariant : undefined,
         },
         undefined,
         brandVariation,

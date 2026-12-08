@@ -1,6 +1,7 @@
 # Work In Progress — TODO Backlog & Manual Steps
 
-**Last Updated:** September 2026
+**Last Updated:** 2026-09-22 (groomed: duplicates merged, completed items deleted,
+`general` ↔ `niche/HABITS-general` reconciled)
 **Audience:** Developers and coding agents
 **Status:** Living document — update when TODOs are resolved or added
 
@@ -48,9 +49,10 @@
 - **Developers:** Use this as the prioritized backlog when you have spare
   time. Tier 1 items are the only ones that should pre-empt active feature
   work on the current niche/general branch.
-- **Plausibility:** This audit removed dead-code, debug-print, and duplicate
-  TODOs. Everything below has been confirmed plausible against the current
-  codebase (April 2026 audit).
+- **Plausibility:** Dead-code, debug-print and duplicate TODOs have been removed.
+  Everything below was confirmed plausible against the current codebase in the
+  2026-09-22 grooming pass; entries older than that carry their own dates, and a
+  date is not a re-verification.
 
 ---
 
@@ -96,30 +98,577 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Instant check-in, live streaks, email deep links (added 2026-12-01, #3282 #3285 #3286, PRs #3317 #3318)
+
+- [ ] Deploy order: users-service (#3317) before the Friends with Habits build carrying #3318. The app's offline queue replays check-ins, and only a server with the atomic first-completion claim (#3284) makes a replay that races the original credit once.
+- [ ] Handset check on a debug build (#3282 acceptance): with the cache warm, tap-to-toast p50 under 200 ms. Then airplane mode → check in → the row shows done with the "Saved on this phone" note → back online → "Offline check-ins synced", and the server has exactly one row for that habit and day (`/prod-db` on a test account: `habits.habit_checkins`). Cold start in airplane mode should show every tracked habit with its check-in button, not "No habits yet".
+- [ ] Email returns by campaign (#3286): once the build with `email_open_app` is live, read the event in GA4 by `utm_campaign` (comeback, first-checkin, day-two, fresh-start, first-habit-nudge) for the first two weeks, against the `emailed` counters in the digest log. Also confirm on a phone without the app that a retention email's button lands on the Play listing, and on a desktop that it opens the habit in the web app.
+- [ ] Live streaks (#3285): after the users-service deploy, open a lapsed test account's dashboard and confirm a streak past its freezes reads 0 (no "12-day streak" card), and that the next digest log shows no `streak-at-risk` row for it.
+
+## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
+
+- [x] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). _(On 2026-12-01 via PR #3335, in `k8s/prod/users-service-deployment.yaml`.)_ It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
+- [ ] The hour after turning it on, check the `Hourly morning pass complete` log line: `hourlyMorningPass.usersInWindow` should be non-zero in the hours that cover India (22:00–23:00 UTC), the UK (04:00 UTC) and Germany (03:00 UTC), and `morningQueued` should track it less the users who already checked in or are left to the daily run (`leftToDailyRun`). All zeros all day with users in those zones means their `settingsTimezone` is unset: see #3291, which now saves it at check-in.
+- [ ] **7-day read, due 2026-12-08 (flag turned on 2026-12-01).** Compare, for users whose `settingsTimezone` is outside the Americas, the share of users with an active habit who complete a check-in on a given local day, and the comeback/return rate of users lapsed 3+ days, for the 7 days before vs. the 7 days after. Use `/prod-db` (`habits.habit_checkins."localDate"` joined to `main.users."settingsTimezone"`). Also confirm morning rows now land near 08:00 local: `main."notificationQueue"` rows with `"dedupeKey" LIKE 'checkin-nudge:%'`, `"scheduledFor"` converted to each user's zone. Record the numbers here and on #3155. A flat or worse return rate means the 08:00 slot was not the problem, which is the case for Phase 1a (learned times).
+- [ ] Rollback: `HABIT_HOURLY_MORNING_PASS_ENABLED=false`. The daily run goes back to UTC-dated keys at once and covers everyone, as before.
+
+## Activation and the core loop (added 2026-11-29, Kickoff 1: #3267, #3259, #3273, #3271, #3272)
+
+- [ ] After the users-service deploy, confirm migration `20261130000001_habits.user_habits.soloGraceInviteSharedAt.js` ran (`habits.user_habits."soloGraceInviteSharedAt"` exists). Additive, nullable; neither automator reads `habits.user_habits`.
+- [ ] Deploy order: push-notifications-service before (or with) users-service. The digest starts queueing `habits-solo-grace-ending` and `pact-auto-continued` on its first run after users-service deploys; a push service without those types drops them as unsendable. Both are display pushes, so installed Friends with Habits builds render them with no app release.
+- [ ] Handset check on Friends with Habits: a test account with a grace habit 6.5 days old and no invite receives "Your … streak's solo week ends tomorrow" in the **Habits** app (or the email, with no device). An ended two-member pact where both checked in that week receives "… pact: cycle 2 started" for both members, and the pact shows as active with both members.
+- [ ] **Read-out, #3267 (baseline now, re-read 2026-12-14):** share of grace users who check in on days 8–14 of their grace habit. prod-db: `SELECT count(DISTINCT uh."userId") FILTER (WHERE EXISTS (SELECT 1 FROM habits.habit_checkins c WHERE c."userId" = uh."userId" AND c."habitGoalId" = uh."habitGoalId" AND c.status = 'completed' AND COALESCE(c."localDate", c."scheduledDate") BETWEEN (uh."soloGraceStartedAt"::date + 7) AND (uh."soloGraceStartedAt"::date + 13)))::float / NULLIF(count(DISTINCT uh."userId"), 0) AS share_checking_in_d8_14, count(DISTINCT uh."userId") AS grace_users FROM habits.user_habits uh WHERE uh."soloGraceStartedAt" < now() - interval '14 days'` — split by `soloGraceStartedAt` before / after the deploy date.
+- [ ] **Read-out, #3273 / #3259 (re-read 2026-12-14):** share of new Habits accounts connected to someone within 24 h of signing up. prod-db: `SELECT date_trunc('week', u."createdAt") AS wk, count(*) AS new_accounts, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM main."userConnections" uc WHERE uc."requestStatus" = 'complete' AND NOT uc."isConnectionBroken" AND u.id IN (uc."requestingUserId", uc."acceptingUserId") AND uc."createdAt" <= u."createdAt" + interval '24 hours')) AS connected_24h FROM main.users u WHERE u."brandVariations" @> '[{"brand":"habits"}]' AND u."createdAt" > now() - interval '8 weeks' GROUP BY 1 ORDER BY 1`. The SSO half is live with the backend deploy; the `/invite/<username>` deep link needs a Friends with Habits build.
+- [ ] **Read-out, #3271 (re-read 2027-01-05, one full cycle after deploy):** renewals per expired pact (`SELECT count(*) FILTER (WHERE EXISTS (SELECT 1 FROM habits.pacts n WHERE n."renewedFromPactId" = p.id))::float / NULLIF(count(*), 0) FROM habits.pacts p WHERE p.status = 'expired' AND p."endDate" > '<deploy date>'`) — was 0 of 19 — and paired users' day 31–37 check-in rate.
+- [ ] **Read-out, #3272:** run `npm run report:retention -- --env-file <path>` and confirm section 7's latest complete week equals a hand-run prod-db count: `SELECT count(DISTINCT c."userId") FROM habits.habit_checkins c WHERE c.status = 'completed' AND date_trunc('week', COALESCE(c."localDate", c."scheduledDate")) = date_trunc('week', CURRENT_DATE - 7)` (restricted to the report's cohort). The audit could not run this: no prod credentials in the session.
+
+## Brand truth and the invite (added 2026-11-29, #3268 #3270 #3278 #3279 #3280 #3281)
+
+- [ ] (2026-11-29, #3278) **Check the study link before merging.** The habits landing's "Why it works" paragraph cites Matthews (2015) at `https://www.dominican.edu/sites/default/files/2020-02/gailmatthews-harvard-goals-researchsummary.pdf`. The session couldn't reach dominican.edu, so it is unverified. If it 404s, replace the link in `views/habits/landing.hbs` (`.why-source`) with the study's current home.
+- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
+- [ ] (2026-11-29, #3268) **After the client-web deploy, check the localized invite and its link preview.** Open `https://habits.therr.com/es/invite/<a real username>?habit=Correr`: it should render in Spanish and say "<name> quiere hacer Correr contigo". `/og/es/invite/<username>?lang=es&habit=Correr` should return a 1200x630 PNG. Paste the invite link into WhatsApp and check the preview shows the card. The app's new share text (on `niche/HABITS-general`) adds `?habit=` and `?lang=` to the link, so this full check needs that release.
+- [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
+- [ ] (deploy by 2026-12-29, #3296) **Ship the New Year pact push to production before the Dec 30 14:00 UTC digest run.** It is `general`-only (`therr-js-utilities` enum, push-notifications-service, users-service) and needs no app release. Deploy push-notifications-service before or with users-service: rows queued for a type the push service doesn't know are dropped as unsendable. Then run `./_bin/push-debug.sh --user <a test habits user> --token <jwt> --brand habits --production-path` with type `habits-new-year-pact` and check that the title and body render with the year. After the Dec 30 run, read `onboardingNurture.newYearPact` in the digest response or logs: `queued` should be about the number of reachable users, `capped` should be false, and `errors` should be 0. To stop it, set `HABIT_NEW_YEAR_PACT_ENABLED=false` on users-service.
+- [ ] (2026-12-31, #3296) **Handset check:** with a test account on a device, confirm the push arrives in the Friends with Habits app (not Therr) on the morning of Dec 31, and that tapping it opens the app.
+- [ ] (2026-12-26, #3279) **Play Console promotional content:** check whether Store presence → Promotional content is offered for `com.therr.habits`. If it is, add a "New year, new pact" card for Dec 26 – Jan 15, with no outcome claims.
+- [ ] (2027-01-22, #3279) Compare weekly engaged users for Jan 1–21 with the December weeks.
+- [ ] (4 weeks after the release that ships the new share text, #3268 / #3281) Read invite→accept against the ~22% baseline (18 of 83), and read `habits.referral_rewards` grants and the share of friend-brought signups.
+
+## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
+
+- [ ] After the users-service deploy, confirm migration `20261129000001_habits.pact_buddy_requests.js` ran (`habits.pact_buddy_requests` exists with the partial unique index `pact_buddy_requests_one_searching_per_habit`). New table, read by neither automator.
+- [ ] Deploy order: backend first. The Friends with Habits build that offers "Find me a pact buddy" calls `POST /habits/pacts/buddies`; on a server without it the call 404s and the wizard shows its error toast.
+- [ ] Handset check on Friends with Habits with two test accounts: account A picks a template habit (e.g. Read) → "Find me a pact buddy" → lands on its pending pact with the "Looking for a pact buddy" card. Account B does the same habit → is seated in A's pact (toast names A). Confirm A's push reads "You've got a pact buddy", lands in the **Habits** app, and its tap opens the pact. Then cancel a wait from the card and confirm the pact stays.
+- [ ] **Play listing paste (Friends with Habits):** the full descriptions in `TherrMobile/fastlane/metadata/android/*/full_description.txt` on `niche/HABITS-general` gained a "No one to invite?" section (pact buddies + open pacts) and no longer say the first habit needs an invite. Nothing uploads them — paste each locale into Play Console → Grow → Store presence → Main store listing once the build with the buddy option is live, not before (the listing would describe a button installed builds lack). Title and short description are unchanged on purpose: they carry the positioning the Google Ads campaigns test.
+- [ ] **Version bump for the buddy build:** `changelogs/76.txt` (3 locales) is written, but `build.gradle` on `niche/HABITS-general` is still 1.34.0 (75), which is already on `niche/HABITS-main`. Bump to 76 when cutting the release (`/mobile-release-preflight`).
+- [ ] Watch the `Pact buddies matched` / `Pact buddy slot expired` logs for the first two weeks (prod-db: `SELECT status, COUNT(*) FROM habits.pact_buddy_requests GROUP BY 1`). A pile of `searching` rows on distinct habits means waiters are not being paired, which is the case for a digest pass that offers them an open pact on the same habit or a nudge to invite a friend — not built.
+
+## Drops (added 2026-11-21, docs/DROPS.md, docs/FEATURES.md → Drops)
+
+- [ ] After the users-service deploy, confirm migration `20261121000001_main.drops.js` ran (`main.drops` exists). New table, read by neither automator.
+- [ ] Confirm the users-service pod has `IMAGE_KIT_URL_PRIVATE` (added to `k8s/prod/users-service-deployment.yaml`). Without it an opened drop's photo comes back with `mediaUrl: null` — the drop still opens, the picture just never shows.
+- [ ] (2026-11-22, /quality-peer-review) Confirm the users-service storage credentials (`MAPS_SERVICE_GOOGLE_CREDENTIALS_BASE64`) can delete objects in `therr-private-user-data` (`storage.objects.delete`). Without it, deleting a drop logs "Error while deleting a deleted drop's photo" and leaves the photo behind — the drop itself still deletes.
+- [ ] Mirror `main.drops` into therr-messaging-automator's `src/store/brandScoped.ts` (CLAUDE.md § Sibling Repos rule 2), even though it does not read the table today.
+- [ ] On `niche/TEEM-general`, set `ENABLE_DROPS: false` in that brand's feature-flag overrides when `general` is next merged down — `general`'s env-config turns it on. (HABITS done 2026-11-24 in the general merge-down, ab9aae5b3.)
+- [ ] On two Therr handsets that are connected to each other: leave a drop with a photo, confirm the recipient's `dropReceived` push lands in the **Therr** app and its tap opens the drop locked, walk to the spot and open it, and confirm the sender's `dropOpened` push and that "Let them know" unticked sends nothing. Check the screens in light, dark and retro themes.
+- [ ] Decide whether the immediate `dropOpened` push is acceptable or should be deferred to the next morning (DROPS.md § Privacy decisions — the brainstorm proposed day-level receipts).
+
+## Leaderboard leagues (added 2026-11-20, docs/FEATURES.md → Leaderboard leagues, #3055)
+
+- [ ] After the users-service deploy, confirm migration `20261120000001_main.userLeaderboardLeagues.js` ran (`main."userLeaderboardLeagues"` exists). New table, read by neither automator.
+- [ ] Leagues ship **off**. Turn them on per brand with `LEADERBOARD_LEAGUES_BRANDS` on users-service (`k8s/prod/users-service-deployment.yaml`) only once that brand's mobile build renders them: Therr with the next general release, Friends with Habits once the niche/HABITS-general build with the league UI is on Play. Older builds keep working (they ask for the global board), but their rank pushes would already be league-relative.
+- [ ] The first Monday after flipping, read the `Leaderboard period closed with leagues` log (`leaderboard.participants`, `.promoted`, `.demoted`) or `... without leagues: below the activation threshold`, and check `main."userLeaderboardLeagues"` gained one row per participant.
+- [ ] Mirror `main.userLeaderboardLeagues` into therr-messaging-automator's `src/store/brandScoped.ts` (CLAUDE.md § Sibling Repos rule 2), even though it does not read the table today.
+- [ ] On a device, check the league header, ladder and arrows in light, dark and retro themes for both brands — the league colours are fixed per league and need to read on every theme.
+- [ ] (2026-11-24) Same device pass for the **promotion and demotion lines** across the My League board, and the rank-bar line under it ("You're below the demotion line…") for a user past the first page — green/red on all three themes. Mobile-only, ships with the next build of each brand.
+- [ ] (2026-11-24) **`leaderboardDemotionRisk` push** — Habits-only, sent by the habits digest on its Friday–Sunday runs to users under their league's demotion line who have not checked in yet that local day (`handlers/helpers/demotionRiskDigest.ts`). Inert until leagues are active for habits (the bullets above). Reuses the `LEADERBOARD_RANK_MILESTONE` intent action, so no manifest change or build is needed — but confirm on a Habits handset that it lands in the Habits app and the tap opens the leaderboard. Queued, so it needs `NOTIFICATION_QUEUE_WORKER_ENABLED=true`. Kill switch: `LEADERBOARD_DEMOTION_NUDGES_ENABLED=false` on users-service.
+- [ ] (2026-11-24) Read the first Friday's `demotionRisk` counters on the "Habits daily digest completed" span after leagues go live. `demotionSkippedCheckedIn` high relative to `demotionCandidates` is good news (the at-risk users already show up); a large `demotionSkippedQuietHours` means the 9am-Chicago firing misses a large share of the zone.
+
+## Groups: Discover ranking, reports, inbox (added 2026-11-19, docs/FEATURES.md → Group reports, #3230)
+
+- [ ] After the messages-service deploy, confirm migrations `20261119000001_main.forumReadStates_forumReports.js` and `20261119000002_main.forumReports.countsTowardHide.js` ran (both tables exist in the messages database, and `main."forumReports"` has `countsTowardHide`). Until it does, Discover is unfiltered by reports and Your Groups has no previews or unread counts — by design, not an outage.
+- [ ] Decide who reviews group reports and how often. There is no dashboard view yet: reports surface as warn-level `Forums: group reported` log entries (with `forum.reporterCount`, `forum.countingReporterCount` and `forum.isHiddenFromDiscover`) and as rows in `main.forumReports`. The moment a group is hidden from everyone also logs `Forums: group hidden from Discover by reports` — create a log-based alert on that message so a hide (wrongful or not) is seen the same day. To restore a wrongly hidden group, delete its rows there; to remove a bad one, archive the forum.
+- [ ] Report the known scam listing ("Big Daddy Games — Earn 10000rs per day") from three real accounts at least 7 days old (newer accounts' reports do not count toward hiding), or archive it, once this ships. Ranking alone pushes it down but does not remove it.
+- [ ] On a device, check the Your Groups inbox and chat bubbles in light, dark and retro themes, including a long message, a long group name next to the time, and a 99+ badge.
+
+## Friends with Habits web app (added 2026-11-13, docs/FEATURES.md → Web app)
+
+- [ ] After the client-web deploy carrying `/app`, sign in at `https://habits.therr.com/login` on a real iPhone (Safari) with a test account that has at least one active habit: confirm it lands on `/app`, the habit list loads, and one check-in tap turns the row green and shows up in the Android app. Then accept a pact invitation and withdraw an open-pact request, which are the first `PUT` and `DELETE` calls made from this origin (`https://habits.therr.com` is already in the gateway's `URI_WHITELIST`, and the `cors` defaults allow both methods, so this is a confirmation, not an expected failure).
+- [ ] Same deploy: load `https://habits.therr.com/habits/app.js` and confirm it answers 200 with JavaScript (it is copied from `src/_static` by the app webpack build). A 404 there leaves `/app` as an empty shell with no error on screen.
+- [ ] In GA4, mark `habit_checkin_complete` with `surface = web_app` as distinguishable from the mobile event (register `surface` as an event-scoped custom dimension if it is not one already), so web check-ins can be read separately when judging whether this reduced onboarding friction.
+- [ ] The Play listing, Google Ads copy and `habits-llms.txt` still describe the product as Android-only. Decide whether to mention the web app there (`/aso-listing`, `/ad-creative`).
+
+## Habit companion chameleon (added 2026-11-07, docs/FEATURES.md → Habit companion)
+
+- [ ] **On-device look at the companion card on Friends with Habits**, light and dark theme, once a
+  build carrying it ships: Achievements screen, top card. Confirm the pixel art is crisp (no hairline
+  seams between pixels — it is snapped to whole device pixels because react-native-svg has no
+  `crispEdges`), the idle bob/egg wobble runs and stops with *Remove animations* on, and a tap hops
+  it through purple → teal → lime → gold.
+- [ ] **Handset check of the stage-up celebration** once #3185 (niche) ships: on a test account still at
+  the egg, earn a first achievement (create a pact), then foreground the app or open Achievements. Expect
+  one "Your egg hatched!" screen after any streak/placement screen; Continue, foreground again, and it must
+  not repeat. An account that already had achievements before the update must NOT get a celebration on
+  first launch (that launch records the baseline).
+- [ ] **(2026-11-23) Look at stages 6-10 on device, light and dark theme** (Trailblazer, Wing Sprout, Sky
+  Strider, Dragonkin, Habit Legend). They were reviewed only as a browser render of the grids. Check that the
+  teal crest, the wings and the gold horns/halo stay legible on the dark surface, and that the wing and halo
+  look right while the chameleon bobs (they are drawn on the creature layer, so they move with it). No
+  account can reach stage 6 before 120 days, so preview them by setting `stageId` on a dev build.
+
+## Open-pact announcement & XP (added 2026-11-13, docs/FEATURES.md → Open pacts)
+
+- [ ] **After the users-service deploy, confirm the migration ran:**
+  `SELECT column_name FROM information_schema.columns WHERE table_schema = 'habits' AND table_name = 'pacts' AND column_name = 'firstOpenedAt'`.
+  Until it has, opening a pact still works but announces nothing and pays no opening XP (the claim
+  fails and is logged as `Failed to announce an opened pact`).
+- [ ] **Handset check of `openPactAvailable` on Friends with Habits:** on a test account tracking a
+  habit with no pact, have a second test account create an open pact on the same habit. Confirm a
+  queued `open-pact-available:<date>` row for the first account, then that the push lands in the Habits
+  app (not Therr) with the habit named in title and body. Needs `NOTIFICATION_QUEUE_WORKER_ENABLED=true`.
+- [ ] **Mobile half (niche/HABITS-general): render full open pacts.** The OpenPacts screen should call
+  `PactsService.getOpenPacts(habitGoalId, { includeFull: true })` and, on a card with `isFull`, replace
+  "Ask to join" with a disabled "Full" state (`OpenPactListingCard`). Leave the feed's sprinkle without
+  `includeFull`. Until this ships, the server keeps full pacts out of every list, as before.
+- [ ] **Read the effect after two weeks:** open-pact creations, join requests and approvals per week
+  before vs after, and the `Open pact announced` log's queued/candidates ratio (prod-db +
+  `main."notificationQueue"` rows of type `open-pact-available`). If announcements drive no requests,
+  turn them off with `HABIT_OPEN_PACT_ANNOUNCEMENTS_ENABLED=false`.
+
+## Habit pause (added 2026-11-07, docs/FEATURES.md → Pausing a habit)
+
+- [ ] **After the users-service deploy carrying `habits.habit_pauses`, confirm the migration ran:**
+  `SELECT to_regclass('habits.habit_pauses')`. Until it has, pause/resume answer 500, the daily
+  streak evaluation fails for everyone (the cadence read joins the table), and every check-in after
+  a missed day answers 500 too (`loadExcusedDatesForHabit` deliberately does not catch — seen locally
+  by /quality-peer-review on 2026-11-07 against a DB without the migration).
+- [ ] **Handset check of `habitPauseReminder` on Friends with Habits** once a build with the pause UI
+  ships: pause a habit on a test account, then `UPDATE main."notificationQueue" SET "scheduledFor" = now()`
+  for its `habit-pause-reminder:<pauseId>:7` row. Confirm it lands in the Habits app (not Therr) and that a
+  tap opens that habit. Then resume and confirm the `:14` row is skipped with `pause-ended`. Needs
+  `NOTIFICATION_QUEUE_WORKER_ENABLED=true`.
+
+## Acquisition plan (added 2026-10-29, docs/niche-sub-apps/habits/HABITS_ACQUISITION_PLAN.md)
+
+Four-week test, 2026-11-02 → 2026-11-29. The recurring weekly steps are the plan's § The weekly
+routine; only the one-off and dated steps are listed here.
+
+- [ ] **Before the first community post, confirm Friends with Habits 1.25.0 (66) is on the Play
+  production track.** It carries the challenge screens and the referral card. A `/c/` link opened
+  in an older build lands on the dashboard.
+- [ ] **Create the November public challenge in the app** (template `noSpendDay`, starts
+  2026-11-02), and write its tagged link once, using the plan's § UTM conventions:
+  `https://habits.therr.com/c/<token>?utm_source=<site>&utm_medium=community&utm_campaign=challenge-2026-11-no-spend&utm_content=<community>`.
+- [ ] **After the users-service deploy carrying the referral catch-up grant, check
+  `SELECT COUNT(*) FROM habits.referral_rewards`.** Two users already qualify. Each gets the grant
+  (and the `habitsReferralRewardEarned` push) the next time their app reads referral progress
+  (My Habits, the paywall, or the partner-pick step after the next mobile release). If either has
+  stopped opening the app, nothing grants it. Decide by hand whether that's acceptable.
+- [ ] **After the web deploy carrying the store-link page-type campaigns, check that they arrive.**
+  Within a week, GA4 property `267810693` → new users by `firstUserCampaignName` should show
+  `web-landing` (and `web-invite` once an invitee installs through the web page), and
+  `main."userAcquisition"."utmCampaign"` should start holding `web-*` values.
+- [ ] **Run `/aso-listing` and start a Play Console store listing experiment** (short description
+  + first screenshot, the adjacency angle). One-off, ~3 h, `niche/HABITS-general`. Leave the
+  current listing as the control.
+- [ ] **Submit the Product Hunt launch on a chosen date.** It's the plan's single biggest one-off.
+  Don't pay for featured placements anywhere.
+- [ ] **GA4 admin: register `page_slug`, `page_locale`, `template_key` and `duration_days`** (the
+  same step as § Challenge guides below; listed again because the plan reads guide traffic by them).
+- [ ] **2026-11-30: read the four-week result against each channel's kill criterion** and append
+  a dated row to the plan's decision log. If there are ≤ 2 referral grants by then, set
+  `HABITS_REFERRAL_REWARD_FRIEND_COUNT=2` on users-service and read it again four weeks later.
+
+## Pact chat (added 2026-10-29, docs/niche-sub-apps/habits/HABITS_PACT_CHAT_DESIGN.md)
+
+- [ ] **Run the users-service migration after the deploy** (`20261028000001_habits.pact_chat.js`:
+  `habits.pact_messages`, `habits.pact_chat_reactions`, `habits.pact_members."chatLastReadAt"`).
+  Additive, and neither automator reads them. Until it runs, the chat endpoints answer 500, and the
+  pact list and detail responses simply have no `unreadMessageCount`. The pact list never fails.
+- [ ] **Release the mobile half to Play** (`niche/HABITS-general` → `-main`, `/niche-android-release`).
+  The release has to ship before chat is visible to anyone. A `pactMessage` push can only follow a
+  message, so no push goes out until a build with the chat screen is installed.
+- [ ] **Handset check, once a build with chat is installed on two phones:** send a message from one
+  phone while the other has the app closed. About 90 s later the other phone should show a heads-up
+  "{habit} pact — {name}: {text}" notification, on the Reminders channel, in Friends with Habits
+  (not Therr). Tapping it should open the chat. Then, with the chat open on the second phone, send
+  another message. It should appear within ~10 s and produce no push. The queue row reads
+  `skipped` / `already-read`:
+  `SELECT status, "lastError", "dedupeKey" FROM main."notificationQueue" WHERE type = 'pact-message' ORDER BY "createdAt" DESC LIMIT 20;`
+- [ ] **Read the result after 6–8 weeks** with `npm run report:retention` (PR #3153) plus the
+  chatted-vs-not cohort query in the design doc's "Reading the result". The baseline before chat:
+  paired users average 3.6 check-in days, and 0 were still checking in after week 4. Also watch the
+  GA4 events `pact_chat_open` and `pact_message_send` (property 267810693).
+- [ ] **Look at reported messages weekly while volume is low:**
+  `SELECT id, "pactId", "userId", "reportedAt", jsonb_array_length("reportedByUserIds") FROM habits.pact_messages WHERE "reportedAt" IS NOT NULL ORDER BY "reportedAt" DESC;`
+  No admin UI exists yet. A reported author also gets the reporter appended to `main.users."wasReportedBy"`.
+
+## Metrics data integrity: Test Lab devices, `/invite/null`, retention report (added 2026-10-29)
+
+- [ ] **After the next Friends with Habits release reaches Play, check that pre-launch devices stopped
+  reporting.** GA4 `267810693`, stream "Friends with Habits", release day ±1, dimension `deviceModel`:
+  `OnePlus8Pro` and `sdk_gphone*` should show ~0 `screen_view` / `profile_create_start` on the new
+  version (October baseline: 66 `first_open`s across release days). `first_open` and `session_start`
+  are logged natively before JS runs, so a few may still appear; if they keep arriving at the old
+  rate, the follow-up is to defer collection natively (`firebase.json` →
+  `analytics_auto_collection_enabled: false`, then enable from JS) — but verify on a device first
+  that `first_open` still fires for a real install when collection is enabled late, because it is
+  the key event imported into Google Ads.
+- [ ] **Update the GA4 "Real Users" Explore segment** to exclude `deviceModel` *contains* `sdk_gphone`
+  (not just the exact names), matching `SYNTHETIC_DEVICE_MODEL_SUBSTRINGS` in
+  `scripts/google-ads/therr_ads/ga4.py`. `sdk_gphone16k_arm64` was getting through.
+- [ ] **After the web deploy, open `https://habits.therr.com/invite`, `/invite/` and `/invite/null`**
+  signed out: each should render "You have been invited to Friends with Habits" with the Play button
+  (not plain-text "Not found"). On `www.therr.com/invite` the Join button should go to `/register`
+  with no `invite-code`. Then watch GA4 `549794383` (host `habits.therr.com`) page path
+  `/invite/null` — it should stop growing once the next app release is installed.
+- [ ] **Decide #3033** (returning SSO users with no username get `EMAIL_VERIFIED` and skip the
+  username stage). It is the root cause of `/invite/null`: 47 of 209 habits accounts have no
+  username, 25 of them carry both `user.verified.email.missing.props` and `user.verified.email`.
+  The link is now safe either way; fixing the grant adds a username step to their next sign-in.
+- [ ] **Run `npm run report:retention` weekly** (`scripts/retention-report/README.md`) and paste the
+  output into the session log, so retention changes from the P1 sessions are read against the
+  2026-10-29 baseline rather than recomputed by hand.
+
+## Habits push 502s — dead device tokens (added 2026-10-28)
+
+Cause and evidence: `docs/PUSH_NOTIFICATIONS_DEBUGGING.md` § Dead tokens. Fix lands in two deploys of
+users-service: `e9685447a` (already on `general`) and the queue-worker PR that followed it.
+
+- [ ] **Promote `general → stage → main` so users-service ships both fixes.** Until it does, every
+  NotRegistered clear still fails on the NOT NULL violation and ~23 users keep 502ing daily. Nothing
+  else is needed — no migration, no env var. Dead registrations clear themselves on the first send
+  after deploy.
+- [ ] **24h after the deploy, confirm the 502 share has fallen** (before: ~35/day failed vs ~25/day
+  sent, 2026-10-20 → 10-28):
+  ```sql
+  SELECT date_trunc('day', "updatedAt")::date AS d, status,
+         split_part(coalesce("lastError", ''), ':', 1) AS reason, count(*)
+  FROM main."notificationQueue"
+  WHERE "brandVariation" = 'habits' AND "updatedAt" > now() - interval '7 days'
+    AND status IN ('sent', 'failed', 'skipped')
+  GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+  ```
+  Expect a one-day spike of `skipped / device-token-not-registered` (the backlog of dead tokens
+  clearing), then `skipped / no-device-token` for those users, and `failed` near zero. Any `failed`
+  row left now reads `push 502 messaging/<code>: …` — a code other than a token code is a new problem,
+  not this one.
+- [ ] **Check the push-service logs no longer show `Failed to clear invalid FCM device token`:**
+  `gcloud logging read 'resource.labels.container_name="server-push-notifications" "Failed to clear"' --freshness=1d --limit=5`.
+- [ ] **Re-read the reachability number** once it settles: habits users with a habits device token
+  was 86 of 205 on 2026-10-28 and will drop by roughly the ~23 dead installs. That lower number is the
+  true push audience; anything planned on "86 reachable" should use it.
+
+## Challenges & founder referral reward (added 2026-10-23, § 2.7 #2988)
+
+- [ ] **Run the users-service migration after the deploy** (`20261023000001`: `habits.challenges`,
+  `habits.challenge_members`, `habits.referral_rewards`). All additive; neither automator reads them.
+  Until it runs, `/c/:token` 404s and the check-in's reward evaluation logs an error and grants
+  nothing (the check-in itself is unaffected). Same deploy also carries `20261027000001` (three
+  indexes on `main.invites` / `main.users` for the referral lookups that run on every check-in) —
+  plain `CREATE INDEX`, so it briefly blocks writes to `main.users` while it builds.
+- [ ] **Smoke-test a share link once deployed:** create a challenge via `POST /habits/challenges`
+  (no mobile UI yet), open `https://habits.therr.com/c/<token>` signed out, and paste the link into
+  iMessage or Slack. The unfurl should show the standings card, not the generic brand image. If it
+  shows the generic image, the card route is falling back — check the client pod logs for a resvg
+  or font load error.
+- [ ] **Confirm the two new display pushes render on a Habits handset** (`challengeJoined`,
+  `habitsReferralRewardEarned`). No click action, so the tap only opens the app. Both go through the
+  queue, so they need `NOTIFICATION_QUEUE_WORKER_ENABLED=true` like the rest.
+- [ ] **Watch the first referral grants** — `Granted the founder unlock as a referral reward` in the
+  users-service logs, and `SELECT * FROM habits.referral_rewards`. Spot-check `qualifyingUserIds` for
+  obviously fake accounts in the first few. Kill switch: `HABITS_REFERRAL_REWARD_ENABLED=false`;
+  thresholds: `HABITS_REFERRAL_REWARD_FRIEND_COUNT` (3), `HABITS_REFERRAL_REWARD_ACTIVE_DAYS` (3).
+  Set them on users-service; the gateway and web never read them.
+- [ ] **Release the mobile half to Play** (`niche/HABITS-general` → `-main`, `/niche-android-release`).
+  Until it ships, challenge links open the installed app and land on the dashboard, and nothing in
+  the app mentions the referral offer. After it ships, open a `/c/` link on a handset with the app
+  installed, signed in and signed out, and confirm both land on the challenge.
+- [ ] **Consider announcing the referral offer outside the app** — a line in the `habitsFounderOffer`
+  push copy and the therr-messaging-automator `introHabits` email. In-app it shows on My Habits and
+  the paywall.
+
+
+- [ ] **Match Twilio's Messaging Geo Permissions to the code tiers** in
+  `therr-public-library/therr-js-utilities/src/sms-destination-policy.ts` — enable exactly
+  `DEFAULT_SMS_ALLOWED_REGIONS` + `DEFAULT_SMS_EXTENDED_REGIONS`, nothing else (in particular not the
+  Global satellite/international-network group, Caribbean or Pacific island nations, or Twilio's
+  "High Risk" countries). A text needs both to allow it; the console is the second lock.
+- [ ] **After deploy, watch for `SMS sender flagged` and `Extended-tier SMS budget exhausted`** in the
+  gateway logs (`_bin/prod-debug/collect-incident.sh`). The first is an attack being absorbed; the
+  second, if it recurs without an attack, means the extended cap (`TWILIO_SMS_EXTENDED_HOURLY_CAP`,
+  default 10/hour) is too tight for real demand.
+- [ ] **Remove the live SMS env overrides once `fix/sms-app-check` is deployed.** On 2026-10-21 the
+  narrowed tiers were applied by hand with `kubectl set env` (`TWILIO_SMS_ALLOWED_REGIONS`,
+  `TWILIO_SMS_EXTENDED_REGIONS=US`, `TWILIO_SMS_EXTENDED_HOURLY_CAP=3`, `TWILIO_SMS_GLOBAL_HOURLY_CAP=20`
+  on the gateway; `TWILIO_SMS_ALLOWED_REGIONS` on users-service). Client-side `kubectl apply` keeps env
+  entries absent from the manifest, so they outlive every deploy and would silently override the next
+  change to the code defaults. Once the code defaults match, drop them:
+  `kubectl set env deployment/api-gateway-service-deployment TWILIO_SMS_ALLOWED_REGIONS- TWILIO_SMS_EXTENDED_REGIONS- TWILIO_SMS_EXTENDED_HOURLY_CAP-`
+  and `kubectl set env deployment/users-service-deployment TWILIO_SMS_ALLOWED_REGIONS-`. Keep
+  `TWILIO_SMS_GLOBAL_HOURLY_CAP=20` only if it is meant to stay — then put it in the manifest instead.
+
+## Retention messaging at the drop-off points (added 2026-10-29)
+
+- [ ] **Read the first digest response after the deploy** — `retention` in the digest's counters
+  (automator logs, or the users-service `Habits daily digest completed` span). Expect
+  `nudgesBackedOff` around 20–40 (677 pushes, ~22 a day, went to real users 3+ days lapsed in the 30 days to 2026-10-29) and `comeback.queued +
+  comeback.emailed` far smaller. `profileReadFailed: true` means the history read failed and the run
+  fell back to nudging everyone. Kill switches: `HABIT_LAPSE_BACKOFF_ENABLED=false`,
+  `HABIT_RETENTION_MESSAGES_ENABLED=false`; tunables `HABIT_LAPSE_BACKOFF_DAYS` (3),
+  `HABIT_COMEBACK_LADDER_DAYS` (3,7,14).
+- [ ] **Register `message_variant` as a GA4 event-scoped custom dimension** on property 267810693
+  (event `push_open`) once the mobile build carrying it ships, or the parameter is collected but
+  not reportable. `tier` on `habits_daily_bonus_reveal` should already be registered — check that
+  `comeback` shows up.
+- [ ] **Release the mobile half to Play** (`niche/HABITS-general`: comeback bonus title,
+  `message_variant` on `push_open`). The server half works on installed builds without it — the
+  comeback reveal just reads "Bonus" instead of "Welcome-back bonus".
+- [ ] **Handset check:** on a Habits test account, renew a pact from the `pactExpiring` push's
+  "Start New Cycle" button with 1–3 days left (needs a pact near its end — shorten one's `endDate` on
+  a test account), and confirm the toast and that the old pact shows as ended. Then have the partner
+  tap Renew on the same pact and confirm their seat goes active.
+- [ ] **After 2–3 weeks, read the measurement queries** in `docs/HABIT_LIFECYCLE_MESSAGING.md`
+  § Retention at the drop-off points → Measuring it. Day-two and first-checkin conversion
+  (check-in within 48h) is the number that matters; if comeback rungs show 0 check-ins after 30+
+  sends, shorten the ladder (`HABIT_COMEBACK_LADDER_DAYS=3,7`).
+- [ ] **therr-messaging-automator overlap:** its `habits-milestone-emails` job can send a comeback
+  email for an *established* habit that lapsed (`habits.habit_phases`). If both are enabled, an
+  established user who lapses could get the automator's email and this ladder's message in the same
+  week. Rare at today's numbers; check before enabling that job.
+
+## App Check for verification texts (added 2026-10-21, docs/APP_CHECK.md)
+
+Full checklist and rationale in `docs/APP_CHECK.md`. The console steps must be done **before** the
+first App Check build reaches users, or every token is rejected and everyone lands in the strict lane.
+
+- [x] **Firebase console → App Check → Apps:** register `app.therrmobile` and `com.therr.habits` with
+  the **Play Integrity** provider. Leave **enforcement off** for every Firebase product (Auth,
+  Firestore, …) — enforcing Firebase Auth would break sign-in on every build that predates App Check.
+  Done for both apps 2026-10-21.
+- [x] **Firebase console → Project settings → each Android app:** add the SHA-256 of the **Play app
+  signing key** (Play Console → Test and release → App integrity → App signing).
+  Done for both apps 2026-10-21.
+- [x] **Play Console → App integrity → Play Integrity API** for both apps (Therr already had it; Friends
+  with Habits enabled 2026-10-21). If a new build still attests as `unattested`, first confirm both
+  are linked to the `therr-app` Cloud project specifically, and that the API is enabled there.
+- [ ] **After the release reaches users,** read the gateway's `Sending verification SMS` spans by
+  `appCheck.attestation`: attested on new builds, unattested only on old ones. A new-build send that is
+  unattested means a console step above is missing. `SMS request with a forged App Check token` should
+  be scripts only.
+- [ ] **Once almost all active Android sign-ups are attested,** set `SMS_APP_CHECK_MODE=enforce` in
+  both k8s manifests (or narrow the strict lane further) and redeploy.
+
+## Twilio API keys (added 2026-10-21, after the SMS-pumping incident)
+
+- [ ] **Create one Twilio API key per service** (Console → Account → API keys & tokens →
+  Standard key) named `api-gateway-prod` and `users-service-prod`. The secret is shown once.
+- [ ] **Create the k8s secrets and restart.** The deployments reference them as optional, so
+  until they exist each service keeps using the Auth Token. For `<svc>` = `api-gateway` and
+  `users-service`, with that service's own key:
+  `kubectl create secret generic twilio-api-key-sid-<svc> --from-literal=TWILIOAPIKEYSID=SK…` and
+  `kubectl create secret generic twilio-api-key-secret-<svc> --from-literal=TWILIOAPIKEYSECRET=…`, then
+  `kubectl rollout restart deployment/api-gateway-service-deployment deployment/users-service-deployment`.
+- [ ] **Confirm the switch:** the gateway and users-service logs say `Twilio client authenticating
+  with api-key` (a warning instead means the pair is incomplete or the SID isn't an `SK…`). The
+  gateway logs it at startup; users-service builds its client lazily, so it logs only on its first
+  SMS send (a connection or pact invite) — no line right after the restart is not a failure.
+- [ ] **Then remove the Auth Token fallback** from both `src/api/twilio.ts`, drop the
+  `TWILIO_AUTH_TOKEN` env entries and delete the `twilio-auth-token` secret.
+
+## Adjacency marketing (added 2026-10-19, docs/ADJACENCY_MARKETING.md)
+
+- [ ] **After the deploy, confirm the eight trend templates exist in prod.** Migration
+  `20261019000001_habits.habit_goals.seedTrendTemplates` inserts them only when the
+  SUPER_ADMIN_ID row exists: `SELECT "templateKey" FROM habits.habit_goals WHERE id >=
+  'b0000044-de00-4000-a000-000000000044' AND "isTemplate"` should return 8 rows. The landing
+  page's "Popular pacts" chips promise all eight.
+- [ ] **Before applying `habits-web-adjacent.yaml`, wait for a readable result from the
+  category web arm**, then `./therrads campaign apply campaigns/habits-web-adjacent.yaml
+  --confirm` (creates it PAUSED) and resume it. Both need an explicit go-ahead, because they spend money.
+- [ ] **Mobile (`niche/HABITS-general`): add `pages.pacts.templates.<key>` translations** for
+  `steps10k`, `zone2Cardio`, `coldShower`, `proteinGoal`, `noAddedSugar`, `soberCurious`,
+  `morningSunlight`, `twoMinuteStart` in `es` and `fr-ca`. Until then those users see the
+  stored English names.
+- [ ] **Play listing (`niche/HABITS-general`, `/aso-listing`):** test the "bring the challenge
+  you're already doing" angle in the short description and first screenshot.
+
+## Challenge guides on habits.therr.com (added 2026-10-24, docs/ADJACENCY_MARKETING.md § 4)
+
+- [ ] **After the deploy, resubmit `https://habits.therr.com/sitemap.xml` in Search Console**, then
+  URL-inspect and request indexing for the three hubs (`/challenges`, `/es/retos`, `/fr/defis`)
+  and `/challenges/30-day-no-spend`. The guides are new URLs on a host with almost no inbound links.
+- [ ] **GA4 admin: register `page_slug`, `page_locale`, `template_key` and `duration_days` as
+  event-scoped custom dimensions.** The guides' `register_start`, `store_click`,
+  `challenge_tracker_tick` / `_print` and `/register`'s `sign_up` carry them; until they are
+  registered, reports cannot break those events down by guide.
+- [ ] **4–8 weeks after the deploy, read the Search Console queries** listed in
+  `docs/ADJACENCY_MARKETING.md` → "The guides (play 4)", and the Pages report for duplicate-canonical
+  flags on the 60/90-day guides.
+- [ ] **Decide on the "challenges running now" strip** (proposal in the same doc, § 4): it needs an
+  opt-in `habits.challenges."isListed"` flag, so it's a schema and privacy decision.
+- [ ] **Have a fluent speaker read the Spanish and French guides** (`src/habitsChallengeLocales/es`,
+  `fr-ca`). They were written directly rather than machine-translated, but nobody fluent has
+  reviewed them. Spanish uses Mexican vocabulary (es_MX), and French is Canadian with *vous*.
+
+## Push open tracking (added 2026-10-16)
+
+- [x] **Run the users-service migration after the deploy** _(Verified applied in prod 2026-10-16: the stage → main deploy (CircleCI 20510, main `09e81f34b`) ran it; `run-migrations.sh --verify-only` reports users-service caught up.)_ (`20261016000001`: `main.notificationQueue."openedAt"` /
+  `"openAction"`). Additive and nullable; neither automator reads this table. Until it runs, every
+  `POST /users/notifications/push-opens` answers 500 and the worker is unaffected.
+- [ ] **On a Habits handset with a build carrying `pushOpenTracking.ts`, tap a queued push and confirm its row gets
+  `openedAt`.** Check one data-only type (`streakAtRisk` / `dailyHabitReminder`) and one Android display type
+  (`habitComeback`, `morningMotivation`) — the second is the unverified path in
+  `docs/NOTIFICATION_QUEUE_DESIGN.md` → "Open tracking". Until the mobile release ships, `openedAt` stays NULL
+  everywhere and reads as a 0% open rate, not as a broken pipe.
+
+## Engagement outage hardening (added 2026-10-13)
+
+From 2026-10-08 22:49 UTC to 10-12 20:48 UTC users-service ran the 10-08 code without its two
+migrations, after five deploys in a row failed on ProgressDeadlineExceeded. The solo-grace read
+failed closed, so no new Friends with Habits user could start a habit; the weekly board fell
+20 → 14 → 1. Fixed on `general` by `fix(deploy): boot at most two Deployments of a wave at a time`
+and `fix(push): clear dead device tokens for the recipient, not the sender`.
+
+- [x] **Upgrade cert-manager before the TLS certificates expire on 2026-11-18.** _(Done 2026-10-13:
+  v1.9.0 → v1.21.2 one minor at a time, Helm revision 13. Duplicate ingress-shim Certificates removed
+  (`5a7750421`), stuck challenges cleared, `therr-network-tls` / `therr-network-rewrites-tls` reissued
+  at 14:50 UTC with notAfter 2027-01-11, served by the origin ingress, and the stale `_acme-challenge`
+  TXT records deleted.)_ Cause: v1.9.0 built the DNS-01 cleanup URL from each record's `zone_id`, which
+  Cloudflare stopped returning in early 2025 (cert-manager #7540, fixed in v1.17.1). How to check a
+  renewal against the origin rather than Cloudflare's edge cert: `k8s/prod/values/cert-manager-values.yaml`.
+- [ ] **After the push fix deploys, confirm dead tokens clear.** On 2026-10-13, 11 habits users had
+  failed every queued push daily on FCM NotRegistered (502), some since July. Expect their next rows
+  to settle `skipped / no-device-token` and the habits queue's daily `failed` count to drop from
+  ~20 to near zero: `SELECT "scheduledFor"::date, status, COUNT(*) FROM main."notificationQueue"
+  WHERE "brandVariation" = 'habits' GROUP BY 1, 2 ORDER BY 1 DESC`.
+- [x] **Decide whether the deploy should apply migrations a serving pod is missing.** _(Decided yes
+  2026-10-13: `run-migrations.sh`'s verify pass now applies them in a Ready pod during the deploy step
+  and logs `Applied migrations that serving code was missing: …`; `--verify-only` still applies
+  nothing. Tests: `_bin/lib/tests/run-migrations-heal.test.js`.)_ It had printed "users-service is
+  running code with 2 unapplied migration(s)" on three deploys (10-08, 10-10 ×2) and skipped them as
+  out of scope because the rollout that carried them missed its deadline.
+- [x] **Watch the first deploy after the heal lands for `Applied migrations that serving code was
+  missing`.** _(Done 2026-10-13: the first deploy carrying it, CircleCI job 20156 for e1c154b, printed
+  no heal and verified all four schemas caught up.)_ Any occurrence means an earlier step left a
+  service ahead of its schema; find out which.
+- [ ] **Read the 2026-10-19 weekly board.** Signups from 10-08..11 that never started a habit have all
+  had the onboarding first-habit nudge (verified 10-13). If the board is still under ~10, the cause is
+  the funnel, not the outage.
+
+## Daily bonus (added 2026-10-11)
+
+- [x] **Run the users-service migration after the deploy** _(Verified applied in prod `knex_migrations` 2026-10-13: batch 94, 2026-10-12 20:47 UTC.)_ (`20261011000001`: the `habits.daily_bonuses`
+  ledger). Additive; nothing outside users-service reads it. Until it runs, the bonus fails closed
+  inside the check-in (logged as "Daily bonus failed", the check-in still succeeds) and nobody is paid
+  it — which also means running it late loses nothing but those days' bonuses.
+- [ ] **Ship the habits build carrying the chameleon reveal** (`niche/HABITS-general`). The XP is paid
+  on deploy regardless; until the build ships, users get it without seeing it. Kill switch:
+  `HABIT_DAILY_BONUS_ENABLED=false`.
+- [ ] **After two weeks, read the `Daily bonus awarded` spans** (`dailyBonus.rarity`/`bonusXp`)
+  against the weekly board. The odds in `utilities/dailyBonus.ts` are a first guess sized to one
+  check-in's XP; if the bonus moves the weekly board more than check-ins do, lower them.
+
+## Test account isolation & cleanup (added 2026-10-08, docs/TEST_ACCOUNTS.md)
+
+- [ ] **After deploy, have the Play review account (`rili.main@gmail.com`) sign out and back in**
+  (or wait for its token to refresh). The flag rides in the JWT, so until then its new posts are
+  still created public, and only the 6-hourly hide step catches them.
+- [ ] **Confirm `rili.main@gmail.com` holds nothing worth keeping before turning on deletion.**
+  If it's also used as a real company account, give Play a dedicated login instead and swap the
+  email in `TEST_ACCOUNT_EMAILS`. Then read the first `Test account content cleaned up` logs
+  (hide-only) and set `TEST_ACCOUNT_CLEANUP_ENABLED="true"` in
+  `k8s/prod/users-service-deployment.yaml`. Deletion is permanent.
+- [ ] **Check production for the `SpacesStore.reassign` damage** (fixed in the same change). It
+  wrote the space's primary key, so look for `SELECT id, "fromUserId" FROM main.spaces WHERE id =
+  '568bf5d2-8595-4fd6-95da-32cc318618d3'` (a space whose id became the super admin's user id) and
+  for spaces whose `fromUserId` no longer exists in `main.users` (deletions that failed partway).
+- [ ] **Update the Play Console app-access instructions** to say posts from the review account
+  are visible only to that account, so a reviewer doesn't report "my post isn't in the public feed".
+
+## Leaderboard rank-lost push (added 2026-10-07)
+
+- [ ] **Confirm one `leaderboardRankLost` push lands in the Habits app on a handset and opens the
+  leaderboard.** It borrows the `LEADERBOARD_RANK_MILESTONE` intent action and channel bucket, so no
+  build is needed — but that reuse is exactly the kind of thing only a device can prove. Easiest
+  repro: two test accounts on a quiet board, push one past the other at #3. It is queued, so it only
+  sends where `NOTIFICATION_QUEUE_WORKER_ENABLED=true`.
+- [x] **Run the users-service migration after the deploy** _(Verified applied in prod `knex_migrations` 2026-10-13: batch 93, 2026-10-07 22:07 UTC.)_ (`20261007000001_main.users.settingsPushLeaderboardAlerts`,
+  additive, default true — neither automator reads `main.users` settings, so no cross-repo change).
+  Until it runs, both leaderboard nudge queries fail on the missing column: rank-lost logs and sends
+  nothing, the podium pass reports `podiumErrors: 1`.
+- [ ] **Read the first Sunday's `podiumWithinReach` counters** on the "Habits daily digest completed"
+  span. `podiumPassRan: true` with `podiumCandidates: 0` is normal on a sparse board; a high
+  `podiumNudgesSkippedQuietHours` means the 9am-Chicago firing is too late for a large share of users.
+- [ ] **Ship the habits build carrying the "Leaderboard alerts" switch** (niche/HABITS-general). Until it
+  does, the column can only be changed by API, so every user is opted in.
+
+## First-habit solo grace (added 2026-10-08, #3010)
+
+- [x] **Run the users-service migration after the deploy** _(Verified applied in prod `knex_migrations` 2026-10-13: batch 94, 2026-10-12 20:47 UTC — four days late, see the engagement outage section.)_ (`20261008000001`: `habits.user_habits."soloGraceStartedAt"` plus a partial unique index). Additive; neither automator reads the column. Until it runs, every solo start that relies on the grace fails closed with 403 `solo-locked`, i.e. the old behaviour.
+- [ ] **Ship the mobile first-session flow** (`niche/HABITS-general`) to make the grace reachable from onboarding. Server-side it is live on deploy: an installed build already shows "track solo" whenever `canCreateSolo` is true.
+
+## Pact invite reminder (added 2026-10-08, #3062)
+
+- [ ] **Watch `pactInviteReminders` in the first digest runs.** Logged as a JSON string on the
+  "Habits daily digest completed" span. The first run picks up every invite 1–14 days old (11
+  invites, 6 invitees on 2026-10-08), so expect one burst of `remindersQueued` and then a trickle;
+  later runs should show the same invites under `remindersDeduped`. `reminderErrors > 0` with nothing
+  queued means the pass is failing. Kill switch: `HABIT_PACT_INVITE_REMINDERS_ENABLED=false`.
+- [ ] **On a handset with the Habits app, confirm a pact invitation push names the inviter and the
+  habit, and that its Accept action accepts the pact** (lands on PactDetail with the "Pact accepted"
+  toast) rather than opening the pending tab. Both the inline invite and the queued reminder now carry
+  `pactId`/`habitName`; before this, neither did, and nothing server-side can see the difference.
+
+## Onboarding nurture (added 2026-10-08, #3011)
+
+- [x] **Run the users-service migration after the deploy** _(Verified applied in prod `knex_migrations` 2026-10-13: batch 94, 2026-10-12 20:47 UTC.)_ (`20261008000002`: the `habits.onboarding_messages` ledger). Until it runs, every claim fails and the pass sends nothing, so the order is safe either way.
+- [ ] **Watch `onboardingNurture` in the first digest runs.** It is logged as a JSON string on the "Habits daily digest completed" span, with one counter set per message. On 2026-10-08 the reads matched 8 no-habit accounts, 8 unanswered seats for the inviter prompt, 0 emailed seats, and 6 founder candidates before the entitlement filter. `errors > 0` with nothing queued or emailed means a message is failing. Kill switch: `HABIT_ONBOARDING_NURTURE_ENABLED=false`.
+- [ ] **On a Habits handset, confirm the three new display pushes render** (`habitsFirstHabitNudge`, `pactInviteUnclaimed`, `habitsFounderOffer`). They have no click action, so the tap only opens the app. Nothing server-side can see a push that fails to render.
+- [ ] **therr-messaging-automator: rewrite `introHabits` to lead with the first habit.** It is the welcome email #3011 asked for, and it already reaches every opted-in Habits user, but its copy asks for a friend first ("Pick a habit… invite a friend or two"). The change is in the sibling repo, `src/locales/*.ts`.
+
+## Join-request email (added 2026-11-07, docs/FEATURES.md → Open pacts)
+
+- [ ] **Run the users-service migrations after the deploy** (`20261107000002`: adds
+  `habits.pact_join_requests."emailReminderSentAt"`). Confirm with
+  `SELECT column_name FROM information_schema.columns WHERE table_schema = 'habits' AND table_name = 'pact_join_requests' AND column_name = 'emailReminderSentAt'`.
+  Until it has, the pass fails every run (`joinRequestEmails.emailErrors = 1`) and sends nothing; the rest
+  of the digest is unaffected. Additive; neither automator reads this table.
+- [ ] **Watch `joinRequestEmails` in the first digest runs.** It is logged as a JSON string on the "Habits
+  daily digest completed" span. The first run emails about every request 1–7 days old, so expect a small
+  one-off bump, then roughly one email per unanswered request. `emailErrors > 0` with nothing emailed
+  means the pass is failing. Kill switch: `HABIT_JOIN_REQUEST_EMAILS_ENABLED=false`.
+- [ ] **Read one join-request email in a real inbox** (single-request and multi-request copy, light and
+  dark): open a pact on a test account, ask to join from another, then wait for (or trigger) the next
+  digest after 24h.
+
+## Open pacts (added 2026-10-05)
+
+- [x] **Run the users-service migrations after the deploy** _(Verified applied in prod `knex_migrations` 2026-10-13: batch 92, 2026-10-05 17:17 UTC.)_ (`20261005000001`–`03`: `pacts.isOpen` /
+  `openSuggestionSentAt`, `habit_goals.sourceTemplateKey` with its English-name backfill,
+  `habits.pact_join_requests`). All additive, so neither automator is affected.
+- [ ] **Watch `openPactSuggestions` in the first digest runs.** It is logged as a JSON string on the
+  "Habits daily digest completed" span. Expect `suggestionsNoOpenMatch` to dominate until a few pacts
+  are opened; `suggestionErrors > 0` with nothing queued or emailed means the pass is failing. Kill
+  switch: `HABIT_OPEN_PACT_SUGGESTIONS_ENABLED=false`.
+- [ ] **Confirm one `pactJoinRequested` push lands in the Habits app on a handset.** All three new
+  types are display pushes with no click action, so they render on installed builds; the tap only
+  opens the app. Routing it to the pact is the mobile half on `niche/HABITS-general`.
+- [ ] **(2026-11-23) Watch `openPactHandoffs` in the first digest runs after the users-service deploy.** Logged as a
+  JSON string on the "Habits daily digest completed" span. The first run will hand off every open pact whose
+  creator has been quiet a week with someone waiting, and expire every request over 14 days old — expect a
+  one-time spike in `pactsHandedOff` and `requestsExpired`, then a trickle. `handoffErrors > 0` means a pact
+  was partly moved: search the logs for "failed to let a requester into a handed-off pact". Each handoff logs
+  "open pact handed to a new host" with both user ids. Kill switch: `HABIT_OPEN_PACT_HANDOFF_ENABLED=false`
+  (expiry keeps running; it only frees requesters' slots). Needs the push-notifications-service deploy too,
+  or the new host's push falls back to the ordinary "X let you into their pact" copy — and so do the former
+  creator's and existing partners' notices (`handoffFormerCreator` / `handoffPartner`, added 2026-11-26),
+  which would then wrongly tell them "You're in!". Ship push-notifications-service with or before users-service.
+
+## Authenticated image pulls (added 2026-09-20)
+
+- [ ] **After the next `stage → main` deploy, confirm the three wedged services actually
+  moved.** The 2026-09-20 deploy left `messages-service`, `websocket-service` and
+  `maps-service` in `ImagePullBackOff` (Docker Hub anonymous pull rate limit — see
+  `docs/DEPLOY_PIPELINE.md` → "Image pulls are authenticated"); their Deployments hold the
+  new tag while the old Pod serves. The next deploy adds `imagePullSecrets` to every
+  manifest, so all ten Deployments roll. Check the plan table shows no `WEDGED` warning
+  afterwards and `kubectl get pods -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.imagePullSecrets[*].name}{"\n"}{end}'`
+  lists `dockerhub-pull-credentials` on every service Pod. If a Pod is still
+  `ImagePullBackOff` *with* the secret, the account itself is capped — see the next item.
+- [ ] **Give the cluster a read-only Docker Hub token.** `deploy.sh` currently writes the
+  CI login (`DOCKERHUB_USER` / `DOCKERHUB_PASSWORD`, which can push) into the
+  `dockerhub-pull-credentials` Secret. Create a read-only personal access token on the
+  `therrapp` account, set it as the `DOCKERHUB_PULL_TOKEN` CircleCI project env var, and the
+  next deploy swaps the Secret over. Also worth checking the account's plan: a free
+  authenticated account is capped at 100 pulls/hour, which a full ten-Deployment roll plus
+  node replacements can approach.
+
 ## Space claim queue repair (added 2026-09-19)
 
-- [x] **Run `scripts/import-spaces/repair-space-claims` against prod BEFORE the claim-queue
-  fix (#2927) deploys.** _Done 2026-09-19 14:42 UTC: 25 released, Pappadeaux claim recorded,
-  272 `geomCenter` backfilled; verified read-only afterwards — no ownership moved._ One idempotent, all-or-nothing transaction that (a) releases the 25
-  already-approved consumer "Request a Space" rows back to unclaimed inventory by clearing
-  `requestedByUserId` — they are suggestions, not business claims, so ownership stays with the
-  super admin; left as they are, the corrected admin queue would list every one as a fresh
-  claim and `isUnclaimed` would stay false so no business could claim them; (b) records the one
-  claim that the lost `request-claim/:spaceId` path never wrote (Pappadeaux Seafood Kitchen,
-  from the 2026-09-19 admin email); and (c) backfills `geomCenter` for the 272 spaces
-  `createSpace` never populated, which made them invisible to every proximity search. The
-  migration `20260919000000_main.spaces.geomCenter_backfill.js` repeats (c) on deploy, so
-  only (a) and (b) genuinely depend on running this first. Preview with `--dry-run`; the
-  script aborts unless the row counts match the preview.
-
-  ```bash
-  npx ts-node scripts/import-spaces/repair-space-claims \
-    --claim aa232e8f-5d8f-4f42-8daf-1a40e1b4a9aa:24cd464b-ac41-4452-9ad6-7d0a704d3382
-  ```
-
-  Then approve or reject Pappadeaux from `/dashboard-admin` once #2927 is live (or right away
-  with `scripts/import-spaces/approve-space-claim`, which also sends the approval email).
-  Read-only cross-check: `_bin/prod-debug/space-claims-audit.sql`.
+The prod repair itself ran 2026-09-19 14:42 UTC (`repair-space-claims`: 25 consumer
+"Request a Space" rows released back to unclaimed inventory, the Pappadeaux claim recorded,
+272 `geomCenter` values backfilled; no ownership moved). One follow-up survives it.
 
 - [ ] **Reconcile any other claim-request emails against the queue.** Claims on spaces that
   already existed on the map wrote nothing before #2927; each exists only as an admin email.
@@ -128,7 +677,40 @@ append new items here rather than only printing them once.
   `approve-space-claim`) records it. Section 7 of the audit SQL shows weekly volume to compare
   against the inbox.
 
-## iOS demand tracking (added 2026-09-14)
+## Coach waitlist demand test (added 2026-09-30) (#3049, #3053)
+
+- [ ] **Mark `coach_waitlist_submit` as a key event in GA4 and import it into Google Ads.**
+  Property 549794383, Admin → Events → Mark as key event; then Ads → Goals → Conversions →
+  Import → Google Analytics 4. That property has no Ads link yet, so create it first.
+  `campaigns/habits-coaches-web.yaml` bids toward this conversion and has nothing to optimise
+  without it. Also register `coaching_type`, `client_count` and `monthly_budget` as
+  event-scoped custom dimensions, or the answer breakdown shows as `(not set)`.
+- [ ] **Resume `FwH-Coaches-US-Search-2026Q4` only after the conversion import.**
+  `./therrads campaign apply campaigns/habits-coaches-web.yaml --confirm`, review in the Ads
+  UI, then `campaign resume`. It is created PAUSED at $15/day.
+- [ ] **Decide on the coach view after ~$450 or ~30 days.** Build it if roughly ten coaches
+  joined and most answered `20-40` or `40-plus` for monthly budget:
+  `SELECT email, "coachesWaitlistDetails", "createdAt" FROM main."emailMarketingSubscribers"
+  WHERE "isSubscribedToCoachesWaitlist" ORDER BY "createdAt" DESC;`
+  Reply to each coach by hand as they arrive. The admin inboxes get an email per signup.
+
+## iOS buildout (added 2026-11-17, docs/IOS_BUILDOUT_PLAN.md) (#3209)
+
+The plan for getting the iOS app building again, Therr first on `general` and then Friends with
+Habits on `niche/HABITS-general`, lives in `docs/IOS_BUILDOUT_PLAN.md`. Its 20 tickets are
+sub-issues of #3209 (IOS-01 → IOS-20, #3210–#3229). The code work is tracked there. Only the
+steps that need a person holding credentials are listed here. Five older iOS bullets in this
+file now point at the ticket that closes them.
+
+- [ ] **Check the Apple Developer Program membership for team `22AN4MZ6H5`** (active, lapsed,
+  renewal date) and whether App Store listing `id1569988763` still exists. Everything in Phase 3
+  of the plan, and real APNs delivery in Phase 1b, waits on the answer. → IOS-17 (#3226)
+- [ ] **Put the iOS Firebase plists in the vault** once IOS-02 (#3211) fixes the copy path:
+  `_bin/firebase/therr/GoogleService-Info.plist` from the Therr Firebase project. Add
+  `_bin/firebase/habits/GoogleService-Info.plist` once IOS-11 (#3220) registers the Habits
+  iOS app.
+
+## iOS demand tracking (added 2026-09-14) (#3049)
 
 - [ ] **Mark `ios_interest_click` and `ios_waitlist_submit` as key events in GA4.** Both
   landing pages now fire them (therr.com via `IosWaitlistModal.tsx`, habits.therr.com inline
@@ -233,7 +815,7 @@ append new items here rather than only printing them once.
   design), so the fix is to confirm the ended cycle reappears in their list
   rather than to hand-create a pact for them.
 
-## Analytics & traffic (added 2026-08-24, from the GA4 review)
+## Analytics & traffic (added 2026-08-24, from the GA4 review) (#3047, #3051, #3052)
 
 - [ ] **Cut off the headless-Chrome crawler polluting the consolidated property.**
   1,010 of 1,156 sessions (87%) in Consolidated Domains (`549794383`) over the 60
@@ -257,39 +839,35 @@ append new items here rather than only printing them once.
   > engagement — so paid-campaign reporting works around it via
   > `scripts/google-ads/settings.yaml` → `ga4.web_hostname`. That is a workaround for
   > one report, not a fix: the property's own totals stay inflated until this is blocked.
-- [x] **Re-register the `surface` custom dimension** now that habits.therr.com
-  reports as its own surface (`landing` / `web` / `habits` / `dashboard`). GA4 admin
-  -> Custom definitions, event-scoped, parameter `surface`. Without registration the
-  value is collected but not reportable, and habits web traffic stays indistinguishable
-  from therr.com.
-  > Done — verified 2026-09-03 against property `549794383`: `customEvent:surface`
-  > returns `web` 10,111 / `habits` 600 / `landing` 319 / `dashboard` 77 over the 30
-  > days to 2 Sep. `scripts/google-ads/settings.example.yaml` →
-  > `ga4.surface_dimension_registered` now defaults to `true`.
-- [x] **Exclude the synthetic device farm from the habits app funnel.** GA4 property
-  `267810693`, stream "Friends with Habits", reported 136 new users for 6 Aug – 8 Sep
-  2026. Google Play reported 20 device installs and 49 store-listing acquisitions over
-  the identical window. Breaking GA4 down by `deviceModel` puts 66 of the 136 (49%) on
-  four models: `OnePlus8Pro` (45 users, 45 sessions, country `(not set)`),
-  `sdk_gphone64_arm64` (9), `sdk_gphone_arm64` (6), `Android SDK built for arm64` (6).
-  The `OnePlus8Pro` rows are spread evenly across all twelve historical app versions —
-  roughly four users each on 0.4.10 through 1.5.2 — at one session per user. Nothing
-  human installs twelve versions of an app, and Play only ever serves the newest.
-  > **Not the `__DEV__` gate.** `TherrMobile/main/App.tsx` has called
-  > `setAnalyticsCollectionEnabled(getAnalytics(), !__DEV__)` since 2023 on every
-  > branch, so local debug builds have never reported. These are release builds being
-  > launched by something that is not a user.
-  > **Not fixable with a GA4 data filter** either — same limitation as the crawler
-  > above: only Developer and Internal traffic are filterable, and there is no
-  > `deviceModel` filter. Exclusion has to be query-time, which has the advantage of
-  > being retroactive.
-  Done: `SYNTHETIC_DEVICE_MODELS` in `scripts/google-ads/therr_ads/ga4.py` (applied to
-  `fetch_app_funnel` by default, recorded in every report's `notes`), and a **"Real
-  Users"** segment in GA4 Explore applied to the Funnel exploration. Sanity check when
-  reading either: `first_open` should read **70**, not 136, for 6 Aug – 8 Sep.
-- [ ] **Re-submit the habits sitemap to Search Console** — `habits.therr.com/sitemap.xml`
-  grew from 3 URLs to 3 + `/blog` + one per cross-post. This subdomain has almost no
-  inbound links, so the sitemap is most of how those pages get discovered at all.
+> **Standing correction, not a task: the habits app funnel excludes a synthetic device
+> farm.** GA4 property `267810693` ("Friends with Habits") reported 136 new users for
+> 6 Aug – 8 Sep 2026 against Play's 20 device installs; 66 of the 136 sit on four
+> models (`OnePlus8Pro` 45, `sdk_gphone64_arm64` 9, `sdk_gphone_arm64` 6,
+> `Android SDK built for arm64` 6), the `OnePlus8Pro` rows spread evenly across all
+> twelve historical app versions at one session each. Not the `__DEV__` gate
+> (`setAnalyticsCollectionEnabled(getAnalytics(), !__DEV__)` has been in `App.tsx`
+> since 2023), and not filterable in GA4 — only Developer and Internal traffic are.
+> Exclusion is therefore query-time, and retroactive: `SYNTHETIC_DEVICE_MODELS` in
+> `scripts/google-ads/therr_ads/ga4.py` (applied to `fetch_app_funnel` by default and
+> recorded in every report's `notes`), plus a **"Real Users"** segment on the GA4
+> Explore funnel. Sanity check when reading either: `first_open` is **70**, not 136,
+> for 6 Aug – 8 Sep. **Identified 2026-10-28:** the farm is Google Play's pre-launch report
+> (Firebase Test Lab) — the rows land on each release day, on that release's version. Emulators
+> are now matched by substring (`sdk_gphone*`, after `sdk_gphone16k_arm64` slipped past the
+> exact list), and `TherrMobile/main/utilities/analyticsCollection.ts` turns analytics off when
+> Test Lab's `firebase.test.lab` setting is set. The `surface` custom dimension is registered and reporting
+> (`web` / `habits` / `landing` / `dashboard`), verified 2026-09-03.
+
+- [ ] **Re-submit the habits sitemap to Search Console.** `habits.therr.com/sitemap.xml`
+  grew from 3 URLs to 3 + `/blog` + one per cross-post, and later gained `/login`,
+  `/verify-account`, `/emails/unsubscribe` and `/claim-pact/:token` as SSR routes — all
+  four are `noindex` or transient, so the call is whether the generator should emit them
+  at all, not whether to index them. This subdomain has almost no inbound links, so the
+  sitemap is most of how those pages get discovered. While here, confirm
+  `https://habits.therr.com/.well-known/assetlinks.json` still returns the
+  `com.therr.habits` file and re-run the Play Console "App links" check — App Links
+  verification fails silently if that host ever serves the default `app.therrmobile` one.
+  (Supersedes three narrower 2026-05/08 entries for the same submission.)
 - [ ] **Verify `therr-for-business` (property `351769800`) is tagged.** It returned
   zero rows for every window checked on 2026-08-24 — either not deployed or not
   collecting. The B2B funnel is Priority 1 in `docs/GROWTH_STRATEGY.md`, and it is
@@ -339,15 +917,15 @@ here is what code cannot close.
   being fed. Watch `daily cap reached` fall at the same time, and watch for
   `spaced:` values in `notificationQueue."lastError"` — those are deferrals, not
   failures, and should clear within the hour.
-- [x] ~~**Move the habits digest off 14:00 UTC.**~~ Superseded rather than done, and
-  **the schedule must now stay where it is.** The digest no longer treats its own
-  firing time as the delivery time: it reads each user's `settingsTimezone` and
-  queues rows with an explicit `scheduledFor`, so the morning nudge lands in the
-  user's local morning and the new `eveningCheckIn` "last chance" nudge in their
-  local evening. Moving the Cloud Scheduler job would only change which users'
-  *decisions* get made late in their own day — and 14:00 UTC = 09:00 CDT is also
-  the fallback delivery time for a user whose timezone we do not know yet, so
-  changing it would silently move their reminders.
+> **Do not move the digest off 14:00 UTC.** Recorded here because it reads like an
+> obvious improvement and is not. The digest no longer treats its own firing time as
+> the delivery time — it reads each user's `settingsTimezone` and queues rows with an
+> explicit `scheduledFor`, so the morning nudge lands in the user's local morning and
+> the `eveningCheckIn` "last chance" nudge in their local evening. Moving the Cloud
+> Scheduler job would only change which users' *decisions* get made late in their own
+> day, and 14:00 UTC = 09:00 CDT is also the fallback delivery time for a user whose
+> timezone is still unknown, so changing it would silently move their reminders.
+
 - [ ] **Watch `usersWithoutTimezone` fall over the weeks after the mobile release.**
   It counts digest recipients with no usable `main.users.settingsTimezone`, who
   fall back to `America/Chicago` and therefore keep exactly the delivery time they
@@ -368,24 +946,6 @@ here is what code cannot close.
   the gate is not firing and users are being nagged after they have already done
   the thing. Kill switch is `HABIT_LAST_CHANCE_REMINDERS_ENABLED=false` on
   users-service — no deploy needed.
-- [x] **Build the push-preference UI, now that two columns are finally read.** The
-  digest honours `settingsPushHabitReminders` (both daily slots) and
-  `settingsPushStreakAlerts` (the evening escalation only) — the first server-side
-  reading of any push preference column. No client writes either, so
-  `remindersMutedByPreference` and `lastChanceMutedByPreference` will sit at 0
-  until `TherrMobile/main/routes/Settings/ManageNotifications.tsx` grows push
-  toggles alongside its email ones. Until then a user's only way to turn the
-  evening nudge off is the OS switch, which takes everything with it.
-  > Both halves are in as of 2026-09-05. The toggles shipped on
-  > `niche/HABITS-general` (`c45a0bc5`) **before** the server could accept them —
-  > `updateArgs` in `handlers/users.ts` and the param filter in
-  > `UsersStore.updateUser` are both explicit allow-lists and neither named these
-  > columns, so a save returned 202 with the values dropped and the screen showed a
-  > success toast. Both allow-lists now carry them, guarded on `!= null` rather than
-  > truthiness: the digest mutes on an explicit `false` and nothing else, so `false`
-  > is the only value that changes anything. **The write half is on `general` and the
-  > toggles are on the niche branch — the counters stay at 0 until both are out.**
-
 ## Standing items (always re-verify after a deploy that touches the area)
 
 - [ ] **Submit / re-submit sitemap to Google Search Console** after any change
@@ -450,12 +1010,11 @@ here is what code cannot close.
 Phases 1–4 have shipped in code. These are the steps code cannot do — external
 console configuration, and one verification that gates a payments change.
 
-- [x] **Verify the plan → Stripe product mapping before enabling Checkout Sessions.**
-  Done 2026-08-12: the ids in
-  `therr-services/users-service/src/handlers/helpers/checkoutSessionPlans.ts` were confirmed
-  against the Stripe dashboard and `isStripeCheckoutSessionsEnabled` is now `true` in every
-  env block. Checkout Sessions therefore serve **production** buyers; the legacy Payment
-  Links remain only as the in-code fallback when session creation fails.
+The plan → Stripe product mapping was verified 2026-08-12 and
+`isStripeCheckoutSessionsEnabled` is `true` in every env block, so Checkout Sessions serve
+**production** buyers and the legacy Payment Links remain only as the in-code fallback when
+session creation fails. That is what arms the first item below.
+
 - [ ] **Run one live-mode purchase per plan now that the flag is on.** Confirm the amount,
   the 14-day trial, and that `/payment-complete/:sessionId` grants the right access level for
   basic, advanced and pro. The flag is armed in production, so a wrong price or a missed
@@ -470,11 +1029,6 @@ console configuration, and one verification that gates a payments change.
   Configure tag settings → Configure your domains). The tag-side `linker` config is now
   deployed on all surfaces, but it only decorates outbound links — the receiving property
   honours `_gl` only when the admin list includes the domain.
-- [x] **Register `surface` as an event-scoped custom dimension** in GA4 admin. Every hit now
-  carries it (`landing` / `web` / `dashboard`); without registration it is collected but
-  not reportable, and the three surfaces cannot be separated after consolidation.
-  > Done — see the verification note under § Analytics & traffic above. This is the same
-  > item; the two entries were written independently.
 - [ ] **Mirror the consolidated GA4 measurement id into `therr-landing`.** The property exists
   and `global-config.js` → `googleAnalyticsKeyUnified` is set to `G-R7CY0Z1ZRM` in all three
   env blocks, so this repo's clients already dual-report. Still owed: the commented block in
@@ -491,7 +1045,7 @@ console configuration, and one verification that gates a payments change.
   start with `--city chicago --limit 50`). 90-day validation milestone — see
   `docs/GROWTH_STRATEGY.md`.
 - [ ] **Register Apple Developer account and submit iOS build** —
-  removes the iOS gap from the B2B pitch.
+  removes the iOS gap from the B2B pitch. → now IOS-17 (#3226) and IOS-20 (#3229), § iOS buildout.
 - [ ] **Run OSM import for Chicago/LA at scale** to populate email inventory.
 - [ ] **Run `source-emails-websites` overnight cron for highest-density city**
   to populate `businessEmail` before the next batch.
@@ -509,106 +1063,66 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
 > is therefore already substantially answered, and the instrumentation and
 > onboarding items below are what a campaign is waiting on — not the credentials.
 
-- [x] **Obtain Google Ads API access at Basic level.** Done 2026-09-14 — but
-  not where this item said: Google moved access levels out of the Ads UI API
-  Center into Cloud Console -> APIs & Services -> Google Ads API, on the project
-  owning the OAuth client. Verified live: reads and `campaign apply
-  --validate-only` succeed against `7604290203`.
-- [x] **Create a Desktop-app OAuth client and run `./therrads auth login`.**
-  Done; `./therrads auth check` reaches 4 accounts.
+> **Credentials are done and are not the blocker.** Google Ads API access at Basic level
+> was granted 2026-09-14 (note for next time: access levels moved out of the Ads UI API
+> Center into Cloud Console → APIs & Services → Google Ads API, on the project owning the
+> OAuth client), the Desktop-app OAuth client is created and `./therrads auth check`
+> reaches 4 accounts, and `settings.yaml` → `customer_id: "7604290203"` /
+> `config.yaml` → `login_customer_id: "3076709152"` are both set and reachable. Reads and
+> `campaign apply --validate-only` succeed live.
+
 - [ ] **Set the Cloud project's OAuth consent screen to "In production".** While
   it is in *Testing*, Google expires the refresh token after 7 days with no
   warning and no distinguishing error — this is the cause of "it worked last
   week" for every tool built on this API.
-- [ ] **Produce a 15-30s portrait video asset for the App campaign.** Without
-  video, an App campaign is limited to Search and a narrow Display slice: a
-  fraction of the reach at a materially higher CPI. It is the single largest
-  lever on App campaign cost, and `campaign plan` warns on every run until it
-  exists (`assets.videos` in `campaigns/habits-app-install.yaml`).
+> **Conversion setup re-read live on 2026-10-09.** Done since 2026-09-14: habits
+> `First open` (`7586156155`) is ENABLED and primary, `phone_verify_success`
+> (`7586157256`) ENABLED as secondary; property `549794383` is Ads-linked and
+> `Consolidated Domains (web) sign_up` (`7825267363`) is ENABLED and primary, with
+> `coach_waitlist_submit` (`7825267372`) beside it. `FwH-App-US-Installs-2026Q3` (campaign id
+> `24331885080`) went live the same day; the three legacy Therr campaigns in the
+> account are PAUSED and already past their end dates.
+
+- [ ] **Read the App campaign on 2026-10-20**, the day after its 2026-10-19 end date:
+  `./therrads analyze --days 7` (covers 10-13 to 10-19, the post-PRESENCE week), then
+  check `main."userAcquisition"` for `utmCampaign = 'fwh-app-us-installs-2026q3'` (the
+  referrer item below). Switched to PRESENCE location targeting 2026-10-12, which
+  restarted learning. Day-3 read (2026-10-09 to 11, before the fix): 6 installs at
+  $4.49 each, 9 paid first opens → 3 profile starts → 0 sign-ups, 3 uninstalls.
+- [ ] **Fix the coach Short (`_1vXPuQiVHk`) and attach it.** Its 0:08–0:10 end card is a
+  blank white box (needs the app name + official Play badge), and its "coach" line
+  promises a feature the app does not have. Upload the fixed cut as a new unlisted video,
+  replace the URL in `campaigns/habits-app-install.yaml`, attach it in the Ads UI.
 - [ ] **Link Google Ads to the Play Console** (Play Console -> Settings ->
-  Google Ads links) so installs are reported as conversions. Without the link,
-  the App campaign optimises against nothing and `report ads` shows zero installs
-  regardless of what actually happened.
-- [ ] **Enable the imported `com.therr.habits` conversion actions in Ads.** A
-  GAQL read on 2026-09-14 shows the GA4 import already happened — 22
-  `com.therr.habits (Android)` conversion actions exist (ids `7586156155`
-  First open, `7586157256` phone_verify_success, `7586157262`
-  connection_invites_sent, `7586157277` profile_create_start, ...) — but **every
-  one is `status: HIDDEN`**, so the App campaign would still optimise against
-  nothing. Ads UI -> Goals -> Conversions -> Settings: un-hide `First open` as
-  the primary goal for run 1, and `phone_verify_success` as secondary. Leave the
-  `app.therrmobile` ones alone; those are the flagship's.
-- [ ] **Import the six habit events as conversion actions once they are key
-  events.** None of `habit_pact_create` / `habit_checkin_complete` /
-  `habits_founder_unlock_purchase` appear in the account's conversion actions,
-  so they are either not yet key events in GA4 or not yet imported. They are
-  flowing (GA4 shows pact and check-in users in the last 14 days on the
-  production build, versionCode 44), so the "not marked" step below is the
-  blocker, not the app.
-- [x] **Set `settings.yaml` -> `customer_id: "7604290203"` and `config.yaml` ->
-  `login_customer_id: "3076709152"`.** Done; both confirmed reachable.
-- [ ] **Mark the six new habits events as key events** in GA4 admin on property
-  `267810693`, stream "Friends with Habits": `habit_pact_create`,
-  `habit_invite_sent`, `habit_solo_start`, `habit_checkin_complete`,
-  `habits_paywall_view`, `habits_founder_unlock_purchase`. They start arriving
-  once versionCode 35 reaches the Play production track. An event that is
-  collected but not marked cannot be imported into Ads as a conversion action,
-  and this is the whole point of shipping them.
-- [ ] **Create a Google Ads link on GA4 property `549794383`.** The app property
-  (`267810693`) has had one since 2022; the consolidated web property has
-  **none** (re-confirmed via the Admin API 2026-09-14), so the web arm has no
-  path to import a conversion even after `sign_up` is marked. GA4 Admin ->
-  Product links -> Google Ads links.
-- [ ] **Mark `sign_up` as a key event** on property `549794383` and import it as
-  the web arm's conversion action. `habits.therr.com/register` fires it on a
-  successful registration, and the landing page fires `store_click` /
-  `register_start`. Without this the Search campaign's `target_cpa: 8.00` has no
-  conversion to count and bids against nothing.
+  Google Ads links). No longer blocking — the App campaign optimises on the
+  Firebase `First open` action — but there is no `GOOGLE_PLAY_DOWNLOAD`
+  conversion for `com.therr.habits` without it, so Play-reported installs are
+  invisible to Ads.
+- [ ] **Mark the rest of the habits events as key events and import them.** Already
+  imported (HIDDEN, which is right for run 1): `habit_pact_create`,
+  `habit_pact_accept`, `habit_checkin_complete`, `habits_founder_unlock_purchase`.
+  Still missing from the account's conversion actions: `habit_invite_sent`,
+  `habit_solo_start`, `habits_paywall_view` — GA4 admin on property `267810693`,
+  stream "Friends with Habits", mark as key events first, then import. Needed
+  before run 2 switches bidding to `OPTIMIZE_IN_APP_CONVERSIONS_*`.
 - [ ] **Set `settings.yaml` -> `product_db.enabled: true`** against the READ
   replica once credentials are sourced. Ads and GA4 alone cannot answer whether
   paid users activate or pay; that join lives only in our own database.
 
 ### Code work this unblocks
 
-- [x] **Instrument the habits activation and purchase events in TherrMobile.**
-  `git grep logEvent` on `niche/HABITS-general` finds no `habit_pact_create`, no
-  check-in-complete and no Founder Unlock purchase event, so the in-app funnel
-  stops at phone verification: the MODEL question has no GA4 answer at all, and
-  PRODUCT is answerable only as far as "did they invite anyone". Add
-  `habit_pact_create` (`routes/Pacts/CreatePactInvite.tsx`),
-  `habit_checkin_complete` (`components/Habits/CheckinButton.tsx` /
-  `CheckinProofSheet.tsx`), `habits_founder_unlock_purchase`
-  (`utilities/habitsBilling.ts`, with `value: 20` and `currency: 'USD'` so it
-  imports as a value conversion) and `habits_paywall_view`
-  (`routes/Habits/UpgradePaywall.tsx`), matching the existing
-  `logEvent(getAnalytics(), ...)` style in `routes/CreateProfile/index.tsx:144`.
-  Then mark each as a key event in GA4 admin on property `267810693`.
-  `ga4.APP_FUNNEL_STEPS` already declares them with `shipped=False`, so the
-  reporting side needs no change once they start firing.
-  **Mobile-only — belongs on `niche/HABITS-general`, not `general`.**
-  > Shipped on `niche/HABITS-general` 2026-09-03, in versionCode 35 / 1.5.0.
-  > Six events, all on server-confirmed paths: `habit_pact_create`,
-  > `habit_invite_sent`, `habit_solo_start`, `habit_checkin_complete` (three
-  > call sites, including the push quick-action), `habits_paywall_view`, and
-  > `habits_founder_unlock_purchase` with `value`/`currency`. **Two manual steps
-  > remain — see § Paid acquisition below.**
-- [x] **Wire the Play Install Referrer API into TherrMobile** so paid installs
-  are attributable. Read the referrer string on first launch, parse the UTM
-  parameters, and include them in the registration payload's `userAcquisition`
-  object — `sanitizeUserAcquisition` and `main."userAcquisition"` already exist,
-  so no backend change is needed. Until this ships, every conclusion about the
-  app-install arm's users is inference rather than measurement, and paid installs
-  are indistinguishable from organic ones in the funnel.
-  **Mobile-only — belongs on `niche/HABITS-general`, not `general`.**
-  > Shipped on `niche/HABITS-general` 2026-09-03, in versionCode 35 / 1.5.0.
-  > First-party `InstallReferrerModule.kt` on the existing `InitialIntentModule`
-  > pattern, parsing in `main/utilities/installReferrer.ts`, attached in both
-  > mobile register paths. No backend change, as predicted. It refuses to treat
-  > Play's own `utm_source=google-play&utm_medium=organic` placeholder as a
-  > campaign. **Unverifiable until a real paid click lands** — the first thing
-  > to check after the campaign starts serving is whether a
-  > `main."userAcquisition"` row appears with
-  > `utmCampaign = 'fwh-app-us-installs-2026q3'`.
+Both mobile prerequisites shipped on `niche/HABITS-general` 2026-09-03 in versionCode
+35 / 1.5.0: the six GA4 activation/purchase events (all on server-confirmed paths,
+`habits_founder_unlock_purchase` carrying `value`/`currency` so it imports as a value
+conversion), and the Play Install Referrer wiring (first-party `InstallReferrerModule.kt`,
+parsed in `main/utilities/installReferrer.ts`, attached in both register paths, no
+backend change needed — it refuses to treat Play's own
+`utm_source=google-play&utm_medium=organic` placeholder as a campaign).
+
+- [ ] **Confirm the install-referrer attribution once a real paid click lands.** It is
+  unverifiable until then. The first thing to check after the campaign starts serving is
+  whether a `main."userAcquisition"` row appears with
+  `utmCampaign = 'fwh-app-us-installs-2026q3'`.
 - [ ] **Add accepted-invite counts to the acquisition funnel query** so the viral
   coefficient is measured rather than assumed. `product.py` currently counts
   invites *sent* (the 3-invite solo-tracking unlock); the loop only pays for
@@ -617,12 +1131,81 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
 
 ## Skill-generated items (auto-appended)
 
+- [x] (2026-11-30, plus-launch #3275) **Create the Plus subscription in Play Console** _(Done 2026-12-08:
+  the founder created and activated both base plans and the trial offer. Before that,
+  `habits.subscription_purchases` held 0 rows, so no subscription had ever been verified in prod.)_
+  Product `habits_premium_monthly` on `com.therr.habits` with two base plans:
+  `annual` at **$24.99** (auto-renewing, yearly) carrying a **7-day free-trial offer tagged `trial`**
+  (eligibility: new customers), and `monthly` at **$3.99**. The base plan ids must be exactly `annual`
+  and `monthly`: `listPlusPlans` drops any base plan it does not know, without an error.
+- [ ] (2026-12-08, plus-launch #3275) **Set MXN and CAD explicitly on every Habits product and
+  reprice the Founder Pass.** Split out of the item above, because only the product, base plans and
+  offer were confirmed. Starting points: MX$49/mo, MX$299/yr, Founder Pass ~MX$199. Reprice
+  `habits_lifetime_founder` to **$19.99**. Set these by hand rather than letting Play auto-convert.
+- [x] (2026-12-08, plus-launch #3274) **Confirm the Play Console side of RTDN.** _(Confirmed 2026-12-08: the founder cancelled a real Plus trial (GPA.3393-5865-5730-52288) in the Play Store, and its row read `SUBSCRIPTION_STATE_CANCELED` within a minute, hours before the 14:00 UTC digest could have changed it. That purchase was not a test purchase. It expires 2026-12-15; check that `HABITS_PREMIUM` is gone from that account then.)_ The item below
+  proves the server half (the endpoint answers 401). It does not prove that Monetization setup →
+  Real-time developer notifications names the Terraform topic. Set it there, press **Send test
+  notification**, and look for `Handled a Play billing notification` with `rtdn.kind: testNotification`
+  in the users-service logs. Until then, a cancellation or refund is revoked only by the daily digest pass.
+- [x] (2026-11-30, plus-launch #3274) **Wire Play RTDN.** _(Done 2026-12-01: #3326 put both env vars on prod users-service; the endpoint now answers an unauthenticated POST with 401, not 503.)_ In therr-infra-terraform (write the change,
+  review, then apply): a Pub/Sub topic, `google-play-developer-notifications@system.gserviceaccount.com`
+  as Publisher on it, and a **push** subscription to
+  `https://api.therr.com/v1/users-service/habits/billing/rtdn` with OIDC auth as a dedicated service
+  account and an explicit audience. Set `HABITS_RTDN_AUDIENCE` (that audience) and
+  `HABITS_RTDN_SERVICE_ACCOUNT_EMAIL` (that account) on prod users-service. Then Play Console →
+  Monetization setup → Real-time developer notifications → the topic → **Send test notification**;
+  users-service logs `Handled a Play billing notification` with `rtdn.kind: testNotification`. Until
+  then the endpoint answers 503 and the daily digest pass is the only revocation path (≤ ~1 day lag).
+- [x] (2026-11-30, plus-launch #3274) **Grant the Play service account "Manage orders and
+  subscriptions"** _(2026-12-01: already granted, no change needed.)_ (needed for `voidedpurchases.list`; it already has "View financial data"). Without
+  it the digest's voided pass logs `Habits voided-purchase pass failed` and refunds are not revoked.
+- [x] (2026-11-30, plus-launch #3274/#3276/#3277) **Confirm the two users-service migrations ran**: _(Confirmed in prod 2026-12-01.)_
+  `20261129000002_habits.subscription_purchases.basePlanId` and `20261129000003_habits.streaks.shieldRefilledAt`
+  (`\d habits.subscription_purchases` shows `basePlanId`/`offerId`; `\d habits.streaks` shows
+  `shieldRefilledAt`). Without the second, a Plus check-in's refill write fails and is logged, not fatal.
+- [ ] (2026-11-30, plus-launch #3274) **License-tester run on the internal track**: subscribe to
+  `monthly` (5-minute test renewals), cancel, and confirm `HABITS_PREMIUM` is gone within one
+  renewal cycle (RTDN) or by the next digest; buy `annual` and confirm the row records
+  `basePlanId = 'annual'` and a 201; refund a test founder purchase and confirm `HABITS_LIFETIME`
+  is removed by the next digest. Check the digest response's `billingReconcile` counters.
+  Test from a **new, non-admin** app account. `SUPER_ADMIN` counts as entitled
+  (`hasHabitsPremiumEntitlement`), so an admin account sees the subscribed card and no buy button.
+  The test also checks the "Manage subscription" link on the subscribed card and in Settings: it
+  should open Play's subscription page for `habits_premium_monthly`.
+  Before the run, add the Google account **the Play Store has selected on the phone** under License
+  testing. The first purchase (2026-12-08) used a different Play account, so it was a real 7-day
+  trial (`isTest = false`) and did not show under the account the founder checked. On a test purchase
+  the Play sheet shows "Test card, always approves".
+
 > Skills (`/quality-peer-review`, `/quality-peer-review-niche`, `/seo-audit`,
 > `/security-review`, `/db-migration-scaffold`) append items to this section
 > when their report identifies a step that must run after deploy. Format:
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-09-29, /work-plan) **Run the users-service migration
+  `20260929000001_habits.pact_members.pledge`, then watch `pledgeVerdicts` in the digest
+  log.** Adds the nullable `pledge` jsonb that charity pledges (§ 2.8 Phase A, #2990) live
+  in. Until it runs, `PUT /habits/pacts/:id/pledge` 500s and the digest's pledge pass logs
+  one error per run and queues nothing. Nothing calls either before the mobile half ships,
+  so the order is forgiving, but run it with this deploy. After that, the digest span's
+  `pledgeVerdicts` JSON should read `pledgeMembersEvaluated: 0` until the first pledge exists.
+  Once members have pledged, `pledgeVerdictsCovered` is the check that matters: it counts
+  weeks a streak freeze saved, and every one of those must stay silent. A `pledgeMissed`
+  push that follows a `streakFreezeUsed` for the same week is a bug in
+  `utilities/pledgeVerdict.ts`. Kill switch: `HABIT_PLEDGE_VERDICTS_ENABLED=false`.
+- [ ] (2026-09-29, /work-plan) **Open each charity's donation link on a handset before the
+  pledge picker ships.** `PLEDGE_CHARITIES` in `therr-js-utilities/constants/habitPledges.ts`
+  holds seven `donateUrl`s. From curl, every one returned 200, a redirect or a bot-block
+  403, so none looked dead, but none has been opened in a real browser. The miss card links
+  out to these, and a dead link is where the pledge gets honoured.
+- [ ] (2026-09-29, /work-plan) **Do not cut a Habits release that carries the pledge picker
+  until users-service is on `main` and `20260929000001_habits.pact_members.pledge` has run.**
+  The picker (`PledgeCard` on `PactDetail`, `niche/HABITS-general`) calls
+  `PUT /habits/pacts/:id/pledge`. That endpoint is on `stage`, not `main`, as of this entry. On
+  a production API without it, "Save pledge" fails with a toast. Nothing breaks, but it is the
+  first thing a user pledging would see. Once both are live, pledge on a real pact from a
+  handset and confirm the partner sees it on their member row.
 - [ ] (2026-09-05, /work-plan) **Watch `remindersMutedByPreference` and
   `lastChanceMutedByPreference` leave 0 once BOTH halves of the push toggles are out.**
   The two counters have been structurally pinned at 0, not merely unused: the digest has
@@ -684,26 +1267,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   installs that predate the `EditThought` change stop losing photos as soon as users-service
   rolls — no app release required. Historical posts stay imageless: their uploads are
   orphaned objects with no row pointing at them (see § 2.6.7 "Still open").
-- [x] ~~**Ship the `niche/HABITS-general` half of `pactEnded` before
-  this reaches production traffic.**~~ Two things are missing there and neither errors: the
-  `${notificationActionPrefix}.PACT_ENDED` `<intent-filter>` in
-  `TherrMobile/android/app/src/main/AndroidManifest.xml`, and a handler for the `renew-pact`
-  press action. Without the filter an installed app ignores the notification outright; with
-  the filter but no handler the button opens the app and renews nothing. `Layout.tsx` on
-  `general` already routes the type to the Notifications list so a tap is never a dead end,
-  but that is a floor, not the feature. Verify with
-  `node .claude/skills/push-notification-guard/scripts/check-push-wiring.js --brand-branch niche/HABITS-general`
-  — that run could not be completed in the session that wrote this (the branch would not
-  fetch), so the niche half is **unverified**, not known-good.
-  > **Verified 2026-09-05.** Both halves are on `niche/HABITS-general`: the intent filter
-  > (`7db85fb`) and the `renew-pact` branch in `Layout.tsx`, which reads `pactId` from the
-  > data payload, falls back to the dashboard's `all` tab when it is missing, and defers to
-  > `PactDetail` when the user is signed out. The wiring check now runs clean on that branch.
-  > What the check *did* surface, and this entry did not anticipate, is that `PACT_ENDED` was
-  > in no channel bucket, so the push carrying the primary re-commit CTA rendered at DEFAULT
-  > importance with no heads-up banner — fixed by adding it to `REMINDER_ACTION_KEYS`
-  > alongside `PACT_EXPIRING`, the same lifecycle one step earlier. Handset confirmation is
-  > still the next item below.
 - [ ] (2026-09-01, /work-plan) **Confirm on a handset that the ended-pact push renews.** This
   is link 5 and nothing server-side reports it. Let a HABITS pact pass its `endDate`, run the
   digest, then on a real device confirm: the notification arrives, shows **two** buttons
@@ -716,10 +1279,14 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   members-per-pact. `pactsExpired > 0` with `pactEndedSent === 0` means the announcement is
   failing while the sweep succeeds; the two are caught separately for exactly that reason, and
   the failure logs `Habits digest: failed to announce ended pact`. Note the digest still fires
-  at 14:00 UTC (09:00 CDT), so this push currently lands in the morning — see the open item
-  above about moving that schedule.
-- [ ] (2026-08-15, habits-production-readiness) **Create the Google Play in-app product before
-  the paywall can work.** Product id `habits_lifetime_founder` on `com.therr.habits`, one-time
+  at 14:00 UTC (09:00 CDT), so this push lands in the morning — and that is deliberate, not
+  a scheduling bug to fix; see the "do not move the digest off 14:00 UTC" note under
+  § Habits push pipeline.
+- [x] (2026-08-15, habits-production-readiness) **Create the Google Play in-app product before
+  the paywall can work.** _(Done: the Founder Pass is live, per HABITS_PAYMENT_WORKFLOW.md. The
+  Plus subscription was created on 2026-12-08, and Play exposes subscription products only after an
+  artifact declaring `com.android.vending.BILLING` is on a track. Its $19.99 reprice is tracked in
+  the 2026-12-08 MXN/CAD item.)_ Product id `habits_lifetime_founder` on `com.therr.habits`, one-time
   **non-consumable**, $20 USD, active. In-app products do not resolve until the app is published
   on a track, so this must happen on the same release that ships the paywall. If the id differs
   from the default, set `HABITS_LIFETIME_PRODUCT_ID` to match — the server validates the id on
@@ -730,35 +1297,48 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   one built from the manifest change in `TherrMobile/android/app/src/main/AndroidManifest.xml` —
   bump `versionCode` past whatever is already on the track, `npm run build:release`, and upload to
   internal testing before trying to create the product.
-- [ ] (2026-08-15, habits-production-readiness) **Create a Play Console service account and set
+- [x] (2026-08-15, habits-production-readiness) **Create a Play Console service account and set
   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` + `GOOGLE_PLAY_PACKAGE_NAME` in the prod users-service
-  secrets.** The account needs "View financial data, orders, and cancellation survey responses"
+  secrets.** _(Done: both are wired in `k8s/prod/users-service-deployment.yaml`. On 2026-12-01 the
+  RTDN endpoint answered 401 rather than 503, which it does only when `isGooglePlayConfigured()` is true.)_ The account needs "View financial data, orders, and cancellation survey responses"
   — that is the permission `purchases.products.get` checks. The value may be raw JSON or base64.
   Until it is set, `GET /habits/lifetime` reports `isStoreConfigured: false` and the client hides
   the CTA, so the failure mode is a missing offer rather than a broken purchase.
 - [ ] (2026-08-15, habits-production-readiness) **Re-answer the Play Data Safety form for
-  `com.therr.habits`.** `docs/niche-sub-apps/HABITS_PLAY_LISTING.md` currently declares Financial
-  info "No" and Purchase history "No", justified by there being no payment path. Adding Play
-  Billing changes that answer, and the listing doc's own note says to re-evaluate if a payment
-  path is added. Update the doc and the console together.
+  `com.therr.habits`.** _(2026-12-08: the new answers are written up in
+  `docs/niche-sub-apps/HABITS_PLAY_LISTING.md` on `niche/HABITS-general`. What remains is
+  pasting them into Play Console → App content → Data safety.)_ Purchase history is now collected
+  (the server stores order id, product, base plan and price for every verified purchase), and Play
+  Billing changes the old "No" answer, which assumed there was no payment path. Payment card details
+  stay with Google and are not collected by the app.
 - [ ] (2026-08-15, habits-production-readiness) **Add license testers in Play Console** before
   QAing the purchase flow — a test purchase comes back with `purchaseType: 0` (`1` is promo, `2` is
   rewarded) and is the only way to exercise verification end to end without spending real money.
-- [ ] (2026-08-15, habits-production-readiness) **Unset `HABITS_FREE_PACT_LIMIT` on the prod
-  users-service** after this deploy. Nothing reads it any more; the cap is now
+- [x] (2026-08-15, habits-production-readiness) **Unset `HABITS_FREE_PACT_LIMIT` on the prod
+  users-service** after this deploy. _(Done: no k8s/prod manifest sets it.)_ Nothing reads it any more; the cap is now
   `HABITS_FREE_HABIT_LIMIT` (default 5, on habits tracked rather than pacts created). Harmless if
   left, but it will mislead the next person who greps for it.
-- [ ] (2026-08-15, habits-production-readiness) **Run the three new migrations** on users-service
+- [x] (2026-08-15, habits-production-readiness) **Run the three new migrations** on users-service
+  _(Done: Knex applies migrations in filename order, and the later `20261129*` users-service
+  migrations were confirmed in prod on 2026-12-01.)_
   (`20260815000001` user_habits, `20260815000002` lifetime_purchases, `20260815000003`
   journal_entries). The first backfills `habits.user_habits` from existing streaks and active pact
   memberships — verify it produced rows before the mobile release ships, or every existing user
   sees an empty dashboard and can re-add habits past the cap:
   `SELECT count(*) FROM habits.user_habits;`
-- [ ] (2026-08-15, habits-production-readiness) **Play refunds are not yet handled.** A refunded
-  or charged-back buyer keeps `HABITS_LIFETIME` indefinitely — `habits.lifetime_purchases.status`
-  and `LifetimePurchasesStore.setStatus` exist for it, but nothing consumes Play's Real-Time
-  Developer Notifications. Until a Pub/Sub subscriber lands, revocations have to be done by hand.
-- [ ] (2026-09-07, premium-6-99-monthly) **Create the Google Play subscription product before the
+- [x] (2026-08-15 / 2026-09-07, habits-production-readiness) (#3274 — code landed 2026-11-30, see the 2026-11-30 entries below) _(Done 2026-12-01: the RTDN consumer and the
+  daily reconcile are live. The Play Console topic check is tracked in the 2026-12-08 item.)_ **Nothing consumes Play's
+  Real-Time Developer Notifications, so no entitlement is ever revoked.** One gap, both
+  products, and **one Pub/Sub consumer serves both** — merged here from two entries that
+  described the same missing subscriber. A refunded or charged-back founder buyer keeps
+  `HABITS_LIFETIME` indefinitely; a subscriber whose renewal fails past the grace period, or
+  who cancels and lets the period end, keeps `HABITS_PREMIUM`. The storage for both already
+  exists (`habits.lifetime_purchases.status` / `LifetimePurchasesStore.setStatus`, and
+  `habits.subscription_purchases.status` / `.expiryTime` / `SubscriptionPurchasesStore.setStatus`);
+  the client verify path only ever writes an *entitling* state, so the downgrade has no
+  producer at all. Until the subscriber lands, revocations are manual: null out the access
+  level on the user and set the row's `status`.
+- [x] (2026-09-07, premium-6-99-monthly) (#3275 — superseded on price by the 2026-11-30 Plus entry below: create it with `annual` + `monthly` base plans, not $6.99) _(Done 2026-12-08 as Plus; see that entry.)_ **Create the Google Play subscription product before the
   premium tier can sell.** Product id `habits_premium_monthly` on `com.therr.habits`, a
   **subscription** with a monthly base plan at $6.99 USD, active. Like the founder in-app product,
   it does not resolve until the app is published on a track that declares
@@ -769,18 +1349,10 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` / `GOOGLE_PLAY_PACKAGE_NAME` the founder unlock uses also
   authorizes `purchases.subscriptionsv2.get` and the subscriptions acknowledge; until they are set,
   `GET /habits/premium` reports `isStoreConfigured: false` and the client hides the CTA.
-- [ ] (2026-09-07, premium-6-99-monthly) **Run the new migration** on users-service
-  (`20260907000001_habits.subscription_purchases`). Creates `habits.subscription_purchases`; it
+- [x] (2026-09-07, premium-6-99-monthly) **Run the new migration** on users-service
+  (`20260907000001_habits.subscription_purchases`). _(Done: on 2026-12-08 a read of the table
+  in prod returned 0 rows rather than a missing-relation error.)_ Creates `habits.subscription_purchases`; it
   backfills nothing, so it is safe to run any time before the mobile release ships.
-- [ ] (2026-09-07, premium-6-99-monthly) **Subscription lapse/cancellation is not yet handled.** A
-  subscriber whose renewal fails past the grace period, or who cancels and lets the period end,
-  keeps `HABITS_PREMIUM` until acted on — `habits.subscription_purchases.status` /
-  `.expiryTime` and `SubscriptionPurchasesStore.setStatus` exist for it, but, exactly as with
-  lifetime refunds above, nothing consumes Play's Real-Time Developer Notifications yet. The client
-  verify path only ever writes an entitling state; the downgrade needs the RTDN subscriber (one
-  Pub/Sub consumer can serve both `habits.lifetime_purchases` and `habits.subscription_purchases`).
-  Until it lands, revocations are manual: null out `HABITS_PREMIUM` on the user and set the row's
-  `status`.
 - [ ] (2026-08-14, /work-plan) **Password change from web and dashboard starts working
   after this api-gateway deploy — it has been returning 400.** `PUT /users-service/users/change-password`
   was registered after `PUT /users/:id`, so express matched the param route and
@@ -934,18 +1506,14 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   (it checks only `isUnclaimed`). `TherrMobile/main/routes/Settings/ManageNotifications.tsx`
   renders email toggles only. So a user's sole control over most push types is the OS
   switch, which is all-or-nothing.
-  **Partially closed for habits:** the digest now reads `settingsPushHabitReminders` and
-  `settingsPushStreakAlerts` and counts each suppression — the first server-side reading of
-  any push preference column, and the template for the rest. What is missing is the UI to
-  write them; see the Manual Operational Follow-ups entry.
-- [x] ~~(2026-08-08, notification-queue) **Add a user timezone column.**~~ The column
-  (`main.users.settingsTimezone`) had existed since the habits schema landed —
-  `20260126000010_main.users_habits.js` — and nothing ever *wrote* it, which is why this
-  read as missing. The mobile client now reports the device's IANA zone on every push
-  registration, `users.ts` validates it, and `utilities/localReminderSchedule.ts` turns it
-  into `scheduledFor` instants. Roadmap item #2 (send-time personalization) is live for the
-  habits reminders; every other producer still queues at "now".
-
+  **Closed for the two habits columns only, and that pair is the template for the rest:**
+  the digest reads `settingsPushHabitReminders` (both daily slots) and
+  `settingsPushStreakAlerts` (the evening escalation only) and counts each suppression — the
+  first server-side reading of any push preference column — and both halves of the write
+  path are now in (toggles on `niche/HABITS-general` `c45a0bc5`, and the two allow-lists in
+  `handlers/users.ts` / `UsersStore.updateUser` that had silently dropped them, guarded on
+  `!= null` rather than truthiness so an explicit `false` is the only value that mutes).
+  The six columns above still have no server-side reader at all.
 - [ ] (2026-08-26, habits-daily-notifications) **Watch the first week of daily-reminder
   volume, then decide on `morningMotivation` / `eveningCheckIn`.** `dailyHabitReminder`
   now has a producer: the digest's reminder pass walks `habits.user_habits` and queues one
@@ -985,37 +1553,54 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   set no apns block and were unaffected, as was all of Android. Now addressed to
   `com.therr.mobile.Therr`, which is what an iOS Habits build actually is.
   Confirm with `./_bin/push-debug.sh --user <id> --brand habits --device-token <t> --send`
-  and a `pact-invitation`. If Habits later ships its own iOS target, change
-  `iosApnsTopic` in the same commit — the pbxproj-reading test in
-  `brandRouting.test.ts` will fail until you do.
+  and a `pact-invitation` — run it against **production**, since APNS drops a wrong topic
+  silently and only a real device test closes this out. (Merged with the 2026-08-09 entry
+  that asked for the same `push-debug.sh` run once the push-diagnostics endpoints deployed;
+  those endpoints are live, so this is one verification, not two.) If Habits later ships its
+  own iOS target, change `iosApnsTopic` in the same commit — the pbxproj-reading test in
+  `brandRouting.test.ts` will fail until you do. → Device verification is IOS-09 (#3218); the
+  Habits bundle id and topic switch are IOS-11 (#3220) and IOS-12 (#3221), § iOS buildout.
 - [ ] (2026-08-03, /quality-peer-review) **Habits partner push volume will rise after this deploy — expected, watch it anyway.** `createCheckin` now resolves the active pacts backing a check-in's habit goal (`PactsStore.getActiveByUserAndHabitGoal`) instead of relying on a `pactId` no client has ever sent. Three code paths behind the old `if (pactId)` guard were dead and go live at once: the `partnerCheckedIn` push, mid-pact Wing Person achievement credit, and writes to `habit_checkins.pactId`. A per-pact mute already applies to the push (`shouldMuteNotifs` / `celebratePartnerCheckins`, honored via `selectPactPartnerIds({ onlyCelebrating: true })`) and recipients are deduplicated across pacts, so the ceiling is one push per check-in per active pact-mate — but nobody has ever received one, so treat the first days' volume as the real baseline rather than a regression. No migration, no env var.
 - [ ] (2026-08-03, /quality-peer-review) Optional one-off backfill of `habits.habit_checkins."pactId"`. Every check-in row written before the deploy above has a NULL `pactId`, so `GET /pacts/:pactId/checkins` stays empty for all historical activity even though new check-ins populate it. `HabitCheckinsStore.createOrUpdate` backfills the column on conflict, so a row self-heals only if that user re-submits the same (habitGoalId, scheduledDate). A backfill would set `pactId` from the earliest-started active pact on each row's `habitGoalId` for that user — the same attribution rule the handler uses. Purely cosmetic for pact history views; derived progress stats do not read this column (see `utilities/pactMemberStats`), so nothing is blocked on it.
 - [ ] (2026-08-03, /quality-peer-review) Web/mobile users carry one stale `user.userInView` through the first load after the persistConfig transform deploys. `stripUserInView` drops the key on the way *into* storage only — the outbound transform is deliberately identity (`persistConfig.test.ts`: "rehydrates whatever is in storage without alteration") — so a blob already in localStorage/AsyncStorage rehydrates its old `userInView` once, and is clean from the next persist write onward. This is the same one-launch window the `version` bump in the 2026-08-02 entry above would close for every persisted slice at once; decide the two together rather than adding an outbound strip just for this key.
 - [ ] (2026-08-02, /quality-peer-review) Confirm the Friends with Habits Play listing (`com.therr.habits`) resolves for a signed-out, non-tester browser before this web deploy goes public. The habits landing page CTA changed from a disabled "Coming soon" placeholder to a live link at `play.google.com/store/apps/details?id=com.therr.habits`, and an *open* testing track only serves that URL to accounts that joined via the opt-in link — a closed track returns "item not found". If the track is still closed, the landing page's only CTA dead-ends. Same URL is now used by `landing.hbs`, `verify-account.hbs`, `invite.hbs` and `ClaimPactLanding.tsx`, so one check covers all four. Purge any CDN/edge cache for `/habits` after deploying, since the previous HTML said "Internal testing in progress".
 - [ ] (2026-08-02, /quality-peer-review) Mobile follow-up (must land on `niche/HABITS-general` / `TherrMobile`, not `general`): the profile response now reports `isNotConnected: true` for PENDING/DENIED/BLOCKED rows, where it previously reported `false`. In the **already-deployed** app `UserDisplayHeader.getActionableOptions` sent that case to the "connected" branch and left `remove-connection-request` in the overflow menu, which was the only way to withdraw a pending request; it now falls to the pending branch, and `pending-connection-request` is commented out of `actionMenuOptions`, so the menu shows neither. Uncomment that option (or add a cancel action) and wire it to the withdraw path. The server change is correct and should not be reverted — but the deployed app cannot be force-updated, so the gap persists until a mobile release ships.
 - [ ] (2026-08-02, /quality-peer-review) Decide whether to bump `version` in `therr-public-library/therr-react/src/redux/persistConfig.ts` (currently `1`). `purgeOnLogoutMiddleware` now clears persisted state on logout in web as well as mobile, but only on a *future* logout — browsers and installs that already hold a previous account's `content` / `userConnections` / `notifications` keep them until that account signs out again. A version bump with no migrate function makes redux-persist discard the old payload for everyone on next load, which is the only way to clear the existing leak. Note this is shared config: bumping it purges mobile too, costing one cold feed/notification fetch per user.
-- [ ] (2026-08-01, /quality-peer-review) Niche follow-up on `niche/HABITS-general`: `GET /users-service/habits/goals/` (`getUserHabitGoals`) now returns goals the user **joined** via an accepted pact, not just ones they created. The Habits habit-list UI renders an edit/delete affordance per row, but `updateHabitGoal` and `deleteHabitGoal` both gate on `createdByUserId` and will 403 / no-op for a joined goal. Hide or disable those controls when `goal.createdByUserId !== me`. Backend behaviour is correct and this is UI-only, so it cannot be fixed on `general`.
-- [ ] (2026-08-01, /quality-peer-review) Bump and submit the iOS build for the 3.12.4 release. `TherrMobile/android/app/build.gradle` moved to `versionName 3.12.4` / `versionCode 443`, but `TherrMobile/ios/Therr.xcodeproj/project.pbxproj` is still `MARKETING_VERSION = 1.70.0` / `CURRENT_PROJECT_VERSION = 212`. iOS uses a separate version scheme, so this is a bump-and-submit step, not a value to copy across. (Supersedes the earlier 3.12.1 entry — Android has since moved three times with no matching iOS submission, so the two stores are now three releases apart.)
-- [ ] (2026-07-22, retention work) Schedule the HABITS daily partner-activity
-  digest via therr-messaging-automator — implementation plan in
-  `docs/niche-sub-apps/habits/AUTOMATOR_HABITS_PLAN.md` (Phase 1: task-dispatch
-  trigger in the Cloud Function + a new daily 23:00 UTC Cloud Scheduler job in
-  therr-infra-terraform with body `{"task":"habits-daily-digest"}`). The
-  users-service route (`/habits/pacts/digest/run-daily`) is deliberately not
-  exposed through the API gateway; more than one run per day duplicates
-  streakAtRisk/partnerMissedDay/pactExpiring pushes.
+- [ ] (2026-08-01, /quality-peer-review; re-measured 2026-09-22) **iOS has fallen many
+  releases behind Android — bump and submit.** `TherrMobile/android/app/build.gradle` is at
+  `versionName 3.17.6` / `versionCode 459`; `TherrMobile/ios/Therr.xcodeproj/project.pbxproj`
+  is at `MARKETING_VERSION = 1.71.0` / `CURRENT_PROJECT_VERSION = 213`, one submission since
+  the 3.9.0 cycle. iOS uses a **separate** version scheme, so this is a bump-and-submit step,
+  not a value to copy across. Supersedes the per-release iOS entries for 3.9.0 / 3.12.1 /
+  3.12.4, which were each the same instruction against a stale number. Also outstanding and
+  not fixed by a bump: `/mobile-release-preflight` and a signed iOS build are the gate on the
+  RN 0.86.3 upgrade (see the 2026-08-31 entry below), so run that before submitting.
+  → now IOS-18 (#3227), § iOS buildout.
+- [ ] (2026-07-22, retention work) Schedule the HABITS daily partner-activity digest via
+  `therr-messaging-automator` — implementation plan in
+  `docs/niche-sub-apps/habits/AUTOMATOR_HABITS_PLAN.md` (**on `niche/HABITS-general` only** —
+  that path does not resolve on `general`; Phase 1: task-dispatch trigger in
+  the Cloud Function + a new daily Cloud Scheduler job in `therr-infra-terraform` with body
+  `{"task":"habits-daily-digest"}`). The users-service route
+  (`users-service:7771/habits/pacts/digest/run-daily`, headers `x-brand-variation: habits`
+  and `x-localecode: en-us`) is deliberately **not** exposed through the API gateway. Two
+  earlier entries proposed this — one via the automator, one as a bare k8s CronJob — and are
+  merged here; the automator is the right home, since it already holds the SES templates and
+  the unsubscribe-token path. Note the "more than one run per day duplicates pushes" warning
+  both carried is **no longer true**: the digest dedups through
+  `main."notificationQueue"`'s UNIQUE (brandVariation, userId, dedupeKey) constraint, so a
+  retry or an extra firing is safe. The real constraint is the firing *time* — see the
+  "do not move the digest off 14:00 UTC" note under § Habits push pipeline.
 - [ ] (2026-07-28, dwelling-location-notifications) Run `20260728000001_main.userLocations.dwelling` on production users-service (`npm run migrations:run`). Adds `distinctDayCount` (NOT NULL, default 1) and `lastVisitedAt` (NOT NULL, default now()) to `main.userLocations`, plus a `(userId, distinctDayCount)` index, and backfills both from existing `createdAt`/`updatedAt`/`visitCount`. Additive and defaulted, so applying it ahead of the image is safe; if the image ships first, `GET /users-locations/:userId/dwellings` errors on the unknown columns and `POST /users-locations/:userId` fails on the new upsert clause — which would break background location processing. **Run this migration before or with the users-service deploy.**
 - [ ] (2026-07-21, bot-personas) Run the `005_bot_users.js` seed on production users-service (`npm run seeds:run` from `therr-services/users-service`) — creates 10 persona-matched bot accounts (isBot=true) for therr-ai-automator content generation. Idempotent (fixed UUIDs, ON CONFLICT DO NOTHING). Optionally set `BOT_SEED_PASSWORD` beforehand; bots never log in, so the default hash is only a placeholder.
 - [ ] (2026-07-30, /work-plan) After the reaction-metrics bounds deploy, watch api-gateway for a rise in 400s on `POST /v1/reactions-service/{moment,thought,space,event}-reactions/:id`. Every client today sends `userViewCount: 1` (`TherrMobile/main/routes/Map/TherrMapView.tsx`) and no client sends `userBookmarkPriority`, so legitimate traffic should never trip the new bounds (view count 0–100, bookmark priority 0–100, rating 1–5) — a sustained 400 rate means either a client path nobody mapped or a real abuse attempt, and the two are worth telling apart before widening the range. Note the already-deployed mobile app cannot be force-updated, so a bad assumption here reaches users who cannot upgrade away from it. No migration and no env var; bounds live in `therr-js-utilities/constants` → `Reactions`.
-- [ ] (2026-07-30, /work-plan) One-off data check before trusting space ratings: `rating` was previously unbounded, so any existing `main."spaceReactions"` / `main."eventReactions"` row outside 1–5 is still averaged into the rating shown on public space pages. Query `SELECT COUNT(*) FROM main."spaceReactions" WHERE rating IS NOT NULL AND (rating < 1 OR rating > 5);` (and the same for `eventReactions`) — if it returns non-zero, those rows need clearing or clamping, since the new validation only stops *new* bad writes.
 - [ ] (2026-07-28, dwelling-location-notifications) Post-deploy tuning check: watch for the `BackgroundGeolocation - Suppressing nearby push notifications at dwelling location` info span. If it fires for places users clearly do not live (a daily-commute office, a gym), raise `Location.DWELL_MIN_DISTINCT_DAYS` from 3; if users still report notification spam at home after ~a week of data, lower `Location.DWELL_LOCATION_RADIUS_METERS` scrutiny first (both live in `therr-public-library/therr-js-utilities/src/constants/Location.ts`).
 - [ ] (2026-07-29, /quality-peer-review) **Notification volume will drop after this deploy — expected, watch it anyway.** `UserLocationCache.setLastMomentNotificationDate`/`setLastSpaceNotificationDate` passed `this.keys.<x>KeyPrefix`, which was always `undefined` (`this.keys` holds hash *field* names, not key prefixes). ioredis coerces a nullish key to the empty string rather than throwing, so every write silently landed on the bare client keyPrefix while the getters read the real per-user hash — `hasSentNotificationRecently()` therefore always returned falsy and `MIN_TIME_BETWEEN_PUSH_NOTIFICATIONS_MS` (3 min) has never been enforced since the method was written in `165d2a30e`. Now fixed. Two effects: proximity-required area pushes are throttled to one per 3 min, and `activateAreasAndNotify` will skip the `NEW_AREAS_ACTIVATED` in-app notification *and* push for 3 min after any moment/space notification (it gates on both dates being stale — pre-existing logic that was simply never reachable). If engagement metrics dip after deploy, this is the cause and the lever is `MIN_TIME_BETWEEN_PUSH_NOTIFICATIONS_MS` in `therr-public-library/therr-js-utilities/src/constants/Location.ts`. Also worth a one-off cleanup: the stray `push-notifications-service:` hash (empty-suffix key, no TTL) that accumulated these writes in each environment can be deleted.
 - [ ] (2026-07-29, /quality-peer-review) Dwellings are now cached in redis for 6 hours (`DWELLING_CACHE_TTL_SEC`, key `push-notifications-service:user:<id>:dwelling-locations`). Two consequences for the tuning work above: (1) a change to `DWELL_MIN_DISTINCT_DAYS` or `DWELL_LOCATION_RADIUS_METERS` will not take full effect until cached entries expire — flush the `*:dwelling-locations` keys after deploying a constant change if you want an immediate read; (2) when judging whether suppression is working, remember a newly-qualifying dwelling can take up to 6 hours to start suppressing. The key is deliberately excluded from `clearCache()`/`invalidateCache()`, so travelling does not evict it.
 - [ ] (2026-07-28, /quality-peer-review) Expectation-setting for the dwelling rollout: the migration's backfill recovers almost no day history, so dwelling suppression will look like it is doing nothing for the first ~3 days after deploy. Before this change the create/on-conflict merge only bumped `visitCount` and left `updatedAt` at its insert value, so for nearly every existing row `updatedAt = createdAt`, the spanned-day count lands on 1, and `distinctDayCount` backfills to 1. Only rows where the user explicitly set `isDeclaredHome` are recognized immediately. Do **not** read a quiet first day or two as a broken feature or start tuning `DWELL_MIN_DISTINCT_DAYS` off it — wait for the tuning check above to have real data.
-- [ ] (2026-07-27, reward-claim-feedback) Rebuild the mobile native projects for the new `react-native-audio-api` dependency — `cd TherrMobile && npm install --legacy-peer-deps && npm run ios:pod:install`, then a clean Android build (`npm run android:clean` before `npm run android`). This is a JSI/native module: an over-the-air JS-only update cannot pick it up. Until the rebuild lands, `main/utilities/rewardFeedback.ts` catches the missing module and reward claims stay silent (haptics still fire), so nothing breaks — the sound just doesn't play. Verify on a physical device: haptics are simulator no-ops, and the iOS ringer-switch behavior (session is `ambient` + `mixWithOthers`) can only be checked on hardware.
+- [ ] (2026-07-27, reward-claim-feedback) Rebuild the mobile native projects for the new `react-native-audio-api` dependency — `cd TherrMobile && npm install --legacy-peer-deps && npm run ios:pod:install`, then a clean Android build (`npm run android:clean` before `npm run android`). This is a JSI/native module: an over-the-air JS-only update cannot pick it up. Until the rebuild lands, `main/utilities/rewardFeedback.ts` catches the missing module and reward claims stay silent (haptics still fire), so nothing breaks — the sound just doesn't play. Verify on a physical device: haptics are simulator no-ops, and the iOS ringer-switch behavior (session is `ambient` + `mixWithOthers`) can only be checked on hardware. → iOS half: IOS-03 (#3212) and IOS-08 (#3217), § iOS buildout.
 - [ ] (2026-07-25, /quality-peer-review) Before the passwordless phone auth release goes live, confirm the Twilio A2P 10DLC campaign and messaging throughput cover the two **new unauthenticated** SMS-dispatching routes (`POST /v1/phone/auth/start`, `POST /v1/phone/register/start`) — previously only the authenticated `/phone/verify` sent SMS. Set a Twilio spend alert at the same time. Sends are now capped per destination number (5/hour, `chargeSmsSendBudget` in `therr-api-gateway/src/services/phone/verificationCodes.ts`) on top of the per-IP limiter, so the exposure is bounded — but the bound is `5 × distinct numbers/hour`, which is still worth a billing alarm.
 - [ ] (2026-07-25, /quality-peer-review) Product decision to confirm on the passwordless sign-in flow: `POST /v1/phone/auth/start` no longer returns `INVALID_REGION`. It cannot — an SMS is only attempted for a number that *has* an account, so surfacing a region error would confirm the account exists, which is the one fact the uniform response withholds. Consequence: a user in a Twilio-unroutable region who has an account gets "code sent" and never receives one. Twilio failures are logged (`Failed to dispatch passwordless sign-in code`); watch that log after launch and consider a static country-code allow-list on the client if it shows real volume. Sign-*up* (`/register/start`) is unaffected and still reports the region error.
-- [ ] (2026-07-25, /quality-peer-review) Bump the iOS app version for the passwordless-phone-auth release. `TherrMobile/android/app/build.gradle` moved to `versionName 3.9.0` / `versionCode 436`, but `TherrMobile/ios/Therr.xcodeproj/project.pbxproj` is still at `MARKETING_VERSION = 1.70.0` (iOS uses a separate scheme, so this is a bump-and-submit step, not a value to copy).
 - [ ] (2026-07-25, /quality-peer-review) Post-deploy smoke test of passwordless phone sign-in against a **real production account whose phone was set via profile edit** (not via the `/phone/verify` flow). Those two paths store different dialects in `main.users.phoneNumber` — `createUser`/`updateUser` write `req.body.phoneNumber` verbatim (compact E.164, `+13175551234`) while `updatePhoneVerification` writes the gateway's normalized display format (`+1 317-555-1234`). `UsersStore.getByPhoneNumber` / `getAllByPhoneNumber` now match the full candidate set, so both resolve; before that fix the compact-E.164 rows resolved to zero accounts and, because `/phone/auth/start` is enumeration-safe, the user got a "code sent" response and no SMS. Verify by checking that the SMS actually arrives, not by the API response.
 - [ ] (2026-07-25, /quality-peer-review) (Optional, no longer required for correctness) One-off backfill to normalize legacy `main.users.phoneNumber` rows onto the canonical display dialect. `UsersStore` now normalizes on write, so *new* rows no longer diverge, and `getByPhoneNumber` / `getAllByPhoneNumber` / `findUser` match a candidate set covering both dialects — so the mixed column works as-is. This is cleanup: until it happens, every future phone lookup has to keep replicating the candidate set. Do **not** add a phone-format CHECK constraint to the column as part of this — Apple SSO signups deliberately write the non-phone sentinel `'apple-sso'` there (`createUserHelper`, `handlers/helpers/user.ts`).
 - [ ] (2026-07-19, /quality-peer-review) Post-deploy verification for the cross-app push fix: on a device with **both** Therr and Friends with Habits installed, confirm a Therr "New Spots Unlocked" push lands in Therr (not Habits), and a Habits streak reminder lands in Habits. **Requires the mobile release carrying the unconditional FCM re-registration** (see the correction below) — installs older than that may never have written a brand-scoped row at all.
@@ -1025,14 +1610,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   Both silent halves are now closed — the push service blocks it (`notification-type-not-routed-for-brand`) and users-service warns on the empty-brand fallback — but **the producer is still unidentified, and until it is fixed the affected users get no streak notification at all rather than one in the wrong app.** It is not the habits digest: `habitsDigest` pins `BrandVariations.HABITS` and `notificationQueueWorker` forwards `row.brandVariation`, both covered by tests. Prime suspect is the sibling `therr-messaging-automator`, which pushes directly and walks users per brand (`docs/CROSS_REPO_INTEGRATION.md`). Search production logs for `Push send with no brandVariation` and `HABITS-only notification arrived under a non-HABITS brand` — both carry the user id, and the second carries the `x-brand-variation` the caller actually sent.
 - [ ] (2026-07-18, leaderboards) After one release cycle with clean shadow logs, flip `UserLeaderboardScoresStore` from `'shadow'` to `'enforce'` mode (users-service `src/store/UserLeaderboardScoresStore.ts`).
 - [ ] (2026-07-18, leaderboards) Product/QA note: the HABITS achievement allow-list is re-enabled (habit ladder + socialite + weeklyChampion — reverses the interim a55bce90d policy). Verify in the Friends with Habits build that check-ins surface streak/consistency achievements and that Therr-shaped classes (explorer, influencer…) still do not appear.
-- [x] (2026-07-13, manual) ~~Set the `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` CircleCI
-  project env var so the `eas_build_therr_android` job can auto-populate Google
-  Play release notes.~~ **Dropped 2026-09-14** — no longer needed. Auto-population
-  raced EAS Submit's asynchronous upload and usually lost, so the notes were
-  silently never written. CI now *prints* them
-  (`TherrMobile/_scripts/print-play-release-notes.mjs`, no credentials, before
-  the build) and a human pastes them into the Play Console. Superseded by the
-  standing follow-up below.
 - [ ] (2026-09-14, manual, every Android release) Paste the Google Play release
   notes into the Play Console after promoting a build: **Release → Releases
   overview → the release → Edit → "What's new in this release"**, once per
@@ -1041,13 +1618,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   `npm --prefix TherrMobile run play:release-notes` locally). Skipping it means
   users see the *previous* release's notes — Play does not clear them.
 - [ ] (2026-07-03, deferred-phone-verification) Frontend follow-up: add a contextual re-prompt when a phone-unverified user hits a `MOBILE_VERIFIED`-gated action (currently only bulk `multi-invite` returns 403). **Resolved 2026-08-12** for the reachable-entry-point half — four routes into verification now exist: the `PhoneContacts` 403 toast is tappable and resumes `CreateProfile` at its `phone` stage; the profile checklist treats an *unverified* number as an unfinished step (`isPhoneVerified` in `TherrMobile/main/utilities/profileCompletion.ts`) so it permanently surfaces the same entry point; `therr.com/verify-phone` is handled in `Layout.handleAppUniversalLinkURL` and deep-links to that stage; and `/verify-phone` on therr-client-web is the standalone web equivalent for users without the app. **Still open:** audit any other action that assumes phone presence — `multi-invite` is the only one that 403s today, so any *new* `MOBILE_VERIFIED` gate needs the same treatment. Note this still hits the *already-deployed* app, which cannot be force-updated, so the web route is the only path that reaches existing installs.
-- [ ] (2026-07-22, retention work) Schedule the HABITS daily partner-activity
-  digest: an internal cron (k8s CronJob or equivalent) must POST once daily —
-  ideally early evening US time (~23:00 UTC) — to
-  `users-service:7771/habits/pacts/digest/run-daily` with headers
-  `x-brand-variation: habits` and `x-localecode: en-us`. The route is
-  deliberately not exposed through the API gateway. Running it more than once
-  a day duplicates streakAtRisk/partnerMissedDay/pactExpiring pushes.
 - [ ] (2026-06-11, /memory-management) Activate MemSearch recall — on your local machine, run `pip install 'memsearch[onnx]'` then `scripts/memsearch-index.sh`. First run downloads the bge-m3-onnx-int8 model (~558 MB, HuggingFace, cached permanently at `~/.cache/memsearch/`). No API key needed — fully local ONNX inference on CPU. Re-run after `git pull` to pick up new session logs and external docs. See `docs/MEMORY_SYSTEM_SETUP.md` for team-sharing and Notion/Confluence ingestion setup.
 - [ ] (2026-04-27, /quality-peer-review; corrected 2026-08-07) Per-brand Firebase
   service account env vars
@@ -1073,18 +1643,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   (mobile clients have re-registered against `main.userDeviceTokens`), drop the
   legacy `users.deviceMobileFirebaseToken` column in a follow-up migration —
   documented in `20260425000003_main.userDeviceTokens` migration header.
-- [ ] (2026-05-07, /quality-peer-review) Add new SSR routes to
-  `habits.therr.com` sitemap if applicable (`/login`, `/verify-account`,
-  `/emails/unsubscribe` — these are `noindex` so likely skip, but the
-  sitemap-generator script may still emit them). Re-submit sitemap to Search
-  Console after deploy.
-- [ ] (2026-05-10, /quality-peer-review) Add `/claim-pact/:token` to
-  `habits.therr.com` sitemap if you want Search Console coverage (likely
-  skip — the page is a transient install bouncer, not indexable content),
-  and confirm Android App Links verification picks up the new
-  `assetlinks.habits.json` once habits.therr.com serves it (visit
-  `https://habits.therr.com/.well-known/assetlinks.json` and re-run the
-  Play Console "App links" check for `com.therr.habits`).
 - [ ] (2026-06-05, /quality-peer-review) After deploying the JWT claims-hardening
   change (general→stage→main), confirm `JWT_ISSUER` / `JWT_AUDIENCE` env vars are
   actually present on the running prod pods for users-service, api-gateway, and
@@ -1141,18 +1699,17 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   different curves), `INTEREST_IMPLICIT_DISCOUNT` (default 0.6; note `0` falls
   back to the default rather than disabling the discount), and
   `INTEREST_SHADOW_LOG_SAMPLE_RATE` (default 0.02; `0` does disable logging).
-- [ ] (2026-07-30, /quality-peer-review) After deploying the reaction-metric
-  bounds (0392f95ce + the follow-up fix), audit and clean the rows the bounds
-  now reject but that were written before them. The new validation only stops
-  new bad data; it does not repair history. Two queries against the reactions
-  DB: `SELECT count(*) FROM main."spaceReactions" WHERE rating IS NOT NULL AND
-  (rating < 1 OR rating > 5);` (same for `main."eventReactions"`) — any hit is
-  currently skewing the `avg(rating)` shown on public space pages, so decide
-  whether to clamp or NULL them; and `SELECT count(*) FROM
-  main."thoughtReactions" WHERE "userViewCount" > 100;` (same for
-  `momentReactions`, `spaceReactions`, `eventReactions`) — inflated totals from
-  the string-concatenation bug where `existing + '1'` wrote `'91'` instead of
-  10.
+- [ ] (2026-07-30, /quality-peer-review) After deploying the reaction-metric bounds
+  (0392f95ce + the follow-up fix), audit and clean the rows the bounds now reject but that
+  were written before them. The new validation only stops new bad data; it does not repair
+  history. Two queries against the reactions DB, and the first is the one that matters —
+  any hit is currently skewing the `avg(rating)` shown on **public space pages**, so decide
+  whether to clamp or NULL them:
+  `SELECT count(*) FROM main."spaceReactions" WHERE rating IS NOT NULL AND (rating < 1 OR rating > 5);`
+  (same for `main."eventReactions"`), and
+  `SELECT count(*) FROM main."thoughtReactions" WHERE "userViewCount" > 100;`
+  (same for `momentReactions`, `spaceReactions`, `eventReactions`) — inflated totals from
+  the string-concatenation bug where `existing + '1'` wrote `'91'` instead of 10.
 - [ ] (2026-08-01, /quality-peer-review) Merge `general` into
   `niche/HABITS-general` and confirm the `build.gradle` merge KEPT the
   `appLinkHostsByAppId` block from ad82b0ae1. `AndroidManifest.xml` now
@@ -1268,10 +1825,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   accumulating `attempts` (send failing). Then re-run the digest by hand and confirm the
   response reports `deduped` equal to the previous run's total with all `*Sent` at zero —
   that is the end-to-end proof, and it is now a safe thing to do.
-- [ ] (2026-08-09, /quality-peer-review) After the push-diagnostics endpoints deploy, re-run
-  `_bin/push-debug.sh` against production to confirm the iOS Habits fix (13e0e4058) actually
-  lands — the `apns-topic` for HABITS and TEEM now resolves to `com.therr.mobile.Therr`, and
-  APNS drops a wrong topic silently, so only a real device test closes this out.
 - [ ] (2026-08-12, /quality-peer-review) **Confirm the websocket leg of account deletion
   actually reaches the service in production.** `requestToDeleteUserData` gained a fourth
   target built from the new `baseWebsocketServiceRoute`
@@ -1289,11 +1842,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   remote "log any user out" button, but the internal caller reaches it over the cluster IP and
   never needs the public host. Blocking the path at the ingress would remove the public
   attack surface entirely. Lives in `therr-infra-terraform` / `k8s/prod/ingress-service.yaml`.
-- [ ] (2026-08-12, /quality-peer-review) **Android 3.14.0 (versionCode 447) needs Play
-  release notes before rollout.** The bump ships the phone-verification entry points
-  (deep link, profile checklist, tappable invite toast); the checklist step now keys on
-  MOBILE_VERIFIED rather than mere presence of a number, so users who changed their number
-  will see the phone step reopen — worth a line in the notes so it does not read as a bug.
 - [ ] (2026-08-12, /quality-peer-review) **Confirm a real checkout still upgrades on the
   redirect now that grants are gated on live subscription status.** Peer review found that
   `resolveCheckoutSessionGrant` accepted `payment_status === 'paid'` as an alternative to the
@@ -1388,20 +1936,10 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   `PUT /users/connections` are both on deployed mobile paths). Each needs its shipped-client
   payload checked against the chain before `validate` is added, then its line deleted from
   the list. No migration, no env var.
-- [ ] (2026-08-17, /quality-peer-review-niche) **Reconcile `docs/WORK_IN_PROGRESS.md` between
-  `general` and `niche/HABITS-general`.** Four unchecked blocks live only on the niche branch
-  and are therefore invisible to anyone working on `general`: the 2026-08-06 Play Console +
-  privacy-policy steps for the contacts rejection, the 2026-07-22 automator daily-digest
-  scheduling item, the two 2026-08-06 `/quality-peer-review` items (brand-identity merge-down,
-  mobile tsc baseline growth), and the HABITS-only `react-native-maps` removal. They were not
-  bulk-copied because at least one adjacent niche-side block — the 2026-07-28
-  `userLocations.dwelling` migration — was **deliberately deleted from `general`** as completed
-  (`55d2c0478`) and still survives on the niche branch, so copying the file diff wholesale
-  would resurrect finished operational work. Each block needs a done/not-done call before it
-  moves. The file is owned by `general`; the niche copy should end up a subset, never a
-  superset.
-- [ ] (2026-08-17, /quality-peer-review-niche) **Verify `com.android.vending.BILLING` survives
-  into the built artifact**, not just the source manifest. `react-native-iap` ships an empty
+- [x] (2026-08-17, /quality-peer-review-niche) **Verify `com.android.vending.BILLING` survives
+  into the built artifact** _(Done in effect: Play lets you create in-app and subscription products
+  only once an artifact on a track declares the permission, and both now exist. Re-check after any
+  `react-native-iap` upgrade.)_, not just the source manifest. `react-native-iap` ships an empty
   `AndroidManifest.xml`, so the permission arrives either from our explicit declaration or
   transitively from the Play Billing AAR. Check the merged manifest
   (`TherrMobile/android/app/build/intermediates/merged_manifests/release/AndroidManifest.xml`)
@@ -1428,14 +1966,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   Send one invite to each channel from a Habits account and confirm the subject names Friends
   with Habits, the body reads "be the change" rather than "explore your local community", and
   the link lands on the invite page instead of bouncing to therr.com.
-- [ ] (2026-08-18, /quality-peer-review) **Android 3.15.1 (versionCode 449) needs Play release
-  notes before rollout.** The bump ships three user-visible fixes: bottom sheets no longer sit
-  for 300ms before animating, the Connect lists stop snapping back to the top mid-scroll, and
-  the sign-in field no longer swaps the keyboard out from under you partway through a phone
-  number (with a new toggle button beside the field for the cases the automatic pick gets
-  wrong). Note the keyboard toggle explicitly — it is a new control, not just a fix. If
-  versionCode 447 never rolled out, the 2026-08-12 item above folds into this one and the notes
-  must cover both bumps.
 - [ ] (2026-08-18, /quality-peer-review) **Smoke-test every bottom sheet on a real Android
   device before cutting 3.15.2.** `BaseActionSheet` now renders every sheet with
   `isModal={false}`, so sheets are in-tree absolutely-positioned views instead of native Dialog
@@ -1446,13 +1976,8 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   image-picker, visibility-picker and list-picker sheets; confirm each draws over the bottom tab
   bar, that the hardware back button dismisses it, that swipe-down dismisses (all but list-picker,
   which opts out), and that the list-picker's text input is not covered by the keyboard.
-- [ ] (2026-08-18, /quality-peer-review) **Android 3.15.2 (versionCode 450) release notes —
-  supersedes the versionCode 449 item above.** 449 was bumped to 450 in the same cycle, so write
-  one set of notes covering both. On top of the 449 fixes, 450 adds: blank gaps in the Discovered
-  feed and the Connect lists are gone (`removeClippedSubviews` off, wider render window, Connect
-  back on FlatList), and the post options sheet no longer pops back open a moment after you react
-  to a post.
-- [ ] (2026-08-19, /quality-peer-review) **The habits landing page now advertises the $20 founder
+- [x] (2026-08-19, /quality-peer-review) _(Done: the Founder Pass product is live and the Play
+  credentials are configured; see the two items above.)_ **The habits landing page now advertises the $20 founder
   unlock publicly — confirm the Play in-app product is live and the offer endpoint is configured
   before this web deploy goes out.** `therr-client-web/src/views/habits/landing.hbs` and
   `_static/habits-llms.txt` state the price, the 5,000-account cap and the 5-habit free limit as
@@ -1484,16 +2009,6 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   repos when the automator lands.** Human posts render `"${name}, ${stateAbbr}"` from the `Cities`
   catalog; the automator must emit the same form ("Chicago, IL") or one place shows up under two
   spellings in the feed. No CI can see both sides.
-- [ ] (2026-08-23) **Promote the `global-config.js` touch through `general` → `stage` → `main` to
-  repopulate the ledger.** The fallback deadlock is fixed in code, so a promotion no longer blocks —
-  but seven services still have no `PUBLISHED_*` row and will report `unresolved` until one stage
-  publish rebuilds them all. `global-config.js` is in every service's source fan-out, so that single
-  commit publishes all eight and writes eight rows at one SHA. Watch the plan table on the
-  `stage` → `main` run and confirm eight `deploy` verdicts. If the stage publish job needs a retry,
-  re-run the whole *stage pipeline*, not the single job (see the non-fast-forward item below).
-- [ ] (2026-08-23) **After that deploy, confirm `VERSIONS.txt` on `stage` has a `PUBLISHED_*` row per
-  service, and that the cluster has moved off `eef996d`.** Eight rows is the signal the ledger
-  transition is finally complete; until then the cluster is still on the pre-rewrite image.
 - [ ] (2026-08-23, /quality-peer-review) **Make a CircleCI rerun of the stage publish job
   reconcile with `origin/stage` before committing `VERSIONS.txt`.** A rerun starts from a fresh
   checkout at `CIRCLE_SHA1`, so the working tree holds the pre-publish ledger while
@@ -1514,14 +2029,14 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   `repostOf`. If migrations were skipped (`RUN_MIGRATIONS_ON_DEPLOY=false`), run
   `npm run pr:migrate:users`.
 
-- [ ] (2026-08-25, /quality-peer-review) **Android 3.17.0 (versionCode 453) — build, upload and
-  write release notes.** The mobile half of this `general` diff reaches nobody through
-  `general → stage → main`; CI deploys services and client-web only, so the version bump does
-  nothing until `npm run build:release` produces an AAB and it is uploaded to a Play track. Notes
-  should cover: action sheets open roughly twice as fast on Android, re-pressing a button right
-  after dismissing a sheet now registers, the reply box on a thought centers its text and
-  placeholder, the map's featured check-in / add-moment button no longer sits offset while the
-  area preview strip is open, and the modal header spacing fix.
+> **Standing, not per-release: a `general` version bump ships nothing by itself.** CI deploys
+> services and client-web only, so the mobile half of any `general` diff reaches nobody until
+> `npm run build:release` produces an AAB and a human uploads it to a Play track and pastes the
+> notes. Four per-release entries (versionCodes 447, 449, 450 and 453) said this against
+> numbers that are now six-plus builds stale — `general` is on `versionCode 459 / 3.17.6` — and
+> are folded into this note plus the standing "every Android release" item above. Write notes
+> from the diff at build time, not from an entry written weeks earlier.
+
 - [ ] (2026-08-25, /quality-peer-review) **QA the `react-native-actions-sheet` patch on a physical
   Android device before cutting 3.17.0.** The patch now carries three changes on the open/close
   path of *every* sheet in the app, not just the profile menu, and the ~220ms → ~92ms figure in
@@ -1598,71 +2113,30 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   versionCode at upload rather than at build time. Check the Play Console release history first,
   and prefer `/mobile-release-preflight` over doing it by hand.
 
-- [x] (2026-08-29, resolved 2026-08-30) **CircleCI's write access to `rili-live/therr-app` was
-  revoked; replaced with a fresh deploy key.** The `docker_build_test_publish_images` job on `stage`
-  at `b1c338f` built, tested and `docker push`ed correctly, then died on `publish.sh:130` with
-  `git@github.com: Permission denied (publickey)` — so the `[skip ci] Publish
-  push-notifications-service at b1c338f` ledger commit was made in the container and never reached
-  `origin/stage`. `checkout` in that same job succeeded, so only the *write* key failed; and it had
-  worked on 2026-08-26 (`81feb6ddb`), which ruled out GitHub's delete-after-a-year-unused policy and
-  the 2022 RSA/SHA-1 removals. Resolved by generating an ed25519 pair, adding the public half as a
-  **repo deploy key with write access** (deploy keys do not expire, unlike a user key or a
-  fine-grained PAT), storing the private half under Project Settings → SSH Keys, and replacing the
-  old MD5 fingerprint at `.circleci/config.yml:219` and `:364` with
-  `SHA256:RQGJpv9BjVSmabmSV9DshSyQe7yrxI6meRAi7AkuAB8` — the SHA256 form, because the Project
-  Settings UI now displays SHA256 rather than MD5. Shipped in `d91c06bbe`, on `stage` via `#2826`.
-  The `:364` copy stays vestigial: `deploy.sh` never pushes.
-
-- [ ] (2026-08-29, updated 2026-08-30) **Force a full `stage` publish with a no-op touch to
-  `global-config.js` — three services are `stale-build` and will refuse the next `stage` → `main`
-  deploy.** This is now the single blocking item, and merging `#2826` to `main` does *not* clear it:
-  that merge carried only `.circleci/config.yml` and `docs/`, neither of which is in any service's
-  source fan-out, so its publish job builds nothing, writes no ledger row and never exercises the
-  new key. Three services come back blocking against the stage tip:
-
-  | Service | Ledger row | Why stale |
-  |---|---|---|
-  | `push-notifications-service` | `e01037368e` | image `b1c338f153` was published but the ledger commit never pushed |
-  | `client-web` | `cf4ce3ae9a` | `796958361` (habits-blog habit-audit cross-post) and `17a027a8e` reached `stage` in `e4790de82` without a publish |
-  | `api-gateway` | `cf4ce3ae9a` | `32b2748bd` reached `stage` in `e4790de82` without a publish |
-
-  `deploy.sh` is right to refuse: `sources_changed_between` spans `desired..promoted_tip`, not just
-  the last merge, so it sees images older than the code being promoted. A blocking verdict stops the
-  whole plan before the cluster is touched — which is why the 2026-08-29 `b2cb65122` run rolled
-  nothing at all, `users-service` included, and the cluster sat on `cf4ce3a` for all eight services.
-  `global-config.js` is in every service's fan-out, so one touched commit through
-  `general → stage` republishes all eight at one SHA, writes eight rows, and proves the new deploy
-  key on its way past `publish.sh:130`. Then merge `stage → main` and confirm the plan table shows
-  eight non-blocking verdicts. The habit-audit cross-post is a user-facing web change that is not in
-  production until this lands.
-
-- [ ] (2026-08-30) **Confirm the un-suffixed prod image tags exist after that deploy.** The
-  2026-08-29 manual rollout pointed `users-service-deployment` (`e01037368e`) and
-  `push-notifications-service-deployment` (`b1c338f153`) at `therrapp/<svc>-stage:<sha>`, because
-  retagging into the un-suffixed prod repo needs Docker Hub write credentials only CI holds:
-  `therrapp/push-notifications-service:b1c338f153` and `therrapp/users-service:e01037368e` are both
-  404 in the registry, and so is a matching `:latest`. Functionally fine — the images are identical
-  and take their environment from Kubernetes — but it means **a plain `kubectl apply` of the
-  Deployment manifests would roll production backwards**, since they pin `:latest` and prod
-  `:latest` is still `cf4ce3a`. Do not hand-apply those manifests until the deploy above has pushed
-  the real tags; then re-check `kubectl get deployments -o custom-columns=` and confirm no
-  Deployment is still on a `-stage` image.
+> **The 2026-08 ledger outage is closed — verified 2026-09-22.** Four entries here described
+> one incident and are deleted: CircleCI's write key being revoked (replaced with an ed25519
+> **repo deploy key**, fingerprint at `.circleci/config.yml:219` and the vestigial `:364`);
+> the three `stale-build` services that refused the next promotion; the forced `global-config.js`
+> publish that was meant to clear them; and the un-suffixed prod tags the manual rollout skipped.
+> `VERSIONS.txt` now carries a `PUBLISHED_*` row for **all eight** services at one SHA
+> (`58a22c50e`), and three further stage publishes have run since. Only the rerun-reconciliation
+> defect below is still real — it is a script bug, not an artifact of that incident.
 
 - [ ] (2026-08-30, /quality-peer-review) **Confirm the LaunchKiwi badge actually renders on
-  https://habits.therr.com once `client-web` next deploys.** Helmet's CSP is skipped entirely when
-  `NODE_ENV === 'development'`, so the new `https://launchkiwi.com` `img-src` entry at
+  https://habits.therr.com.** Helmet's CSP is skipped entirely when
+  `NODE_ENV === 'development'`, so the `https://launchkiwi.com` `img-src` entry at
   `therr-client-web/src/server-client.tsx:150` is never exercised locally — a wrong entry, or a
   redirect from `launchkiwi.com` to a different asset host (CSP re-checks the redirect target),
-  surfaces as a broken image in production and nowhere else. `client-web` is one of the three
-  `stale-build` services above, so this only ships after the forced `stage` publish lands. Check
-  the browser console for a CSP violation, not just the rendered page.
+  surfaces as a broken image in production and nowhere else. `client-web` has published since
+  this was written, so it is live; check the browser console for a CSP violation, not just the
+  rendered page.
 
-- [ ] (2026-08-31, /quality-peer-review) **Cut a real Android *and* iOS build of the RN 0.86.3 upgrade before promoting past `stage`.** No CI job compiles the mobile app, so the entire native half of this upgrade is unverified by the pipeline that will happily deploy it. Jest, tsc-baseline and lint are all green and prove nothing about it. `react-native-gesture-handler` (2.30 -> 2.32) and `react-native-keyboard-controller` (1.21 -> 1.22.4) were both bumped specifically because the older pins fail to compile against 0.86, and `react-native-worklets` is held at `~0.11.4` on purpose (0.12 drops `executeSync`, which `react-native-audio-api` still calls) - a careless `npm update` past that pin breaks audio at runtime, not at build. Run `/mobile-release-preflight`, then a signed release build on both platforms.
+- [ ] (2026-08-31, /quality-peer-review) **Cut a real Android *and* iOS build of the RN 0.86.3 upgrade before promoting past `stage`.** No CI job compiles the mobile app, so the entire native half of this upgrade is unverified by the pipeline that will happily deploy it. Jest, tsc-baseline and lint are all green and prove nothing about it. `react-native-gesture-handler` (2.30 -> 2.32) and `react-native-keyboard-controller` (1.21 -> 1.22.4) were both bumped specifically because the older pins fail to compile against 0.86, and `react-native-worklets` is held at `~0.11.4` on purpose (0.12 drops `executeSync`, which `react-native-audio-api` still calls) - a careless `npm update` past that pin breaks audio at runtime, not at build. Run `/mobile-release-preflight`, then a signed release build on both platforms. → iOS half: IOS-05 (#3214), § iOS buildout.
 - [ ] (2026-08-31, /quality-peer-review) **Treat the Play Console deprecated-API (Android 15) finding as OPEN, not fixed by `patches/react-native+0.86.3.patch`.** Verified 2026-08-31 against a signed 0.86.3 release APK: Gradle resolves `com.facebook.react:react-android` as a prebuilt Maven AAR (no `react.buildFromSource`, no `:ReactAndroid` task), so the patched `StatusBarModule.kt` is never compiled and the shipped APK still carries the `ValueAnimator` + `setStatusBarColor` bytecode the patch deletes. The APK also references the deprecated setters from `androidx.activity`, `com.google.android.material`, `com.swmansion.rnscreens.ScreenViewManager` and RN's own `views/view`, so no edit to that one file could clear the report. Keep the patch (harmless, documents intent) but re-check the finding against a real APK rather than assuming it is handled. Details in `TherrMobile/CLAUDE.md` -> Edge-to-Edge.
 
 - [ ] (2026-09-02, /quality-peer-review) **Verify `GET /users-service/habits/checkins/:id/proofs` returns 200 through the deployed gateway, not just the service.** The route shipped unreachable: the users-service handler, its router entry, the `therr-react` service method and the redux action all existed, but the api-gateway names every route it proxies and has no wildcard, so the request 404'd at the edge. Nothing that ran could see the missing hop — there is still no consumer on `general`, so it would have surfaced later as an apparent client bug when the day-sheet UI was built on `niche/HABITS-general`. The gateway entry and a `routeOrdering` regression test asserting it are now in; confirm end-to-end against `stage` with a real check-in id that has `hasProof = true`, since the gateway is the only hop no unit test exercises.
 
-- [x] ~~(2026-09-02, /quality-peer-review) **The check-in freshness gate is date-basis-mismatched and silently inert for east-of-UTC users — decide whether to fix it at the writer.**~~ Done 2026-09-16, at the writer, as the item recommended: `habit_checkins."scheduledDate"` is now the user's own calendar day (`resolveCheckinHabitDate` in `utilities/dailyStreak.ts`), resolved from `settingsTimezone` → the request's device zone → the service fallback, with a client-sent date **ahead** of that day clamped down to it. The clamp is what carries the fix to installed app versions, which still stamp the UTC day. The user-visible symptom that prompted it was not the nudge gate at all: a 19:00 check-in in Chicago was written under tomorrow's date and drawn on tomorrow's cell in the calendar, which builds its grid from local components. Coupled readers moved with it — `getTodayCheckins`, the `useGraceDay` history date, the journal `entryDate` fallback, and `pactMemberStats`, which now asks "checked in today?" once per member in that member's own zone (`getCompletedOnDateForPairs` takes a date per pair). `isHabitDueToday` and the digest's other batch reads did **not** move; see the new item below. Original diagnosis, kept because it is the clearest statement of the failure: `checkinNudgeFreshness` probes
+> **The writer-side fix landed 2026-09-16 and is what the item below builds on.** `habit_checkins."scheduledDate"` is now the user's own calendar day (`resolveCheckinHabitDate` in `utilities/dailyStreak.ts`), resolved from `settingsTimezone` → the request's device zone → the service fallback, with a client-sent date **ahead** of that day clamped down to it. The clamp is what carries the fix to installed app versions, which still stamp the UTC day. The symptom that prompted it was not the nudge gate at all: a 19:00 check-in in Chicago was written under tomorrow's date and drawn on tomorrow's cell in the calendar, which builds its grid from local components. Coupled readers moved with it — `getTodayCheckins`, the `useGraceDay` history date, the journal `entryDate` fallback, and `pactMemberStats`, which now asks "checked in today?" once per member in that member's own zone (`getCompletedOnDateForPairs` takes a date per pair). `isHabitDueToday` and the digest's other batch reads did **not** move — which is exactly the item below.
 
 - [ ] (2026-09-16) **Give the habits digest a per-user local day, not one UTC day for the whole run.** The writer fix above made a habit day the user's own calendar day, but `handlers/habitsDigest.ts` still derives one `today = getTodayDateString()` (UTC) and asks it of every user: `getActiveForReminders(today)` computes `completedToday` in SQL from it, the pact loop's `getByUserAndDate(member.userId, today, …)` reads it, and `isHabitDueToday(habit, today)` picks the weekday from it. The digest fires at 09:00 `America/Chicago` (14:00–15:00 UTC), where UTC's date and the user's agree for everyone west of about UTC+11 — so this is not a regression and the writer fix strictly improved it (an evening check-in stamped with tomorrow's UTC date used to make the next morning's reminder think the user had already shown up). For UTC+11 and east the digest reasons about the user's yesterday, which is the same blind spot the freshness gate had. The work is not a one-liner: `getActiveForReminders` needs to take a date per user (the same shape `getCompletedOnDateForPairs` now has), and `isHabitDueToday`'s `targetDaysOfWeek` branch has to read the weekday of the user's day. `getPactStatsWindow` is deliberately left on the service fallback zone rather than made per-user — a pact is a group and has no single member's zone. That group-vs-member split is worth a product decision too: a cross-zone pact's members can now credit adjacent days for the same real 24 hours, where the UTC basis forced them onto one day (wrongly, for the westerner).
 
@@ -1703,6 +2177,75 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
 - [ ] (2026-09-15, weekly recap) **On the first Monday after both halves are live, confirm delivery on a handset with Friends with Habits installed** — the recap must render on the "Rewards & Updates" channel (not "General"), and tapping it must open the WeeklyRecap screen on *last* week, not the week in progress. Link 5 has no server-side signal; only a handset can confirm this.
 - [ ] (2026-09-15, weekly recap) **Watch `weeklyRecap` in the first digest run's counters.** `recapUsersOnRecapDay` should be roughly a seventh of `recapUsersEvaluated`, and `recapsQueued + recapsSkippedEmptyWeek` should account for nearly all of it. `recapUsersOnRecapDay` at zero across several consecutive daily runs means the local-Monday test is wrong, not that nobody qualified.
 - [ ] (2026-09-16, /quality-peer-review-niche) **Deploy `general → stage → main` before promoting Habits 1.8.0 (versionCode 45) from the Play internal track to production.** The 1.8.0 build stamps check-ins with the user's *local* day (`toLocalDateKey`), but the users-service on `main` still answers `GET /habits/checkins/today` for the *UTC* day — the local-day fix (`5b0afb093`, `resolveCheckinHabitDate`) is on `general` only. Against the old backend a check-in made after ~19:00 CDT is written under today and read back under tomorrow, so the dashboard shows it un-checked for the rest of the evening. Submitting to the internal track first is still right (the weekly-recap push needs the manifest entry on a shipped build); the constraint is on the production promotion.
+- [ ] (2026-09-20, /quality-peer-review) **Confirm the three habits migrations ran at each of `stage` and `main`** — `20260919000001_habits.user_habits.notificationPrefs.js` (four `NOT NULL DEFAULT true` booleans), `20260920000001_habits.habit_goals.savingsTarget.js` and `20260920000002_habits.habit_checkins.savedAmount.js` (nullable `numeric(12,2)` columns + a partial index). All additive and idempotent, so a re-run is safe; but `getActiveForReminders` and `getDetailByUser` now SELECT the new columns unconditionally, so the digest and the habit list 500 until they exist. Introduced by 7c5440e19 and ac56442da.
+- [ ] (2026-09-21, check-in outage) **RUN THOSE THREE MIGRATIONS ON `main` NOW — they did not run, and every Friends with Habits check-in has been failing since the 2026-09-20 deploy.** The follow-up above turned out to be the incident: `deploy.sh` calls `deploy_waves` *before* `run-migrations.sh` (deliberately — "so we never migrate the schema underneath a rollout that is already wedged"), and on 2026-09-20 `deploy_waves` failed on the messages/websocket/maps `ImagePullBackOff` that `f4ff81bc1` fixes. `set -e` ended the job there, so users-service rolled onto the savings build and its migrations never ran. Symptom: `POST /habits/checkins` 500s with `SQL:HABIT_CHECKINS_ROUTES:ERROR`, underlying `column "savedAmount" of relation "habit_checkins" does not exist`; the habit list and the daily digest are down for the same reason. Fastest fix without a full deploy:
+  ```bash
+  POD=$(kubectl get pods -l component=users-service --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')
+  kubectl exec "$POD" -c users-service -- npm run migrations:run
+  ```
+  Then deploy `general → stage → main` to pick up `f4ff81bc1` (Docker Hub auth + wedged-rollout convergence), so the next deploy reaches its migration step. Note the ordering hazard is now known and unguarded: **any** deploy that fails in `deploy_waves` leaves already-rolled services on code newer than the schema, with no alert.
+  > **The hazard is guarded as of 2026-09-22** (§ 3.5) — `deploy.sh` now migrates
+  > what rolled even when the deploy fails, and fails the job when any service is
+  > running ahead of its schema. That does **not** fix the cluster as it stands
+  > today: the guard has to reach `main` before it can do anything, and the three
+  > migrations above are still unrun until someone runs them. Once this change is
+  > deployed the recovery command becomes
+  > `./_bin/cicd/run-migrations.sh --service users-service`, and
+  > `--verify-only` answers "is anything running ahead of its schema right now"
+  > without changing anything.
+- [ ] (2026-09-22, /work-plan) **Watch the first `main` deploy after the migration-guard
+  change for a false failure from the new verify pass.** `verify_no_pending_migrations`
+  execs `npm run migrations:status` in every migratable service's pod and fails the job
+  when any reports unapplied migrations. Two states are expected and benign on that first
+  deploy only: a service the deploy did not move is still serving an image built before
+  the `migrations:status` script existed, which npm answers with `Missing script` — that
+  is detected and reported as `unsupported`, skipped, not failed. The one to look at is
+  `Could not read pending migrations for <service>`: that means knex printed something
+  the parse did not recognise, and the pass is deliberately failing closed rather than
+  reporting zero. (The first instance of this was caught before it shipped: knex prints
+  `No Pending Migration files Found.` rather than `Found 0 ...` when a service is caught
+  up, which would have failed every deploy — the parse now reads both.) If knex 3.x ever changes that line, this is where it surfaces — fix the
+  parse in `pending_migration_count`, do not widen it to treat unknown as zero, which is
+  the false-green shape the pass exists to catch.
+- [ ] (2026-09-22, /work-plan) **Settle the habit-cap count question (#2923) — one query, and
+  the code half is already done.** A user hit the free-tier gate on what they counted as their
+  8th habit, against `HABITS_FREE_HABIT_LIMIT = 5` (the limit then; since `3c7996216` the free tier is
+  3 active habits plus 5 starts per 30 days). The fail-open path now reports itself
+  (`level: 'error'`, with `habitCapacity.failOpenCount` / `.failedStage` on the span), so a cap
+  that has silently stopped enforcing is visible going forward — but that says nothing about
+  what already happened. Two candidates remain and one query separates them:
+
+  ```sql
+  SELECT status, count(*) FROM habits.user_habits
+   WHERE "userId" = '<user-id>' GROUP BY status;
+  ```
+
+  If `active` is 5, there is no bug — `countActiveByUser` counts only `active`, so archived
+  rows are correctly excluded and the user's own sense of "how many habits I have" simply
+  differs from the cap's. Worth a UX note, nothing more. If `active` is **> 5**, check
+  Honeycomb for `Failed to evaluate habit capacity` spans on that user (a sustained fail-open
+  would have disabled the gate for them), and check the `20260815000001` backfill above — if
+  it under-produced, pre-migration habits were never counted and the ceiling sat above 5 by
+  however many were missed:
+  `SELECT count(*) FROM habits.user_habits;`
+- [ ] (2026-09-23, /quality-peer-review) **Confirm the two cadence migrations ran at each of `stage` and `main`** — `20260920000001_habits.daily_streak_days.restStatus.js` (widens the status CHECK to allow `rest`) and `20260920000002_habits.habit_goals.cadenceEffectiveFrom.js` (new `date` column, backfilled to the deploy date on every non-daily goal). Both idempotent. `getActiveForReminders`, `getDetailByUser` and `getActiveCadencesByUser` SELECT `cadenceEffectiveFrom` unconditionally, so the digest, the habit list and daily-streak evaluation fail until it exists; and until the CHECK is widened every `rest` day write is rejected. They share timestamp prefixes with the savings migrations but sort before them alphabetically, so check `knex_migrations` by name rather than by "latest". Sanity check the grandfathering backfill: `SELECT count(*) FROM habits.habit_goals WHERE "cadenceEffectiveFrom" IS NOT NULL;` should equal the count of non-daily/weekday-scheduled goals. Introduced by 08108c6c4.
+- [ ] (2026-09-24, /quality-peer-review) **Confirm `20260923000001_habits.habit_checkins.proofXpAwarded.js` ran at each of `stage` and `main`.** If the column is missing, `claimProofXp` throws and `createCheckin` catches it, logs a warning (`Failed to claim check-in proof XP`) and pays nothing — the check-in succeeds, so the only visible symptom is that proof XP never appears. Sanity check after deploy: `SELECT count(*) FROM habits.habit_checkins WHERE "proofXpAwarded" > 0;` should be non-zero (the backfill raises every completed check-in that already had proof). Introduced by a0265514b.
+- [ ] (2026-09-24, /quality-peer-review) **Push the number-free Google Ads copy to the live account.** The specs no longer name a habit count ("Free for Five Habits" → "Start Free, No Card Needed" / "Free to start"), so the free tier can change without the ads going stale. The live ads still say "five" until this is applied, and after 3c7996216 reaches `main` that claim is false. Text: `therrads campaign apply` for `habits-web-landing.yaml` and `habits-app-install.yaml`. Images: the three regenerated `scripts/google-ads/assets/habits/*-pact.png` frames are attached by hand in the Ads UI (the tool uploads text only), and they replace the old "Free for five habits" frames.
+- [ ] (2026-09-24, /aso-listing) **Paste the corrected Friends with Habits Play listing and fix the Data safety form to match.** (#3269) **Superseded 2026-11-29:** this copy is itself out of date (it still asks for a phone number and an invite before the first habit), so follow `docs/niche-sub-apps/HABITS_PLAY_LISTING_UPDATE_2026-11-29.md` instead: it covers the Fastlane copy on `niche/HABITS-general` (EN now; ES and FR after the #3280 sign-off), the Data safety answers (Phone number: Optional), and recapturing screenshots #1 and #7. The live `com.therr.habits` listing still says "1 active pact" free, "Premium $6.99/month coming soon" with features that do not exist, and "we don't need your contacts" (the habits build requests `READ_CONTACTS` for the optional onboarding sync). Copy, screenshot order, pre-paste check and Data safety corrections (Contacts, Phone number) are in `docs/niche-sub-apps/HABITS_PLAY_LISTING_UPDATE_2026-09-24.md`. Record the publish date on this line: the 28-day before/after read of listing conversion, `app_remove`/`first_open` and `phone_verify_success`/`first_open` starts from it.
+- [ ] (2026-09-24, /aso-listing) **Paste the corrected Therr Play listing (`app.therrmobile`).** The live description promises calendar invites, opt-in recurring matches and multi-factor authentication, and the app has none of them. The new copy is in `TherrMobile/fastlane/metadata/android/<locale>/full_description.txt`. Title and short description are unchanged. Paste en-US in Play Console → Store presence → Main store listing. Add es-419 and fr-CA as translations only after a fluent speaker has read them (both are machine-authored and there's no current translation to replace). In the same sitting, check that the `app.therrmobile` Data safety form agrees with the new privacy lines: Phone number is **required**, and Contacts are collected and optional, with invitees kept in `main.invites`, as in the habits contacts item above. Screenshots were not reviewed in this round. Record the publish date on this line. The 28-day before/after read of listing conversion (baseline: 19/89 = 21% for 2026-08-22 to 09-18) starts from that date, but at about 90 visitors a month it will only catch a large change.
+- [ ] (2026-09-24, /quality-peer-review) **Confirm the habit template migrations (`20260925000001`/`…02`) ran at `stage` and `main` and seeded the full set.** `SELECT count(*) FROM habits.habit_goals WHERE "isTemplate" AND "templateKey" IS NOT NULL;` should be 43. Fewer than 43 means the SUPER_ADMIN_ID row was missing and the inserts were skipped with a warning; create the row and re-run the file by hand, because knex has already recorded it as applied. Then check `SELECT "frequencyType", "frequencyCount" FROM habits.habit_goals WHERE id = 'b0000001-de00-4000-a000-000000000001';`. If it is still `daily`/1, a pact or tracking row points at the template itself and the move to 3x/week was deliberately skipped (see the peer-review fix to 90263c32a). Already-installed habits clients show all 43 templates in one flat list until the categorized picker (niche 241662127) ships in a Play release.
+- [ ] (2026-09-25, /mobile-release-preflight) **The EAS free-plan Android build quota ran out, so CI Habits release builds fail until it resets on 2026-10-01.** `eas_build_habits_android` (CircleCI job 18409, merge c13592e43) failed at `eas build` with "This account has used its Android builds from the Free plan this month", and the job goes red without building anything. The last EAS-built Habits AAB was versionCode 45. Until the quota resets or the plan is upgraded, release with `/niche-android-release`: it merges, sees the quota failure, and builds and submits locally. Decide whether to upgrade the plan or move the build off EAS.
+- [ ] (2026-10-01, /mobile-release-preflight) **Deploy `stage → main` before promoting Habits 1.14.1 (54) or 1.15.0 (55) to production.** Its headline release note is pact invitations in the notification list, but the users-service change that writes those `PACT_INVITATION` notifications (`78ad5acf4`, with `ee3ec0786`) is on `stage` and not `main`. The build is safe without it (no new API calls; the list just never shows one), but the advertised feature does nothing until the backend ships. 1.15.0's streak widget reads `isAtStakeToday` from `GET /habits/daily-streak/me` (`463db1a8b`, also on `stage` only); until it ships, the evening warning falls back to the device's due-weekday rule, which misses weekly-count habits and can warn on a rest day.
+- [x] (2026-10-07, /quality-peer-review) **Confirm `20261005000004_main.users.settingsPreferredEveningReminderTime.js` ran at `stage` and `main`, alongside `20261007000001`.** _(Verified on `main` in prod `knex_migrations` 2026-10-13: batch 93, 2026-10-07 22:07 UTC, with `20261007000001`.)_ `UsersStore.getHabitReminderPreferences` SELECTs the new column unconditionally, and the digest's reminder, weekly-recap, pledge-verdict and open-pact passes all read through it. Until the column exists that read fails on every run: the reminder pass degrades to the fallback zone and default quiet hours for *everyone* (ignoring stored timezones) and counts `errors: 1`, so a non-zero `errors` on the "Habits daily digest completed" span is the tell. `SELECT column_name FROM information_schema.columns WHERE table_schema = 'main' AND table_name = 'users' AND column_name IN ('settingsPreferredEveningReminderTime', 'settingsPushLeaderboardAlerts');` should return both. Additive and nullable, so neither automator is affected. Introduced by 1264b73a6.
+- [ ] (2026-10-12, /quality-peer-review) **After the maps-service deploy, open a `/locations/city/:slug` page in each locale and confirm no "edit | edit source" text is left in its sections.** `20261012000000_main.cityWikiCache.expire_edit_links.js` only expires the cached rows; each one is re-fetched lazily on its next view, so the first visit to a city still serves the old text and the second should be clean. If the text persists after a refresh, Wikivoyage changed its edit-link markup and `stripHtml` in `maps-service/src/utilities/wikiFetcher.ts` no longer matches it. Introduced by 3cc469c86.
+- [ ] (2026-10-19, /push-notification-guard) **After the push-notifications-service deploy, check a Friends with Habits push on a handset and confirm its title leads with an emoji that renders (not a tofu box).** Server-only change — no app release needed — but nothing server-side can see how the device renders the title. Check one display push (e.g. `streakFreezeUsed`, OS-rendered) and one data-only push (e.g. `dailyHabitReminder`, Notifee-rendered) on the oldest Android version still in use, and on iOS. Every emoji in `notificationTitleEmoji.ts` is from Unicode 12 or earlier for that reason.
+- [ ] (2026-10-21, /quality-peer-review) **After the SMS-pumping guards deploy (`a12979d4d`…`c0bf8f311`), set Twilio Messaging Geo Permissions per § SMS country tiers above (core + extended tiers from `therr-js-utilities/src/sms-destination-policy.ts` — no longer the original 13-country list, and no longer pinned in `k8s/prod`) and confirm the spend alert from the 2026-07-25 item exists.** The account-level setting is the backstop for any send site that skips `isSmsDestinationAllowed`. Then watch for the `Global SMS budget exhausted for this hour` error log — it is the only signal that the 60/hour gateway cap (`TWILIO_SMS_GLOBAL_HOURLY_CAP`) is tripping, which locks every real user out of phone sign-in/sign-up for the rest of that hour.
+- [ ] (2026-10-24, /seo-audit) Re-submit sitemap to Google Search Console
+  after the next deploy — added `/challenges`, `/es/retos`, `/fr/defis` and 63 challenge guides under them.
+- [ ] (2026-10-27, /mobile-release-preflight) **Deploy `stage → main` (and run migration `20261023000001`) before promoting Habits 1.25.0 (66) to production.** Its two headline release notes, challenges and the 3-friends referral reward, call `/users-service/habits/challenges*` and `/users-service/habits/referral-reward`, which are on `stage` (`313e9021e`) but not `main`. Until the backend ships, the challenge screens and the referral card hit 404s in production. Fine to sit on the internal track; the constraint is on promotion.
+- [ ] (2026-11-11, /quality-peer-review) **Deploy `general → stage → main` (users-service) before 2026-11-14 ~14:03 UTC, then get the two 2026-11-11 `habits_lifetime_founder` promo-code redeemers to reopen the paywall.** Their verifies 500'd (client sent the purchase token as `orderId`, overflowing varchar(120)), so nothing was recorded or acknowledged and Play auto-refunds an unacknowledged purchase three days after it was made. After deploy, confirm via `/prod-db` that each has a `habits.lifetime_purchases` row (NULL `orderId`, `verificationPayload->>'purchaseType' = '1'`) and an `acknowledgedAt`. Accounts are in `context/memory/2026-11-11.md`. If either does not retry in time, the fallback is a manual `accessLevels` grant (prod write, needs go-ahead). Introduced by the fix in b95f9c791.
+- [ ] (2026-12-02, /quality-peer-review) **Size, then decide whether to backfill, the direct messages that Friends with Habits users sent as `brandVariation = 'therr'`.** Before `15e4b8fb3`/`cea5807c5`, sign-in replaced the socket query with `{ token }`, so every DM sent from a freshly signed-in habits session was written as a Therr DM. The habits thread and list filter by brand, so those messages stay invisible after the fix ships. The prod-db runner has no messages-service credentials, so sizing them needs those credentials first. To find candidates, take therr-branded `main."directMessages"` rows whose sender and recipient are both habits pact partners. Any backfill is a prod write and needs a go-ahead.
+- [ ] (2026-12-03, /quality-peer-review) **Deploy `stage → main` (messages-service + api-gateway) before the Therr Android build 3.18.7 (469) leaves the internal track**, then confirm migration `20261203000001_main.directMessageReactions.js` ran (`main."directMessageReactions"` exists in the messages DB). That build long-presses to `PUT /direct-messages/:id/reaction`. Without the gateway route every reaction answers 404 and shows "That reaction didn't save". Thread reads fail soft without the table. New table, read by neither automator.
 <!-- skill-followups:end -->
 
 ---
@@ -2025,7 +2568,9 @@ depend on these working correctly.
 > **Start at § 2.6.** It is the highest-impact cluster in this tier — five
 > independent changes that align the Friends with Habits loop with the
 > gamification evidence — and it acts on the retention loop that §§ 2.1–2.5
-> all feed into.
+> all feed into. **§ 2.7** (join-by-link challenges) is the next growth item after
+> it, gated on the conditions listed there. **§ 2.8 Phase A** (charity pledges, no money
+> moves) is a small retention follow-up to measured habits and may go ahead of § 2.7.
 
 ### 2.1 Push notification engagement
 
@@ -2041,6 +2586,26 @@ depend on these working correctly.
 - `therr-services/websocket-service/src/handlers/messages.ts:168` — Send a
   push notification to each user in the room (excluding sender) — DM
   re-engagement is currently silent
+
+#### 2.1.1 Reminders timed from the user's usual check-in time (#3155)
+
+Design: `docs/niche-sub-apps/habits/HABITS_LEARNED_REMINDER_TIME_DESIGN.md`. Lands on `general`.
+Almost everyone gets the default 08:00 / 19:30 check-in nudge, which arrives after early users
+have checked in and well before night owls do. Learn each user's typical first and last check-in
+time and place the nudges relative to them. Precedence: explicit setting > learned > default.
+Decided: every user keeps a morning nudge (D1), and check-in history never moves quiet hours (D2).
+
+- [ ] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
+      `localReminderSchedule.ts`, digest wiring behind `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters.
+      The evening half works on the current once-daily digest.
+- [x] Phase 1b — hourly morning pass. Built in-process instead of as a scheduler slot, so no
+      cross-repo change: `handlers/helpers/hourlyMorningPass.ts`, an hourly tick in users-service under
+      `pg_try_advisory_lock`, behind `HABIT_HOURLY_MORNING_PASS_ENABLED`. It decides the check-in nudge
+      for users whose local time is 04:00–04:59 and keys it by their local date; the daily run keys
+      the same way with the flag on, so the two never both queue. Learned times (1a) will flow through
+      it unchanged, since both call `resolveReminderSchedule`. Follow-ups: § Hourly morning pass.
+- [ ] Phase 2 — weekday/weekend profiles; decide per other digest whether to use the learned time.
+- [ ] Phase 3 — show "Automatic — around HH:MM" in Settings → Notifications (mobile, all three locales).
 
 ### 2.2 Pact / habit infrastructure (HABITS-specific)
 
@@ -2139,11 +2704,13 @@ the single enforcement point for the 5-habit cap (402 with paywall metadata).
 
 Still open:
 
-- Play Console setup — create the `habits_lifetime_founder` product, the
-  service account, and license testers (see Manual Operational Follow-ups).
-- Refund / revocation: `LifetimePurchasesStore.setStatus` exists but nothing
-  consumes Play's Real-Time Developer Notifications, so a refunded buyer keeps
-  the entitlement.
+- Play Console setup — create the `habits_lifetime_founder` product (and the
+  `habits_premium_monthly` subscription), the service account, and license testers. All are
+  in § Manual Operational Follow-ups; none can be done from this repo.
+- **Refund / revocation (#3274)** — producer built (daily reconcile + RTDN endpoint); the Pub/Sub topic and env vars remain, see Manual Follow-ups. Previously the single largest gap in this section,
+  and it now covers the premium subscription as well as the founder unlock. One Pub/Sub
+  consumer of Play's Real-Time Developer Notifications serves both; see the merged
+  2026-08-15 / 2026-09-07 entry in § Manual Operational Follow-ups.
 - iOS StoreKit verification — the `platform` column is ready, the code is not.
 
 ---
@@ -2169,12 +2736,23 @@ The article's six rules, audited against what is in the code today:
 | 5 | Keep the metric inseparable from the behaviour | ⚠️ HABITS XP also accrues from invites |
 | 6 | Renew on a fixed cycle | ⚠️ sweep, endpoint, card CTA and the `pactEnded` push with its renew action all ship on `general`; the mobile half is not built |
 
-The five items below are ordered by expected impact and are **independent**:
-each can ship on its own without waiting on the others. They are the highest-
-priority cluster in Tier 2 — ahead of §§ 2.1–2.5 — because they act on the
-retention loop every other Tier 2 item feeds. §§ 2.6.1, 2.6.2 and 2.6.4 are
-closed, and 2.6.3's `general` half closed 2026-09-01 leaving only its mobile
-counterpart; **2.6.5 is the only item still open on its own terms.**
+The subsections below are ordered by expected impact and are **independent**: each can
+ship on its own without waiting on the others. They are the highest-priority cluster in
+Tier 2 — ahead of §§ 2.1–2.5 — because they act on the retention loop every other Tier 2
+item feeds.
+
+Current state, so the closed ones can be skipped:
+
+| § | State |
+|---|---|
+| 2.6.1 one-tap check-in | closed 2026-08-26 |
+| 2.6.2 partner streaks | closed 2026-08-26 |
+| 2.6.3 pact renewal | closed both halves; only a handset confirmation is left |
+| 2.6.4 announce the streak freeze | closed 2026-08-26 |
+| **2.6.5 keep the score tied to the behaviour** | **open — and it is a product decision, not a patch** |
+| 2.6.6 proof media read path | shipped 2026-09-01 |
+| **2.6.7 thoughts drop images (#2840)** | **code half shipped; two follow-ons open** |
+| 2.6.8 share a check-in (#2841) | closed 2026-09-23 — shipped on `general` |
 
 ---
 
@@ -2206,7 +2784,7 @@ day the app has no information about — see `getCheckedInToday`.
 Still deliberately **not** a leaderboard: Friend Streak has no ranking, and
 § 2.6.5 is the open question about the board that does exist.
 
-#### 2.6.3 Pact renewal — close the fixed-cycle loop
+#### 2.6.3 Pact renewal — close the fixed-cycle loop (#3271)
 
 **Rule 6.** The RCT meta-analysis behind the article (16 studies, 2,407
 participants) found gamified interventions produce a **Hedges' g of 0.42** on
@@ -2514,40 +3092,304 @@ Still open:
 
 Scope: `general` throughout (migration, store, shared components). No niche half.
 
-#### 2.6.8 Share a check-in publicly as a thought (#2841)
+#### 2.6.8 Share a check-in publicly as a thought (#2841) — closed 2026-09-23
 
-**Rule 4, widened deliberately.** 2.6.2 made a check-in visible to 2–5 pact
-members, which is where the Friend Streak evidence sits. This is the opt-in
-step past it: a "share today's check-in" action that mints a `main.thoughts` row
-carrying the proof image and a short lead-in, so a user who wants an audience
-has one without the habit loop depending on it.
+**Rule 4, widened deliberately.** An opt-in "share today's check-in" action that mints a
+`main.thoughts` row carrying the proof image, so a user who wants an audience beyond their
+pact has one without the habit loop depending on it.
 
-Blocked on 2.6.7 — there is no working media path on thoughts to attach to.
+Shipped on `general` (and on `main`), verified against the code 2026-09-23 (/work-plan):
+`POST /habits/checkins/:id/share` (`habitCheckinsRouter.ts`), with the proof **copied**
+into the public bucket rather than referenced (`utilities/shareCheckinMedia.ts`). The public
+copy is then moderated at share time, and this fails closed: if the check is unsafe or throws,
+the share is refused (`handlers/habitCheckins.ts`, `checkIsMediaSafeForWork`). The link is the
+nullable `habits.habit_checkins."sharedThoughtId"`
+(`20260906000001_habits.habit_checkins.sharedThoughtId.js`). The mobile CTA lives in
+`CheckinDetail` on `niche/HABITS-general`, and `sharePublicly` defaults to `false`, so
+nothing is published as a side effect of checking in.
 
-Two things already work in this feature's favour and should not be re-litigated:
+What is left is a post-deploy verification, not code: see the 2026-09-11 "Verify check-in
+sharing and proof moderation" item in § Manual Operational Follow-ups.
 
-- **Cross-brand visibility is already correct.** `BRAND_THOUGHTS_VISIBILITY` is
-  `THERR: 'all'`, `HABITS: [HABITS]`, so a thought written from Friends with
-  Habits already surfaces in the Therr feed while Therr posts stay out of the
-  habits feed. That is exactly the asymmetry this wants. No change needed.
-- **The hand-off pattern exists.** Journal's "Share a goal" navigates to the
-  shared `EditThought` screen with `returnToRoute`, rather than growing a second
-  composer. A share-check-in action should do the same, prefilled.
+### 2.7 Join-by-link group challenges (Friends with Habits — added 2026-09-27) (#2988)
 
-The one design decision, and it is load-bearing:
+Source: a competitive read of Goalify (`com.onebytezero.Goalify`, ~4.4★ on ~1.07K Play
+reviews). Its headline social feature is a **challenge**: one person creates it, shares a
+link, anyone holding the link joins, and a ranking inside the challenge shows who is
+ahead. It was also the top answer on a Reddit thread asking for an app that holds your
+money until you finish a goal. Goalify does not do that; see the note under § 2.7.2.
 
-- [ ] **Copy the media, do not reference it.** Three independent reasons: proofs
-      live in the private bucket and a public thought needs a public-bucket
-      object; nothing has moderated a proof image (2.6.6), and the copy is the
-      natural place to run the check moments already run; and the lifecycles
-      differ — deleting a check-in must not retract a post that has replies, and
-      deleting the post must not destroy the user's own record.
-- [ ] Store the link as a nullable `sharedThoughtId` on `habits.habit_checkins`
-      so the calendar day can show "shared" and deep-link to `ViewThought`, the
-      way the journal already opens goals.
+**Priority: Tier 2, after § 2.6 and before §§ 2.1–2.5.** This is the first viral-mechanics
+item worth building, and it closes three unchecked Phase 3 lines in
+`docs/niche-sub-apps/HABITS_PROJECT_BRIEF.md` at once: shareable pact templates with
+unique links, "Challenge a Friend", and the opt-in public pact directory. It does not
+pre-empt § 2.6, because a challenge multiplies whatever the retention loop is already
+doing. Growing a group that churns only makes the churn larger.
 
-Scope: `general` (media copy + moderation, `sharedThoughtId` migration, share
-endpoint) + `niche/HABITS-general` (the share CTA on the day sheet, locales).
+**Start when both of these hold.** Neither is a code gate.
+
+1. **Measured habits (optional amount tracking) have shipped on `general` and on
+   `niche/HABITS-general`.** A ranking by check-in count calls a 5-minute walk equal to a
+   10 km run. With an amount unit and a weekly amount on each member, "most km this week"
+   becomes a ranking people accept as fair. The data exists today:
+   `habits.habit_goals."amountUnit"` and the weekly `amountProgress` on the pact detail.
+   **Met 2026-09-28:** the server half (#2992) is on `main`, and the mobile half (#2993) is on
+   Play production in Habits 1.13.0 (51).
+2. **The retention loop has a baseline:** at least a few weeks of D7 retention on pact
+   users, measured from the pact and check-in events that have existed since 3 Sep (see
+   § 2.2 "Watch: phone verification drop-off"). Without it, nobody can tell whether
+   challenges helped.
+
+**The design constraint that decides the shape: a challenge is not a big pact.** § 2.6
+rule 4 ("visible to 2–5 specific people") is why `MAX_BULK_INVITEES = 5` in
+`handlers/pacts.ts`, and why a partner's miss triggers a partner push. Stretching a pact to
+40 link-joiners would break both. A stranger's miss would ping people who never chose
+them, and the sense that specific friends are watching would dilute. So:
+
+- Build a new `habits.challenges` object: a goal, an optional amount unit, a start and end
+  date, a join token and a creator. Members join from the link, and **each member keeps
+  their own habit and streak** through `habits.user_habits`. The challenge is a view over
+  its members' check-ins, never a new source of them.
+- Keep partner-miss and partner-check-in pushes **pact-only**. A challenge sends one daily
+  standings digest at most, queued through `enqueueNotification` with a period-stamped
+  `dedupeKey`. The CLAUDE.md rule about keys that vary per call applies here.
+- Sort the ranking by the amount this week when the goal has an `amountUnit`, and by
+  completed check-ins otherwise. Reuse the ranking and freeze logic of
+  `main.leaderboardPeriodResults` rather than writing a new one.
+- The join link is the invite deep link: an install from it lands on the challenge, not on
+  the mandatory-invite gate. A challenge join counts as a "social start" for the purposes
+  of `PactOnboardingGuard`. Decide whether it counts toward
+  `HABITS_SOLO_UNLOCK_INVITE_COUNT` for the *creator* before building. The creator did
+  bring people in, but through a public link, not a personal invite.
+- Brand-scoped from the first migration: a `brandVariation` column defaulting to
+  `'therr'`, an entry in `eslint-config/brand-scoped-tables.js`, a store extending
+  `BrandScopedStore`, and a mirror into the messaging automator's `brandScoped.ts` if it
+  ever reads the table.
+- The free tier is untouched. Joining a challenge starts a habit, so `checkHabitCapacity`
+  already gates it. Creating challenges is a premium candidate (the brief's "create public
+  community challenges" line).
+
+Split: backend, migration and `therr-react` on `general`. Challenge screens, the join deep
+link and share sheet copy on `niche/HABITS-general`.
+
+**Status (2026-10-23): server and web halves built for `general`; mobile half built for `niche/HABITS-general`. Neither has merged or shipped yet.**
+
+Built:
+- `habits.challenges` / `habits.challenge_members` (habits schema like `pact_join_requests`, not a
+  brand-scoped `main.*` table), `ChallengesStore`, `handlers/challenges.ts`, ranking rules in
+  `utilities/challengeStandings.ts`. Ranks by amount when the goal has an `amountUnit`, else by days.
+  The ranking is computed on read (≤50 members), not frozen through `leaderboardPeriodResults`.
+- Routes: `POST /habits/challenges`, `GET …/mine`, public `GET …/by-token/:token`,
+  `POST …/by-token/:token/join`, `POST …/:id/leave|cancel`. therr-react: `HabitsChallengesService`.
+- `habits.therr.com/c/:token`: scoreboard, join and **check in from the web with no install**, and a
+  generated 1200x630 PNG share card (`/c/:token/card.png`, resvg WASM) as the og:image.
+- `challengeJoined` push to the creator, once per joiner.
+- Decisions taken: joining does NOT count toward `HABITS_SOLO_UNLOCK_INVITE_COUNT` (a public link is
+  not a personal invite), but a joiner whose account is new DOES count toward the founder referral
+  reward. Creating a challenge is free (max 3 running per creator), not premium. No daily standings
+  digest yet.
+
+Mobile (`niche/HABITS-general`, branch `ccr-b8c0d541-syesje-habits-mobile`):
+- "Challenge friends to this habit" on HabitDetail → `CreateChallenge` → `ChallengeDetail` with the
+  share sheet open. `ChallengeDetail` joins (402 → paywall), opens the habit to check in, leaves, ends.
+- `habits.therr.com/c/<token>` opens `ChallengeDetail`. The app already claimed the whole host as an
+  App Link, so before this those links opened the app and went nowhere. A link opened signed out or
+  on a cold start is stashed (`pendingChallengeToken`) and drained right after the landing reset.
+- "Your challenges" on My Habits; `ReferralRewardCard` on My Habits and the paywall.
+- `challengeJoined` taps open My Habits (the push carries no token); `habitsReferralRewardEarned` taps
+  open the paywall's owned state.
+- Joining creates a tracked habit, which already releases `PactOnboardingGuard` — no guard change.
+
+Still open:
+- A daily standings digest push for members (deliberately not built; see the design notes above).
+- The `challengeJoined` push carries no join token, so its tap cannot open the challenge itself.
+  Adding `joinToken` to the push payload needs a field allowlisted end to end in the push service.
+
+#### 2.7.1 Group thread for pacts and challenges — follow-up to § 2.7, lower priority (#2989)
+
+Goalify has a chat inside each challenge. In Friends with Habits a pact's detail screen
+opens **one-to-one** DMs only (`goToDirectMessage` in
+`TherrMobile/main/routes/Pacts/PactDetail.tsx`), plus reactions and `encouragement_sent`
+activities (`handlers/pactActivities.ts`). In a pact of 3–5 people, nowhere lets the group
+talk as a group.
+
+**Priority: below § 2.7, and do not start it before § 2.7 has shipped.** Most pacts today
+have 2 members, and for those a DM *is* the group thread. The case for a shared thread only
+becomes strong once challenges produce groups of more than 5.
+
+Build on Therr's existing group chat (forum messaging in the websocket service, § 2.3's
+DM loop) rather than a new messaging stack. Open questions to settle first:
+
+- One thread per pact **and** per challenge, or per challenge only (with pacts keeping DMs)?
+- Moderation: a challenge thread is where strangers who joined by link talk to each other,
+  so it needs the report and block paths the Therr forums already have before it opens.
+- Push volume: route a thread message through the same daily cap as the other habits
+  pushes, or it becomes the loudest thing in the app.
+
+#### 2.7.2 Money stakes — note, not a task
+
+The request behind this research was an app that holds a user's money until they finish a
+goal. Recorded here so it is not re-researched from scratch:
+
+- **Do not custody funds** (hold, then release on completion). That most likely needs a
+  US money-transmitter licence, and a card pre-authorisation expires in about 7 days,
+  which cannot cover a 30-day pact. The shipped models (Forfeit, stickK, Beeminder)
+  charge **only on failure**.
+- **Never let winners split a pot.** Google Play's Real-Money Gambling policy forbids
+  staking real money "to obtain a prize of real world monetary value" without a licence
+  and Google's approval. That rules out the "Cash stakes (winners split pot)" line in the
+  brief's Phase 2, which should be reworked or removed.
+- The cheap first step is to **enforce the consequence that already exists**:
+  `consequenceType` of donation, dare or custom is stored on `habits.pacts` and nothing
+  acts on it. Honour-system confirmation by partners when a pact ends with a miss would
+  show whether a consequence improves retention, before any payment work.
+- **Chosen direction: stakes go to charity.** Planned in § 2.8.
+
+### 2.8 Charity stakes — follow-up to measured habits (added 2026-09-27) (#2990)
+
+**What:** a user can back a habit with a pledge: *"if I miss my week, $5 goes to charity."*
+The money never goes to the app and never goes to a friend. It is a follow-up to measured
+habits (optional amount tracking, `habits.habit_goals."amountUnit"`, on `main` since
+2026-09-28 via #2992; mobile on Play production in Habits 1.13.0 (51) via #2993). That feature gives a pledge
+something objective to be judged against: *this week's amount reached the weekly target*,
+or, for a habit with no amount, *this week's cadence was met*.
+
+**Why it fits the brand.** Friends with Habits is about the people who watch you keep a
+habit, not about punishing you. A missed week that becomes a donation still does some good,
+so a stake can be firm without being cruel. That matches the self-compassion framing the
+comeback messaging already uses (`docs/HABIT_LIFECYCLE_MESSAGING.md`). It also avoids the
+two things that make money stakes risky (§ 2.7.2):
+
+- no pot that anyone wins, so it is not staking for a prize under Google Play's
+  Real-Money Gambling policy;
+- no money held by us between the pledge and the outcome.
+
+One honest caveat: the commitment-contract literature, and stickK's own "anti-charity"
+option, suggest money going to a cause the user *likes* is a weaker deterrent than money
+going somewhere they dislike. Anti-charities do not fit this brand, so accept the weaker
+lever and measure it (Phase A) rather than assume it works.
+
+**Priority.** Phase A is small, reuses columns that already exist, and acts on retention.
+Its gate, measured habits being on `main`, was met on 2026-09-28, so it can start now, ahead of § 2.7. Phase B moves real
+money, so it waits for Phase A's numbers plus the legal and store-policy review listed
+below.
+
+#### Phase A — pledge on the honour system (no payments)
+
+**Server verdict shipped on `general` 2026-09-29 (/work-plan).** Three decisions were
+taken when it was built. Each overrides the plan below it:
+
+- **Per member, not per pact.** `consequenceType` / `consequenceDetails` sit on
+  `habits.pacts`, so a pledge stored there would bind every member to a promise one of
+  them made. The pledge lives in `habits.pact_members."pledge"` (jsonb,
+  `20260929000001_habits.pact_members.pledge`) as `{ amount, charityKey, pledgedAt }`, and
+  each member is judged on their own week. `consequenceType` is untouched.
+- **Pact-only.** Solo habits get no pledge in Phase A. The UI must say a pledge needs a
+  partner.
+- **Seven curated charities, not 3–5.** `PLEDGE_CHARITIES` in
+  `therr-js-utilities/constants/habitPledges.ts`: GiveDirectly, Doctors Without Borders,
+  Feeding America, The Global FoodBanking Network, UNICEF USA, Direct Relief and WWF.
+  Amounts are whole USD from 1 to 500.
+
+What shipped:
+
+- `PUT /habits/pacts/:id/pledge` (`{ amount, charityKey }`) and `DELETE` on the same path.
+  Only an active member of a pending or active pact can use them. Editing a pledge keeps
+  its `pledgedAt`.
+- The digest's pledge pass (`handlers/helpers/pledgeVerdictDigest.ts`) runs on each pledged
+  member's local Monday.
+- The `pledgeMissed` display push, with the dedupe key `pledge-missed:<pactId>:<weekStart>`.
+  It is keyed per pact, not per `userHabitId`, because the pledge lives on the membership.
+
+The rules are in `utilities/pledgeVerdict.ts` and pinned by `tests/unit/pledgeVerdict.test.ts`:
+
+- A week is judged only if the pledge, the pact and the cadence were all in force from its
+  Monday.
+- Pact-carried days count as done, as they do for the streak.
+- A week that a freeze saved, or will save at the next check-in, is `covered` and never
+  notifies.
+
+Still open (#2990):
+
+- **"Done, I gave" + the partner view.** The server needs a way to record it, most likely a
+  `pledge_honoured` pact activity. Nothing records a miss's outcome yet.
+- **The miss card, and routing the `pledgeMissed` tap to the pact** (mobile, on
+  `niche/HABITS-general`). Build it with the "Done, I gave" record above. Today the push has no
+  `clickAction`, so a tap opens the app, which is safe on every installed build. Add the
+  `clickAction` only in the same release that declares its intent action.
+- **The analytics in the "Measure" list below.** The client now fires `habit_pledge_set`,
+  `habit_pledge_update` and `habit_pledge_remove`. Adoption can also be read from
+  `habits.pact_members."pledge"`. D30 retention and the hit rate for pledged vs unpledged
+  habits, and the honour rate, still need a report.
+
+**Pledge picker shipped on `niche/HABITS-general` 2026-09-29 (/work-plan).** The client calls
+are `PactsService.setPledge` and `removePledge` in `therr-react`, on `general`. The mobile side
+is `PledgeCard` on `PactDetail` plus each partner's pledge on their `PactMemberRow`. It is
+offered only where the server's guard allows a pledge, and a new pledge is refused on a solo
+pact. The renew prompt says a pledge does not carry over into the new cycle. It is not a
+one-tap re-pledge, and whether it should become one is still open. Amounts are the presets
+$5, $10, $20 and $50, with no free field.
+
+- **Data:** reuse `habits.pacts."consequenceType" = 'donation'` and `consequenceDetails`
+  (`{ amount, recipient }`). `validatePactParams` in `utilities/pactHelpers.ts` already
+  validates the amount. Solo habits have no pact row, so they need a home. Either add
+  `habits.user_habits."pledge"` (jsonb, nullable), or choose pact-only for Phase A and say
+  so in the UI. No mobile code sets `consequenceType` today (checked on
+  `niche/HABITS-general`), so there is nothing to migrate.
+- **Recipients:** a short, curated list of 3–5 well-known charities, not free text. That
+  keeps the choice quick and avoids the app appearing to endorse arbitrary organisations.
+  Store a stable key, translated on the client like `templateKey`.
+- **The weekly verdict:** a missed week is judged when the week closes, per habit, in the
+  user's own zone:
+  - *measured habit with a weekly target:* `weekAmount < targetAmount`;
+  - *otherwise:* the cadence quota was not met, via `isPeriodSatisfied` in
+    `utilities/habitCadence.ts`, which is the one allowed definition.
+
+  A spent streak freeze or a rest week is **not** a miss. The pledge must never contradict
+  the streak rules the user has already been told.
+- **What happens on a miss:** one push and an in-app card: *"You missed your reading
+  target this week. Your pledge: $5 to <charity>."* with a link out to the charity's own
+  donation page and a "Done, I gave" button. Partners see *"Sam honoured their pledge"*
+  on the pact. Queue it through `enqueueNotification` with a period-stamped dedupe key
+  (`pledge-missed:<userHabitId>:<weekStart>`), never anything containing `Date.now()`
+  (CLAUDE.md, Sibling Repos rule 4).
+- **Measure:**
+  - pledge adoption among pacts;
+  - D30 retention and weekly-target hit rate, pledged vs unpledged;
+  - how often a miss ends in "Done, I gave".
+
+  If pledged habits do not keep people longer, stop here.
+
+#### Phase B — charge on a missed week (real money) (#2991)
+
+Only if Phase A shows a lift.
+
+- **Never custody funds.** Save a card at pledge time (a Stripe SetupIntent;
+  `src/api/stripe.ts` exists) and charge **only** after a missed week. The strongly
+  preferred route is a donation platform that is itself the registered charity or
+  donor-advised fund (candidates to evaluate: Every.org, PayPal Giving Fund, Pledge). The
+  charge is then a donation straight to them, they issue the tax receipt, and no money
+  touches our balance.
+- **A grace window before charging:** 24–48h after the week closes, during which the user
+  can log a forgotten check-in (backdating already exists) or a partner can vouch for
+  them. Every charge must be something the user saw coming.
+- **Guardrails:**
+  - a per-week and per-month cap;
+  - a minimum pledge (stickK's is $5);
+  - adults only;
+  - an off switch that takes effect before the next week closes;
+  - a refund path for a verdict the user disputes.
+- **Store policy, to confirm before building, not after.** Apple's App Review Guideline
+  3.2.1(vi) restricts in-app charitable fundraising to approved nonprofits, otherwise
+  sending the user out to a browser. Google Play's Payments policy needs the same check.
+  Charging through a nonprofit partner's hosted flow may satisfy both, but that is the
+  question to put to legal, not an assumption.
+- **Monetisation.** We never keep forfeited money. It would reward us for users failing
+  and contradict the brand. If stakes need to earn anything, make charity stakes a premium
+  feature (§ 2.5), or offer the optional "add a tip" some donation platforms support.
+
+Split: pledge storage, the weekly verdict job and notifications on `general`. The pledge
+picker, miss card and partner view on `niche/HABITS-general`.
 
 ---
 
@@ -2718,25 +3560,31 @@ backlog).
   "run unconsumed migrations" manual follow-up. Additive/expand-contract
   migrations only; opt out with `RUN_MIGRATIONS_ON_DEPLOY=false`.
 
-- [ ] **The `.husky/pre-push` gate cannot pass, whether or not Redis is running.**
-  Found 2026-09-01 (/work-plan) while pushing an unrelated habits change; neither
-  defect is in the pushed diff, and both are latent because the integration tests
-  self-skip on a machine with no Redis.
-  - **Redis down:** `push-notifications-service`'s integration `after all` hooks
-    call `closeTestRedisConnection`, which `quit()`s a connection that was never
-    opened — `Error: Connection is closed`, 2 failures. The test *bodies* skip
-    correctly; only the teardown does not. Guard the `quit()` on the same
-    `skipTests`/connected flag the bodies use
-    (`tests/integration/testRedisConnection.ts:56`).
-  - **Redis up:** `therr-api-gateway`'s two TTL-expiry tests (`should expire
-    session tokens after TTL`, `should reset rate limit after window expires`)
-    `setTimeout` for **2500ms** under mocha's default **2000ms** timeout, so they
-    can only pass while Redis is absent and they skip. `therr-api-gateway/.mocharc.js`
-    sets no `timeout`. Either set one there or pass `this.timeout(5000)` on those
-    two tests.
-  Both are ~1-line fixes, and until they land every push either fails the hook or
-  trains the next person to reach for `--no-verify` — which is what the hook's own
-  header warns against.
+- ✅ **A failed rollout no longer skips migrations for the services that did roll**
+  — **DONE** 2026-09-22 (/work-plan), closing the hazard the 2026-09-20 outage left
+  open. `deploy.sh` traps `deploy_waves` instead of letting `set -e` end the job,
+  migrates only the migratable services confirmed to be on their desired tag
+  (`MIGRATE_ONLY_SERVICES` — set-but-empty means *none*, which is why it is not
+  collapsed with `${VAR:-}`), and still exits non-zero. The wave ordering's intent is
+  unchanged: a service that never rolled is never migrated underneath.
+  `run-migrations.sh` gained three things alongside it — per-service failure
+  isolation (one slow `rollout status` used to take every service after it in the
+  loop), a `verify_no_pending_migrations` pass that asks each running pod directly
+  and so catches migrations left behind by *any* earlier deploy rather than only
+  this one, and a standalone mode (`--service <key>` / `--all` / `--verify-only`)
+  that is now the supported recovery path when a deploy dies before its migration
+  step. The verify parse fails closed: an unrecognised `migrate:list` format reports
+  "unknown" and fails the job rather than reporting zero pending. Decision logic is
+  covered by `_bin/lib/tests/run-migrations-scope.test.js`.
+
+- ✅ **The `.husky/pre-push` gate cannot pass, whether or not Redis is running** —
+  **DONE** 2026-09-22 (/work-plan). `closeTestRedisConnection` now guards `quit()`
+  on the client's own ioredis `status` rather than on its mere existence (a
+  `lazyConnect` client is constructed by every helper in that module, including the
+  `checkRedisConnection` the bodies call to decide whether to skip), and
+  `therr-api-gateway/.mocharc.js` sets `timeout: 10000` so the two deliberate
+  2500ms TTL waits outlast mocha's 2000ms default. Both defects were verified
+  against the source before the fix; neither was ever in a pushed diff.
 
 - [ ] **Post-deploy staging smoke tests + auto-rollback** (roadmap #3) —
   replace the stubbed `test-e2e-staging` job in `.circleci/config.yml`
@@ -3126,15 +3974,14 @@ information the issue does not carry.
 ## When adding a Manual Operational Follow-up
 
 Append to **§ Manual Operational Follow-ups** with a checkbox. If the item
-was generated by a skill run, place it under "Skill-generated items" between
-the `<!-- skill-followups:start -->` and `- [ ] (2026-09-13, /quality-peer-review) **Watch the first habits-digest run's duration after
-  the daily-streak deploy.** `runDailyHabitsDigest` now awaits `evaluateAllDailyStreaks()` inline
-  before the reminder pass, and the first run walks every user's full check-in history (later
-  runs finalize one day per user). The messaging-automator gives each attempt 300s
-  (`HABITS_DIGEST_TIMEOUT_MS`) with one retry; a timeout is safe (both halves are idempotent)
-  but means reminders were not sent that morning. Introduced by d687f97b0.
-<!-- skill-followups:end -->`
-markers, prefixed with the date and originating skill:
+was generated by a skill run, place it under "Skill-generated items" between the
+`skill-followups:start` and `skill-followups:end` HTML comment markers, prefixed
+with the date and originating skill:
+
+> The marker names are written here **without** their `<!-- -->` delimiters on purpose.
+> Spelling them in full would put a second literal copy of each marker in the file, and an
+> appender that greps for one would match this paragraph instead of the real block — which
+> is precisely how a follow-up ended up pasted into this section once already.
 
 ```
 - [ ] (2026-04-26, /quality-peer-review) Run main.userDeviceTokens migration on
@@ -3170,11 +4017,22 @@ followed by tier reassignment) is cheap and worth running:
 - Whenever the file grows past ~600 lines (signals stale entries
   accumulating)
 
-> **This file is currently ~3,000 lines, five times that trigger.** The growth is
-> mostly § Manual Operational Follow-ups and the skill-followups block, which are
-> append-only by design and have no delete step that anyone runs. Two things
-> reduce it, and neither is deleting content wholesale: work the ops checklist
-> down (a completed follow-up is **deleted**, not moved to a Done section), and
-> let new deferrals land in GitHub issues rather than here. Re-tiering the closed
-> § 2.6 subsections into a one-line "closed, see git history" is the other
-> obvious win when someone has an hour.
+> **This file is still several times that trigger**, even after the 2026-09-22 grooming
+> pass. The growth is mostly § Manual Operational Follow-ups and the skill-followups
+> block, which are append-only by design and have no delete step that anyone runs. Three
+> things reduce it, and none is deleting content wholesale:
+>
+> 1. **Work the ops checklist down.** A completed follow-up is **deleted**, not ticked and
+>    left in place. Roughly a third of what the 2026-09-22 pass removed was `[x]` entries
+>    that had been sitting done for weeks.
+> 2. **Let new deferrals land in GitHub issues** rather than here.
+> 3. **Merge before appending.** The same pass found ~10 pairs of entries describing one
+>    job under two dates — a digest scheduler written up twice, two halves of one Play RTDN
+>    consumer, four per-release Android note reminders. A skill appending a follow-up should
+>    grep for the file it names first.
+>
+> One mechanical hazard worth knowing: an appender that searches for the
+> `skill-followups:end` marker can match a copy quoted elsewhere in this file rather than
+> the real one, and silently write the entry into prose. That had happened and was repaired
+> on 2026-09-22 — see the note in § When adding a Manual Operational Follow-up for why the
+> marker names are spelled there without their comment delimiters.

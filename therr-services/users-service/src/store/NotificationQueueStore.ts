@@ -21,6 +21,9 @@ export interface INotificationQueueRow {
     attempts: number;
     lastError: string | null;
     sentAt: Date | null;
+    // First tap on the push this row sent, and the press action it came through.
+    openedAt?: Date | null;
+    openAction?: string | null;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -153,6 +156,35 @@ export default class NotificationQueueStore extends BrandScopedStore {
         return this.db.write.query(queryString).then((response) => response.rowCount ?? 0);
     }
 
+    /**
+     * Records the recipient's first tap on the push this row sent.
+     *
+     * Scoped to the requesting user *and* brand, not just the id: the id arrives from the
+     * device, so without those predicates any authenticated caller could stamp opens onto
+     * someone else's rows. A row that does not match is indistinguishable from one already
+     * opened — both update nothing — which is the point: the caller learns nothing about ids
+     * it does not own.
+     *
+     * Status is deliberately not checked. A row can read 'failed' while its push was in fact
+     * delivered (the send landed, the response did not), and a tap is the best evidence of
+     * delivery there is. `updatedAt` is left alone: it is the worker's claim lease and
+     * retention clock, and a user's tap is neither.
+     */
+    markOpened(brand: BrandValue, userId: string, id: string, openAction: string | null): Promise<number> {
+        this.assertBrand(brand);
+        const queryString = knexBuilder
+            .raw(
+                `UPDATE ?? SET "openedAt" = now(), "openAction" = ?
+                 WHERE "id" = ?::uuid
+                   AND "userId" = ?::uuid
+                   AND "brandVariation" = ?
+                   AND "openedAt" IS NULL`,
+                [NOTIFICATION_QUEUE_TABLE_NAME, openAction, id, userId, brand],
+            )
+            .toString();
+        return this.db.write.query(queryString).then((response) => response.rowCount ?? 0);
+    }
+
     // How many notifications this user has actually been sent since `since`.
     // Backs the per-user daily cap — the safety valve that makes raising send
     // frequency reversible rather than a one-way bet on user tolerance.
@@ -218,7 +250,17 @@ export default class NotificationQueueStore extends BrandScopedStore {
 
     // Bounded retry for rows a worker claimed but never completed (crash, pod
     // eviction mid-batch) and for transient send failures.
-    requeueFailed(brand: BrandValue, maxAttempts: number, limit: number): Promise<number> {
+    //
+    // `staleAfterMs` is a lease, and it is what keeps this from double-sending.
+    // `claimDue` marks a row 'failed' *as it claims it* — that status means "in
+    // flight" until the send finishes — so without an age bound a second worker
+    // reverts rows the first is still sending, claims them again, and both
+    // deliver. "Second worker" is not hypothetical with `replicas: 1`: the
+    // deployment's `maxSurge: 1` runs the old and new pod side by side on every
+    // rollout, and the old pod finishes its in-flight batch after SIGTERM clears
+    // its timer. Every claim, failure and deferral stamps `updatedAt`, so a row is
+    // only eligible once nothing has touched it for the lease.
+    requeueFailed(brand: BrandValue, maxAttempts: number, limit: number, staleAfterMs = 0): Promise<number> {
         this.assertBrand(brand);
         const queryString = knexBuilder
             .raw(
@@ -229,11 +271,19 @@ export default class NotificationQueueStore extends BrandScopedStore {
                      WHERE inner_q."status" = 'failed'
                        AND inner_q."brandVariation" = ?
                        AND inner_q."attempts" < ?
+                       AND inner_q."updatedAt" <= now() - (? * interval '1 millisecond')
                      ORDER BY inner_q."updatedAt" ASC
                      LIMIT ?
                      FOR UPDATE SKIP LOCKED
                  )`,
-                [NOTIFICATION_QUEUE_TABLE_NAME, NOTIFICATION_QUEUE_TABLE_NAME, brand, maxAttempts, limit],
+                [
+                    NOTIFICATION_QUEUE_TABLE_NAME,
+                    NOTIFICATION_QUEUE_TABLE_NAME,
+                    brand,
+                    maxAttempts,
+                    Math.max(0, Math.floor(staleAfterMs)),
+                    limit,
+                ],
             )
             .toString();
         return this.db.write.query(queryString).then((response) => response.rowCount ?? 0);

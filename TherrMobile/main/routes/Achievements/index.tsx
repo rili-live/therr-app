@@ -7,6 +7,7 @@ import { IUserState } from 'therr-react/types';
 import { showToast } from '../../utilities/toasts';
 import { RefreshControl } from 'react-native-gesture-handler';
 import { getAchievementsForBrand } from 'therr-js-utilities/config';
+import { BrandVariations } from 'therr-js-utilities/constants';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
@@ -23,9 +24,15 @@ import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMe
 import { buildStyles as buildAchievementStyles } from '../../styles/achievements';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import AchievementTile from './AchievementTile';
+import HabitCompanionCard from '../../components/HabitCompanion/HabitCompanionCard';
+
+// The growing chameleon companion is a Friends with Habits feature: its stages are tuned to
+// the habits achievement ladder, which no other brand earns.
+const isHabitCompanionEnabled = CURRENT_BRAND_VARIATION === BrandVariations.HABITS;
 
 interface IAchievementsDispatchProps {
     claimMyAchievement: Function;
+    getMe: Function;
     getMyAchievements: Function;
     updateUser: Function;
 }
@@ -51,6 +58,7 @@ const mapStateToProps = (state) => ({
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     claimMyAchievement: UsersActions.claimMyAchievement,
+    getMe: UsersActions.getMe,
     getMyAchievements: UsersActions.getMyAchievements,
     updateUser: UsersActions.update,
 }, dispatch);
@@ -89,6 +97,7 @@ export class Achievements extends React.Component<IAchievementsProps, IAchieveme
         });
 
         this.handleRefresh();
+        this.backfillAccountCreatedAt();
     };
 
     componentWillUnmount() {
@@ -96,6 +105,16 @@ export class Achievements extends React.Component<IAchievementsProps, IAchieveme
             this.unsubscribeNavigationListener();
         }
     }
+
+    // The companion's "days together" gate reads user.details.createdAt. Sessions that signed in
+    // before therr-react's extractUserData kept that field never had it, and only a fresh login
+    // or a getMe() fills it — so fetch once here instead of leaving the companion stuck at 0 days.
+    backfillAccountCreatedAt = () => {
+        if (!isHabitCompanionEnabled || this.props.user.details?.createdAt) {
+            return;
+        }
+        this.props.getMe().catch((err) => console.log(`Failed to fetch me: ${err?.message}`));
+    };
 
     handleRefresh = () => {
         this.props.getMyAchievements().finally(() => {
@@ -167,6 +186,21 @@ export class Achievements extends React.Component<IAchievementsProps, IAchieveme
 
         navigation.navigate('Leaderboard');
     };
+
+    renderListHeader = () => (
+        <>
+            {isHabitCompanionEnabled && (
+                <HabitCompanionCard
+                    achievements={this.props.user.achievements}
+                    accountCreatedAt={this.props.user.details?.createdAt}
+                    brandVariation={CURRENT_BRAND_VARIATION}
+                    themeAchievements={this.themeAchievements}
+                    translate={this.translate as (key: string, params?: any) => string}
+                />
+            )}
+            {this.renderLeaderboardLink()}
+        </>
+    );
 
     renderLeaderboardLink = () => (
         <Pressable
@@ -340,7 +374,7 @@ export class Achievements extends React.Component<IAchievementsProps, IAchieveme
                                 userAchievement={item}
                             />}
                             renderSectionHeader={this.renderSectionHeader}
-                            ListHeaderComponent={this.renderLeaderboardLink()}
+                            ListHeaderComponent={this.renderListHeader()}
                             contentContainerStyle={this.themeAchievements.styles.listContentContainer}
                             refreshControl={<RefreshControl
                                 refreshing={isRefreshing}

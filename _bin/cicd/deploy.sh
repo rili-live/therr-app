@@ -8,6 +8,7 @@ source ./_bin/lib/rollout-waves.sh
 source ./_bin/lib/service-registry.sh
 source ./_bin/lib/versions-ledger.sh
 source ./_bin/lib/deploy-plan.sh
+source ./_bin/lib/render-manifest.sh
 
 # Validate the wave plan and the service registry before anything touches the
 # cluster, so a service that was added to k8s/prod without being placed in a wave —
@@ -92,7 +93,7 @@ ledger_load VERSIONS.txt
 # assumes the previous deploy landed.
 DEPLOY_PLAN_FILE="${DEPLOY_PLAN_FILE:-.deploy-plan.tsv}"
 
-# `kubectl set image` returns as soon as the Deployment spec is patched, so a pod
+# `kubectl apply` returns as soon as the Deployment spec is patched, so a pod
 # that never passes its startup probe would otherwise leave this job green while
 # the rollout sat wedged. Every Deployment this run touches is verified with
 # `kubectl rollout status` before the deploy moves on.
@@ -122,39 +123,53 @@ ROLLOUT_TIMEOUT="${DEPLOY_ROLLOUT_TIMEOUT:-360s}"
 # number of seconds to bring the gate back, e.g. while draining a node pool or
 # after shrinking the cluster.
 DRAIN_TIMEOUT="${DEPLOY_DRAIN_TIMEOUT:-0}"
+# How many Deployments within one wave may be booting at once. Wave order is about
+# version skew, not capacity, but capacity still bites inside a wave: main-pool is
+# a single e2-small (940m allocatable, ~648m of it requested by kube-system — see
+# k8s/prod/values/cert-manager-values.yaml), and every backend boot is CPU-bound
+# (bundle parse + OpenTelemetry patching before app.listen) with a 350m limit.
+# Surging all six backend services together starved them past their progress
+# deadlines on 2026-10-07, 10-08 and three times on 10-10 — a different service
+# each run — and the run that left users-service live ahead of its schema for four
+# days was one of them. Batching the boots costs a minute or two per deploy.
+# 0 removes the cap (every changed Deployment in a wave rolls at once).
+MAX_CONCURRENT_ROLLOUTS="${DEPLOY_MAX_CONCURRENT_ROLLOUTS:-2}"
 
-# Image bumps are queued here instead of applied inline, so that the wave walker
-# below — not the order these service blocks happen to be written in — decides
-# when each Deployment actually starts rolling.
-QUEUED_DEPLOYMENTS=()
-QUEUED_IMAGES=()
+# Each Deployment's manifest is rendered with the image it should run before it is
+# applied — see _bin/lib/render-manifest.sh for why the tag goes into the manifest
+# rather than being `set image`d afterwards. Rendered files land here, keyed by
+# Deployment name, and the wave walker below — not the order the service blocks
+# happen to be written in — decides when each one is applied and starts rolling.
+#
+# Every registry service with a known tag is rendered, not only the ones behind: a
+# service already on its published tag is rendered with that same tag, so applying
+# its manifest reports `unchanged` instead of flipping it to `:latest`. A Deployment
+# with no rendered file (redis, or a service whose tag could not be read from the
+# cluster) is applied as written.
+#
+# Rendering happens at queue time, before any image is pushed and before any
+# Deployment is touched: a manifest the renderer refuses stops the run with the
+# cluster exactly as it was.
+RENDERED_MANIFEST_DIR="$(mktemp -d)"
 
 queue_image()
 {
-  QUEUED_DEPLOYMENTS+=("$1")
-  QUEUED_IMAGES+=("$2")
+  local DEPLOYMENT=$1
+  local IMAGE_NAME=$2
+  local IMAGE_REF=$3
+
+  render_deployment_manifest "$K8S_PROD_DIR/$DEPLOYMENT.yaml" "$IMAGE_NAME" "$IMAGE_REF" "$RENDERED_MANIFEST_DIR/$DEPLOYMENT.yaml"
+  echo "Rendered $DEPLOYMENT with $IMAGE_REF"
 }
 
-# Echoes the queued "<container>=<image>" for a Deployment; non-zero if none.
-#
-# Indexed by position rather than by iterating `${!QUEUED_DEPLOYMENTS[@]}`: the
-# guarded form of that expansion (needed for the empty-array case) silently
-# yields nothing even when the array is populated, which would skip every image
-# bump while still reporting a green deploy.
-queued_image_for()
+# The manifest to apply for a Deployment: the rendered copy when there is one.
+manifest_for()
 {
-  local TOTAL=${#QUEUED_DEPLOYMENTS[@]}
-  local INDEX=0
-
-  while [ "$INDEX" -lt "$TOTAL" ]; do
-    if [ "${QUEUED_DEPLOYMENTS[$INDEX]}" = "$1" ]; then
-      echo "${QUEUED_IMAGES[$INDEX]}"
-      return 0
-    fi
-    INDEX=$((INDEX + 1))
-  done
-
-  return 1
+  if [ -f "$RENDERED_MANIFEST_DIR/$1.yaml" ]; then
+    echo "$RENDERED_MANIFEST_DIR/$1.yaml"
+  else
+    echo "$K8S_PROD_DIR/$1.yaml"
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -169,9 +184,12 @@ queued_image_for()
 # The tag a Deployment is serving right now.
 #
 # Read before `kubectl apply` runs, not after. The manifests all pin `:latest`, and
-# apply's three-way merge leaves the live tag alone only because `:latest` is
-# unchanged between the manifest and its last-applied annotation. That is a thin
-# guarantee to read state through, so the plan snapshots the cluster first.
+# applying one unrendered resets the live image to exactly that — apply's three-way
+# merge sets every manifest field whose live value differs, whatever the
+# last-applied annotation says (this script used to assume otherwise, and left
+# services on `:latest` between deploys). deploy_waves renders the intended tag into
+# each manifest for that reason; the plan still snapshots the cluster first, so what
+# it compares against is what was running, not what this run has since applied.
 running_image_for()
 {
   local DEPLOYMENT=$1
@@ -188,6 +206,36 @@ image_tag_of()
     *:*) printf '%s' "${1##*:}" ;;
     *) printf '' ;;
   esac
+}
+
+# Whether the Deployment's last rollout actually finished. The Pod template is what
+# the plan compares against, and it moves to the new tag the moment apply runs —
+# whether or not the Pod carrying that tag ever became Ready. rollout_is_complete
+# (deploy-plan.sh) says which; this just feeds it the status fields.
+#
+# A Deployment kubectl cannot read reports as complete: there is nothing to restart,
+# and the running-tag read for it has already come back empty and been handled.
+deployment_rollout_complete()
+{
+  local FIELDS
+  FIELDS="$(kubectl get "deployment/$1" \
+    -o jsonpath='{.metadata.generation}|{.status.observedGeneration}|{.spec.replicas}|{.status.replicas}|{.status.updatedReplicas}|{.status.availableReplicas}' \
+    2>/dev/null)" || return 0
+
+  # Split on an explicit separator: jsonpath prints nothing for a status field the
+  # controller has not set (availableReplicas at 0 is simply absent), and
+  # whitespace splitting would collapse that gap and shift every later field.
+  local GENERATION OBSERVED SPEC_REPLICAS STATUS_REPLICAS UPDATED AVAILABLE
+  IFS='|' read -r GENERATION OBSERVED SPEC_REPLICAS STATUS_REPLICAS UPDATED AVAILABLE <<< "$FIELDS"
+
+  rollout_is_complete "$GENERATION" "$OBSERVED" "$SPEC_REPLICAS" "$STATUS_REPLICAS" "$UPDATED" "$AVAILABLE"
+}
+
+# A Deployment's .metadata.generation, or nothing when it cannot be read (including
+# before its first apply). Read either side of an apply — see apply_changed_spec.
+deployment_generation()
+{
+  kubectl get "deployment/$1" -o jsonpath='{.metadata.generation}' 2>/dev/null || true
 }
 
 running_tag_for()
@@ -278,9 +326,15 @@ promote_image()
 PLAN_KEYS=()
 PLAN_DESIRED=()
 PLAN_RUNNING=()
+PLAN_RUNNING_IMAGES=()
 PLAN_VERDICTS=()
 
 BLOCKED=()
+
+# Deployments whose template already holds the desired tag but whose last rollout
+# never completed — the old Pod is still the one serving. Reported in the plan and
+# restarted by deploy_waves, since apply will say `unchanged` for them.
+WEDGED=()
 
 # Services already on their desired tag, whose running image is no longer in the
 # registry. Nothing to do for them this run — but the Pod cannot be rescheduled onto
@@ -336,10 +390,15 @@ for KEY in $(service_keys); do
   PLAN_KEYS+=("$KEY")
   PLAN_DESIRED+=("$DESIRED")
   PLAN_RUNNING+=("$RUNNING")
+  PLAN_RUNNING_IMAGES+=("$RUNNING_IMAGE")
   PLAN_VERDICTS+=("$VERDICT")
 
   if verdict_is_blocking "$VERDICT"; then
     BLOCKED+=("$KEY ($VERDICT): $(verdict_explanation "$VERDICT")")
+  fi
+
+  if [ "$VERDICT" = "up-to-date" ] && ! deployment_rollout_complete "$DEPLOYMENT"; then
+    WEDGED+=("$DEPLOYMENT")
   fi
 
   # Probed against the image the Deployment actually holds, not against the -stage
@@ -390,6 +449,13 @@ print_plan()
     local STRANDED
     for STRANDED in "${UNPULLABLE[@]}"; do
       printMessageWarning "$STRANDED — it may not reschedule onto a node without the image cached"
+    done
+  fi
+
+  if [ ${#WEDGED[@]} -gt 0 ]; then
+    local STUCK
+    for STUCK in "${WEDGED[@]}"; do
+      printMessageWarning "$STUCK holds its published tag but the last rollout never completed — it will be restarted and verified"
     done
   fi
 
@@ -447,10 +513,14 @@ wait_for_rollouts()
       # Deployment-owned pods are always named "<deployment>-<rs>-<pod>", which is
       # a more dependable handle than reconstructing the label selector.
       kubectl get pods --no-headers | grep "^$DEPLOYMENT-" || true
-      # FailedScheduling is reported against the Pod, not the Deployment, so the
-      # describe above misses the "Insufficient memory" case entirely.
-      kubectl get events --field-selector reason=FailedScheduling \
-        --sort-by=.lastTimestamp --no-headers 2>/dev/null | tail -n 10 || true
+      # Pod-level events. Both failure modes seen so far are reported against the
+      # Pod, not the Deployment, so the describe above misses them: FailedScheduling
+      # ("Insufficient memory"), and Failed image pulls — whose message carries the
+      # registry's reason ("toomanyrequests" on 2026-09-20), which is the one line
+      # that tells the rate-limit case apart from a tag that does not exist.
+      kubectl get events --field-selector involvedObject.kind=Pod \
+        --sort-by=.lastTimestamp --no-headers 2>/dev/null \
+        | grep -E "pod/$DEPLOYMENT-" | grep -vE '[[:space:]]Normal[[:space:]]' | tail -n 10 || true
       echo "--- End events for $DEPLOYMENT ---"
     fi
   done
@@ -509,7 +579,45 @@ wait_for_drain()
   return 0
 }
 
+# Verifies the batch of Deployments the caller has started (its ROLLING array),
+# then lets their superseded Pods drain. On failure, names everything that was
+# never applied — the rest of this wave ($3...) and every later wave — and returns
+# non-zero so deploy_waves stops.
+#
+#   $1  wave label, for messages
+#   $2  index of the next wave in ROLLOUT_WAVES
+#   $3… the members of this wave not yet applied
+settle_rolling_batch()
+{
+  local WAVE_LABEL=$1
+  local NEXT_WAVE_INDEX=$2
+  shift 2
+
+  printMessageNeutral "Rolling $WAVE_LABEL: ${ROLLING[*]}"
+
+  if ! wait_for_rollouts "${ROLLING[@]}"; then
+    printMessageError "Aborting deploy at $WAVE_LABEL."
+    # Stopping here keeps the skew window closed in the safe direction: if the
+    # backend never came up, the last thing we want is to hand browsers a new
+    # bundle that calls it.
+    local REMAINING
+    REMAINING=("$@")
+    local LATER
+    for LATER in "${ROLLOUT_WAVES[@]:$NEXT_WAVE_INDEX}"; do
+      REMAINING+=($LATER)
+    done
+    if [ ${#REMAINING[@]} -gt 0 ]; then
+      printMessageError "Not deployed (still on the previous version): ${REMAINING[*]}"
+    fi
+    return 1
+  fi
+
+  wait_for_drain "${ROLLING[@]}"
+}
+
 # Walks the wave plan, rolling each wave to completion before starting the next.
+# Within a wave, at most MAX_CONCURRENT_ROLLOUTS Deployments boot at once; an
+# unchanged Deployment takes no slot.
 #
 # Both kinds of change are applied here: a manifest edit (probes, env, strategy,
 # resources) rolls a Deployment just as an image bump does, so applying the
@@ -527,67 +635,101 @@ deploy_waves()
 
     local ROLLING
     ROLLING=()
+    local ROLLED_ANY=false
+    local MEMBERS
+    MEMBERS=($WAVE)
+    local MEMBER_INDEX=0
 
     local DEPLOYMENT
-    for DEPLOYMENT in $WAVE; do
+    for DEPLOYMENT in "${MEMBERS[@]}"; do
+      MEMBER_INDEX=$((MEMBER_INDEX + 1))
       local IS_ROLLING=false
 
-      # `apply` prints "deployment.apps/<name> configured" only when it actually
-      # changed the spec, and "unchanged" otherwise — so this both reconciles the
-      # manifest and tells us whether doing so started a rollout.
-      local APPLY_OUTPUT
-      APPLY_OUTPUT="$(kubectl apply -f "$K8S_PROD_DIR/$DEPLOYMENT.yaml")"
+      # The manifest pins `:latest`; the copy applied here has the image the service
+      # should run rendered in (see queue_image), so one apply carries both the spec
+      # and the version.
+      #
+      # `apply` prints "deployment.apps/<name> configured" when its patch was
+      # non-empty and "unchanged" otherwise — but "configured" also covers a patch
+      # the server found nothing to do with, so the generation either side decides
+      # whether the spec actually moved (see apply_changed_spec). Together they
+      # reconcile the manifest and tell us whether doing so started a rollout.
+      local APPLY_OUTPUT GENERATION_BEFORE GENERATION_AFTER
+      GENERATION_BEFORE="$(deployment_generation "$DEPLOYMENT")"
+      APPLY_OUTPUT="$(kubectl apply -f "$(manifest_for "$DEPLOYMENT")")"
       echo "$APPLY_OUTPUT"
+      GENERATION_AFTER="$(deployment_generation "$DEPLOYMENT")"
       # Matched per line, not against the whole blob: kubectl writes deprecation and
       # field-validation notices to stdout in some versions, and a suffix match on the
       # combined output then reads a rolling Deployment as "unchanged" — which skips
       # its `rollout status` verification and lets a wedged rollout report green.
-      if printf '%s\n' "$APPLY_OUTPUT" | grep -q ' configured$'; then
+      if printf '%s\n' "$APPLY_OUTPUT" | grep -q ' configured$' \
+        && apply_changed_spec "$GENERATION_BEFORE" "$GENERATION_AFTER"; then
         IS_ROLLING=true
-      fi
-
-      local IMAGE
-      if IMAGE="$(queued_image_for "$DEPLOYMENT")"; then
-        kubectl set image "deployments/$DEPLOYMENT" "$IMAGE"
+      elif ! deployment_rollout_complete "$DEPLOYMENT"; then
+        # apply had nothing to change, but the previous rollout of this same
+        # template is still stuck — its new Pod never became Ready, so the old one
+        # is what is serving. Left alone it stays that way and this deploy reports
+        # green over it. A restart gives the template a fresh ReplicaSet (and a
+        # fresh attempt at the image pull, which is what wedged it on 2026-09-20),
+        # and the rollout is then verified like any other.
+        printMessageWarning "$DEPLOYMENT: manifest unchanged but its last rollout never completed — restarting it"
+        kubectl rollout restart "deployment/$DEPLOYMENT"
         IS_ROLLING=true
       fi
 
       if [ "$IS_ROLLING" = "true" ]; then
         ROLLING+=("$DEPLOYMENT")
+        ROLLED_ANY=true
+      fi
+
+      if [ "$MAX_CONCURRENT_ROLLOUTS" -gt 0 ] && [ ${#ROLLING[@]} -ge "$MAX_CONCURRENT_ROLLOUTS" ]; then
+        settle_rolling_batch "$WAVE_LABEL" "$WAVE_INDEX" "${MEMBERS[@]:$MEMBER_INDEX}" || return 1
+        ROLLING=()
       fi
     done
 
-    if [ ${#ROLLING[@]} -eq 0 ]; then
+    if [ ${#ROLLING[@]} -gt 0 ]; then
+      settle_rolling_batch "$WAVE_LABEL" "$WAVE_INDEX" || return 1
+    fi
+
+    if [ "$ROLLED_ANY" != "true" ]; then
       echo "Skipping $WAVE_LABEL — nothing changed."
       phase_done "$WAVE_LABEL — skipped"
-      continue
+    else
+      phase_done "$WAVE_LABEL"
     fi
-
-    printMessageNeutral "Rolling $WAVE_LABEL: ${ROLLING[*]}"
-
-    if ! wait_for_rollouts "${ROLLING[@]}"; then
-      printMessageError "Aborting deploy at $WAVE_LABEL."
-      # Stopping here keeps the skew window closed in the safe direction: if the
-      # backend never came up, the last thing we want is to hand browsers a new
-      # bundle that calls it.
-      local REMAINING
-      REMAINING=()
-      local LATER
-      for LATER in "${ROLLOUT_WAVES[@]:$WAVE_INDEX}"; do
-        REMAINING+=($LATER)
-      done
-      if [ ${#REMAINING[@]} -gt 0 ]; then
-        printMessageError "Not deployed (still on the previous version): ${REMAINING[*]}"
-      fi
-      return 1
-    fi
-
-    wait_for_drain "${ROLLING[@]}"
-    phase_done "$WAVE_LABEL"
   done
 
   return 0
 }
+
+# Docker Hub pull credentials, refreshed on every deploy.
+#
+# Every Deployment in k8s/prod pulls through this Secret (assert_service_registry
+# checks that). Without it the nodes pull anonymously, and Docker Hub caps anonymous
+# pulls per source IP — every node shares one Cloud NAT egress — so a deploy that
+# surges all six backend services at once can get some of them through and leave
+# the rest in ImagePullBackOff on tags that exist. That happened on 2026-09-20.
+#
+# Sourced from the same DOCKERHUB_USER / DOCKERHUB_PASSWORD this job already logs in
+# with. DOCKERHUB_PULL_TOKEN, when set, is used instead of the password so the
+# cluster can hold a read-only access token rather than CI's write credential.
+#
+# Written once the plan has been accepted, ahead of every manifest that references
+# it, so no Deployment is ever applied against a Secret that is not there yet.
+if [ -z "${DOCKERHUB_USER:-}" ] || [ -z "${DOCKERHUB_PULL_TOKEN:-${DOCKERHUB_PASSWORD:-}}" ]; then
+  printMessageError "DOCKERHUB_USER and DOCKERHUB_PASSWORD (or DOCKERHUB_PULL_TOKEN) must be set:"
+  printMessageError "  the Deployments pull through the '$DOCKERHUB_PULL_SECRET_NAME' Secret, and this job is what writes it."
+  exit 1
+fi
+
+kubectl create secret docker-registry "$DOCKERHUB_PULL_SECRET_NAME" \
+  --namespace default \
+  --docker-server=https://index.docker.io/v1/ \
+  --docker-username="$DOCKERHUB_USER" \
+  --docker-password="${DOCKERHUB_PULL_TOKEN:-$DOCKERHUB_PASSWORD}" \
+  --dry-run=client -o yaml | kubectl apply -f -
 
 # Kubectl Apply — everything except the Deployments.
 #
@@ -626,14 +768,27 @@ while [ "$INDEX" -lt "${#PLAN_KEYS[@]}" ]; do
   KEY="${PLAN_KEYS[$INDEX]}"
   VERDICT="${PLAN_VERDICTS[$INDEX]}"
   DESIRED="${PLAN_DESIRED[$INDEX]}"
+  RUNNING="${PLAN_RUNNING[$INDEX]}"
+  RUNNING_IMAGE="${PLAN_RUNNING_IMAGES[$INDEX]}"
   INDEX=$((INDEX + 1))
+
+  IMAGE="$(service_image "$KEY")"
 
   if [ "$VERDICT" != "deploy" ]; then
     echo "Skipping $KEY deployment ($VERDICT)"
+    # Still rendered, with the image it is running, so that applying its manifest
+    # (for a probe or env change, say) keeps it on that image. A service whose
+    # Deployment could not be read, or that was found on `:latest`, has no known
+    # tag to hold it at and is applied as written.
+    if [ -n "$RUNNING" ] && [ "$RUNNING" != "latest" ]; then
+      queue_image "$(service_deployment "$KEY")" "$IMAGE" "$RUNNING_IMAGE"
+    fi
     continue
   fi
 
-  IMAGE="$(service_image "$KEY")"
+  # Rendered before the image is promoted, so a manifest that cannot take the tag
+  # stops the run before anything has been pushed.
+  queue_image "$(service_deployment "$KEY")" "$IMAGE" "therrapp/$IMAGE$SUFFIX:$DESIRED"
 
   # Only main needs the promotion: it rolls the un-suffixed repo, so those tags
   # have to exist. On stage the cluster pulls `-stage:<sha>` directly, and the
@@ -644,24 +799,81 @@ while [ "$INDEX" -lt "${#PLAN_KEYS[@]}" ]; do
       "therrapp/$IMAGE:$DESIRED" \
       "therrapp/$IMAGE:latest"
   fi
-
-  queue_image "$(service_deployment "$KEY")" "$(service_container "$KEY")=therrapp/$IMAGE$SUFFIX:$DESIRED"
 done
 
-echo "Image bumps queued for all services behind their published version"
+echo "Manifests rendered for every service; image bumps queued for those behind their published version"
 phase_done "promote images to the production repository"
 
 # Roll the queued images out wave by wave, failing the deploy if any pod never
-# reached Ready. Runs before migrations so we never migrate the schema
-# underneath a rollout that is already wedged.
-deploy_waves
+# reached Ready. Runs before migrations so we never migrate the schema underneath a
+# rollout that is already wedged.
+#
+# The failure is trapped rather than left to `set -e`, because ending the job here
+# is what caused the 2026-09-20 outage. deploy_waves failed on an unrelated
+# ImagePullBackOff in the messages/websocket/maps wave; `set -e` ended the job on
+# the spot; and users-service — which had already rolled onto the savings build in
+# an earlier wave — was left serving new code against a pre-savings schema. Every
+# Friends with Habits check-in 500'd on `column "savedAmount" of relation
+# "habit_checkins" does not exist` until a human ran the migrations by hand, two
+# days later.
+#
+# So the ordering intent is kept exactly — a service that did not reach its desired
+# tag is not migrated underneath, and MIGRATE_ONLY_SERVICES below is what enforces
+# that — while the services that *did* roll still get the schema their code expects.
+# The deploy still fails; it just no longer leaves production inconsistent on its
+# way out.
+WAVES_OK=true
+if ! deploy_waves; then
+  WAVES_OK=false
+fi
+
+# The migratable services that actually reached their desired tag. Checked against
+# the cluster rather than assumed from the wave that carried them: a service can be
+# in a wave that reported success and still be short of its tag, and that is exactly
+# the case where migrating underneath it would be wrong.
+MIGRATABLE_ROLLED=()
+INDEX=0
+while [ "$INDEX" -lt "${#PLAN_KEYS[@]}" ]; do
+  KEY="${PLAN_KEYS[$INDEX]}"
+  VERDICT="${PLAN_VERDICTS[$INDEX]}"
+  DESIRED="${PLAN_DESIRED[$INDEX]}"
+  INDEX=$((INDEX + 1))
+
+  [ "$VERDICT" = "deploy" ] || continue
+  is_migratable_service "$KEY" || continue
+
+  if [ "$(running_tag_for "$(service_deployment "$KEY")" "$(service_container "$KEY")")" = "$DESIRED" ]; then
+    MIGRATABLE_ROLLED+=("$KEY")
+  else
+    printMessageWarning "$KEY is not on its intended version — its migrations are deferred."
+  fi
+done
 
 # Run any pending database migrations for services this deploy actually moved.
 # Reuses the freshly rolled-out pods (which already have the Cloud SQL proxy + DB
 # secrets). Additive/expand-contract migrations only. Set
 # RUN_MIGRATIONS_ON_DEPLOY=false to skip. See run-migrations.sh.
-DEPLOY_PLAN_FILE="$DEPLOY_PLAN_FILE" ./_bin/cicd/run-migrations.sh
+#
+# This also verifies every migratable service's schema is caught up with the code it
+# is running, whichever deploy left the work behind — so it fails the job when a
+# service is ahead of its schema, rather than leaving that to be discovered by users.
+MIGRATIONS_OK=true
+if ! DEPLOY_PLAN_FILE="$DEPLOY_PLAN_FILE" MIGRATE_ONLY_SERVICES="${MIGRATABLE_ROLLED[*]}" \
+  ./_bin/cicd/run-migrations.sh; then
+  MIGRATIONS_OK=false
+fi
 phase_done "database migrations"
+
+if [ "$WAVES_OK" != "true" ]; then
+  printMessageError "Deploy failed during rollout. Services that did roll have been migrated;"
+  printMessageError "those that did not are still on their previous version and were left alone."
+  exit 1
+fi
+
+if [ "$MIGRATIONS_OK" != "true" ]; then
+  printMessageError "Rollout succeeded but migrations did not — see above."
+  exit 1
+fi
 
 # Confirm the cluster ended up where the plan said it would. `rollout status`
 # already proved the pods came up; this proves they came up on the intended tag,

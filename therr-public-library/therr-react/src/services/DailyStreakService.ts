@@ -11,11 +11,26 @@ export interface IDailyStreakWeekDay {
     isToday: boolean;
 }
 
+export type DailyBonusTier = 'standard' | 'boosted' | 'comeback';
+export type DailyBonusRarity = 'common' | 'rare' | 'epic' | 'jackpot';
+
+/**
+ * The day's bonus XP, rolled and paid server-side at the first check-in of the day — the user
+ * has it whether or not they watch the celebration that reveals it.
+ */
+export interface IDailyBonus {
+    tier: DailyBonusTier;
+    rarity: DailyBonusRarity;
+    bonusXp: number;
+}
+
 export interface IDailyStreakPendingCelebration {
     kind: 'day' | 'milestone';
     streak: number;
     isPerfectWeek: boolean;
     isNewLongest: boolean;
+    /** Already paid; for the celebration to reveal. Absent on older servers, null when none. */
+    dailyBonus?: IDailyBonus | null;
 }
 
 export interface IDailyStreakPendingPlacement {
@@ -25,7 +40,11 @@ export interface IDailyStreakPendingPlacement {
     placement: number;
     participants: number;
     score: number;
-    /** Reserved for leagues; always null today. */
+    /**
+     * Leaderboard leagues: the league the user competed in and the league the weekly close moved them
+     * to (equal when they stayed). Both null when the period closed without leagues, in which case
+     * `placement` / `participants` are brand-wide rather than out of the user's league.
+     */
     leagueFrom: string | null;
     leagueTo: string | null;
 }
@@ -38,6 +57,48 @@ export interface IDailyStreakSummary {
     week: IDailyStreakWeekDay[];
     pendingCelebration: IDailyStreakPendingCelebration | null;
     pendingPlacements: IDailyStreakPendingPlacement[];
+    /**
+     * Whether today, left as it is, finalizes as a miss: a live streak, today not yet upheld,
+     * and today required by the user's habit cadences. Optional because older servers omit it.
+     */
+    isAtStakeToday?: boolean;
+}
+
+/**
+ * A day on the month calendar. Beyond the week strip's statuses: `rest` (nothing was required
+ * that day — neither upheld nor broken) and `none` (a past day before the first check-in, or one
+ * not evaluated yet — never a miss).
+ */
+export type DailyStreakCalendarDayStatus = 'upheld' | 'frozen' | 'missed' | 'rest' | 'pending' | 'future' | 'none';
+
+export interface IDailyStreakCalendarDay {
+    date: string;
+    status: DailyStreakCalendarDayStatus;
+    isToday: boolean;
+}
+
+export interface IDailyStreakCalendarFreezes {
+    /** Freezes the daily streak can still spend, summed across every active habit. */
+    remaining: number;
+    /** Freezes ever earned across every active habit (spent + remaining). */
+    total: number;
+    /** Only habits that have earned at least one freeze. */
+    habits: Array<{ habitGoalId: string; remaining: number; total: number }>;
+}
+
+export interface IDailyStreakCalendar {
+    /** YYYY-MM actually returned — junk or a future month resolves to the current one. */
+    month: string;
+    today: string;
+    timeZone: string;
+    currentStreak: number;
+    longestStreak: number;
+    days: IDailyStreakCalendarDay[];
+    freezesUsedThisMonth: number;
+    /** The live pool, not as of `month`. */
+    freezes: IDailyStreakCalendarFreezes;
+    /** Whether any streak history predates `month`. */
+    hasPreviousMonth: boolean;
 }
 
 /**
@@ -61,6 +122,22 @@ class DailyStreakService {
         return axios({
             method: 'get',
             url: `/users-service/habits/daily-streak/me${queryString}`,
+        });
+    };
+
+    /**
+     * One month of the daily streak ledger plus the live freeze pool, for the streak detail
+     * screen. `month` is YYYY-MM; omitted, it is the user's current local month.
+     */
+    getCalendar = (month?: string, timeZone?: string) => {
+        const params = new URLSearchParams();
+        if (month) params.append('month', month);
+        if (timeZone) params.append('timeZone', timeZone);
+        const queryString = params.toString() ? `?${params.toString()}` : '';
+
+        return axios({
+            method: 'get',
+            url: `/users-service/habits/daily-streak/me/calendar${queryString}`,
         });
     };
 

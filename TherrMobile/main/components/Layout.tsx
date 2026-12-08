@@ -10,6 +10,7 @@ import {
     NativeEventSubscription,
     PermissionsAndroid,
     Platform,
+    Alert,
 } from 'react-native';
 import { checkMultiple, PERMISSIONS } from 'react-native-permissions';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -73,14 +74,23 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import BackgroundLocationDisclosureModal from './Modals/BackgroundLocationDisclosureModal';
 import PermissionPrimerModal from './Modals/PermissionPrimerModal';
 import AppReviewPromptModal, { AppReviewPromptOutcome } from './Modals/AppReviewPromptModal';
+import AppUpdatePromptModal, { AppUpdatePromptOutcome } from './Modals/AppUpdatePromptModal';
 import {
     markReviewPromptCompleted,
     markReviewPromptDeclined,
     markReviewPromptShown,
     shouldShowReviewPrompt,
 } from '../utilities/appReviewPrompt';
-import { openStoreReviewPage } from '../utilities/appStoreReviewLink';
+import { openStoreListingPage, openStoreReviewPage } from '../utilities/appStoreReviewLink';
+import {
+    APP_UPDATE_CHECK_INTERVAL_MS,
+    AppUpdatePromptType,
+    checkAppUpdatePrompt,
+    markRecommendedUpdateDismissed,
+} from '../utilities/appUpdatePrompt';
 import { openSupportEmail } from '../utilities/supportContact';
+import { reportPushOpen } from '../utilities/pushOpenTracking';
+import { getIntentNavigation } from '../utilities/intentNavigation';
 import { navigationRef, RootNavigation } from './RootNavigation';
 import PlatformNativeEventEmitter from '../PlatformNativeEventEmitter';
 import HeaderTherrLogo from './HeaderTherrLogo';
@@ -132,6 +142,7 @@ interface ILayoutDispatchProps {
     searchActiveSpacesByIds: Function;
     searchCategories: Function;
     archiveForum: Function;
+    reportForum: Function;
     searchNotifications: Function;
     searchUsers: Function;
     updateActiveMomentsStream: Function;
@@ -171,6 +182,7 @@ interface ILayoutState {
     shouldSpinSplashLogo: boolean;
     isSplashSpinnerVisible: boolean;
     isAppReviewPromptVisible: boolean;
+    appUpdatePromptType: AppUpdatePromptType | null;
 }
 
 const BG_LOCATION_DISCLOSURE_KEY = 'bgLocationDisclosureShown';
@@ -185,6 +197,9 @@ const APP_REVIEW_PROMPT_COLD_START_DELAY_MS = 8000;
 const APP_REVIEW_PROMPT_FOREGROUND_DELAY_MS = 3000;
 /** How long the app must have been away for a return to count as the user coming back to it. */
 const APP_REVIEW_PROMPT_MIN_AWAY_MS = 60000;
+// A return from the background counts as an app open (leaderboard XP) only after this long
+// away, so the camera, the share sheet or an OS permission dialog doesn't count as one.
+const APP_OPEN_MIN_AWAY_MS = 60000;
 
 const mapStateToProps = (state: any) => ({
     content: state.content,
@@ -209,6 +224,7 @@ const mapDispatchToProps = (dispatch: any) =>
             searchActiveSpacesByIds: ContentActions.searchActiveSpacesByIds,
             searchCategories: ForumActions.searchCategories,
             archiveForum: ForumActions.archiveForum,
+            reportForum: ForumActions.reportForum,
             updateActiveMomentsStream: ContentActions.updateActiveMomentsStream,
             updateActiveThoughtsStream: ContentActions.updateActiveThoughtsStream,
             updateActiveEventsStream: ContentActions.updateActiveEventsStream,
@@ -252,6 +268,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     private appStateListener: NativeEventSubscription | null = null;
     private lastBackgroundedAt: number | null = null;
     private appReviewPromptTimeout: ReturnType<typeof setTimeout> | null = null;
+    private lastAppUpdateCheckAt = 0;
+    private appUpdateRecommendedVersion: string | null = null;
     subscriptions: Subscription[] = [];
 
     constructor(props) {
@@ -265,6 +283,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             shouldSpinSplashLogo: false,
             isSplashSpinnerVisible: true,
             isAppReviewPromptVisible: false,
+            appUpdatePromptType: null,
         };
 
         this.reloadTheme();
@@ -311,6 +330,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         // Returning to the app is the calmest moment we get: nothing is mid-flow and no
         // other modal is being opened, which is where the review prompt belongs.
         this.appStateListener = AppState.addEventListener('change', this.handleAppStateChange);
+        this.checkAppUpdate();
 
         if (appleAuth.isSupported) {
             this.authCredentialListener = appleAuth.onCredentialRevoked(async () => {
@@ -374,6 +394,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         if (this.props.user?.isAuthenticated) {
             this.tryRegisterDeviceTokenIfAuthorized();
             permissions.requestIfAppropriate('notifications', { trigger: 'secondSession' });
+            this.recordAppOpen();
         }
     }
 
@@ -460,6 +481,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // Notification permission asks are anchored to engagement triggers
                 // and a second-session fallback via permissionsOrchestrator.
                 this.tryRegisterDeviceTokenIfAuthorized();
+                this.recordAppOpen();
             } else {
                 BackgroundGeolocation.stop();
                 // Tear down the FCM subscription so a subsequent login re-registers
@@ -551,6 +573,12 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         const backgroundedAt = this.lastBackgroundedAt;
         this.lastBackgroundedAt = null;
 
+        this.checkAppUpdate();
+
+        if (backgroundedAt !== null && Date.now() - backgroundedAt >= APP_OPEN_MIN_AWAY_MS) {
+            this.recordAppOpen();
+        }
+
         // Only a deliberate return counts. The app also goes inactive for an OS permission
         // dialog, the camera, and the share sheet — all of which are the middle of a flow the
         // user started, and the worst possible moment to interrupt with a review prompt.
@@ -560,12 +588,25 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     };
 
     /**
+     * Reports an app open (launch, login, or return from the background). The server pays a
+     * point of leaderboard XP for the first few each day and decides which; fire-and-forget,
+     * since a missed point is never worth an error the user sees.
+     */
+    recordAppOpen = () => {
+        if (!this.isUserAuthenticated()) {
+            return;
+        }
+        UsersService.recordAppOpen().catch((err) => console.log('RECORD_APP_OPEN_ERROR', err?.message));
+    };
+
+    /**
      * Whether this is a moment the prompt may interrupt. Everything here is a
      * "the user is busy with something else" check — eligibility itself (how engaged the
      * user is, how recently they were last asked) lives in `utilities/appReviewPrompt`.
      */
     isAppReviewPromptInterruptible = (): boolean => {
         const {
+            appUpdatePromptType,
             isAppReviewPromptVisible,
             isBackgroundLocationDisclosureVisible,
             isSplashSpinnerVisible,
@@ -574,6 +615,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
         return this.isUserAuthenticated()
             && !isAppReviewPromptVisible
+            && !appUpdatePromptType
             && !isBackgroundLocationDisclosureVisible
             && !isSplashSpinnerVisible
             && !permissionPrimerType
@@ -649,6 +691,65 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
         // 'dismissed' leaves the user eligible for a later prompt; the shown-stamp above
         // already started the quiet period.
+    };
+
+    /**
+     * Asks the server whether this build is behind (see `utilities/appUpdatePrompt`). Runs on
+     * launch and on every return to the foreground, throttled — except while a required update
+     * is showing, where each return re-asks so that lowering the minimum releases the block.
+     * Signed-out users are checked too: a build too old to work should say so before login.
+     */
+    checkAppUpdate = () => {
+        const isBlocked = this.state.appUpdatePromptType === 'required';
+
+        if (!isBlocked && Date.now() - this.lastAppUpdateCheckAt < APP_UPDATE_CHECK_INTERVAL_MS) {
+            return;
+        }
+        this.lastAppUpdateCheckAt = Date.now();
+
+        checkAppUpdatePrompt().then((prompt) => {
+            if (!prompt) {
+                if (this.state.appUpdatePromptType === 'required') {
+                    this.setState({ appUpdatePromptType: null });
+                }
+
+                return;
+            }
+
+            if (prompt.type === this.state.appUpdatePromptType) {
+                return;
+            }
+
+            this.appUpdateRecommendedVersion = prompt.recommendedVersion;
+            this.setState({ appUpdatePromptType: prompt.type });
+            logEvent(getAnalytics(), 'app_update_prompt_shown', {
+                promptType: prompt.type,
+            }).catch((err) => console.log(err));
+        }).catch((err) => console.log('APP_UPDATE_CHECK_ERROR', err));
+    };
+
+    handleAppUpdatePromptClose = (outcome: AppUpdatePromptOutcome) => {
+        const { appUpdatePromptType } = this.state;
+
+        logEvent(getAnalytics(), 'app_update_prompt_closed', {
+            promptType: appUpdatePromptType,
+            outcome,
+        }).catch((err) => console.log(err));
+
+        if (outcome === 'update') {
+            openStoreListingPage().catch((err) => console.log('APP_UPDATE_STORE_LINK_ERROR', err));
+        }
+
+        // A required update stays on screen until the server says otherwise; the store link
+        // is the only way forward. Coming back without updating finds it still there.
+        if (appUpdatePromptType === 'required') {
+            return;
+        }
+
+        // Either answer settles this version: a user who went to the store and backed out
+        // has seen the nudge, and is asked again only when a newer version is recommended.
+        markRecommendedUpdateDismissed(this.appUpdateRecommendedVersion);
+        this.setState({ appUpdatePromptType: null });
     };
 
     // IMPORTANT: This should only be called once per session
@@ -864,19 +965,27 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         }
     };
 
-    actionSheetShow = (sheetId: 'group-sheet' | 'user-sheet', options: {
+    // `options` is optional to match the `showActionSheet` prop type it is passed as. A group sheet
+    // without a group has nothing to act on, so it is not shown.
+    actionSheetShow = (sheetId: 'group-sheet' | 'user-sheet', options?: {
         payload: Partial<Sheets[typeof sheetId]['payload']>;
         // onClose?: (data: Sheets[typeof sheetId]['returnValue'] | undefined) => void;
         context?: string;
     }) => {
         if (sheetId === 'group-sheet') {
-            const payload = options.payload as  Partial<Sheets['group-sheet']['payload']>;
+            const payload = (options?.payload || {}) as Partial<Sheets['group-sheet']['payload']>;
+            if (!payload.group?.id) {
+                return Promise.resolve(undefined);
+            }
             const { user } = this.props;
             const canJoinGroup = !user?.myUserGroups[payload.group.id]?.role;
             const hasGroupEditAccess = user?.myUserGroups[payload.group.id]?.role === GroupMemberRoles.ADMIN
                 || user?.details?.id === payload.group?.authorId;
             const isGroupMember = user?.myUserGroups[payload.group.id]?.role && user?.myUserGroups[payload.group.id]?.role !== GroupMemberRoles.ADMIN;
             const hasGroupArchiveAccess = user?.details?.id === payload.group.authorId;
+            // The server refuses a report from the group's creator too; this only hides the option
+            // when the route params carry the author (they do when opened from a group list).
+            const canReportGroup = !payload.group?.authorId || user?.details?.id !== payload.group.authorId;
             return SheetManager.show<typeof sheetId>(sheetId, {
                 payload: {
                     group: payload.group,
@@ -886,7 +995,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     hasGroupArchiveAccess,
                     hasGroupEditAccess,
                     isGroupMember,
+                    canReportGroup,
                     onPressArchiveGroup: this.onPressArchiveGroup,
+                    onPressReportGroup: this.onPressReportGroup,
                     onPressEditGroup: this.onPressEditGroup,
                     onPressJoinGroup: this.onPressJoinGroup,
                     onPressLeaveGroup: this.onPressLeaveGroup,
@@ -905,6 +1016,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 },
             });
         }
+
+        return Promise.resolve(undefined);
     };
 
     onPressArchiveGroup = (group: any) => {
@@ -925,6 +1038,37 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         }
 
         SheetManager.hide('group-sheet');
+    };
+
+    onPressReportGroup = (group: any) => {
+        SheetManager.hide('group-sheet');
+
+        const submitReport = (reason: 'spam' | 'offensive') => {
+            this.props.reportForum(group.id, { reason }).then(() => {
+                showToast.success({
+                    text1: this.translate('actionSheets.group.report.success'),
+                });
+                RootNavigation.navigate('Groups', {
+                    activeTab: GROUPS_CAROUSEL_TABS.DISCOVER,
+                });
+            }).catch(() => {
+                showToast.error({
+                    text1: this.translate('actionSheets.group.report.error'),
+                });
+            });
+        };
+
+        // Android shows at most three dialog buttons, so the reasons are the two that matter for
+        // moderation plus Cancel. The server also accepts 'scam' and 'other' for future clients.
+        Alert.alert(
+            this.translate('actionSheets.group.report.title'),
+            this.translate('actionSheets.group.report.message'),
+            [
+                { text: this.translate('actionSheets.group.report.cancel'), style: 'cancel' },
+                { text: this.translate('actionSheets.group.report.offensive'), onPress: () => submitReport('offensive') },
+                { text: this.translate('actionSheets.group.report.spam'), style: 'destructive', onPress: () => submitReport('spam') },
+            ],
+        );
     };
 
     onPressEditGroup = (group: any) => {
@@ -1082,6 +1226,14 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 || data.action === brandIntents.NEW_THOUGHT_REPLY_RECEIVED
                 || data.action === brandIntents.NEW_THOUGHT_REPOST_RECEIVED) {
                 targetRouteView = 'Notifications';
+            } else if (data.action === brandIntents.DROP_RECEIVED
+                || data.action === brandIntents.DROP_OPENED) {
+                // Drops (docs/DROPS.md). The intent carries no extras we can rely on here, so
+                // land on the inbox; the data-only tap path opens the drop itself.
+                targetRouteView = 'Drops';
+                targetRouteParams = {
+                    activeTab: data.action === brandIntents.DROP_OPENED ? 'sent' : 'received',
+                };
             } else if (data.action === brandIntents.NUDGE_SPACE_ENGAGEMENT) {
                 targetRouteView = 'Areas';
             } else if (data.action === brandIntents.POST_VISIT_REVIEW_REMINDER) {
@@ -1106,13 +1258,16 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             }
         }
 
-        if (isNotAuthorized) {
+        // The launch intent (android.intent.action.MAIN) also arrives here and routes nowhere;
+        // see getIntentNavigation for why that must not push a signed-out user onto Login.
+        const intentNavigation = getIntentNavigation(isNotAuthorized, targetRouteView);
+        if (intentNavigation === 'login') {
             this.setState({
                 targetRouteView,
                 targetRouteParams,
             });
             RootNavigation.navigate('Login');
-        } else if (targetRouteView) {
+        } else if (intentNavigation === 'target') {
             RootNavigation.navigate(targetRouteView, targetRouteParams);
         }
     };
@@ -1165,6 +1320,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         const area = parseObject('area');
         const fromUser = parseObject('fromUser');
         const thought = parseObject('thought');
+        const drop = parseObject('drop');
         const groupId = typeof data?.groupId === 'string' ? data.groupId : undefined;
         const postType = typeof data?.postType === 'string' ? data.postType : undefined;
 
@@ -1281,6 +1437,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             case PushNotifications.Types.newThoughtRepostReceived:
                 if (thought?.id) return buildThoughtRoute(thought);
                 return { targetRouteView: 'Notifications', targetRouteParams: {} };
+            case PushNotifications.Types.dropReceived:
+            case PushNotifications.Types.dropOpened:
+                if (drop?.id) return { targetRouteView: 'ViewDrop', targetRouteParams: { dropId: drop.id } };
+                return {
+                    targetRouteView: 'Drops',
+                    targetRouteParams: {
+                        activeTab: notificationType === PushNotifications.Types.dropOpened ? 'sent' : 'received',
+                    },
+                };
             case PushNotifications.Types.postVisitReviewReminder:
                 if (area?.id) return buildSpaceRoute(area);
                 return { targetRouteView: 'BookMarked', targetRouteParams: {} };
@@ -1335,6 +1500,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // Remove the notification
                 return notifee.cancelNotification(notification?.id);
             }
+
+            // After the dismiss branch on purpose: "mark as read" clears the tray, it is not an
+            // open. Every other press — the body or any action button — counts.
+            reportPushOpen(notification?.data, pressAction?.id);
 
             const { user } = this.props;
             const isUserAuthorized = UsersService.isAuthorized(
@@ -1464,6 +1633,24 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                         },
                         thoughtDetails: thought,
                     });
+                }
+                return Promise.resolve();
+            }
+
+            if (notification?.id && pressAction?.id === PushNotifications.PressActionIds.dropView) {
+                let drop: any = {};
+                try {
+                    drop = typeof notification?.data?.drop === 'string'
+                        ? JSON.parse(notification?.data?.drop as string || '{}')
+                        : (notification?.data?.drop || {});
+                } catch {
+                    drop = {};
+                }
+
+                if (drop?.id) {
+                    RootNavigation.navigate('ViewDrop', { dropId: drop.id });
+                } else {
+                    RootNavigation.navigate('Drops');
                 }
                 return Promise.resolve();
             }
@@ -2160,6 +2347,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             user,
         } = this.props;
         const {
+            appUpdatePromptType,
             isAppReviewPromptVisible,
             isBackgroundLocationDisclosureVisible,
             permissionPrimerType,
@@ -2183,8 +2371,18 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     theme={buildNavTheme(this.theme, this.props.user?.settings?.mobileThemeName)}
                     ref={navigationRef}
                     onReady={() => {
-                        this.routeNameRef.current = navigationRef?.getCurrentRoute()?.name;
+                        const initialRouteName = navigationRef?.getCurrentRoute()?.name;
+                        this.routeNameRef.current = initialRouteName;
                         this.lastNavigationState = navigationRef?.getRootState();
+                        // onStateChange only fires on a change, so without this the screen a user
+                        // first sees is never logged by name and reads as "(not set)" in GA4.
+                        if (initialRouteName) {
+                            logScreenView(getAnalytics(), {
+                                screen_name: initialRouteName,
+                                screen_class: initialRouteName,
+                                is_authenticated: this.isUserAuthenticated() ? 'yes' : 'no',
+                            }).catch((err) => console.log(err));
+                        }
                         Promise.allSettled(preLoadImageList.map((image) => {
                             const img = Image.resolveAssetSource(image).uri;
                             return Image.prefetch(img);
@@ -2308,7 +2506,6 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                     location={location}
                                     logout={this.logout}
                                     updateGpsStatus={updateGpsStatus}
-                                    user={user}
                                     showActionSheet={this.actionSheetShow}
                                     startNavigationTour={this.props.startNavigationTour}
                                     theme={this.theme}
@@ -2471,6 +2668,13 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     <AppReviewPromptModal
                         isVisible={isAppReviewPromptVisible}
                         onClose={this.handleAppReviewPromptClose}
+                        translate={this.translate}
+                        themeModal={this.themeConfirmModal}
+                        themeButtons={this.themeButtons}
+                    />
+                    <AppUpdatePromptModal
+                        promptType={appUpdatePromptType}
+                        onClose={this.handleAppUpdatePromptClose}
                         translate={this.translate}
                         themeModal={this.themeConfirmModal}
                         themeButtons={this.themeButtons}

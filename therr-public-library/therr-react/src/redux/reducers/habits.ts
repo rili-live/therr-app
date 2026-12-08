@@ -1,6 +1,20 @@
 import { produce } from 'immer';
 import { SocketClientActionTypes } from 'therr-js-utilities/constants';
-import { IHabitsState, HabitsActionTypes } from '../../types/redux/habits';
+import { IHabitsState, HabitsActionTypes, IUserHabitEligibility } from '../../types/redux/habits';
+
+/**
+ * Mirror what the server reports for a paid account (users-service `getSoloEligibility`): no
+ * habit cap, and solo habits with no invite requirement or grace window. Applied on a verified
+ * purchase so the screen the user bought from unlocks without waiting for a refetch.
+ */
+const liftFreeTierLimits = (draft: IUserHabitEligibility) => {
+    draft.isAtHabitLimit = false;
+    draft.habitLimitReason = null;
+    draft.canCreateSolo = true;
+    draft.isSoloUnlockedByEntitlement = true;
+    draft.isSoloGraceAvailable = false;
+    draft.soloGrace = null;
+};
 
 const initialState: IHabitsState = {
     habitGoals: [],
@@ -142,6 +156,14 @@ const habits = produce((draft: IHabitsState, action: any) => {
             break;
         case HabitsActionTypes.ABANDON_PACT: {
             draft.activePacts = draft.activePacts.filter((p) => p.id !== action.data.id);
+            // A group member leaving gets the pact back still live — it carries on for everyone
+            // else. Storing that would show the leaver a running pact they are no longer in, so
+            // it is dropped, which is also what the server's list does on the next fetch. Ending
+            // the pact (creator or 1:1 partner) returns it abandoned, which stays as history.
+            if (action.data.status === 'pending' || action.data.status === 'active') {
+                draft.pacts = draft.pacts.filter((p) => p.id !== action.data.id);
+                break;
+            }
             const abandonIdx = draft.pacts.findIndex((p) => p.id === action.data.id);
             if (abandonIdx > -1) {
                 draft.pacts[abandonIdx] = action.data;
@@ -161,6 +183,33 @@ const habits = produce((draft: IHabitsState, action: any) => {
                     }
                 });
             }
+            break;
+        }
+        case HabitsActionTypes.SET_PACT_OPEN: {
+            const { pactId, isOpen } = action.data || {};
+            if (!pactId) {
+                break;
+            }
+            (['pacts', 'activePacts', 'pendingInvites'] as const).forEach((key) => {
+                const pact = draft[key].find((p) => p.id === pactId);
+                if (pact) {
+                    pact.isOpen = !!isOpen;
+                }
+            });
+            break;
+        }
+        case HabitsActionTypes.SET_PACT_MEMBER_PLEDGE: {
+            const { pactId, userId, pledge } = action.data || {};
+            if (!pactId || !userId) {
+                break;
+            }
+            (['pacts', 'activePacts', 'pendingInvites'] as const).forEach((key) => {
+                const pact = draft[key].find((p) => p.id === pactId);
+                const member = pact?.members?.find((m) => m.userId === userId);
+                if (member) {
+                    member.pledge = pledge ?? null;
+                }
+            });
             break;
         }
 
@@ -212,17 +261,26 @@ const habits = produce((draft: IHabitsState, action: any) => {
         // Streaks
         // Daily streak (app-level)
         case HabitsActionTypes.GET_DAILY_STREAK:
-        case HabitsActionTypes.SET_DAILY_STREAK:
+        case HabitsActionTypes.SET_DAILY_STREAK: {
             // The check-in response carries no `pendingPlacements` (that read belongs to the
             // summary endpoint), so a SET must not wipe placements a GET already loaded.
-            draft.dailyStreak = {
+            const merged = {
                 ...(draft.dailyStreak || {}),
                 ...action.data,
                 pendingPlacements: action.data?.pendingPlacements
                     || draft.dailyStreak?.pendingPlacements
                     || [],
             };
+            // Nor does it carry `isAtStakeToday`, and the merge above would keep the summary's
+            // stale `true` past the very check-in that settled it. A today that now reads upheld
+            // is never at stake; otherwise (a backdated check-in, say) the last answer stands.
+            if (typeof action.data?.isAtStakeToday !== 'boolean'
+                && (merged.week || []).some((day: any) => day.isToday && day.status === 'upheld')) {
+                merged.isAtStakeToday = false;
+            }
+            draft.dailyStreak = merged;
             return draft;
+        }
         case HabitsActionTypes.DAILY_STREAK_CELEBRATED:
             if (draft.dailyStreak) {
                 draft.dailyStreak.pendingCelebration = null;
@@ -283,6 +341,9 @@ const habits = produce((draft: IHabitsState, action: any) => {
         }
         case HabitsActionTypes.ARCHIVE_USER_HABIT:
         case HabitsActionTypes.RESTORE_USER_HABIT:
+        case HabitsActionTypes.UPDATE_USER_HABIT_NOTIFICATION_PREFERENCES:
+        case HabitsActionTypes.PAUSE_USER_HABIT:
+        case HabitsActionTypes.RESUME_USER_HABIT:
         case HabitsActionTypes.CONTINUE_SOLO_USER_HABIT: {
             const habitIdx = draft.userHabits.findIndex((h) => h.id === action.data?.id);
             if (habitIdx > -1) {
@@ -349,10 +410,11 @@ const habits = produce((draft: IHabitsState, action: any) => {
                 draft.lifetimeOffer.purchase = action.data?.purchase || null;
                 draft.lifetimeOffer.isEntitled = true;
             }
-            // The habit cap is lifted from here on, so the cached eligibility
-            // snapshot would otherwise keep the paywall showing until refetch.
+            // The habit cap and the solo invite requirement are lifted from here
+            // on, so the cached eligibility snapshot would otherwise keep the
+            // paywall and the "invite N more" lock showing until refetch.
             if (draft.userHabitEligibility) {
-                draft.userHabitEligibility.isAtHabitLimit = false;
+                liftFreeTierLimits(draft.userHabitEligibility);
             }
             break;
 
@@ -382,11 +444,11 @@ const habits = produce((draft: IHabitsState, action: any) => {
                     isStoreConfigured: true,
                 };
             }
-            // Premium lifts the same free-tier cap the founder unlock does, so the
-            // cached eligibility snapshot would otherwise keep the paywall showing
-            // until the next refetch.
+            // Premium lifts the same free-tier limits the founder unlock does, so
+            // the cached eligibility snapshot would otherwise keep the paywall and
+            // the solo lock showing until the next refetch.
             if (draft.userHabitEligibility) {
-                draft.userHabitEligibility.isAtHabitLimit = false;
+                liftFreeTierLimits(draft.userHabitEligibility);
             }
             break;
 

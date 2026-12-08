@@ -15,6 +15,26 @@
             "duplicatePost": "Duplicate posts are not allowed",
             "duplicateRepost": "You already reposted this"
         },
+        "challenges": {
+            "alreadyRunning": "You're already in a challenge on this habit. Share that one instead.",
+            "creatorCannotLeave": "You started this challenge, so you can't leave it. You can end it instead.",
+            "ended": "This challenge has ended",
+            "full": "This challenge is full",
+            "invalidDuration": "A challenge can run for {allowed} days",
+            "notCreator": "Only the person who started this challenge can do that",
+            "notFound": "We couldn't find that challenge",
+            "notTrackingHabit": "Start tracking this habit before you challenge friends to it",
+            "tooManyActive": "You can run {limit} challenges at a time. Wait for one to finish before starting another."
+        },
+        "pactChat": {
+            "cannotReportOwn": "You can't report your own message",
+            "invalidClientMessageId": "That message couldn't be sent. Try again.",
+            "invalidMute": "Choose whether to mute this pact",
+            "invalidReaction": "Pick one of the reactions shown",
+            "invalidText": "Write a message of up to {max} characters",
+            "itemNotFound": "We couldn't find that message",
+            "notActive": "This pact has ended, so the chat is read-only"
+        },
         "pacts": {
             "activityTypeRequired": "Choose what you want to send",
             "cannotDelete": "You can only delete a pact you created",
@@ -47,10 +67,29 @@
             "notPending": "You've already responded to this pact",
             "nudgeCreatorOnly": "Only the person who created this pact can send a nudge",
             "nudgeNoPendingPartners": "Everyone has already responded to this pact",
-            "nudgeNotPending": "This pact has already started, so there is no one left to nudge"
+            "nudgeNotPending": "This pact has already started, so there is no one left to nudge",
+            "invalidPledgeAmount": "Pick a whole-dollar pledge between $1 and $500",
+            "invalidPledgeCharity": "Pick a charity from the list",
+            "pledgeNotAllowed": "Pledges can only be set on a pact that is pending or running",
+            "invalidOpenFlag": "Choose whether this pact is open to join requests",
+            "openCreatorOnly": "Only the person who created this pact can change who can ask to join",
+            "openNotAllowed": "Only a pact that is pending or running can be opened to join requests",
+            "notOpen": "This pact isn't taking join requests right now",
+            "alreadyInPact": "You're already part of this pact",
+            "tooManyJoinRequests": "You have {limit} requests waiting for an answer — give them a little time before asking again",
+            "joinRequestNotFound": "That request has already been answered",
+            "buddyHabitUnmatchable": "Give this habit a name first, so we can find someone doing the same one",
+            "tooManyBuddyRequests": "You're already looking for a buddy on {limit} habits. Wait for a match, or cancel one first",
+            "buddyRequestNotFound": "You're not looking for a buddy on that habit anymore",
+            "buddyBusy": "Lots of people are starting this habit right now. Try again in a moment",
+            "buddyUnavailable": "Nobody on this habit is free to pair with you right now. Invite a friend, or join an open pact instead",
+            "buddyAlreadyInPact": "You're already in a pact on this habit",
+            "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests",
+            "joinRequesterAtCapacity": "They can't take on another habit right now, so they can't join yet"
         },
         "habits": {
             "freeTierHabitLimitReached": "Free accounts can track {limit} habits at a time. Archive one, or unlock everything for life.",
+            "freeTierHabitStartLimitReached": "Free accounts can start {limit} new habits every {days} days. Unlock everything for life to start as many as you like.",
             "habitGoalNotFound": "We couldn't find that habit",
             "habitGoalRequired": "A habit goal is required",
             "journalBodyRequired": "Write something before saving this entry",
@@ -63,7 +102,11 @@
             "premiumPurchaseNotActive": "That subscription is not active yet",
             "premiumPurchaseNotFound": "That subscription could not be found",
             "premiumVerificationFailed": "We could not verify that subscription right now. Please try again shortly.",
-            "soloLocked": "Invite {remaining} more friend(s) to unlock habits you track on your own — {required} invites total."
+            "soloLocked": "Invite {remaining} more friend(s) to unlock habits you track on your own — {required} invites total.",
+            "soloGraceEnded": "Your {days} free days tracking this alone are up. Invite {required} friend to keep it going — your streak is waiting.",
+            "pauseAlreadyPaused": "This habit is already paused.",
+            "pauseCooldown": "You resumed this habit recently. You can pause it again on {date}.",
+            "pauseArchivedHabit": "Archived habits can't be paused. Restore it first."
         },
         "user": {
             "invalidUserNamePassword": "User/password combination is incorrect",
@@ -99,16 +142,43 @@
         },
         "streaks": {
             "noGraceDaysAvailable": "You've used every grace day on this streak",
+            "repairRequiresPlus": "Streak repair is a Plus perk",
+            "nothingToRepair": "There's no recent break to repair on this streak",
             "notAuthorizedToModify": "You can only change your own streak",
             "notAuthorizedToView": "You can only view your own streak",
             "notAuthorizedToViewHistory": "You can only view your own streak history",
             "notFound": "We couldn't find that streak"
         },
         "habitGoals": {
+            "amountUnitOnSavings": "A savings habit is counted in its currency, so it can't also have a unit",
             "cannotDelete": "You can only delete a habit you created",
             "cannotModifyTemplate": "This habit is one of our templates, so it can't be edited",
+            "invalidAmountUnit": "Choose a unit from the list, like minutes or pages",
             "nameRequired": "Give this habit a name",
-            "notOwner": "You can only edit a habit you created"
+            "notOwner": "You can only edit a habit you created",
+            "targetNeedsAmountUnit": "Choose a unit before setting a weekly target"
+        },
+        "savings": {
+            "amountNegative": "Enter an amount of zero or more",
+            "amountNotANumber": "Enter an amount as a number, like 25 or 25.50",
+            "amountTooLarge": "That amount is too large to record",
+            "amountTooPrecise": "Use at most two decimal places, like 25.50",
+            "invalidCurrencyCode": "Use a three-letter currency code, like USD",
+            "invalidTargetScope": "Choose whether the target is per person or for the group"
+        },
+        "drops": {
+            "notFound": "This drop doesn't exist, or it isn't yours to see",
+            "noRecipients": "Choose at least one friend to leave this drop for",
+            "tooManyRecipients": "A drop can be left for at most 10 friends at once",
+            "cannotDropForSelf": "You can't leave a drop for yourself",
+            "emptyDrop": "Add a message or a photo to your drop",
+            "messageTooLong": "Keep your drop's message under 500 characters",
+            "invalidLocation": "We couldn't read your location. Turn on location services and try again",
+            "invalidMedia": "That photo couldn't be attached. Try adding it again",
+            "notConnected": "Drops can only be left for people you're connected with",
+            "tooManyToday": "You've left a lot of drops today. Try again tomorrow",
+            "expired": "This drop expired before it was opened",
+            "tooFar": "You're not close enough yet. Get to the spot to open it"
         }
     },
     "metrics": {
@@ -127,7 +197,13 @@
         "newGroupInvite": "{inviterUserName} invited you to join {groupName}",
         "newAreasActivated": "You just unlocked {totalAreasActivated} new area(s) — explore what's nearby!",
         "discoveredUniqueMoment": "You found something special! Open the map to check it out.",
-        "discoveredUniqueSpace": "Hidden gem alert — you're near a unique space!"
+        "discoveredUniqueSpace": "Hidden gem alert — you're near a unique space!",
+        "pactInvitation": "{fromUserName} invited you to a pact: {habitName}",
+        "pactJoinRequest": "{fromUserName} asked to join your pact: {habitName}",
+        "dropReceived": "{userName} left you a drop at {placeName}. Go there to open it",
+        "dropReceivedNoPlace": "{userName} left you a drop. Go to the spot to open it",
+        "dropOpened": "{userName} opened the drop you left at {placeName}",
+        "dropOpenedNoPlace": "{userName} opened the drop you left for them"
     },
     "invites": {
         "phone": "{name} invited you to {brandName}{brandTagline}. Sign up here to connect: {inviteUrl}",
@@ -231,6 +307,89 @@
             "buttonText": "Install {brandName}",
             "postBody1": "If the button doesn't work, open this link on your phone: {linkUrl} — or enter the code {claimCode} in the app.",
             "postBody1TokenOnly": "If the button doesn't work, open this link on your phone: {linkUrl}"
+        },
+        "openPactSuggestion": {
+            "subject": "Find a partner for {habitName}",
+            "header": "Find a partner for {habitName}",
+            "dearUser": "Hey {toName}!",
+            "body1": "Your pact invite for {habitName} hasn't been answered yet. It happens — and you don't have to wait.",
+            "body2": "Other people on {brandName} are working on {habitName} in open pacts that still have room. Open the app and ask to join one — its creator will get your request.",
+            "buttonText": "Open {brandName}",
+            "postBody1": "Your original invite stays open, so your friends can still accept it."
+        },
+        "pactJoinRequest": {
+            "subjectOne": "{requesterName} asked to join your {habitName} pact",
+            "subjectMany": "{count} people asked to join your pacts",
+            "dearUser": "Hey {toName}!",
+            "body1One": "{requesterName} found your open pact for {habitName} and asked to join. They're still waiting on your answer.",
+            "body1Many": "These people found your open pacts and asked to join: {requestList}. They're still waiting on your answer.",
+            "body2": "Open {brandName} and go to the pact to approve or decline. Anyone you approve joins as a partner straight away.",
+            "buttonText": "Open {brandName}",
+            "postBody1": "We only email you once about each request."
+        },
+        "soloGraceEnding": {
+            "subject": "Your {habitName} solo week ends tomorrow",
+            "header": "Keep your streak going",
+            "dearUser": "Hey {toName}!",
+            "body1": "Your first week of {habitName} on your own ends tomorrow. To keep checking in solo after that, invite one friend — a pact or just a link share counts.",
+            "body2": "People who do a habit with a friend keep it up far longer. One invite is all it takes.",
+            "buttonText": "Invite a friend",
+            "postBody1": "Your streak stays yours either way."
+        },
+        "firstHabitNudge": {
+            "subject": "Your first habit takes ten seconds",
+            "header": "Day 1 is one tap away",
+            "dearUser": "Hey {toName}!",
+            "body1": "Pick one habit — drink water, a ten-minute walk, reading before bed. Then check in once. That is day 1, and your streak has started.",
+            "body2": "You don't need a partner to begin. Once your streak is going, bring a friend in to keep it alive.",
+            "buttonText": "Open {brandName}",
+            "postBody1": "One habit. One check-in. That is all today asks."
+        },
+        "habitRetention": {
+            "dearUser": "Hey {toName}!",
+            "buttonText": "Open {brandName}",
+            "postBody1": "One tap. No catching up.",
+            "firstCheckin": {
+                "subject": "Day 1 of {habitName} is one tap away",
+                "header": "Day 1 of {habitName}",
+                "body1": "You picked {habitName}. One check-in today and your streak has started.",
+                "body1WithPartner": "You picked {habitName}, and {partnerName} is in it with you. One check-in today and your streak has started.",
+                "body2": "It does not need to be a big day. Small and done beats perfect and skipped."
+            },
+            "dayTwo": {
+                "subject": "Day 2 of {habitName}",
+                "header": "Day 2 of {habitName}",
+                "body1": "Yesterday you started {habitName}. Today is the check-in that makes it a streak.",
+                "body1WithPartner": "Yesterday you started {habitName}, and {partnerName} is in it with you. Today is the check-in that makes it a streak.",
+                "body2": "Day 2 is where most streaks stop. Yours does not have to."
+            },
+            "comeback": {
+                "subject": "{habitName} is still here for you",
+                "header": "{habitName} is still here for you",
+                "body1": "One check-in starts it again, and your first one back pays a comeback bonus.",
+                "body1WithPartner": "{partnerName} is still in. One check-in starts it again, and your first one back pays a comeback bonus.",
+                "body2": "A few missed days do not undo the days you already put in."
+            },
+            "comebackNoBonus": {
+                "subject": "{habitName} is still here for you",
+                "header": "{habitName} is still here for you",
+                "body1": "One check-in starts it again.",
+                "body1WithPartner": "{partnerName} is still in. One check-in starts it again.",
+                "body2": "A few missed days do not undo the days you already put in."
+            },
+            "freshStart": {
+                "subject": "Still want to start {habitName}?",
+                "header": "Still want to start {habitName}?",
+                "body1": "Day 1 is one tap. There is nothing to catch up on.",
+                "body1WithPartner": "{partnerName} is ready when you are. Day 1 is one tap, with nothing to catch up on.",
+                "body2": "Start small. One check-in is a real start."
+            }
+        },
+        "pactSeatReminder": {
+            "subject": "{fromName} is still waiting for you",
+            "header": "{fromName} is still waiting for you",
+            "dearUser": "Hey {toName}!",
+            "body1": "{fromName} invited you to do {habitName} together, and your spot is still open — for {daysLeft} more day(s)."
         },
         "coinsReceived": {
             "header": "You Earned Coins!",

@@ -7,7 +7,17 @@
         "edit": "Editar grupo",
         "join": "Unirse al grupo",
         "leave": "Salir del grupo",
+        "report": "Reportar grupo",
         "share": "Compartir enlace"
+      },
+      "report": {
+        "title": "¿Reportar este grupo?",
+        "message": "Los grupos reportados se revisan y se ocultan de Descubrir. No se le dice al creador del grupo quién lo reportó.",
+        "spam": "Spam o estafa",
+        "offensive": "Ofensivo",
+        "cancel": "Cancelar",
+        "success": "Gracias. Revisaremos este grupo.",
+        "error": "No se pudo enviar tu reporte. Inténtalo de nuevo."
       }
     },
     "user": {
@@ -40,6 +50,7 @@
     "phoneVerifiedSuccess": "Verificación de teléfono exitosa",
     "backendErrorMessage": "¡Ups! Algo salió mal.",
     "permissionsDenied": "Permisos denegados",
+    "profilePhotoNotSaved": "Foto no guardada",
     "phoneNumberAlreadyInUse": "Número de teléfono inválido",
     "loginError": "Error de inicio de sesión",
     "registrationError": "Error de registro",
@@ -86,6 +97,8 @@
     "backendErrorMessage": "Por favor, inténtalo de nuevo más tarde.",
     "duplicatePost": "Publicación duplicada",
     "cameraOrFilePermissionsDenied": "Los permisos de cámara o archivos fueron denegados. Por favor, habilítalos en la configuración de tu dispositivo.",
+    "profilePhotoUploadFailed": "No pudimos guardar tu foto. Revisa tu conexión e inténtalo de nuevo.",
+    "profilePhotoPickFailed": "No pudimos abrir esa foto. Prueba con otra.",
     "createRequiresLogin": "Inicia sesión para publicar un momento, compartir un evento o reclamar un espacio de negocio",
     "discoverRequiresLogin": "Ver contenido descubierto recientemente y pensamientos de personas de todo el mundo",
     "groupsRequireLogin": "Únete a grupos para eventos, discusiones de temas y más",
@@ -379,7 +392,8 @@
         "notifications": "Notificaciones",
         "tour": "Hacer un recorrido",
         "wallet": "Billetera",
-        "manageSpaces": "Mis Negocios"
+        "manageSpaces": "Mis Negocios",
+        "habitBuddy": "Compañero de hábitos"
       }
     },
     "imagePicker": {
@@ -438,6 +452,62 @@
       "title": "Termina tu perfil",
       "stepsLeft": "Quedan {count} pasos",
       "stepLeft": "Queda 1 paso"
+    },
+    "habitCompanion": {
+      "overline": "Tu compañero de hábitos",
+      "stageOf": "Etapa {stage} de {total}",
+      "tapHint": "Toca para cambiar su color",
+      "a11yLabel": "Tu compañero de hábitos: {stageName}. Etapa {stage} de {total}.",
+      "nextStage": "Siguiente: {stageName}",
+      "achievementsProgress": "Logros: {count} / {total}",
+      "daysProgress": "Días juntos: {count} / {total}",
+      "fullyGrown": "¡Completamente crecido! Mantén tus rachas para que siga brillando.",
+      "stages": {
+        "egg": {
+          "name": "Huevo",
+          "caption": "Algo se mueve adentro. Consigue tu primer logro para que eclosione."
+        },
+        "hatchling": {
+          "name": "Cría",
+          "caption": "Recién salido del cascarón y atento a ti. Sigue registrando tus hábitos."
+        },
+        "juvenile": {
+          "name": "Pequeño escalador",
+          "caption": "Crece rápido y se agarra firme. Tus hábitos están echando raíces."
+        },
+        "adult": {
+          "name": "Camaleón",
+          "caption": "Firme, seguro y lleno de color, igual que tu rutina."
+        },
+        "champion": {
+          "name": "Campeón del cambio",
+          "caption": "Coronado con todos los colores. Has creado hábitos que perduran."
+        },
+        "trailblazer": {
+          "name": "Pionero",
+          "caption": "Le ha crecido una cresta en el lomo. Marcas un ritmo que otros pueden seguir."
+        },
+        "winged": {
+          "name": "Ala naciente",
+          "caption": "Su primera ala se ha desplegado. Meses de hábitos constantes empiezan a elevarte."
+        },
+        "soaring": {
+          "name": "Surcacielos",
+          "caption": "Alas bien abiertas. Tu rutina te está llevando más lejos de lo que imaginabas."
+        },
+        "dragonkin": {
+          "name": "Linaje de dragón",
+          "caption": "Su corona se convirtió en cuernos dorados. Pocos compañeros llegan tan lejos."
+        },
+        "legend": {
+          "name": "Leyenda de los hábitos",
+          "caption": "Un año de constancia convirtió un pequeño huevo en una leyenda."
+        }
+      },
+      "celebration": {
+        "title": "¡Tu compañero de hábitos creció!",
+        "titleHatched": "¡Tu huevo eclosionó!"
+      }
     }
   },
   "forms": {
@@ -1102,6 +1172,7 @@
       "search": "Buscar",
       "social": "Social",
       "events": "Próximos eventos",
+      "groupEvents": "Eventos",
       "invite": "+",
       "media": "Multimedia",
       "news": "Noticias",
@@ -1117,7 +1188,8 @@
       "requestASpace": "Solicitar un espacio",
       "shareAThought": "Compartir un pensamiento",
       "uploadAMoment": "Crear un momento",
-      "captureAMoment": "Capturar un momento"
+      "captureAMoment": "Capturar un momento",
+      "leaveADrop": "Dejar un drop"
     },
     "filterActions": {
       "applyFilters": "Aplicar",
@@ -1396,7 +1468,9 @@
     },
     "directMessage": {
       "inputPlaceholder": "Escribe un mensaje...",
-      "noMessagesFound": "Sin mensajes recientes con {userName}"
+      "noMessagesFound": "Sin mensajes recientes con {userName}",
+      "reactHint": "Mantén presionado un mensaje para reaccionar",
+      "reactionFailed": "No se guardó esa reacción"
     },
     "editChat": {
       "headerTitleCreate": "Crear un grupo",
@@ -1421,12 +1495,29 @@
       "headerTitle": "Grupos",
       "pageTitle": "Grupos",
       "categories": {
-        "title": "Categorías"
+        "title": "Categorías",
+        "clear": "Borrar",
+        "names": {
+          "business": "Negocios",
+          "food": "Comida",
+          "general": "General",
+          "movies": "Películas",
+          "music": "Música",
+          "science": "Ciencia",
+          "sports": "Deportes",
+          "tech": "Tecnología"
+        }
       },
       "labels": {
         "description": "Descripción:",
-        "subtitle": "Titular:",
-        "memberCount": "{count} miembros"
+        "memberCount": "{count} miembros",
+        "memberCountOne": "1 miembro",
+        "joined": "Unido",
+        "joinGroup": "Unirse a {title}",
+        "lastMessageYou": "Tú: {text}",
+        "lastMessageFrom": "{name}: {text}",
+        "noMessagesYet": "Aún no hay mensajes",
+        "unreadCount": "{count} sin leer"
       },
       "noMyGroupsFound": "Aún no te has unido a ningún grupo. Descubre y únete a grupos para verlos aquí.",
       "discoverGroups": "Descubrir Grupos"
@@ -1440,7 +1531,8 @@
         "thisWeek": "Esta semana",
         "allTime": "Histórico",
         "everyone": "Todos",
-        "friends": "Amigos"
+        "friends": "Amigos",
+        "myLeague": "Mi liga"
       },
       "labels": {
         "you": "Tú",
@@ -1451,6 +1543,40 @@
       "info": {
         "noScores": "Aún no hay puntuaciones esta semana. ¡Usa la aplicación para ganar XP y reclamar tu lugar!",
         "noFriendScores": "Ninguna de tus conexiones ha ganado XP todavía. ¡Invita a tus amigos a unirse a la competencia!"
+      },
+      "leagues": {
+        "title": "Liga {league}",
+        "positionOf": "Liga {position} de {count}",
+        "promotionZone": "Los {count} primeros suben a {league}",
+        "demotionZone": "Los {count} últimos bajan a {league}",
+        "promotionZoneAccessibility": "En la zona de ascenso",
+        "demotionZoneAccessibility": "En la zona de descenso",
+        "topLeague": "Estás en la liga más alta. ¡Mantén tu lugar!",
+        "tooSmall": "Los ascensos y descensos empiezan cuando 5 personas compiten en esta liga.",
+        "promotionLine": "Línea de ascenso",
+        "demotionLine": "Línea de descenso",
+        "promotionLineAccessibility": "Línea de ascenso: todos los que están arriba suben de liga al terminar la semana",
+        "demotionLineAccessibility": "Línea de descenso: todos los que están abajo bajan de liga al terminar la semana",
+        "youArePromoting": "Estás sobre la línea de ascenso",
+        "youAreDemoting": "Estás bajo la línea de descenso — registra tu hábito hoy para salir",
+        "names": {
+          "habits": {
+            "seedling": "Musgo",
+            "sprout": "Jade",
+            "sapling": "Ámbar",
+            "bloom": "Coral",
+            "oak": "Zafiro",
+            "evergreen": "Prisma"
+          },
+          "therr": {
+            "wanderer": "Trotamundos",
+            "scout": "Explorador",
+            "pathfinder": "Guía",
+            "trailblazer": "Pionero",
+            "cartographer": "Cartógrafo",
+            "legend": "Leyenda"
+          }
+        }
       }
     },
     "manageNotifications": {
@@ -1488,11 +1614,12 @@
       "previewHeader": "Vista previa:"
     },
     "viewGroup": {
-      "noChatsFound": "No se encontraron mensajes",
+      "membersOnlyPlaceholder": "Únete a este grupo para publicar",
+      "noChatsFound": "Aún no hay mensajes. ¡Sé el primero en saludar!",
       "welcomeDialogTitle": "¡Bienvenido a tu nuevo grupo!",
       "welcomeDialogMessage": "Escribe un mensaje de bienvenida para iniciar la conversación y deja que los miembros sepan de qué trata este grupo.",
       "welcomeDialogDismiss": "Quizás después",
-      "noEventsFound": "No se encontraron eventos actuales o próximos. Este grupo no ha publicado ningún evento. Pide a un moderador que te nomine como anfitrión de eventos.",
+      "noEventsFound": "Aún no hay próximos eventos. Crea uno para reunir al grupo.",
       "noMembersFound": "No se encontraron miembros del grupo",
       "membershipStatuses": {
         "pending": "(Invitación pendiente)"
@@ -1504,7 +1631,8 @@
         "eventHost": "Anfitrión de eventos"
       },
       "buttons": {
-        "createEvent": "Crear Evento"
+        "createEvent": "Crear Evento",
+        "back": "Atrás"
       }
     },
     "viewSpace": {
@@ -2047,9 +2175,163 @@
       "privateNote": "Tu perfil es privado — quienes escaneen verán una vista limitada hasta que se conecten.",
       "missingEntity": "No se proporcionaron detalles del código QR.",
       "backButton": "Volver"
+    },
+    "drops": {
+      "headerTitle": "Drops",
+      "tabs": {
+        "received": "Para ti",
+        "sent": "Los que dejaste"
+      },
+      "buttons": {
+        "leaveADrop": "Déjale un drop a un amigo"
+      },
+      "labels": {
+        "fromUser": "De {userName}",
+        "forUser": "Para {userName}",
+        "aSpotTheyPicked": "Un lugar que eligió",
+        "aSpotYouPicked": "Un lugar que elegiste"
+      },
+      "status": {
+        "locked": "Bloqueado",
+        "opened": "Abierto",
+        "openedOn": "Abierto el {date}",
+        "expired": "Caducado"
+      },
+      "info": {
+        "noReceivedTitle": "Aún no hay nada esperándote",
+        "noReceivedBody": "Cuando un amigo te deje un drop, aparecerá aquí. Tendrás que ir al lugar para abrirlo.",
+        "noSentTitle": "No has dejado ningún drop",
+        "noSentBody": "Deja una nota o una foto en algún lugar para un amigo. Solo se abre cuando llega allí."
+      }
+    },
+    "createDrop": {
+      "headerTitle": "Dejar un drop",
+      "labels": {
+        "forWho": "¿Para quién es?",
+        "message": "Mensaje",
+        "photo": "Foto (opcional)",
+        "addPhoto": "Añadir una foto",
+        "where": "Dónde",
+        "locationReady": "Se dejará justo donde estás",
+        "locating": "Buscando tu ubicación…",
+        "locationUnavailable": "No encontramos tu ubicación. Toca para intentarlo de nuevo"
+      },
+      "placeholders": {
+        "message": "Di algo que solo verá cuando llegue aquí",
+        "placeName": "Nombra este lugar (p. ej. \"el banco junto a la fuente\")"
+      },
+      "buttons": {
+        "submit": "Dejar el drop",
+        "removePhoto": "Quitar foto"
+      },
+      "info": {
+        "intro": "Deja una nota o una foto justo aquí. Tu amigo sabrá dónde está, y solo se abre cuando venga a este lugar.",
+        "noFriends": "Puedes dejar drops a personas con las que estás conectado. Conéctate primero con un amigo.",
+        "whereHelp": "Tu amigo ve este lugar en un mapa para poder llegar. Un nombre le ayuda a encontrarlo.",
+        "needsRecipient": "Elige al menos un amigo.",
+        "needsLocation": "Activa la ubicación para fijar el drop aquí.",
+        "needsContent": "Añade un mensaje o una foto."
+      },
+      "alerts": {
+        "successTitle": "¡Drop dejado!",
+        "successBodyOne": "Le diremos a {userName} dónde encontrarlo.",
+        "successBodyMany": "Les diremos a tus {count} amigos dónde encontrarlo.",
+        "errorTitle": "No se pudo dejar el drop",
+        "tooManyRecipients": "Puedes elegir hasta {count} amigos"
+      }
+    },
+    "viewDrop": {
+      "headerTitle": "Drop",
+      "labels": {
+        "leftYouADrop": "{userName} te dejó un drop",
+        "waitingAt": "Te espera en {placeName}",
+        "waitingAtUnnamed": "Te espera en un lugar que eligió",
+        "distanceAway": "A {distance}",
+        "letThemKnow": "Avisar a {userName} de que lo abrí",
+        "fromUser": "De {userName}",
+        "youLeftThisFor": "Lo dejaste para {userName}",
+        "notOpenedYet": "Aún sin abrir",
+        "openedOn": "Abierto el {date}",
+        "expiredUnopened": "Caducó antes de abrirse",
+        "expiredTitle": "Este drop caducó",
+        "expiredBody": "El drop de {userName} caducó antes de que llegaras."
+      },
+      "info": {
+        "locked": "Hay un mensaje dentro. Ve al lugar para abrirlo.",
+        "lockedWithPhoto": "Hay algo dentro, con foto incluida. Ve al lugar para abrirlo.",
+        "notFoundTitle": "Este drop no está aquí",
+        "notFoundBody": "Puede que se haya eliminado o que fuera para otra persona."
+      },
+      "buttons": {
+        "open": "Estoy aquí. Ábrelo",
+        "directions": "Cómo llegar",
+        "dropOneBack": "Dejarle uno de vuelta",
+        "delete": "Eliminar este drop",
+        "dismiss": "Quitar de mis drops"
+      },
+      "alerts": {
+        "tooFarTitle": "Aún no has llegado",
+        "tooFarBody": "Estás a unos {distance}. Acércate más para abrirlo.",
+        "noLocationTitle": "No encontramos tu ubicación",
+        "noLocationBody": "Activa los servicios de ubicación e inténtalo de nuevo.",
+        "openFailedTitle": "No se pudo abrir el drop"
+      },
+      "confirm": {
+        "deleteTitle": "¿Eliminar este drop?",
+        "deleteBody": "Tu amigo ya no podrá abrirlo.",
+        "dismissTitle": "¿Quitar este drop?",
+        "dismissBody": "Desaparecerá de tus drops. No se avisará a quien lo dejó.",
+        "delete": "Eliminar",
+        "dismiss": "Quitar",
+        "cancel": "Cancelar"
+      }
+    },
+    "habitBuddy": {
+      "headerTitle": "Compañero de hábitos",
+      "actions": {
+        "giveTreat": "Dar un premio",
+        "playJingle": "Tocar una melodía"
+      },
+      "stats": {
+        "achievements": "Logros",
+        "daysTogether": "Días juntos",
+        "treatsGiven": "Premios dados"
+      },
+      "nextStageTitle": "Siguiente etapa",
+      "growthPathTitle": "Camino de crecimiento",
+      "path": {
+        "reached": "Alcanzada",
+        "now": "Ahora",
+        "requirements": "{achievements} logros · {days} días juntos",
+        "requirementsAchievementsOnly": "{achievements} logro para eclosionar"
+      },
+      "viewAchievements": "Ver logros",
+      "reactions": {
+        "treat1": "¡Mmm! ¡Gracias!",
+        "treat2": "¡Crujiente! ¡Mi favorito!",
+        "treat3": "Ñam ñam ñam... ¿me das otro?",
+        "treat4": "¡Siempre sabes lo que me gusta!",
+        "jingle1": "¡Esa me hace enroscar la cola!",
+        "jingle2": "¡Hora de bailar!",
+        "jingle3": "¡Otra vez! ¡Otra vez!",
+        "eggTreat": "El huevo se mueve. ¡Alguien ahí dentro tiene hambre!",
+        "eggJingle": "El huevo se mece al ritmo."
+      }
     }
   },
   "modals": {
+    "appUpdatePrompt": {
+      "recommended": {
+        "header": "Actualización disponible",
+        "message": "Hay una nueva versión de {appName} con correcciones y mejoras. Actualiza para obtener lo más reciente."
+      },
+      "required": {
+        "header": "Actualización necesaria",
+        "message": "Esta versión de {appName} ya no es compatible. Actualiza para seguir usando la aplicación."
+      },
+      "notNow": "Ahora no",
+      "update": "Actualizar"
+    },
     "appReviewPrompt": {
       "sentiment": {
         "header": "¿Te gusta {appName}?",
@@ -2213,6 +2495,10 @@
       "placeholder": "Añade un comentario (opcional)",
       "confirm": "Republicar",
       "cancel": "Cancelar"
+    },
+    "fullScreenImage": {
+      "close": "Cerrar imagen",
+      "profilePictureLabel": "Foto de perfil a tamaño completo de {userName}"
     }
   },
   "permissions": {
@@ -2671,12 +2957,15 @@
         "block": "¿Bloquear a este usuario?",
         "connect": "Agregar conexión",
         "message": "Enviar mensaje",
+        "acceptConnection": "Aceptar solicitud",
         "pendingConnection": "Solicitud pendiente",
         "report": "¿Reportar a este usuario?",
         "syncSocials": "Sincronizar redes sociales",
         "shareALink": "Copiar enlace de perfil",
         "unconnect": "¿Eliminar conexión?",
-        "myQRCodes": "Mostrar mis códigos QR"
+        "myQRCodes": "Mostrar mis códigos QR",
+        "leaveADrop": "Dejarle un drop",
+        "myDrops": "Mis drops"
       },
       "buttons": {
         "editProfile": "Editar perfil",

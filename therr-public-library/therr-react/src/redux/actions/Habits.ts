@@ -1,11 +1,14 @@
 import { HabitsActionTypes } from '../../types/redux/habits';
 import { ContentActionTypes } from '../../types/redux/content';
 import HabitGoalsService, { ICreateHabitGoalBody, IUpdateHabitGoalBody } from '../../services/HabitGoalsService';
-import PactsService, { ICreatePactBody, IBulkInvitePactBody } from '../../services/PactsService';
+import PactsService, { ICreatePactBody, IBulkInvitePactBody, ISetPactPledgeBody } from '../../services/PactsService';
 import HabitCheckinsService, { ICreateCheckinBody, IUpdateCheckinBody } from '../../services/HabitCheckinsService';
 import StreaksService from '../../services/StreaksService';
 import DailyStreakService from '../../services/DailyStreakService';
-import UserHabitsService, { ICreateUserHabitBody } from '../../services/UserHabitsService';
+import UserHabitsService, {
+    ICreateUserHabitBody,
+    IUserHabitNotificationPreferencesBody,
+} from '../../services/UserHabitsService';
 import JournalService, { ICreateJournalEntryBody, IUpdateJournalEntryBody } from '../../services/JournalService';
 import HabitsLifetimeService, { IVerifyLifetimePurchaseBody } from '../../services/HabitsLifetimeService';
 import HabitsPremiumService, { IVerifyPremiumPurchaseBody } from '../../services/HabitsPremiumService';
@@ -194,6 +197,50 @@ const Habits = {
         });
         return response.data;
     }),
+
+    // `userId` is the caller: the endpoint only ever touches the caller's own membership, and the
+    // reducer needs it to find that member row.
+    setPactPledge: (id: string, userId: string, data: ISetPactPledgeBody) => (dispatch: any) => PactsService
+        .setPledge(id, data).then((response) => {
+            dispatch({
+                type: HabitsActionTypes.SET_PACT_MEMBER_PLEDGE,
+                data: { pactId: id, userId, pledge: response.data?.pledge ?? null },
+            });
+            return response.data;
+        }),
+
+    removePactPledge: (id: string, userId: string) => (dispatch: any) => PactsService
+        .removePledge(id).then((response) => {
+            dispatch({
+                type: HabitsActionTypes.SET_PACT_MEMBER_PLEDGE,
+                data: { pactId: id, userId, pledge: null },
+            });
+            return response.data;
+        }),
+
+    // Open pacts. Only the two that change a pact already in the store are actions; the open-pact
+    // list and a pact's join requests are screen-local reads (PactsService directly).
+    setPactOpen: (id: string, isOpen: boolean) => (dispatch: any) => PactsService
+        .setOpen(id, isOpen).then((response) => {
+            dispatch({
+                type: HabitsActionTypes.SET_PACT_OPEN,
+                data: { pactId: id, isOpen: !!response.data?.isOpen },
+            });
+            return response.data;
+        }),
+
+    // Approving changes the pact's membership — and may start it — but the endpoint answers with
+    // the bare pact row, so the hydrated detail is re-read rather than patched.
+    approvePactJoinRequest: (id: string, requestId: string) => (dispatch: any) => PactsService
+        .approveJoinRequest(id, requestId)
+        .then(() => PactsService.get(id))
+        .then((response: any) => {
+            dispatch({
+                type: HabitsActionTypes.GET_PACT_DETAILS,
+                data: response.data,
+            });
+            return response.data;
+        }),
 
     // Checkins
     getTodayCheckins: (habitGoalId?: string, timeZone?: string) => (dispatch: any) => HabitCheckinsService
@@ -428,6 +475,50 @@ const Habits = {
         .then((response: any) => {
             dispatch({
                 type: HabitsActionTypes.CONTINUE_SOLO_USER_HABIT,
+                data: response.data,
+            });
+            return response.data;
+        }),
+
+    /**
+     * Pause / resume a habit. Both answer with `{ habit, ... }` (the full detail under `habit`),
+     * which the reducer merges in; the rest of the body — the reminder dates, or whether a resume
+     * was an undo — is returned for the screen to describe. A 409 rejects with the axios error so
+     * the caller can read `error` / `pauseAvailableOn`.
+     */
+    pauseUserHabit: (id: string, data: { timeZone?: string } = {}) => (dispatch: any) => UserHabitsService.pause(id, data)
+        .then((response: any) => {
+            dispatch({
+                type: HabitsActionTypes.PAUSE_USER_HABIT,
+                data: response.data?.habit,
+            });
+            return response.data;
+        }),
+
+    resumeUserHabit: (id: string, data: { timeZone?: string } = {}) => (dispatch: any) => UserHabitsService.resume(id, data)
+        .then((response: any) => {
+            dispatch({
+                type: HabitsActionTypes.RESUME_USER_HABIT,
+                data: response.data?.habit,
+            });
+            return response.data;
+        }),
+
+    /**
+     * Flip one or more of a habit's notification categories.
+     *
+     * Send only what changed. The endpoint writes a partial, so a screen that
+     * knows about three categories cannot reset a fourth it has never heard of —
+     * which is what keeps an older install from undoing a preference set on a
+     * newer one. The reducer merges the returned row the same way archive does.
+     */
+    updateHabitNotificationPreferences: (
+        id: string,
+        data: IUserHabitNotificationPreferencesBody,
+    ) => (dispatch: any) => UserHabitsService.updateNotificationPreferences(id, data)
+        .then((response: any) => {
+            dispatch({
+                type: HabitsActionTypes.UPDATE_USER_HABIT_NOTIFICATION_PREFERENCES,
                 data: response.data,
             });
             return response.data;

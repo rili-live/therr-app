@@ -363,9 +363,10 @@ class UsersService {
         url: `/users-service/users/achievements/${userId}/public`,
     });
 
-    // Leaderboards
+    // Leaderboards. `league` ranks the requester's own leaderboard league; while leagues are not
+    // running for the brand the server answers it with the global board (see the response `scope`).
     getLeaderboard = (args?: {
-        scope?: 'global' | 'connections';
+        scope?: 'global' | 'connections' | 'league';
         period?: 'week' | 'allTime';
         limit?: number;
     }) => {
@@ -379,6 +380,12 @@ class UsersService {
             url: `/users-service/users/leaderboards?${queryParams}`,
         });
     };
+
+    // Reports an app open. The server pays leaderboard XP for the first few of each day.
+    recordAppOpen = () => axios({
+        method: 'post',
+        url: '/users-service/users/leaderboards/app-opens',
+    });
 
     requestRewardsExchange = (amount: number, provider: string) => axios({
         method: 'post',

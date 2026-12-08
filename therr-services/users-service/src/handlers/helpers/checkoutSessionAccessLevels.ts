@@ -245,6 +245,19 @@ export const mergeAccessLevels = (existing: any, granted: AccessLevels[]): strin
 };
 
 /**
+ * The inverse of `mergeAccessLevels`: the account's levels with exactly `removed`
+ * taken out, order-stable.
+ *
+ * Names what to take away rather than what to keep, so a level nobody listed —
+ * EMAIL_VERIFIED, SUPER_ADMIN, HABITS_LIFETIME when revoking a subscription — can
+ * never be dropped by accident. A caller that reads the user without selecting
+ * `accessLevels` gets `[]` back here; callers must select it explicitly (see the
+ * § 1.5 lockout in docs/WORK_IN_PROGRESS.md) and must not write when nothing changed.
+ */
+export const removeAccessLevels = (existing: any, removed: AccessLevels[]): string[] => (existing || [])
+    .filter((level: string) => !(removed as string[]).includes(level));
+
+/**
  * The login shape: grant an *existing* account whatever its checkout session entitles it to,
  * and hand back the user object the session token should be minted from.
  *

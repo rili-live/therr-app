@@ -30,8 +30,10 @@ jest.mock('../main/redux/actions/UsersActions', () => ({
     },
 }));
 
+const mockReconnectSocketWithToken = jest.fn();
 jest.mock('../main/socket-io-middleware', () => ({
     socketIO: { disconnect: jest.fn() },
+    reconnectSocketWithToken: (...args: any[]) => mockReconnectSocketWithToken(...args),
 }));
 
 const mockRefreshToken = jest.fn();
@@ -39,6 +41,12 @@ jest.mock('therr-react/services', () => ({
     UsersService: {
         refreshToken: (...args: any[]) => mockRefreshToken(...args),
     },
+}));
+
+const mockGetAppCheckToken = jest.fn();
+jest.mock('../main/utilities/appCheck', () => ({
+    ...jest.requireActual('../main/utilities/appCheck'),
+    getAppCheckToken: (...args: any[]) => mockGetAppCheckToken(...args),
 }));
 
 import { SocketClientActionTypes } from 'therr-js-utilities/constants';
@@ -102,8 +110,12 @@ describe('interceptors', () => {
         axios.defaults.adapter = mockAdapter;
     });
 
-    afterEach(() => {
-        jest.runAllTimers();
+    afterEach(async () => {
+        // Drain the refresh retry chain while timers are still fake. A sync runAllTimers()
+        // fires the pending retry, but its promise chain schedules the next retry after
+        // useRealTimers() — a real 3s timer that logs once this file is torn down, which
+        // makes Jest exit 1 with every test passing.
+        await jest.runAllTimersAsync();
         jest.useRealTimers();
         (axios.interceptors.request as any).handlers = [];
         (axios.interceptors.response as any).handlers = [];
@@ -315,6 +327,41 @@ describe('interceptors', () => {
                 type: SocketClientActionTypes.UPDATE_USER,
                 data: { details: { idToken: 'new-id-token' } },
             });
+            // Regression: the socket authenticates against its handshake token, so it must be
+            // re-opened with the refreshed one. Otherwise the server answers UNAUTHORIZED, the
+            // socket is disconnected for good, and DMs sent afterwards are silently dropped.
+            expect(mockReconnectSocketWithToken).toHaveBeenCalledWith(store.getState().user);
+        });
+
+        it('does not re-refresh or logout when the socket reconnect throws after a successful refresh', async () => {
+            const error401 = {
+                config: { url: '/api/data', _isRetry: false, headers: {}, adapter: mockAdapter },
+                response: { status: 401, data: {} },
+                message: 'Unauthorized',
+            };
+
+            (SecureStorage.getItem as jest.Mock)
+                .mockResolvedValueOnce('old-refresh-token')
+                .mockResolvedValueOnce(JSON.stringify({ id: '1' }));
+            (SecureStorage.setItem as jest.Mock).mockResolvedValue(undefined);
+            mockRefreshToken.mockResolvedValueOnce({
+                data: { idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+            });
+            mockReconnectSocketWithToken.mockImplementationOnce(() => {
+                throw new Error('socket exploded');
+            });
+
+            const promise = responseInterceptorError(error401);
+            await flushAsync();
+            await jest.advanceTimersByTimeAsync(3000);
+            await flushAsync();
+            await promise.catch(() => {});
+
+            // Regression: a socket failure inside the refresh chain fell into the refresh catch, which
+            // treated it as a transient refresh failure and refreshed again with a rotated token.
+            expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+            expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+            expect(mockAdapter).toHaveBeenCalled();
         });
 
         it('does NOT logout or corrupt storage when refresh returns no tokens', async () => {
@@ -343,6 +390,7 @@ describe('interceptors', () => {
             expect(SecureStorage.setItem).not.toHaveBeenCalledWith('therrRefreshToken', undefined);
             // And we must not log the user out on a malformed (non-auth) response
             expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+            expect(mockReconnectSocketWithToken).not.toHaveBeenCalled();
         });
     });
 
@@ -375,6 +423,33 @@ describe('interceptors', () => {
 
             // getItem should not have been called again — isRefreshing blocks a new refresh
             expect((SecureStorage.getItem as jest.Mock).mock.calls.length).toBe(getItemCallCount);
+        });
+    });
+
+    describe('App Check token', () => {
+        const sentHeaders = () => (mockAdapter as jest.Mock).mock.calls[0][0].headers;
+
+        it('attaches a token to the requests that send a verification text', async () => {
+            mockGetAppCheckToken.mockResolvedValueOnce('app-check-token');
+
+            await axios.post('/phone/register/start', {});
+
+            expect(sentHeaders()['x-firebase-appcheck']).toBe('app-check-token');
+        });
+
+        it('sends the request without the header when no token is available', async () => {
+            mockGetAppCheckToken.mockResolvedValueOnce(undefined);
+
+            await axios.post('/phone/auth/start', {});
+
+            expect(sentHeaders()['x-firebase-appcheck']).toBeUndefined();
+        });
+
+        it('never fetches a token for other requests', async () => {
+            await axios.get('/users-service/users/me');
+
+            expect(mockGetAppCheckToken).not.toHaveBeenCalled();
+            expect(sentHeaders()['x-firebase-appcheck']).toBeUndefined();
         });
     });
 });

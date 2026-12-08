@@ -31,6 +31,8 @@ const config = {
     previousRecordDays: 9,
     daysRemaining: 3,
     rank: 4,
+    pointsBehind: 30,
+    hoursLeft: 9,
 };
 
 // The only iOS bundle id TherrMobile.xcodeproj builds. Niche branches change
@@ -52,7 +54,12 @@ const DATA_ONLY_TYPES = [
     PushNotifications.Types.nudgeSpaceEngagement,
     PushNotifications.Types.newThoughtReplyReceived,
     PushNotifications.Types.newThoughtRepostReceived,
+    PushNotifications.Types.dropReceived,
+    PushNotifications.Types.dropOpened,
     PushNotifications.Types.leaderboardRankMilestone,
+    PushNotifications.Types.leaderboardRankLost,
+    PushNotifications.Types.leaderboardPodiumWithinReach,
+    PushNotifications.Types.leaderboardDemotionRisk,
     PushNotifications.Types.streakAtRisk,
     // Moved off the display path so Notifee can render its "Check In" action
     // button — the OS-rendered path cannot carry one. See the DEPLOY ORDER note
@@ -72,6 +79,8 @@ const DATA_ONLY_TYPES = [
     PushNotifications.Types.partnerCheckedIn,
     PushNotifications.Types.partnerMissedDay,
     PushNotifications.Types.partnerCelebrated,
+    // Pact chat: data-only like the partner family above; iOS gets an alert and the tap carries pactId.
+    PushNotifications.Types.pactMessage,
     PushNotifications.Types.pactInvitation,
     PushNotifications.Types.pactNudge,
     PushNotifications.Types.pactAccepted,
@@ -117,11 +126,32 @@ const DISPLAY_TYPES = [
     // tray whether or not the app is running, because the whole point is that
     // the user learns the net caught them rather than inferring it later.
     PushNotifications.Types.streakFreezeUsed,
+    // A charity pledge reminder. Display for the same reason, and because it needs no
+    // action button — so it renders on installed builds before the mobile half ships.
+    PushNotifications.Types.pledgeMissed,
+    // Open pacts. Display for the same reason as `pledgeMissed`: no action button, and they
+    // render on installed builds before any manifest change ships.
+    PushNotifications.Types.pactJoinRequested,
+    PushNotifications.Types.pactJoinApproved,
+    PushNotifications.Types.openPactSuggestion,
+    PushNotifications.Types.openPactAvailable,
+    // Onboarding nurture (#3011): display, no action button, renders on installed builds.
+    PushNotifications.Types.habitsFirstHabitNudge,
+    PushNotifications.Types.pactInviteUnclaimed,
+    PushNotifications.Types.habitsFounderOffer,
+    PushNotifications.Types.habitsNewYearPact,
+    PushNotifications.Types.habitsSoloGraceEnding,
+    PushNotifications.Types.pactAutoContinued,
+    // Growth loops: display, no action button.
+    PushNotifications.Types.challengeJoined,
+    PushNotifications.Types.habitsReferralRewardEarned,
     PushNotifications.Types.pactDeclined,
     PushNotifications.Types.morningMotivation,
     // The one lifecycle message aimed at someone who has stopped opening the
     // app, so it has to render even when the app never wakes to handle it.
     PushNotifications.Types.habitComeback,
+    // Same reasoning: aimed at someone who stepped away on purpose.
+    PushNotifications.Types.habitPauseReminder,
 ];
 
 describe('firebaseAdmin brand routing', () => {
@@ -169,6 +199,73 @@ describe('firebaseAdmin brand routing', () => {
 
             expect(message.apns.headers['apns-push-type']).to.equal('alert');
             expect(message.apns.payload.aps.alert.title).to.be.a('string').that.is.not.empty;
+        });
+
+        it('routes the rank-lost push through the milestone intent action so existing installs can open it', () => {
+            // leaderboardRankLost has no intent action of its own on purpose: borrowing the
+            // milestone's means no manifest change and no new build before it is tappable.
+            const message: any = createMessage(
+                PushNotifications.Types.leaderboardRankLost,
+                {},
+                config,
+                BrandVariations.HABITS,
+            );
+
+            expect(message.data.clickActionId).to.equal('com.therr.mobile.habits.LEADERBOARD_RANK_MILESTONE');
+            expect(message.data.notificationPressActionId).to.equal(PushNotifications.PressActionIds.leaderboardView);
+            expect(message.data.notificationBody).to.contain('partner').and.to.contain('#4');
+        });
+
+        it('renders the podium-within-reach gap and countdown, opening the leaderboard', () => {
+            const message: any = createMessage(
+                PushNotifications.Types.leaderboardPodiumWithinReach,
+                {},
+                config,
+                BrandVariations.HABITS,
+            );
+
+            expect(message.data.clickActionId).to.equal('com.therr.mobile.habits.LEADERBOARD_RANK_MILESTONE');
+            expect(message.data.notificationPressActionId).to.equal(PushNotifications.PressActionIds.leaderboardView);
+            expect(message.data.notificationBody).to.contain('#4').and.to.contain('30 XP').and.to.contain('9 hours');
+        });
+
+        it('renders the demotion-risk gap in hours on the last two days, opening the leaderboard', () => {
+            const message: any = createMessage(
+                PushNotifications.Types.leaderboardDemotionRisk,
+                {},
+                {
+                    ...config, rank: 14, pointsBehind: 12, hoursLeft: 33,
+                },
+                BrandVariations.HABITS,
+            );
+
+            expect(message.data.clickActionId).to.equal('com.therr.mobile.habits.LEADERBOARD_RANK_MILESTONE');
+            expect(message.data.notificationPressActionId).to.equal(PushNotifications.PressActionIds.leaderboardView);
+            expect(message.data.notificationBody).to.contain('#14').and.to.contain('12 XP').and.to.contain('33 hours');
+        });
+
+        it('renders the demotion-risk countdown in whole days earlier in the week', () => {
+            const message: any = createMessage(
+                PushNotifications.Types.leaderboardDemotionRisk,
+                {},
+                {
+                    ...config, rank: 14, pointsBehind: 12, hoursLeft: 58,
+                },
+                BrandVariations.HABITS,
+            );
+
+            expect(message.data.notificationBody).to.contain('3 days').and.not.to.contain('hours');
+        });
+
+        it('falls back to anonymous rank-lost copy when the overtaker has no name', () => {
+            const message: any = createMessage(
+                PushNotifications.Types.leaderboardRankLost,
+                {},
+                { ...config, fromUserName: '' },
+                BrandVariations.HABITS,
+            );
+
+            expect(message.data.notificationBody).to.contain('Someone').and.to.contain('#4');
         });
     });
 

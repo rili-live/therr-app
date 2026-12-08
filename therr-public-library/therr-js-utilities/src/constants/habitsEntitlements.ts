@@ -4,10 +4,12 @@ import AccessLevels from './enums/AccessLevels';
  * The access levels that lift every Friends with Habits free-tier limit.
  *
  * Three entries, three different reasons:
- *   - HABITS_LIFETIME — the one-time founder purchase (Google Play Billing).
- *   - HABITS_PREMIUM  — the $6.99/month recurring subscription (Google Play
- *     Billing), granted by the users-service habitsPremium handler on a verified
- *     purchase and stripped when the subscription lapses. Listing it here is why
+ *   - HABITS_LIFETIME — the one-time Founder Pass (Google Play Billing), or the
+ *     referral reward.
+ *   - HABITS_PREMIUM  — the Plus subscription (Google Play Billing, monthly or
+ *     annual base plan), granted by the users-service habitsPremium handler on a
+ *     verified purchase and removed when it lapses or is refunded
+ *     (users-service handlers/helpers/subscriptionReconcile.ts). Listing it here is why
  *     the subscription required no change at any free-tier gate.
  *   - SUPER_ADMIN     — so support and QA can reproduce a paid account without
  *     a real purchase.

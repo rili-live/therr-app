@@ -25,6 +25,14 @@ import * as globalConfig from '../../../../../global-config';
 import handleHttpError from '../../utilities/handleHttpError';
 import { getMappedSocialSyncResults } from '../socialSync';
 import { createOrUpdateAchievement } from './achievements';
+import {
+    asUsernameReferralCode,
+    connectReferralInviter,
+    findReferralInviterId,
+    rewardReferralInviter,
+} from './usernameReferral';
+import { awardLeaderboardPoints } from './leaderboards';
+import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
 import { oAuthFacebook } from '../../api/oauth2';
 import * as facebook from '../../api/facebook';
 
@@ -157,6 +165,15 @@ const isCompletedConnection = (connection?: { [key: string]: any }) => !!connect
 const isUserInfoPublic = (user, connection) => connection?.isMe || user.settingsIsProfilePublic
     || isCompletedConnection(connection);
 
+/**
+ * True when the profile owner sent the viewer a connection request that is still awaiting the viewer's answer,
+ * so the client can offer an accept action instead of a dead "Request Pending" label
+ * @returns boolean
+ */
+const isIncomingConnectionRequest = (targetUserId, connection?: { [key: string]: any }) => !!connection
+    && connection.requestStatus === UserConnectionTypes.PENDING
+    && connection.requestingUserId === targetUserId;
+
 const getUserProfileResponse = (userResult, friendship: undefined | { [key: string]: any }, connectionCount: number, socialSyncs) => {
     // Only select specific properties should be returned
     const sanitizedUserResult: any = {
@@ -197,6 +214,7 @@ const getUserProfileResponse = (userResult, friendship: undefined | { [key: stri
                     || friendship.requestStatus === UserConnectionTypes.PENDING
                     || friendship.requestStatus === UserConnectionTypes.BLOCKED)
                 : false,
+            hasIncomingConnectionRequest: isIncomingConnectionRequest(userResult.id, friendship),
             connectionCount,
             socialSyncs,
             appBrands: deriveAppBrands(userResult.brandVariations),
@@ -228,6 +246,7 @@ const getUserProfileResponse = (userResult, friendship: undefined | { [key: stri
                 || friendship.requestStatus === UserConnectionTypes.PENDING
                 || friendship.requestStatus === UserConnectionTypes.BLOCKED)
             : false,
+        hasIncomingConnectionRequest: isIncomingConnectionRequest(userResult.id, friendship),
         connectionCount,
         socialSyncs,
     };
@@ -337,6 +356,25 @@ const computeAccessLevelsAfterProfileUpdate = (
     return hasChanged ? JSON.stringify([...next]) : undefined;
 };
 
+// Access levels for a returning SSO login. The provider has verified the e-mail, so the user
+// is at least EMAIL_VERIFIED_MISSING_PROPERTIES — but EMAIL_VERIFIED (full app access, skipping
+// CreateProfile) only once the profile is complete. This used to be an if/else-if, which on a
+// username-less user's *second* login (already holding MISSING_PROPERTIES) fell through to the
+// else and granted EMAIL_VERIFIED, putting blank names on the leaderboard (#3033).
+// Never demotes: a complete user who still holds MISSING_PROPERTIES keeps it alongside.
+const computeSSOLoginAccessLevels = (
+    existingAccessLevels: string[] | undefined,
+    isMissingUserProps: boolean,
+): string[] => {
+    const next = new Set(existingAccessLevels || []);
+    if (isMissingUserProps) {
+        next.add(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES);
+    } else {
+        next.add(AccessLevels.EMAIL_VERIFIED);
+    }
+    return [...next];
+};
+
 // A profile is considered "complete" (eligible for EMAIL_VERIFIED) once it has a
 // username. Phone number and first/last name are intentionally NOT required here
 // so new users — especially invited users — can reach the app immediately with
@@ -352,6 +390,18 @@ const isUserProfileIncomplete = (updateArgs, existingUser?) => {
     // NOTE: The user update query does not nullify missing properties when the respective property already exists in the DB
     return !(updateArgs.userName || existingUser.userName);
 };
+
+// Registration XP for an invite placeholder (created by `createUserHelper` with
+// `userByInviteDetails`, which skips the award because the invitee hasn't registered yet) is paid
+// on the invitee's first sign-in instead (#3101). Two durable facts identify that sign-in:
+//   - `hasAgreedToTerms === false` — only a placeholder is created without it, so a self-registered
+//     or SSO-created account (paid at creation) never matches. CreateProfile sets it once agreed.
+//   - `loginCount === 0` — the row before this session's bump, so the award happens once. The
+//     looser `loginCount < 2` the first-login side effects use would pay twice.
+// Strict comparisons: a partial row missing either column pays nothing.
+const shouldPayClaimedInviteRegistrationXp = (userRow: any): boolean => (
+    userRow?.hasAgreedToTerms === false && Number(userRow?.loginCount) === 0
+);
 
 const createUserHelper = (
     headers: InternalConfigHeaders,
@@ -549,6 +599,19 @@ const createUserHelper = (
                         traceArgs: { 'error.message': err?.message, inviteId: matchedInvite.id },
                     });
                 });
+            }
+
+            // Registration XP, so a new user shows up on this week's leaderboard straight away.
+            // Paid once because the account is created once. Not for a placeholder account made
+            // when someone else invites an unknown email — that person hasn't registered.
+            // It is paid later, on the invitee's first sign-in (`shouldPayClaimedInviteRegistrationXp`, #3101).
+            // Never throws: a failed award is logged inside. No rank-milestone detection: signing
+            // up is not a climb, and must not push an engaged user off the podium (#3100).
+            if (!userByInviteDetails) {
+                awardLeaderboardPoints({
+                    ...headers,
+                    'x-userid': user.id,
+                }, LeaderboardXpValues.registration, 'registration', { skipRankMilestones: true });
             }
 
             if (hasInviteCode) {
@@ -784,6 +847,10 @@ interface IValidateCredentials {
         userEmail: string;
         userFirstName: string;
         userLastName: string;
+        /** Magic invite-link token, forwarded by the client on a first-time SSO sign-up (#3259). */
+        inviteToken?: string;
+        /** The inviter's username (share link / typed referral code), on a first-time SSO sign-up. */
+        inviteCode?: string;
     };
 }
 
@@ -854,12 +921,34 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
                         );
                 }
                 if (!existingUsersFromFBEmail.length) {
+                    // First-time SSO is a sign-up, so it honours the invite the e-mail form would
+                    // have (#3259): the invite-link token (accepted invite, inviter connection) and
+                    // a username referral (rewards both sides, connects them). The referral only
+                    // counts when the username exists, so an arbitrary code earns no coins. A
+                    // PACT-XXXX claim code is not handled here; the mobile pact-claim flow redeems
+                    // it after sign-in with its own identity check.
+                    const referralCode = asUsernameReferralCode(reqBody.inviteCode);
+                    const inviterId = referralCode ? await findReferralInviterId(referralCode) : undefined;
+                    const inviteToken = typeof reqBody.inviteToken === 'string' && reqBody.inviteToken
+                        ? reqBody.inviteToken
+                        : undefined;
+
                     return createUserHelper(headers, {
                         email: reqBody.userEmail || fbUserEmail,
                         firstName: reqBody.userFirstName || fbUserFirstName,
                         lastName: reqBody.userLastName || fbUserLastName,
                         phoneNumber: reqBody.userPhoneNumber || (reqBody.ssoProvider === 'apple' ? 'apple-sso' : undefined),
-                    }, { isSSO: true }).then((user) => [true, user, response]);
+                    }, {
+                        isSSO: true,
+                        hasInviteCode: !!inviterId,
+                        inviteToken,
+                    }).then((user) => {
+                        if (inviterId && user?.id && inviterId !== user.id) {
+                            rewardReferralInviter(headers as any, inviterId);
+                            connectReferralInviter(inviterId, user.id);
+                        }
+                        return [true, user, response];
+                    });
                 }
             }
 
@@ -870,16 +959,10 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
 
             // Verify user because they are using email SSO
             const isMissingUserProps = isUserProfileIncomplete(dbUserResults[0], false);
-            const userAccessLevels = new Set(
-                dbUserResults[0].accessLevels,
-            );
-            if (isMissingUserProps && !userAccessLevels.has(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES)) {
-                userAccessLevels.add(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES);
-            } else if (!userAccessLevels.has(AccessLevels.EMAIL_VERIFIED)) {
-                userAccessLevels.add(AccessLevels.EMAIL_VERIFIED);
-            }
-
-            return [true, { ...dbUserResults[0], accessLevels: [...userAccessLevels] }, response];
+            return [true, {
+                ...dbUserResults[0],
+                accessLevels: computeSSOLoginAccessLevels(dbUserResults[0].accessLevels, isMissingUserProps),
+            }, response];
         });
     }
 
@@ -928,8 +1011,10 @@ export {
     getUserHelper,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,
+    computeSSOLoginAccessLevels,
     createUserHelper,
     validateCredentials,
     redactUserCreds,
     getUserOrgsIdsFromHeaders,
+    shouldPayClaimedInviteRegistrationXp,
 };

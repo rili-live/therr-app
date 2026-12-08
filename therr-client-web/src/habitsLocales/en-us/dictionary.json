@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "title": "Friends with Habits — Habit Tracker with an Accountability Partner",
+    "description": "The habit app you do with a friend. Make a pact, check in each day with a photo or a note, and share one streak. Free on Android and the web.",
+    "ogImageAlt": "Friends with Habits — habits that stick when a friend's on the hook too."
+  },
+  "languageSwitcher": {
+    "ariaLabel": "Change language",
+    "listAriaLabel": "Select language"
+  },
+  "header": {
+    "homeAriaLabel": "Friends with Habits home",
+    "navAriaLabel": "Page sections",
+    "howItWorks": "How it works",
+    "whyItWorks": "Why it works",
+    "founderOffer": "Founder Pass",
+    "faq": "FAQ",
+    "blog": "Blog",
+    "signIn": "Sign in",
+    "getTheApp": "Get the app",
+    "myHabits": "My habits"
+  },
+  "hero": {
+    "motto": "Friends don't let friends give up on change.",
+    "headlineHtml": "Habits that stick when a friend's <em>on the hook</em> too.",
+    "lede": "Pick a habit, bring one friend, and check in each day. You see their check-ins, they see yours, and you share one streak. Start on your own today and invite them when you're ready.",
+    "googlePlayCta": "Get it on Google Play",
+    "registerCta": "Create your account",
+    "iosCta": "iPhone? Join the waitlist",
+    "ctaNoteHtml": "Free on Google Play and in any browser, with up to {freeHabitLimit} active habits at a time. On iPhone? Sign up and check in on the web today.",
+    "highlightsAriaLabel": "Highlights",
+    "chipFree": "Free on Android and the web",
+    "chipPhotoProof": "Photo or note proof",
+    "chipSoloStart": "Start solo, invite later"
+  },
+  "newYear": {
+    "heroEyebrow": "New year? Make your resolution a pact.",
+    "closerHeading": "Start the new year with a friend.",
+    "closerBody": "Pick the habit you want this year, invite one friend, and check in together from January 1."
+  },
+  "demo": {
+    "pactTitle": "Morning run",
+    "pactSubHtml": "Maya &amp; Theo &middot; every day, 6:30am",
+    "streak": "23-day streak",
+    "firstWho": "Maya checked in",
+    "firstWhatHtml": "Photo proof &middot; 6:41am &middot; \"5k, done before coffee\"",
+    "secondWho": "Theo checked in",
+    "secondWhatHtml": "Note &middot; 7:02am &middot; \"Rain. Ran anyway. You owe me.\"",
+    "footHtml": "Both in today &mdash; <strong>streak +1</strong>"
+  },
+  "definition": {
+    "eyebrow": "What it is",
+    "madeByHtml": "It is free, made by <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a>, and out now on Android through Google Play and on the web in any browser, while an iOS app is in the works."
+  },
+  "popular": {
+    "eyebrow": "Popular pacts",
+    "heading": "Bring the challenge you're already doing.",
+    "intro": "Step goals, zone 2, cold showers, the two-minute rule. The habits everyone is talking about are better with someone on the other end. Pick one, invite the friend who's doing it too, and run it for 7 to 90 days.",
+    "pactsAriaLabel": "Ready-made pacts you can start today",
+    "pacts": {
+      "steps10k": "👟 Hit 10,000 steps",
+      "zone2Cardio": "🚴 Zone 2 cardio",
+      "coldShower": "🧊 Cold shower",
+      "morningSunlight": "🌅 Morning sunlight",
+      "proteinGoal": "🍳 Hit your protein goal",
+      "noAddedSugar": "🍬 No added sugar",
+      "soberCurious": "🫧 Sober-curious month",
+      "twoMinuteStart": "⏱️ Two-minute start"
+    },
+    "note": "All of these are ready-made in the app, alongside more than 40 others. Or write your own."
+  },
+  "steps": {
+    "eyebrow": "How it works",
+    "heading": "Three steps. Two people. One streak.",
+    "intro": "A pact takes a minute to set up and a friend to keep. Everything else is just showing up.",
+    "createTitle": "Create a pact",
+    "createBody": "Pick a habit — workout, reading, meditation, anything daily. Set the time you'll both show up.",
+    "inviteTitle": "Invite a friend",
+    "inviteBody": "Send them a link &mdash; or get matched with a pact buddy doing the same habit. Either way you get an accountability partner: the person who notices if you stop.",
+    "checkInTitle": "Check in daily",
+    "checkInBody": "Add a photo or quick note as proof. Watch the streak grow together."
+  },
+  "noFriend": {
+    "eyebrow": "No partner yet?",
+    "heading": "No partner yet? We'll pair you with one.",
+    "matchHtml": "<strong>Find a pact buddy.</strong> Pick your habit and we pair you with the next person who starts the same one &mdash; no friend list needed. Or ask to join an <strong>open pact</strong>: someone already doing your habit who has room for more.",
+    "bodyHtml": "Your first habit can run solo for a week with no invite at all. Send one invite whenever you are ready &mdash; by text, to anyone &mdash; and you can keep checking in whether or not they have accepted yet. The pact starts the day they join.",
+    "challengeHtml": "Or turn it into a challenge: share one link, and anyone can join the board and check in from the web without installing the app.",
+    "challengesCta": "Browse 30-day challenge plans"
+  },
+  "referral": {
+    "eyebrow": "Bring your friends",
+    "headingHtml": "Your friends' streaks pay for yours.",
+    "bodyHtml": "When {referralFriendCount} friends you invite join and each check in on {referralActiveDays} different days, you get <strong>Plus for life</strong>. No payment.",
+    "noteHtml": "A friend counts when they are new to Friends with Habits, join through your pact invite, your invite link or a challenge you started, and verify their email or phone. The app shows your progress as they check in."
+  },
+  "why": {
+    "eyebrow": "Why it works",
+    "heading": "Why a friend makes the difference",
+    "bodyHtml": "Committing to a person, by a set time, is one of the oldest tricks for following through. In a 2015 study at Dominican University of California, people who sent weekly progress reports to a friend accomplished significantly more of their goals than people who kept them to themselves.",
+    "sourceLinkLabel": "Read the study summary"
+  },
+  "compare": {
+    "eyebrow": "The difference",
+    "heading": "How it's different from other habit trackers",
+    "builtForTwoHtml": "<strong>Built for two.</strong> Every pact is two people and one streak. Solo apps like Streaks, Habitify and Done let you quit quietly; here, a friend sees whether you showed up.",
+    "proofHtml": "<strong>Check-ins carry proof.</strong> Every daily check-in takes a photo or a note, so a streak is evidence rather than a tap.",
+    "sharedStreakHtml": "<strong>The streak is shared.</strong> You and your partner are on the same streak, so a missed day costs both of you — the reason it is uncomfortable is the reason it works.",
+    "freeHtml": "<strong>It is free to start.</strong> No invite code, no card. Install it on Android, or sign in from any browser to check in.",
+    "pricingHtml": "<strong>The free tier stays free.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, for as long as you use the app. If you want more, until January 31, 2027 you can get the Founder Pass: one $20 payment for Plus, for life."
+  },
+  "compareTable": {
+    "eyebrow": "Side by side",
+    "heading": "Friends with Habits vs. HabitShare and Habitica",
+    "intro": "All three are social. The difference is whether the other person is built in.",
+    "caption": "How Friends with Habits compares with HabitShare and Habitica",
+    "columns": {
+      "feature": "Feature",
+      "fwh": "Friends with Habits",
+      "habitshare": "HabitShare",
+      "habitica": "Habitica"
+    },
+    "rows": {
+      "partner": {
+        "label": "Partner",
+        "fwh": "Built in: every pact is two people (you can start your first habit solo and invite later)",
+        "habitshare": "Optional: you choose which habits to share",
+        "habitica": "Optional: join a party if you want one"
+      },
+      "proof": {
+        "label": "Check-in proof",
+        "fwh": "A photo or note on every check-in",
+        "habitshare": "Tick it off",
+        "habitica": "Tick it off"
+      },
+      "streak": {
+        "label": "Streak",
+        "fwh": "Shared: a missed day resets it for both of you",
+        "habitshare": "Your own",
+        "habitica": "Your own; during a party quest, missed Dailies damage the whole party"
+      },
+      "price": {
+        "label": "Price",
+        "fwh": "Free with up to {freeHabitLimit} active habits; optional one-time $20 Founder Pass",
+        "habitshare": "Free",
+        "habitica": "Free, with an optional subscription"
+      },
+      "platforms": {
+        "label": "Platforms",
+        "fwh": "Android app; web check-ins in any browser, iPhone included",
+        "habitshare": "iPhone and Android",
+        "habitica": "iPhone, Android and web"
+      }
+    },
+    "footnote": "Based on each app's public information as of November 2026. Features change, so check before you choose. HabitShare and Habitica are trademarks of their respective owners; Friends with Habits is not affiliated with either."
+  },
+  "founder": {
+    "badge": "Founder Pass",
+    "headingHtml": "<span>$20 once.</span> Plus for life.",
+    "lede": "The free tier stays free, with {freeHabitLimit} active habits at a time. If you want more, until January 31, 2027 you can get the Founder Pass: one payment through Google Play for Plus, for life. Nothing to renew.",
+    "noCapHtml": "No cap on active habits or new starts &mdash; free accounts track up to {freeHabitLimit} at a time",
+    "futureFeatures": "Every premium feature we ship later, included",
+    "forLife": "Yours for life, on every device you sign in on",
+    "note": "Available inside the app through Google Play. After January 31, 2027, the offer is gone."
+  },
+  "faq": {
+    "eyebrow": "FAQ",
+    "heading": "Frequently asked questions",
+    "whatIs": {
+      "question": "What is Friends with Habits?",
+      "answer": "Friends with Habits is the habit app you do with a friend. You make a pact: you both commit to the same daily habit, you both check in with a photo or a note, and you share one streak, so each of you sees when the other shows up. You can start on your own today; it gets better the moment your friend joins."
+    },
+    "isFree": {
+      "question": "Is Friends with Habits free?",
+      "answer": "Yes. Friends with Habits is free to download and free to use, with no invite code and no card. A free account tracks up to {freeHabitLimit} active habits at a time, with no expiry, and archiving a habit you have finished with frees its slot. Free accounts can also start a limited number of new habits each month. The optional $20 Founder Pass lifts both limits."
+    },
+    "founderUnlock": {
+      "question": "What is the $20 Founder Pass, and do I need it?",
+      "answer": "You do not need it: the free tier is free for as long as you use it, with up to {freeHabitLimit} active habits at a time. The Founder Pass is for people who want more. Until January 31, 2027, you can pay $20 once for Plus for life: it removes the free tier's habit limits and includes every premium feature we add later. It is one payment through Google Play with nothing to renew, and after January 31, 2027 the offer is gone for good. You can also earn Plus for life without paying: when {referralFriendCount} friends you invite join and each check in on {referralActiveDays} different days, it is yours."
+    },
+    "whatIsPact": {
+      "question": "What is a pact?",
+      "answer": "A pact is a daily habit that you and a friend commit to together — a workout, a reading session, a meditation, a language lesson, anything you want to do every day. The pact holds the habit, the schedule, and the streak that the two of you share."
+    },
+    "needFriend": {
+      "question": "Do I need a friend to use the app?",
+      "answer": "Not to get started. Your first habit can run solo for a week without inviting anyone, and after that you keep checking in as soon as you have sent a single invite, whether or not your friend has accepted yet. The app is built for two, though: a pact is two people and one streak, because a friend who sees whether you showed up makes a habit hard to drop quietly. If your friend has not installed the app yet, your invite link walks them through it. No friends on the app at all? Ask to be paired with a pact buddy doing the same habit, or ask to join someone's open pact."
+    },
+    "checkIns": {
+      "question": "How do daily check-ins work?",
+      "answer": "Each day you check in on your pact and attach a photo or a short note as proof. Your partner sees the check-in, you see theirs, and the shared streak grows for every day you both show up. Miss a day and the streak resets for both of you."
+    },
+    "iphone": {
+      "question": "Is Friends with Habits available on iPhone?",
+      "answer": "There is no iPhone app yet, but you do not need one to take part. Create an account and sign in at habits.therr.com on your iPhone to see your habits, check in each day and ask to join open pacts, all from the browser. The Android app is on Google Play, an iOS app is next on the roadmap, and the same account works on all of them.",
+      "cta": "Tell us you want it on iPhone"
+    },
+    "whoMakes": {
+      "question": "Who makes Friends with Habits?",
+      "answer": "Friends with Habits is built by Therr, Inc., the company behind the Therr app for local discovery and community. The two apps share one account system, so a single Therr login works for both.",
+      "answerHtml": "Friends with Habits is built by Therr, Inc., the company behind the <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr app</a> for local discovery and community. The two apps share one account system, so a single Therr login works for both."
+    }
+  },
+  "closer": {
+    "heading": "Make your first pact tonight.",
+    "body": "Pick the habit you keep putting off, send one invite, and let a friend make quitting the harder option."
+  },
+  "featured": {
+    "label": "As seen on",
+    "badgeAlt": "Featured on LaunchKiwi"
+  },
+  "iosModal": {
+    "closeAriaLabel": "Close",
+    "title": "Friends with Habits for iPhone is on the way",
+    "bodyHtml": "There is no iPhone app yet &mdash; we are on Android via Google Play today. Every tap of that button tells us how many people are waiting on iOS, so thanks for the nudge.",
+    "emailLabel": "Want an email the day it lands on the App Store? (Optional)",
+    "emailPlaceholder": "you@example.com",
+    "honeypotLabel": "Leave this field empty",
+    "submit": "Notify me",
+    "submitting": "Adding you…",
+    "fineprint": "We will only email you about the iPhone launch and occasional product news. Unsubscribe any time.",
+    "done": "You are on the list. We will email you when the iPhone app is live.",
+    "errorEmpty": "Enter an email address, or just close this window.",
+    "errorInvalid": "That does not look like an email address.",
+    "errorSaveFailed": "We could not save that address. Try again.",
+    "errorNetwork": "Network error. Try again in a moment."
+  },
+  "invite": {
+    "headingWithHabit": "{name} wants to do {habit} with you",
+    "headingNamed": "{name} invited you to Friends with Habits",
+    "headingGeneric": "You're invited to Friends with Habits",
+    "headingPactNamed": "{name} invited you to a pact",
+    "headingPactGeneric": "You have a pact invitation",
+    "bodyNamed": "You'd both check in each day: {name} sees yours, you see theirs. Free on Android and in any browser.",
+    "bodyGeneric": "You'd both check in each day and see each other's check-ins. Free on Android and in any browser.",
+    "titleNamed": "{name} invited you | Friends with Habits",
+    "titleGeneric": "Your invite | Friends with Habits",
+    "titlePact": "Your pact invitation | Friends with Habits",
+    "description": "Make a pact with a friend on Friends with Habits: check in each day and share one streak.",
+    "storeCta": "Get Friends with Habits",
+    "noAndroid": "No Android phone?",
+    "webJoin": "Join on the web instead",
+    "webAccept": "Accept it on the web",
+    "ctaNote": "Free on Google Play and in any browser. The iPhone app is coming next.",
+    "stepsHeading": "How it works",
+    "stepAcceptJoin": "Accept: create your account in the Android app or right here on the web.",
+    "stepAcceptSignIn": "Accept: sign in, in the Android app or right here on the web.",
+    "stepCheckIn": "Check in today with a photo or a note.",
+    "stepStreak": "Keep the streak going together.",
+    "cardKicker": "FRIENDS WITH HABITS · PACT INVITE",
+    "cardTitleNamed": "{name} invited you",
+    "cardTitleGeneric": "You're invited to a pact",
+    "cardSubGeneric": "Check in each day. Share one streak.",
+    "cardCta": "Join at habits.therr.com",
+    "challengeEndedTitle": "Challenge not found | Friends with Habits",
+    "challengeEndedDescription": "This Friends with Habits challenge has ended or no longer exists.",
+    "challengeEndedHeading": "This challenge is not running anymore",
+    "challengeEndedBody": "It may have been ended by the person who started it. You can still start your own and invite friends to it."
+  },
+  "footer": {
+    "challenges": "Challenges",
+    "challengesPath": "/challenges",
+    "privacyPolicy": "Privacy Policy",
+    "termsOfService": "Terms of Service",
+    "forCoaches": "For coaches",
+    "googlePlay": "Google Play",
+    "familyPrefixHtml": "Part of the Therr family of apps &mdash;",
+    "familyLink": "Therr, for local discovery and community"
+  },
+  "jsonLd": {
+    "websiteDescription": "The habit app you do with a friend.",
+    "appDescription": "A habit app built for two. Make a pact with a friend, check in daily with a photo or note as proof, and share one streak. Start on your own and invite your friend when you are ready.",
+    "applicationSubCategory": "Habit Tracker",
+    "operatingSystem": "Android 8.0 and up",
+    "releaseNotes": "Now generally available on the Google Play production track.",
+    "features": {
+      "pacts": "Habit pacts with an accountability partner",
+      "checkIns": "Daily check-ins with photo or note proof",
+      "streaks": "Shared streak tracking",
+      "notifications": "Push notifications when your partner checks in or misses",
+      "feed": "Partner activity feed"
+    },
+    "freeOfferName": "Free",
+    "freeOfferDescription": "Free to install and use, with up to {freeHabitLimit} active habits at a time.",
+    "founderOfferName": "Founder Pass (Plus for life)",
+    "founderOfferDescription": "A one-time $20 purchase, sold until January 31, 2027, that removes the habit limit and includes every premium feature for life. Sold in the app through Google Play Billing.",
+    "accountsUnit": "accounts"
+  }
+}

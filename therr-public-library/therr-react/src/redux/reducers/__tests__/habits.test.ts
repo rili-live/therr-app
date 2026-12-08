@@ -9,6 +9,49 @@ describe('habits reducer', () => {
         initialState = reducer(undefined, { type: '@@INIT' });
     });
 
+    describe('daily streak isAtStakeToday', () => {
+        const summary = (todayStatus: string, isAtStakeToday: boolean) => ({
+            currentStreak: 4,
+            longestStreak: 9,
+            today: '2026-10-01',
+            week: [
+                {
+                    date: '2026-09-30', dow: 2, status: 'upheld', isToday: false,
+                },
+                {
+                    date: '2026-10-01', dow: 3, status: todayStatus, isToday: true,
+                },
+            ],
+            pendingCelebration: null,
+            pendingPlacements: [],
+            isAtStakeToday,
+        });
+        // What a check-in response carries: the view, without the summary-only fields.
+        const checkinStreak = (todayStatus: string) => {
+            const streak: any = summary(todayStatus, false);
+            delete streak.isAtStakeToday;
+            delete streak.pendingPlacements;
+            return streak;
+        };
+
+        it('takes the summary value as given', () => {
+            const state = reducer(initialState, { type: HabitsActionTypes.GET_DAILY_STREAK, data: summary('pending', true) });
+            expect(state.dailyStreak.isAtStakeToday).toBe(true);
+        });
+
+        it('clears it when a check-in response shows today upheld', () => {
+            const atStake = reducer(initialState, { type: HabitsActionTypes.GET_DAILY_STREAK, data: summary('pending', true) });
+            const state = reducer(atStake, { type: HabitsActionTypes.SET_DAILY_STREAK, data: checkinStreak('upheld') });
+            expect(state.dailyStreak.isAtStakeToday).toBe(false);
+        });
+
+        it('keeps it when the check-in did not settle today, such as a backdated one', () => {
+            const atStake = reducer(initialState, { type: HabitsActionTypes.GET_DAILY_STREAK, data: summary('pending', true) });
+            const state = reducer(atStake, { type: HabitsActionTypes.SET_DAILY_STREAK, data: checkinStreak('pending') });
+            expect(state.dailyStreak.isAtStakeToday).toBe(true);
+        });
+    });
+
     it('returns initial state with correct shape', () => {
         expect(Array.from(initialState.habitGoals)).toEqual([]);
         expect(Array.from(initialState.pacts)).toEqual([]);
@@ -245,6 +288,97 @@ describe('habits reducer', () => {
         expect(result.pacts[0].status).toBe('abandoned');
     });
 
+    it('drops a group pact the user left from every list, since it is still running without them', () => {
+        const populated = reducer(initialState, {
+            type: HabitsActionTypes.GET_ACTIVE_PACTS,
+            data: [{ id: 'p1' }, { id: 'p2' }],
+        });
+        const withPacts = reducer(populated, {
+            type: HabitsActionTypes.GET_USER_PACTS,
+            data: [{ id: 'p1', status: 'active' }, { id: 'p2', status: 'active' }],
+        });
+        // A member leaving answers with the pact as it stands for everyone else: active.
+        const result = reducer(withPacts, {
+            type: HabitsActionTypes.ABANDON_PACT,
+            data: { id: 'p1', status: 'active' },
+        });
+        expect(result.activePacts.map((p: any) => p.id)).toEqual(['p2']);
+        expect(result.pacts.map((p: any) => p.id)).toEqual(['p2']);
+    });
+
+    describe('SET_PACT_OPEN', () => {
+        it('patches the flag in every list holding the pact, keeping its members', () => {
+            const withPacts = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_PACTS,
+                data: [{ id: 'p1', members: [{ userId: 'me' }] }, { id: 'p2' }],
+            });
+            const populated = reducer(withPacts, {
+                type: HabitsActionTypes.GET_ACTIVE_PACTS,
+                data: [{ id: 'p1', members: [{ userId: 'me' }] }],
+            });
+            const result = reducer(populated, {
+                type: HabitsActionTypes.SET_PACT_OPEN,
+                data: { pactId: 'p1', isOpen: true },
+            });
+            expect(result.pacts[0].isOpen).toBe(true);
+            expect(result.pacts[0].members).toHaveLength(1);
+            expect(result.pacts[1].isOpen).toBeUndefined();
+            expect(result.activePacts[0].isOpen).toBe(true);
+        });
+    });
+
+    describe('SET_PACT_MEMBER_PLEDGE', () => {
+        const pledge = { amount: 5, charityKey: 'give_directly', pledgedAt: '2026-09-29T12:00:00.000Z' };
+        const members = () => [{ userId: 'me', pledge: null }, { userId: 'partner', pledge: null }];
+
+        it('patches only the caller\'s member row, in every list holding the pact', () => {
+            const withPacts = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_PACTS,
+                data: [{ id: 'p1', members: members() }, { id: 'p2', members: members() }],
+            });
+            const populated = reducer(withPacts, {
+                type: HabitsActionTypes.GET_ACTIVE_PACTS,
+                data: [{ id: 'p1', members: members() }],
+            });
+            const result = reducer(populated, {
+                type: HabitsActionTypes.SET_PACT_MEMBER_PLEDGE,
+                data: { pactId: 'p1', userId: 'me', pledge },
+            });
+            expect(result.pacts[0].members[0].pledge).toEqual(pledge);
+            expect(result.pacts[0].members[1].pledge).toBeNull();
+            expect(result.pacts[1].members[0].pledge).toBeNull();
+            expect(result.activePacts[0].members[0].pledge).toEqual(pledge);
+        });
+
+        it('clears a pledge', () => {
+            const withPledge = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_PACTS,
+                data: [{ id: 'p1', members: [{ userId: 'me', pledge }] }],
+            });
+            const result = reducer(withPledge, {
+                type: HabitsActionTypes.SET_PACT_MEMBER_PLEDGE,
+                data: { pactId: 'p1', userId: 'me', pledge: null },
+            });
+            expect(result.pacts[0].members[0].pledge).toBeNull();
+        });
+
+        it('ignores a pact that is not in state, or one with no members loaded', () => {
+            const populated = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_PACTS,
+                data: [{ id: 'p1' }],
+            });
+            const result = reducer(populated, {
+                type: HabitsActionTypes.SET_PACT_MEMBER_PLEDGE,
+                data: { pactId: 'p1', userId: 'me', pledge },
+            });
+            expect(result.pacts[0].members).toBeUndefined();
+            expect(reducer(populated, {
+                type: HabitsActionTypes.SET_PACT_MEMBER_PLEDGE,
+                data: { pactId: 'missing', userId: 'me', pledge },
+            }).pacts).toEqual(populated.pacts);
+        });
+    });
+
     // Checkins
     it('handles GET_TODAY_CHECKINS', () => {
         const result = reducer(initialState, {
@@ -447,6 +581,77 @@ describe('habits reducer', () => {
         });
 
         expect(result.userHabitEligibility?.isAtHabitLimit).toBe(false);
+    });
+
+    // A paid account is exempt from the solo invite requirement too, so the "invite N more to
+    // unlock solo habits" lock must not linger on the screen the user just bought from.
+    [HabitsActionTypes.VERIFY_LIFETIME_PURCHASE, HabitsActionTypes.VERIFY_PREMIUM_PURCHASE].forEach((type) => {
+        it(`unlocks solo habits on ${type}`, () => {
+            const populated = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_HABIT_ELIGIBILITY,
+                data: {
+                    canCreateSolo: false,
+                    isSoloGraceAvailable: false,
+                    soloGrace: { userHabitId: 'uh-g', isLocked: true },
+                    invitedCount: 0,
+                    soloUnlockInviteCount: 3,
+                },
+            });
+            const result = reducer(populated, { type, data: {} });
+
+            expect(result.userHabitEligibility).toMatchObject({
+                canCreateSolo: true,
+                isSoloUnlockedByEntitlement: true,
+                soloGrace: null,
+            });
+        });
+    });
+
+    describe('UPDATE_USER_HABIT_NOTIFICATION_PREFERENCES', () => {
+        const trackedHabit = {
+            id: 'uh-1',
+            habitGoalId: 'g1',
+            goalName: 'Morning run',
+            currentStreak: 12,
+            notifyReminders: true,
+            notifyPartnerActivity: true,
+        };
+
+        it('merges the returned row rather than replacing it', () => {
+            // The endpoint returns the bare tracking row, not the joined detail
+            // shape the list renders from. Replacing would drop goalName and the
+            // streak, blanking the card the user just toggled a switch on.
+            const populated = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_HABITS,
+                data: { userHabits: [trackedHabit] },
+            });
+
+            const result = reducer(populated, {
+                type: HabitsActionTypes.UPDATE_USER_HABIT_NOTIFICATION_PREFERENCES,
+                data: { id: 'uh-1', notifyPartnerActivity: false },
+            });
+
+            expect(result.userHabits[0].notifyPartnerActivity).toBe(false);
+            expect(result.userHabits[0].goalName).toBe('Morning run');
+            expect(result.userHabits[0].currentStreak).toBe(12);
+            // Untouched categories survive a partial write.
+            expect(result.userHabits[0].notifyReminders).toBe(true);
+        });
+
+        it('ignores a row it is not tracking', () => {
+            const populated = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_HABITS,
+                data: { userHabits: [trackedHabit] },
+            });
+
+            const result = reducer(populated, {
+                type: HabitsActionTypes.UPDATE_USER_HABIT_NOTIFICATION_PREFERENCES,
+                data: { id: 'uh-unknown', notifyReminders: false },
+            });
+
+            expect(result.userHabits).toHaveLength(1);
+            expect(result.userHabits[0].notifyReminders).toBe(true);
+        });
     });
 
     it('returns state unchanged for unknown action', () => {

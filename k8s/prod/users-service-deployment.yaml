@@ -26,6 +26,10 @@ spec:
         tier: microservices
         layer: services-internal
     spec:
+      # Authenticated Docker Hub pulls — anonymous ones are rate-limited per egress IP
+      # and wedged a deploy in ImagePullBackOff (2026-09-20). deploy.sh owns the Secret.
+      imagePullSecrets:
+        - name: dockerhub-pull-credentials
       serviceAccountName: therr-k8s-service-account
       # Must exceed the preStop sleep (15s) plus the in-flight request drain in
       # index.ts, otherwise SIGKILL lands mid-request during every deploy.
@@ -180,6 +184,43 @@ spec:
         # four new message types on top. See docs/HABIT_LIFECYCLE_MESSAGING.md.
         - name: HABIT_PHASE_ENGINE_ENABLED
           value: "true"
+        # Hourly morning pass (#3155, src/handlers/helpers/hourlyMorningPass.ts) —
+        # must be exactly "true". Once an hour, users whose local time is 04:xx get
+        # their check-in nudges queued for their own morning and evening, instead of
+        # waiting for the 14:00 UTC daily digest (Europe got its "morning" nudge at
+        # 16:00, India at ~20:30). With it on, the daily run also keys check-in
+        # nudges by local date, so a user this pass reached collides on the queue's
+        # UNIQUE dedupe key; anyone it missed still gets the daily run's. Users
+        # with no saved timezone are untouched. Depends on the queue worker above.
+        # Unset to revert to the daily-run-only behavior. 7-day read: see
+        # docs/WORK_IN_PROGRESS.md → Hourly morning pass.
+        - name: HABIT_HOURLY_MORNING_PASS_ENABLED
+          value: "true"
+        # Leaderboard leagues rollout switch (src/utilities/leaderboardLeagues.ts):
+        # comma-separated brands whose weekly close runs leagues, with promotion
+        # and relegation. Unset = off for every brand. A brand also needs
+        # LEADERBOARD_LEAGUES_MIN_PARTICIPANTS (default 20) eligible participants
+        # in the elapsed week, or that Monday's close stays brand-wide and nobody
+        # moves. Decided at each Monday close, so turning it on takes effect from
+        # the next close, never mid-week. Add a brand only once its mobile build
+        # with the league UI is on Play: older builds still work, but their rank
+        # pushes turn league-relative. See docs/FEATURES.md → Leaderboard leagues.
+        - name: LEADERBOARD_LEAGUES_BRANDS
+          value: "habits"
+        # Store-review / QA accounts (src/utilities/testAccountCleanupWorker.ts,
+        # docs/TEST_ACCOUNTS.md). Every account listed is granted the
+        # user.test.account access level, which keeps what it posts off every
+        # surface real users see. rili.main@gmail.com is the login handed to
+        # Google Play review. Comma-separated; matched the way sign-up stores
+        # emails (gmail dots ignored).
+        - name: TEST_ACCOUNT_EMAILS
+          value: "rili.main@gmail.com"
+        # Off: the worker only flags and hides. "true" also deletes those
+        # accounts' posts older than TEST_ACCOUNT_CONTENT_RETENTION_HOURS
+        # (default 48). Deletion is permanent — turn it on only once the
+        # "Test account content cleaned up" logs show nothing worth keeping.
+        - name: TEST_ACCOUNT_CLEANUP_ENABLED
+          value: "false"
         - name: REDIS_PUB_HOST
           value: "redis-cluster-ip-service"
         - name: REDIS_PUB_PORT
@@ -218,6 +259,11 @@ spec:
           value: "therr-public-user-data"
         - name: BUCKET_PRIVATE_USER_DATA
           value: "therr-private-user-data"
+        # Drops (docs/DROPS.md): users-service turns an opened drop's private photo path into a
+        # URL itself, because maps-service createMediaUrls will not resolve another user's
+        # private path for a drop. Same value as maps-service's.
+        - name: IMAGE_KIT_URL_PRIVATE
+          value: "https://ik.imagekit.io/qmtvldd7sl/private/"
         - name: SIGHTENGINE_API_KEY
           value: "109708716"
         - name: SIGHTENGINE_API_SECRET
@@ -288,6 +334,20 @@ spec:
             secretKeyRef:
               name: twilio-auth-token
               key: TWILIOAUTHTOKEN
+        # Preferred over the Auth Token when both are set (src/api/twilio.ts). Optional so pods
+        # still start, on the Auth Token, until these secrets exist.
+        - name: TWILIO_API_KEY_SID
+          valueFrom:
+            secretKeyRef:
+              name: twilio-api-key-sid-users-service
+              key: TWILIOAPIKEYSID
+              optional: true
+        - name: TWILIO_API_KEY_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: twilio-api-key-secret-users-service
+              key: TWILIOAPIKEYSECRET
+              optional: true
         - name: TWILIO_SENDER_PHONE_NUMBER
           value: "+14783124948"
         - name: TWILIO_SENDER_PHONE_NUMBER_GB
@@ -309,6 +369,16 @@ spec:
             secretKeyRef:
               name: google-play-service-account-json
               key: GOOGLEPLAYSERVICEACCOUNTJSON
+        # Play Real-Time Developer Notifications (src/handlers/habitsBilling.ts, #3274).
+        # The push subscription in therr-infra-terraform (PubSub/play-billing-rtdn.tf)
+        # signs an OIDC token as this account for this audience; the handler 401s any
+        # other token. Both must match the terraform outputs habits_rtdn_service_account_email
+        # and habits_rtdn_audience exactly. Unset -> the endpoint answers 503 and the
+        # daily digest reconcile is the only revocation path.
+        - name: HABITS_RTDN_AUDIENCE
+          value: "https://api.therr.com/v1/users-service/habits/billing/rtdn"
+        - name: HABITS_RTDN_SERVICE_ACCOUNT_EMAIL
+          value: "play-rtdn-pusher@therr-app.iam.gserviceaccount.com"
       - name: cloud-sql-proxy
         # It is recommended to use the latest version of the Cloud SQL proxy
         # Make sure to update on a regular schedule!

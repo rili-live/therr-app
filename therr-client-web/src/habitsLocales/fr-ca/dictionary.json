@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "title": "Friends with Habits — L'appli d'habitudes à faire avec un ami",
+    "description": "L'appli d'habitudes à faire avec un ami. Fais un pacte, faites votre suivi chaque jour avec une photo ou une note et partagez la même série. Gratuite sur Android et sur le Web.",
+    "ogImageAlt": "Friends with Habits — des habitudes qui tiennent quand un ami s'est engagé lui aussi."
+  },
+  "languageSwitcher": {
+    "ariaLabel": "Changer de langue",
+    "listAriaLabel": "Choisir la langue"
+  },
+  "header": {
+    "homeAriaLabel": "Accueil de Friends with Habits",
+    "navAriaLabel": "Sections de la page",
+    "howItWorks": "Fonctionnement",
+    "whyItWorks": "Pourquoi",
+    "founderOffer": "Passe Fondateur",
+    "faq": "FAQ",
+    "blog": "Blogue",
+    "signIn": "Se connecter",
+    "getTheApp": "Obtenir l'appli",
+    "myHabits": "Mes habitudes"
+  },
+  "hero": {
+    "motto": "Les vrais amis ne laissent pas leurs amis abandonner.",
+    "headlineHtml": "Des habitudes qui tiennent quand un ami s'est <em>engagé lui aussi</em>.",
+    "lede": "Choisis une habitude, amène un ami et faites votre suivi chaque jour. Tu vois ses suivis, il voit les tiens, et vous partagez la même série. Commence seul aujourd'hui et invite-le quand tu es prêt.",
+    "googlePlayCta": "Disponible sur Google Play",
+    "registerCta": "Crée ton compte",
+    "iosCta": "iPhone? Liste d'attente",
+    "ctaNoteHtml": "Gratuite sur Google Play et dans n'importe quel navigateur, jusqu'à {freeHabitLimit} habitudes actives à la fois. Sur iPhone? Inscris-toi et fais ton suivi sur le Web dès aujourd'hui.",
+    "highlightsAriaLabel": "Points forts",
+    "chipFree": "Gratuite sur Android et le Web",
+    "chipPhotoProof": "Preuve par photo ou note",
+    "chipSoloStart": "Commence seul, invite plus tard"
+  },
+  "newYear": {
+    "heroEyebrow": "Nouvelle année? Fais de ta résolution un pacte.",
+    "closerHeading": "Commence la nouvelle année avec un ami.",
+    "closerBody": "Choisis l'habitude que tu veux cette année, invite un ami et faites votre suivi ensemble dès le 1er janvier."
+  },
+  "demo": {
+    "pactTitle": "Course matinale",
+    "pactSubHtml": "Maya et Theo &middot; tous les jours, 6 h 30",
+    "streak": "Série de 23 jours",
+    "firstWho": "Maya a fait son suivi",
+    "firstWhatHtml": "Photo &middot; 6 h 41 &middot; « 5 km, avant le café »",
+    "secondWho": "Theo a fait son suivi",
+    "secondWhatHtml": "Note &middot; 7 h 02 &middot; « Pluie. J'ai couru quand même. Tu m'en dois une. »",
+    "footHtml": "Tous les deux au rendez-vous &mdash; <strong>série +1</strong>"
+  },
+  "definition": {
+    "eyebrow": "Ce que c'est",
+    "madeByHtml": "C'est gratuit, conçu par <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a>, et déjà offert sur Android via Google Play et sur le Web dans n'importe quel navigateur, pendant que nous préparons une appli iOS."
+  },
+  "popular": {
+    "eyebrow": "Pactes populaires",
+    "heading": "Amène le défi que tu fais déjà.",
+    "intro": "Objectifs de pas, zone 2, douches froides, la règle des deux minutes. Les habitudes dont tout le monde parle fonctionnent mieux avec quelqu'un de l'autre côté. Choisis-en une, invite l'ami qui la fait aussi et tiens-la de 7 à 90 jours.",
+    "pactsAriaLabel": "Pactes prêts à commencer aujourd'hui",
+    "pacts": {
+      "steps10k": "👟 Atteindre 10 000 pas",
+      "zone2Cardio": "🚴 Cardio en zone 2",
+      "coldShower": "🧊 Douche froide",
+      "morningSunlight": "🌅 Lumière du matin",
+      "proteinGoal": "🍳 Atteindre ton objectif de protéines",
+      "noAddedSugar": "🍬 Sans sucre ajouté",
+      "soberCurious": "🫧 Mois sans alcool",
+      "twoMinuteStart": "⏱️ Commencer par deux minutes"
+    },
+    "note": "Tous sont prêts dans l'appli, avec plus de 40 autres. Ou crée le tien."
+  },
+  "steps": {
+    "eyebrow": "Fonctionnement",
+    "heading": "Trois étapes. Deux personnes. Une série.",
+    "intro": "Un pacte prend une minute à créer et un ami pour le tenir. Le reste, c'est simplement d'être au rendez-vous.",
+    "createTitle": "Crée un pacte",
+    "createBody": "Choisis une habitude — entraînement, lecture, méditation, tout ce qui se fait chaque jour. Fixe l'heure où vous serez tous les deux au rendez-vous.",
+    "inviteTitle": "Invite un ami",
+    "inviteBody": "Envoie-lui un lien &mdash; ou laisse-nous te jumeler avec un partenaire de pacte qui fait la même habitude. Dans les deux cas, tu as quelqu'un qui remarque si tu arrêtes.",
+    "checkInTitle": "Fais ton suivi chaque jour",
+    "checkInBody": "Ajoute une photo ou une courte note comme preuve. Regardez votre série grandir ensemble."
+  },
+  "noFriend": {
+    "eyebrow": "Pas encore de partenaire?",
+    "heading": "Pas encore de partenaire? On t'en trouve un.",
+    "matchHtml": "<strong>Trouve un partenaire de pacte.</strong> Choisis ton habitude et on te jumelle avec la prochaine personne qui commence la même &mdash; pas besoin de liste d'amis. Ou demande à rejoindre un <strong>pacte ouvert</strong> : quelqu'un qui fait déjà ton habitude et qui a de la place.",
+    "bodyHtml": "Ta première habitude peut se suivre en solo pendant une semaine, sans aucune invitation. Envoie une invitation quand tu es prêt &mdash; par texto, à qui tu veux &mdash; et tu pourras continuer ton suivi qu'elle soit acceptée ou non. Le pacte commence le jour où ton ami se joint à toi.",
+    "challengeHtml": "Ou fais-en un défi : partage un lien, et n'importe qui peut rejoindre le tableau et faire son suivi sur le Web, sans installer l'appli.",
+    "challengesCta": "Voir les plans de défis de 30 jours"
+  },
+  "referral": {
+    "eyebrow": "Amène tes amis",
+    "headingHtml": "Les séries de tes amis paient la tienne.",
+    "bodyHtml": "Quand {referralFriendCount} amis que tu as invités se joignent et font chacun leur suivi {referralActiveDays} jours différents, tu obtiens <strong>Plus à vie</strong>. Sans payer.",
+    "noteHtml": "Un ami compte quand il est nouveau sur Friends with Habits, qu'il se joint avec ton invitation à un pacte, ton lien d'invitation ou un défi que tu as lancé, et qu'il confirme son courriel ou son téléphone. L'appli te montre ta progression à mesure qu'ils font leur suivi."
+  },
+  "why": {
+    "eyebrow": "Pourquoi ça marche",
+    "heading": "Pourquoi un ami fait toute la différence",
+    "bodyHtml": "S'engager envers une personne, à une heure précise, est l'un des plus vieux trucs pour passer à l'action. Dans une étude de 2015 à la Dominican University of California, les personnes qui envoyaient un bilan hebdomadaire à un ami ont atteint nettement plus de leurs objectifs que celles qui les gardaient pour elles.",
+    "sourceLinkLabel": "Lire le résumé de l'étude (en anglais)"
+  },
+  "compare": {
+    "eyebrow": "La différence",
+    "heading": "En quoi c'est différent des autres applis d'habitudes",
+    "builtForTwoHtml": "<strong>Conçue pour deux.</strong> Chaque pacte, c'est deux personnes et une seule série. Les applis en solo comme Streaks, Habitify ou Done te laissent abandonner en silence; ici, un ami voit si tu étais au rendez-vous.",
+    "proofHtml": "<strong>Chaque suivi comporte une preuve.</strong> Chaque suivi quotidien inclut une photo ou une note, alors une série est une preuve plutôt qu'un simple toucher.",
+    "sharedStreakHtml": "<strong>La série est partagée.</strong> Ton partenaire et toi avez la même série, donc une journée manquée vous coûte à tous les deux — c'est inconfortable, et c'est justement pour ça que ça marche.",
+    "freeHtml": "<strong>C'est gratuit pour commencer.</strong> Aucun code d'invitation, aucune carte. Installe-la sur Android, ou connecte-toi dans n'importe quel navigateur pour faire ton suivi.",
+    "pricingHtml": "<strong>La version gratuite reste gratuite.</strong> Les comptes gratuits suivent jusqu'à {freeHabitLimit} habitudes actives à la fois, aussi longtemps que tu utilises l'appli. Si tu en veux plus, jusqu'au 31 janvier 2027 tu peux obtenir le Passe Fondateur : un seul paiement, dans ta devise sur Google Play, pour Plus à vie."
+  },
+  "compareTable": {
+    "eyebrow": "Côte à côte",
+    "heading": "Friends with Habits c. HabitShare et Habitica",
+    "intro": "Les trois sont sociales. La différence : l'autre personne fait-elle partie de l'appli?",
+    "caption": "Comparaison de Friends with Habits avec HabitShare et Habitica",
+    "columns": {
+      "feature": "Fonction",
+      "fwh": "Friends with Habits",
+      "habitshare": "HabitShare",
+      "habitica": "Habitica"
+    },
+    "rows": {
+      "partner": {
+        "label": "Partenaire",
+        "fwh": "Intégré : chaque pacte se fait à deux (tu peux commencer ta première habitude en solo et inviter plus tard)",
+        "habitshare": "Facultatif : tu choisis les habitudes à partager",
+        "habitica": "Facultatif : rejoins un groupe si tu le veux"
+      },
+      "proof": {
+        "label": "Preuve du suivi",
+        "fwh": "Une photo ou une note à chaque suivi",
+        "habitshare": "Cocher la case",
+        "habitica": "Cocher la case"
+      },
+      "streak": {
+        "label": "Série",
+        "fwh": "Partagée : une journée manquée la remet à zéro pour vous deux",
+        "habitshare": "La tienne",
+        "habitica": "La tienne; pendant une quête de groupe, les Quotidiennes manquées blessent tout le groupe"
+      },
+      "price": {
+        "label": "Prix",
+        "fwh": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Passe Fondateur facultatif, un seul paiement",
+        "habitshare": "Gratuit",
+        "habitica": "Gratuit, avec abonnement facultatif"
+      },
+      "platforms": {
+        "label": "Plateformes",
+        "fwh": "Appli Android; suivi sur le Web dans tout navigateur, iPhone compris",
+        "habitshare": "iPhone et Android",
+        "habitica": "iPhone, Android et Web"
+      }
+    },
+    "footnote": "Selon l'information publique de chaque appli en novembre 2026. Les fonctions évoluent, alors vérifie avant de choisir. HabitShare et Habitica sont des marques de leurs propriétaires respectifs; Friends with Habits n'est affiliée à aucune des deux."
+  },
+  "founder": {
+    "badge": "Passe Fondateur",
+    "headingHtml": "<span>Un seul paiement.</span> Plus à vie.",
+    "lede": "La version gratuite reste gratuite, avec {freeHabitLimit} habitudes actives à la fois. Si tu en veux plus, jusqu'au 31 janvier 2027 tu peux obtenir le Passe Fondateur : un seul paiement via Google Play, dans ta devise, pour Plus à vie. Rien à renouveler.",
+    "noCapHtml": "Aucune limite d'habitudes actives ni de nouvelles habitudes &mdash; les comptes gratuits en suivent jusqu'à {freeHabitLimit} à la fois",
+    "futureFeatures": "Toutes les fonctions premium que nous lancerons plus tard, incluses",
+    "forLife": "À toi pour la vie, sur chaque appareil où tu te connectes",
+    "note": "Offert dans l'appli via Google Play. Après le 31 janvier 2027, l'offre disparaîtra."
+  },
+  "faq": {
+    "eyebrow": "FAQ",
+    "heading": "Questions fréquentes",
+    "whatIs": {
+      "question": "Qu'est-ce que Friends with Habits?",
+      "answer": "Friends with Habits est l'appli d'habitudes à faire avec un ami. Vous faites un pacte : vous vous engagez tous les deux dans la même habitude quotidienne, vous faites tous les deux votre suivi avec une photo ou une note, et vous partagez la même série, alors chacun voit quand l'autre est au rendez-vous. Tu peux commencer seul aujourd'hui; c'est encore mieux dès que ton ami se joint à toi."
+    },
+    "isFree": {
+      "question": "Friends with Habits est-elle gratuite?",
+      "answer": "Oui. Friends with Habits est gratuite à télécharger et à utiliser, sans code d'invitation et sans carte. Un compte gratuit suit jusqu'à {freeHabitLimit} habitudes actives à la fois, sans date d'expiration, et archiver une habitude terminée libère sa place. Les comptes gratuits peuvent aussi commencer un nombre limité de nouvelles habitudes chaque mois. Le Passe Fondateur facultatif, en un seul paiement, lève ces deux limites."
+    },
+    "founderUnlock": {
+      "question": "Qu'est-ce que le Passe Fondateur, et en ai-je besoin?",
+      "answer": "Tu n'en as pas besoin : la version gratuite reste gratuite aussi longtemps que tu l'utilises, avec jusqu'à {freeHabitLimit} habitudes actives à la fois. Le Passe Fondateur s'adresse à ceux qui en veulent plus. Jusqu'au 31 janvier 2027, tu peux payer une seule fois, dans ta devise, pour Plus à vie : il retire les limites de la version gratuite et inclut toutes les fonctions premium que nous ajouterons. C'est un seul paiement via Google Play, sans rien à renouveler, et après le 31 janvier 2027, l'offre disparaîtra pour de bon. Tu peux aussi gagner Plus à vie sans payer : quand {referralFriendCount} amis que tu as invités se joignent et font chacun leur suivi {referralActiveDays} jours différents, il est à toi."
+    },
+    "whatIsPact": {
+      "question": "Qu'est-ce qu'un pacte?",
+      "answer": "Un pacte est une habitude quotidienne que toi et un ami vous engagez à tenir ensemble — un entraînement, une séance de lecture, une méditation, une leçon de langue, tout ce que tu veux faire chaque jour. Le pacte regroupe l'habitude, l'horaire et la série que vous partagez tous les deux."
+    },
+    "needFriend": {
+      "question": "Ai-je besoin d'un ami pour utiliser l'appli?",
+      "answer": "Pas pour commencer. Ta première habitude peut se suivre en solo pendant une semaine sans inviter personne, et ensuite tu continues ton suivi dès que tu as envoyé une seule invitation, que ton ami l'ait acceptée ou non. L'appli est quand même conçue pour deux : un pacte, c'est deux personnes et une seule série, parce qu'un ami qui voit si tu étais au rendez-vous rend une habitude difficile à laisser tomber en silence. Si ton ami n'a pas encore installé l'appli, ton lien d'invitation le guide pas à pas. Aucun ami sur l'appli? Demande à être jumelé avec un partenaire de pacte qui fait la même habitude, ou demande à rejoindre le pacte ouvert de quelqu'un."
+    },
+    "checkIns": {
+      "question": "Comment fonctionne le suivi quotidien?",
+      "answer": "Chaque jour, tu fais ton suivi dans ton pacte et tu joins une photo ou une courte note comme preuve. Ton partenaire voit ton suivi, tu vois le sien, et la série partagée grandit chaque jour où vous êtes tous les deux au rendez-vous. Manque une journée et la série repart à zéro pour vous deux."
+    },
+    "iphone": {
+      "question": "Friends with Habits est-elle offerte sur iPhone?",
+      "answer": "Il n'y a pas encore d'appli iPhone, mais tu n'en as pas besoin pour participer. Crée un compte et connecte-toi à habits.therr.com sur ton iPhone pour voir tes habitudes, faire ton suivi chaque jour et demander à rejoindre des pactes ouverts, le tout dans le navigateur. L'appli Android est sur Google Play, une appli iOS est la prochaine étape, et le même compte fonctionne partout.",
+      "cta": "Dis-nous que tu la veux sur iPhone"
+    },
+    "whoMakes": {
+      "question": "Qui conçoit Friends with Habits?",
+      "answer": "Friends with Habits est conçue par Therr, Inc., l'entreprise derrière l'appli Therr pour la découverte locale et la communauté. Les deux applis partagent le même système de comptes, alors une seule connexion Therr fonctionne pour les deux.",
+      "answerHtml": "Friends with Habits est conçue par Therr, Inc., l'entreprise derrière l'<a href=\"https://www.therr.app/\" rel=\"noopener\">appli Therr</a> pour la découverte locale et la communauté. Les deux applis partagent le même système de comptes, alors une seule connexion Therr fonctionne pour les deux."
+    }
+  },
+  "closer": {
+    "heading": "Crée ton premier pacte ce soir.",
+    "body": "Choisis l'habitude que tu remets toujours à plus tard, envoie une invitation et laisse un ami rendre l'abandon plus difficile que l'effort."
+  },
+  "featured": {
+    "label": "Vu sur",
+    "badgeAlt": "En vedette sur LaunchKiwi"
+  },
+  "iosModal": {
+    "closeAriaLabel": "Fermer",
+    "title": "Friends with Habits pour iPhone s'en vient",
+    "bodyHtml": "Il n'y a pas encore d'appli iPhone &mdash; nous sommes sur Android via Google Play pour l'instant. Chaque toucher de ce bouton nous indique combien de personnes attendent la version iOS, alors merci du coup de pouce.",
+    "emailLabel": "Veux-tu un courriel le jour où elle arrive sur l'App Store? (Facultatif)",
+    "emailPlaceholder": "toi@exemple.com",
+    "honeypotLabel": "Laisse ce champ vide",
+    "submit": "Préviens-moi",
+    "submitting": "Ajout en cours…",
+    "fineprint": "Nous t'écrirons seulement au sujet du lancement sur iPhone et de nouvelles occasionnelles sur le produit. Désabonne-toi en tout temps.",
+    "done": "Tu es sur la liste. Nous t'écrirons quand l'appli iPhone sera disponible.",
+    "errorEmpty": "Entre une adresse courriel, ou ferme simplement cette fenêtre.",
+    "errorInvalid": "Cette adresse courriel ne semble pas valide.",
+    "errorSaveFailed": "Nous n'avons pas pu enregistrer cette adresse. Réessaie.",
+    "errorNetwork": "Erreur réseau. Réessaie dans un instant."
+  },
+  "invite": {
+    "headingWithHabit": "{name} veut faire {habit} avec toi",
+    "headingNamed": "{name} t'invite sur Friends with Habits",
+    "headingGeneric": "Tu es invité sur Friends with Habits",
+    "headingPactNamed": "{name} t'invite à un pacte",
+    "headingPactGeneric": "Tu as une invitation à un pacte",
+    "bodyNamed": "Vous faites tous les deux votre suivi chaque jour : {name} voit le tien, tu vois le sien. Gratuite sur Android et dans n'importe quel navigateur.",
+    "bodyGeneric": "Vous faites tous les deux votre suivi chaque jour et voyez celui de l'autre. Gratuite sur Android et dans n'importe quel navigateur.",
+    "titleNamed": "{name} t'invite | Friends with Habits",
+    "titleGeneric": "Ton invitation | Friends with Habits",
+    "titlePact": "Ton invitation à un pacte | Friends with Habits",
+    "description": "Fais un pacte avec un ami sur Friends with Habits : faites votre suivi chaque jour et partagez la même série.",
+    "storeCta": "Obtenir Friends with Habits",
+    "noAndroid": "Pas de téléphone Android?",
+    "webJoin": "Rejoindre sur le Web",
+    "webAccept": "L'accepter sur le Web",
+    "ctaNote": "Gratuite sur Google Play et dans n'importe quel navigateur. L'appli iPhone s'en vient.",
+    "stepsHeading": "Fonctionnement",
+    "stepAcceptJoin": "Accepte : crée ton compte dans l'appli Android ou ici même sur le Web.",
+    "stepAcceptSignIn": "Accepte : connecte-toi dans l'appli Android ou ici même sur le Web.",
+    "stepCheckIn": "Fais ton suivi aujourd'hui avec une photo ou une note.",
+    "stepStreak": "Gardez la série ensemble.",
+    "cardKicker": "FRIENDS WITH HABITS · INVITATION",
+    "cardTitleNamed": "{name} t'invite",
+    "cardTitleGeneric": "Tu es invité à un pacte",
+    "cardSubGeneric": "Un suivi par jour. Une seule série.",
+    "cardCta": "Rejoins-nous sur habits.therr.com",
+    "challengeEndedTitle": "Défi introuvable | Friends with Habits",
+    "challengeEndedDescription": "Ce défi Friends with Habits est terminé ou n'existe plus.",
+    "challengeEndedHeading": "Ce défi n'est plus en cours",
+    "challengeEndedBody": "La personne qui l'a lancé l'a peut-être terminé. Tu peux quand même lancer le tien et y inviter tes amis."
+  },
+  "footer": {
+    "challenges": "Défis",
+    "challengesPath": "/fr/defis",
+    "privacyPolicy": "Politique de confidentialité",
+    "termsOfService": "Conditions d'utilisation",
+    "forCoaches": "Pour les coachs",
+    "googlePlay": "Google Play",
+    "familyPrefixHtml": "Fait partie de la famille d'applis Therr &mdash;",
+    "familyLink": "Therr, pour la découverte locale et la communauté"
+  },
+  "jsonLd": {
+    "websiteDescription": "L'appli d'habitudes à faire avec un ami.",
+    "appDescription": "Une appli d'habitudes conçue pour deux. Fais un pacte avec un ami, faites votre suivi chaque jour avec une photo ou une note comme preuve et partagez la même série. Commence seul et invite ton ami quand tu es prêt.",
+    "applicationSubCategory": "Appli d'habitudes",
+    "operatingSystem": "Android 8.0 et versions ultérieures",
+    "releaseNotes": "Maintenant offerte à tous sur Google Play.",
+    "features": {
+      "pacts": "Pactes d'habitudes avec un partenaire de pacte",
+      "checkIns": "Suivi quotidien avec photo ou note comme preuve",
+      "streaks": "Suivi des séries partagées",
+      "notifications": "Notifications quand ton partenaire fait son suivi ou en manque un",
+      "feed": "Fil d'activité de ton partenaire"
+    },
+    "freeOfferName": "Gratuit",
+    "freeOfferDescription": "Gratuite à installer et à utiliser, jusqu'à {freeHabitLimit} habitudes actives à la fois.",
+    "founderOfferName": "Passe Fondateur (Plus à vie)",
+    "founderOfferDescription": "Un achat unique, dans ta devise sur Google Play, offert jusqu'au 31 janvier 2027, qui retire la limite d'habitudes et inclut toutes les fonctions premium à vie. Vendu dans l'appli via Google Play Billing.",
+    "accountsUnit": "comptes"
+  }
+}

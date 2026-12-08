@@ -46,6 +46,7 @@ went unread.
 - [NICHE_APP_DATABASE_GUIDELINES.md](./NICHE_APP_DATABASE_GUIDELINES.md) — schema isolation, migration patterns
 - [NICHE_APP_SETUP_STEPS.md](./NICHE_APP_SETUP_STEPS.md) — creating a new brand variation
 - [OFFLINE_FIRST_PLAN.md](./OFFLINE_FIRST_PLAN.md) — offline-first architecture and phased roadmap
+- [IOS_BUILDOUT_PLAN.md](./IOS_BUILDOUT_PLAN.md) — getting iOS building again after the RN 0.86.3 upgrade: Therr first, then Friends with Habits, then the App Store. Covers the audit, the 20 tickets (#3209), the build log and the open decisions
 - [ALGORITHM_AUDIT.md](./ALGORITHM_AUDIT.md) — content ranking and feed algorithm review
 
 ### Working here
@@ -54,12 +55,15 @@ went unread.
 - [PEER_REVIEW_FOLLOWUP.md](./PEER_REVIEW_FOLLOWUP.md) — deferred items from peer reviews
 - [FEATURES.md](./FEATURES.md) — feature list for mobile and web (**update when adding/removing features**)
 - [MEMORY_SYSTEM_SETUP.md](./MEMORY_SYSTEM_SETUP.md) — the `context/` memory system
+- [CLAUDE_SUBAGENTS.md](./CLAUDE_SUBAGENTS.md) — the `.claude/agents/` subagents (persona walkthrough, drift audit, UI finish gate), when to use each, and their MIT provenance
 - [../scripts/github/README.md](../scripts/github/README.md) — the GitHub MCP server behind `/github-issues` and `/work-plan`: setup, why no token is stored, and the `gh` fallback
 
 ### Operations & debugging
 - [DEPLOY_PIPELINE.md](./DEPLOY_PIPELINE.md) — general → stage → main: what `VERSIONS.txt` records, how the deploy decides per service, and the silent-staleness failures it now refuses
 - [PROD_DEBUG_CLAUDE.md](./PROD_DEBUG_CLAUDE.md) — production debugging runbook
+- [APP_CHECK.md](./APP_CHECK.md) — Firebase App Check on the SMS routes: the attested / strict / forged lanes, the Firebase + Play Console setup every Android release needs, and the iOS App Attest revival steps
 - [PUSH_NOTIFICATIONS_DEBUGGING.md](./PUSH_NOTIFICATIONS_DEBUGGING.md) — why a push didn't arrive; the diagnostics endpoints, and why a separate Firebase project per brand is usually the wrong fix
+- [TEST_ACCOUNTS.md](./TEST_ACCOUNTS.md) — store-review / QA accounts: how one is flagged, what stays hidden from real users, the cleanup worker, and the known gaps (#3073)
 - [NOTIFICATION_QUEUE_DESIGN.md](./NOTIFICATION_QUEUE_DESIGN.md) — the deduplicated, schedulable notification queue; what must land before send frequency goes up
 - [HABIT_LIFECYCLE_MESSAGING.md](./HABIT_LIFECYCLE_MESSAGING.md) — habit phases and adaptive taper; why "21 days" is a myth, what Lally (2010) actually measured, and the split between push (users-service) and email (messaging automator)
 - [CLOUDFLARE_CDN.md](./CLOUDFLARE_CDN.md) — CDN configuration
@@ -68,7 +72,11 @@ went unread.
 ### Growth & marketing
 - [GROWTH_STRATEGY.md](./GROWTH_STRATEGY.md) — B2B-first funnel; the active growth strategy
 - [TARGET_MARKETS.md](./TARGET_MARKETS.md) — consumer and business target markets
+- [RETENTION_IDEAS.md](./RETENTION_IDEAS.md) — November 2026 retention brainstorm. Per-idea status: Drops **built**; daily quest, opt-in place passport and weekly recap **intended but deferred**; place-verified pacts and Plan a Hangout **unconfirmed**
+- [DROPS.md](./DROPS.md) — Drops: a note or photo left at a place for one friend, opened only by going there (Therr, built 2026-11-21)
 - [PAID_ACQUISITION_PLAYBOOK.md](./PAID_ACQUISITION_PLAYBOOK.md) — Google Ads strategy, thresholds and decision log for Friends with Habits (tooling: `scripts/google-ads/`)
+- [ADJACENCY_MARKETING.md](./ADJACENCY_MARKETING.md) — "advertise next to what is already cool": trend-adjacent positioning, the adjacency Search campaign and the trend templates for Friends with Habits
+- [niche-sub-apps/habits/HABITS_ACQUISITION_PLAN.md](./niche-sub-apps/habits/HABITS_ACQUISITION_PLAN.md) — the near-zero-budget acquisition plan for Friends with Habits: channels ranked by installs per founder-hour, UTM conventions, the founder's weekly routine and four-week kill criteria
 - [QR_CODE_MAIL_CAMPAIGN.md](./QR_CODE_MAIL_CAMPAIGN.md) — direct mail campaign
 - [PUSH_NOTIFICATIONS_ENGAGEMENT_ROADMAP.md](./PUSH_NOTIFICATIONS_ENGAGEMENT_ROADMAP.md) — push engagement plan
 - [CONTENT_CREATION_FLYWHEEL.md](./CONTENT_CREATION_FLYWHEEL.md) — raising moment supply as input to the B2B funnel
@@ -84,9 +92,10 @@ went unread.
 ### Mobile & migrations
 - [RN_NEW_ARCHITECTURE_MIGRATION.md](./RN_NEW_ARCHITECTURE_MIGRATION.md) — React Native new architecture
 - [PLAID_REWARDS_IMPLEMENTATION.md](./PLAID_REWARDS_IMPLEMENTATION.md) — Plaid rewards integration
+- [AR_NAVIGATION_PLAN.md](./AR_NAVIGATION_PLAN.md) — AR "View in AR" marker navigation on ARCore phones and Android XR, incl. Play Store enablement (deprioritized future project)
 
 ### Niche app design docs
-- [niche-sub-apps/habits/](./niche-sub-apps/habits/) — Friends With Habits design docs (9 documents)
+- [niche-sub-apps/habits/](./niche-sub-apps/habits/) — Friends With Habits design docs (10 documents)
 
 ## Cross-repo context
 

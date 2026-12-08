@@ -1,0 +1,289 @@
+{
+  "meta": {
+    "title": "Friends with Habits — La app de hábitos para hacer con un amigo",
+    "description": "La app de hábitos para hacer con un amigo. Hagan un pacto, hagan su registro cada día con una foto o una nota y compartan una sola racha. Gratis en Android y en la web.",
+    "ogImageAlt": "Friends with Habits — hábitos que sí se cumplen cuando un amigo también está comprometido."
+  },
+  "languageSwitcher": {
+    "ariaLabel": "Cambiar idioma",
+    "listAriaLabel": "Seleccionar idioma"
+  },
+  "header": {
+    "homeAriaLabel": "Inicio de Friends with Habits",
+    "navAriaLabel": "Secciones de la página",
+    "howItWorks": "Cómo funciona",
+    "whyItWorks": "Por qué funciona",
+    "founderOffer": "Pase de Fundador",
+    "faq": "Preguntas",
+    "blog": "Blog",
+    "signIn": "Entrar",
+    "getTheApp": "Descargar",
+    "myHabits": "Mis hábitos"
+  },
+  "hero": {
+    "motto": "Los amigos no dejan que sus amigos se rindan.",
+    "headlineHtml": "Hábitos que sí se cumplen cuando un amigo también <em>se compromete</em>.",
+    "lede": "Elige un hábito, invita a un amigo y hagan su registro cada día. Tú ves sus registros, tu amigo ve los tuyos y comparten una sola racha. Empieza solo hoy e invítalo cuando quieras.",
+    "googlePlayCta": "Disponible en Google Play",
+    "registerCta": "Crea tu cuenta",
+    "iosCta": "¿iPhone? Únete a la lista de espera",
+    "ctaNoteHtml": "Gratis en Google Play y en cualquier navegador, con hasta {freeHabitLimit} hábitos activos a la vez. ¿Tienes iPhone? Regístrate y haz tu registro desde la web hoy mismo.",
+    "highlightsAriaLabel": "Lo más destacado",
+    "chipFree": "Gratis en Android y en la web",
+    "chipPhotoProof": "Prueba con foto o nota",
+    "chipSoloStart": "Empieza solo, invita después"
+  },
+  "newYear": {
+    "heroEyebrow": "¿Año nuevo? Haz de tu propósito un pacto.",
+    "closerHeading": "Empieza el año nuevo con un amigo.",
+    "closerBody": "Elige el hábito que quieres este año, invita a un amigo y hagan su registro juntos desde el 1 de enero."
+  },
+  "demo": {
+    "pactTitle": "Correr en la mañana",
+    "pactSubHtml": "Maya y Theo &middot; todos los días, 6:30 a. m.",
+    "streak": "Racha de 23 días",
+    "firstWho": "Maya hizo su registro",
+    "firstWhatHtml": "Foto &middot; 6:41 a. m. &middot; \"5 km, antes del café\"",
+    "secondWho": "Theo hizo su registro",
+    "secondWhatHtml": "Nota &middot; 7:02 a. m. &middot; \"Llovió. Corrí igual. Me debes una.\"",
+    "footHtml": "Los dos cumplieron hoy &mdash; <strong>racha +1</strong>"
+  },
+  "definition": {
+    "eyebrow": "Qué es",
+    "madeByHtml": "Es gratis, lo hace <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a> y ya está disponible en Android a través de Google Play y en la web desde cualquier navegador, mientras preparamos la app para iOS."
+  },
+  "popular": {
+    "eyebrow": "Pactos populares",
+    "heading": "Trae el reto que ya estás haciendo.",
+    "intro": "Metas de pasos, zona 2, duchas frías, la regla de los dos minutos. Los hábitos de los que todos hablan funcionan mejor con alguien del otro lado. Elige uno, invita al amigo que también lo hace y mantenlo de 7 a 90 días.",
+    "pactsAriaLabel": "Pactos listos que puedes empezar hoy",
+    "pacts": {
+      "steps10k": "👟 Llegar a 10.000 pasos",
+      "zone2Cardio": "🚴 Cardio en zona 2",
+      "coldShower": "🧊 Ducha fría",
+      "morningSunlight": "🌅 Luz solar por la mañana",
+      "proteinGoal": "🍳 Cumplir tu meta de proteína",
+      "noAddedSugar": "🍬 Sin azúcar añadido",
+      "soberCurious": "🫧 Mes sin alcohol",
+      "twoMinuteStart": "⏱️ Empezar con dos minutos"
+    },
+    "note": "Todos están listos en la app, junto con más de 40 otros. O crea el tuyo."
+  },
+  "steps": {
+    "eyebrow": "Cómo funciona",
+    "heading": "Tres pasos. Dos personas. Una racha.",
+    "intro": "Crear un pacto toma un minuto, y cumplirlo, un amigo. Lo demás es solo presentarse.",
+    "createTitle": "Crea un pacto",
+    "createBody": "Elige un hábito: ejercicio, lectura, meditación, lo que quieras hacer a diario. Define la hora en la que los dos van a cumplir.",
+    "inviteTitle": "Invita a un amigo",
+    "inviteBody": "Mándale un enlace, o deja que te emparejemos con un compañero de pacto que hace el mismo hábito. Así tienes a alguien que nota si lo dejas.",
+    "checkInTitle": "Haz tu registro diario",
+    "checkInBody": "Agrega una foto o una nota rápida como prueba. Vean cómo crece la racha juntos."
+  },
+  "noFriend": {
+    "eyebrow": "¿Sin compañero todavía?",
+    "heading": "¿Sin compañero todavía? Te emparejamos con uno.",
+    "matchHtml": "<strong>Encuentra un compañero de pacto.</strong> Elige tu hábito y te emparejamos con la próxima persona que empiece el mismo, sin necesidad de lista de amigos. O pide unirte a un <strong>pacto abierto</strong>: alguien que ya hace tu hábito y tiene lugar para más.",
+    "bodyHtml": "Tu primer hábito puede ir en solitario durante una semana, sin invitar a nadie. Envía una invitación cuando quieras &mdash; por mensaje, a quien sea &mdash; y podrás seguir haciendo tu registro aunque todavía no la haya aceptado. El pacto empieza el día en que se una.",
+    "challengeHtml": "O conviértelo en un reto: comparte un enlace y cualquiera puede unirse al marcador y hacer su registro desde la web, sin instalar la app.",
+    "challengesCta": "Ver planes de retos de 30 días"
+  },
+  "referral": {
+    "eyebrow": "Trae a tus amigos",
+    "headingHtml": "Las rachas de tus amigos pagan la tuya.",
+    "bodyHtml": "Cuando {referralFriendCount} amigos que invitaste se unan y cada uno haga su registro {referralActiveDays} días distintos, tienes <strong>Plus de por vida</strong>. Sin pagar.",
+    "noteHtml": "Un amigo cuenta cuando es nuevo en Friends with Habits, se une con tu invitación a un pacto, tu enlace de invitación o un reto que empezaste, y verifica su correo o su teléfono. La app te muestra tu avance a medida que hacen su registro."
+  },
+  "why": {
+    "eyebrow": "Por qué funciona",
+    "heading": "Por qué un amigo marca la diferencia",
+    "bodyHtml": "Comprometerte con una persona, con una hora fija, es uno de los trucos más antiguos para cumplir. En un estudio de 2015 en la Dominican University of California, las personas que enviaban reportes semanales de avance a un amigo lograron bastante más de sus metas que quienes se las guardaron para sí.",
+    "sourceLinkLabel": "Lee el resumen del estudio (en inglés)"
+  },
+  "compare": {
+    "eyebrow": "La diferencia",
+    "heading": "En qué se diferencia de otras apps de hábitos",
+    "builtForTwoHtml": "<strong>Hecha para dos.</strong> Cada pacto es de dos personas y una sola racha. Las apps para una persona, como Streaks, Habitify o Done, te dejan rendirte sin que nadie se entere; aquí, un amigo ve si cumpliste.",
+    "proofHtml": "<strong>Cada registro lleva prueba.</strong> Todos los registros diarios llevan una foto o una nota, así que una racha es evidencia, no un simple toque.",
+    "sharedStreakHtml": "<strong>La racha es compartida.</strong> Tú y tu compañero tienen la misma racha, así que un día perdido les cuesta a los dos. Justo por eso es incómodo, y justo por eso funciona.",
+    "freeHtml": "<strong>Empezar es gratis.</strong> Sin código de invitación, sin tarjeta. Instálala en Android o entra desde cualquier navegador para hacer tu registro.",
+    "pricingHtml": "<strong>La versión gratis sigue siendo gratis.</strong> Las cuentas gratis tienen hasta {freeHabitLimit} hábitos activos a la vez, mientras uses la app. Si quieres más, hasta el 31 de enero de 2027 puedes obtener el Pase de Fundador: un solo pago, en tu moneda local en Google Play, por Plus de por vida."
+  },
+  "compareTable": {
+    "eyebrow": "Lado a lado",
+    "heading": "Friends with Habits vs. HabitShare y Habitica",
+    "intro": "Las tres son sociales. La diferencia es si la otra persona viene incluida.",
+    "caption": "Cómo se compara Friends with Habits con HabitShare y Habitica",
+    "columns": {
+      "feature": "Función",
+      "fwh": "Friends with Habits",
+      "habitshare": "HabitShare",
+      "habitica": "Habitica"
+    },
+    "rows": {
+      "partner": {
+        "label": "Compañero",
+        "fwh": "Incluido: cada pacto es de dos personas (puedes empezar tu primer hábito solo e invitar después)",
+        "habitshare": "Opcional: tú eliges qué hábitos compartir",
+        "habitica": "Opcional: te unes a un grupo si quieres"
+      },
+      "proof": {
+        "label": "Prueba del registro",
+        "fwh": "Una foto o nota en cada registro",
+        "habitshare": "Marcar como hecho",
+        "habitica": "Marcar como hecho"
+      },
+      "streak": {
+        "label": "Racha",
+        "fwh": "Compartida: un día perdido la reinicia para los dos",
+        "habitshare": "Personal",
+        "habitica": "Personal; durante una misión de grupo, las Diarias que no cumples dañan a todo el grupo"
+      },
+      "price": {
+        "label": "Precio",
+        "fwh": "Gratis con hasta {freeHabitLimit} hábitos activos; Pase de Fundador opcional, un solo pago",
+        "habitshare": "Gratis",
+        "habitica": "Gratis, con suscripción opcional"
+      },
+      "platforms": {
+        "label": "Plataformas",
+        "fwh": "App de Android; registros en la web desde cualquier navegador, también en iPhone",
+        "habitshare": "iPhone y Android",
+        "habitica": "iPhone, Android y web"
+      }
+    },
+    "footnote": "Según la información pública de cada app a noviembre de 2026. Las funciones cambian, así que revisa antes de elegir. HabitShare y Habitica son marcas de sus respectivos dueños; Friends with Habits no está afiliada a ninguna de las dos."
+  },
+  "founder": {
+    "badge": "Pase de Fundador",
+    "headingHtml": "<span>Un solo pago.</span> Plus de por vida.",
+    "lede": "La versión gratis sigue siendo gratis, con {freeHabitLimit} hábitos activos a la vez. Si quieres más, hasta el 31 de enero de 2027 puedes obtener el Pase de Fundador: un solo pago a través de Google Play, en tu moneda local, por Plus de por vida. Nada que renovar.",
+    "noCapHtml": "Sin límite de hábitos activos ni de hábitos nuevos &mdash; las cuentas gratis tienen hasta {freeHabitLimit} a la vez",
+    "futureFeatures": "Todas las funciones premium que lancemos después, incluidas",
+    "forLife": "Tuyo de por vida, en cada dispositivo donde inicies sesión",
+    "note": "Disponible dentro de la app a través de Google Play. Después del 31 de enero de 2027, la oferta se acaba."
+  },
+  "faq": {
+    "eyebrow": "Preguntas frecuentes",
+    "heading": "Preguntas frecuentes",
+    "whatIs": {
+      "question": "¿Qué es Friends with Habits?",
+      "answer": "Friends with Habits es la app de hábitos para hacer con un amigo. Hacen un pacto: los dos se comprometen con el mismo hábito diario, los dos hacen su registro con una foto o una nota y comparten una sola racha, así cada uno ve cuando el otro cumple. Puedes empezar solo hoy; mejora en cuanto tu amigo se une."
+    },
+    "isFree": {
+      "question": "¿Friends with Habits es gratis?",
+      "answer": "Sí. Friends with Habits es gratis para descargar y gratis para usar, sin código de invitación y sin tarjeta. Una cuenta gratis puede tener hasta {freeHabitLimit} hábitos activos a la vez, sin fecha de vencimiento, y al archivar un hábito que ya terminaste liberas ese espacio. Las cuentas gratis también pueden empezar un número limitado de hábitos nuevos cada mes. El Pase de Fundador opcional, de un solo pago, quita ambos límites."
+    },
+    "founderUnlock": {
+      "question": "¿Qué es el Pase de Fundador y lo necesito?",
+      "answer": "No lo necesitas: la versión gratis es gratis mientras la uses, con hasta {freeHabitLimit} hábitos activos a la vez. El Pase de Fundador es para quien quiere más. Hasta el 31 de enero de 2027 puedes pagar una sola vez, en tu moneda local, por Plus de por vida: quita los límites de la versión gratis e incluye todas las funciones premium que agreguemos después. Es un solo pago a través de Google Play, sin nada que renovar, y después del 31 de enero de 2027 la oferta se acaba para siempre. También puedes ganar Plus de por vida sin pagar: cuando {referralFriendCount} amigos que invitaste se unan y cada uno haga su registro {referralActiveDays} días distintos, es tuyo."
+    },
+    "whatIsPact": {
+      "question": "¿Qué es un pacto?",
+      "answer": "Un pacto es un hábito diario con el que tú y un amigo se comprometen juntos: hacer ejercicio, leer, meditar, una lección de idiomas, lo que quieras hacer todos los días. El pacto guarda el hábito, el horario y la racha que comparten los dos."
+    },
+    "needFriend": {
+      "question": "¿Necesito un amigo para usar la app?",
+      "answer": "Para empezar, no. Tu primer hábito puede ir en solitario durante una semana sin invitar a nadie, y después sigues haciendo tu registro en cuanto envíes una sola invitación, la haya aceptado tu amigo o no. Aun así, la app está hecha para dos: un pacto es de dos personas y una sola racha, porque un amigo que ve si cumpliste hace que sea difícil dejar un hábito sin que nadie se entere. Si tu amigo todavía no tiene la app, tu enlace de invitación lo guía paso a paso. ¿Ninguno de tus amigos usa la app? Pide que te emparejemos con un compañero de pacto que haga el mismo hábito, o pide unirte al pacto abierto de alguien."
+    },
+    "checkIns": {
+      "question": "¿Cómo funcionan los registros diarios?",
+      "answer": "Cada día haces tu registro en el pacto y agregas una foto o una nota corta como prueba. Tu compañero ve tu registro, tú ves el suyo, y la racha compartida crece cada día que los dos cumplen. Si alguien falla un día, la racha se reinicia para los dos."
+    },
+    "iphone": {
+      "question": "¿Friends with Habits está disponible para iPhone?",
+      "answer": "Todavía no hay app para iPhone, pero no la necesitas para participar. Crea una cuenta y entra en habits.therr.com desde tu iPhone para ver tus hábitos, hacer tu registro cada día y pedir unirte a pactos abiertos, todo desde el navegador. La app de Android está en Google Play, la app para iOS es lo siguiente en nuestros planes y la misma cuenta funciona en todas.",
+      "cta": "Dinos que la quieres para iPhone"
+    },
+    "whoMakes": {
+      "question": "¿Quién hace Friends with Habits?",
+      "answer": "Friends with Habits está hecha por Therr, Inc., la empresa detrás de la app Therr para descubrir lugares locales y conectar con tu comunidad. Las dos apps comparten el mismo sistema de cuentas, así que un solo inicio de sesión de Therr funciona para ambas.",
+      "answerHtml": "Friends with Habits está hecha por Therr, Inc., la empresa detrás de la <a href=\"https://www.therr.app/\" rel=\"noopener\">app Therr</a> para descubrir lugares locales y conectar con tu comunidad. Las dos apps comparten el mismo sistema de cuentas, así que un solo inicio de sesión de Therr funciona para ambas."
+    }
+  },
+  "closer": {
+    "heading": "Haz tu primer pacto hoy mismo.",
+    "body": "Elige ese hábito que sigues posponiendo, manda una invitación y deja que un amigo haga que rendirse sea lo más difícil."
+  },
+  "featured": {
+    "label": "Nos viste en",
+    "badgeAlt": "Destacado en LaunchKiwi"
+  },
+  "iosModal": {
+    "closeAriaLabel": "Cerrar",
+    "title": "Friends with Habits para iPhone ya viene en camino",
+    "bodyHtml": "Todavía no hay app para iPhone &mdash; hoy estamos en Android a través de Google Play. Cada vez que alguien toca ese botón sabemos cuántas personas esperan la versión de iOS, así que gracias por el empujón.",
+    "emailLabel": "¿Quieres que te avisemos por correo el día que llegue al App Store? (Opcional)",
+    "emailPlaceholder": "tu@ejemplo.com",
+    "honeypotLabel": "Deja este campo vacío",
+    "submit": "Avísame",
+    "submitting": "Agregándote…",
+    "fineprint": "Solo te escribiremos sobre el lanzamiento para iPhone y novedades ocasionales del producto. Puedes darte de baja cuando quieras.",
+    "done": "Ya estás en la lista. Te escribiremos cuando la app para iPhone esté disponible.",
+    "errorEmpty": "Escribe un correo electrónico, o simplemente cierra esta ventana.",
+    "errorInvalid": "Eso no parece un correo electrónico.",
+    "errorSaveFailed": "No pudimos guardar ese correo. Inténtalo de nuevo.",
+    "errorNetwork": "Error de red. Inténtalo de nuevo en un momento."
+  },
+  "invite": {
+    "headingWithHabit": "{name} quiere hacer {habit} contigo",
+    "headingNamed": "{name} te invitó a Friends with Habits",
+    "headingGeneric": "Te invitaron a Friends with Habits",
+    "headingPactNamed": "{name} te invitó a un pacto",
+    "headingPactGeneric": "Tienes una invitación a un pacto",
+    "bodyNamed": "Los dos hacen su registro cada día: {name} ve el tuyo y tú ves el suyo. Gratis en Android y en cualquier navegador.",
+    "bodyGeneric": "Los dos hacen su registro cada día y ven el del otro. Gratis en Android y en cualquier navegador.",
+    "titleNamed": "{name} te invitó | Friends with Habits",
+    "titleGeneric": "Tu invitación | Friends with Habits",
+    "titlePact": "Tu invitación a un pacto | Friends with Habits",
+    "description": "Haz un pacto con un amigo en Friends with Habits: hagan su registro cada día y compartan una sola racha.",
+    "storeCta": "Descarga Friends with Habits",
+    "noAndroid": "¿No tienes Android?",
+    "webJoin": "Únete desde la web",
+    "webAccept": "Acéptala desde la web",
+    "ctaNote": "Gratis en Google Play y en cualquier navegador. La app para iPhone viene en camino.",
+    "stepsHeading": "Cómo funciona",
+    "stepAcceptJoin": "Acepta: crea tu cuenta en la app de Android o aquí mismo en la web.",
+    "stepAcceptSignIn": "Acepta: inicia sesión en la app de Android o aquí mismo en la web.",
+    "stepCheckIn": "Haz tu registro hoy con una foto o una nota.",
+    "stepStreak": "Mantengan la racha juntos.",
+    "cardKicker": "FRIENDS WITH HABITS · INVITACIÓN",
+    "cardTitleNamed": "{name} te invitó",
+    "cardTitleGeneric": "Te invitaron a un pacto",
+    "cardSubGeneric": "Un registro al día. Una sola racha.",
+    "cardCta": "Únete en habits.therr.com",
+    "challengeEndedTitle": "Reto no encontrado | Friends with Habits",
+    "challengeEndedDescription": "Este reto de Friends with Habits terminó o ya no existe.",
+    "challengeEndedHeading": "Este reto ya no está activo",
+    "challengeEndedBody": "Quizá lo terminó la persona que lo empezó. Aun así puedes empezar el tuyo e invitar a tus amigos."
+  },
+  "footer": {
+    "challenges": "Retos",
+    "challengesPath": "/es/retos",
+    "privacyPolicy": "Política de privacidad",
+    "termsOfService": "Términos del servicio",
+    "forCoaches": "Para coaches",
+    "googlePlay": "Google Play",
+    "familyPrefixHtml": "Parte de la familia de apps de Therr &mdash;",
+    "familyLink": "Therr, para descubrir lugares locales y conectar con tu comunidad"
+  },
+  "jsonLd": {
+    "websiteDescription": "La app de hábitos para hacer con un amigo.",
+    "appDescription": "Una app de hábitos hecha para dos. Haz un pacto con un amigo, hagan su registro diario con una foto o una nota como prueba y compartan una sola racha. Empieza solo e invita a tu amigo cuando quieras.",
+    "applicationSubCategory": "App de hábitos",
+    "operatingSystem": "Android 8.0 o superior",
+    "releaseNotes": "Ya disponible para todos en Google Play.",
+    "features": {
+      "pacts": "Pactos de hábitos con un compañero de pacto",
+      "checkIns": "Registros diarios con foto o nota como prueba",
+      "streaks": "Seguimiento de rachas compartidas",
+      "notifications": "Notificaciones cuando tu compañero hace su registro o falla",
+      "feed": "Actividad de tu compañero"
+    },
+    "freeOfferName": "Gratis",
+    "freeOfferDescription": "Gratis para instalar y usar, con hasta {freeHabitLimit} hábitos activos a la vez.",
+    "founderOfferName": "Pase de Fundador (Plus de por vida)",
+    "founderOfferDescription": "Un pago único, en tu moneda local en Google Play, a la venta hasta el 31 de enero de 2027, que quita el límite de hábitos e incluye todas las funciones premium de por vida. Se vende dentro de la app a través de Google Play Billing.",
+    "accountsUnit": "cuentas"
+  }
+}

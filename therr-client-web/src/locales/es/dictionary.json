@@ -154,7 +154,11 @@
       "inputPlaceholder": "Escribe un mensaje...",
       "welcome": "Este es el inicio de una nueva conversación...",
       "panelTitle": "Mensajes",
-      "noRecentConversations": "No hay conversaciones recientes"
+      "noRecentConversations": "No hay conversaciones recientes",
+      "reactions": {
+        "reactWith": "Reaccionar con {emoji}",
+        "removeMine": "Quitar tu reacción {emoji}"
+      }
     },
     "messagesMenu": {
       "buttons": {
@@ -532,6 +536,7 @@
       "loadMore": "Cargar más"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Únete a este grupo para publicar",
       "pageTitle": "Grupo",
       "welcome": "¡Bienvenido!",
       "inputPlaceholder": "Escribe un mensaje",
@@ -979,6 +984,7 @@
     },
     "inviteLanding": {
       "title": "¡{username} te invitó a Therr!",
+      "titleGeneric": "¡Te invitaron a Therr!",
       "description": "Únete a la app de comunidad local y recompensas. ¡Regístrate con su código de invitación y ambos ganarán monedas!",
       "joinButton": "Únete ahora y gana 5 monedas",
       "appStoreText": "También disponible en móvil",

@@ -4,6 +4,7 @@ import Store from '../store';
 import { INotificationQueueRow } from '../store/NotificationQueueStore';
 import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from './sendEmailAndOrPushNotification';
 import evaluateCheckinNudgeFreshness from './checkinNudgeFreshness';
+import { describePushSendError, isDeadDeviceTokenError } from './pushSendError';
 
 /**
  * Drains main.notificationQueue and sends what is due.
@@ -43,6 +44,18 @@ const CLAIM_BATCH_SIZE = 25;
 const MAX_ATTEMPTS = 3;
 const REQUEUE_BATCH_SIZE = 25;
 
+/**
+ * How long a claimed-or-failed row must sit untouched before `requeueFailed`
+ * may hand it out again. Has to outlast the batch a worker can still be sending
+ * — 25 sequential sends, normally well under a second each — or a second pod
+ * (every rollout runs two, see `requeueFailed`) re-claims rows the first is
+ * mid-way through and the user gets the notification twice. Ten minutes is far
+ * past a healthy batch, and doubles as a backoff for a genuine failure. (The
+ * internal push request sets no timeout of its own, so a hung send can still
+ * outlive any lease; the lease narrows the window, it does not close it.)
+ */
+const CLAIM_LEASE_MS = 10 * 60 * 1000;
+
 // The safety valve on send frequency. docs/PUSH_NOTIFICATIONS_ENGAGEMENT_ROADMAP.md
 // caps at 3-5/day per user across all types and notes that past that point
 // frequency *reduces* DAU. 5 is the top of that range, enforced here rather than
@@ -70,8 +83,38 @@ const RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
  *
  * Membership rule for anything added later: a type belongs here if and only if
  * its dedupe key carries no date. That is what makes a drop permanent.
+ *
+ * `pact-invitation` qualifies: the only queued one is the invite reminder, keyed
+ * on the invite alone (`pact-invite-reminder:<pactMemberId>`), and the send-time
+ * freshness check drops it if the invite closes while it waits.
+ *
+ * The onboarding nurture pushes qualify too (handlers/helpers/onboardingNurtureDigest.ts): each is
+ * keyed once per user or seat ever, and claimed in habits.onboarding_messages before it is queued,
+ * so a dropped row is never re-queued.
+ *
+ * `habits-referral-reward-earned` qualifies: keyed once per user ever
+ * (handlers/helpers/referralReward.ts), and the grant it announces happens exactly once.
+ *
+ * `habits-new-year-pact` qualifies for the same reason as the nurture pushes: it is claimed once
+ * per user per year (`seasonal:new-year:<year>`) before it is queued, so a dropped row is never
+ * queued again.
+ *
+ * `habit-pause-reminder` qualifies: keyed on the pause and the reminder's offset
+ * (`habit-pause-reminder:<pauseId>:<7|14|30>`), queued once at pause time, and the user was told
+ * at pause time to expect it — a dropped one is a promise broken, not a nudge skipped.
  */
-export const UNCAPPABLE_TYPES: Set<string> = new Set(['pact-ended']);
+export const UNCAPPABLE_TYPES: Set<string> = new Set([
+    'pact-ended',
+    'pact-invitation',
+    'habits-first-habit-nudge',
+    'pact-invite-unclaimed',
+    'habits-founder-offer',
+    'habits-new-year-pact',
+    'habits-solo-grace-ending',
+    'pact-auto-continued',
+    'habits-referral-reward-earned',
+    'habit-pause-reminder',
+]);
 
 /**
  * How long an uncappable row waits for the cap window to open before it is sent
@@ -182,6 +225,47 @@ const FAILED_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 let timer: NodeJS.Timeout | undefined;
 let isTicking = false;
 let lastRetentionSweepAt = 0;
+
+const sendPush = (row: INotificationQueueRow, payload: Record<string, any>, headers: any): Promise<any> => (
+    sendEmailAndOrPushNotification(
+        Store.users.findUser,
+        headers,
+        {
+            // `payload` is spread FIRST so the queue row always wins. It carries
+            // whatever a producer chose to store, and `ISendPushNotification`
+            // itself declares `toUserId`, `type` and `brandVariation` — so a
+            // producer that copies the shape of an existing inline
+            // sendEmailAndOrPushNotification call into `payload` is doing the
+            // natural thing. Spreading it last let those keys override the row:
+            // `toUserId` selects the recipient, and `brandVariation` selects
+            // which brand's device token is resolved, so a stale or copied value
+            // would send the wrong person a push through the wrong Firebase
+            // project — the exact failure the brand scoping on this table exists
+            // to prevent. The row is the authority; the payload is decoration.
+            ...payload,
+            authorization: '',
+            locale: payload.locale || 'en-us',
+            toUserId: row.userId,
+            type: row.type as any,
+            whiteLabelOrigin: payload.whiteLabelOrigin || '',
+            brandVariation: row.brandVariation,
+            // Rides to the device so a tap can be recorded against this row (openedAt).
+            notificationQueueId: row.id,
+        },
+        {
+            // Queue entries are push-only. The retention emails have their own
+            // triggers and their own unsubscribe semantics; routing them through
+            // here too would double-send.
+            shouldSendPushNotification: true,
+            shouldSendEmail: false,
+            // Unlike the inline callers, this one needs to know. Without it the
+            // send failure is logged and swallowed, `markSent` runs anyway, and
+            // the row records a delivery that never happened — which also means
+            // it is never retried.
+            shouldThrowOnError: true,
+        },
+    )
+);
 
 const sendOne = async (row: INotificationQueueRow): Promise<void> => {
     // Relevance first, before the rate-limit budget is even consulted.
@@ -296,42 +380,47 @@ const sendOne = async (row: INotificationQueueRow): Promise<void> => {
         'x-userid': payload.fromUserId || '',
     };
 
-    await sendEmailAndOrPushNotification(
-        Store.users.findUser,
-        headers,
-        {
-            // `payload` is spread FIRST so the queue row always wins. It carries
-            // whatever a producer chose to store, and `ISendPushNotification`
-            // itself declares `toUserId`, `type` and `brandVariation` — so a
-            // producer that copies the shape of an existing inline
-            // sendEmailAndOrPushNotification call into `payload` is doing the
-            // natural thing. Spreading it last let those keys override the row:
-            // `toUserId` selects the recipient, and `brandVariation` selects
-            // which brand's device token is resolved, so a stale or copied value
-            // would send the wrong person a push through the wrong Firebase
-            // project — the exact failure the brand scoping on this table exists
-            // to prevent. The row is the authority; the payload is decoration.
-            ...payload,
-            authorization: '',
-            locale: payload.locale || 'en-us',
-            toUserId: row.userId,
-            type: row.type as any,
-            whiteLabelOrigin: payload.whiteLabelOrigin || '',
-            brandVariation: row.brandVariation,
-        },
-        {
-            // Queue entries are push-only. The retention emails have their own
-            // triggers and their own unsubscribe semantics; routing them through
-            // here too would double-send.
-            shouldSendPushNotification: true,
-            shouldSendEmail: false,
-            // Unlike the inline callers, this one needs to know. Without it the
-            // send failure is logged and swallowed, `markSent` runs anyway, and
-            // the row records a delivery that never happened — which also means
-            // it is never retried.
-            shouldThrowOnError: true,
-        },
-    );
+    try {
+        await sendPush(row, payload, headers);
+    } catch (err: any) {
+        const sendError = describePushSendError(err);
+        if (!isDeadDeviceTokenError(sendError)) {
+            throw err;
+        }
+
+        // FCM says this install is gone (uninstalled, or the token rotated away).
+        // That answer is final: a retry gets the same answer, so burning the row's
+        // remaining attempts only turns a known outcome into 'failed' noise — which
+        // is how dead tokens came to be roughly half of all habits queue rows in
+        // October 2026 (see docs/PUSH_NOTIFICATIONS_DEBUGGING.md § Dead tokens).
+        //
+        // The registration is removed here rather than left to the push service's
+        // fire-and-forget callback, because that callback is a network hop that
+        // failed on every call for six months without anyone noticing. Deleting by
+        // the exact token sent to means a token the app re-registered in the
+        // meantime is a different string and survives. The worker only ever makes
+        // real sends (never `dryRun`), so a synthetic check cannot reach this.
+        const deletedRows = await Store.userDeviceTokens.deleteByToken(deviceToken).catch(() => 0);
+        await Store.notificationQueue.markSkipped(
+            row.id,
+            `device-token-not-registered: ${sendError.summary}`.slice(0, 500),
+        );
+        logSpan({
+            level: 'info',
+            messageOrigin: 'API_SERVER',
+            messages: ['Notification queue: dead device token removed, row skipped'],
+            traceArgs: {
+                'error.code': sendError.errorCode,
+                'notificationQueue.id': row.id,
+                'notificationQueue.type': row.type,
+                'pushNotification.brandVariation': row.brandVariation,
+                'pushNotification.tokenRowsDeleted': deletedRows,
+                'user.id': row.userId,
+                source: 'users-service',
+            },
+        });
+        return;
+    }
 
     await Store.notificationQueue.markSent(row.id);
 };
@@ -339,7 +428,7 @@ const sendOne = async (row: INotificationQueueRow): Promise<void> => {
 const drainBrand = async (brand: BrandVariations): Promise<number> => {
     // Bounded retry first, so a batch orphaned by a crashed tick becomes
     // eligible again before this tick claims new work.
-    await Store.notificationQueue.requeueFailed(brand, MAX_ATTEMPTS, REQUEUE_BATCH_SIZE).catch(() => 0);
+    await Store.notificationQueue.requeueFailed(brand, MAX_ATTEMPTS, REQUEUE_BATCH_SIZE, CLAIM_LEASE_MS).catch(() => 0);
 
     const rows = await Store.notificationQueue.claimDue(brand, CLAIM_BATCH_SIZE);
     if (!rows.length) return 0;
@@ -363,9 +452,15 @@ const drainBrand = async (brand: BrandVariations): Promise<number> => {
         } catch (err: any) {
             // claimDue already set status='failed' and incremented attempts, so
             // an exception escaping here leaves the row correct for requeue.
+            //
+            // `lastError` gets the push service's own reason (FCM's errorCode and
+            // message from the 502 body), not the axios wrapper's "Request failed
+            // with status code 502" — which is all this stored until 2026-10-28,
+            // and which made every FCM failure look alike from the table.
+            const sendError = describePushSendError(err);
             // eslint-disable-next-line no-await-in-loop
             await Store.notificationQueue
-                .markFailed(row.id, String(err?.message || err).slice(0, 500))
+                .markFailed(row.id, sendError.summary)
                 .catch(() => undefined);
             logSpan({
                 level: 'error',
@@ -373,6 +468,9 @@ const drainBrand = async (brand: BrandVariations): Promise<number> => {
                 messages: ['Notification queue: send failed'],
                 traceArgs: {
                     'error.message': err?.message,
+                    'error.code': sendError.errorCode,
+                    'error.pushServiceMessage': sendError.errorMessage,
+                    'http.status': sendError.status,
                     'notificationQueue.id': row.id,
                     'notificationQueue.type': row.type,
                     'pushNotification.brandVariation': row.brandVariation,

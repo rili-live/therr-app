@@ -20,7 +20,10 @@
 - **Payments**: Stripe integration, subscriptions
 - **Campaigns**: Marketing campaign management
 - **Social Sync**: Social media integrations
-- **Habits** (HABITS app): Habit goals, pacts, check-ins, streaks
+- **Habits** (HABITS app): Habit goals, pacts, check-ins, streaks. A habit's **cadence** (daily, N per week,
+  or fixed weekdays) is defined in exactly one place — `utilities/habitCadence.ts`. Anything deciding whether
+  a day counts against a user must go through it rather than reading `frequencyType` directly; four separate
+  implementations disagreed before it existed
 
 ## Directory Structure
 
@@ -56,21 +59,48 @@ Email sending is in `src/api/email/`:
 - Twilio for SMS (`src/api/twilio.ts`)
 - OAuth providers (`src/api/oauth2.ts`)
 
+### Background workers
+`index.ts` starts in-process timers (`startNotificationQueueWorker`, `startHourlyMorningPass`,
+`startTestAccountCleanupWorker`). A tick must never reject: an unhandled rejection reaches the `uncaughtException`
+handler, which exits the process, and every pod ticks at the same minute, so one DB blip takes them all down. Open
+pool clients *inside* the `try`, and have the scheduler `.catch(() => undefined)` the tick as a backstop. A client
+holding a session advisory lock whose unlock failed must be released with the error (`client.release(err)`), which
+destroys it rather than pooling it with the lock still held.
+
 ## Database Tables
 
 ### main schema
 Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchievements`, `subscribers`, `campaigns`,
-`userLeaderboardScores`, `leaderboardPeriodResults` (brand-scoped — read only through their `*Store.ts`)
+`userLeaderboardScores`, `leaderboardPeriodResults`, `userLeaderboardLeagues` (brand-scoped — read only through their `*Store.ts`)
 
 ### habits schema (HABITS app)
 - `habit_goals` - Habit templates and user-created goals
 - `pacts` - Accountability partnerships
 - `pact_members` - Membership with per-user stats
+- `pact_join_requests` - Requests to join an *open* pact (`pacts.isOpen`). Deliberately not `pact_members` rows,
+  so an unanswered stranger counts in no membership query; approval turns one into an ordinary active member
+  (the creator's, or the digest's handoff when the creator has gone quiet — `handlers/helpers/openPactHandoff.ts`, the only
+  writer of `pacts."creatorUserId"` after creation and of the `expired` status)
+- `pact_buddy_requests` - "Pair me with someone on this habit". One `searching` row per habit match key (partial unique
+  index), which is the whole concurrency story: the insert is the claim on the slot, and the next person on the habit is
+  seated in the waiter's pending pact. Rules: `utilities/pactBuddies.ts`; handler `handlers/pactBuddies.ts`
 - `habit_checkins` - Daily completion records
+- `challenges` / `challenge_members` - Join-by-link challenges: a public scoreboard over members' own check-ins on
+  one habit goal. Not pacts — no partner pushes. Ranking rules live in `utilities/challengeStandings.ts`
+- `referral_rewards` - At most one row per user: the founder unlock granted for bringing active friends. The UNIQUE
+  userId is what makes concurrent evaluations grant once; see `handlers/helpers/referralReward.ts`
 - `streaks` - Streak state per user/habit (also the freeze pool the daily streak borrows from)
 - `streak_history` - Event log for analytics
 - `user_daily_streaks` - App-level daily streak, one row per user across all habits
-- `daily_streak_days` - Per-(user, local day) ledger behind it; see `utilities/dailyStreak.ts` for the rules
+- `daily_streak_days` - Per-(user, local day) ledger behind it; see `utilities/dailyStreak.ts` for the rules.
+  Four statuses: `upheld`, `frozen`, `missed`, and `rest` — a day no tracked habit *required*, which neither
+  breaks the streak nor spends a freeze. Which days those are comes from `utilities/habitCadence.ts`
+- `habit_pauses` - One row per pause of a tracked habit. Days in [pausedOn, resumedOn) are excused for that
+  habit — no miss, no freeze, not required for the daily streak. Kept as history, not a column on `user_habits`,
+  because the daily streak re-walks finalized days. Rules: `utilities/habitPause.ts`
+- `daily_bonuses` - Ledger of the random XP bonus paid at the first check-in of a local day. UNIQUE
+  (userId, source, sourceKey) is the only thing stopping a retry or second device paying twice; see
+  `utilities/dailyBonus.ts` for the odds
 
 ## Related Services
 
@@ -87,3 +117,7 @@ npx eslint src/**/*.ts         # Verify no errors remain
 ```
 
 See root `CLAUDE.md` for full code quality requirements.
+
+Test fixtures must build dates relative to now (or pin the clock). A literal near-future date such as
+an `endDate` goes stale and fails CI the day it passes — handlers that refuse ended pacts/challenges
+answer 400 instead of the status the test expects.

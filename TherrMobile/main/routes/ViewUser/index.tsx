@@ -2,6 +2,7 @@ import React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     Dimensions,
+    PixelRatio,
     Text,
     View} from 'react-native';
 import { FAB } from 'react-native-paper';
@@ -22,7 +23,9 @@ import {
     IUserConnectionsState,
 } from 'therr-react/types';
 import { TabBar } from 'react-native-tab-view';
+import { UserConnectionTypes } from 'therr-js-utilities/constants';
 import { showToast } from '../../utilities/toasts';
+import permissions from '../../utilities/permissionsOrchestrator';
 import getRepostErrorKey from '../../utilities/repostErrors';
 import { ContentActions } from 'therr-react/redux/actions';
 import UsersActions from '../../redux/actions/UsersActions';
@@ -42,11 +45,12 @@ import UserDisplayHeader from './UserDisplayHeader';
 import ProfileCompletionLink from '../../components/ProfileCompletionLink';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import RepostModal from '../../components/Modals/RepostModal';
+import FullScreenImageModal from '../../components/Modals/FullScreenImageModal';
 import LazyPlaceholder from '../../components/LazyPlaceholder';
 import TabViewLoadingOverlay from '../../components/TabViewLoadingOverlay';
 import CollapsibleHeaderTabView, { ICollapsibleSceneProps } from '../../components/CollapsibleHeaderTabView';
 import AreaCarousel from '../Areas/AreaCarousel';
-import { isMyContent } from '../../utilities/content';
+import { getUserImageUri, isMyContent } from '../../utilities/content';
 import { SheetManager } from 'react-native-actions-sheet';
 import { IContentSelectionType } from '../../components/ActionSheet/ContentOptionsSheet';
 import { handleAreaReaction, handleThoughtReaction, navToViewContent } from '../../utilities/postViewHelpers';
@@ -56,6 +60,8 @@ import { PEOPLE_CAROUSEL_TABS, PROFILE_CAROUSEL_TABS } from '../../constants';
 import { buttonMenuHeight } from '../../styles/navigation/buttonMenu';
 
 const { width: viewportWidth } = Dimensions.get('window');
+// Device-pixel size for the full-screen profile picture, capped so very dense screens don't request an oversized original.
+const fullSizeImagePx = Math.min(PixelRatio.getPixelSizeForLayoutSize(viewportWidth), 1440);
 
 const renderIdeaIcon = (props: { size: number; color: string }) => (
     <TherrIcon name="idea" size={props.size} color={props.color} />
@@ -97,6 +103,8 @@ interface IViewUserState {
     confirmModalText: string;
     activeConfirmModal: '' | 'report-user' | 'block-user' | 'remove-connection-request' | 'send-connection-request';
     activeTabIndex: number;
+    // Uri of the profile picture open in the full-screen viewer (null when closed).
+    fullScreenImageUri: string | null;
     isConfirmProcessing: boolean;
     isLoading: boolean;
     isRefreshingUserMedia: boolean;
@@ -170,6 +178,7 @@ class ViewUser extends React.Component<
             activeTabIndex,
             confirmModalText: '',
             activeConfirmModal: '',
+            fullScreenImageUri: null,
             isConfirmProcessing: false,
             isLoading: true,
             isRefreshingUserMedia: false,
@@ -555,8 +564,17 @@ class ViewUser extends React.Component<
         });
     };
 
-    onProfilePicturePress = (selectedUser, isOwnProfile) => {
-        console.log('onProfilePicturePress', selectedUser, isOwnProfile);
+    onProfilePicturePress = (selectedUser) => {
+        if (!selectedUser?.id) {
+            return;
+        }
+        this.setState({
+            fullScreenImageUri: getUserImageUri({ details: selectedUser }, fullSizeImagePx),
+        });
+    };
+
+    onCloseFullScreenImage = () => {
+        this.setState({ fullScreenImageUri: null });
     };
 
     onBlockUser = (context, selectedUser) => {
@@ -578,6 +596,31 @@ class ViewUser extends React.Component<
                 activeConfirmModal: 'remove-connection-request',
             });
         }
+    };
+
+    onAcceptConnectionRequest = (selectedUser) => {
+        const { updateUserConnection, updateUserInView, user } = this.props;
+
+        updateUserConnection({
+            connection: {
+                otherUserId: selectedUser.id,
+                requestStatus: UserConnectionTypes.COMPLETE,
+            },
+            user: user.details,
+        });
+        updateUserInView({
+            isNotConnected: false,
+            isPendingConnection: false,
+            hasIncomingConnectionRequest: false,
+        });
+        showToast.success({
+            text1: this.translate('alertTitles.connectionAccepted'),
+        });
+
+        // Same engagement-anchored soft-ask as accepting from the Notifications list
+        permissions.requestIfAppropriate('notifications', {
+            trigger: 'firstConnectionAccepted',
+        });
     };
 
     onMessageUser = (context, selectedUser) => {
@@ -699,6 +742,7 @@ class ViewUser extends React.Component<
                     navigation={navigation}
                     isDarkMode={isDarkTheme(user.settings?.mobileThemeName)}
                     onProfilePicturePress={this.onProfilePicturePress}
+                    onAcceptConnectionRequest={this.onAcceptConnectionRequest}
                     onBlockUser={this.onBlockUser}
                     onConnectionRequest={this.onConnectionRequest}
                     onMessageUser={this.onMessageUser}
@@ -828,6 +872,7 @@ class ViewUser extends React.Component<
             activeTabIndex,
             activeConfirmModal,
             confirmModalText,
+            fullScreenImageUri,
             isConfirmProcessing,
             isLoading,
             isReposting,
@@ -907,6 +952,14 @@ class ViewUser extends React.Component<
                     thought={repostTarget}
                     translate={this.translate}
                     themeButtons={this.themeButtons}
+                />
+                <FullScreenImageModal
+                    imageUri={fullScreenImageUri}
+                    onRequestClose={this.onCloseFullScreenImage}
+                    accessibilityLabel={this.translate('modals.fullScreenImage.profilePictureLabel', {
+                        userName: user.userInView?.userName || '',
+                    })}
+                    closeLabel={this.translate('modals.fullScreenImage.close', {})}
                 />
                 <MainButtonMenu
                     activeRoute="ViewUser"

@@ -4,17 +4,19 @@ import {
     Dimensions,
     FlatList,
     Pressable,
+    StyleSheet,
     Text,
     View} from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Avatar } from '../../components/BaseAvatar';
 import { Button } from '../../components/BaseButton';
+import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { TabBar, TabView } from 'react-native-tab-view';
 import 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { Dialog, Portal, Button as PaperButton, Text as PaperText } from 'react-native-paper';
-import { ContentActions, MessageActions, SocketActions, UserConnectionsActions } from 'therr-react/redux/actions';
+import { ContentActions, ForumActions, MessageActions, SocketActions, UserConnectionsActions } from 'therr-react/redux/actions';
 import { IContentState, IForumsState, IMessageState, IUserState, IUserConnectionsState } from 'therr-react/types';
 import { ForumsService, UsersService } from 'therr-react/services';
 import { Content, GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
@@ -47,6 +49,25 @@ import { getDisplayTitle } from './groupUtils';
 const { width: viewportWidth } = Dimensions.get('window');
 
 const ITEMS_PER_PAGE = 50;
+// The tab container used to carry 20dp of horizontal padding, which inset the tab bar from the
+// screen edges (unlike the Groups list). The padding now lives on each scene's content instead,
+// so the tab bar spans the full width while list content keeps its old margins.
+const SCENE_HORIZONTAL_PADDING = 20;
+const localStyles = StyleSheet.create({
+    tabContainer: {
+        paddingHorizontal: 0,
+    },
+    sceneContent: {
+        paddingHorizontal: SCENE_HORIZONTAL_PADDING,
+    },
+    buttonIcon: {
+        marginRight: 6,
+    },
+    createEventHeader: {
+        paddingTop: 20,
+        paddingBottom: 10,
+    },
+});
 const tabMap = {
     0: GROUP_CAROUSEL_TABS.CHAT,
     1: GROUP_CAROUSEL_TABS.EVENTS,
@@ -72,6 +93,7 @@ interface IViewGroupDispatchProps {
     createUserConnection: Function;
     joinForum: Function;
     logout: Function;
+    markForumRead: Function;
     searchForumMessages: Function;
     sendForumMessage: Function;
     searchUserConnections: Function;
@@ -119,6 +141,7 @@ const mapDispatchToProps = (dispatch: any) =>
             createOrUpdateEventReaction: ContentActions.createOrUpdateEventReaction,
             createUserConnection: UserConnectionsActions.create,
             joinForum: SocketActions.joinForum,
+            markForumRead: ForumActions.markForumRead,
             searchForumMessages: MessageActions.searchForumMessages,
             sendForumMessage: SocketActions.sendForumMessage,
             searchUserConnections: UserConnectionsActions.search,
@@ -168,7 +191,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
             pageNumber: 1,
             tabRoutes: [
                 { key: GROUP_CAROUSEL_TABS.CHAT, title: this.translate('menus.headerTabs.chat') },
-                { key: GROUP_CAROUSEL_TABS.EVENTS, title: this.translate('menus.headerTabs.events') },
+                { key: GROUP_CAROUSEL_TABS.EVENTS, title: this.translate('menus.headerTabs.groupEvents') },
                 { key: GROUP_CAROUSEL_TABS.MEMBERS, title: this.translate('menus.headerTabs.members') },
             ],
         };
@@ -210,7 +233,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 roomName: resolvedTitle,
                 userId: user.details.id,
                 userName: user.details.userName,
-                userImgSrc: getUserImageUri(user.details, 100),
+                userImgSrc: getUserImageUri(user, 100),
             });
         }).catch((err) => {
             console.log(err);
@@ -218,6 +241,8 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
             });
         });
+
+        this.markReadIfMember();
 
         // TODO: Add logic to update this when user navigates away then returns
         this.searchForumMsgsByPage(1);
@@ -228,7 +253,23 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         if (this.unsubscribeFocusListener) {
             this.unsubscribeFocusListener();
         }
+        // Again on the way out, so messages that arrived while the chat was open are not counted
+        // as unread in Your Groups.
+        this.markReadIfMember();
     }
+
+    /**
+     * Moves the viewer's unread watermark for this group to now. Members only: a passer-by
+     * reading a public group has no Your Groups row to clear, and need not leave a read-state row.
+     */
+    markReadIfMember = () => {
+        const { markForumRead, route, user } = this.props;
+        const forumId = route?.params?.id;
+
+        if (forumId && user?.myUserGroups?.[forumId]?.status === GroupRequestStatuses.APPROVED) {
+            markForumRead(forumId);
+        }
+    };
 
     searchForumMsgsByPage = (pageNumber: number) => {
         const { searchForumMessages, user, route } = this.props;
@@ -344,16 +385,17 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         const { isSending, msgInputVal } = this.state;
 
         if (msgInputVal && !isSending) {
-            const { sendForumMessage, user } = this.props;
+            const { sendForumMessage, route, user } = this.props;
 
             this.setState({ isSending: true });
 
             sendForumMessage({
-                roomId: user.socketDetails.currentRoom,
+                // This screen's group, not the socket's last-joined room, which can lag behind.
+                roomId: route.params.id,
                 message: msgInputVal,
                 userId: user.details.id,
                 userName: user.details.userName,
-                userImgSrc: getUserImageUri(user.details, 100),
+                userImgSrc: getUserImageUri(user, 100),
             });
 
             this.setState({
@@ -492,6 +534,20 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         }
     };
 
+    goBack = () => {
+        const { navigation } = this.props;
+
+        if (navigation.canGoBack()) {
+            navigation.goBack();
+            return;
+        }
+
+        // Opened directly (push notification, deep link): there is nothing to go back to.
+        navigation.navigate('Groups', {
+            activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
+        });
+    };
+
     handleWelcomeDialogDismiss = () => {
         this.setState({ isWelcomeDialogVisible: false });
     };
@@ -528,6 +584,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                     )}
                     ref={(component) => (this.chatListRef = component)}
                     style={this.theme.styles.stretch}
+                    contentContainerStyle={localStyles.sceneContent}
                     ListEmptyComponent={
                         <View style={spacingStyles.marginHorizLg}>
                             <ListEmpty iconName="chat" theme={this.theme} text={this.getEmptyListMessage(GROUP_CAROUSEL_TABS.CHAT)} />
@@ -597,21 +654,22 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             );
                         }}
                         ListHeaderComponent={
-                            <View style={[spacingStyles.marginHorizLg, spacingStyles.padVertMd]}>
-                                <PaperButton
-                                    mode="contained"
-                                    icon="calendar-plus"
+                            <View style={[spacingStyles.marginHorizLg, localStyles.createEventHeader]}>
+                                <Button
                                     onPress={this.goToCreateEvent}
-                                    style={{ borderRadius: 20 }}
-                                >
-                                    {this.translate('pages.viewGroup.buttons.createEvent')}
-                                </PaperButton>
+                                    variant="primary"
+                                    size="lg"
+                                    shape="pill"
+                                    icon={<MaterialIcon name="event" size={18} color={this.theme.colors.onBrand} style={localStyles.buttonIcon} />}
+                                    title={this.translate('pages.viewGroup.buttons.createEvent')}
+                                />
                             </View>
                         }
                         ListEmptyComponent={<View style={spacingStyles.marginHorizLg}>
                             <ListEmpty iconName="calendar" theme={this.theme} text={this.getEmptyListMessage(GROUP_CAROUSEL_TABS.EVENTS)} />
                         </View>}
                         stickyHeaderIndices={[]}
+                        contentContainerStyle={localStyles.sceneContent}
                         // refreshControl={<RefreshControl
                         //     refreshing={isRefreshingUserSearch}
                         //     onRefresh={this.handleRefreshUsersSearch}
@@ -648,6 +706,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             <ListEmpty iconName="group" theme={this.theme} text={this.getEmptyListMessage(GROUP_CAROUSEL_TABS.MEMBERS)} />
                         </View>}
                         stickyHeaderIndices={[]}
+                        contentContainerStyle={localStyles.sceneContent}
                         // refreshControl={<RefreshControl
                         //     refreshing={isRefreshingUserSearch}
                         //     onRefresh={this.handleRefreshUsersSearch}
@@ -684,11 +743,18 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
 
     render() {
         const { activeTabIndex, isSending, isTabViewLaidOut, isWelcomeDialogVisible, tabRoutes, msgInputVal } = this.state;
-        const { route, forums } = this.props;
+        const { route, forums, user } = this.props;
         const { description, subtitle, id: forumId } = route.params;
+        // Only approved members can post (#3356); everyone else reads along.
+        const canPost = user?.myUserGroups?.[forumId]?.status === GroupRequestStatuses.APPROVED
+            || (this.state.groupMembers || []).some((member) => member?.userId === user?.details?.id
+                && member?.status === GroupRequestStatuses.APPROVED);
         const group = forums?.searchResults?.find((g) => g.id === forumId)
             || forums?.myForumsSearchResults?.find((g) => g.id === forumId)
             || route.params;
+        // The screen title already shows the group name; a headline that only repeats it is noise.
+        const normalize = (text?: string) => (text || '').trim().toLowerCase();
+        const isHeadlineShown = !!subtitle && normalize(subtitle) !== normalize(getDisplayTitle(group.title || route.params?.title));
 
         return (
             <>
@@ -707,10 +773,11 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             (this.hashtags?.length > 0 ? {} : spacingStyles.padBotMd),
                         ]}>
                             <Pressable
-                                onPress={() => this.props.navigation.navigate('Groups', {
-                                    activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
-                                })}
+                                onPress={this.goBack}
                                 style={{ marginRight: 8, justifyContent: 'center' }}
+                                hitSlop={12}
+                                accessibilityRole="button"
+                                accessibilityLabel={this.translate('pages.viewGroup.buttons.back')}
                             >
                                 <TherrIcon name="go-back" size={24} color={this.theme.colors.textWhite} />
                             </Pressable>
@@ -728,9 +795,9 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             }
                             <View style={spacingStyles.marginLtMd}>
                                 {
-                                    subtitle &&
-                                    <Text style={{ color: this.theme.colors.textWhite }}>
-                                        <Text style={{ fontWeight: 'bold' }}>{this.translate('pages.groups.labels.subtitle')}</Text> {subtitle}
+                                    isHeadlineShown &&
+                                    <Text style={[spacingStyles.marginBotSm, { color: this.theme.colors.textWhite, fontWeight: '600' }]}>
+                                        {subtitle}
                                     </Text>
                                 }
                                 <Text style={[spacingStyles.marginBotSm, { color: this.theme.colors.textWhite }]} numberOfLines={7}>
@@ -746,7 +813,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             </View>
                         </View>
                         <View
-                            style={[this.themeAccentLayout.styles.container, this.themeChat.styles.container]}
+                            style={[this.themeAccentLayout.styles.container, this.themeChat.styles.container, localStyles.tabContainer]}
                             onLayout={this.handleTabContainerLayout}
                         >
                             <TabView
@@ -759,7 +826,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                                 renderTabBar={this.renderTabBar}
                                 renderScene={this.renderSceneMap}
                                 renderLazyPlaceholder={() => (
-                                    <View style={this.theme.styles.sectionContainer}>
+                                    <View style={[this.theme.styles.sectionContainer, { marginHorizontal: SCENE_HORIZONTAL_PADDING }]}>
                                         <LazyPlaceholder animation="fade" lines={[80, undefined, undefined, 30]} />
                                         <LazyPlaceholder animation="fade" lines={[80, undefined, undefined, 30]} />
                                         <LazyPlaceholder animation="fade" lines={[80, undefined, undefined, 30]} />
@@ -793,9 +860,8 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                             <RoundInput
                                 value={msgInputVal}
                                 onChangeText={this.handleInputChange}
-                                placeholder={this.translate(
-                                    'pages.directMessage.inputPlaceholder'
-                                )}
+                                placeholder={this.translate(canPost ? 'pages.directMessage.inputPlaceholder' : 'pages.viewGroup.membersOnlyPlaceholder')}
+                                disabled={!canPost}
                                 onSubmitEditing={this.handleSend}
                                 containerStyle={this.themeMessage.styles.inputContainer}
                                 inputContainerStyle={[this.themeForms.styles.inputContainerRound, { height: 40 }]}
@@ -807,7 +873,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                                 buttonStyle={this.themeMessage.styles.sendBtn}
                                 containerStyle={[this.themeMessage.styles.sendBtnContainer, this.themeChat.styles.sendBtnContainer]}
                                 onPress={this.handleSend}
-                                disabled={isSending || !msgInputVal}
+                                disabled={!canPost || isSending || !msgInputVal}
                             />
                         </View>
                     </KeyboardAvoidingView>

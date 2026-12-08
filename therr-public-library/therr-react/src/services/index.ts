@@ -4,6 +4,14 @@ import ApiService, {
     IPhoneAuthVerifyArgs,
 } from './ApiService';
 import CampaignsService from './CampaignsService';
+import DropsService, {
+    DropStatus,
+    ICreateDropBody,
+    IDrop,
+    IDropMedia,
+    IDropUser,
+    IOpenDropBody,
+} from './DropsService';
 import ForumsService from './ForumsService';
 import MapsService,
 {
@@ -31,6 +39,10 @@ import DailyStreakService, {
     IDailyStreakPendingCelebration,
     IDailyStreakPendingPlacement,
     DailyStreakDayStatus,
+    DailyStreakCalendarDayStatus,
+    IDailyStreakCalendar,
+    IDailyStreakCalendarDay,
+    IDailyStreakCalendarFreezes,
 } from './DailyStreakService';
 import WeeklyRecapService, {
     IWeeklyRecap,
@@ -43,6 +55,7 @@ import WeeklyRecapService, {
 import UserHabitsService, { ICreateUserHabitBody, ICreateUserHabitGoalBody } from './UserHabitsService';
 import JournalService, { ICreateJournalEntryBody, IUpdateJournalEntryBody } from './JournalService';
 import HabitsLifetimeService, { IVerifyLifetimePurchaseBody } from './HabitsLifetimeService';
+import HabitsChallengesService, { ICreateChallengeBody } from './HabitsChallengesService';
 import HabitsPremiumService, { IVerifyPremiumPurchaseBody } from './HabitsPremiumService';
 
 export {
@@ -51,6 +64,13 @@ export {
     IPhoneAuthSelectArgs,
     IPhoneAuthVerifyArgs,
     CampaignsService,
+    DropsService,
+    DropStatus,
+    ICreateDropBody,
+    IDrop,
+    IDropMedia,
+    IDropUser,
+    IOpenDropBody,
     ForumsService,
     MapsService,
     IGetSpaceEngagementArgs,
@@ -81,6 +101,10 @@ export {
     IDailyStreakPendingCelebration,
     IDailyStreakPendingPlacement,
     DailyStreakDayStatus,
+    DailyStreakCalendarDayStatus,
+    IDailyStreakCalendar,
+    IDailyStreakCalendarDay,
+    IDailyStreakCalendarFreezes,
     WeeklyRecapService,
     IWeeklyRecap,
     IWeeklyRecapDay,
@@ -96,6 +120,8 @@ export {
     IUpdateJournalEntryBody,
     HabitsLifetimeService,
     IVerifyLifetimePurchaseBody,
+    HabitsChallengesService,
+    ICreateChallengeBody,
     HabitsPremiumService,
     IVerifyPremiumPurchaseBody,
 };

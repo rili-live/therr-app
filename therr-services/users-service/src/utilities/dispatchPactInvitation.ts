@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'crypto';
 import { BrandVariations } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { isSmsDestinationAllowed } from 'therr-js-utilities/sms-destination-policy';
 import Store from '../store';
 import sendPactInvitationEmail from '../api/email/for-social/sendPactInvitationEmail';
 import twilioClient from '../api/twilio';
@@ -28,8 +29,10 @@ export const generateClaimCode = (): string => {
 };
 
 // Read env at call time, not module load. Otherwise import order vs dotenv
-// (or unset env in test) silently produces undefined senders.
+// (or unset env in test) silently produces undefined senders. A destination outside
+// the SMS allowlist also gets no sender, which the caller already reports as undeliverable.
 export const getSmsSender = (toPhoneNumber: string): string | undefined => {
+    if (!isSmsDestinationAllowed(toPhoneNumber)) return undefined;
     if (toPhoneNumber.startsWith('+44')) return process.env.TWILIO_SENDER_PHONE_NUMBER_GB;
     return process.env.TWILIO_SENDER_PHONE_NUMBER;
 };
@@ -39,6 +42,18 @@ export const isOnHabits = (brandVariationsJson: any): boolean => {
     return brandVariationsJson.some((entry) => entry
         && entry.brand === BrandVariations.HABITS
         && entry.isActive !== false);
+};
+
+/**
+ * The link a claim-token invite sends, shared with the seat-expiry reminder
+ * (handlers/helpers/onboardingNurtureDigest.ts) so a reminder can never point somewhere the
+ * original invite did not.
+ */
+export const buildPactClaimUrl = (whiteLabelOrigin: string, brandVariation: string, claimToken: string): string => {
+    const contextConfig = getHostContext(whiteLabelOrigin, brandVariation);
+    const baseHost = contextConfig.emailTemplates.appHostFull
+        || contextConfig.parentHomepageUrl;
+    return `${baseHost}/claim-pact/${claimToken}`;
 };
 
 export interface IDispatchPactInvitationArgs {
@@ -151,9 +166,7 @@ export const dispatchPactInvitation = async (
 
     const partnerLocale = partner.settingsLocale || args.locale || 'en-us';
     const contextConfig = getHostContext(args.whiteLabelOrigin, args.brandVariation);
-    const baseHost = contextConfig.emailTemplates.appHostFull
-        || contextConfig.parentHomepageUrl;
-    const claimUrl = `${baseHost}/claim-pact/${claimToken}`;
+    const claimUrl = buildPactClaimUrl(args.whiteLabelOrigin, args.brandVariation, claimToken);
     const hasCode = !!claimCode;
 
     // Single-channel delivery: email is preferred, SMS is the fallback only

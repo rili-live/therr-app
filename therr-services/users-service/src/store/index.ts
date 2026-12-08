@@ -31,18 +31,28 @@ import HabitGoalsStore from './HabitGoalsStore';
 import PactsStore from './PactsStore';
 import PactMembersStore from './PactMembersStore';
 import PactStreakDaysStore from './PactStreakDaysStore';
+import PactJoinRequestsStore from './PactJoinRequestsStore';
+import PactBuddyRequestsStore from './PactBuddyRequestsStore';
+import OnboardingMessagesStore from './OnboardingMessagesStore';
 import HabitCheckinsStore from './HabitCheckinsStore';
 import StreaksStore from './StreaksStore';
 import HabitPhasesStore from './HabitPhasesStore';
 import ProofsStore from './ProofsStore';
 import PactActivitiesStore from './PactActivitiesStore';
+import PactChatStore from './PactChatStore';
 import UserHabitsStore from './UserHabitsStore';
+import HabitPausesStore from './HabitPausesStore';
 import LifetimePurchasesStore from './LifetimePurchasesStore';
+import ChallengesStore from './ChallengesStore';
+import ReferralRewardsStore from './ReferralRewardsStore';
 import SubscriptionPurchasesStore from './SubscriptionPurchasesStore';
 import JournalEntriesStore from './JournalEntriesStore';
 import UserDailyStreaksStore from './UserDailyStreaksStore';
 import DailyStreakDaysStore from './DailyStreakDaysStore';
+import DropsStore from './DropsStore';
+import DailyBonusesStore from './DailyBonusesStore';
 import LeaderboardPeriodResultsStore from './LeaderboardPeriodResultsStore';
+import UserLeaderboardLeaguesStore from './UserLeaderboardLeaguesStore';
 
 class Store {
     db: IConnection;
@@ -110,6 +120,12 @@ class Store {
 
     pactStreakDays: PactStreakDaysStore;
 
+    pactJoinRequests: PactJoinRequestsStore;
+
+    pactBuddyRequests: PactBuddyRequestsStore;
+
+    onboardingMessages: OnboardingMessagesStore;
+
     habitCheckins: HabitCheckinsStore;
 
     streaks: StreaksStore;
@@ -120,9 +136,17 @@ class Store {
 
     pactActivities: PactActivitiesStore;
 
+    pactChat: PactChatStore;
+
     userHabits: UserHabitsStore;
 
+    habitPauses: HabitPausesStore;
+
     lifetimePurchases: LifetimePurchasesStore;
+
+    challenges: ChallengesStore;
+
+    referralRewards: ReferralRewardsStore;
 
     subscriptionPurchases: SubscriptionPurchasesStore;
 
@@ -132,7 +156,13 @@ class Store {
 
     dailyStreakDays: DailyStreakDaysStore;
 
+    drops: DropsStore;
+
+    dailyBonuses: DailyBonusesStore;
+
     leaderboardPeriodResults: LeaderboardPeriodResultsStore;
+
+    userLeaderboardLeagues: UserLeaderboardLeaguesStore;
 
     constructor(dbConnection) {
         this.db = dbConnection;
@@ -173,18 +203,28 @@ class Store {
         this.pacts = new PactsStore(this.db);
         this.pactMembers = new PactMembersStore(this.db);
         this.pactStreakDays = new PactStreakDaysStore(this.db);
+        this.pactJoinRequests = new PactJoinRequestsStore(this.db);
+        this.pactBuddyRequests = new PactBuddyRequestsStore(this.db);
+        this.onboardingMessages = new OnboardingMessagesStore(this.db);
         this.habitCheckins = new HabitCheckinsStore(this.db);
         this.streaks = new StreaksStore(this.db);
         this.habitPhases = new HabitPhasesStore(this.db);
         this.proofs = new ProofsStore(this.db);
         this.pactActivities = new PactActivitiesStore(this.db);
+        this.pactChat = new PactChatStore(this.db);
         this.userHabits = new UserHabitsStore(this.db);
+        this.habitPauses = new HabitPausesStore(this.db);
         this.lifetimePurchases = new LifetimePurchasesStore(this.db);
+        this.challenges = new ChallengesStore(this.db);
+        this.referralRewards = new ReferralRewardsStore(this.db);
         this.subscriptionPurchases = new SubscriptionPurchasesStore(this.db);
         this.journalEntries = new JournalEntriesStore(this.db);
         this.userDailyStreaks = new UserDailyStreaksStore(this.db);
         this.dailyStreakDays = new DailyStreakDaysStore(this.db);
+        this.drops = new DropsStore(this.db);
+        this.dailyBonuses = new DailyBonusesStore(this.db);
         this.leaderboardPeriodResults = new LeaderboardPeriodResultsStore(this.db);
+        this.userLeaderboardLeagues = new UserLeaderboardLeaguesStore(this.db);
     }
 }
 

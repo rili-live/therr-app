@@ -11,4 +11,12 @@ export const subscribersSignupValidation = [
     // Set by the iOS waitlist dialogs on the two landing pages. The users-service coerces it
     // rather than trusting it, so this only rejects an obviously wrong type early.
     body('isSubscribedToIosWaitlist').optional().isBoolean(),
+    // Set by the habits.therr.com/coaches waitlist form. The answers inside
+    // coachesWaitlistDetails are whitelisted by the users-service (sanitizeCoachesWaitlistDetails),
+    // which drops an unknown value rather than failing the signup, so only the shape is checked here.
+    body('isSubscribedToCoachesWaitlist').optional().isBoolean(),
+    body('coachesWaitlistDetails').optional().isObject(),
+    // The session's first-touch attribution (same shape as registration's userAcquisition).
+    // Sanitized field by field in the users-service; only the shape is checked here.
+    body('userAcquisition').optional().isObject(),
 ];

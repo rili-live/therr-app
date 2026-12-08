@@ -1,4 +1,6 @@
 import axios from 'axios';
+import { Platform } from 'react-native';
+import DeviceInfo from 'react-native-device-info';
 import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import { UsersService } from 'therr-react/services';
 import { isOfflineError } from 'therr-react/utilities/cacheHelpers';
@@ -7,8 +9,9 @@ import { CURRENT_BRAND_VARIATION } from './config/brandConfig';
 import REQUEST_PLATFORM from './constants/requestPlatform';
 import getConfig from './utilities/getConfig';
 import UsersActions from './redux/actions/UsersActions';
-import { socketIO } from './socket-io-middleware';
+import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 import { isNonRefreshableAuthUrl } from './utilities/authRequestPaths';
+import { APP_CHECK_HEADER, getAppCheckToken, needsAppCheckToken } from './utilities/appCheck';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
 const MAX_REFRESH_RETRIES = 2;
@@ -134,6 +137,18 @@ const attemptRefresh = (store) => {
             isRefreshing = false;
             refreshRetryCount = 0;
             onTokenRefreshed(newIdToken);
+
+            // The socket's handshake still carries the expired token; re-open it with the new one.
+            // Isolated, and after the queue is released: the HTTP refresh has already succeeded, so a
+            // socket failure here must not reach the catch below, which would treat it as a failed
+            // refresh and retry with a refresh token that has already been rotated.
+            try {
+                reconnectSocketWithToken(store.getState().user);
+            } catch (socketErr) {
+                if (__DEV__) {
+                    console.log('[Interceptor] Socket reconnect after token refresh failed', socketErr);
+                }
+            }
         })
         .catch((refreshErr) => {
             if (isAuthFailure(refreshErr)) {
@@ -182,6 +197,10 @@ const initInterceptors = (
     axios.defaults.headers['x-platform'] = REQUEST_PLATFORM;
     // NICHE - Brand variation is now set via config/brandConfig.ts
     axios.defaults.headers['x-brand-variation'] = CURRENT_BRAND_VARIATION;
+    // Read by the users-service app version policy (in-app update prompt) and recorded on
+    // gateway spans, so we can see which builds are still in use.
+    axios.defaults.headers['x-app-version'] = DeviceInfo.getVersion();
+    axios.defaults.headers['x-app-os'] = Platform.OS;
 
     // Global axios interceptor
     axios.interceptors.request.use((config) => {
@@ -209,6 +228,20 @@ const initInterceptors = (
         }
 
         return modifiedConfig;
+    });
+    // Separate, async interceptor so only the handful of requests that send an SMS wait on a token.
+    axios.interceptors.request.use(async (config) => {
+        if (!needsAppCheckToken(config.url)) {
+            return config;
+        }
+
+        const appCheckToken = await getAppCheckToken();
+
+        if (appCheckToken) {
+            config.headers[APP_CHECK_HEADER] = appCheckToken;
+        }
+
+        return config;
     });
     axios.interceptors.response.use(
         (response) => {

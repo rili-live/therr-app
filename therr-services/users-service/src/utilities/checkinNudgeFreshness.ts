@@ -2,6 +2,8 @@ import { PushNotifications } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import { INotificationQueueRow } from '../store/NotificationQueueStore';
+import { getLocalDate, resolveCheckinTimeZone } from './dailyStreak';
+import evaluatePactMessageFreshness, { PACT_MESSAGE_TYPES } from './pactMessageFreshness';
 
 /**
  * "Is this check-in nudge still worth sending?", asked at send time.
@@ -70,6 +72,149 @@ const SEND: IFreshnessDecision = { shouldSend: true };
 
 export const isCheckinNudgeType = (type: string): boolean => CHECKIN_NUDGE_TYPES.has(type);
 
+/**
+ * `partnerCheckedIn` is a fact *and* a nudge: "{partner} hit Day 5 on Running —
+ * don't let them lap you", with a Check In button on it. The fact half stays
+ * true; the nudge half does not survive the recipient having already checked in
+ * on that same habit today, and the push is still sent then — partners who check
+ * in first get told to check in by every partner who follows them. That is the
+ * exact "a reminder for something I already did" this module exists to stop, so
+ * it shares the gate, with one difference: the producer is the *checker's*
+ * request, which knows the checker's local date but not the recipient's, so the
+ * recipient's day is resolved here, at send time, from their own timezone.
+ */
+export const PARTNER_CHECKIN_TYPES: Set<string> = new Set([
+    String(PushNotifications.Types.partnerCheckedIn),
+]);
+
+const evaluatePartnerCheckinFreshness = async (row: INotificationQueueRow): Promise<IFreshnessDecision> => {
+    const habitGoalId = row.payload?.habitGoalId;
+    if (typeof habitGoalId !== 'string' || !habitGoalId) {
+        return SEND;
+    }
+
+    try {
+        const [recipient] = await Store.users.getUserById(row.userId, ['id', 'settingsTimezone']);
+        const recipientDate = getLocalDate(resolveCheckinTimeZone(recipient?.settingsTimezone));
+        const completed = await Store.habitCheckins.getCompletedOnDateForPairs(
+            [{ userId: row.userId, habitGoalId }],
+            recipientDate,
+        );
+
+        if (completed.size) {
+            return {
+                shouldSend: false,
+                reason: `already-checked-in (shared habit done on ${recipientDate})`,
+            };
+        }
+
+        return SEND;
+    } catch (err: any) {
+        // Fails open, like the nudge gate below: an extra partner push is
+        // visible and recoverable, silence is neither.
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Notification queue: partner check-in freshness read failed; sending anyway'],
+            traceArgs: {
+                'error.message': err?.message,
+                'notificationQueue.id': row.id,
+                'notificationQueue.type': row.type,
+                'user.id': row.userId,
+                source: 'users-service',
+            },
+        });
+        return SEND;
+    }
+};
+
+/**
+ * The 7/14/30-day "ready to come back?" pushes queued when a habit is paused
+ * (handlers/helpers/habitPause.ts). This gate is how they are cancelled: resuming, checking in
+ * (which resumes) and archiving never touch the queue, they just end the pause, and every reminder
+ * still waiting finds that here and is skipped. A pause resumed on the day it began is deleted,
+ * not closed, so a missing row is a skip too.
+ *
+ * Fails open like the other gates. A row with no `pauseId` sends.
+ */
+export const HABIT_PAUSE_REMINDER_TYPES: Set<string> = new Set([
+    String(PushNotifications.Types.habitPauseReminder),
+]);
+
+const evaluatePauseReminderFreshness = async (row: INotificationQueueRow): Promise<IFreshnessDecision> => {
+    const pauseId = row.payload?.pauseId;
+    if (typeof pauseId !== 'string' || !pauseId) {
+        return SEND;
+    }
+
+    try {
+        const pause = await Store.habitPauses.getById(pauseId);
+        if (!pause) {
+            return { shouldSend: false, reason: 'pause-undone' };
+        }
+        if (pause.resumedOn) {
+            return { shouldSend: false, reason: `pause-ended (resumed ${pause.resumedOn})` };
+        }
+        const tracking = await Store.userHabits.getByUserAndHabit(row.userId, pause.habitGoalId);
+        if (!tracking || tracking.status !== 'active') {
+            return { shouldSend: false, reason: 'habit-not-active' };
+        }
+        return SEND;
+    } catch (err: any) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Notification queue: pause reminder freshness read failed; sending anyway'],
+            traceArgs: {
+                'error.message': err?.message,
+                'notificationQueue.id': row.id,
+                'notificationQueue.type': row.type,
+                'user.id': row.userId,
+                source: 'users-service',
+            },
+        });
+        return SEND;
+    }
+};
+
+/**
+ * The queued `pactInvitation` is the invite reminder (handlers/helpers/pactInviteReminderDigest.ts);
+ * the original invite is sent inline and never touches the queue. It is queued for the invitee's
+ * morning, and an invite accepted, declined or ended before then must not be pushed with an Accept
+ * button that can only fail. Fails open like the other gates; a row with no `pactMemberId` sends.
+ */
+export const PACT_INVITE_TYPES: Set<string> = new Set([
+    String(PushNotifications.Types.pactInvitation),
+]);
+
+const evaluatePactInviteFreshness = async (row: INotificationQueueRow): Promise<IFreshnessDecision> => {
+    const pactMemberId = row.payload?.pactMemberId;
+    if (typeof pactMemberId !== 'string' || !pactMemberId) {
+        return SEND;
+    }
+
+    try {
+        if (await Store.pactMembers.isInviteOpen(pactMemberId)) {
+            return SEND;
+        }
+        return { shouldSend: false, reason: 'invite-no-longer-open' };
+    } catch (err: any) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Notification queue: pact invite freshness read failed; sending anyway'],
+            traceArgs: {
+                'error.message': err?.message,
+                'notificationQueue.id': row.id,
+                'notificationQueue.type': row.type,
+                'user.id': row.userId,
+                source: 'users-service',
+            },
+        });
+        return SEND;
+    }
+};
+
 const readHabitGoalIds = (payload: Record<string, any> | null | undefined): string[] => {
     const raw = payload?.habitGoalIds;
     if (!Array.isArray(raw)) {
@@ -81,10 +226,29 @@ const readHabitGoalIds = (payload: Record<string, any> | null | undefined): stri
 /**
  * Decide whether a claimed queue row should still go out.
  *
- * Only ever consulted for `CHECKIN_NUDGE_TYPES`; every other type returns
- * `shouldSend` without touching the database.
+ * Only ever consulted for `CHECKIN_NUDGE_TYPES`, `PARTNER_CHECKIN_TYPES`,
+ * `PACT_INVITE_TYPES`, `HABIT_PAUSE_REMINDER_TYPES` and `PACT_MESSAGE_TYPES` (utilities/pactMessageFreshness.ts);
+ * every other type returns `shouldSend` without touching
+ * the database.
  */
 const evaluateCheckinNudgeFreshness = async (row: INotificationQueueRow): Promise<IFreshnessDecision> => {
+    if (PARTNER_CHECKIN_TYPES.has(row.type)) {
+        return evaluatePartnerCheckinFreshness(row);
+    }
+
+    if (PACT_INVITE_TYPES.has(row.type)) {
+        return evaluatePactInviteFreshness(row);
+    }
+
+    if (HABIT_PAUSE_REMINDER_TYPES.has(row.type)) {
+        return evaluatePauseReminderFreshness(row);
+    }
+
+    // Pact chat: skipped once the recipient has read the thread past the message.
+    if (PACT_MESSAGE_TYPES.has(row.type)) {
+        return evaluatePactMessageFreshness(row);
+    }
+
     if (!isCheckinNudgeType(row.type)) {
         return SEND;
     }

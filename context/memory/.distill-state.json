@@ -1,0 +1,30 @@
+{
+  "lastRun": "2026-12-01",
+  "runs": [
+    {
+      "date": "2026-10-28",
+      "repeats": 0,
+      "lessons": 3
+    },
+    {
+      "date": "2026-11-05",
+      "repeats": 0,
+      "lessons": 1
+    },
+    {
+      "date": "2026-11-16",
+      "repeats": 0,
+      "lessons": 4
+    },
+    {
+      "date": "2026-11-24",
+      "repeats": 0,
+      "lessons": 1
+    },
+    {
+      "date": "2026-12-01",
+      "repeats": 0,
+      "lessons": 1
+    }
+  ]
+}

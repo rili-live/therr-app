@@ -1,8 +1,36 @@
 # HABITS — Payment Workflow
 
-**Status:** Backend shipped (founder lifetime unlock via Google Play Billing)
+**Status:** Founder Pass live; Plus product, base plans and trial offer created in Play Console 2026-12-08; license-tester run pending
 **Owner:** Solo founder
-**Last Updated:** 2026-08-15
+**Last Updated:** 2026-12-08
+
+## Pricing decision (2026-11-29, #3275)
+
+Approved by the founder on 2026-11-29. Replaces the earlier $6.99/month plan, which was never
+purchasable: `habits_premium_monthly` had never been created in Play Console, so "no interest in
+subscribers" said nothing about price.
+
+| Plan | Price | Notes |
+|---|---|---|
+| **Plus annual** (default) | **$24.99/yr** ("about $2 a month") | Base plan `annual`, with a **7-day free trial** offer tagged `trial` |
+| **Plus monthly** | **$3.99/mo** | Base plan `monthly` |
+| **Founder Pass** (the lifetime SKU, renamed) | **$19.99 once** | Sold **until 2027-01-31** (`HABITS_FOUNDER_PASS_END_DATE`), not to "the first 5,000". After that, retire it or reprice to ~2.5× annual |
+| Mexico (starting points) | MX$49/mo, MX$299/yr, Founder ~MX$199 | Set explicitly in Play Console |
+| Canada | Set explicitly in Play Console (not auto-converted) | |
+
+Both Plus plans are base plans on **one** product, `habits_premium_monthly` (legacy id; Play ids are
+permanent). The server verifies any base plan on it and records `basePlanId` / `offerId` / price.
+
+**Plus perks on day one:** unlimited habits and starts, and **Streak Shield** — up to 5 streak
+freezes (free: 3), one freeze refilled weekly, and one streak repair within 48 h of a break
+(`POST /habits/streaks/:id/repair`). Founder Pass holders get every Plus perk.
+
+**Market anchors:** Habitify, Commit and Habitica sit around $4.99/mo and $30–48/yr; annual plans
+are most subscription revenue in Health & Fitness, and longer trials convert better.
+
+**The trial may only ship with revocation in place** (#3274): a lapsed or refunded subscriber
+loses `HABITS_PREMIUM` through the daily reconcile pass and Play RTDN
+(`handlers/helpers/subscriptionReconcile.ts`, `handlers/habitsBilling.ts`).
 
 > **What changed.** This document previously described a Stripe web-checkout
 > flow — mobile opens `habits.therr.com` in the system browser, user pays,
@@ -17,11 +45,11 @@
 | | |
 |---|---|
 | Product | "Free for life" — one payment, premium forever |
-| Price | $20 USD, one time |
-| Availability | The first **5,000** accounts (`HABITS_LIFETIME_FOUNDER_LIMIT`) |
+| Price | $19.99 once (local prices set in Play Console) |
+| Availability | Until **2027-01-31** (`HABITS_FOUNDER_PASS_END_DATE`); `HABITS_LIFETIME_FOUNDER_LIMIT` still caps founder numbers at 5,000 |
 | Rail | Google Play Billing, one-time non-consumable |
 | Play product id | `habits_lifetime_founder` (`HABITS_LIFETIME_PRODUCT_ID`) |
-| Free tier | 5 active habits (`HABITS_FREE_HABIT_LIMIT`) |
+| Free tier | 3 active habits (`HABITS_FREE_HABIT_LIMIT`), and at most 5 new habits started per rolling 30 days (`HABITS_FREE_HABIT_STARTS_PER_WINDOW` / `HABITS_FREE_HABIT_START_WINDOW_DAYS`) |
 
 Accounts that buy it get `AccessLevels.HABITS_LIFETIME`, which lifts the habit
 cap and every future `PREMIUM_*` gate.
@@ -135,11 +163,15 @@ punished exactly the behaviour the app exists to encourage — a user with one
 habit and four accountability partners was at the limit, while a user with five
 solo habits and no friends was not.
 
-**Accepting an invite is capped too.** A friend's invitation can hit the
-paywall. That is deliberate: an uncapped accept path makes the limit meaningless
-for anyone with friends. The escape hatch is free — archiving a habit keeps all
-its check-ins, streaks and journal entries — and the client offers it inline
-next to the upgrade.
+**Accepting an invite gets one guest seat (2026-12, #3314).** The invitee is the
+growth loop, not the revenue, so a friend's invitation no longer meets the
+paywall at the cap: accepting may go one habit over the active cap
+(`HABITS_FREE_HABIT_LIMIT` + 1) and skips the start window. It is one seat, not
+an exemption — an uncapped accept path would make the limit meaningless for
+anyone with friends — so a second accept at limit + 1 gets the usual 402, and
+the accepted habit still counts toward later starts. The escape hatch is free —
+archiving a habit keeps all its check-ins, streaks and journal entries — and the
+client offers it inline next to the upgrade.
 
 **It fails open.** A database error lets the request through. The cap is a
 commercial limit with no integrity stake; the worst case is one extra free
@@ -164,16 +196,20 @@ CTA (`isStoreConfigured: false`) rather than showing a button that cannot work.
 
 ## Still to do
 
-- **Play Console setup.** Create the `habits_lifetime_founder` product, create
-  the service account, add license testers. IAP does not function until the app
-  is published on a track.
-- **Data Safety form.** `HABITS_PLAY_LISTING.md` currently declares Financial
-  info "No" and Purchase history "No" on the grounds that there is no payment
-  path. Adding IAP changes that answer.
-- **Refund / revocation handling.** `habits.lifetime_purchases.status` and
-  `LifetimePurchasesStore.setStatus` support it, but nothing consumes Play's
-  Real-Time Developer Notifications yet, so a refunded buyer keeps the
-  entitlement. Needs a Pub/Sub subscriber.
+- **Play Console setup.** Done: the founder product, the service account and the Plus
+  subscription (2026-12-08). Still open: explicit MXN/CAD prices, the $19.99 Founder Pass
+  reprice, and the license-tester run (§ Manual Operational Follow-ups).
+- **Data Safety form.** The new answers (Purchase history collected; payment card details
+  handled by Google) are written in `HABITS_PLAY_LISTING.md` on `niche/HABITS-general`.
+  They still need pasting into Play Console.
+- **Refund / revocation: live (#3274).** The daily digest re-reads expiring
+  subscriptions and `voidedpurchases.list` and removes only `HABITS_PREMIUM` /
+  `HABITS_LIFETIME`; `POST /habits/billing/rtdn` does the same within seconds. Confirming the
+  Play Console RTDN topic with a test notification is still a manual follow-up.
+- **Manage subscription.** The paywall's subscribed card and Settings deep-link to
+  Play's subscription center (`play.google.com/store/account/subscriptions?sku=…&package=…`),
+  which is where Play expects a subscriber to cancel or change plan. The app never cancels a
+  subscription itself.
 - **iOS.** The `platform` column and the client's `platform` field are in place;
   StoreKit verification is not.
 
@@ -185,7 +221,11 @@ CTA (`isStoreConfigured: false`) rather than showing a button that cannot work.
   replay, sold-out, access-level merge), `tests/unit/habitCapacity.test.ts`
   (exemptions, fail-open).
 - **On device:** requires a license tester and a build on a Play track.
-  `purchaseType: 1` in the Play response marks a test purchase.
+  On a one-time product, `purchaseType: 0` marks a test purchase (`1` is promo; see
+  `api/googlePlay.ts`). A test subscription carries `testPurchase` instead. Test renewals are
+  fast: the trial lasts about 3 minutes, monthly renews about every 5, annual about every 30.
+- **Use a non-admin account.** `SUPER_ADMIN` counts as entitled, so an admin account sees
+  the subscribed card and never reaches a buy button.
 - **Gate:** create habits up to `HABITS_FREE_HABIT_LIMIT`; the next request
   returns 402. Archive one and it succeeds.
 - **Replay:** submit the same `purchaseToken` from a second account — expect

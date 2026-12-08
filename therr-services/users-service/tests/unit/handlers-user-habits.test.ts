@@ -1,9 +1,16 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { BrandVariations, HABITS_FREE_HABIT_LIMIT, HABITS_SOLO_UNLOCK_INVITE_COUNT } from 'therr-js-utilities/constants';
+import {
+    AccessLevels,
+    BrandVariations,
+    HABITS_FREE_HABIT_LIMIT,
+    HABITS_FREE_HABIT_STARTS_PER_WINDOW,
+    HABITS_FREE_HABIT_START_WINDOW_DAYS,
+    HABITS_SOLO_UNLOCK_INVITE_COUNT,
+} from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import {
-    createUserHabit, restoreUserHabit, archiveUserHabit, continueSoloHabit,
+    createUserHabit, restoreUserHabit, archiveUserHabit, continueSoloHabit, getSoloEligibility,
 } from '../../src/handlers/userHabits';
 
 /**
@@ -18,6 +25,10 @@ import {
  *   3. Starting one consumes a free-tier slot exactly like a pact does, and the
  *      unlock is checked before the cap — being short of invites is not a
  *      paywall, and must not be answered with one.
+ *   4. The first solo habit is the exception: free to start with no invite, once
+ *      per user (the first-habit grace, #3010). Every test outside that block
+ *      runs with the grace already spent on another habit, so it exercises the
+ *      invite rule alone.
  */
 const makeRes = () => {
     const res: any = {
@@ -51,15 +62,23 @@ describe('Solo habits', () => {
     let countInvitedStub: sinon.SinonStub;
     let findUserStub: sinon.SinonStub;
     let countActiveStub: sinon.SinonStub;
+    let countStartedStub: sinon.SinonStub;
     let getOrCreateStub: sinon.SinonStub;
     let setStatusStub: sinon.SinonStub;
     let getByUserAndHabitStub: sinon.SinonStub;
+    let graceRowStub: sinon.SinonStub;
+    let claimGraceStub: sinon.SinonStub;
 
     beforeEach(() => {
+        graceRowStub = sinon.stub(Store.userHabits, 'getSoloGraceRow').resolves({
+            id: 'uh-old', userId: 'user-1', habitGoalId: 'goal-old', status: 'active', soloGraceStartedAt: new Date('2026-01-01T00:00:00Z'),
+        } as any);
+        claimGraceStub = sinon.stub(Store.userHabits, 'claimSoloGrace').resolves(true);
         countInvitedStub = sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator')
             .resolves(HABITS_SOLO_UNLOCK_INVITE_COUNT);
         findUserStub = sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [] }]);
         countActiveStub = sinon.stub(Store.userHabits, 'countActiveByUser').resolves(0);
+        countStartedStub = sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(0);
         // Default: the caller is not tracking this habit yet, so a start is a
         // genuinely new habit and the cap applies.
         getByUserAndHabitStub = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves(undefined);
@@ -78,6 +97,118 @@ describe('Solo habits', () => {
 
     afterEach(() => {
         sinon.restore();
+    });
+
+    describe('the first-habit grace', () => {
+        beforeEach(() => {
+            countInvitedStub.resolves(0);
+            graceRowStub.resolves(undefined);
+        });
+
+        it('starts a first solo habit with no invite, and spends the grace on it', async () => {
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(201);
+            expect(claimGraceStub.calledOnceWith('uh-1', 'user-1')).to.equal(true);
+        });
+
+        it('spends nothing for a user already unlocked by invites', async () => {
+            countInvitedStub.resolves(HABITS_SOLO_UNLOCK_INVITE_COUNT);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(201);
+            expect(claimGraceStub.called).to.equal(false);
+        });
+
+        it('refuses a second solo habit once the grace is spent', async () => {
+            graceRowStub.resolves({ id: 'uh-old', habitGoalId: 'goal-old', soloGraceStartedAt: new Date() } as any);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(403);
+            expect(res.body.error).to.equal('solo-locked');
+            expect(getOrCreateStub.called).to.equal(false);
+        });
+
+        it('treats re-starting the grace habit itself as a no-op, not a second start', async () => {
+            const graceRow = {
+                id: 'uh-1', userId: 'user-1', habitGoalId: 'goal-1', status: 'active', soloGraceStartedAt: new Date(),
+            };
+            graceRowStub.resolves(graceRow as any);
+            getByUserAndHabitStub.resolves(graceRow as any);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(201);
+            expect(claimGraceStub.called).to.equal(false);
+        });
+
+        it('keeps the grace unspent when re-tapping a habit already tracked actively', async () => {
+            // e.g. a pact habit: the start is a no-op, so the one grace must survive it.
+            getByUserAndHabitStub.resolves({
+                id: 'uh-1', userId: 'user-1', habitGoalId: 'goal-1', status: 'active', soloGraceStartedAt: null,
+            } as any);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(201);
+            expect(claimGraceStub.called).to.equal(false);
+        });
+
+        // Two starts racing for the one grace: both read "unused", the partial unique index lets
+        // one write win. The loser must not keep a solo habit it was never granted.
+        it('refuses, and archives the row it created, when the grace was spent concurrently', async () => {
+            claimGraceStub.resolves(false);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(403);
+            expect(setStatusStub.calledOnceWith('uh-1', 'user-1', 'archived')).to.equal(true);
+        });
+
+        it('fails closed when the grace cannot be read', async () => {
+            graceRowStub.rejects(new Error('db down'));
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(403);
+            expect(getOrCreateStub.called).to.equal(false);
+        });
+
+        it('reports the grace on eligibility, and counts it as able to start solo', async () => {
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.body).to.include({
+                canCreateSolo: true,
+                isSoloGraceAvailable: true,
+                soloGrace: null,
+                soloGraceDays: 7,
+                soloGraceKeepInviteCount: 1,
+            });
+        });
+
+        it('reports the window of a spent grace, locked once it ends with no invite', async () => {
+            const startedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+            graceRowStub.resolves({ id: 'uh-g', habitGoalId: 'goal-g', soloGraceStartedAt: startedAt } as any);
+
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.body.canCreateSolo).to.equal(false);
+            expect(res.body.isSoloGraceAvailable).to.equal(false);
+            expect(res.body.soloGrace).to.include({
+                userHabitId: 'uh-g', habitGoalId: 'goal-g', hasEnded: true, isLocked: true,
+            });
+        });
     });
 
     describe('the invite unlock', () => {
@@ -179,6 +310,86 @@ describe('Solo habits', () => {
         });
     });
 
+    /**
+     * The invite requirement is a free-tier limit, like the habit cap, so the founder unlock and
+     * the premium subscription lift it too. Before this, a customer who had paid was still told
+     * to "choose a friend — or invite 3 more to unlock solo habits".
+     */
+    describe('a paid account', () => {
+        beforeEach(() => {
+            countInvitedStub.resolves(0);
+        });
+
+        [AccessLevels.HABITS_LIFETIME, AccessLevels.HABITS_PREMIUM].forEach((accessLevel) => {
+            it(`starts a solo habit with no invites for ${accessLevel}, spending no grace`, async () => {
+                findUserStub.resolves([{ accessLevels: [accessLevel] }]);
+
+                const res = makeRes();
+                await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+                expect(res.statusCode).to.equal(201);
+                expect(claimGraceStub.called).to.equal(false);
+            });
+        });
+
+        it('selects accessLevels explicitly, since the JSONB column is otherwise undefined', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.HABITS_LIFETIME] }]);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(findUserStub.calledWith({ id: 'user-1' }, ['accessLevels'])).to.equal(true);
+        });
+
+        it('still blocks a free account with the same invite count', async () => {
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(403);
+            expect(res.body.error).to.equal('solo-locked');
+        });
+
+        it('continues a habit solo with no invites, spending no grace', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.HABITS_LIFETIME] }]);
+            sinon.stub(Store.userHabits, 'getById').resolves({
+                id: 'uh-1', userId: 'user-1', habitGoalId: 'goal-1', status: 'active',
+            } as any);
+            sinon.stub(Store.pacts, 'get').resolves([]);
+
+            const res = makeRes();
+            await continueSoloHabit(makeReq({ params: { id: 'uh-1' } }) as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(200);
+            expect(claimGraceStub.called).to.equal(false);
+        });
+
+        it('fails closed when the account cannot be read', async () => {
+            findUserStub.rejects(new Error('connection terminated'));
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(403);
+            expect(getOrCreateStub.called).to.equal(false);
+        });
+
+        it('reports solo as unlocked on eligibility, with no grace window, even one spent before paying', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.HABITS_PREMIUM] }]);
+            const startedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+            graceRowStub.resolves({ id: 'uh-g', habitGoalId: 'goal-g', soloGraceStartedAt: startedAt } as any);
+
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.body).to.include({
+                canCreateSolo: true,
+                isSoloUnlockedByEntitlement: true,
+                isSoloGraceAvailable: false,
+                soloGrace: null,
+            });
+        });
+    });
+
     describe('the free-tier cap', () => {
         it('denies a start when the user is at the limit', async () => {
             countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT);
@@ -188,6 +399,21 @@ describe('Solo habits', () => {
 
             expect(res.statusCode).to.equal(402);
             expect(res.body.error).to.equal('habit-limit-reached');
+            expect(getOrCreateStub.called).to.equal(false);
+        });
+
+        it('denies a start when the user has started too many habits this window', async () => {
+            // Slots free, but the window is spent: the archive-and-recreate loop.
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(402);
+            expect(res.body.error).to.equal('habit-start-limit-reached');
+            expect(res.body.startLimit).to.equal(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+            expect(res.body.startWindowDays).to.equal(HABITS_FREE_HABIT_START_WINDOW_DAYS);
             expect(getOrCreateStub.called).to.equal(false);
         });
 
@@ -210,6 +436,22 @@ describe('Solo habits', () => {
 
             expect(res.statusCode).to.equal(402);
             expect(setStatusStub.called).to.equal(false);
+        });
+
+        it('lets a restore into a free slot through when the start window is spent', async () => {
+            // A restore is not a start, so the window must not turn archiving
+            // into a trap: slots free, starts used up, the habit still comes back.
+            sinon.stub(Store.userHabits, 'getById').resolves({
+                id: 'uh-1', userId: 'user-1', status: 'archived',
+            } as any);
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            const res = makeRes();
+            await restoreUserHabit(makeReq({ params: { id: 'uh-1' } }) as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(200);
+            expect(setStatusStub.firstCall.args[2]).to.equal('active');
         });
 
         it('lets an entitled user past the limit', async () => {
@@ -252,6 +494,36 @@ describe('Solo habits', () => {
             expect(res.body.error).to.equal('habit-limit-reached');
         });
 
+        it('does not charge the start window for re-starting an archived habit', async () => {
+            // Same row, same `startedAt`: from the window's point of view this is
+            // a restore, so a spent window must not block it.
+            getByUserAndHabitStub.resolves({
+                id: 'uh-1', userId: 'user-1', habitGoalId: 'goal-1', status: 'archived',
+            } as any);
+            getOrCreateStub.resolves({
+                id: 'uh-1', userId: 'user-1', habitGoalId: 'goal-1', status: 'archived',
+            } as any);
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(201);
+            expect(setStatusStub.firstCall.args[2]).to.equal('active');
+        });
+
+        it('still charges the start window for a habit never tracked before', async () => {
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            const res = makeRes();
+            await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(402);
+            expect(res.body.error).to.equal('habit-start-limit-reached');
+        });
+
         it('applies the cap to an inline goal, which cannot already be tracked', async () => {
             countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT);
 
@@ -264,6 +536,60 @@ describe('Solo habits', () => {
 
             expect(res.statusCode).to.equal(402);
             expect(getByUserAndHabitStub.called).to.equal(false);
+        });
+    });
+
+    describe('eligibility', () => {
+        it('reports both free-tier caps and where the user stands, before either is hit', async () => {
+            countActiveStub.resolves(2);
+            countStartedStub.resolves(3);
+
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(200);
+            expect(res.body).to.deep.include({
+                activeHabitCount: 2,
+                isAtHabitLimit: false,
+                habitLimitReason: null,
+                habitLimit: HABITS_FREE_HABIT_LIMIT,
+                habitStartLimit: HABITS_FREE_HABIT_STARTS_PER_WINDOW,
+                habitStartWindowDays: HABITS_FREE_HABIT_START_WINDOW_DAYS,
+                recentHabitStartCount: 3,
+            });
+        });
+
+        it('names the cap that was hit', async () => {
+            countActiveStub.resolves(1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.body.isAtHabitLimit).to.equal(true);
+            expect(res.body.habitLimitReason).to.equal('habit-start-limit-reached');
+        });
+
+        it('reports no caps for an entitled account, but still its count', async () => {
+            findUserStub.resolves([{ accessLevels: [AccessLevels.HABITS_LIFETIME] }]);
+            countActiveStub.resolves(7);
+
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.body.isAtHabitLimit).to.equal(false);
+            expect(res.body.habitLimit).to.equal(null);
+            expect(res.body.habitStartLimit).to.equal(null);
+            expect(res.body.activeHabitCount).to.equal(7);
+        });
+
+        it('answers 500 rather than a guessed status when the counts cannot be read', async () => {
+            countActiveStub.rejects(new Error('connection terminated'));
+
+            const res = makeRes();
+            await getSoloEligibility(makeReq() as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(500);
         });
     });
 
@@ -349,6 +675,20 @@ describe('Solo habits', () => {
             expect(countActiveStub.called).to.equal(false);
         });
 
+        // A creator whose invite went unanswered has already sent one, which is what keeps a grace
+        // habit past its window — so continuing solo on the grace never locks later.
+        it('lets a creator short of the invite threshold continue solo on the first-habit grace', async () => {
+            countInvitedStub.resolves(1);
+            graceRowStub.resolves(undefined);
+
+            const res = makeRes();
+            await continueSoloHabit(makeReq({ params: { id: 'uh-1' } }) as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(200);
+            expect(claimGraceStub.calledOnceWith('uh-1', 'user-1')).to.equal(true);
+            expect(abandonStub.calledOnce).to.equal(true);
+        });
+
         it('re-gates on the solo unlock and does not touch the pact when locked', async () => {
             countInvitedStub.resolves(HABITS_SOLO_UNLOCK_INVITE_COUNT - 1);
 
@@ -405,6 +745,20 @@ describe('Solo habits', () => {
             expect(res.statusCode).to.equal(200);
             expect(setStatusStub.firstCall.args[2]).to.equal('active');
             expect(abandonStub.calledOnce).to.equal(true);
+        });
+
+        it('un-archives into solo when the start window is spent, since it is not a start', async () => {
+            getByIdStub.resolves({
+                id: 'uh-1', userId: 'user-1', habitGoalId: 'goal-1', status: 'archived',
+            } as any);
+            countActiveStub.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+            countStartedStub.resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+
+            const res = makeRes();
+            await continueSoloHabit(makeReq({ params: { id: 'uh-1' } }) as any, res, (() => {}) as any);
+
+            expect(res.statusCode).to.equal(200);
+            expect(setStatusStub.firstCall.args[2]).to.equal('active');
         });
 
         it('404s on a habit belonging to someone else', async () => {

@@ -141,6 +141,7 @@ export interface IHabitReminderPreferenceRow {
     id: string;
     settingsTimezone: string | null;
     settingsPreferredReminderTime: string | null;
+    settingsPreferredEveningReminderTime: string | null;
     settingsQuietHoursStart: string | null;
     settingsQuietHoursEnd: string | null;
     settingsPushHabitReminders: boolean | null;
@@ -312,6 +313,7 @@ export default class UsersStore {
                 'id',
                 'settingsTimezone',
                 'settingsPreferredReminderTime',
+                'settingsPreferredEveningReminderTime',
                 'settingsQuietHoursStart',
                 'settingsQuietHoursEnd',
                 'settingsPushHabitReminders',
@@ -360,6 +362,25 @@ export default class UsersStore {
             },
             {},
         ));
+    }
+
+    /**
+     * Saves a zone only for an account that has none (#3291). Push registration is the only
+     * other writer, so about half of users — those with no push token — would otherwise fall
+     * back to America/Chicago for the weekly recap, digest scheduling and league close. The
+     * NULL/empty condition is in the UPDATE itself, so a zone saved by push registration in
+     * the meantime is never overwritten. Resolves whether a row was written.
+     */
+    setTimezoneIfUnset(userId: string, timeZone: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .update({ settingsTimezone: timeZone })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .andWhere((qb) => qb.whereNull('settingsTimezone').orWhere('settingsTimezone', ''))
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
     }
 
     findUsersWithInterests({
@@ -781,6 +802,24 @@ export default class UsersStore {
             modifiedParams.settingsPushStreakAlerts = params.settingsPushStreakAlerts;
         }
 
+        // Same contract: the leaderboard race producers mute on an explicit `false` only.
+        if (params.settingsPushLeaderboardAlerts != null) {
+            modifiedParams.settingsPushLeaderboardAlerts = params.settingsPushLeaderboardAlerts;
+        }
+
+        // `!== undefined`, unlike the booleans above: `null` is a real value here. It
+        // clears the user's chosen reminder time and hands the slot back to the
+        // digest's default (`utilities/localReminderSchedule.ts`), which is what the
+        // settings screen's "Default" option sends. The handler has already
+        // validated and normalised both.
+        if (params.settingsPreferredReminderTime !== undefined) {
+            modifiedParams.settingsPreferredReminderTime = params.settingsPreferredReminderTime;
+        }
+
+        if (params.settingsPreferredEveningReminderTime !== undefined) {
+            modifiedParams.settingsPreferredEveningReminderTime = params.settingsPreferredEveningReminderTime;
+        }
+
         if (params.shouldHideMatureContent != null) {
             modifiedParams.shouldHideMatureContent = params.shouldHideMatureContent;
         }
@@ -869,9 +908,11 @@ export default class UsersStore {
     // stored token matches the one we know to be invalid. This avoids a race
     // where the mobile client has already rotated the token between the time a
     // send failed and the push service noticed the failure.
+    // Cleared to '' rather than null: the column is NOT NULL DEFAULT '', so a null
+    // write fails the whole update and the dead token is never removed.
     clearDeviceToken(userId: string, invalidToken: string) {
         const queryString = knexBuilder
-            .update({ deviceMobileFirebaseToken: null, updatedAt: new Date() })
+            .update({ deviceMobileFirebaseToken: '', updatedAt: new Date() })
             .into(USERS_TABLE_NAME)
             .where({ id: userId, deviceMobileFirebaseToken: invalidToken })
             .returning(['id'])
@@ -927,6 +968,45 @@ export default class UsersStore {
         const queryString = knexBuilder
             .from(USERS_TABLE_NAME)
             .sum('settingsTherrCoinTotal as totalTherrCoinSupply')
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Grants AccessLevels.TEST_ACCOUNT to the accounts behind `emails` (the TEST_ACCOUNT_EMAILS
+     * env var — see utilities/testAccountCleanupWorker.ts). Emails are normalized exactly as
+     * sign-up stores them, which for gmail drops the dots, so the configured address matches
+     * however it was typed. Returns only the rows it actually changed; already-flagged accounts
+     * are left alone, so the call is safe to repeat every tick.
+     */
+    grantTestAccountAccess(emails: string[]): Promise<{ id: string; userName: string }[]> {
+        const normalizedEmails = [...new Set(emails.filter((email) => !!email).map((email) => normalizeEmail(email)))];
+        if (!normalizedEmails.length) {
+            return Promise.resolve([]);
+        }
+
+        const testAccessLevel = JSON.stringify([AccessLevels.TEST_ACCOUNT]);
+        const queryString = knexBuilder
+            .from(USERS_TABLE_NAME)
+            .whereIn('email', normalizedEmails)
+            .andWhereRaw('NOT (COALESCE("accessLevels", \'[]\'::jsonb) @> ?::jsonb)', [testAccessLevel])
+            .update({
+                accessLevels: knexBuilder.raw('COALESCE("accessLevels", \'[]\'::jsonb) || ?::jsonb', [testAccessLevel]),
+                updatedAt: new Date(),
+            })
+            .returning(['id', 'userName'])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /** Every account carrying AccessLevels.TEST_ACCOUNT, for the test account cleanup worker. */
+    getTestAccounts(): Promise<{ id: string; userName: string; accessLevels: string[] }[]> {
+        const queryString = knexBuilder
+            .select(['id', 'userName', 'accessLevels'])
+            .from(USERS_TABLE_NAME)
+            .whereRaw('"accessLevels" @> ?::jsonb', [JSON.stringify([AccessLevels.TEST_ACCOUNT])])
             .toString();
 
         return this.db.read.query(queryString).then((response) => response.rows);

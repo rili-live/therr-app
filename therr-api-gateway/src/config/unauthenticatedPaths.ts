@@ -37,6 +37,7 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     // { url: '/favicon.ico', methods: ['GET'] }, // favicon
     { url: '/v1/users-service/interests', methods: ['GET'] },
     { url: '/v1/users-service/rewards/exchange-rate', methods: ['GET'] },
+    { url: '/v1/users-service/app-version/policy', methods: ['GET'] }, // mobile update prompt — must work signed out
     { url: '/v1/users-service/emails/bounced', methods: ['POST'] }, // bounced email handler
     { url: '/v1/users-service/subscribers/signup', methods: ['POST'] }, // email marketing subscribe
     { url: '/v1/users-service/subscribers/preferences', methods: ['GET'] }, // Update E-mail subscription settings
@@ -44,6 +45,8 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     { url: '/v1/users-service/subscribers/send-feedback', methods: ['POST'] }, // send feedback
     { url: '/v1/users-service/auth', methods: ['POST'] }, // login
     { url: '/v1/users-service/payments/webhook', methods: ['POST'] }, // webhook
+    // Play billing notifications (Pub/Sub push). Verified by OIDC token in users-service handlers/habitsBilling.ts.
+    { url: '/v1/users-service/habits/billing/rtdn', methods: ['POST'] },
     // Stripe Checkout. Pre-account by design: buy-then-register means the buyer may hold no
     // session when they start checkout, and none when Stripe returns them to
     // /payment-complete/:sessionId — a public route. Requiring a JWT 401s that visitor, and
@@ -87,6 +90,11 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     // landing pages it exists for. Exposure is limited to whoever holds the
     // unguessable token, and the route is rate limited in services/users/router.ts.
     { url: new RegExp(`/v1/users-service/users/invites/${UUID_RE_SRC}$`, 'i'), methods: ['GET'] },
+    // A Friends with Habits challenge's public page (habits.therr.com/c/:token) and its share
+    // card. Pre-signup by definition — the point of the link is that a stranger can see the
+    // scoreboard before deciding to join. ANCHORED: `/join` beneath it must stay authenticated.
+    // Uses authenticateOptional (services/users/router.ts) so a signed-in viewer is recognised.
+    { url: /\/v1\/users-service\/habits\/challenges\/by-token\/[A-Za-z0-9]{12}$/, methods: ['GET'] },
     { url: /\/v1\/user-files\/.*/, methods: ['GET'] }, // image proxy — whole sub-tree is public
     { url: /\/v1\/maps-service\/place\/*/, methods: ['GET'] }, // Google Maps: Places proxy
     { url: '/v1/maps-service/geocode', methods: ['GET'] }, // Nominatim geocoding proxy

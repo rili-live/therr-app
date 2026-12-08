@@ -154,7 +154,11 @@
       "inputPlaceholder": "Enter a message...",
       "welcome": "This is the start of a new conversation...",
       "panelTitle": "Messaging",
-      "noRecentConversations": "No recent conversations"
+      "noRecentConversations": "No recent conversations",
+      "reactions": {
+        "reactWith": "React with {emoji}",
+        "removeMine": "Remove your {emoji} reaction"
+      }
     },
     "messagesMenu": {
       "buttons": {
@@ -532,6 +536,7 @@
       "loadMore": "Load More"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Join this group to post",
       "pageTitle": "Group",
       "welcome": "Welcome!",
       "inputPlaceholder": "Enter a message",
@@ -979,6 +984,7 @@
     },
     "inviteLanding": {
       "title": "{username} invited you to Therr!",
+      "titleGeneric": "You've been invited to Therr!",
       "description": "Join the local community and rewards app. Sign up with their invite code and you both earn coins!",
       "joinButton": "Join Now & Earn 5 Coins",
       "appStoreText": "Also available on mobile",

@@ -59,16 +59,28 @@ Three of the six available screenshots are unusable as ad creative and the
 generator says so in a comment: the onboarding slides carry their own headline
 burned into the image, so a frame that supplies a headline ends up with two.
 
-## Still missing, and it is the expensive one
+## Video
 
-**Video.** An App campaign without one is limited to Search plus a narrow
-Display slice — a fraction of the inventory at a materially higher CPI, and it
-is the single largest lever on what an install costs.
+App campaign video assets must be **YouTube-hosted**, so the deliverable is a
+URL, not a file, and nothing video-shaped belongs in this directory. Three are
+listed under `assets.videos` in `campaigns/habits-app-install.yaml`: a 14s clip
+made in Runway (unlisted), a 9:16 YouTube Short pitching support "from a
+coach or friends", and the 15s "Evolve your life" promo Short
+([`JpadSvoOXUs`](https://www.youtube.com/shorts/JpadSvoOXUs)). Like the images
+above, none is uploaded by `campaign apply`; attach them in the Google Ads UI.
 
-It cannot be produced here at all: App campaign video assets must be
-**YouTube-hosted**, so the deliverable is a URL, not a file, and a channel for
-Friends with Habits is a prerequisite. One 15–30s portrait clip is enough to
-start. Tracked in `docs/WORK_IN_PROGRESS.md § Paid acquisition`.
+The one video piece that *is* a file here is the **end card** — the last ~2s of a
+9:16 video ad — in [`video/`](video/), built by
+[`build_end_card.py`](build_end_card.py) from the same logo, palette and font as
+the frames above (`python3 scripts/google-ads/assets/build_end_card.py`). Two
+variants: `solid` stands alone; `overlay` is a transparent PNG with its own scrim,
+laid over a blurred freeze of the video's last frame. The Play badge is Google's
+official one, used unmodified — never redraw or crop it.
 
-Also outstanding, though it is a Play requirement rather than an Ads one: the
+Character reference stills for video generation live in [`references/`](references/)
+([`references/caveman/`](references/caveman/) and [`references/chameleon/`](references/chameleon/)
+for the "Evolve your life" promo).
+They are inputs to Runway, not ad assets — never upload them to an ad account.
+
+Still outstanding, though it is a Play requirement rather than an Ads one: the
 1024×500 feature graphic, in `docs/niche-sub-apps/HABITS_PLAY_LISTING.md`.

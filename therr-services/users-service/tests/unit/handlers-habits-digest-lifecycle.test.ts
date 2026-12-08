@@ -102,6 +102,17 @@ const stubDigest = (scenario: IScenario = {}) => {
     // global across every file in the run, so one would fight the last-chance
     // suite's own setup depending on file order.
     process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED = 'false';
+    // Also off: the weekly recap goes out on the recipient's local Monday, so it
+    // would add a row to every run on a Monday. See handlers-habits-digest.test.ts.
+    process.env.HABIT_WEEKLY_RECAPS_ENABLED = 'false';
+    // #3170: two more producers this suite used to leave live, and both read the real
+    // database rather than a stub. The expired-pact sweep queued `pact-ended` for any pact in
+    // the local dev DB whose endDate had passed, and the onboarding nurture pass queued
+    // `habits-founder-offer` for real dev users. So the counts below depended on what the
+    // local stack held at the time (nothing in CI, whatever other sessions had written on a
+    // dev machine), and failed about one run in six. Both have their own suites.
+    process.env.HABIT_ONBOARDING_NURTURE_ENABLED = 'false';
+    sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
 
     const {
         phase = null,
@@ -213,6 +224,7 @@ describe('Habits digest — lifecycle engine', () => {
     afterEach(() => {
         sinon.restore();
         process.env.HABIT_PHASE_ENGINE_ENABLED = originalFlag;
+        delete process.env.HABIT_ONBOARDING_NURTURE_ENABLED;
     });
 
     describe('the feature flag', () => {

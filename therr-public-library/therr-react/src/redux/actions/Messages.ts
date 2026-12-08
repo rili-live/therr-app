@@ -1,5 +1,12 @@
-import { MessageActionTypes } from '../../types/redux/messages';
+import { SocketClientActionTypes } from 'therr-js-utilities/constants';
+import { IDirectMsgReaction, MessageActionTypes } from '../../types/redux/messages';
 import MessagesService from '../../services/MessagesService';
+
+// The latest reaction request per direct message. Two quick taps put two requests in flight, and
+// only the newer one may write its answer (or its rollback) to the thread: an older one landing
+// last would show a reaction the viewer has already changed.
+const latestReactionRequest = new Map<string, number>();
+let reactionRequestSeq = 0;
 
 const Messages = {
     searchDMs: (query: any, contextUserDetails) => (dispatch: any) => MessagesService.searchDMs(query).then((response: any) => {
@@ -14,6 +21,7 @@ const Messages = {
                     : 'You',
                 text: directMessage.message,
                 time: `${directMessage.createdAt}`, // TODO: Format date with local timezone in mind
+                reactions: Array.isArray(directMessage.reactions) ? directMessage.reactions : [],
             })),
             contextUserId: query.query,
             isLastPage: response.data.results.length < query.itemsPerPage,
@@ -33,6 +41,65 @@ const Messages = {
 
         return response?.data;
     }).catch((err) => { console.log(err); throw err; }),
+    /**
+     * Sets (or, with `emoji: null`, clears) the viewer's reaction on one DM in the thread with
+     * `contextUserId`. Optimistic: `optimisticReactions` show at once, the server's answer replaces
+     * them, and a failure puts `previousReactions` back and rejects so the screen can say so.
+     * A response or failure that a newer request on the same message has overtaken changes nothing.
+     */
+    setDMReaction: ({
+        contextUserId,
+        directMessageId,
+        emoji,
+        optimisticReactions,
+        previousReactions,
+    }: {
+        contextUserId: string;
+        directMessageId: string;
+        emoji: string | null;
+        optimisticReactions: IDirectMsgReaction[];
+        previousReactions: IDirectMsgReaction[];
+    }) => (dispatch: any) => {
+        const update = (reactions: IDirectMsgReaction[]) => dispatch({
+            type: MessageActionTypes.UPDATE_DIRECT_MESSAGE_REACTIONS,
+            data: { contextUserId, directMessageId, reactions },
+        });
+
+        reactionRequestSeq += 1;
+        const requestSeq = reactionRequestSeq;
+        latestReactionRequest.set(directMessageId, requestSeq);
+        const isLatest = () => latestReactionRequest.get(directMessageId) === requestSeq;
+        const settle = () => {
+            if (isLatest()) {
+                latestReactionRequest.delete(directMessageId);
+            }
+        };
+
+        update(optimisticReactions);
+
+        return MessagesService.setDMReaction(directMessageId, emoji)
+            .then((response: any) => {
+                const reactions = response?.data?.reactions;
+                if (Array.isArray(reactions) && isLatest()) {
+                    update(reactions);
+                    // Tell the other participant live (#3352). Only the id travels: the server
+                    // re-reads the stored reactions and checks this viewer is in the thread.
+                    dispatch({
+                        type: SocketClientActionTypes.RELAY_DIRECT_MESSAGE_REACTION,
+                        data: { directMessageId },
+                    });
+                }
+                settle();
+                return reactions;
+            })
+            .catch((err) => {
+                if (isLatest()) {
+                    update(previousReactions);
+                }
+                settle();
+                throw err;
+            });
+    },
     markDmsRead: () => (dispatch: any) => {
         dispatch({ type: MessageActionTypes.MARK_DMS_READ });
     },

@@ -13,7 +13,9 @@ import handleHttpError from '../utilities/handleHttpError';
 import Store from '../store';
 import { createUserToken, createRefreshToken } from '../utilities/userHelpers';
 import translate from '../utilities/translator';
-import { redactUserCreds, validateCredentials } from './helpers/user';
+import { redactUserCreds, shouldPayClaimedInviteRegistrationXp, validateCredentials } from './helpers/user';
+import { awardLeaderboardPoints } from './helpers/leaderboards';
+import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
 import { applyCheckoutSessionAccessLevels } from './helpers/checkoutSessionAccessLevels';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { acceptInvitesOnFirstLogin } from './helpers/inviteAcceptance';
@@ -166,6 +168,15 @@ const issueUserSession = async (req: any, res: any, {
             brandVariation: brandVariation || '',
             platform: platform || '',
         });
+
+        // An invitee's account was created as a placeholder by their inviter, with no registration
+        // XP; this is the moment they register, so pay it now (#3101). Fire and forget, never throws.
+        if (shouldPayClaimedInviteRegistrationXp(userDetails)) {
+            awardLeaderboardPoints({
+                ...req.headers,
+                'x-userid': userDetails.id,
+            }, LeaderboardXpValues.registration, 'registration (claimed invite)', { skipRankMilestones: true });
+        }
 
         acceptInvitesOnFirstLogin(req.headers, {
             id: userDetails.id,
@@ -384,6 +395,10 @@ const login: RequestHandler = (req: any, res: any) => {
                     userEmail: req.body.userEmail,
                     userFirstName: req.body.userFirstName,
                     userLastName: req.body.userLastName,
+                    // Only read on a first-time SSO sign-up (#3259): the invite-link token and the
+                    // inviter's username the e-mail form would have sent.
+                    inviteToken: req.body.inviteToken,
+                    inviteCode: req.body.inviteCode,
                 },
             }, res).then(async ([isValid, userDetails, oauthResponseData]) => {
                 if (isValid) {

@@ -7,7 +7,7 @@ import expressStaticGzip from 'express-static-gzip';
 import hbs from 'hbs';
 import helmet from 'helmet';
 import * as React from 'react';
-import * as ReactDOMServer from 'react-dom/server'; // eslint-disable-line import/extensions
+import * as ReactDOMServer from 'react-dom/server';
 import { matchPath } from 'react-router-dom';
 import { StaticRouter } from 'react-router-dom/server';
 // ReactGA removed from server — analytics should only run client-side
@@ -18,7 +18,8 @@ import { GoogleOAuthProvider } from '@react-oauth/google';
 import printLogs from 'therr-js-utilities/print-logs';
 import serialize from 'serialize-javascript';
 import {
-    BrandVariations, Categories, Cities, Content,
+    BrandVariations, Categories, Cities, Content, HABITS_FREE_HABIT_LIMIT,
+    HABITS_REFERRAL_REWARD_ACTIVE_DAYS, HABITS_REFERRAL_REWARD_FRIEND_COUNT,
 } from 'therr-js-utilities/constants';
 import { buildSpaceSlug } from 'therr-js-utilities/slugify';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
@@ -33,8 +34,20 @@ import {
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
 import {
-    IHabitsInviteRouteMatch, UUID_V4_RE, matchHabitsInviteRoute,
+    HabitsInviteLocaleCode,
+    IHabitsInviteRouteMatch,
+    UUID_V4_RE,
+    matchHabitsInviteCardPath,
+    matchHabitsInviteRoute,
+    splitHabitsInviteLocalePrefix,
 } from './utilities/habitsSubdomainRoutes';
+import {
+    buildHabitsChallengeNotFoundViewContext,
+    buildHabitsInviteCardSvg,
+    buildHabitsInviteViewContext,
+    resolveHabitsInviteLocale,
+    sanitizeInviteHabitName,
+} from './utilities/habitsInvite';
 import {
     HABITS_BLOG_LIST_DESCRIPTION,
     HABITS_BLOG_LIST_TITLE,
@@ -43,6 +56,30 @@ import {
     isHabitsBlogListPath,
     matchHabitsBlogPost,
 } from './utilities/habitsBlog';
+import { HabitsLandingResolution, buildHabitsLandingViewContext, resolveHabitsLandingRequest } from './utilities/habitsLanding';
+import {
+    buildHabitsAppViewContext,
+    computeHabitsAppAssetVersion,
+    isHabitsAppPath,
+    resolveHabitDeepLinkRedirect,
+    resolveHabitsAppLocale,
+} from './utilities/habitsApp';
+import {
+    CHALLENGE_CARD_PATH_RE,
+    CHALLENGE_PATH_RE,
+    IPublicChallenge,
+    buildChallengeCardSvg,
+    buildChallengeViewContext,
+    renderSvgToPng,
+} from './utilities/habitsChallenge';
+import {
+    HABITS_CHALLENGE_TEMPLATE_NAMES,
+    buildHabitsChallengeHubViewContext,
+    buildHabitsChallengePageViewContext,
+    getHabitsChallengeLinksByTemplate,
+    getHabitsChallengeSitemapEntries,
+    matchHabitsChallengePath,
+} from './utilities/habitsChallengePages';
 import { HABITS_HOSTS, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
 
 axios.defaults.baseURL = (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute;
@@ -53,7 +90,7 @@ axios.defaults.headers['x-brand-variation'] = BrandVariations.THERR;
 /* eslint-disable */
 declare global {
     namespace NodeJS {
-        interface Global { // eslint-disable-line
+        interface Global {
             window: any;
         }
     }
@@ -143,6 +180,7 @@ if (process.env.NODE_ENV !== 'development') {
                     'https://*.google-analytics.com',
                     'https://*.googletagmanager.com',
                     // Leaflet map tiles and marker icons
+                    'https://tile.openstreetmap.org',
                     'https://*.tile.openstreetmap.org',
                     'https://*.basemaps.cartocdn.com',
                     'https://unpkg.com',
@@ -257,6 +295,8 @@ interface IHabitsRendererEntry {
     // Pages that hit the API from inline JS need the gateway base URL injected
     // into the template (Handlebars triple-stash safe-string for raw JSON).
     needsApiBase?: boolean;
+    // Extra, request-independent values for the view.
+    extraContext?: Record<string, unknown>;
 }
 /**
  * Measurement ids for the habits views, as a JSON string for the analytics partial.
@@ -277,20 +317,27 @@ const HABITS_GA_MEASUREMENT_IDS_JSON = serialize(
         .map(({ trackingId }) => trackingId),
     { isJSON: true },
 );
+// The web app shell varies by the visitor's language, so only the browser may keep it,
+// and it revalidates each time: the shell is what carries the app script's version.
+const HABITS_APP_SHELL_CACHE = 'private, no-cache';
+// Hashed once at boot; the script cannot change while the process runs. path.resolve for the
+// same reason as WELL_KNOWN_DIR above: webpack compiles __dirname to a relative string.
+const HABITS_APP_ASSET_VERSION = computeHabitsAppAssetVersion(path.resolve(__dirname, '../build/static/habits/app.js'));
 const HABITS_DEFAULT_CACHE = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
 const HABITS_NO_STORE = 'no-store';
+// The landing root varies by visitor (see renderHabitsLandingView), so only the browser caches it.
+const HABITS_LANDING_ROOT_CACHE = 'private, max-age=300';
+// The landing page ('/', '/es', '/fr') is not in this table: it is localized, and
+// handled by renderHabitsLandingView below.
 const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
-    '/': {
-        view: 'habits/landing',
-        // Brand name first, then the head term the page is actually competing for.
-        // The old title led with the tagline and ran past ~70 chars, so SERPs
-        // truncated it before reaching any keyword.
-        title: 'Friends with Habits — Habit Tracker with an Accountability Partner',
-        description: 'A free habit tracker built around accountability partners. Make a pact with a friend, '
-            + 'check in daily with photo proof, and keep each other on streak.',
-        // The iOS waitlist dialog posts to /subscribers/signup. The value is build-time
-        // config, identical for every visitor, so it does not make this page unsafe to
-        // serve from the shared cache HABITS_DEFAULT_CACHE puts it in.
+    // Coach waitlist: the demand test for a coach tier (campaigns/habits-coaches-web.yaml).
+    // Public and indexable, since coaches searching for a client-accountability tool are the
+    // audience; the waitlist form posts to /subscribers/signup, hence needsApiBase.
+    '/coaches': {
+        view: 'habits/coaches',
+        title: 'Friends with Habits for Coaches — Client Habit Accountability',
+        description: 'See your clients\' habits between sessions. Daily check-ins with photo proof, '
+            + 'streaks and nudges for habit-based coaches. Join the coach waitlist.',
         needsApiBase: true,
     },
     '/privacy-policy': {
@@ -318,10 +365,15 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
     '/register': {
         view: 'habits/register',
         title: 'Create your account — Friends with Habits',
-        description: 'Create a free Friends with Habits account. Five habits free, '
+        description: 'Create a Friends with Habits account. Free to start, '
             + 'then pact up with a friend and keep each other on streak.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        // A challenge guide's CTA links here with `?template=<templateKey>`; the page names that
+        // template so the visitor knows what to pick once they are in the app.
+        extraContext: {
+            challengeTemplateNamesJson: serialize(HABITS_CHALLENGE_TEMPLATE_NAMES, { isJSON: true }),
+        },
     },
     '/login': {
         view: 'habits/login',
@@ -386,7 +438,9 @@ const resolveHabitsInviter = async (match: IHabitsInviteRouteMatch): Promise<{
     const habitsHeaders = { 'x-brand-variation': BrandVariations.HABITS };
 
     try {
-        if (match.kind === 'invite-username') {
+        // No username (a bare '/invite', or '/invite/null' from an older app build): nobody to
+        // look up, so skip the round-trip and render the generic headline.
+        if (match.kind === 'invite-username' && match.value) {
             const response = await axios.get(
                 `/users-service/users/by-username/${encodeURIComponent(match.value)}`,
                 { timeout: HABITS_INVITER_LOOKUP_TIMEOUT_MS, headers: habitsHeaders },
@@ -444,52 +498,190 @@ const resolveHabitsInviter = async (match: IHabitsInviteRouteMatch): Promise<{
  * followed a real invite is the bug being fixed, and the install CTA is useful
  * regardless of whether the lookup succeeded.
  */
-const renderHabitsInviteView = async (req, res, match: IHabitsInviteRouteMatch) => {
+// Resolved like WELL_KNOWN_DIR: webpack compiles `__dirname` to the relative "src", which
+// path.resolve pins against the process cwd (therr-client-web, locally and in the image).
+const HABITS_CARD_FONTS_DIR = path.resolve(__dirname, 'assets/fonts');
+
+const resolveInviteRequestLocale = (req, localeCode: HabitsInviteLocaleCode | null) => resolveHabitsInviteLocale({
+    localeCode,
+    langParam: req.query?.lang,
+    cookieHeader: req.headers.cookie,
+    acceptLanguage: req.headers['accept-language'],
+});
+
+const renderHabitsInviteView = async (req, res, match: IHabitsInviteRouteMatch, localeCode: HabitsInviteLocaleCode | null) => {
     const { inviterName, avatarUri } = await resolveHabitsInviter(match);
     const firstInitial = inviterName ? inviterName.trim().charAt(0).toUpperCase() : '';
 
-    let heading: string;
-    let title: string;
-    let body: string;
-    let description: string;
-
-    if (match.kind === 'claim-pact') {
-        heading = inviterName
-            ? `${inviterName} wants to make a pact with you`
-            : 'You have a pact invitation';
-        title = 'Your pact invitation | Friends with Habits';
-        body = 'A pact is a daily habit you and a friend commit to together. Install Friends with Habits to accept it and start your streak.';
-        description = 'Accept your pact invitation on Friends with Habits and start building a daily habit with a friend.';
-    } else {
-        heading = inviterName
-            ? `${inviterName} invited you to Friends with Habits`
-            : 'You have been invited to Friends with Habits';
-        title = inviterName
-            ? `${inviterName} invited you | Friends with Habits`
-            : 'Your invite | Friends with Habits';
-        body = 'Habits stick when a friend is on the hook too. Install the app, pact up, and check in daily to keep each other on streak.';
-        description = 'Join Friends with Habits — pact with a friend, check in daily, and keep each other on streak.';
-    }
-
-    // Personal, token-bearing URLs: never cached by a shared proxy.
+    // Personal, token-bearing URLs: never cached by a shared proxy. (Which language the page is in
+    // can also depend on the visitor's cookie and Accept-Language.)
     res.setHeader('Cache-Control', HABITS_NO_STORE);
 
     // Values are handed to Handlebars raw; `{{value}}` HTML-escapes by default and
     // pre-escaping here would double-encode names containing & < > " '.
     return res.render('habits/invite', {
-        title,
-        description,
-        canonicalUrl: `https://habits.therr.com${req.path}`,
-        heading,
-        body,
-        ctaNote: 'Free to install. Available on Google Play — iOS coming next.',
+        ...buildHabitsInviteViewContext({
+            kind: match.kind,
+            locale: resolveInviteRequestLocale(req, localeCode),
+            inviterName,
+            habitName: sanitizeInviteHabitName(req.query?.habit),
+            requestPath: req.path,
+        }),
         inviterName,
         avatarUri,
         hasAvatar: !!avatarUri,
         firstInitial,
-        // Surfaced so a user who installs first can still find their pact by code.
-        inviteCodeLabel: match.kind === 'claim-pact' ? 'Your pact code' : '',
-        inviteCode: match.kind === 'claim-pact' ? match.value : '',
+        // The claim-pact path segment is the long claim *token*, not the PACT-XXXX code that
+        // Register's code field accepts (users-service users.ts only redeems /^PACT-[A-Z0-9]{4}$/).
+        // Showing the token as "Your pact code" handed invitees a value they could not enter
+        // anywhere. The short code is in the invite email/SMS, and pact invites only go to
+        // people who already have an account the pact is attached to, so drop the line
+        // rather than add an endpoint that turns a token into a code.
+        inviteCodeLabel: '',
+        inviteCode: '',
+    });
+};
+
+// An invite's share card changes only when the inviter renames themselves, and every unfurler
+// keeps its own copy anyway.
+const HABITS_INVITE_CARD_CACHE = 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400';
+
+const renderHabitsInviteCard = async (req, res, invitePath: string) => {
+    const { localeCode, path: unprefixedPath } = splitHabitsInviteLocalePrefix(invitePath);
+    const match = matchHabitsInviteRoute(unprefixedPath);
+    try {
+        if (!match) {
+            throw new Error('not an invite path');
+        }
+        const { inviterName } = await resolveHabitsInviter(match);
+        const svg = buildHabitsInviteCardSvg({
+            locale: resolveInviteRequestLocale(req, localeCode),
+            inviterName,
+            habitName: sanitizeInviteHabitName(req.query?.habit),
+        });
+        const png = await renderSvgToPng(svg, HABITS_CARD_FONTS_DIR);
+        res.setHeader('Cache-Control', HABITS_INVITE_CARD_CACHE);
+        res.type('image/png');
+        return res.send(png);
+    } catch (err) {
+        // Same fallback as the challenge card: an unfurler that gets an error caches "no image".
+        res.setHeader('Cache-Control', HABITS_NO_STORE);
+        return res.redirect(302, '/assets/images/habits-og-image.png');
+    }
+};
+
+// ── Challenges (habits.therr.com/c/:token) ──
+// See utilities/habitsChallenge.ts. The page and its share card read the same public endpoint.
+
+// Standings move with every check-in, so both are cached briefly. A share card is fetched once
+// by each unfurler and then held by that platform anyway.
+const HABITS_CHALLENGE_PAGE_CACHE = 'public, max-age=60, s-maxage=60, stale-while-revalidate=300';
+const HABITS_CHALLENGE_CARD_CACHE = 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600';
+const HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS = 4000;
+
+const fetchPublicChallenge = async (token: string): Promise<IPublicChallenge | null> => {
+    try {
+        // Same brand-scoping trap as resolveHabitsInviter: send the habits header explicitly.
+        const response = await axios.get(
+            `/users-service/habits/challenges/by-token/${encodeURIComponent(token)}`,
+            { timeout: HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS, headers: { 'x-brand-variation': BrandVariations.HABITS } },
+        );
+        return response?.data?.joinToken ? response.data : null;
+    } catch (err) {
+        return null;
+    }
+};
+
+const renderHabitsChallengeView = async (req, res, token: string) => {
+    const challenge = await fetchPublicChallenge(token);
+
+    if (!challenge) {
+        res.setHeader('Cache-Control', HABITS_NO_STORE);
+        return res.status(404).render('habits/invite', {
+            ...buildHabitsChallengeNotFoundViewContext(resolveInviteRequestLocale(req, null), req.path),
+            inviteCodeLabel: '',
+            inviteCode: '',
+        });
+    }
+
+    res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE);
+    // Handlebars escapes `{{value}}`; the JSON values go into a <script> via triple-stash, so
+    // they are serialized (which escapes <, > and &) rather than interpolated raw.
+    return res.render('habits/challenge', {
+        ...buildChallengeViewContext(challenge),
+        apiBaseJson: serialize(
+            (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute,
+            { isJSON: true },
+        ),
+        joinTokenJson: serialize(challenge.joinToken, { isJSON: true }),
+        habitGoalIdJson: serialize(challenge.habitGoalId, { isJSON: true }),
+        isJoinableJson: serialize(!challenge.hasEnded && !challenge.isFull, { isJSON: true }),
+    });
+};
+
+const renderHabitsChallengeCard = async (req, res, token: string) => {
+    const challenge = await fetchPublicChallenge(token);
+
+    try {
+        if (!challenge) {
+            throw new Error('challenge not found');
+        }
+        const png = await renderSvgToPng(buildChallengeCardSvg(challenge), HABITS_CARD_FONTS_DIR);
+        res.setHeader('Cache-Control', HABITS_CHALLENGE_CARD_CACHE);
+        res.type('image/png');
+        return res.send(png);
+    } catch (err) {
+        // An unfurler that gets an error caches "no image" for the link. The generic brand
+        // card is a better thing to remember than nothing.
+        res.setHeader('Cache-Control', HABITS_NO_STORE);
+        return res.redirect(302, '/assets/images/habits-og-image.png');
+    }
+};
+
+/**
+ * The Friends with Habits landing page, in English ('/'), Spanish ('/es') or French ('/fr').
+ *
+ * '/' picks a language for visitors who did not ask for one — the remembered switcher
+ * choice, else the browser's Accept-Language — so a visitor from Mexico arriving on the
+ * bare domain is redirected to '/es'. See utilities/habitsLanding.ts for the full order.
+ */
+const renderHabitsLandingView = (req, res, resolution: HabitsLandingResolution) => {
+    if (resolution.action === 'redirect') {
+        // Depends on the visitor's cookie and language, so no shared cache may keep it.
+        res.setHeader('Cache-Control', HABITS_NO_STORE);
+        res.setHeader('Vary', 'Accept-Language, Cookie');
+        if (resolution.setCookie) {
+            res.setHeader('Set-Cookie', resolution.setCookie);
+        }
+        return res.redirect(302, resolution.location);
+    }
+
+    if (req.path === '/') {
+        // A Spanish- or French-preferring browser is redirected away from '/', so the English
+        // body it would otherwise get is only correct for the headers that produced it. Vary says
+        // so, but a CDN (Cloudflare among them) ignores Vary on HTML and would hand one cached
+        // English copy to every visitor, so the redirect would never fire on a cache hit. Hence
+        // `private`: the browser may keep its own copy, which Vary does describe, and no shared
+        // cache keeps one. '/es' and '/fr' are the same for everyone and stay shared-cacheable.
+        res.setHeader('Cache-Control', HABITS_LANDING_ROOT_CACHE);
+        res.setHeader('Vary', 'Accept-Language, Cookie');
+    } else {
+        res.setHeader('Cache-Control', HABITS_DEFAULT_CACHE);
+    }
+    return res.render('habits/landing', {
+        ...buildHabitsLandingViewContext(resolution.locale, {
+            freeHabitLimit: HABITS_FREE_HABIT_LIMIT,
+            referralFriendCount: HABITS_REFERRAL_REWARD_FRIEND_COUNT,
+            referralActiveDays: HABITS_REFERRAL_REWARD_ACTIVE_DAYS,
+        }),
+        popularChallengeLinks: getHabitsChallengeLinksByTemplate(resolution.locale),
+        // The iOS waitlist dialog posts to /subscribers/signup. The value is build-time
+        // config, identical for every visitor, so it does not make this page unsafe to
+        // serve from the shared cache HABITS_DEFAULT_CACHE puts it in.
+        apiBaseJson: serialize(
+            (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute,
+            { isJSON: true },
+        ),
     });
 };
 
@@ -517,6 +709,9 @@ app.use(async (req, res, next) => {
             'Disallow: /verify-account',
             'Disallow: /login',
             'Disallow: /logout',
+            // The signed-in web app. Nothing to index: every view is the visitor's own data.
+            'Disallow: /app$',
+            'Disallow: /app/',
             'Disallow: /emails/',
             // /register is deliberately NOT disallowed despite being noindex.
             // It is a paid-campaign destination, and Google Ads' own crawler
@@ -532,9 +727,12 @@ app.use(async (req, res, next) => {
     // path at all beyond the therr.app footer link.
     if (req.path === '/sitemap.xml') {
         const today = new Date().toISOString().split('T')[0];
-        const urls = [
+        const urls: { loc: string; priority: string; changefreq: string; lastmod?: string; alternates?: { hreflang: string; href: string }[] }[] = [
             { loc: 'https://habits.therr.com/', priority: '1.0', changefreq: 'weekly' },
+            { loc: 'https://habits.therr.com/es', priority: '1.0', changefreq: 'weekly' },
+            { loc: 'https://habits.therr.com/fr', priority: '1.0', changefreq: 'weekly' },
             { loc: 'https://habits.therr.com/blog', priority: '0.8', changefreq: 'weekly' },
+            { loc: 'https://habits.therr.com/coaches', priority: '0.8', changefreq: 'monthly' },
             // Generated from the same list the routes serve, so a new cross-post is
             // never published without a sitemap entry — this subdomain has almost no
             // inbound links, so the sitemap is most of how a page gets discovered.
@@ -543,15 +741,22 @@ app.use(async (req, res, next) => {
                 priority: '0.7',
                 changefreq: 'monthly',
             })),
+            // Challenge guides and their hubs, from the same route table that serves them. Each
+            // carries its real content date (not today) and its hreflang siblings.
+            ...getHabitsChallengeSitemapEntries(),
             { loc: 'https://habits.therr.com/privacy-policy', priority: '0.4', changefreq: 'yearly' },
             { loc: 'https://habits.therr.com/terms-of-service', priority: '0.4', changefreq: 'yearly' },
-        ].map(({ loc, priority, changefreq }) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${today}</lastmod>`
+        ];
+        const urlXml = urls.map(({
+            loc, priority, changefreq, lastmod, alternates,
+        }) => `  <url>\n    <loc>${loc}</loc>\n    <lastmod>${lastmod || today}</lastmod>`
+            + `${(alternates || []).map(({ hreflang, href }) => `\n    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`).join('')}`
             + `\n    <changefreq>${changefreq}</changefreq>\n    <priority>${priority}</priority>\n  </url>`);
         res.type('application/xml');
         res.setHeader('Cache-Control', 'public, max-age=3600');
         return res.send('<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n'
-            + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-            + `${urls.join('\n')}\n</urlset>`);
+            + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            + `${urlXml.join('\n')}\n</urlset>`);
     }
     // The app-wide /llms.txt route is registered *after* this middleware and is
     // therr.com-specific anyway, so on this host it used to hit the hard 404 below.
@@ -590,11 +795,38 @@ app.use(async (req, res, next) => {
             jsonLd: buildHabitsBlogJsonLd(blogPost),
         });
     }
+    // Challenge guides (/challenges, /es/retos, /fr/defis and the pages under them). See
+    // utilities/habitsChallengePages.ts. Static content, identical for every visitor.
+    const challengeGuideMatch = matchHabitsChallengePath(req.path);
+    if (challengeGuideMatch) {
+        res.setHeader('Cache-Control', HABITS_DEFAULT_CACHE);
+        if (challengeGuideMatch.kind === 'hub') {
+            return res.render('habits/challenge-hub', buildHabitsChallengeHubViewContext(challengeGuideMatch.locale));
+        }
+        return res.render('habits/challenge-guide', buildHabitsChallengePageViewContext(
+            challengeGuideMatch.locale,
+            challengeGuideMatch.template,
+            challengeGuideMatch.days,
+        ));
+    }
+    const challengeCardMatch = req.path.match(CHALLENGE_CARD_PATH_RE);
+    if (challengeCardMatch) {
+        return renderHabitsChallengeCard(req, res, challengeCardMatch[1]);
+    }
+    const challengeMatch = req.path.match(CHALLENGE_PATH_RE);
+    if (challengeMatch) {
+        return renderHabitsChallengeView(req, res, challengeMatch[1]);
+    }
     const profileMatch = req.path.match(HABITS_PROFILE_PATH_RE);
     if (profileMatch) {
         const userName = profileMatch[1];
         try {
-            const apiResponse = await axios.get(`/users-service/users/by-username/${encodeURIComponent(userName)}`);
+            // Same brand-scoping trap as resolveHabitsInviter: without the habits header the lookup
+            // resolves against axios' THERR default and 404s every habits-only profile.
+            const apiResponse = await axios.get(
+                `/users-service/users/by-username/${encodeURIComponent(userName)}`,
+                { headers: { 'x-brand-variation': BrandVariations.HABITS } },
+            );
             const userInView = apiResponse?.data;
             if (!userInView || !userInView.userName) {
                 return res.status(404).render('habits/profile-not-found', {
@@ -640,9 +872,49 @@ app.use(async (req, res, next) => {
             });
         }
     }
-    const inviteMatch = matchHabitsInviteRoute(req.path);
+    // `/habits/<id>` from a retention email, with no app to catch it (#3286): Play on Android,
+    // the web app's habit elsewhere. See resolveHabitDeepLinkRedirect.
+    const habitDeepLink = resolveHabitDeepLinkRedirect(req.path, req.query, req.headers['user-agent']);
+    if (habitDeepLink) {
+        res.setHeader('Cache-Control', 'no-store');
+        return res.redirect(302, habitDeepLink);
+    }
+    const inviteCardPath = matchHabitsInviteCardPath(req.path);
+    if (inviteCardPath) {
+        return renderHabitsInviteCard(req, res, inviteCardPath);
+    }
+    // An invite path may carry a language prefix ('/es/invite/<user>'); see habitsSubdomainRoutes.ts.
+    const invitePrefix = splitHabitsInviteLocalePrefix(req.path);
+    const inviteMatch = matchHabitsInviteRoute(invitePrefix.path);
     if (inviteMatch) {
-        return renderHabitsInviteView(req, res, inviteMatch);
+        return renderHabitsInviteView(req, res, inviteMatch, invitePrefix.localeCode);
+    }
+    // The signed-in web app (utilities/habitsApp.ts). The shell carries no user data, only
+    // the dictionary for the visitor's language, but that language comes from their cookie
+    // and Accept-Language, so it must not be shared-cached under one URL.
+    if (isHabitsAppPath(req.path)) {
+        res.setHeader('Cache-Control', HABITS_APP_SHELL_CACHE);
+        res.setHeader('Vary', 'Accept-Language, Cookie');
+        return res.render('habits/app', buildHabitsAppViewContext(
+            resolveHabitsAppLocale({
+                cookieHeader: req.headers.cookie,
+                acceptLanguage: req.headers['accept-language'],
+            }),
+            {
+                apiBase: (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute,
+                assetVersion: HABITS_APP_ASSET_VERSION,
+                pathname: req.path,
+            },
+        ));
+    }
+    const landingResolution = resolveHabitsLandingRequest({
+        pathname: req.path,
+        search: req.originalUrl.split('?')[1] || '',
+        cookieHeader: req.headers.cookie,
+        acceptLanguage: req.headers['accept-language'],
+    });
+    if (landingResolution) {
+        return renderHabitsLandingView(req, res, landingResolution);
     }
     const renderer = HABITS_ROUTE_RENDERERS[req.path];
     if (!renderer) {
@@ -654,6 +926,9 @@ app.use(async (req, res, next) => {
         description: renderer.description,
         canonicalUrl: `https://habits.therr.com${req.path === '/' ? '' : req.path}`,
     };
+    if (renderer.extraContext) {
+        Object.assign(renderContext, renderer.extraContext);
+    }
     if (renderer.needsApiBase) {
         // serialize-javascript escapes <, >, &, etc. so it's safe to interpolate
         // into a <script> body via Handlebars triple-stash ({{{apiBaseJson}}}).
@@ -2874,7 +3149,7 @@ const publicRoutePatterns = [
     /^\/moments\/[^/]+$/,
     /^\/thoughts\/[^/]+$/,
     /^\/users\/[^/]+$/,
-    /^\/invite\/[^/]+$/,
+    /^\/invite(\/[^/]+)?$/,
     /^\/lists\/[^/]+\/[a-z0-9-]+$/,
     /^\/child-safety$/,
     /^\/api-access$/,

@@ -20,6 +20,18 @@ export interface ICreateSubscriberParams {
      */
     brandVariation?: string;
     isSubscribedToIosWaitlist?: boolean;
+    isSubscribedToCoachesWaitlist?: boolean;
+    /**
+     * JSON-encoded answers from the habits.therr.com/coaches form, already whitelisted by the
+     * handler. Passed as a string so knex renders it as a plain literal that Postgres casts to
+     * jsonb, rather than depending on how the query builder serialises an object.
+     */
+    coachesWaitlistDetails?: string;
+    /**
+     * JSON-encoded attribution (utm*, referrer, landingPath, surface) from the signup page's
+     * session, already sanitized by the handler. Same string-for-jsonb reasoning as above.
+     */
+    acquisition?: string;
 }
 
 export default class SubscribersStore {

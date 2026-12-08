@@ -68,6 +68,10 @@ npm run lint:fix             # ESLint auto-fix
 npm run lint                 # Check for remaining errors
 ```
 
+> **iOS is mid-rebuild.** The native iOS project has not been compiled against RN 0.86.3.
+> Before touching `ios/**`, read `docs/IOS_BUILDOUT_PLAN.md` (tracking issue #3209) for the
+> audit, the ticket order and the build log, and add any native fix you make to that log.
+
 ## Environment Config
 
 `env-config.js` holds dev/prod settings:
@@ -215,6 +219,7 @@ Android targets API 36, which enforces edge-to-edge — system bars are always t
 - **Android emulator can't reach API**: Run `adb reverse tcp:7770 tcp:7770` (or use `npm run android:device`).
 - **Deprecated prop types warning**: The `resolver/react-native/` proxy handles this. If a new library triggers it, the proxy may need updating.
 - **Pod install fails**: `npm run ios:clean` nukes everything and reinstalls.
+- **Pixel-art SVG renders blurry**: react-native-svg has no `shapeRendering="crispEdges"`. Snap each sprite pixel to whole device pixels (`PixelRatio`) and draw run-length paths, as `components/HabitCompanion/` does.
 
 ## Code Quality
 
@@ -248,12 +253,13 @@ whether `Layout.tsx` is even in your diff. If that is the only signature reporte
 the check as passing and say so; do not add it to the baseline, and do not add an ambient
 declaration to paper over it, which would also hide a genuinely missing dependency.
 
-Three mobile-specific skills cover what lint and tsc cannot:
+Four mobile-specific skills cover what lint and tsc cannot:
 
 | Skill | When |
 |---|---|
 | `/mobile-crash-guard` | After changing anything under `main/**` — audits for runtime-only failure classes (native modules at import time, missing effect cleanup, unguarded nav params and API fields, safe-area/system-bar regressions) |
 | `/mobile-dep-guard` | After adding, upgrading, or removing a dependency — checks the Metro/Babel/tsconfig/Jest/patch-package wiring matrix that silently breaks on device |
 | `/mobile-release-preflight` | Before cutting an EAS or Gradle release build — brand/branch agreement, version bump, patch drift, deprecated Android 15 APIs, locale parity |
+| `/niche-android-release` | To ship Friends with Habits to Play — checks the version is new, merges `niche/HABITS-general` → `-main`, watches whether CI's EAS build actually runs, and builds + `eas submit`s locally only when it doesn't (e.g. EAS quota spent) |
 
 See root `CLAUDE.md` for full requirements.

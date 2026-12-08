@@ -11,6 +11,7 @@ import {
     getWeekEnd,
     getWeekStart,
     isDailyStreakMilestone,
+    isDailyStreakAtStakeToday,
     isDateString,
     isWeekEnd,
     isWeekPerfectThrough,
@@ -22,9 +23,25 @@ import {
     IDailyStreakWalkState,
     IFreezeSource,
 } from '../../utilities/dailyStreak';
+import {
+    computeRequiredDates,
+    getCadence,
+    getCadenceEffectiveFrom,
+} from '../../utilities/habitCadence';
+import {
+    buildMonthDays,
+    countFrozenDays,
+    getMonthBounds,
+    IStreakCalendarDay,
+    IStreakCalendarFreezes,
+    resolveRequestedMonth,
+    summarizeFreezes,
+} from '../../utilities/streakCalendar';
+import { IUserHabitCadence } from '../../store/UserHabitsStore';
 import { createOrUpdateAchievement } from './achievements';
 import { awardLeaderboardPoints } from './leaderboards';
 import { getPendingPlacementsForUser, IPendingPlacement } from './leaderboardPeriods';
+import { awardDailyBonus, getDailyBonusForDay, IDailyBonusView } from './dailyBonus';
 
 /**
  * Leaderboard XP for each day the daily streak is upheld by a real check-in (frozen days earn
@@ -118,6 +135,47 @@ const loadFreezeSources = async (userId: string): Promise<IFreezeSource[]> => {
         }));
 };
 
+/**
+ * Which local days in [fromDate, upTo] any of the user's active habits required — what separates
+ * a rest day from a missed one in the walk.
+ *
+ * Two reads, both indexed and both scoped to this user. They are a real addition to a per-user
+ * path that the scheduled pass runs for every user with a habit streak, and the cheaper option
+ * was considered and rejected: the freeze pool is read from `habits.streaks`, which only has a
+ * row once a habit has been checked in at least once, so joining cadence onto it would make a
+ * habit the user started but never logged invisible — and a brand-new habit is exactly the one
+ * whose cadence can make today required.
+ *
+ * Completions reach back to the Monday of `fromDate`'s week because a weekly quota's verdict on
+ * a day depends on what was already done earlier that week, including before the walk begins.
+ */
+const loadRequiredDates = async (userId: string, fromDate: string, upTo: string): Promise<Set<string>> => {
+    const weekStart = getWeekStart(fromDate);
+    // Deliberately not caught. An empty cadence list reads as "nothing was required", which
+    // writes every unfilled day to the append-only ledger as 'rest' — a transient read failure
+    // would permanently excuse real misses. Failing the evaluation instead leaves the days
+    // unevaluated for the next pass, the same as a failure of `getCompletedLocalDates`.
+    const [habits, completions]: [IUserHabitCadence[], { habitGoalId: string; localDate: string }[]] = await Promise.all([
+        Store.userHabits.getActiveCadencesByUser(userId),
+        Store.habitCheckins.getCompletedHabitLocalDates(userId, weekStart, upTo),
+    ]);
+
+    return computeRequiredDates({
+        fromDate,
+        upTo,
+        completions,
+        habits: habits.map((habit) => ({
+            habitGoalId: habit.habitGoalId,
+            cadence: getCadence(habit),
+            startedOn: habit.startedAt ? new Date(habit.startedAt).toISOString().slice(0, 10) : null,
+            effectiveFrom: getCadenceEffectiveFrom(habit),
+            // A paused day is not required by this habit, so a day only paused habits would
+            // have required is a rest day: no break, no freeze (utilities/habitPause.ts).
+            pausedRanges: Array.isArray(habit.pausedRanges) ? habit.pausedRanges : [],
+        })),
+    });
+};
+
 const loadPriorWeekStatuses = async (userId: string, fromDate: string): Promise<Map<string, DailyStreakDayStatus>> => {
     const weekStart = getWeekStart(fromDate);
     const statuses = new Map<string, DailyStreakDayStatus>();
@@ -190,11 +248,12 @@ export const evaluateDailyStreak = async (
         return { state, events: null, daysEvaluated: 0 };
     }
 
-    const [upheldDates, freezeSources, priorWeekStatuses, startStreak] = await Promise.all([
+    const [upheldDates, freezeSources, priorWeekStatuses, startStreak, requiredDates] = await Promise.all([
         Store.habitCheckins.getCompletedLocalDates(userId, fromDate, upTo),
         isBackfill ? Promise.resolve([] as IFreezeSource[]) : loadFreezeSources(userId),
         loadPriorWeekStatuses(userId, fromDate),
         streakAsOf(userId, state.lastEvaluatedDate),
+        loadRequiredDates(userId, fromDate, upTo),
     ]);
 
     const walkState: IDailyStreakWalkState = {
@@ -209,6 +268,7 @@ export const evaluateDailyStreak = async (
         fromDate,
         upTo,
         upheldDates,
+        requiredDates,
         freezeSources,
         priorWeekStatuses,
         allowFreezes: !isBackfill,
@@ -435,6 +495,16 @@ export const onCheckinCompleted = async ({
     if (isFirstForDay && DAILY_STREAK_BONUS_XP > 0) {
         awardLeaderboardPoints(headers, DAILY_STREAK_BONUS_XP, `daily-streak-day:${localDate}`);
     }
+    if (isFirstForDay) {
+        // Awaited so the check-in response's celebration can reveal it. Never throws.
+        // `existing.lastUpheldDate` is the streak as it stood before this check-in, which is
+        // what tells a comeback (days since the last upheld day) from an ordinary day. A
+        // backdated check-in that fills yesterday is judged against the same reading.
+        const previousUpheldDate = existing.lastUpheldDate && existing.lastUpheldDate < localDate
+            ? existing.lastUpheldDate
+            : null;
+        await awardDailyBonus(userId, localDate, state, headers, previousUpheldDate);
+    }
 
     return state;
 };
@@ -477,6 +547,11 @@ export interface IPendingCelebration {
     streak: number;
     isPerfectWeek: boolean;
     isNewLongest: boolean;
+    /**
+     * The day's bonus, already paid at check-in, for the celebration to reveal. Null when there
+     * is none (off, not Friends with Habits, or the read failed) — the celebration still shows.
+     */
+    dailyBonus?: IDailyBonusView | null;
 }
 
 export interface IDailyStreakView {
@@ -490,6 +565,12 @@ export interface IDailyStreakView {
 export interface IDailyStreakSummary extends IDailyStreakView {
     timeZone: string;
     pendingPlacements: IPendingPlacement[];
+    /**
+     * Whether today, left as it is, finalizes as a miss — see `isDailyStreakAtStakeToday`. Read by
+     * the Friends with Habits home-screen streak widget. False, never an error, when the cadence
+     * read fails: the widget then simply does not warn.
+     */
+    isAtStakeToday: boolean;
 }
 
 export const buildWeek = (today: string, rows: IDailyStreakDay[]): IWeekDay[] => {
@@ -542,14 +623,35 @@ export const getDailyStreakView = async (
     const resolvedState = state || await Store.userDailyStreaks.getOrCreate(userId);
     const rows = await Store.dailyStreakDays.getRange(userId, getWeekStart(today), getWeekEnd(today));
     const week = buildWeek(today, rows);
+    const pendingCelebration = getPendingCelebration(resolvedState, today, week);
 
     return {
         currentStreak: resolvedState.currentStreak,
         longestStreak: resolvedState.longestStreak,
         today,
         week,
-        pendingCelebration: getPendingCelebration(resolvedState, today, week),
+        pendingCelebration: pendingCelebration
+            ? { ...pendingCelebration, dailyBonus: await getDailyBonusForDay(userId, today) }
+            : null,
     };
+};
+
+/**
+ * Whether the user's daily streak is at stake today (`isDailyStreakAtStakeToday`), with today's
+ * requirement decided by the evaluator's own `loadRequiredDates` so the answer cannot drift from
+ * the verdict tonight's pass will write. Skips the cadence read when the answer is already no.
+ */
+export const getIsAtStakeToday = async (userId: string, view: IDailyStreakView): Promise<boolean> => {
+    const todayStatus = view.week.find((day) => day.isToday)?.status;
+    if (view.currentStreak <= 0 || todayStatus === 'upheld') {
+        return false;
+    }
+    const requiredDates = await loadRequiredDates(userId, view.today, view.today);
+    return isDailyStreakAtStakeToday({
+        currentStreak: view.currentStreak,
+        todayStatus,
+        isTodayRequired: requiredDates.has(view.today),
+    });
 };
 
 export const getDailyStreakSummary = async (
@@ -570,7 +672,69 @@ export const getDailyStreakSummary = async (
         }),
     ]);
 
-    return { ...view, timeZone, pendingPlacements };
+    // Best-effort, like the placements: `loadRequiredDates` deliberately throws on a failed read
+    // (the evaluator must not mistake it for a rest day), but here a failure only costs a warning.
+    const isAtStakeToday = await getIsAtStakeToday(userId, view).catch((err) => {
+        swallow('at-stake read', userId)(err);
+        return false;
+    });
+
+    return {
+        ...view, timeZone, pendingPlacements, isAtStakeToday,
+    };
+};
+
+export interface IDailyStreakCalendar {
+    /** YYYY-MM — the month actually returned (junk or a future month resolves to today's). */
+    month: string;
+    today: string;
+    timeZone: string;
+    currentStreak: number;
+    longestStreak: number;
+    days: IStreakCalendarDay[];
+    /** Ledger days in this month a freeze covered. */
+    freezesUsedThisMonth: number;
+    /** The live freeze pool — not as of `month`; the pool has no history. */
+    freezes: IStreakCalendarFreezes;
+    /** Whether any ledger row predates this month, i.e. whether "previous month" has anything to show. */
+    hasPreviousMonth: boolean;
+}
+
+/**
+ * One month of the daily streak ledger, for the streak detail screen. Syncs first (exactly as
+ * the summary does) so today and the current numbers are right for a user the scheduled pass
+ * has not reached yet.
+ */
+export const getDailyStreakCalendar = async (
+    userId: string,
+    headers: InternalConfigHeaders,
+    { settingsTimezone, deviceTimezone, month: requestedMonth }: { settingsTimezone: unknown; deviceTimezone?: unknown; month?: unknown },
+    now: Date = new Date(),
+): Promise<IDailyStreakCalendar> => {
+    const timeZone = resolveCheckinTimeZone(settingsTimezone, deviceTimezone);
+    const today = getLocalDate(timeZone, now);
+    const month = resolveRequestedMonth(requestedMonth, today);
+    const { start, end } = getMonthBounds(month);
+
+    const state = await syncDailyStreak(userId, today, headers);
+    const [rows, earlier, streaks] = await Promise.all([
+        Store.dailyStreakDays.getRange(userId, start, end < today ? end : today),
+        Store.dailyStreakDays.getLatestBefore(userId, start),
+        Store.streaks.getByUserId(userId),
+    ]);
+    const days = buildMonthDays(month, today, rows);
+
+    return {
+        month,
+        today,
+        timeZone,
+        currentStreak: state.currentStreak,
+        longestStreak: state.longestStreak,
+        days,
+        freezesUsedThisMonth: countFrozenDays(days),
+        freezes: summarizeFreezes(streaks || []),
+        hasPreviousMonth: !!earlier,
+    };
 };
 
 export interface IEvaluateAllCounters {

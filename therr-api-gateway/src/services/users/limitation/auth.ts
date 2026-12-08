@@ -1,6 +1,6 @@
 import RateLimit from 'express-rate-limit';
 import handleHttpError from '../../../utilities/handleHttpError';
-import { RateLimiterRedisStore } from '../../../store/redisClient';
+import { createRateLimiterRedisStore } from '../../../store/redisClient';
 
 const limitReachedStatusCode = 429;
 const limitReachedMessage = 'Too many login attempts, please try again later.';
@@ -16,9 +16,10 @@ const subscribeLimitReachedMessage = 'Too many requests to subscribe.';
 const unsubscribeLimitReachedMessage = 'Too many requests to unsubscribe.';
 const emailPrecheckLimitReachedMessage = 'Too many email lookup requests, please try again later.';
 const handoffMintLimitReachedMessage = 'Too many app handoff requests, please try again later.';
+const pactMessageLimitReachedMessage = 'Too many messages, please slow down.';
 
 const loginAttemptLimiter = RateLimit({
-    store: RateLimiterRedisStore,
+    store: createRateLimiterRedisStore('login'),
     windowMs: 5 * 60 * 1000, // 5 minutes
     max: process.env.NODE_ENV !== 'development' ? 10 : 25, // limit each IP to 10 requests per windowMs
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
@@ -33,7 +34,7 @@ const loginAttemptLimiter = RateLimit({
 });
 
 const buildRateLimiter = (msg, count = 1, minutes = 1) => RateLimit({
-    store: RateLimiterRedisStore,
+    store: createRateLimiterRedisStore(`auth:${count}/${minutes}m`),
     windowMs: minutes * 60 * 1000, // 1 minutes
     max: process.env.NODE_ENV !== 'development' ? count : 25, // limit each IP to x requests per windowMs
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
@@ -60,6 +61,9 @@ const unsubscribeAttemptLimiter = buildRateLimiter(unsubscribeLimitReachedMessag
 // Generous enough for typed-then-blurred email behavior, tight enough to make enumeration unattractive.
 const emailPrecheckLimiter = buildRateLimiter(emailPrecheckLimitReachedMessage, 10, 1); // 10/min/IP
 const handoffMintLimiter = buildRateLimiter(handoffMintLimitReachedMessage, 10, 5); // 10 codes per 5 min/IP
+// Pact chat sends. Keyed by method+path+IP like the rest, and the path carries the pact id, so
+// this bounds a runaway client per pact without throttling someone in two conversations.
+const pactMessageLimiter = buildRateLimiter(pactMessageLimitReachedMessage, 30, 1); // 30/min/pact/IP
 
 export {
     loginAttemptLimiter,
@@ -75,4 +79,5 @@ export {
     unsubscribeAttemptLimiter,
     emailPrecheckLimiter,
     handoffMintLimiter,
+    pactMessageLimiter,
 };

@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
+import { DEFAULT_STARTING_GRACE_PERIOD_DAYS } from '../utilities/streakHelpers';
 import { STREAKS_TABLE_NAME, STREAK_HISTORY_TABLE_NAME } from './tableNames';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
@@ -13,7 +14,7 @@ export interface ICreateStreakParams {
 
 export interface IUpdateStreakParams {
     currentStreak?: number;
-    currentStreakStartDate?: string;
+    currentStreakStartDate?: string | null;
     lastCompletedDate?: string;
     longestStreak?: number;
     longestStreakStartDate?: string;
@@ -21,6 +22,8 @@ export interface IUpdateStreakParams {
     gracePeriodDays?: number;
     graceDaysUsed?: number;
     isActive?: boolean;
+    /** Plus Streak Shield weekly refill stamp — see utilities/streakShield.ts. */
+    shieldRefilledAt?: Date;
 }
 
 export interface ICreateStreakHistoryParams {
@@ -133,10 +136,10 @@ export default class StreaksStore {
                 ...params,
                 currentStreak: 0,
                 longestStreak: 0,
-                // Every new streak starts with 1 streak freeze (grace day);
-                // more are earned at 7+ day milestones, capped at
-                // MAX_GRACE_PERIOD_DAYS (see streakHelpers).
-                gracePeriodDays: params.gracePeriodDays ?? 1,
+                // Every new streak starts with DEFAULT_STARTING_GRACE_PERIOD_DAYS
+                // streak freezes (grace days); more are earned at 7+ day
+                // milestones, capped at MAX_GRACE_PERIOD_DAYS (see streakHelpers).
+                gracePeriodDays: params.gracePeriodDays ?? DEFAULT_STARTING_GRACE_PERIOD_DAYS,
                 graceDaysUsed: 0,
                 isActive: true,
             })
@@ -147,13 +150,50 @@ export default class StreaksStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
+    /**
+     * The (user, habit) streak row, created on first use.
+     *
+     * Race-safe: `habits.streaks` is UNIQUE (userId, habitGoalId), so two first check-ins in
+     * flight at once (a double tap, the tray action plus the app, a replayed offline check-in)
+     * used to both miss the read, both INSERT, and the loser answered 500 — which the app reads
+     * as a failed check-in. The insert now yields to the winner and reads its row back from the
+     * write pool, where it is guaranteed visible.
+     */
     getOrCreate(userId: string, habitGoalId: string, pactId?: string) {
         return this.getByUserAndHabit(userId, habitGoalId)
             .then((existing) => {
                 if (existing) {
                     return existing;
                 }
-                return this.create({ userId, habitGoalId, pactId });
+                const insertQuery = knexBuilder
+                    .insert({
+                        userId,
+                        habitGoalId,
+                        pactId,
+                        currentStreak: 0,
+                        longestStreak: 0,
+                        gracePeriodDays: DEFAULT_STARTING_GRACE_PERIOD_DAYS,
+                        graceDaysUsed: 0,
+                        isActive: true,
+                    })
+                    .into(STREAKS_TABLE_NAME)
+                    .onConflict(['userId', 'habitGoalId'])
+                    .ignore()
+                    .returning('*')
+                    .toString();
+
+                return this.db.write.query(insertQuery).then((response) => {
+                    if (response.rows[0]) {
+                        return response.rows[0];
+                    }
+                    const readBack = knexBuilder
+                        .select('*')
+                        .from(STREAKS_TABLE_NAME)
+                        .where({ userId, habitGoalId })
+                        .limit(1)
+                        .toString();
+                    return this.db.write.query(readBack).then((winner) => winner.rows[0]);
+                });
             });
     }
 
@@ -179,22 +219,32 @@ export default class StreaksStore {
 
             const newStreak = streak.currentStreak + 1;
             const isNewRecord = newStreak > streak.longestStreak;
+            const isNewRun = streak.currentStreak === 0;
+            const currentRunStartDate = isNewRun ? completionDate : (streak.currentStreakStartDate || completionDate);
             const updates: IUpdateStreakParams = {
                 currentStreak: newStreak,
                 lastCompletedDate: completionDate,
             };
 
+            // A credited check-in is the user building this habit, so the row is active again.
+            // Rows were deactivated when a pact on the habit was abandoned — the partner's
+            // included — and nothing else ever set them back, which left the habit's freezes,
+            // its /streaks/active entry and its at-risk warning off for good.
+            if (streak.isActive === false) {
+                updates.isActive = true;
+            }
+
             // If this is the first day of a new streak, set the start date
-            if (streak.currentStreak === 0) {
+            if (isNewRun) {
                 updates.currentStreakStartDate = completionDate;
             }
 
-            // Update longest streak if we beat the record
+            // Update longest streak if we beat the record. The record is now *this* run, so
+            // its start is this run's start — not the previous record's, which is what the
+            // old "only when empty" guard kept once a later streak beat an earlier one.
             if (isNewRecord) {
                 updates.longestStreak = newStreak;
-                if (!streak.longestStreakStartDate) {
-                    updates.longestStreakStartDate = streak.currentStreakStartDate || completionDate;
-                }
+                updates.longestStreakStartDate = currentRunStartDate;
                 updates.longestStreakEndDate = completionDate;
             }
 
@@ -209,9 +259,11 @@ export default class StreaksStore {
             }
 
             // If current streak was the longest, record its end date
+            // `null`, not `undefined`: Knex drops undefined keys from an update, so the old
+            // value silently stayed on a streak of 0.
             const updates: IUpdateStreakParams = {
                 currentStreak: 0,
-                currentStreakStartDate: undefined,
+                currentStreakStartDate: null,
                 graceDaysUsed: 0,
             };
 
@@ -247,6 +299,26 @@ export default class StreaksStore {
             .where({ id })
             .update({
                 graceDaysUsed: knexBuilder.raw('GREATEST(0, COALESCE("graceDaysUsed", 0) - 1)'),
+                updatedAt: new Date(),
+            })
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Streak Shield repair (utilities/streakShield.ts): set the restored count, but only
+     * while the streak still reads `expectedCurrent`. Two repair taps racing both read
+     * the same streak; only the first write matches, the second returns undefined.
+     */
+    repairStreak(id: string, expectedCurrent: number, restoredStreak: number, longestStreak: number) {
+        const queryString = knexBuilder
+            .into(STREAKS_TABLE_NAME)
+            .where({ id, currentStreak: expectedCurrent })
+            .update({
+                currentStreak: restoredStreak,
+                longestStreak,
                 updatedAt: new Date(),
             })
             .returning('*')
@@ -330,15 +402,33 @@ export default class StreaksStore {
         });
     }
 
-    recordGraceUsed(streakId: string, userId: string, eventDate: string, currentStreak: number) {
+    recordGraceUsed(streakId: string, userId: string, eventDate: string, currentStreak: number, checkinId?: string) {
         return this.createHistoryEntry({
             streakId,
             userId,
+            ...(checkinId ? { checkinId } : {}),
             eventType: 'grace_used',
             eventDate,
             streakBefore: currentStreak,
             streakAfter: currentStreak,
         });
+    }
+
+    /**
+     * Whether an earlier attempt of this check-in already spent freezes on its gap. The
+     * check-in path releases its streak claim when it fails before crediting (#3325), so a
+     * retry re-judges the same gap; this is what stops it spending the freezes a second time.
+     * Reads the write pool: the retry can arrive before a replica has the row.
+     */
+    hasGraceUsedForCheckin(streakId: string, checkinId: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .select('id')
+            .from(STREAK_HISTORY_TABLE_NAME)
+            .where({ streakId, checkinId, eventType: 'grace_used' })
+            .limit(1)
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.length > 0);
     }
 
     recordMilestone(streakId: string, userId: string, checkinId: string, eventDate: string, streakBefore: number, milestoneReached: number) {

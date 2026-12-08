@@ -1,6 +1,12 @@
 import KnexBuilder, { Knex } from 'knex';
+import { IHabitPledge } from 'therr-js-utilities/constants';
 import { IConnection } from './connection';
-import { PACTS_TABLE_NAME, PACT_MEMBERS_TABLE_NAME, USERS_TABLE_NAME } from './tableNames';
+import {
+    HABIT_GOALS_TABLE_NAME,
+    PACTS_TABLE_NAME,
+    PACT_MEMBERS_TABLE_NAME,
+    USERS_TABLE_NAME,
+} from './tableNames';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -10,9 +16,13 @@ export interface ICreatePactMemberParams {
     role: 'creator' | 'partner';
     status?: string;
     dailyReminderTime?: string;
+    /** Set when the member is created already active (an auto-continued cycle, #3271). */
+    joinedAt?: Date;
 }
 
 export interface IUpdatePactMemberParams {
+    /** creator | partner. Changes only when an open pact is handed to a new host (helpers/openPactHandoff.ts). */
+    role?: string;
     status?: string;
     joinedAt?: Date;
     leftAt?: Date;
@@ -29,6 +39,32 @@ export interface IUpdatePactMemberParams {
     claimCode?: string | null;
     claimTokenExpiresAt?: Date | null;
     invitedVia?: string | null;
+}
+
+/**
+ * One pledged member of a running pact, as the weekly pledge verdict reads it. See
+ * `getPledgedMembersForVerdict`.
+ */
+export interface IPledgedPactMemberRow {
+    pactMemberId: string;
+    pactId: string;
+    userId: string;
+    habitGoalId: string;
+    pledge: IHabitPledge;
+    pactStartDate: Date | string | null;
+    settingsTimezone?: string | null;
+}
+
+/**
+ * One unanswered invite to someone already on the brand, as the invite reminder reads it. See
+ * `getUnansweredInvitesForReminder`.
+ */
+export interface IUnansweredInviteRow {
+    pactMemberId: string;
+    pactId: string;
+    inviteeUserId: string;
+    habitGoalName: string | null;
+    creatorUserId: string;
 }
 
 export interface IPactInviteClaim {
@@ -335,6 +371,134 @@ export default class PactMembersStore {
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Set or clear one member's own pledge. `null` clears it. Written as a JSON string
+     * because the builder does not serialize objects into a jsonb literal itself — the same
+     * reason PactsStore stringifies `consequenceDetails`.
+     */
+    setPledge(pactId: string, userId: string, pledge: IHabitPledge | null) {
+        const queryString = knexBuilder
+            .where({ pactId, userId })
+            .update({
+                pledge: pledge ? JSON.stringify(pledge) : null,
+                updatedAt: new Date(),
+            })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Every member holding a pledge on a pact that is still running, with the zone their week
+     * is judged in. The weekly pledge verdict's whole population.
+     *
+     * Small by construction — only pledged members of active pacts — so it is read in one
+     * query rather than paged. `limit` bounds it anyway, and the caller reports hitting it.
+     *
+     * Both statuses are required: an `active` member of an `active` pact. A member who left,
+     * or a pact the expiry sweep closed, is not held to a pledge on a week they were no longer
+     * in. Soft-deleted accounts are excluded for the same reason the daily-streak sweep
+     * excludes them.
+     */
+    getPledgedMembersForVerdict(limit: number): Promise<IPledgedPactMemberRow[]> {
+        const queryString = knexBuilder
+            .select([
+                'pm.id as pactMemberId',
+                'pm.pactId',
+                'pm.userId',
+                'pm.pledge',
+                'p.habitGoalId',
+                'p.startDate as pactStartDate',
+                'u.settingsTimezone',
+            ])
+            .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
+            .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
+            .innerJoin(`${USERS_TABLE_NAME} as u`, 'u.id', 'pm.userId')
+            .whereNotNull('pm.pledge')
+            .andWhere('pm.status', 'active')
+            .andWhere('p.status', 'active')
+            .andWhere((builder) => {
+                builder.where('u.settingsIsAccountSoftDeleted', false)
+                    .orWhereNull('u.settingsIsAccountSoftDeleted');
+            })
+            .orderBy('pm.id', 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Invites still waiting on someone who already uses `brand`: the invite reminder's
+     * population (handlers/helpers/pactInviteReminderDigest.ts).
+     *
+     * "Uses the brand" is the same test `dispatchPactInvitation` makes when it decides an invite
+     * goes out as a push rather than an email/SMS claim link, so these are exactly the invitees
+     * whose only prompt was that one push. A pending seat on an `active` pact counts too: a
+     * group pact goes active on its first acceptance and the other invitees can still accept.
+     *
+     * Invitees who turned invite pushes off, and soft-deleted accounts, are left out here rather
+     * than filtered by the caller, so a capped read is not spent on rows that can never send.
+     */
+    getUnansweredInvitesForReminder(
+        brand: string,
+        invitedBefore: Date,
+        invitedAfter: Date,
+        limit: number,
+    ): Promise<IUnansweredInviteRow[]> {
+        const queryString = knexBuilder
+            .select([
+                'pm.id as pactMemberId',
+                'pm.pactId',
+                'pm.userId as inviteeUserId',
+                'g.name as habitGoalName',
+                'p.creatorUserId',
+            ])
+            .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
+            .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
+            .innerJoin(`${HABIT_GOALS_TABLE_NAME} as g`, 'g.id', 'p.habitGoalId')
+            .innerJoin(`${USERS_TABLE_NAME} as invitee`, 'invitee.id', 'pm.userId')
+            .where('pm.role', 'partner')
+            .andWhere('pm.status', 'pending')
+            .whereIn('p.status', ['pending', 'active'])
+            .andWhere('pm.invitedAt', '<=', invitedBefore)
+            .andWhere('pm.invitedAt', '>=', invitedAfter)
+            .andWhereRaw('invitee."brandVariations" @> ?::jsonb', [JSON.stringify([{ brand }])])
+            .andWhere((builder) => {
+                builder.where('invitee.settingsPushInvites', true)
+                    .orWhereNull('invitee.settingsPushInvites');
+            })
+            .andWhere((builder) => {
+                builder.where('invitee.settingsIsAccountSoftDeleted', false)
+                    .orWhereNull('invitee.settingsIsAccountSoftDeleted');
+            })
+            .orderBy('pm.invitedAt', 'asc')
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Whether an invite can still be accepted: the seat is pending and its pact has not ended.
+     * Read at send time by the notification queue, because hours can pass between queueing a
+     * reminder and the worker draining it.
+     */
+    isInviteOpen(pactMemberId: string): Promise<boolean> {
+        const queryString = knexBuilder
+            .select('pm.id')
+            .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
+            .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
+            .where('pm.id', pactMemberId)
+            .andWhere('pm.status', 'pending')
+            .whereIn('p.status', ['pending', 'active'])
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows.length > 0);
     }
 
     delete(id: string) {

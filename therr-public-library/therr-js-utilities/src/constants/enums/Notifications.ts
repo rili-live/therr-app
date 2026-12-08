@@ -13,6 +13,10 @@ export enum Types {
   THOUGHT_REPLY = 'THOUGHT_REPLY',
   THOUGHT_REPOST = 'THOUGHT_REPOST',
   INVITE_FRIENDS_REMINDER = 'INVITE_FRIENDS_REMINDER',
+  PACT_INVITATION = 'PACT_INVITATION',
+  PACT_JOIN_REQUEST = 'PACT_JOIN_REQUEST',
+  DROP_RECEIVED = 'DROP_RECEIVED',
+  DROP_OPENED = 'DROP_OPENED',
 }
 
 export enum MessageKeys {
@@ -30,4 +34,8 @@ export enum MessageKeys {
   THOUGHT_REPLY = 'notifications.newThoughtReplyReceived',
   THOUGHT_REPOST = 'notifications.newThoughtRepostReceived',
   INVITE_FRIENDS_REMINDER = 'notifications.inviteFriendsReminder',
+  PACT_INVITATION = 'notifications.pactInvitation',
+  PACT_JOIN_REQUEST = 'notifications.pactJoinRequest',
+  DROP_RECEIVED = 'notifications.dropReceived',
+  DROP_OPENED = 'notifications.dropOpened',
 }

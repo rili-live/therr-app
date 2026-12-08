@@ -182,6 +182,7 @@ Record and report:
 | `LINT_RULES` | `eslint-config/**` | `npm run test:lint-rules` |
 | `MIRRORED` | any file listed in `scripts/mirrored-files/mirror-targets.json` | `npm run mirrors:check` |
 | `GOOGLE_ADS` | `scripts/google-ads/**` | `npm run test:google-ads` (needs PyYAML) |
+| `BIN_SCRIPTS` | `_bin/**` | `npm run test:bin-scripts` |
 
 ---
 
@@ -272,7 +273,47 @@ Two further checks in this sub-step:
 - **Brand-scoped tables.** If the diff adds a table to `eslint-config/brand-scoped-tables.js`, the `therr/no-direct-brand-scoped-table` rule cannot see other repositories. Flag that the entry must also be mirrored into `therr-messaging-automator`'s `src/store/brandScoped.ts`.
 - **Date arithmetic on `main.thoughts`.** `ai-automator` writes rows dated up to ~30h in the future. Any new SQL computing `NOW() - "createdAt"` must tolerate a negative result — flag unclamped `POWER()`/`LOG()` over that expression as a bug, not a suggestion. This exact pattern caused an 8-day feed outage.
 
-For each risk found in 2a or 2b, report file, issue, and recommendation. If no risks are found in a sub-step, note that explicitly.
+### 2c: Blocking index DDL in undeployed migrations
+
+Run this sub-step whenever any migration is not yet on `origin/main`, **even if `MIGRATIONS` is
+not in the general→stage scope**. A migration that has already merged to `stage` has passed this
+checkpoint but has not run in production, and this is the last review that sees it.
+
+Migrations run at deploy time against live production tables. A plain `CREATE INDEX` holds a
+SHARE lock for the whole build, which blocks every write to the table. A plain `DROP INDEX` takes
+ACCESS EXCLUSIVE, which blocks reads too. Small local and CI tables never show the stall.
+`therr/require-concurrent-index` enforces `CONCURRENTLY` in lint, but only from its cutoff, and
+an inline disable silences it. So run the rule here with **no cutoff and inline disables
+ignored**:
+
+```bash
+node -e '
+const { Linter } = require("eslint");
+const fs = require("fs");
+const linter = new Linter();
+linter.defineRule("therr/require-concurrent-index", require("./eslint-config/plugin/rules/require-concurrent-index"));
+process.argv.slice(1).forEach((file) => linter.verify(
+    fs.readFileSync(file, "utf8"),
+    { parserOptions: { ecmaVersion: 2022 }, rules: { "therr/require-concurrent-index": "error" } },
+    { filename: file, allowInlineConfig: false },
+).forEach((m) => console.log(`${file}:${m.line} ${m.message}`)));
+' $(git diff --name-only --diff-filter=AM origin/main -- 'therr-services/*/src/store/migrations/*.js')
+```
+
+Every hit is a **Category A** finding. The rule already exempts indexes on a table that the same
+migration creates. Include the file's status in each finding:
+
+- **Dated at or after the cutoff:** CI lint also fails on it.
+- **Backdated, or carrying a disable comment:** only this review catches it. For a disable,
+  quote the comment's justification and judge whether it holds.
+- **Already on `origin/stage`:** it reaches production on the next stage → main merge.
+
+**Report these. Do not rewrite the migration yourself, even with fixes enabled.** Converting a
+migration to `CONCURRENTLY` changes its transaction semantics: every other statement in the file
+loses atomicity. The author decides. In the finding, cite the template in
+`.claude/skills/db-migration-scaffold/SKILL.md` → `add_index`.
+
+For each risk found in 2a, 2b or 2c, report file, issue, and recommendation. If no risks are found in a sub-step, note that explicitly.
 
 ---
 
@@ -286,6 +327,7 @@ Review the diff and classify findings into these categories. Only flag genuine i
 - Incorrect error handling (swallowing errors, wrong HTTP status codes)
 - Race conditions or missing async/await
 - Migrations that are not safe to re-run, or that pass an `async` callback to a Knex table builder (both are lint-enforced — a hit here means the rule was disabled or the file predates the cutoff)
+- Migrations that build or drop an index on an existing table without `CONCURRENTLY` (lint-enforced from its cutoff; Step 2c also catches backdated files and disables — report only, never auto-fix)
 
 ### Category B: Low-Risk Improvements (implement unless `--dry-run`)
 Apply these without asking:
@@ -401,6 +443,10 @@ npm run pr:test:integration:<service-short-name> 2>&1
 
 Available: `pr:test:integration:gateway`, `pr:test:integration:users`, `pr:test:integration:maps`, `pr:test:integration:messages`, `pr:test:integration:reactions`, `pr:test:integration:push`, `pr:test:integration:websocket`.
 
+The users, maps, messages and reactions wrappers run that service's `migrations:run` against the
+local dev DB first, so a migration in the diff is applied before its integration tests read the new
+column or table. Without that, a fresh migration fails its own tests with `column … does not exist`.
+
 ### Repo-wide gates
 
 CI runs these regardless of package, and each one has caught a real class of defect. Run the ones the scope calls for:
@@ -410,7 +456,14 @@ npm run locales:check     2>&1   # if LOCALES in scope (or any user-facing strin
 npm run mirrors:check     2>&1   # if MIRRORED in scope
 npm run test:lint-rules   2>&1   # if LINT_RULES in scope, or any file under **/migrations/** changed
 npm run test:google-ads   2>&1   # if GOOGLE_ADS in scope
+npm run test:bin-scripts  2>&1   # if BIN_SCRIPTS in scope
 ```
+
+`test:bin-scripts` covers the deploy pipeline's decision logic (`_bin/cicd/deploy.sh`,
+`_bin/lib/**`) — none of it is reached by any package's unit suite, so a `_bin`-only diff
+with this gate skipped is reviewed by nothing. The `has-diff-changes` cases print
+`fatal: … does not appear to be a git repository` on purpose; check the exit code, not
+the noise.
 
 `test:google-ads` prints a sample dry-run plan on its way out, so its tail is not the verdict — check the exit code, or grep the output for the unittest `OK` / `FAILED` line.
 
@@ -547,6 +600,8 @@ Drop clauses from the message that don't apply (no tests added, no bugs fixed). 
   Deployed mobile clients: <"✓ No breaking risks found" or list with resolutions>
   Sibling repos (ai-automator / messaging-automator): <"✓ No coupled identifiers
     changed" / "n/a — no backend or migration changes" or list of contract risks>
+  Index locking (migrations not yet on main): <"✓ All CONCURRENTLY" / "n/a — no
+    undeployed migrations" or list of blocking index DDL, author to fix>
 
 ### Changes Made
   Bugs fixed:

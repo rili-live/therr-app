@@ -166,6 +166,19 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     // Streak freezes ("build in the miss"). `freezesRemaining` is what is left
     // *after* the spend, so the copy can promise a net that is still there.
     freezesRemaining?: number;
+    /**
+     * The check-in nudge's single-habit extras, set by the digest roll-up (checkinNudgeRollup):
+     * where the habit stands in its week (selects the weekly body), whether it is a savings goal
+     * and in what currency (selects the "Log Amount" button), and whether to offer "Pause" (a
+     * streak with no freezes left on a pausable habit). They ride the queue row's payload, and
+     * until they were listed here and below they were dropped before the push service saw them.
+     */
+    weekDone?: number;
+    weekTarget?: number;
+    daysLeft?: number;
+    isSavingsGoal?: boolean;
+    currencyCode?: string;
+    offerPause?: boolean;
     freezeDaysUsed?: number;
     // HABITS lifecycle payload (docs/HABIT_LIFECYCLE_MESSAGING.md). Age of the
     // habit in days, trailing-window consistency as a whole percent, and the
@@ -176,6 +189,9 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     bestStreakCount?: number;
     // Leaderboards: the user's new weekly rank, for rank-milestone copy
     rank?: number;
+    // Leaderboards: XP short of the weekly podium and hours left before the reset
+    pointsBehind?: number;
+    hoursLeft?: number;
     // HABITS weekly recap. `weekStartDate` is the Monday of the week being
     // recapped and is the only one of these the client acts on — the screen
     // opens that exact week rather than whatever week it is when the user taps.
@@ -187,6 +203,34 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     recapHeadline?: string;
     checkinCount?: number;
     perfectDays?: number;
+    // pactAutoContinued (#3271): which renewal cycle just started. Selects the title's "Cycle N".
+    cycleNumber?: number;
+    // HABITS seasonal push (#3296): the year the user is invited to pick a habit for.
+    year?: number;
+    // HABITS charity pledge (WORK_IN_PROGRESS § 2.8). Copy only: the push names the member's
+    // own promise. `charityKey` is one of PLEDGE_CHARITIES; the push service resolves its name.
+    pledgeAmount?: number;
+    charityKey?: string;
+    // `pactDeclined` copy selector: 'memberLeft' when an active group member left a pact that
+    // carries on without them. Copy only — see push-notifications-service/api/pactDeclinedCopy.ts.
+    pactDeclineReason?: 'memberLeft';
+    // `pactJoinApproved` copy selector: set when the habits digest let the recipient into an open pact
+    // whose creator went quiet — 'handoffHost' for whoever now hosts it, 'handoff' for the requesters
+    // let in, 'handoffFormerCreator' for the creator it moved on from, 'handoffPartner' for partners
+    // already in it (handlers/helpers/openPactHandoff.ts); 'buddyMatched' for someone waiting for a pact buddy
+    // who has just been paired (handlers/pactBuddies.ts). Absent for an ordinary approval. Copy only.
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
+    // Pact chat: the first line of the message a `pactMessage` push announces (capped by the
+    // producer, handlers/pactChat.ts). Copy only.
+    messagePreview?: string;
+    // HABITS retention copy selector on a `dailyHabitReminder` — 'first-checkin', 'day-two',
+    // 'comeback', 'comeback-no-bonus' or 'fresh-start' (users-service utilities/retentionLadder.ts).
+    // Also reaches the device, so a tap can be attributed to the variant in analytics.
+    messageVariant?: string;
+    // Set only by the notification queue worker: the row this push is sent from. It reaches
+    // the device in the FCM data map and comes back on tap (POST /users/notifications/push-opens),
+    // which is what attributes an open to a send. Inline callers leave it unset.
+    notificationQueueId?: string;
 }
 
 interface ISendPushNotificationAndOrEmailConfig {
@@ -219,6 +263,7 @@ export default (
     {
         area,
         authorization,
+        drop,
         groupName,
         groupId,
         fromUser,
@@ -245,14 +290,31 @@ export default (
         durationDays,
         freezesRemaining,
         freezeDaysUsed,
+        weekDone,
+        weekTarget,
+        daysLeft,
+        isSavingsGoal,
+        currencyCode,
+        offerPause,
         dayCount,
         consistencyPercent,
         bestStreakCount,
         rank,
+        pointsBehind,
+        hoursLeft,
         weekStartDate,
         recapHeadline,
         checkinCount,
         perfectDays,
+        cycleNumber,
+        year,
+        pledgeAmount,
+        charityKey,
+        pactDeclineReason,
+        pactJoinApprovedReason,
+        messagePreview,
+        messageVariant,
+        notificationQueueId,
     }: ISendPushNotification,
     config: ISendPushNotificationAndOrEmailConfig = {
         shouldSendPushNotification: true,
@@ -362,6 +424,7 @@ export default (
                 },
                 data: {
                     area,
+                    drop,
                     fromUserName: fromUser?.userName,
                     fromUserId: fromUser?.id,
                     groupId,
@@ -369,6 +432,9 @@ export default (
                     groupMembersList: fromUserNames,
                     postType,
                     toUserDeviceToken: resolvedDeviceToken,
+                    // The token's owner. `x-userid` above is the sender (empty for system
+                    // pushes), so without this the push service cannot clear a dead token.
+                    toUserId,
                     type,
                     thought,
                     streakCount,
@@ -385,14 +451,31 @@ export default (
                     durationDays,
                     freezesRemaining,
                     freezeDaysUsed,
+                    weekDone,
+                    weekTarget,
+                    daysLeft,
+                    isSavingsGoal,
+                    currencyCode,
+                    offerPause,
                     dayCount,
                     consistencyPercent,
                     bestStreakCount,
                     rank,
+                    pointsBehind,
+                    hoursLeft,
                     weekStartDate,
                     recapHeadline,
                     checkinCount,
                     perfectDays,
+                    cycleNumber,
+                    year,
+                    pledgeAmount,
+                    charityKey,
+                    pactDeclineReason,
+                    pactJoinApprovedReason,
+                    messagePreview,
+                    messageVariant,
+                    notificationQueueId,
                     // achievementsCount,
                     // likeCount,
                     // notificationsCount,

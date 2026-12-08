@@ -5,7 +5,6 @@ import {
     ErrorCodes,
     MetricNames,
     PushNotifications,
-    ReferralRewards,
     UserConnectionTypes,
     getAvailablePhoneAccountTypes,
     getMaxAccountsPerPhone,
@@ -31,11 +30,16 @@ import {
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
 import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import {
+    asUsernameReferralCode,
+    connectReferralInviter,
+    findReferralInviterId,
+    rewardReferralInviter,
+} from './helpers/usernameReferral';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
-import { isValidTimeZone } from '../utilities/localReminderSchedule';
+import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
 import { checkIsMediaSafeForWork } from './helpers';
-import { createOrUpdateAchievement } from './helpers/achievements';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
 import sendAdminUrgentErrorEmail from '../api/email/admin/sendAdminUrgentErrorEmail';
 import sendClaimPendingReviewEmail from '../api/email/for-business/sendClaimPendingReviewEmail';
@@ -234,56 +238,13 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 ? inviteCode.toUpperCase()
                 : null;
 
-            if (inviteCode && !pactClaimCode) {
-                Store.users.findUser({
-                    userName: inviteCode,
-                }).then((inviter) => {
-                    if (inviter.length) {
-                        // TODO: Send confirmation e-mail to inviter
-                        createOrUpdateAchievement({
-                            'x-userid': inviter[0].id,
-                            ...req.headers,
-                        }, {
-                            achievementClass: 'communityLeader',
-                            achievementTier: '1_1',
-                            progressCount: 1,
-                        }).catch((err) => {
-                            logSpan({
-                                level: 'error',
-                                messageOrigin: 'API_SERVER',
-                                messages: ['Error while updating inviter achievement'],
-                                traceArgs: {
-                                    'error.message': err?.message,
-                                },
-                            });
-                        });
-
-                        // Award the inviter coins for the successful referral
-                        Store.users.updateUser({
-                            settingsTherrCoinTotal: ReferralRewards.inviterCoins,
-                        }, {
-                            id: inviter[0].id,
-                        }).catch((err) => {
-                            logSpan({
-                                level: 'error',
-                                messageOrigin: 'API_SERVER',
-                                messages: ['Error while awarding inviter referral coins'],
-                                traceArgs: {
-                                    'error.message': err?.message,
-                                },
-                            });
-                        });
+            const referralCode = pactClaimCode ? null : asUsernameReferralCode(inviteCode);
+            if (referralCode) {
+                // TODO: Send confirmation e-mail to inviter
+                findReferralInviterId(referralCode).then((inviterId) => {
+                    if (inviterId) {
+                        rewardReferralInviter(req.headers, inviterId);
                     }
-                }).catch((err) => {
-                    logSpan({
-                        level: 'error',
-                        messageOrigin: 'API_SERVER',
-                        messages: [`failed to reward invite code user, ${inviteCode}`],
-                        traceArgs: {
-                            'error.message': err?.message,
-                            'error.response': err?.response?.data,
-                        },
-                    });
                 });
             }
 
@@ -349,22 +310,12 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 // the registrant explicitly entered the inviter's code, so
                 // connect them immediately. Fire-and-forget — registration
                 // must succeed even if the referral linkage fails.
-                if (inviteCode && !pactClaimCode && user?.id) {
-                    Store.users.findUser({ userName: inviteCode })
-                        .then((inviterRows) => {
-                            if (inviterRows?.length) {
-                                return ensureCompletedUserConnection(inviterRows[0].id, user.id);
-                            }
-                            return null;
-                        })
-                        .catch((err) => {
-                            logSpan({
-                                level: 'error',
-                                messageOrigin: 'API_SERVER',
-                                messages: ['Failed to connect referral inviter to new user'],
-                                traceArgs: { 'error.message': err?.message, 'user.id': user.id },
-                            });
-                        });
+                if (referralCode && user?.id) {
+                    findReferralInviterId(referralCode).then((inviterId) => {
+                        if (inviterId) {
+                            connectReferralInviter(inviterId, user.id);
+                        }
+                    });
                 }
 
                 if (pactClaimCode && user?.id) {
@@ -925,6 +876,36 @@ const updateUser = (req, res) => {
                 });
             }
 
+            // The user's chosen morning / evening habit reminder times (Friends with
+            // Habits → Notifications). Rejected rather than coerced for the same reason
+            // as the timezone: the scheduler ignores a value outside the window the
+            // settings screen offers, so a bad one stored here would look saved and
+            // silently do nothing. `null` (or '') clears the choice back to the default.
+            const reminderTimeInputs = {
+                settingsPreferredReminderTime: 'morning',
+                settingsPreferredEveningReminderTime: 'evening',
+            } as const;
+            const reminderTimeUpdates: Record<string, string | null | undefined> = {};
+            const invalidReminderTimeField = (Object.keys(reminderTimeInputs) as (keyof typeof reminderTimeInputs)[])
+                .find((field) => {
+                    if (req.body[field] === undefined) {
+                        return false;
+                    }
+                    const normalized = normalizePreferredReminderTimeInput(req.body[field], reminderTimeInputs[field]);
+                    if (!normalized.isValid) {
+                        return true;
+                    }
+                    reminderTimeUpdates[field] = normalized.value;
+                    return false;
+                });
+            if (invalidReminderTimeField) {
+                return handleHttpError({
+                    res,
+                    message: `Invalid ${invalidReminderTimeField} (expected HH:MM within the offered range, or null)`,
+                    statusCode: 400,
+                });
+            }
+
             // TODO: Don't allow updating phone number unless user phone number is already verified
             const updateArgs: any = {
                 firstName: req.body.firstName,
@@ -959,8 +940,12 @@ const updateUser = (req, res) => {
                 // dropped here — a save that reported success and changed nothing.
                 settingsPushHabitReminders: req.body.settingsPushHabitReminders,
                 settingsPushStreakAlerts: req.body.settingsPushStreakAlerts,
+                // Leaderboard race alerts (rank lost / podium within reach). Mutes on `false` only.
+                settingsPushLeaderboardAlerts: req.body.settingsPushLeaderboardAlerts,
                 settingsLocale: req.body.settingsLocale,
                 settingsTimezone: rawTimezone,
+                settingsPreferredReminderTime: reminderTimeUpdates.settingsPreferredReminderTime,
+                settingsPreferredEveningReminderTime: reminderTimeUpdates.settingsPreferredEveningReminderTime,
                 settingsIsAccountSoftDeleted: req.body.settingsIsAccountSoftDeleted,
                 shouldHideMatureContent: req.body.shouldHideMatureContent,
                 autoRechargeEnabled: rawAutoRechargeEnabled,
@@ -1582,24 +1567,43 @@ const clearUserDeviceToken: RequestHandler = (req, res) => {
             statusCode: 400,
         });
     }
-    return Store.users.clearDeviceToken(userId, deviceToken)
-        .then((rows: any[]) => {
-            // Phase 2: also clean up the brand-scoped token table. Token strings are globally
-            // unique to a device install regardless of brand, so deletion by token alone is safe.
-            // Fire-and-forget — failure here must not break legacy cleanup.
-            Store.userDeviceTokens.deleteByToken(deviceToken).catch(() => undefined);
+    // The two writes are independent on purpose. The brand-scoped row is the one push
+    // routing reads (resolveDeviceTokenForBrand); the legacy users column routes nothing.
+    // These used to run in sequence with the brand-scoped delete chained after the legacy
+    // update, so when the legacy update failed — a NOT NULL violation on every call from
+    // April to 2026-10-27 — the row that actually mattered was never deleted, every send
+    // to an uninstalled app 502'd, and that was about half of all habits queue rows.
+    // Token strings are unique to a device install regardless of brand, so deletion by
+    // token alone is safe.
+    return Promise.allSettled([
+        Store.users.clearDeviceToken(userId, deviceToken),
+        Store.userDeviceTokens.deleteByToken(deviceToken),
+    ])
+        .then(([legacyResult, brandScopedResult]) => {
+            const legacyCleared = legacyResult.status === 'fulfilled' && (legacyResult.value as any[])?.length > 0;
+            const brandScopedRowsDeleted = brandScopedResult.status === 'fulfilled' ? brandScopedResult.value : 0;
+            const failure = [legacyResult, brandScopedResult]
+                .find((result): result is PromiseRejectedResult => result.status === 'rejected');
+
             logSpan({
-                level: 'info',
+                level: failure ? 'error' : 'info',
                 messageOrigin: 'API_SERVER',
-                messages: ['Cleared invalid FCM device token'],
+                messages: [failure ? 'Partially cleared invalid FCM device token' : 'Cleared invalid FCM device token'],
                 traceArgs: {
                     'user.id': userId,
-                    'pushNotification.tokenCleared': rows?.length > 0,
+                    'pushNotification.tokenCleared': legacyCleared,
+                    'pushNotification.tokenRowsDeleted': brandScopedRowsDeleted,
+                    'error.message': failure?.reason?.message,
                 },
             });
-            return res.status(200).send({ cleared: rows?.length > 0 });
-        })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+
+            // Only a failure of the routing table's delete is a failed cleanup: the dead
+            // token would still be resolved for the next send.
+            if (brandScopedResult.status === 'rejected') {
+                return handleHttpError({ err: brandScopedResult.reason, res, message: 'SQL:USER_ROUTES:ERROR' });
+            }
+            return res.status(200).send({ cleared: legacyCleared || brandScopedRowsDeleted > 0 });
+        });
 };
 
 // Diagnostics (SUPER_ADMIN at the gateway): does this user have a device token

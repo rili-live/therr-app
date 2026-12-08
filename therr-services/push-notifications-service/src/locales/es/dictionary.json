@@ -8,6 +8,20 @@
       "title": "¡Hito en la tabla de clasificación!",
       "body": "Acabas de subir al puesto #{rank} en la tabla de esta semana. ¡Sigue ganando XP para defender tu lugar!"
     },
+    "leaderboardDemotionRisk": {
+      "title": "Estás bajo la línea de descenso",
+      "bodyDays": "Estás en el puesto #{rank} de tu liga, a {pointsBehind} XP de la zona segura. La semana termina en {daysLeft} días — ¡registra tu hábito hoy para no bajar de liga!",
+      "bodyHours": "Estás en el puesto #{rank} de tu liga, a {pointsBehind} XP de la zona segura. La semana termina en {hoursLeft} horas — ¡registra tu hábito hoy para no bajar de liga!"
+    },
+    "leaderboardPodiumWithinReach": {
+      "title": "Un lugar en el podio está a tu alcance",
+      "body": "Estás en el puesto #{rank}, a solo {pointsBehind} XP del #3. La tabla se reinicia en {hoursLeft} horas — ¡un último esfuerzo podría bastar!"
+    },
+    "leaderboardRankLost": {
+      "title": "Saliste del top 3",
+      "body": "{userName} acaba de superarte — estás en el puesto #{rank} de la tabla de esta semana. ¡Gana un poco de XP hoy para recuperar tu lugar!",
+      "bodyAnonymous": "Alguien acaba de superarte — estás en el puesto #{rank} de la tabla de esta semana. ¡Gana un poco de XP hoy para recuperar tu lugar!"
+    },
     "connectionRequestAccepted": {
       "title": "¡Estás conectado/a!",
       "body": "{userName} aceptó tu solicitud — ¡saluda e inicia una conversación!",
@@ -88,6 +102,18 @@
       "body": "{userName} republicó tu publicación — está llegando a más gente",
       "pressActionView": "Ver publicación"
     },
+    "dropReceived": {
+      "title": "{userName} te dejó un drop",
+      "body": "Te espera en {placeName}. Ve allí para abrirlo",
+      "bodyNoPlace": "Te espera en un lugar que eligió. Ve allí para abrirlo",
+      "pressActionView": "Ver dónde"
+    },
+    "dropOpened": {
+      "title": "Abrieron tu drop",
+      "body": "{userName} encontró el drop que dejaste en {placeName}",
+      "bodyNoPlace": "{userName} encontró el drop que le dejaste",
+      "pressActionView": "Ver drop"
+    },
     "newAreasActivated": {
       "title": "¡Nuevos lugares desbloqueados!",
       "body": "Acabas de desbloquear {totalAreasActivated} nueva(s) área(s) — explora lo que se ha compartido cerca"
@@ -99,7 +125,7 @@
     },
     "unclaimedAchievementsReminder": {
       "title": "Recompensas esperándote",
-      "body": "Tienes {achievementsCount} recompensa(s) sin reclamar — ¡no las dejes pasar!"
+      "body": "Tienes {achievementsCount} recompensa(s) esperándote — toca para recogerlas."
     },
     "unreadNotificationsReminder": {
       "title": "Tienes novedades",
@@ -110,14 +136,21 @@
       "body": "¡Comparte tu enlace de invitación y ambos ganarán recompensas cuando tus amigos se unan!"
     },
     "streakAtRisk": {
-      "title": "No rompas tu racha",
-      "body": "Tu racha de {streakCount} días en {habitName} está en juego — registra antes de medianoche para mantenerla.",
-      "bodyWithFreeze": "Tu racha de {streakCount} días en {habitName} está en juego. Un congelamiento de racha cubrirá esta noche si fallas (te quedan {freezesRemaining}) — pero si registras, lo guardas para después.",
-      "bodyMultiple": "{habitCount} rachas están en juego — {habitNames}. Registra antes de medianoche para mantenerlas."
+      "title": "Sigue con tu racha",
+      "body": "Tu racha de {streakCount} días en {habitName} te espera hoy. Un registro antes de que termine el día la extiende.",
+      "bodyWithFreeze": "Tu racha de {streakCount} días en {habitName} te espera hoy. Un congelamiento de racha te respalda si fallas (te quedan {freezesRemaining}) — y si registras, lo guardas para después.",
+      "bodyMultiple": "{habitCount} rachas te esperan hoy — {habitNames}. Registra antes de que termine el día para extenderlas.",
+      "bodyWeekly": "{weekDone} de {weekTarget} en {habitName} esta semana, y te queda(n) {daysLeft} día(s). Mantén tus {streakCount} seguidos.",
+      "bodyOfferPause": "Tu racha de {streakCount} días en {habitName} te espera hoy y no te quedan congelamientos. Regístralo antes de que termine el día para extenderla, o pausa el hábito si necesitas un descanso."
     },
     "streakFreezeUsed": {
       "title": "Tu racha sobrevivió",
       "body": "Faltaste un día en {habitName}, así que un congelamiento de racha lo cubrió — tu racha de {streakCount} días sigue intacta. Te queda(n) {freezesRemaining}."
+    },
+    "pledgeMissed": {
+      "title": "Tu promesa de {habitName}",
+      "body": "No alcanzaste tu meta de {habitName} la semana pasada. Tu promesa: {pledgeAmount} US$ para {charityName}. Abre la app cuando quieras cumplirla.",
+      "charityFallback": "una organización benéfica"
     },
     "streakBroken": {
       "title": "Racha reiniciada",
@@ -133,11 +166,16 @@
     },
     "partnerCheckedIn": {
       "title": "{partnerName} acaba de registrarse",
-      "body": "{partnerName} llegó al día {streakCount} en {habitName} — no te quedes atrás."
+      "body": "{partnerName} llegó al día {streakCount} en {habitName} — registra y sigan el ritmo juntos."
     },
     "partnerMissedDay": {
       "title": "{partnerName} se perdió un día",
       "body": "{partnerName} no registró {habitName} ayer — envía un poco de aliento."
+    },
+    "pactMessage": {
+      "title": "Pacto de {habitName}",
+      "body": "{userName}: {messagePreview}",
+      "bodyNoPreview": "{userName} envió un mensaje a tu pacto."
     },
     "partnerCelebrated": {
       "title": "{partnerName} envió una felicitación",
@@ -145,13 +183,13 @@
     },
     "pactInvitation": {
       "title": "Te invitaron a un pacto",
-      "body": "{userName} te invitó a hacer {habitName} juntos — la responsabilidad empieza aquí.",
+      "body": "{userName} te invitó a hacer {habitName} juntos — tu compañero de pacto te espera.",
       "pressActionAccept": "Aceptar",
       "pressActionView": "Ver"
     },
     "pactNudge": {
       "title": "Un recordatorio amistoso",
-      "body": "{partnerName} sigue esperando que te unas al pacto de {habitName} — la responsabilidad empieza aquí.",
+      "body": "{partnerName} sigue esperando que te unas al pacto de {habitName}. Únete y hagan su primer registro juntos.",
       "pressActionAccept": "Aceptar",
       "pressActionView": "Ver"
     },
@@ -163,32 +201,123 @@
       "title": "Pacto rechazado",
       "body": "{partnerName} no puede comprometerse con este. Invita a alguien más para mantener viva la meta."
     },
+    "pactMemberLeft": {
+      "title": "Alguien dejó tu pacto",
+      "body": "{partnerName} dejó tu pacto grupal. Los demás siguen dentro — tu racha continúa."
+    },
     "pactCompleted": {
       "title": "¡Pacto completado!",
       "body": "Tú y {partnerName} terminaron su pacto de {habitName} — una victoria para ambos."
     },
     "pactExpiring": {
-      "title": "Tu pacto está por terminar",
-      "body": "Quedan {daysRemaining} día(s) en tu pacto de {habitName} — termina con fuerza."
+      "title": "{habitName}: quedan {daysRemaining} día(s)",
+      "body": "Renueva ahora por otros {durationDays} días con un toque.",
+      "bodyWithStreak": "Llevas una racha de {streakCount} días. Renueva por otros {durationDays} días y mantenla."
     },
     "pactEnded": {
       "title": "Tu pacto de {habitName} ha terminado",
-      "body": "{durationDays} días completados. La mayoría de los hábitos tardan meses, no semanas — empieza un nuevo ciclo y tu racha continúa."
+      "body": "{durationDays} días completados. La mayoría de los hábitos tardan meses, no semanas — empieza un nuevo ciclo y tu racha continúa.",
+      "bodyWithStreak": "Tu racha de {streakCount} días viene contigo. Empieza otros {durationDays} días con un toque."
+    },
+    "pactJoinRequested": {
+      "title": "Nueva solicitud para unirse a tu pacto",
+      "body": "{userName} pidió unirse a tu pacto de {habitName}. Abre el pacto para aceptar o rechazar."
+    },
+    "pactJoinApproved": {
+      "title": "¡Ya estás dentro!",
+      "body": "{userName} te aceptó en su pacto de {habitName}. Registra tu avance hoy para empezar.",
+      "bodyHandoff": "Estás en el pacto de {habitName}. {userName} lo organiza ahora. Registra tu avance hoy para empezar.",
+      "bodyHandoffHost": "El creador del pacto de {habitName} dejó de responder, así que ahora lo organizas tú. Registra tu avance hoy y responde a quien pida unirse.",
+      "titleNewHost": "Tu pacto tiene nuevo organizador",
+      "bodyHandoffFormerCreator": "Alguien pidió unirse a tu pacto de {habitName} durante una semana sin registros tuyos, así que ahora lo organiza {userName}. Sigue abierto: pide unirte de nuevo cuando quieras.",
+      "bodyHandoffPartner": "{userName} organiza ahora tu pacto de {habitName}. Nada más cambia: sigue registrando tu avance.",
+      "titleBuddyMatched": "¡Ya tienes compañero de pacto!",
+      "bodyBuddyMatched": "{userName} también empezó {habitName} y ahora están emparejados. Salúdale en el chat del pacto y registra tu progreso hoy."
+    },
+    "openPactSuggestion": {
+      "title": "¿Sigues esperando a un compañero?",
+      "body": "Nadie ha respondido a tu invitación de {habitName}. Otras personas lo hacen en pactos abiertos: pide unirte a uno."
+    },
+    "openPactAvailable": {
+      "title": "Hay un nuevo pacto abierto de {habitName}",
+      "body": "Alguien acaba de abrir un pacto de {habitName} con lugares libres. Pide unirte: los registros en pactos abiertos dan XP extra."
+    },
+    "habitsFirstHabitNudge": {
+      "title": "El día 1 toma diez segundos",
+      "body": "Elige un hábito y haz tu primer registro. Así empieza tu racha."
+    },
+    "pactInviteUnclaimed": {
+      "title": "{partnerName} aún no se ha unido",
+      "body": "Tu invitación a {habitName} sigue esperando. Envíala de nuevo: un empujón tuyo funciona mejor que uno nuestro."
+    },
+    "habitsFounderOffer": {
+      "title": "{checkinCount} registros. Estás construyendo algo.",
+      "body": "Obtén Plus de por vida con un solo pago en Google Play: hábitos ilimitados, nada que renovar."
+    },
+    "habitsNewYearPact": {
+      "title": "Año nuevo, pacto nuevo",
+      "body": "Elige tu hábito para {year} e invita a un amigo a empezar contigo el 1 de enero."
+    },
+    "habitsSoloGraceEnding": {
+      "title": "Mañana termina tu semana en solitario de {habitName}",
+      "body": "Invita a un amigo para seguir registrándote por tu cuenta, o empiecen un pacto juntos."
+    },
+    "pactAutoContinued": {
+      "title": "Pacto de {habitName}: comenzó el ciclo {cycleNumber}",
+      "body": "Todos en tu pacto cumplieron, así que los mantuvimos juntos otros {durationDays} días. Puedes salir cuando quieras."
+    },
+    "challengeJoined": {
+      "title": "{userName} se unió a tu reto",
+      "body": "Tu reto de {habitName} acaba de crecer. Registra hoy para mantenerte adelante."
+    },
+    "habitsReferralRewardEarned": {
+      "title": "Desbloqueaste Friends with Habits Plus de por vida",
+      "body": "Tus amigos siguieron constantes, así que Plus es tuyo de por vida. Sin pagar nada. Gracias por traerlos."
     },
     "dailyHabitReminder": {
       "title": "Hora de registrarte",
       "body": "Registra {habitName} hoy — un solo registro pone tu racha en marcha.",
-      "bodyMultiple": "{habitCount} hábitos te esperan hoy — {habitNames}. Un solo registro te pone en marcha."
+      "bodyMultiple": "{habitCount} hábitos te esperan hoy — {habitNames}. Un solo registro te pone en marcha.",
+      "bodyWeekly": "{weekDone} de {weekTarget} en {habitName} esta semana — te queda(n) {daysLeft} día(s) para completarla."
+    },
+    "habitRetention": {
+      "firstCheckin": {
+        "title": "Día 1 de {habitName}",
+        "body": "Un toque y tu racha empieza hoy.",
+        "bodyWithPartner": "{partnerName} ya está dentro. Un toque y tu racha empieza hoy."
+      },
+      "dayTwo": {
+        "title": "Día 2 de {habitName}",
+        "body": "Ayer empezaste. Hoy lo conviertes en racha.",
+        "bodyWithPartner": "{partnerName} está contigo en esto. Hoy lo conviertes en racha."
+      },
+      "comeback": {
+        "title": "{habitName} sigue aquí para ti",
+        "body": "Un registro lo reinicia, y el primero al volver te da un bono de regreso.",
+        "bodyWithPartner": "{partnerName} sigue dentro. Un registro lo reinicia, con bono de regreso."
+      },
+      "comebackNoBonus": {
+        "title": "{habitName} sigue aquí para ti",
+        "body": "Un registro lo reinicia. No hay nada que recuperar.",
+        "bodyWithPartner": "{partnerName} sigue dentro. Un registro lo reinicia."
+      },
+      "freshStart": {
+        "title": "¿Todavía quieres empezar {habitName}?",
+        "body": "El día 1 es un toque. No hay nada que recuperar.",
+        "bodyWithPartner": "{partnerName} está listo cuando tú lo estés. El día 1 es un toque."
+      }
     },
     "morningMotivation": {
       "title": "Buenos días",
       "body": "Hoy es una nueva oportunidad para construir el hábito al que te comprometiste. Vamos."
     },
     "eveningCheckIn": {
-      "title": "Última oportunidad esta noche",
-      "body": "Tu racha de {streakCount} días en {habitName} termina a medianoche. Un solo registro la mantiene viva.",
-      "bodyWithFreeze": "Tu racha de {streakCount} días en {habitName} termina a medianoche. Un congelamiento de racha te cubrirá (te quedan {freezesRemaining}) — pero si registras ahora, lo guardas para después.",
-      "bodyMultiple": "Última llamada para {habitCount} rachas — {habitNames}. Registra antes de medianoche para mantenerlas."
+      "title": "Tu oportunidad de extender tu racha",
+      "body": "Extiende tu racha de {streakCount} días en {habitName} antes de que termine la noche. Un solo registro basta.",
+      "bodyWithFreeze": "Extiende tu racha de {streakCount} días en {habitName} antes de que termine la noche. Un congelamiento de racha te respalda (te quedan {freezesRemaining}) — y si registras ahora, lo guardas para después.",
+      "bodyMultiple": "Aún hay tiempo esta noche para extender {habitCount} rachas — {habitNames}.",
+      "bodyWeekly": "{weekDone} de {weekTarget} en {habitName}, con {daysLeft} día(s) restantes. Un registro esta noche mantiene tu semana en marcha.",
+      "bodyOfferPause": "Extiende tu racha de {streakCount} días en {habitName} antes de que termine la noche, o, sin congelamientos restantes, pausa el hábito para protegerla mientras descansas."
     },
     "weeklyRecap": {
       "title": "Tu semana en resumen",
@@ -217,10 +346,29 @@
       "title": "¿Quieres retomar {habitName}?",
       "body": "Una vez lo mantuviste {bestStreakCount} días — eso no se borra. ¿Empezamos una racha nueva?"
     },
+    "habitPauseReminder": {
+      "week": {
+        "title": "¿Listo para retomar {habitName}?",
+        "body": "Ha pasado una semana desde que lo pausaste. Retómalo cuando quieras: un solo registro lo pone en marcha de nuevo.",
+        "bodyWithStreak": "Ha pasado una semana desde que lo pausaste. Tu racha de {streakCount} días sigue donde la dejaste: un solo registro la retoma."
+      },
+      "twoWeeks": {
+        "title": "¿Sigues en pausa con {habitName}?",
+        "body": "Dos semanas en pausa. Un pequeño registro hoy es todo lo que hace falta para volver a empezar.",
+        "bodyWithStreak": "Dos semanas en pausa y tu racha de {streakCount} días sigue a salvo. Un pequeño registro hoy la pone en marcha otra vez."
+      },
+      "final": {
+        "title": "Último recordatorio sobre {habitName}",
+        "body": "Un mes en pausa. Es la última vez que te lo preguntamos: retómalo cuando estés listo o archívalo si ya cumplió su ciclo.",
+        "bodyWithStreak": "Un mes en pausa. Tu racha de {streakCount} días sigue guardada y es la última vez que te lo preguntamos: retómalo cuando estés listo o archívalo si ya cumplió su ciclo."
+      }
+    },
     "shared": {
       "pressActionCheckIn": "Registrarse",
+      "pressActionLogAmount": "Registrar monto",
       "pressActionRenew": "Nuevo ciclo",
-      "pressActionView": "Ver"
+      "pressActionView": "Ver",
+      "pressActionPause": "Pausar"
     }
   },
   "validation": "No se proporcionaron los parámetros requeridos."

@@ -1,8 +1,10 @@
 import { RequestHandler } from 'express';
-import { BrandVariations, PushNotifications } from 'therr-js-utilities/constants';
+import { BrandVariations, HabitGoalTypes, PushNotifications } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
+import { markPauseOffers } from './helpers/habitPause';
+import { autoContinuePact, getLiveSuccessor, shouldAutoContinuePact } from './helpers/pactAutoContinue';
 import enqueueNotification, { EnqueueOutcome } from '../utilities/enqueueNotification';
 import handleHttpError from '../utilities/handleHttpError';
 import {
@@ -13,14 +15,26 @@ import {
     EMPTY_LIFECYCLE_CONTEXT,
     IHabitPair,
 } from '../utilities/habitLifecycleContext';
-import { getTodayDateString, isHabitDueToday, normalizeDateString } from '../utilities/streakHelpers';
+import { getTodayDateString, shouldNudgeToday, normalizeDateString } from '../utilities/streakHelpers';
+import { getWeekStart } from '../utilities/dailyStreak';
+import {
+    describeWeekProgress,
+    getCadence,
+    isCheckinPressing,
+    isRequiredOn,
+    IWeekProgress,
+} from '../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
     createCheckinNudgeAccumulator,
     lastChanceNudgeDedupeKey,
 } from '../utilities/checkinNudgeRollup';
 import { resolveReminderSchedule } from '../utilities/localReminderSchedule';
+import { isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
+import { liveStreakCountForNudge } from './helpers/liveStreakRead';
 import { createNameResolvers } from '../utilities/notificationNames';
+import { PACT_EARLY_RENEWAL_DAYS } from '../utilities/pactHelpers';
+import { createHabitNotificationPreferenceResolver } from '../utilities/habitNotificationPreferences';
 import { IUserHabitReminderRow } from '../store/UserHabitsStore';
 import { evaluateAllDailyStreaks } from './helpers/dailyStreak';
 import { closeElapsedLeaderboardPeriods } from './helpers/leaderboardPeriods';
@@ -29,6 +43,64 @@ import {
     IWeeklyRecapCounters,
     runWeeklyRecapPass,
 } from './helpers/weeklyRecapDigest';
+import {
+    EMPTY_PODIUM_WITHIN_REACH_COUNTERS,
+    IPodiumWithinReachCounters,
+    runPodiumWithinReachPass,
+} from './helpers/podiumWithinReachDigest';
+import {
+    EMPTY_DEMOTION_RISK_COUNTERS,
+    IDemotionRiskCounters,
+    runDemotionRiskPass,
+} from './helpers/demotionRiskDigest';
+import {
+    EMPTY_PLEDGE_VERDICT_COUNTERS,
+    IPledgeVerdictCounters,
+    runPledgeVerdictPass,
+} from './helpers/pledgeVerdictDigest';
+import {
+    EMPTY_OPEN_PACT_SUGGESTION_COUNTERS,
+    IOpenPactSuggestionCounters,
+    runOpenPactSuggestionPass,
+} from './helpers/openPactSuggestionDigest';
+import {
+    EMPTY_JOIN_REQUEST_EMAIL_COUNTERS,
+    IJoinRequestEmailCounters,
+    runJoinRequestEmailPass,
+} from './helpers/joinRequestEmailDigest';
+import {
+    EMPTY_OPEN_PACT_HANDOFF_COUNTERS,
+    IOpenPactHandoffCounters,
+    runOpenPactHandoffPass,
+} from './helpers/openPactHandoff';
+import {
+    emptyOnboardingNurtureCounters,
+    IOnboardingNurtureCounters,
+    runOnboardingNurturePass,
+} from './helpers/onboardingNurtureDigest';
+import {
+    EMPTY_SOLO_GRACE_REMINDER_COUNTERS,
+    ISoloGraceReminderCounters,
+    runSoloGraceReminderPass,
+} from './helpers/soloGraceReminderDigest';
+import { isSoloGraceCheckinRefused } from './helpers/soloHabitAccess';
+import {
+    EMPTY_PACT_INVITE_REMINDER_COUNTERS,
+    IPactInviteReminderCounters,
+    runPactInviteReminderPass,
+} from './helpers/pactInviteReminderDigest';
+import {
+    decideNudgeRetention,
+    emptyRetentionCounters,
+    IRetentionCounters,
+    isUserBackedOff,
+    loadRetentionContext,
+    loadUsersWithDevice,
+    recordVariantOutcome,
+    runComebackLadderPass,
+} from './helpers/retentionMessaging';
+import { isGooglePlayConfigured } from '../api/googlePlay';
+import { IBillingReconcileCounters, runDailyBillingReconcile } from './helpers/subscriptionReconcile';
 
 // Upper bound per run so a runaway pact count can't turn the digest into a
 // multi-minute request. Raise (or page the query) when active pacts approach
@@ -40,7 +112,8 @@ export const DIGEST_MAX_PACTS = 500;
 // habit count approaches the cap, rather than letting the run silently cover
 // only the oldest habits.
 export const DIGEST_MAX_HABITS = 2000;
-const PACT_EXPIRING_WARNING_DAYS = 3;
+// The warning window is the early-renewal window: the warning's Renew button only works inside it.
+const PACT_EXPIRING_WARNING_DAYS = PACT_EARLY_RENEWAL_DAYS;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
@@ -60,6 +133,21 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * true.
  */
 const areDailyRemindersEnabled = (): boolean => process.env.HABIT_DAILY_REMINDERS_ENABLED !== 'false';
+
+/**
+ * Map a cadence week-progress reading onto the fields a nudge candidate carries.
+ *
+ * Explicit rather than a spread: `describeWeekProgress` names its fields `done` and `target`,
+ * the notification payload names them `weekDone` and `weekTarget`, and a spread would silently
+ * put `done`/`target` on the candidate — which TypeScript permits (excess properties are not
+ * checked through a spread) and which would have shipped a push body reading "0 of 0 this week".
+ */
+const toNudgeWeekProgress = (progress: IWeekProgress) => ({
+    weekDone: progress.done,
+    weekTarget: progress.target,
+    daysLeft: progress.daysLeft,
+    isRequiredToday: progress.isRequiredToday,
+});
 
 /**
  * Kill switch for the evening "last chance" reminder.
@@ -107,6 +195,10 @@ interface IDigestCounters {
     // announcement is failing while the sweep succeeds — the two are separately
     // caught for exactly that reason.
     pactEndedSent: number;
+    pactsAutoContinued: number;
+    pactAutoContinuedSent: number;
+    // Expired pacts that a live renewal already continues; ended without a `pactEnded`.
+    pactsSupersededExpired: number;
     // Notifications this run decided on that were already queued for the same
     // period. On a second run of the same day every one of the three types
     // lands here instead, which is what makes re-running the digest a no-op.
@@ -150,6 +242,8 @@ interface IDigestCounters {
     // gone — `streakAtRiskSent + dailyRemindersSent` now counts *users*
     // notified, and this counts the extra pushes they are no longer getting.
     checkinNudgesRolledUp: number;
+    // Single-habit nudges for a streak with no freezes left that offered "Pause" (additive).
+    pauseOffered: number;
 
     // ---- Evening "last chance" reminders + per-user local scheduling --------
     // Rows queued for the evening slot. The one number that says the feature is
@@ -175,6 +269,20 @@ interface IDigestCounters {
     // starts writing them.
     remindersMutedByPreference: number;
     lastChanceMutedByPreference: number;
+    // Suppressed by a *per-habit* switch rather than the account-wide one — see
+    // `20260919000001_habits.user_habits.notificationPrefs.js`. Counted
+    // separately from the two above because they answer different questions: the
+    // account-wide counters say how many people turned habits pushes off, these
+    // say how many kept them on and tuned them, which is the behaviour the
+    // per-habit controls exist to produce. Each counts candidates dropped, not
+    // users.
+    remindersMutedByHabit: number;
+    // Solo habits whose 7-day grace ended with no invite and no streak left: a check-in on
+    // them is refused with `solo-grace-ended`, so "check in today" would be a promise the
+    // server breaks (#3070). The solo-grace-ending push already asked for the invite.
+    remindersSoloGraceLocked: number;
+    partnerActivityMutedByHabit: number;
+    pactUpdatesMutedByHabit: number;
     // Users whose `settingsTimezone` was unset or unusable, who therefore fell
     // back to the digest's own zone and kept exactly the delivery time they had
     // before this feature. Starts at ~100% of recipients and should fall as
@@ -194,6 +302,29 @@ interface IDigestCounters {
 // dozen new sibling keys are not.
 interface IDigestCountersWithRecap extends IDigestCounters {
     weeklyRecap: IWeeklyRecapCounters;
+    // Nested for the same reason as `weeklyRecap`. See helpers/pledgeVerdictDigest.ts.
+    pledgeVerdicts: IPledgeVerdictCounters;
+    // Nested for the same reason. See helpers/openPactSuggestionDigest.ts.
+    openPactSuggestions: IOpenPactSuggestionCounters;
+    // Nested for the same reason. See helpers/joinRequestEmailDigest.ts.
+    joinRequestEmails: IJoinRequestEmailCounters;
+    // Nested for the same reason. See helpers/openPactHandoff.ts.
+    openPactHandoffs: IOpenPactHandoffCounters;
+    pactInviteReminders: IPactInviteReminderCounters;
+    // Nested for the same reason. See helpers/soloGraceReminderDigest.ts.
+    soloGraceReminders: ISoloGraceReminderCounters;
+    // Nested for the same reason. See helpers/onboardingNurtureDigest.ts.
+    onboardingNurture: IOnboardingNurtureCounters;
+    // Nested for the same reason. See helpers/podiumWithinReachDigest.ts.
+    podiumWithinReach: IPodiumWithinReachCounters;
+    // Nested for the same reason. See helpers/demotionRiskDigest.ts.
+    demotionRisk: IDemotionRiskCounters;
+    // Nested for the same reason. The lapsed-user back-off, the comeback ladder and the
+    // first-checkin / day-two messages — see helpers/retentionMessaging.ts.
+    retention: IRetentionCounters;
+    // Nested for the same reason. Play subscription expiry/refund reconcile — see
+    // helpers/subscriptionReconcile.ts (#3274). Null when Play billing is not configured.
+    billingReconcile: IBillingReconcileCounters | null;
 }
 
 /**
@@ -217,6 +348,10 @@ interface IDigestCountersWithRecap extends IDigestCounters {
  *                    logged at least one check-in in the week that just
  *                    closed. Once per user per week ever, not once per day —
  *                    see helpers/weeklyRecapDigest.ts.
+ *  - pledgeMissed  → on a pledged member's local Monday, when the week that
+ *                    just closed missed the pact habit they pledged against
+ *                    and no streak freeze covered it. Once per pledged pact
+ *                    per week — see helpers/pledgeVerdictDigest.ts.
  *
  * It also sweeps pacts whose window has passed into `expired` before reading
  * the active set — see the sweep below.
@@ -250,8 +385,12 @@ interface IDigestCountersWithRecap extends IDigestCounters {
  * The keys are the whole mechanism: see docs/NOTIFICATION_QUEUE_DESIGN.md.
  */
 const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
+    // No `locale` here on purpose. The request is the scheduler's, not any
+    // recipient's — therr-messaging-automator hardcodes `x-localecode: en-us` —
+    // so a header locale stamped on every row sent Spanish and French-Canadian
+    // users their pushes in English. Each row takes its recipient's own
+    // `settingsLocale` instead; see `getRecipientLocale` below.
     const {
-        locale,
         whiteLabelOrigin,
         brandVariation,
     } = parseHeaders(req.headers);
@@ -294,12 +433,26 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
 
     const counters: IDigestCountersWithRecap = {
         weeklyRecap: { ...EMPTY_WEEKLY_RECAP_COUNTERS },
+        pledgeVerdicts: { ...EMPTY_PLEDGE_VERDICT_COUNTERS },
+        openPactSuggestions: { ...EMPTY_OPEN_PACT_SUGGESTION_COUNTERS },
+        joinRequestEmails: { ...EMPTY_JOIN_REQUEST_EMAIL_COUNTERS },
+        openPactHandoffs: { ...EMPTY_OPEN_PACT_HANDOFF_COUNTERS },
+        pactInviteReminders: { ...EMPTY_PACT_INVITE_REMINDER_COUNTERS },
+        soloGraceReminders: { ...EMPTY_SOLO_GRACE_REMINDER_COUNTERS },
+        onboardingNurture: emptyOnboardingNurtureCounters(),
+        podiumWithinReach: { ...EMPTY_PODIUM_WITHIN_REACH_COUNTERS },
+        demotionRisk: { ...EMPTY_DEMOTION_RISK_COUNTERS },
+        retention: emptyRetentionCounters(),
+        billingReconcile: null,
         pactsEvaluated: 0,
         pactsExpired: 0,
         streakAtRiskSent: 0,
         partnerMissedSent: 0,
         pactExpiringSent: 0,
         pactEndedSent: 0,
+        pactsAutoContinued: 0,
+        pactAutoContinuedSent: 0,
+        pactsSupersededExpired: 0,
         deduped: 0,
         errors: 0,
         habitsEvaluated: 0,
@@ -314,11 +467,16 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         comebackSent: 0,
         nudgesTapered: 0,
         checkinNudgesRolledUp: 0,
+        pauseOffered: 0,
         lastChanceSent: 0,
         lastChanceNotScheduled: 0,
         lastChanceSkippedNoStreak: 0,
         remindersMutedByPreference: 0,
         lastChanceMutedByPreference: 0,
+        remindersMutedByHabit: 0,
+        remindersSoloGraceLocked: 0,
+        partnerActivityMutedByHabit: 0,
+        pactUpdatesMutedByHabit: 0,
         usersWithoutTimezone: 0,
         dailyStreaksEvaluated: 0,
         dailyStreakErrors: 0,
@@ -359,7 +517,37 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 });
             }),
         closeElapsedLeaderboardPeriods(),
+        // Revoke premium for lapsed or refunded purchases. Rides this firing for the same
+        // reason the streak pass does: no spare scheduler job. Never throws; idempotent.
+        isGooglePlayConfigured()
+            ? runDailyBillingReconcile().then((result) => {
+                counters.billingReconcile = result;
+            })
+            : Promise.resolve(),
     ]);
+
+    /**
+     * The recipient's own locale, memoized for the run.
+     *
+     * One read per distinct recipient rather than per row: the digest notifies
+     * the same pact members several times over. The promise is cached, not the
+     * value, so two passes racing on one user share a single read. A failed read
+     * falls back to `en-us` rather than dropping the notification — a push in the
+     * wrong language is better than none, and it is what every run before this
+     * one sent anyway.
+     */
+    const recipientLocaleCache = new Map<string, Promise<string>>();
+    const getRecipientLocale = (userId: string): Promise<string> => {
+        if (!recipientLocaleCache.has(userId)) {
+            recipientLocaleCache.set(
+                userId,
+                Store.users.findUser({ id: userId }, ['settingsLocale'])
+                    .then((rows: any[]) => rows?.[0]?.settingsLocale || 'en-us')
+                    .catch(() => 'en-us'),
+            );
+        }
+        return recipientLocaleCache.get(userId) as Promise<string>;
+    };
 
     /**
      * Resolves true when a row was queued. `enqueueNotification` never throws, so
@@ -388,7 +576,8 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             // The worker reads `locale` and `whiteLabelOrigin` off the payload
             // when it builds the send, so they have to travel with the row —
             // by the time it drains, this request's headers are long gone.
-            payload: { ...extras, locale, whiteLabelOrigin },
+            // The locale is the recipient's, never the request's.
+            payload: { ...extras, locale: await getRecipientLocale(toUserId), whiteLabelOrigin },
             scheduledFor,
         });
         if (outcome === 'duplicate') {
@@ -423,7 +612,48 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         //
         // Built before the expiry sweep because the sweep now notifies, and its
         // copy names the habit.
-        const { getHabitName, getUserDisplayName } = createNameResolvers();
+        const {
+            getHabitName, getHabitCadence, getHabitCadenceEffectiveFrom, getUserDisplayName,
+        } = createNameResolvers();
+
+        /**
+         * The per-habit notification switches, for every gate in this run.
+         *
+         * Created here rather than next to the accumulator below because the
+         * expired-pact sweep is the first thing that notifies, and it runs before
+         * the reminder query exists. It is seeded from `remindableHabits` as soon
+         * as that read lands — those rows already carry the four columns, so the
+         * whole reminder pass then costs no extra reads, and the pact loop only
+         * pays for members whose habit is archived or fell outside
+         * `DIGEST_MAX_HABITS`.
+         *
+         * Every lookup fails open (everything on); see the resolver for why
+         * silence is the wrong way to fail.
+         */
+        const habitNotificationPrefs = createHabitNotificationPreferenceResolver();
+
+        /**
+         * A member's live streak on a habit, for the pact renewal copy. 0 for none, a broken one,
+         * or a failed read — the copy then simply omits the streak rather than citing a wrong one.
+         */
+        const getLiveStreakCount = async (userId: string, habitGoalId: string): Promise<number> => {
+            try {
+                const streak = await Store.streaks.getByUserAndHabit(userId, habitGoalId);
+                if (!streak || !streak.isActive) {
+                    return 0;
+                }
+                // Judged as it stands today (#3285): the stored count is only corrected at the
+                // next check-in, so a lapsed member's renewal copy cited a streak already gone.
+                return liveStreakCountForNudge(
+                    streak,
+                    await getHabitCadence(habitGoalId),
+                    await getHabitCadenceEffectiveFrom(habitGoalId),
+                    today,
+                );
+            } catch {
+                return 0;
+            }
+        };
 
         // Close out pacts whose window has passed, before anything reads the
         // active set.
@@ -450,6 +680,100 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         });
         // eslint-disable-next-line no-restricted-syntax
         for (const expiring of expiredPacts) {
+            // Already continued: a member renewed by hand, or an earlier run auto-continued it and
+            // then failed to expire it. Its members are in the next cycle, so the pact just ends —
+            // no `pactEnded`, whose renew offer `renewPact` would refuse with a successor live.
+            // A failed read falls through to the paths below, as every run before this one did.
+            // eslint-disable-next-line no-await-in-loop
+            const liveSuccessor = await getLiveSuccessor(expiring.id).catch(() => undefined);
+            if (liveSuccessor) {
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    await Store.pacts.expire(expiring.id);
+                    counters.pactsExpired += 1;
+                    counters.pactsSupersededExpired += 1;
+                } catch (err: any) {
+                    counters.errors += 1;
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message, 'Habits digest: failed to expire a superseded pact'],
+                        traceArgs: { pactId: expiring.id, 'successor.id': liveSuccessor.id },
+                    });
+                }
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            // Auto-continue (#3271, helpers/pactAutoContinue.ts): a pact whose members all checked
+            // in during its final week starts its next cycle with everyone still active, instead
+            // of ending and asking the partner to accept again. Anything that fails here falls
+            // through to the ordinary end below, which is what every run before this one did.
+            let continuedPact: any = null;
+            let continuingMembers: any[] = [];
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                continuingMembers = (await Store.pactMembers.getByPactId(expiring.id))
+                    .filter((m: any) => m.status === 'active');
+                // eslint-disable-next-line no-await-in-loop
+                if (await shouldAutoContinuePact(expiring, continuingMembers)) {
+                    // eslint-disable-next-line no-await-in-loop
+                    continuedPact = await autoContinuePact(expiring, continuingMembers);
+                }
+            } catch (err: any) {
+                counters.errors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: failed to auto-continue pact; ending it instead'],
+                    traceArgs: { pactId: expiring.id },
+                });
+            }
+
+            if (continuedPact) {
+                counters.pactsAutoContinued += 1;
+                try {
+                    // eslint-disable-next-line no-await-in-loop
+                    const continuedHabitName = await getHabitName(expiring.habitGoalId);
+                    // eslint-disable-next-line no-await-in-loop
+                    await habitNotificationPrefs.prime(continuingMembers.map((member: any) => ({
+                        userId: member.userId,
+                        habitGoalId: expiring.habitGoalId,
+                    })));
+                    // eslint-disable-next-line no-await-in-loop
+                    const continuedQueued = await Promise.all(continuingMembers.map(async (member: any) => {
+                        const prefs = habitNotificationPrefs.peek(member.userId, expiring.habitGoalId);
+                        if (!prefs.notifyPactUpdates) {
+                            counters.pactUpdatesMutedByHabit += 1;
+                            return false;
+                        }
+                        // Dateless key, like pact-ended: a cycle continues exactly once.
+                        return queuePush(
+                            member.userId,
+                            PushNotifications.Types.pactAutoContinued,
+                            `pact-auto-continued:${expiring.id}`,
+                            {
+                                pactId: continuedPact.id,
+                                habitName: continuedHabitName,
+                                durationDays: Number(continuedPact.durationDays || expiring.durationDays || 30),
+                                cycleNumber: Number(continuedPact.renewalCycleNumber || 2),
+                            },
+                        );
+                    }));
+                    counters.pactAutoContinuedSent += continuedQueued.filter(Boolean).length;
+                } catch (err: any) {
+                    counters.errors += 1;
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message, 'Habits digest: failed to announce auto-continued pact'],
+                        traceArgs: { pactId: expiring.id, 'successor.id': continuedPact.id },
+                    });
+                }
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
             try {
                 // eslint-disable-next-line no-await-in-loop
                 await Store.pacts.expire(expiring.id);
@@ -499,17 +823,38 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     .filter((m: any) => m.status === 'active');
                 // eslint-disable-next-line no-await-in-loop
                 const endedHabitName = await getHabitName(expiring.habitGoalId);
+                // One read for this pact's membership. The sweep runs before the
+                // reminder query has seeded the resolver, so unlike the pact loop
+                // below these are genuine lookups — bounded by the number of
+                // pacts that expired today, which is small.
                 // eslint-disable-next-line no-await-in-loop
-                const endedQueued = await Promise.all(endedMembers.map((member: any) => queuePush(
-                    member.userId,
-                    PushNotifications.Types.pactEnded,
-                    `pact-ended:${expiring.id}`,
-                    {
-                        pactId: expiring.id,
-                        habitName: endedHabitName,
-                        durationDays: Number(expiring.durationDays || 0),
-                    },
-                )));
+                await habitNotificationPrefs.prime(
+                    endedMembers.map((member: any) => ({
+                        userId: member.userId,
+                        habitGoalId: expiring.habitGoalId,
+                    })),
+                );
+                // eslint-disable-next-line no-await-in-loop
+                const endedQueued = await Promise.all(endedMembers.map(async (member: any) => {
+                    const prefs = habitNotificationPrefs.peek(member.userId, expiring.habitGoalId);
+                    if (!prefs.notifyPactUpdates) {
+                        counters.pactUpdatesMutedByHabit += 1;
+                        return false;
+                    }
+                    return queuePush(
+                        member.userId,
+                        PushNotifications.Types.pactEnded,
+                        `pact-ended:${expiring.id}`,
+                        {
+                            pactId: expiring.id,
+                            habitName: endedHabitName,
+                            durationDays: Number(expiring.durationDays || 0),
+                            // The renewal offer leads with what they keep: the streak lives on
+                            // the habit, not the pact, so it carries into the next cycle.
+                            streakCount: await getLiveStreakCount(member.userId, expiring.habitGoalId),
+                        },
+                    );
+                }));
                 counters.pactEndedSent += endedQueued.filter(Boolean).length;
             } catch (err: any) {
                 // The pact is expired either way — this only costs the
@@ -580,7 +925,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // partner-accountability notifications are the older, load-bearing half
         // of this job and must not be taken down by the newer one.
         const remindableHabits = areDailyRemindersEnabled()
-            ? await Store.userHabits.getActiveForReminders(today, DIGEST_MAX_HABITS).catch((err: any) => {
+            ? await Store.userHabits.getActiveForReminders(today, getWeekStart(today), DIGEST_MAX_HABITS).catch((err: any) => {
                 counters.errors += 1;
                 logSpan({
                     level: 'error',
@@ -590,6 +935,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 return [] as IUserHabitReminderRow[];
             })
             : [];
+        // Free: these rows already carry the four notification columns, so every
+        // gate below that asks about a habit in this set answers from memory.
+        habitNotificationPrefs.seed(remindableHabits);
         counters.habitsEvaluated = remindableHabits.length;
         counters.habitsCapped = remindableHabits.length >= DIGEST_MAX_HABITS;
         if (counters.habitsCapped) {
@@ -629,10 +977,43 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 });
             });
         }
+        // A paused habit has no lifecycle while it is paused: no milestone, no maintenance
+        // check-in, and above all no "want to restart?" comeback — the user already told us
+        // they stepped away, and the pause's own 7/14/30-day reminders cover coming back.
+        // Fails open (a read failure evaluates everyone), like every other gate in this run.
+        if (uniquePairs.size) {
+            const pausedPairs = await Store.habitPauses
+                .getOpenPairKeys([...uniquePairs.values()].map((pair) => pair.userId))
+                .catch(() => new Set<string>());
+            pausedPairs.forEach((key) => uniquePairs.delete(key));
+        }
         const lifecycle = engineEnabled
             ? await buildHabitLifecycleContext([...uniquePairs.values()], today)
             : EMPTY_LIFECYCLE_CONTEXT;
         counters.phasesEvaluated = Object.keys(lifecycle.decisions).length;
+
+        // Check-in history for everyone this run might notify, in one read: who has gone quiet
+        // (and so gets the comeback ladder instead of daily nudges), whose first check-in was
+        // yesterday, and who picked a habit but never checked in. A failed read backs nobody
+        // off — see helpers/retentionMessaging.ts for why that is the right way to fail.
+        const retention = await loadRetentionContext(
+            [
+                ...pactRecords.flatMap(({ members }) => members.map((member: any) => member.userId)),
+                ...remindableHabits.map((habit) => habit.userId),
+            ],
+            today,
+            counters.retention,
+        );
+        // Users the lifecycle engine sends its own `habitComeback` this run. The ladder stays out
+        // of their way: one "come back" a day is the most anyone should get.
+        const lifecycleComebackUsers = new Set<string>();
+        const pactMembersById = new Map(pactRecords.map(({ pact, members }) => [pact.id, members]));
+        /** The other active member's display name, for copy that says who is counting on them. */
+        const getPartnerName = async (pactId: string | null | undefined, userId: string): Promise<string | undefined> => {
+            const members = pactId ? pactMembersById.get(pactId) : undefined;
+            const partner = (members || []).find((member: any) => member.userId !== userId);
+            return partner ? getUserDisplayName(partner.userId) : undefined;
+        };
 
         // Tracks which (user, habit) pairs have already had their lifecycle
         // notifications queued and their phase persisted this run. Without it a
@@ -752,7 +1133,10 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     },
                 );
                 if (outcome === 'queued') counters.comebackSent += 1;
-                if (outcome !== 'failed') delivered.comeback = true;
+                if (outcome !== 'failed') {
+                    delivered.comeback = true;
+                    lifecycleComebackUsers.add(userId);
+                }
             }
 
             await persistPhaseDecision(userId, habitGoalId, decision, today, delivered)
@@ -774,6 +1158,20 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             try {
                 // eslint-disable-next-line no-await-in-loop
                 const habitName = await getHabitName(pact.habitGoalId);
+                // A pact's cadence is its goal's, shared by every member — that is the right
+                // semantic for an agreement, and it is why one lookup covers the whole loop.
+                // eslint-disable-next-line no-await-in-loop
+                const pactCadence = await getHabitCadence(pact.habitGoalId);
+
+                // One read for this pact's whole membership, before anything
+                // below asks about a single member. Most of these are already
+                // cached from the reminder pass's seed; this covers the rest
+                // (archived habits, habits past DIGEST_MAX_HABITS) without a
+                // round trip per member per notification.
+                // eslint-disable-next-line no-await-in-loop
+                await habitNotificationPrefs.prime(
+                    members.map((member: any) => ({ userId: member.userId, habitGoalId: pact.habitGoalId })),
+                );
 
                 // Pact expiring soon → warn every active member (once per run)
                 if (pact.endDate) {
@@ -785,16 +1183,29 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                         // different daysRemaining for the same calendar day and
                         // queue a second warning.
                         // eslint-disable-next-line no-await-in-loop
-                        const queued = await Promise.all(members.map((member: any) => queuePush(
-                            member.userId,
-                            PushNotifications.Types.pactExpiring,
-                            `pact-expiring:${pact.id}:${today}`,
-                            {
-                                pactId: pact.id,
-                                habitName,
-                                daysRemaining,
-                            },
-                        )));
+                        const queued = await Promise.all(members.map(async (member: any) => {
+                            const prefs = habitNotificationPrefs.peek(member.userId, pact.habitGoalId);
+                            if (!prefs.notifyPactUpdates) {
+                                counters.pactUpdatesMutedByHabit += 1;
+                                return false;
+                            }
+                            // One-tap renewal from the warning itself: `durationDays` names the
+                            // next cycle and selects the Renew button, and the renew handler
+                            // accepts an active pact this close to its end (isPactRenewable's
+                            // early-renewal window). The streak is what they keep by renewing.
+                            return queuePush(
+                                member.userId,
+                                PushNotifications.Types.pactExpiring,
+                                `pact-expiring:${pact.id}:${today}`,
+                                {
+                                    pactId: pact.id,
+                                    habitName,
+                                    daysRemaining,
+                                    durationDays: Number(pact.durationDays || 0),
+                                    streakCount: await getLiveStreakCount(member.userId, pact.habitGoalId),
+                                },
+                            );
+                        }));
                         counters.pactExpiringSent += queued.filter(Boolean).length;
                     }
                 }
@@ -809,10 +1220,33 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     const completedToday = (todayCheckins || []).some((c: any) => c.status === 'completed');
                     const completedYesterday = (yesterdayCheckins || []).some((c: any) => c.status === 'completed');
 
+                    // Only a weekly quota needs the week's running tally to know whether a day
+                    // was required; daily and fixed-weekday cadences answer from the date alone.
+                    // Fetched per member and only for that cadence, so the common pact pays for
+                    // nothing — this loop already runs once per member of up to 500 pacts.
+                    let completionsBeforeYesterday = 0;
+                    if (pactCadence.kind === 'weeklyQuota') {
+                        // eslint-disable-next-line no-await-in-loop
+                        const weekRows = await Store.habitCheckins.getByUserAndDateRange(
+                            member.userId,
+                            getWeekStart(yesterday),
+                            yesterday,
+                            pact.habitGoalId,
+                        ).catch(() => [] as any[]);
+                        completionsBeforeYesterday = new Set(
+                            (weekRows || [])
+                                .filter((c: any) => c.status === 'completed')
+                                .map((c: any) => normalizeDateString(c.scheduledDate))
+                                .filter((date: string) => date < yesterday),
+                        ).size;
+                    }
+
                     // Read here rather than inside the nudge below because both
                     // the taper check and `nudgedPairs` need them.
                     const key = pairKey(member.userId, pact.habitGoalId);
                     const decision = lifecycle.decisions[key];
+                    // Cached by the prime above, so this is a map lookup, not a read.
+                    const memberPrefs = habitNotificationPrefs.peek(member.userId, pact.habitGoalId);
 
                     // Lifecycle: milestones, maintenance check-ins and comeback
                     // offers. Runs once per (user, habit) per digest, before the
@@ -828,16 +1262,52 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // for anyone with a live streak. With it on, someone who has
                     // demonstrably built the habit gets this every third day, and
                     // someone past the automaticity gate stops getting it.
-                    if (!completedToday) {
+                    //
+                    // Now also gated on the pact's cadence still wanting something this week.
+                    // This branch had no cadence gate either, so a 4x/week pact warned its
+                    // members their streak was "on the line" on days the habit had already been
+                    // satisfied — which is false, and teaches people to ignore the warning that
+                    // matters. `completionsBeforeYesterday` is the wrong tally for today, so
+                    // the today-relative count is derived from it plus yesterday.
+                    // On a Monday yesterday belongs to the previous week, so none of that tally
+                    // carries over — carrying it would read last week's met quota as this week's
+                    // and silence the Monday nudge.
+                    const yesterdayIsThisWeek = yesterday >= getWeekStart(today);
+                    const completionsBeforeToday = pactCadence.kind === 'weeklyQuota' && yesterdayIsThisWeek
+                        ? completionsBeforeYesterday + (completedYesterday ? 1 : 0)
+                        : 0;
+                    // And only once the week is close to slipping (`isCheckinPressing`): a
+                    // 3x/week pact with six days of room on Monday has no streak "at risk", and
+                    // saying so every morning is what teaches people to ignore the warning.
+                    const pactWantsCheckinToday = isCheckinPressing(pactCadence, today, completionsBeforeToday);
+                    if (!completedToday && pactWantsCheckinToday) {
                         // eslint-disable-next-line no-await-in-loop
-                        const streak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
-                        if (streak && streak.isActive && streak.currentStreak > 0) {
-                            // Claimed either way — queued, tapered or failed. The
-                            // reminder pass below covers every tracked habit,
-                            // including this one, and must not follow a streak
-                            // warning with a generic "get your streak going".
+                        const storedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
+                        // The live count, not the stored one (#3285): a streak the freezes can
+                        // no longer save is not "on the line", it is gone, and this push must
+                        // never name it. Such a member falls through to the reminder pass,
+                        // which sends the plain, streak-free reminder.
+                        const liveCount = storedStreak && storedStreak.isActive && storedStreak.currentStreak > 0
+                            // eslint-disable-next-line no-await-in-loop
+                            ? await liveStreakCountForNudge(
+                                storedStreak,
+                                pactCadence,
+                                // eslint-disable-next-line no-await-in-loop
+                                await getHabitCadenceEffectiveFrom(pact.habitGoalId),
+                                today,
+                            )
+                            : 0;
+                        const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
+                        if (streak) {
+                            // Claimed either way — queued, tapered, muted or
+                            // failed. The reminder pass below covers every tracked
+                            // habit, including this one, and must not follow a
+                            // streak warning with a generic "get your streak
+                            // going" — nor re-add a habit this member has muted.
                             nudgedPairs.add(key);
-                            if (decision && !decision.allowsDailyNudge) {
+                            if (!memberPrefs.notifyReminders) {
+                                counters.remindersMutedByHabit += 1;
+                            } else if (decision && !decision.allowsDailyNudge) {
                                 counters.nudgesTapered += 1;
                             } else {
                                 // Recorded, not queued. Every check-in nudge this
@@ -853,6 +1323,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                     pactId: pact.id,
                                     habitName,
                                     streakCount: streak.currentStreak,
+                                    ...toNudgeWeekProgress(
+                                        describeWeekProgress(pactCadence, today, completionsBeforeToday),
+                                    ),
                                     // Selects the body that names the safety
                                     // net. Telling someone their streak is on
                                     // the line while silently holding a freeze
@@ -862,6 +1335,10 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                         0,
                                         (streak.gracePeriodDays || 0) - (streak.graceDaysUsed || 0),
                                     ),
+                                    // Muting streak alerts must not be reachable
+                                    // through the reminder the user kept: see
+                                    // `effectiveStreak` in checkinNudgeRollup.
+                                    allowsStreakAlerts: memberPrefs.notifyStreakAlerts,
                                 });
                             }
                         }
@@ -870,10 +1347,27 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // Accountability: tell the other members their partner
                     // slipped yesterday. Skip brand-new members whose pact
                     // started today/yesterday (joinedAt after yesterday).
+                    //
+                    // Also skip a day the habit never asked for. This branch had no cadence
+                    // gate at all, so a 4x/week pact accused its members of missing a day on
+                    // each of their three off days — the most corrosive possible notification,
+                    // because it is both wrong and sent to somebody else.
                     const memberJoinedAt = member.joinedAt || member.createdAt;
                     const joinedBeforeYesterday = !memberJoinedAt
                         || normalizeDateString(memberJoinedAt) < yesterday;
-                    if (!completedYesterday && joinedBeforeYesterday) {
+                    const yesterdayWasRequired = isRequiredOn(
+                        pactCadence,
+                        yesterday,
+                        completionsBeforeYesterday,
+                    );
+                    // A member who has gone quiet for the back-off window has been reported as
+                    // missing on every one of those days already; another one tells the partner
+                    // nothing new. The ladder speaks to the member who slipped instead.
+                    const missIsNews = !isUserBackedOff(retention, member.userId);
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && !missIsNews) {
+                        counters.retention.partnerMissedBackedOff += Math.max(0, members.length - 1);
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews) {
                         // eslint-disable-next-line no-await-in-loop
                         const partnerName = await getUserDisplayName(member.userId);
                         const otherMembers = members.filter((m: any) => m.userId !== member.userId);
@@ -882,17 +1376,35 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                         // and without the slipping member in the key a pact where
                         // two partners both missed yesterday would queue only the
                         // first notification.
+                        // Gated on the *recipient's* switch for this habit, not
+                        // the slipping member's. "Dana missed a day — send a
+                        // nudge?" is the notification someone means when they say
+                        // they want their own reminders but not prompts to chase
+                        // a friend, and it is the recipient who asked.
                         // eslint-disable-next-line no-await-in-loop
-                        const queued = await Promise.all(otherMembers.map((other: any) => queuePush(
-                            other.userId,
-                            PushNotifications.Types.partnerMissedDay,
-                            `partner-missed-day:${pact.id}:${member.userId}:${yesterday}`,
-                            {
-                                pactId: pact.id,
-                                habitName,
-                                partnerName,
-                            },
-                        )));
+                        const queued = await Promise.all(otherMembers.map((other: any) => {
+                            const otherPrefs = habitNotificationPrefs.peek(other.userId, pact.habitGoalId);
+                            if (!otherPrefs.notifyPartnerActivity) {
+                                counters.partnerActivityMutedByHabit += 1;
+                                return false;
+                            }
+                            // The recipient is lapsed themselves: "your partner missed a day" is
+                            // the nudge they have stopped opening (0 opens on 677 such pushes to real users, 2026-10).
+                            if (isUserBackedOff(retention, other.userId)) {
+                                counters.retention.partnerMissedBackedOff += 1;
+                                return false;
+                            }
+                            return queuePush(
+                                other.userId,
+                                PushNotifications.Types.partnerMissedDay,
+                                `partner-missed-day:${pact.id}:${member.userId}:${yesterday}`,
+                                {
+                                    pactId: pact.id,
+                                    habitName,
+                                    partnerName,
+                                },
+                            );
+                        }));
                         counters.partnerMissedSent += queued.filter(Boolean).length;
                     }
                 }
@@ -954,7 +1466,41 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     continue;
                 }
 
-                if (!isHabitDueToday(habit, today)) {
+                // The per-habit switch, which is where "remind me about this one
+                // but not that one" is decided. Checked after the lifecycle call
+                // above and before every other gate: the lifecycle notifications
+                // are celebrations and phase transitions rather than reminders,
+                // and `habits.habit_phases` must keep advancing for a habit whose
+                // reminders are off or the taper stalls at whatever stage it was
+                // in when the user muted it.
+                //
+                // `habit.notifyReminders` comes straight off the reminder query —
+                // no lookup, no await. Tested for an explicit `false` rather than
+                // falsiness: the column is NOT NULL DEFAULT true, so an absent
+                // value means the row came from somewhere that does not select it
+                // yet, and everywhere else in this feature absent means on.
+                if (habit.notifyReminders === false) {
+                    counters.remindersMutedByHabit += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+
+                // A locked solo-grace habit (#3070). Judged after the cheap gates and before
+                // the due-today one, and only reads anything for a row whose grace has ended
+                // with no streak — see `isSoloGraceCheckinRefused`.
+                // eslint-disable-next-line no-await-in-loop
+                if (await isSoloGraceCheckinRefused({
+                    userId: habit.userId,
+                    row: habit,
+                    currentStreak: Number(habit.currentStreak) || 0,
+                    hasActivePact: !!habit.activePactId,
+                })) {
+                    counters.remindersSoloGraceLocked += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+
+                if (!shouldNudgeToday(habit, today)) {
                     counters.remindersNotDue += 1;
                     // eslint-disable-next-line no-continue
                     continue;
@@ -978,11 +1524,43 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     habitGoalId: habit.habitGoalId,
                     pactId: habit.activePactId || undefined,
                     habitName: habit.goalName,
-                    streakCount: habit.streakIsActive ? Number(habit.currentStreak) : 0,
+                    // Lets the notification offer "how much did you put away?" inline.
+                    // The roll-up drops both again unless this ends up being the user's
+                    // only habit today — see the note on the payload fields.
+                    isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
+                    currencyCode: habit.currencyCode || undefined,
+                    // Live, not stored (#3285): a broken streak reads 0 here, which picks the
+                    // plain reminder framing instead of "your N-day streak is on the line".
+                    streakCount: habit.streakIsActive
+                        // eslint-disable-next-line no-await-in-loop
+                        ? await liveStreakCountForNudge(
+                            {
+                                userId: habit.userId,
+                                habitGoalId: habit.habitGoalId,
+                                currentStreak: Number(habit.currentStreak),
+                                isActive: habit.streakIsActive,
+                                lastCompletedDate: habit.lastCompletedDate,
+                                gracePeriodDays: Number(habit.gracePeriodDays),
+                                graceDaysUsed: Number(habit.graceDaysUsed),
+                            },
+                            getCadence(habit),
+                            habit.cadenceEffectiveFrom,
+                            today,
+                        )
+                        : 0,
                     freezesRemaining: Math.max(
                         0,
                         Number(habit.gracePeriodDays || 0) - Number(habit.graceDaysUsed || 0),
                     ),
+                    allowsStreakAlerts: habit.notifyStreakAlerts,
+                    // Where they stand in the week, for both the evening escalation's gate and
+                    // the copy. `completionsEarlierThisWeek` comes back on the same reminder
+                    // query, so this costs nothing extra.
+                    ...toNudgeWeekProgress(describeWeekProgress(
+                        getCadence(habit),
+                        today,
+                        Number(habit.completionsEarlierThisWeek) || 0,
+                    )),
                 });
             } catch (err: any) {
                 counters.errors += 1;
@@ -1010,6 +1588,10 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         const nudgeRows = checkinNudges.drain();
         counters.checkinNudgesRolledUp = checkinNudges.candidateCount() - nudgeRows.length;
 
+        // A streak that ends tonight with no freezes left gets one more way out: "Pause". The
+        // evening "last chance" row is built from the same payload, so it carries the offer too.
+        counters.pauseOffered = await markPauseOffers(nudgeRows, today);
+
         // Reminder settings for everyone this run is about to notify, in one
         // read — the same reason `buildHabitLifecycleContext` batches: a
         // `findUser` per recipient turns a background job into one round trip
@@ -1030,10 +1612,30 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 return {};
             });
 
+        // Device reach for the users who might get a first-checkin or day-two message, which go by
+        // email when there is no device. Only those users: everyone else's row is queued as before
+        // and the worker resolves the token at send time.
+        const variantCandidates = nudgeRows
+            .map((row) => row.userId)
+            .filter((userId) => {
+                const classification = retention.classifications.get(userId);
+                return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
+            });
+        const variantCandidateSet = new Set(variantCandidates);
+        const usersWithDevice = retention.messagesEnabled
+            ? await loadUsersWithDevice(brand, variantCandidates)
+            : null;
+
         // One instant for the whole drain, so two users in the same zone cannot
         // land on different sides of a minute boundary and get slots that
         // disagree by a minute for no reason.
         const decidedAt = new Date();
+
+        // With the hourly morning pass on (#3155), the check-in nudge keys carry the user's *local*
+        // date, the same keys that pass writes. A user it already reached in their own 04:00 hour
+        // then collides on the queue's UNIQUE constraint and gets no second row; a user it missed
+        // still gets this run's. Off, the keys are the run's UTC date, exactly as before.
+        const keyNudgesByLocalDate = isHourlyMorningPassEnabled();
 
         // eslint-disable-next-line no-restricted-syntax
         for (const row of nudgeRows) {
@@ -1053,7 +1655,39 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             // Where, in real time, this user's morning and evening slots fall.
             // Everything about local delivery is decided here; the rest of this
             // loop only queues what it returns.
-            const schedule = resolveReminderSchedule(preferences, decidedAt);
+            //
+            // Seeded with the user id so each slot drifts around its target by a
+            // different, reproducible amount each day — a reminder at the same
+            // minute every morning is the one people learn to swipe away unread.
+            // The dedupe keys below carry the date, not the time, so the drift
+            // can never turn into a second row.
+            // Lapsed users stop here — both slots — and get the comeback ladder below instead.
+            // A first check-in or a day-two user gets the day's nudge rewritten as that message
+            // (or sent as an email, when there is no device to push to).
+            //
+            // `partnerName` only when the nudge names one habit backed by one pact: it is the
+            // single-habit case that has a partner to name at all. Looked up only for a user who
+            // could get a variant — nobody else's copy names the partner.
+            const partnerName = variantCandidateSet.has(row.userId)
+                // eslint-disable-next-line no-await-in-loop
+                ? await getPartnerName(row.payload.pactId, row.userId)
+                : undefined;
+            // eslint-disable-next-line no-await-in-loop
+            const retentionDecision = await decideNudgeRetention(
+                row,
+                retention,
+                usersWithDevice,
+                partnerName,
+                { brandVariation: brand, whiteLabelOrigin },
+                counters.retention,
+            );
+            if (retentionDecision.action === 'backed-off' || retentionDecision.action === 'emailed') {
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+            const variant = retentionDecision.action === 'push' ? retentionDecision.variant : undefined;
+
+            const schedule = resolveReminderSchedule(preferences, decidedAt, { jitterSeed: row.userId });
             if (schedule.usedFallbackTimeZone) {
                 counters.usersWithoutTimezone += 1;
             }
@@ -1067,19 +1701,31 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             // `checkinDate` is the user's local date *at delivery*, not the
             // digest's — the notification is about the day it lands on, and
             // that is the day the freshness gate has to check.
+            //
+            // A variant always goes as `dailyHabitReminder`, whatever framing the roll-up chose:
+            // the copy is selected from `messageVariant` on that one type (push-notifications-
+            // service), and it keeps the one-press Check In button and the freshness gate.
             // eslint-disable-next-line no-await-in-loop
-            const queued = await queuePush(
+            const morningOutcome = await queuePushOutcome(
                 row.userId,
-                row.type,
-                checkinNudgeDedupeKey(today),
-                { ...row.payload, checkinDate: schedule.morningLocalDate },
+                variant ? PushNotifications.Types.dailyHabitReminder : row.type,
+                checkinNudgeDedupeKey(keyNudgesByLocalDate ? schedule.morningLocalDate : today),
+                {
+                    ...row.payload,
+                    checkinDate: schedule.morningLocalDate,
+                    ...(variant ? { messageVariant: variant, partnerName } : {}),
+                },
                 schedule.morningAt,
             );
+            if (variant) {
+                recordVariantOutcome(variant, morningOutcome, counters.retention);
+            }
+            const queued = morningOutcome === 'queued';
             if (queued) {
                 // Counted under the type actually queued, so the fields
                 // therr-messaging-automator already logs keep meaning "rows of
                 // this type queued" — they just no longer double-count a user.
-                if (row.type === PushNotifications.Types.streakAtRisk) {
+                if (row.type === PushNotifications.Types.streakAtRisk && !variant) {
                     counters.streakAtRiskSent += 1;
                 } else {
                     counters.dailyRemindersSent += 1;
@@ -1094,12 +1740,18 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 continue;
             }
 
-            // 1. Something to lose. A "last chance" for a user whose streak is
+            // 1. Something to lose *tonight*. A "last chance" for a user whose streak is
             //    at zero is just a second generic reminder, and generic
             //    reminders are what the frequency research says cost DAU. Loss
             //    aversion is the entire justification for the extra push, so no
             //    live streak means no second push.
-            if (!row.hasLiveStreak) {
+            //
+            //    And under a weekly cadence a live streak is not enough: this copy says the
+            //    streak ends at midnight, which is only true if the habit's cadence leaves no
+            //    later day this week to satisfy it. Someone 2 of 4 into their week on a
+            //    Wednesday loses nothing tonight, and telling them otherwise is how a warning
+            //    stops being believed. `hasStreakAtStakeToday` requires both on one habit.
+            if (!row.hasStreakAtStakeToday) {
                 counters.lastChanceSkippedNoStreak += 1;
                 // eslint-disable-next-line no-continue
                 continue;
@@ -1145,7 +1797,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             const lastChanceQueued = await queuePush(
                 row.userId,
                 PushNotifications.Types.eveningCheckIn,
-                lastChanceNudgeDedupeKey(today),
+                lastChanceNudgeDedupeKey(keyNudgesByLocalDate && schedule.lastChanceLocalDate ? schedule.lastChanceLocalDate : today),
                 { ...row.payload, checkinDate: schedule.lastChanceLocalDate },
                 schedule.lastChanceAt,
             );
@@ -1153,6 +1805,28 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 counters.lastChanceSent += 1;
             }
         }
+
+        // ------------------------------------------------------------------
+        // Comeback ladder: what lapsed users get instead of the nudges the drain just dropped.
+        // One message at day 3, 7 and 14 without a check-in (HABIT_COMEBACK_LADDER_DAYS), then
+        // silence. Best-effort: a failure is logged and the digest still answers.
+        await runComebackLadderPass({
+            queuePush: queuePushOutcome,
+            context: retention,
+            habits: remindableHabits,
+            lifecycleComebackUsers,
+            getPartnerName,
+            emailContext: { brandVariation: brand, whiteLabelOrigin },
+            counters: counters.retention,
+            now: new Date(),
+        }).catch((err: any) => {
+            counters.retention.comeback.errors += 1;
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [err?.message, 'Habits digest: the comeback ladder pass failed'],
+            });
+        });
 
         // ------------------------------------------------------------------
         // Weekly recap.
@@ -1176,6 +1850,138 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 return { ...EMPTY_WEEKLY_RECAP_COUNTERS, recapErrors: 1 };
             });
 
+        // Best-effort, like the recap. A failed verdict pass sends nothing for that week, which is
+        // the safe direction: a pledge reminder that does not go out costs less than one that goes
+        // out wrong. A re-run on the same day is safe — the dedupe key is stamped with the week.
+        counters.pledgeVerdicts = await runPledgeVerdictPass(queuePushOutcome, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the pledge verdict pass failed'],
+                });
+                return { ...EMPTY_PLEDGE_VERDICT_COUNTERS, pledgeErrors: 1 };
+            });
+
+        // Best-effort, like the two passes above. A failure sends nothing, and the pacts it did not
+        // reach stay unclaimed for the next run — the claim on `openSuggestionSentAt` is what keeps
+        // a re-run, or a retry after a partial failure, from prompting anyone twice.
+        counters.openPactSuggestions = await runOpenPactSuggestionPass(queuePushOutcome, {
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the open-pact suggestion pass failed'],
+                });
+                return { ...EMPTY_OPEN_PACT_SUGGESTION_COUNTERS, suggestionErrors: 1 };
+            });
+
+        // Best-effort, like the passes above. Before the join-request email, so requests this
+        // answers are not then emailed about. Every step is conditional (the request claim, the
+        // creator transfer), so a re-run, or a retry after a partial failure, hands nothing off
+        // twice; each push is deduped on its request. See helpers/openPactHandoff.ts.
+        counters.openPactHandoffs = await runOpenPactHandoffPass(queuePushOutcome, { brandVariation: brand }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the open pact handoff pass failed'],
+                });
+                return { ...EMPTY_OPEN_PACT_HANDOFF_COUNTERS, handoffErrors: 1 };
+            });
+
+        // Best-effort, like the passes above. A failure sends nothing, and the requests it did not
+        // reach stay unclaimed for the next run — the claim on `emailReminderSentAt` is what keeps a
+        // re-run, or a retry after a partial failure, from emailing anyone twice about one request.
+        counters.joinRequestEmails = await runJoinRequestEmailPass({
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the join request email pass failed'],
+                });
+                return { ...EMPTY_JOIN_REQUEST_EMAIL_COUNTERS, emailErrors: 1 };
+            });
+
+        // Best-effort, like the passes above. The dedupe key is the invite itself, so a re-run, or a
+        // retry after a partial failure, reminds nobody twice.
+        counters.pactInviteReminders = await runPactInviteReminderPass(queuePushOutcome, brand, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the pact invite reminder pass failed'],
+                });
+                return { ...EMPTY_PACT_INVITE_REMINDER_COUNTERS, reminderErrors: 1 };
+            });
+
+        // Best-effort, like the passes above. Every message is claimed in habits.onboarding_messages
+        // before it is sent, so a re-run, or a retry after a partial failure, sends nobody a second.
+        counters.onboardingNurture = await runOnboardingNurturePass(queuePushOutcome, {
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the onboarding nurture pass failed'],
+                });
+                return emptyOnboardingNurtureCounters();
+            });
+
+        // Best-effort, like the passes above. Each reminder is claimed in habits.onboarding_messages
+        // before it is sent, so a re-run, or a retry after a partial failure, sends nobody a second.
+        counters.soloGraceReminders = await runSoloGraceReminderPass(queuePushOutcome, {
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the solo grace reminder pass failed'],
+                });
+                return { ...EMPTY_SOLO_GRACE_REMINDER_COUNTERS, errors: 1 };
+            });
+
+        // Leaderboard podium-within-reach. A no-op except on the Sunday run, the last before the
+        // Monday (UTC) reset. Best-effort like the passes above; the dedupe key is the period.
+        counters.podiumWithinReach = await runPodiumWithinReachPass({
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the podium-within-reach pass failed'],
+                });
+                return { ...EMPTY_PODIUM_WITHIN_REACH_COUNTERS, podiumErrors: 1 };
+            });
+
+        // Leaderboard demotion risk: users under their league's demotion line who have not checked
+        // in yet today. A no-op except on the last three digests of the week, and while leagues
+        // are not running. Best-effort; the dedupe key is the period plus the day.
+        counters.demotionRisk = await runDemotionRiskPass({
+            brandVariation: brand,
+            whiteLabelOrigin,
+        }, new Date())
+            .catch((err: any) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: the demotion-risk pass failed'],
+                });
+                return { ...EMPTY_DEMOTION_RISK_COUNTERS, demotionErrors: 1 };
+            });
+
         logSpan({
             level: 'info',
             messageOrigin: 'API_SERVER',
@@ -1191,6 +1997,15 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             traceArgs: {
                 ...counters,
                 weeklyRecap: JSON.stringify(counters.weeklyRecap),
+                pledgeVerdicts: JSON.stringify(counters.pledgeVerdicts),
+                openPactSuggestions: JSON.stringify(counters.openPactSuggestions),
+                joinRequestEmails: JSON.stringify(counters.joinRequestEmails),
+                openPactHandoffs: JSON.stringify(counters.openPactHandoffs),
+                pactInviteReminders: JSON.stringify(counters.pactInviteReminders),
+                onboardingNurture: JSON.stringify(counters.onboardingNurture),
+                podiumWithinReach: JSON.stringify(counters.podiumWithinReach),
+                demotionRisk: JSON.stringify(counters.demotionRisk),
+                retention: JSON.stringify(counters.retention),
                 'pushNotification.brandVariation': String(brand),
             },
         });

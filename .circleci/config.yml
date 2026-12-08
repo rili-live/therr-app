@@ -162,6 +162,11 @@ jobs:
       - run:
           name: Unit tests for _bin decision logic
           command: npm run test:bin-scripts
+      - run:
+          # The Claude Code harness: SessionStart briefing, session digest, memory distill.
+          # Same stdlib-only constraint as the tests above.
+          name: Unit tests for the Claude Code harness
+          command: npm run test:harness
   google_ads_tooling_tests:
     # Unit tests for scripts/google-ads (the paid-acquisition tooling). Nothing
     # else in this config runs Python, and these tests guard the budget ceiling
@@ -364,8 +369,8 @@ jobs:
           # cluster. DLC attaches a cache volume whose only effect on a job with
           # no `docker build` is the time and the credits spent attaching it.
           version: default
-      # No attach_workspace either. `docker_build_base_image` — the only job that
-      # persists one — is filtered off main, so there has never been a workspace
+      # No attach_workspace either. The jobs that persist one (`docker_build_base_image`,
+      # `test_libraries`) are filtered off main, so there is never a workspace
       # for this job to attach, and nothing it runs reads one: deploy.sh and
       # run-migrations.sh work entirely from the checkout, VERSIONS.txt and k8s/prod.
       - run:

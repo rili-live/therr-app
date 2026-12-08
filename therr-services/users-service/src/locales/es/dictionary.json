@@ -15,6 +15,26 @@
             "duplicatePost": "No se permiten publicaciones duplicadas",
             "duplicateRepost": "Ya republicaste esta publicación"
         },
+        "challenges": {
+            "alreadyRunning": "Ya estás en un reto de este hábito. Comparte ese en su lugar.",
+            "creatorCannotLeave": "Tú iniciaste este reto, así que no puedes abandonarlo. Puedes terminarlo.",
+            "ended": "Este reto ya terminó",
+            "full": "Este reto está lleno",
+            "invalidDuration": "Un reto puede durar {allowed} días",
+            "notCreator": "Solo quien inició este reto puede hacer eso",
+            "notFound": "No encontramos ese reto",
+            "notTrackingHabit": "Empieza a registrar este hábito antes de retar a tus amigos",
+            "tooManyActive": "Puedes tener {limit} retos activos a la vez. Espera a que termine uno antes de iniciar otro."
+        },
+        "pactChat": {
+            "cannotReportOwn": "No puedes reportar tu propio mensaje",
+            "invalidClientMessageId": "No se pudo enviar ese mensaje. Inténtalo de nuevo.",
+            "invalidMute": "Elige si quieres silenciar este pacto",
+            "invalidReaction": "Elige una de las reacciones disponibles",
+            "invalidText": "Escribe un mensaje de hasta {max} caracteres",
+            "itemNotFound": "No encontramos ese mensaje",
+            "notActive": "Este pacto terminó, así que el chat es de solo lectura"
+        },
         "pacts": {
             "activityTypeRequired": "Elige qué quieres enviar",
             "cannotDelete": "Solo puedes eliminar un pacto que hayas creado",
@@ -47,10 +67,29 @@
             "notPending": "Ya respondiste a este pacto",
             "nudgeCreatorOnly": "Solo quien creó este pacto puede enviar un recordatorio",
             "nudgeNoPendingPartners": "Todos ya respondieron a este pacto",
-            "nudgeNotPending": "Este pacto ya comenzó, así que no queda nadie a quien recordar"
+            "nudgeNotPending": "Este pacto ya comenzó, así que no queda nadie a quien recordar",
+            "invalidPledgeAmount": "Elige una promesa en dólares enteros, entre 1 y 500 US$",
+            "invalidPledgeCharity": "Elige una organización benéfica de la lista",
+            "pledgeNotAllowed": "Solo puedes hacer una promesa en un pacto pendiente o en curso",
+            "invalidOpenFlag": "Elige si este pacto acepta solicitudes para unirse",
+            "openCreatorOnly": "Solo quien creó este pacto puede cambiar quién puede pedir unirse",
+            "openNotAllowed": "Solo un pacto pendiente o en curso puede abrirse a solicitudes",
+            "notOpen": "Este pacto no acepta solicitudes para unirse en este momento",
+            "alreadyInPact": "Ya formas parte de este pacto",
+            "tooManyJoinRequests": "Tienes {limit} solicitudes esperando respuesta: dales un poco de tiempo antes de volver a pedir",
+            "joinRequestNotFound": "Esa solicitud ya fue respondida",
+            "buddyHabitUnmatchable": "Ponle nombre a este hábito primero, para encontrar a alguien que haga el mismo",
+            "tooManyBuddyRequests": "Ya estás buscando compañero en {limit} hábitos. Espera a que te emparejemos o cancela uno primero",
+            "buddyRequestNotFound": "Ya no estás buscando compañero para ese hábito",
+            "buddyBusy": "Mucha gente está empezando este hábito ahora mismo. Inténtalo de nuevo en un momento",
+            "buddyUnavailable": "Ahora mismo no hay nadie disponible con este hábito para emparejarte. Invita a un amigo o únete a un pacto abierto",
+            "buddyAlreadyInPact": "Ya estás en un pacto con este hábito",
+            "joinRequestCreatorOnly": "Solo quien creó este pacto puede responder a las solicitudes",
+            "joinRequesterAtCapacity": "Esa persona no puede añadir otro hábito ahora mismo, así que todavía no puede unirse"
         },
         "habits": {
             "freeTierHabitLimitReached": "Las cuentas gratuitas pueden seguir {limit} hábitos a la vez. Archiva uno o desbloquea todo de por vida.",
+            "freeTierHabitStartLimitReached": "Las cuentas gratuitas pueden empezar {limit} hábitos nuevos cada {days} días. Desbloquea todo de por vida para empezar tantos como quieras.",
             "habitGoalNotFound": "No encontramos ese hábito",
             "habitGoalRequired": "Se requiere una meta de hábito",
             "journalBodyRequired": "Escribe algo antes de guardar esta entrada",
@@ -63,7 +102,11 @@
             "premiumPurchaseNotActive": "Esa suscripción aún no está activa",
             "premiumPurchaseNotFound": "No se encontró esa suscripción",
             "premiumVerificationFailed": "No pudimos verificar esa suscripción en este momento. Inténtalo de nuevo en unos instantes.",
-            "soloLocked": "Invita a {remaining} amigo(s) más para desbloquear los hábitos que sigues por tu cuenta: {required} invitaciones en total."
+            "soloLocked": "Invita a {remaining} amigo(s) más para desbloquear los hábitos que sigues por tu cuenta: {required} invitaciones en total.",
+            "soloGraceEnded": "Tus {days} días gratis siguiendo esto por tu cuenta terminaron. Invita a {required} amigo para continuar: tu racha te espera.",
+            "pauseAlreadyPaused": "Este hábito ya está en pausa.",
+            "pauseCooldown": "Retomaste este hábito hace poco. Podrás pausarlo de nuevo el {date}.",
+            "pauseArchivedHabit": "Los hábitos archivados no se pueden pausar. Restáuralo primero."
         },
         "user": {
             "invalidUserNamePassword": "La combinación de usuario/contraseña es incorrecta",
@@ -99,16 +142,43 @@
         },
         "streaks": {
             "noGraceDaysAvailable": "Ya usaste todos los días de gracia de esta racha",
+            "repairRequiresPlus": "Reparar una racha es una ventaja de Plus",
+            "nothingToRepair": "No hay una ruptura reciente que reparar en esta racha",
             "notAuthorizedToModify": "Solo puedes modificar tu propia racha",
             "notAuthorizedToView": "Solo puedes ver tu propia racha",
             "notAuthorizedToViewHistory": "Solo puedes ver el historial de tu propia racha",
             "notFound": "No encontramos esa racha"
         },
         "habitGoals": {
+            "amountUnitOnSavings": "Un hábito de ahorro se cuenta en su moneda, así que no puede tener también una unidad",
             "cannotDelete": "Solo puedes eliminar un hábito que hayas creado",
             "cannotModifyTemplate": "Este hábito es una de nuestras plantillas, así que no se puede editar",
+            "invalidAmountUnit": "Elige una unidad de la lista, como minutos o páginas",
             "nameRequired": "Ponle un nombre a este hábito",
-            "notOwner": "Solo puedes editar un hábito que hayas creado"
+            "notOwner": "Solo puedes editar un hábito que hayas creado",
+            "targetNeedsAmountUnit": "Elige una unidad antes de fijar una meta semanal"
+        },
+        "savings": {
+            "amountNegative": "Ingresa un monto de cero o más",
+            "amountNotANumber": "Ingresa el monto como número, por ejemplo 25 o 25,50",
+            "amountTooLarge": "Ese monto es demasiado grande para registrarlo",
+            "amountTooPrecise": "Usa como máximo dos decimales, por ejemplo 25,50",
+            "invalidCurrencyCode": "Usa un código de moneda de tres letras, por ejemplo USD",
+            "invalidTargetScope": "Elige si la meta es por persona o para el grupo"
+        },
+        "drops": {
+            "notFound": "Este drop no existe o no es tuyo para verlo",
+            "noRecipients": "Elige al menos un amigo para dejarle este drop",
+            "tooManyRecipients": "Puedes dejar un drop para un máximo de 10 amigos a la vez",
+            "cannotDropForSelf": "No puedes dejarte un drop a ti mismo",
+            "emptyDrop": "Añade un mensaje o una foto a tu drop",
+            "messageTooLong": "El mensaje de tu drop debe tener menos de 500 caracteres",
+            "invalidLocation": "No pudimos leer tu ubicación. Activa los servicios de ubicación e inténtalo de nuevo",
+            "invalidMedia": "No se pudo adjuntar esa foto. Intenta añadirla de nuevo",
+            "notConnected": "Solo puedes dejar drops a personas con las que estás conectado",
+            "tooManyToday": "Has dejado muchos drops hoy. Inténtalo de nuevo mañana",
+            "expired": "Este drop caducó antes de que lo abrieran",
+            "tooFar": "Aún no estás lo bastante cerca. Ve al lugar para abrirlo"
         }
     },
     "metrics": {
@@ -127,7 +197,13 @@
         "newGroupInvite": "{inviterUserName} te invitó a unirte a {groupName}",
         "newAreasActivated": "¡Acabas de desbloquear {totalAreasActivated} nueva(s) área(s) — explora lo que hay cerca!",
         "discoveredUniqueMoment": "¡Encontraste algo especial! Abre el mapa para verlo.",
-        "discoveredUniqueSpace": "Alerta de joya oculta — ¡estás cerca de un espacio único!"
+        "discoveredUniqueSpace": "Alerta de joya oculta — ¡estás cerca de un espacio único!",
+        "pactInvitation": "{fromUserName} te invitó a un pacto: {habitName}",
+        "pactJoinRequest": "{fromUserName} pidió unirse a tu pacto: {habitName}",
+        "dropReceived": "{userName} te dejó un drop en {placeName}. Ve allí para abrirlo",
+        "dropReceivedNoPlace": "{userName} te dejó un drop. Ve al lugar para abrirlo",
+        "dropOpened": "{userName} abrió el drop que dejaste en {placeName}",
+        "dropOpenedNoPlace": "{userName} abrió el drop que le dejaste"
     },
     "invites": {
         "phone": "{name} te invitó a {brandName}{brandTagline}. Regístrate aquí para conectar: {inviteUrl}",
@@ -231,6 +307,89 @@
             "buttonText": "Instalar {brandName}",
             "postBody1": "Si el botón no funciona, abre este enlace en tu teléfono: {linkUrl} — o ingresa el código {claimCode} en la aplicación.",
             "postBody1TokenOnly": "Si el botón no funciona, abre este enlace en tu teléfono: {linkUrl}"
+        },
+        "openPactSuggestion": {
+            "subject": "Encuentra un compañero para {habitName}",
+            "header": "Encuentra un compañero para {habitName}",
+            "dearUser": "¡Hola, {toName}!",
+            "body1": "Nadie ha respondido todavía a tu invitación al pacto de {habitName}. Pasa, y no tienes por qué esperar.",
+            "body2": "Otras personas en {brandName} trabajan en {habitName} en pactos abiertos que todavía tienen lugar. Abre la app y pide unirte a uno: su creador recibirá tu solicitud.",
+            "buttonText": "Abrir {brandName}",
+            "postBody1": "Tu invitación original sigue abierta, así que tus amigos todavía pueden aceptarla."
+        },
+        "pactJoinRequest": {
+            "subjectOne": "{requesterName} pidió unirse a tu pacto de {habitName}",
+            "subjectMany": "{count} personas pidieron unirse a tus pactos",
+            "dearUser": "¡Hola, {toName}!",
+            "body1One": "{requesterName} encontró tu pacto abierto de {habitName} y pidió unirse. Todavía espera tu respuesta.",
+            "body1Many": "Estas personas encontraron tus pactos abiertos y pidieron unirse: {requestList}. Todavía esperan tu respuesta.",
+            "body2": "Abre {brandName} y ve al pacto para aprobar o rechazar. Quien apruebes se une como compañero de inmediato.",
+            "buttonText": "Abrir {brandName}",
+            "postBody1": "Solo te enviamos un correo por cada solicitud."
+        },
+        "soloGraceEnding": {
+            "subject": "Tu semana en solitario de {habitName} termina mañana",
+            "header": "Mantén tu racha",
+            "dearUser": "¡Hola, {toName}!",
+            "body1": "Tu primera semana de {habitName} por tu cuenta termina mañana. Para seguir registrándote en solitario después, invita a un amigo: cuenta un pacto o simplemente compartir el enlace.",
+            "body2": "Quienes hacen un hábito con un amigo lo mantienen mucho más tiempo. Basta con una invitación.",
+            "buttonText": "Invitar a un amigo",
+            "postBody1": "Tu racha sigue siendo tuya de todos modos."
+        },
+        "firstHabitNudge": {
+            "subject": "Tu primer hábito toma diez segundos",
+            "header": "El día 1 está a un toque",
+            "dearUser": "¡Hola {toName}!",
+            "body1": "Elige un hábito: tomar agua, caminar diez minutos, leer antes de dormir. Luego registra un check-in. Ese es el día 1, y tu racha ya empezó.",
+            "body2": "No necesitas un compañero para empezar. Cuando tu racha esté en marcha, invita a un amigo para mantenerla viva.",
+            "buttonText": "Abrir {brandName}",
+            "postBody1": "Un hábito. Un check-in. Es todo lo que pide hoy."
+        },
+        "habitRetention": {
+            "dearUser": "¡Hola {toName}!",
+            "buttonText": "Abrir {brandName}",
+            "postBody1": "Un toque. Nada que recuperar.",
+            "firstCheckin": {
+                "subject": "El día 1 de {habitName} está a un toque",
+                "header": "Día 1 de {habitName}",
+                "body1": "Elegiste {habitName}. Un check-in hoy y tu racha ya empezó.",
+                "body1WithPartner": "Elegiste {habitName}, y {partnerName} está contigo. Un check-in hoy y tu racha ya empezó.",
+                "body2": "No tiene que ser un gran día. Pequeño y hecho vale más que perfecto y saltado."
+            },
+            "dayTwo": {
+                "subject": "Día 2 de {habitName}",
+                "header": "Día 2 de {habitName}",
+                "body1": "Ayer empezaste {habitName}. El check-in de hoy es el que lo convierte en racha.",
+                "body1WithPartner": "Ayer empezaste {habitName}, y {partnerName} está contigo en esto. El check-in de hoy es el que lo convierte en racha.",
+                "body2": "El día 2 es donde se detienen la mayoría de las rachas. La tuya no tiene por qué."
+            },
+            "comeback": {
+                "subject": "{habitName} sigue aquí para ti",
+                "header": "{habitName} sigue aquí para ti",
+                "body1": "Un check-in lo reinicia, y el primero al volver te da un bono de regreso.",
+                "body1WithPartner": "{partnerName} sigue dentro. Un check-in lo reinicia, y el primero al volver te da un bono de regreso.",
+                "body2": "Unos días perdidos no borran los días que ya hiciste."
+            },
+            "comebackNoBonus": {
+                "subject": "{habitName} sigue aquí para ti",
+                "header": "{habitName} sigue aquí para ti",
+                "body1": "Un check-in lo reinicia.",
+                "body1WithPartner": "{partnerName} sigue dentro. Un check-in lo reinicia.",
+                "body2": "Unos días perdidos no borran los días que ya hiciste."
+            },
+            "freshStart": {
+                "subject": "¿Todavía quieres empezar {habitName}?",
+                "header": "¿Todavía quieres empezar {habitName}?",
+                "body1": "El día 1 es un toque. No hay nada que recuperar.",
+                "body1WithPartner": "{partnerName} está listo cuando tú lo estés. El día 1 es un toque, sin nada que recuperar.",
+                "body2": "Empieza pequeño. Un check-in es un comienzo real."
+            }
+        },
+        "pactSeatReminder": {
+            "subject": "{fromName} todavía te está esperando",
+            "header": "{fromName} todavía te está esperando",
+            "dearUser": "¡Hola {toName}!",
+            "body1": "{fromName} te invitó a hacer {habitName} juntos, y tu lugar sigue abierto por {daysLeft} día(s) más."
         },
         "coinsReceived": {
             "header": "¡Ganaste monedas!",
