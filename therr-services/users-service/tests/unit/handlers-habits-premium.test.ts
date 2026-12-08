@@ -220,6 +220,25 @@ describe('HABITS premium subscription verification', () => {
         expect(res.body.accessLevels).to.include(AccessLevels.HABITS_PREMIUM);
     });
 
+    it('records auto-renew as off when Play omits the false flag on a cancelled subscription', async () => {
+        // Play's JSON leaves a false boolean out; the plan still arrives, with its price.
+        getSubscriptionStub.resolves({
+            ...activePlaySub(),
+            subscriptionState: 'SUBSCRIPTION_STATE_CANCELED',
+            lineItems: [{
+                productId: PRODUCT_ID,
+                expiryTime: futureIso(),
+                autoRenewingPlan: { recurringPrice: { currencyCode: 'USD', units: '24', nanos: 990000000 } },
+            }],
+        } as any);
+
+        const res = makeRes();
+        await verifyPremiumPurchase(makeReq() as any, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(201);
+        expect(upsertStub.firstCall.args[0].autoRenewing).to.equal(false);
+    });
+
     it('refuses a token already claimed by a different account', async () => {
         getByTokenStub.resolves({ id: 'sub-9', userId: 'someone-else' } as any);
 
