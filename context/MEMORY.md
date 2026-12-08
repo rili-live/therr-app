@@ -5,6 +5,8 @@
 - (2026-11-05) Play listing + Ads copy still say "no waitlist"/"limited number" — run /aso-listing, /ad-creative.
 - (2026-11-11) Paused ads: bottleneck is invite->join + wk-2 retention, not traffic (205 accounts, 39 ever checked
   in, paired wk-4 0/22). Google Ads YAMLs PAUSED 2026-11-25 (2d7c9b85b); Leapd/Meta pause still unconfirmed.
+- (2026-12-08) After the next Habits build, confirm Crashlytics drops for PhoneNumberInput getValue-null
+  (53d22425b) and the findShadowNodeByTag SIGSEGV (02aa3b97e).
 
 ## Environment Notes
 - Prod DB: use the prod-db skill (scripts/prod-query, read-only); never hand-roll pg scripts.
