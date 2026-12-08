@@ -28,13 +28,11 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/direct-messages`,
+        // No `fromUserId`: messages-service takes the sender from `x-userid`, which restRequest sets
+        // from the decoded token (#3349, #3363).
         data: {
             message: data.message,
             toUserId: data.to.id,
-            // Still sent, but always the token's id: messages-service ignores it now (#3349), and a
-            // messages-service pod from before that change, rolling in the same deploy wave as this
-            // one, needs it for the NOT NULL sender column. Drop it once both have shipped.
-            fromUserId: sender.id,
             isUnread: !data.to.socketId, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
@@ -144,13 +142,10 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
+        // No `fromUserId`: messages-service takes the sender from `x-userid` (#3349, #3363).
         data: {
             forumId: data.roomId,
             message: data.message,
-            // Still sent, but always the token's id: messages-service ignores it now (#3349), and a
-            // messages-service pod from before that change, rolling in the same deploy wave as this
-            // one, needs it for the NOT NULL sender column. Drop it once both have shipped.
-            fromUserId: sender.id,
             isUnread: false, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
