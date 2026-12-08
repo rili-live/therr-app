@@ -1142,7 +1142,7 @@ backend change needed — it refuses to treat Play's own
   reprice the Founder Pass.** Split out of the item above, because only the product, base plans and
   offer were confirmed. Starting points: MX$49/mo, MX$299/yr, Founder Pass ~MX$199. Reprice
   `habits_lifetime_founder` to **$19.99**. Set these by hand rather than letting Play auto-convert.
-- [ ] (2026-12-08, plus-launch #3274) **Confirm the Play Console side of RTDN.** The item below
+- [x] (2026-12-08, plus-launch #3274) **Confirm the Play Console side of RTDN.** _(Confirmed 2026-12-08: the founder cancelled a real Plus trial (GPA.3393-5865-5730-52288) in the Play Store, and its row read `SUBSCRIPTION_STATE_CANCELED` within a minute, hours before the 14:00 UTC digest could have changed it. That purchase was not a test purchase. It expires 2026-12-15; check that `HABITS_PREMIUM` is gone from that account then.)_ The item below
   proves the server half (the endpoint answers 401). It does not prove that Monetization setup →
   Real-time developer notifications names the Terraform topic. Set it there, press **Send test
   notification**, and look for `Handled a Play billing notification` with `rtdn.kind: testNotification`
@@ -1172,6 +1172,10 @@ backend change needed — it refuses to treat Play's own
   (`hasHabitsPremiumEntitlement`), so an admin account sees the subscribed card and no buy button.
   The test also checks the "Manage subscription" link on the subscribed card and in Settings: it
   should open Play's subscription page for `habits_premium_monthly`.
+  Before the run, add the Google account **the Play Store has selected on the phone** under License
+  testing. The first purchase (2026-12-08) used a different Play account, so it was a real 7-day
+  trial (`isTest = false`) and did not show under the account the founder checked. On a test purchase
+  the Play sheet shows "Test card, always approves".
 
 > Skills (`/quality-peer-review`, `/quality-peer-review-niche`, `/seo-audit`,
 > `/security-review`, `/db-migration-scaffold`) append items to this section
