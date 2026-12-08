@@ -3454,6 +3454,7 @@
             "ownedWithNumber": "Eres el fundador n.º {number}.",
             "entitledTitle": "Todo listo",
             "soldOut": "Todos los lugares de fundador ya fueron reclamados.",
+            "founderEnded": "El Pase de Fundador estuvo a la venta hasta el 31 de enero de 2027.",
             "unavailableTitle": "Todavía no hay nada que comprar aquí",
             "unavailable": "Esta oferta no está disponible en tu dispositivo en este momento.",
             "success": {

@@ -3454,6 +3454,7 @@
             "ownedWithNumber": "Tu es le fondateur nº {number}.",
             "entitledTitle": "Tout est prêt",
             "soldOut": "Toutes les places de fondateur ont été réclamées.",
+            "founderEnded": "Le Passe Fondateur était en vente jusqu'au 31 janvier 2027.",
             "unavailableTitle": "Rien à acheter ici pour le moment",
             "unavailable": "Cette offre n'est pas disponible sur ton appareil pour le moment.",
             "success": {

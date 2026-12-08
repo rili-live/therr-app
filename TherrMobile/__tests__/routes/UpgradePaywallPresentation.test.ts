@@ -1,6 +1,7 @@
 import { it, describe, expect } from '@jest/globals';
 
 import {
+    getFounderUnavailableKey,
     getPaywallLimitSubtitleKey,
     getPaywallSubtitleKey,
     formatSeatCount,
@@ -122,5 +123,22 @@ describe('getPaywallLimitSubtitleKey', () => {
     it('offers "Plus for life" at the cap only while the Founder Pass can be bought', () => {
         expect(getPaywallLimitSubtitleKey(true)).toBe('pages.upgrade.limitSubtitle');
         expect(getPaywallLimitSubtitleKey(false)).toBe('pages.upgrade.limitSubtitlePlus');
+    });
+});
+
+describe('getFounderUnavailableKey', () => {
+    const endsAt = '2027-02-01T08:00:00.000Z';
+
+    it('says the offer ended, not that the seats ran out, once the end date has passed', () => {
+        expect(getFounderUnavailableKey(endsAt, Date.parse(endsAt))).toBe('pages.upgrade.founderEnded');
+    });
+
+    it('says the seats ran out before the end date', () => {
+        expect(getFounderUnavailableKey(endsAt, Date.parse(endsAt) - 1)).toBe('pages.upgrade.soldOut');
+    });
+
+    it('falls back to sold out when the server sent no end date', () => {
+        expect(getFounderUnavailableKey(undefined, Date.now())).toBe('pages.upgrade.soldOut');
+        expect(getFounderUnavailableKey(null)).toBe('pages.upgrade.soldOut');
     });
 });

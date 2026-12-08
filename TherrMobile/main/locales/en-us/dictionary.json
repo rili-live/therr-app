@@ -3454,6 +3454,7 @@
             "ownedWithNumber": "You are founder #{number}.",
             "entitledTitle": "You're all set",
             "soldOut": "All founder spots have been claimed.",
+            "founderEnded": "The Founder Pass was sold until January 31, 2027.",
             "unavailableTitle": "Nothing to buy here yet",
             "unavailable": "This offer is not available on your device right now.",
             "success": {

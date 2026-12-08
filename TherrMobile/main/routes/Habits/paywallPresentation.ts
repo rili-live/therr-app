@@ -116,3 +116,21 @@ export const getPaywallSubtitleKey = ({ ownsFounderPass, isEntitled, isFounderOf
 export const getPaywallLimitSubtitleKey = (isFounderOffered: boolean): string => (isFounderOffered
     ? 'pages.upgrade.limitSubtitle'
     : 'pages.upgrade.limitSubtitlePlus');
+
+/**
+ * Why the Founder Pass cannot be bought, for the seat caption. The server folds the
+ * end date into `isSoldOut` (`habitsLifetime.ts`) so that deployed clients hide the CTA
+ * when the date passes. That leaves "All founder spots have been claimed" as the reason
+ * given, which after 2027-01-31 is false: the offer ended, the seats did not run out.
+ * `endsAt` tells the two apart.
+ */
+export const getFounderUnavailableKey = (
+    endsAtIso: string | null | undefined,
+    now: number = Date.now(),
+): string => {
+    const endsAt = endsAtIso ? Date.parse(endsAtIso) : NaN;
+
+    return Number.isFinite(endsAt) && now >= endsAt
+        ? 'pages.upgrade.founderEnded'
+        : 'pages.upgrade.soldOut';
+};
