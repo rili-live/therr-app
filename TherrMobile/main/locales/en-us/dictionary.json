@@ -2121,12 +2121,12 @@
                 "founder": "Founding member",
                 "founderWithNumber": "Founder #{number}",
                 "premium": "Premium",
-                "premiumBody": "Billed monthly. Every feature unlocked.",
+                "premiumBody": "Plus subscription. Every feature unlocked.",
                 "entitledBody": "Every feature unlocked, for life.",
                 "founderOfferTitle": "Get Plus for life",
                 "founderOfferBody": "One payment, nothing to renew. {remaining} founder spots left.",
                 "premiumOfferTitle": "Go premium",
-                "premiumOfferBody": "Unlimited habits and pacts, billed monthly. Cancel anytime."
+                "premiumOfferBody": "Unlimited habits and pacts, monthly or yearly. Cancel anytime."
             }
         },
         "socialSync": {
@@ -3477,6 +3477,7 @@
                 "subscribing": "Starting subscription…",
                 "unavailable": "Plus is not available on this device right now.",
                 "owned": "You have an active Plus subscription.",
+                "manageSubscription": "Manage subscription in Google Play",
                 "success": {
                     "title": "You are all set",
                     "message": "Plus unlocked. Thank you for supporting Friends with Habits."

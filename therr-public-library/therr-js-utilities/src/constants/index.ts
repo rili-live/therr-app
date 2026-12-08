@@ -8,7 +8,13 @@ import Reactions from './Reactions';
 import {
     DIRECT_MESSAGE_REACTIONS,
     IDirectMessageReaction,
+    IReactionSummary,
+    applyMyReaction,
+    getMyReaction,
+    getNextReaction,
     isDirectMessageReaction,
+    isReactableMessage,
+    summarizeReactions,
 } from './directMessages';
 import LogLevelMap, { ILogLevel } from './LogLevelMap';
 import {
@@ -168,7 +174,13 @@ export {
     AccessLevels,
     DIRECT_MESSAGE_REACTIONS,
     IDirectMessageReaction,
+    IReactionSummary,
+    applyMyReaction,
+    getMyReaction,
+    getNextReaction,
     isDirectMessageReaction,
+    isReactableMessage,
+    summarizeReactions,
     BrandVariations,
     BRAND_THOUGHTS_VISIBILITY,
     BRAND_NAMES,

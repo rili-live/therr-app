@@ -1,8 +1,8 @@
 # HABITS — Payment Workflow
 
-**Status:** Founder Pass live; Plus subscription built, awaiting its Play product
+**Status:** Founder Pass live; Plus product, base plans and trial offer created in Play Console 2026-12-08; license-tester run pending
 **Owner:** Solo founder
-**Last Updated:** 2026-11-30
+**Last Updated:** 2026-12-08
 
 ## Pricing decision (2026-11-29, #3275)
 
@@ -196,17 +196,20 @@ CTA (`isStoreConfigured: false`) rather than showing a button that cannot work.
 
 ## Still to do
 
-- **Play Console setup.** Create the `habits_lifetime_founder` product, create
-  the service account, add license testers. IAP does not function until the app
-  is published on a track.
-- **Data Safety form.** `HABITS_PLAY_LISTING.md` currently declares Financial
-  info "No" and Purchase history "No" on the grounds that there is no payment
-  path. Adding IAP changes that answer.
-- **Refund / revocation: built (#3274), needs its infrastructure.** The daily
-  digest re-reads expiring subscriptions and `voidedpurchases.list` and removes
-  only `HABITS_PREMIUM` / `HABITS_LIFETIME`; `POST /habits/billing/rtdn` does the
-  same within seconds once the Pub/Sub topic and push subscription exist
-  (therr-infra-terraform, see § Manual Operational Follow-ups).
+- **Play Console setup.** Done: the founder product, the service account and the Plus
+  subscription (2026-12-08). Still open: explicit MXN/CAD prices, the $19.99 Founder Pass
+  reprice, and the license-tester run (§ Manual Operational Follow-ups).
+- **Data Safety form.** The new answers (Purchase history collected; payment card details
+  handled by Google) are written in `HABITS_PLAY_LISTING.md` on `niche/HABITS-general`.
+  They still need pasting into Play Console.
+- **Refund / revocation: live (#3274).** The daily digest re-reads expiring
+  subscriptions and `voidedpurchases.list` and removes only `HABITS_PREMIUM` /
+  `HABITS_LIFETIME`; `POST /habits/billing/rtdn` does the same within seconds. Confirming the
+  Play Console RTDN topic with a test notification is still a manual follow-up.
+- **Manage subscription.** The paywall's subscribed card and Settings deep-link to
+  Play's subscription center (`play.google.com/store/account/subscriptions?sku=…&package=…`),
+  which is where Play expects a subscriber to cancel or change plan. The app never cancels a
+  subscription itself.
 - **iOS.** The `platform` column and the client's `platform` field are in place;
   StoreKit verification is not.
 
@@ -218,7 +221,11 @@ CTA (`isStoreConfigured: false`) rather than showing a button that cannot work.
   replay, sold-out, access-level merge), `tests/unit/habitCapacity.test.ts`
   (exemptions, fail-open).
 - **On device:** requires a license tester and a build on a Play track.
-  `purchaseType: 1` in the Play response marks a test purchase.
+  On a one-time product, `purchaseType: 0` marks a test purchase (`1` is promo; see
+  `api/googlePlay.ts`). A test subscription carries `testPurchase` instead. Test renewals are
+  fast: the trial lasts about 3 minutes, monthly renews about every 5, annual about every 30.
+- **Use a non-admin account.** `SUPER_ADMIN` counts as entitled, so an admin account sees
+  the subscribed card and never reaches a buy button.
 - **Gate:** create habits up to `HABITS_FREE_HABIT_LIMIT`; the next request
   returns 402. Archive one and it succeeds.
 - **Replay:** submit the same `purchaseToken` from a second account — expect
