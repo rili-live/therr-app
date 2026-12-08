@@ -25,6 +25,9 @@ jest.mock('../../main/utilities/habitsBilling', () => {
         endBilling: jest.fn(() => Promise.resolve()),
         initBilling: jest.fn(() => Promise.resolve(true)),
         isBillingSupported: jest.fn(() => true),
+        // Platform.OS is 'ios' under Jest; the link is Android-only in the app.
+        canManageSubscription: jest.fn(() => true),
+        openManageSubscription: jest.fn(() => Promise.resolve(true)),
         fetchFounderProduct: jest.fn(() => Promise.resolve({
             displayPrice: '$19.99',
             oneTimePurchaseOfferDetails: { priceAmountMicros: '19990000', priceCurrencyCode: 'USD' },
@@ -67,7 +70,7 @@ jest.mock('../../main/utilities/habitsBilling', () => {
 });
 
 import { UpgradePaywall } from '../../main/routes/Habits/UpgradePaywall';
-import { requestSubscriptionPurchase } from '../../main/utilities/habitsBilling';
+import { openManageSubscription, requestSubscriptionPurchase } from '../../main/utilities/habitsBilling';
 
 /**
  * The redesigned paywall: one founder hero card, one quieter monthly card, and
@@ -292,6 +295,36 @@ describe('UpgradePaywall — redesigned layout', () => {
         expect(lines.some((line) => line.startsWith('Get Plus for life'))).toBe(false);
         expect(lines.some((line) => line.startsWith('Subscribe'))).toBe(false);
         expect(findButtons(component)).toHaveLength(1);
+        // A founder with no subscription has nothing to manage in Play.
+        expect(lines).not.toContain('Manage subscription in Google Play');
+    });
+
+    it('links a Plus subscriber to Play\'s subscription center to cancel or change plan', async () => {
+        const subscribed = {
+            ...PREMIUM_OFFER,
+            isEntitled: true,
+            subscription: { productId: 'habits_premium_monthly', status: 'active', basePlanId: 'annual' },
+        };
+        const component = await renderPaywall(buildProps({
+            habits: { lifetimeOffer: { ...LIFETIME_OFFER, isEntitled: true }, premiumOffer: subscribed },
+            getPremiumOffer: jest.fn(() => Promise.resolve(subscribed)),
+        }));
+        const lines = getTextLines(component);
+
+        expect(lines).toContain('You have an active Plus subscription.');
+        expect(lines).toContain('Manage subscription in Google Play');
+        // The Founder Pass headline is not theirs: they will be billed again.
+        expect(lines).not.toContain('Pay once. Plus for life.');
+        expect(lines).toContain('Unlimited habits, and streak protection when life gets in the way.');
+
+        const link = component.root.find(
+            (node: any) => node.props?.accessibilityRole === 'link' && typeof node.props?.onPress === 'function',
+        );
+        await act(async () => {
+            link.props.onPress();
+        });
+
+        expect(openManageSubscription).toHaveBeenCalledWith('habits_premium_monthly');
     });
 
     it('still offers a way back when neither offer loaded', async () => {

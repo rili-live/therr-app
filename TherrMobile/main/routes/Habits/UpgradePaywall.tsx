@@ -16,6 +16,7 @@ import { IHabitsState, IUserState } from 'therr-react/types';
 import UsersActions from '../../redux/actions/UsersActions';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ReferralRewardCard from '../../components/Habits/ReferralRewardCard';
+import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
 import { logAppEvent } from '../../utilities/analyticsEvents';
@@ -23,10 +24,14 @@ import { buildStyles } from '../../styles';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import {
     formatSeatCount,
+    getFounderUnavailableKey,
     getFounderValueAnchorMonths,
     getSeatFillRatio,
+    getPaywallLimitSubtitleKey,
+    getPaywallSubtitleKey,
 } from './paywallPresentation';
 import {
+    canManageSubscription,
     endBilling,
     finishPurchase,
     fetchFounderProduct,
@@ -41,6 +46,7 @@ import {
     isBillingSupported,
     isUserCancelledPurchase,
     listPlusPlans,
+    openManageSubscription,
     requestFounderPurchase,
     requestSubscriptionPurchase,
     resolvePurchaseValue,
@@ -575,6 +581,45 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         this.props.navigation.goBack();
     };
 
+    handleManageSubscription = () => {
+        const premiumOffer = this.props.habits.premiumOffer;
+
+        logAppEvent('habits_manage_subscription_open', {
+            source: 'paywall',
+            userId: this.props.user.details?.id,
+        });
+        openManageSubscription(premiumOffer?.subscription?.productId || premiumOffer?.productId);
+    };
+
+    /**
+     * "Manage subscription in Google Play", for an account holding a Plus subscription.
+     * Cancelling or changing plan happens only in Play's subscription center, so this
+     * is the subscriber's way out. Shown even when the account is also a founder: someone
+     * who bought the Founder Pass while subscribed is still being billed and needs this link most.
+     */
+    renderManageSubscriptionLink = () => {
+        const { styles } = this.themeHabits;
+
+        if (!this.props.habits.premiumOffer?.subscription || !canManageSubscription()) {
+            return null;
+        }
+
+        return (
+            <Pressable
+                accessibilityRole="link"
+                style={({ pressed }) => [
+                    styles.paywallTextLink,
+                    pressed && styles.pressedOpacity,
+                ]}
+                onPress={this.handleManageSubscription}
+            >
+                <Text style={styles.paywallTextLinkLabel}>
+                    {this.translate('pages.upgrade.premium.manageSubscription')}
+                </Text>
+            </Pressable>
+        );
+    };
+
     renderBenefit = (label: string, iconStyle: any, textStyle: any) => (
         <View key={label} style={this.themeHabits.styles.paywallBenefitRow}>
             <FontAwesome5Icon name="check-circle" solid size={16} style={iconStyle} />
@@ -589,7 +634,15 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
      * ad. Arriving by choice, it leads with the offer.
      */
     renderHeader = () => {
-        const { route } = this.props;
+        const { route, habits } = this.props;
+        const lifetimeOffer = habits.lifetimeOffer;
+        const premiumOffer = habits.premiumOffer;
+        const isFounderOffered = shouldShowFounderCta(lifetimeOffer);
+        const subtitleKey = getPaywallSubtitleKey({
+            ownsFounderPass: !!lifetimeOffer?.purchase,
+            isEntitled: !!lifetimeOffer?.isEntitled || !!premiumOffer?.isEntitled,
+            isFounderOffered,
+        });
         const reason = route?.params?.reason;
         const isLimit = reason === 'habit-limit-reached';
         // The start window: slots are free but the next start was refused.
@@ -622,14 +675,14 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                     {!isLimit && !isStartLimit && this.translate('pages.upgrade.title')}
                 </Text>
                 <Text style={this.themeHabits.styles.dashboardSubtitle}>
-                    {isLimit && this.translate('pages.upgrade.limitSubtitle', {
+                    {isLimit && this.translate(getPaywallLimitSubtitleKey(isFounderOffered), {
                         limit: route?.params?.limit ?? '',
                     })}
                     {isStartLimit && this.translate('pages.upgrade.startLimitSubtitle', {
                         limit: startLimit ?? '',
                         days: startWindowDays ?? '',
                     })}
-                    {!isLimit && !isStartLimit && this.translate('pages.upgrade.subtitle')}
+                    {!isLimit && !isStartLimit && this.translate(subtitleKey)}
                 </Text>
             </View>
         );
@@ -705,7 +758,9 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 </View>
                 <Text style={styles.paywallSeatCaption}>
                     {lifetimeOffer.isSoldOut
-                        ? this.translate('pages.upgrade.soldOut')
+                        // `endsAt` is served by GET /habits/lifetime but not declared on
+                        // IHabitsLifetimeOffer (therr-react, a general-branch change), hence `any`.
+                        ? this.translate(getFounderUnavailableKey((lifetimeOffer as any).endsAt))
                         : this.translate('pages.upgrade.seatsRemaining', {
                             remaining: formatSeatCount(lifetimeOffer.remaining, locale),
                             total: formatSeatCount(lifetimeOffer.total, locale),
@@ -1004,6 +1059,8 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                             })(),
                             this.translate('pages.upgrade.done'),
                         )}
+
+                        {!isLoading && isEntitled && this.renderManageSubscriptionLink()}
 
                         {!isLoading && !isEntitled && this.renderFounderCard(canPurchase)}
 

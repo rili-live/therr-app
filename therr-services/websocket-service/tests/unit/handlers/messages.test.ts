@@ -30,13 +30,13 @@ describe('Messages Handler', () => {
                 const requestPayload = {
                     message: data.message,
                     toUserId: data.to.id,
-                    fromUserId: data.userId,
                     isUnread: !data.to.socketId,
                 };
 
                 expect(requestPayload.message).to.equal('Hello, world!');
                 expect(requestPayload.toUserId).to.equal('recipient-123');
-                expect(requestPayload.fromUserId).to.equal('sender-123');
+                // The sender rides on `x-userid` from the token, never in the body (#3349, #3363)
+                expect(requestPayload).to.not.have.property('fromUserId');
                 expect(requestPayload.isUnread).to.be.eq(false); // recipient is online
             });
 
@@ -193,7 +193,6 @@ describe('Messages Handler', () => {
                 const requestPayload = {
                     forumId: data.roomId,
                     message: data.message,
-                    fromUserId: data.userId,
                     isUnread: false,
                 };
 

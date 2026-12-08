@@ -240,6 +240,47 @@ $recent-chats-min-height: rem-calc(200px);
                         opacity: .55;
                         margin-top: .125rem;
                     }
+
+                    // DM reactions (#3353): the same chips as the mobile thread, tap to toggle
+                    .dm-reactions {
+                        display: flex;
+                        flex-wrap: wrap;
+                        gap: .25rem;
+                        margin-top: .25rem;
+                    }
+
+                    .dm-reaction-chip {
+                        display: inline-flex;
+                        align-items: center;
+                        gap: .125rem;
+                        padding: .0625rem .4375rem;
+                        border: 1px solid rgba(127, 127, 127, .35);
+                        border-radius: 1rem;
+                        background: rgba(127, 127, 127, .12);
+                        color: inherit;
+                        font-size: .8125rem;
+                        line-height: 1.4;
+                        cursor: pointer;
+
+                        &.is-mine {
+                            border-color: currentColor;
+                            background: rgba(127, 127, 127, .3);
+                            font-weight: 600;
+                        }
+
+                        &:disabled {
+                            cursor: default;
+                        }
+
+                        &:focus-visible {
+                            outline: 2px solid currentColor;
+                            outline-offset: 1px;
+                        }
+                    }
+
+                    .dm-reaction-count {
+                        font-size: .6875rem;
+                    }
                 }
 
                 .message-left {
@@ -268,6 +309,10 @@ $recent-chats-min-height: rem-calc(200px);
 
                     .dm-date {
                         text-align: right;
+                    }
+
+                    .dm-reactions {
+                        justify-content: flex-end;
                     }
                 }
             }

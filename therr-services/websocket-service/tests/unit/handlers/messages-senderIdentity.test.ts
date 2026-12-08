@@ -41,7 +41,7 @@ describe('Socket message sender identity (#3349)', () => {
         }, token);
         await flush();
 
-        expect(rest.args[0][1].data.fromUserId).to.equal('caller-id');
+        expect(rest.args[0][1].data).to.not.have.property('fromUserId');
         const [type, action] = broadcastEmit.args[0];
         expect(type).to.equal(SOCKET_MIDDLEWARE_ACTION);
         expect(action.data.contextUserId).to.equal('caller-id');
@@ -76,7 +76,7 @@ describe('Socket message sender identity (#3349)', () => {
         }, token);
         await flush();
 
-        expect(rest.args[0][1].data.fromUserId).to.equal('caller-id');
+        expect(rest.args[0][1].data).to.not.have.property('fromUserId');
         expect(broadcastEmit.args[0][1].data.message.fromUserName).to.equal('caller');
         expect(rest.args[1][1].data.excludedMembers).to.deep.equal(['caller-id']);
     });
