@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import unless from 'express-unless';
 import { hasValidStandardClaims } from 'therr-js-utilities/constants';
 import handleHttpError from '../utilities/handleHttpError';
+import { isTokenRevoked } from '../store/redisClient';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
@@ -15,7 +16,7 @@ if (!JWT_SECRET) {
 const authenticateOptional = async (req, res, next) => {
     try {
         if (req.headers.authorization?.split(' ')[0] === 'Bearer') {
-            await new Promise((resolve, reject) => {
+            const verified: any = await new Promise((resolve, reject) => {
                 jwt.verify(req.headers.authorization.split(' ')[1], JWT_SECRET, (err, decoded) => {
                     if (err) {
                         return reject(err);
@@ -31,14 +32,20 @@ const authenticateOptional = async (req, res, next) => {
                         return reject(claimErr);
                     }
 
-                    req['x-userid'] = decoded.id;
-                    req['x-username'] = decoded.userName;
-                    req['x-user-access-levels'] = decoded.accessLevels ? JSON.stringify(decoded.accessLevels) : '[]';
-                    req['x-organizations'] = decoded.organizations ? JSON.stringify(decoded.organizations) : '{}';
-
-                    return resolve('');
+                    return resolve(decoded);
                 });
             });
+
+            // A revoked token (logged out, or minted before a password change) identifies no one,
+            // so the request continues anonymously rather than as that user. Not an error: this
+            // middleware fronts sign-in, and a client still holding a stale token must be able to
+            // sign in again.
+            if (!await isTokenRevoked(verified)) {
+                req['x-userid'] = verified.id;
+                req['x-username'] = verified.userName;
+                req['x-user-access-levels'] = verified.accessLevels ? JSON.stringify(verified.accessLevels) : '[]';
+                req['x-organizations'] = verified.organizations ? JSON.stringify(verified.organizations) : '{}';
+            }
         }
 
         // Authentication with this middleware is optional, so continue forward even if no authorization header exists
