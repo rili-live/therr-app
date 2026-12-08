@@ -154,7 +154,11 @@
       "inputPlaceholder": "Enter a message...",
       "welcome": "This is the start of a new conversation...",
       "panelTitle": "Messaging",
-      "noRecentConversations": "No recent conversations"
+      "noRecentConversations": "No recent conversations",
+      "reactions": {
+        "reactWith": "React with {emoji}",
+        "removeMine": "Remove your {emoji} reaction"
+      }
     },
     "messagesMenu": {
       "buttons": {
