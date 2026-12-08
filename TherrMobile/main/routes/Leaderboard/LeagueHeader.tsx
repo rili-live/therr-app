@@ -94,41 +94,41 @@ const LeagueHeader = ({
             <View style={styles.leagueHeaderBody}>
                 {
                     league.promoteCount > 0 && nextLeague
-                && <View style={styles.leagueZoneLine}>
-                    <FontAwesome5Icon name="arrow-up" size={12} color={LEAGUE_ZONE_COLORS.promote} />
-                    <Text style={styles.leagueZoneText}>
-                        {translate('pages.leaderboard.leagues.promotionZone', {
-                            count: league.promoteCount,
-                            league: translate(getLeagueNameKey(brand, nextLeague.id)),
-                        })}
-                    </Text>
-                </View>
+                    && <View style={styles.leagueZoneLine}>
+                        <FontAwesome5Icon name="arrow-up" size={12} color={LEAGUE_ZONE_COLORS.promote} />
+                        <Text style={styles.leagueZoneText}>
+                            {translate('pages.leaderboard.leagues.promotionZone', {
+                                count: league.promoteCount,
+                                league: translate(getLeagueNameKey(brand, nextLeague.id)),
+                            })}
+                        </Text>
+                    </View>
                 }
                 {
                     league.demoteCount > 0 && previousLeague
-                && <View style={styles.leagueZoneLine}>
-                    <FontAwesome5Icon name="arrow-down" size={12} color={LEAGUE_ZONE_COLORS.demote} />
-                    <Text style={styles.leagueZoneText}>
-                        {translate('pages.leaderboard.leagues.demotionZone', {
-                            count: league.demoteCount,
-                            league: translate(getLeagueNameKey(brand, previousLeague.id)),
-                        })}
-                    </Text>
-                </View>
+                    && <View style={styles.leagueZoneLine}>
+                        <FontAwesome5Icon name="arrow-down" size={12} color={LEAGUE_ZONE_COLORS.demote} />
+                        <Text style={styles.leagueZoneText}>
+                            {translate('pages.leaderboard.leagues.demotionZone', {
+                                count: league.demoteCount,
+                                league: translate(getLeagueNameKey(brand, previousLeague.id)),
+                            })}
+                        </Text>
+                    </View>
                 }
                 {
                     !nextLeague
-                && <View style={styles.leagueZoneLine}>
-                    <FontAwesome5Icon name="crown" size={12} color={current.color} />
-                    <Text style={styles.leagueZoneText}>{translate('pages.leaderboard.leagues.topLeague')}</Text>
-                </View>
+                    && <View style={styles.leagueZoneLine}>
+                        <FontAwesome5Icon name="crown" size={12} color={current.color} />
+                        <Text style={styles.leagueZoneText}>{translate('pages.leaderboard.leagues.topLeague')}</Text>
+                    </View>
                 }
                 {
                     isFrozen
-                && <View style={styles.leagueZoneLine}>
-                    <FontAwesome5Icon name="hourglass-half" size={12} color={current.color} />
-                    <Text style={styles.leagueZoneText}>{translate('pages.leaderboard.leagues.tooSmall')}</Text>
-                </View>
+                    && <View style={styles.leagueZoneLine}>
+                        <FontAwesome5Icon name="hourglass-half" size={12} color={current.color} />
+                        <Text style={styles.leagueZoneText}>{translate('pages.leaderboard.leagues.tooSmall')}</Text>
+                    </View>
                 }
             </View>
         </View>

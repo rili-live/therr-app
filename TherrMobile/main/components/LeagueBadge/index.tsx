@@ -88,7 +88,6 @@ const LeagueBadge = ({
                 {art.shapes.map((shape, index) => (
                     <Path
                         // The shape list is fixed for a given league, so its order is a stable key.
-
                         key={index}
                         d={shape.d}
                         fill={shape.fill || 'none'}
