@@ -313,6 +313,9 @@ describe('UpgradePaywall — redesigned layout', () => {
 
         expect(lines).toContain('You have an active Plus subscription.');
         expect(lines).toContain('Manage subscription in Google Play');
+        // The Founder Pass headline is not theirs: they will be billed again.
+        expect(lines).not.toContain('Pay once. Plus for life.');
+        expect(lines).toContain('Unlimited habits, and streak protection when life gets in the way.');
 
         const link = component.root.find(
             (node: any) => node.props?.accessibilityRole === 'link' && typeof node.props?.onPress === 'function',

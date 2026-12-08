@@ -78,3 +78,59 @@ export const formatSeatCount = (value: number | undefined | null, locale: string
         return `${value}`;
     }
 };
+
+export interface IPaywallHeaderState {
+    /** The account bought the Founder Pass (a lifetime purchase is on record). */
+    ownsFounderPass: boolean;
+    /** The account is entitled to Plus by any route: subscription, founder, referral reward, admin. */
+    isEntitled: boolean;
+    /** The Founder Pass is purchasable right now (`shouldShowFounderCta`). */
+    isFounderOffered: boolean;
+}
+
+/**
+ * The header subtitle key for the paywall when it was opened by choice (not by a
+ * 402, which has its own limit copy).
+ *
+ * "Pay once. Plus for life." describes only the Founder Pass. It used to show to
+ * everyone, including a Plus subscriber who will be billed again, and it would have
+ * kept showing after the pass ends. It now shows only to a founder, and the offer
+ * line names the founder option only while that option is on offer.
+ */
+export const getPaywallSubtitleKey = ({ ownsFounderPass, isEntitled, isFounderOffered }: IPaywallHeaderState): string => {
+    if (ownsFounderPass) {
+        return 'pages.upgrade.subtitle';
+    }
+
+    if (!isEntitled && isFounderOffered) {
+        return 'pages.upgrade.subtitleChoice';
+    }
+
+    return 'pages.upgrade.subtitlePlus';
+};
+
+/**
+ * The 402 ("you've reached the free limit") subtitle key. It offers "Plus for life" only
+ * while the Founder Pass can actually be bought, and plain "Plus" otherwise.
+ */
+export const getPaywallLimitSubtitleKey = (isFounderOffered: boolean): string => (isFounderOffered
+    ? 'pages.upgrade.limitSubtitle'
+    : 'pages.upgrade.limitSubtitlePlus');
+
+/**
+ * Why the Founder Pass cannot be bought, for the seat caption. The server folds the
+ * end date into `isSoldOut` (`habitsLifetime.ts`) so that deployed clients hide the CTA
+ * when the date passes. That leaves "All founder spots have been claimed" as the reason
+ * given, which after 2027-01-31 is false: the offer ended, the seats did not run out.
+ * `endsAt` tells the two apart.
+ */
+export const getFounderUnavailableKey = (
+    endsAtIso: string | null | undefined,
+    now: number = Date.now(),
+): string => {
+    const endsAt = endsAtIso ? Date.parse(endsAtIso) : NaN;
+
+    return Number.isFinite(endsAt) && now >= endsAt
+        ? 'pages.upgrade.founderEnded'
+        : 'pages.upgrade.soldOut';
+};
