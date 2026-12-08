@@ -8,6 +8,7 @@ jest.mock('../../../services/UsersService', () => ({
     __esModule: true,
     default: {
         update: jest.fn(),
+        changePassword: jest.fn(),
     },
 }));
 
@@ -155,5 +156,79 @@ describe('UsersActions.update — Redux settings dispatch scoping', () => {
             ([action]) => action?.type === SocketClientActionTypes.UPDATE_USER,
         );
         expect(updateDispatch[0].data.settings.settingsPushLeaderboardAlerts).toBe(false);
+    });
+});
+
+// A password change signs every session out, this device's included, and answers with new
+// tokens for this device. Dropping them signs the user out at their next request.
+describe('UsersActions — adopting the tokens a password change answers with', () => {
+    const findIdTokenDispatch = (dispatch: jest.Mock) => dispatch.mock.calls.find(
+        ([action]) => action?.type === SocketClientActionTypes.UPDATE_USER && action.data?.details?.idToken,
+    );
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        nativeStorage.getItem.mockResolvedValue('{}');
+    });
+
+    it('update: stores the new refresh token under its own key and the idToken in redux', async () => {
+        (UsersService.update as jest.Mock).mockResolvedValue({
+            data: { ...serverUser, idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+        });
+        const dispatch = jest.fn();
+        await createActions().update('u1', { oldPassword: 'a', password: 'b' })(dispatch);
+
+        expect(nativeStorage.setItem).toHaveBeenCalledWith('therrRefreshToken', 'new-refresh-token');
+        expect(findIdTokenDispatch(dispatch)[0].data.details.idToken).toBe('new-id-token');
+    });
+
+    it('update: keeps the refresh token out of the stored user object', async () => {
+        (UsersService.update as jest.Mock).mockResolvedValue({
+            data: { ...serverUser, idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+        });
+        await createActions().update('u1', { oldPassword: 'a', password: 'b' })(jest.fn());
+
+        const storedUsers = nativeStorage.setItem.mock.calls
+            .filter(([key]) => key === 'therrUser')
+            .map(([, value]) => JSON.parse(value));
+        expect(storedUsers.length).toBeGreaterThan(0);
+        storedUsers.forEach((user) => {
+            expect(user.refreshToken).toBeUndefined();
+            expect(user.idToken).toBe('new-id-token');
+        });
+    });
+
+    it('update: touches no token for an ordinary profile save', async () => {
+        (UsersService.update as jest.Mock).mockResolvedValue({ data: serverUser });
+        const dispatch = jest.fn();
+        await createActions().update('u1', { firstName: 'New' })(dispatch);
+
+        expect(nativeStorage.setItem).not.toHaveBeenCalledWith('therrRefreshToken', expect.anything());
+        expect(findIdTokenDispatch(dispatch)).toBeUndefined();
+    });
+
+    it('changePassword: adopts both tokens', async () => {
+        (UsersService.changePassword as jest.Mock).mockResolvedValue({
+            data: { idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+        });
+        const dispatch = jest.fn();
+        await createActions().changePassword({
+            oldPassword: 'a', newPassword: 'b', email: 'u1@test.com', userName: 'user1',
+        })(dispatch);
+
+        expect(nativeStorage.setItem).toHaveBeenCalledWith('therrRefreshToken', 'new-refresh-token');
+        expect(nativeStorage.setItem).toHaveBeenCalledWith('therrUser', JSON.stringify({ idToken: 'new-id-token' }));
+        expect(findIdTokenDispatch(dispatch)[0].data.details.idToken).toBe('new-id-token');
+    });
+
+    it('changePassword: leaves the session alone when an older server answers without tokens', async () => {
+        (UsersService.changePassword as jest.Mock).mockResolvedValue({ data: '' });
+        const dispatch = jest.fn();
+        await createActions().changePassword({
+            oldPassword: 'a', newPassword: 'b', email: 'u1@test.com', userName: 'user1',
+        })(dispatch);
+
+        expect(nativeStorage.setItem).not.toHaveBeenCalled();
+        expect(dispatch).not.toHaveBeenCalled();
     });
 });
