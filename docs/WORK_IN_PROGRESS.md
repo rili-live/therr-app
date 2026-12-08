@@ -1131,13 +1131,22 @@ backend change needed — it refuses to treat Play's own
 
 ## Skill-generated items (auto-appended)
 
-- [ ] (2026-11-30, plus-launch #3275) **Create the Plus subscription in Play Console** (founder confirmed
-  it was never created). Product `habits_premium_monthly` on `com.therr.habits` with two base plans:
+- [x] (2026-11-30, plus-launch #3275) **Create the Plus subscription in Play Console** _(Done 2026-12-08:
+  the founder created and activated both base plans and the trial offer. Before that,
+  `habits.subscription_purchases` held 0 rows, so no subscription had ever been verified in prod.)_
+  Product `habits_premium_monthly` on `com.therr.habits` with two base plans:
   `annual` at **$24.99** (auto-renewing, yearly) carrying a **7-day free-trial offer tagged `trial`**
-  (eligibility: new customers), and `monthly` at **$3.99**. Set **MXN and CAD explicitly** on every
-  Habits product (starting points MX$49/mo, MX$299/yr; Founder Pass ~MX$199) rather than
-  auto-converting. Reprice the Founder Pass (`habits_lifetime_founder`) to **$19.99**. **Do not
-  activate the trial until the #3274 deploy and the RTDN setup below are live.**
+  (eligibility: new customers), and `monthly` at **$3.99**. The base plan ids must be exactly `annual`
+  and `monthly`: `listPlusPlans` drops any base plan it does not know, without an error.
+- [ ] (2026-12-08, plus-launch #3275) **Set MXN and CAD explicitly on every Habits product and
+  reprice the Founder Pass.** Split out of the item above, because only the product, base plans and
+  offer were confirmed. Starting points: MX$49/mo, MX$299/yr, Founder Pass ~MX$199. Reprice
+  `habits_lifetime_founder` to **$19.99**. Set these by hand rather than letting Play auto-convert.
+- [x] (2026-12-08, plus-launch #3274) **Confirm the Play Console side of RTDN.** _(Confirmed 2026-12-08: the founder cancelled a real Plus trial (GPA.3393-5865-5730-52288) in the Play Store, and its row read `SUBSCRIPTION_STATE_CANCELED` within a minute, hours before the 14:00 UTC digest could have changed it. That purchase was not a test purchase. It expires 2026-12-15; check that `HABITS_PREMIUM` is gone from that account then.)_ The item below
+  proves the server half (the endpoint answers 401). It does not prove that Monetization setup →
+  Real-time developer notifications names the Terraform topic. Set it there, press **Send test
+  notification**, and look for `Handled a Play billing notification` with `rtdn.kind: testNotification`
+  in the users-service logs. Until then, a cancellation or refund is revoked only by the daily digest pass.
 - [x] (2026-11-30, plus-launch #3274) **Wire Play RTDN.** _(Done 2026-12-01: #3326 put both env vars on prod users-service; the endpoint now answers an unauthenticated POST with 401, not 503.)_ In therr-infra-terraform (write the change,
   review, then apply): a Pub/Sub topic, `google-play-developer-notifications@system.gserviceaccount.com`
   as Publisher on it, and a **push** subscription to
@@ -1159,6 +1168,14 @@ backend change needed — it refuses to treat Play's own
   renewal cycle (RTDN) or by the next digest; buy `annual` and confirm the row records
   `basePlanId = 'annual'` and a 201; refund a test founder purchase and confirm `HABITS_LIFETIME`
   is removed by the next digest. Check the digest response's `billingReconcile` counters.
+  Test from a **new, non-admin** app account. `SUPER_ADMIN` counts as entitled
+  (`hasHabitsPremiumEntitlement`), so an admin account sees the subscribed card and no buy button.
+  The test also checks the "Manage subscription" link on the subscribed card and in Settings: it
+  should open Play's subscription page for `habits_premium_monthly`.
+  Before the run, add the Google account **the Play Store has selected on the phone** under License
+  testing. The first purchase (2026-12-08) used a different Play account, so it was a real 7-day
+  trial (`isTest = false`) and did not show under the account the founder checked. On a test purchase
+  the Play sheet shows "Test card, always approves".
 
 > Skills (`/quality-peer-review`, `/quality-peer-review-niche`, `/seo-audit`,
 > `/security-review`, `/db-migration-scaffold`) append items to this section
@@ -1265,8 +1282,11 @@ backend change needed — it refuses to treat Play's own
   at 14:00 UTC (09:00 CDT), so this push lands in the morning — and that is deliberate, not
   a scheduling bug to fix; see the "do not move the digest off 14:00 UTC" note under
   § Habits push pipeline.
-- [ ] (2026-08-15, habits-production-readiness) **Create the Google Play in-app product before
-  the paywall can work.** Product id `habits_lifetime_founder` on `com.therr.habits`, one-time
+- [x] (2026-08-15, habits-production-readiness) **Create the Google Play in-app product before
+  the paywall can work.** _(Done: the Founder Pass is live, per HABITS_PAYMENT_WORKFLOW.md. The
+  Plus subscription was created on 2026-12-08, and Play exposes subscription products only after an
+  artifact declaring `com.android.vending.BILLING` is on a track. Its $19.99 reprice is tracked in
+  the 2026-12-08 MXN/CAD item.)_ Product id `habits_lifetime_founder` on `com.therr.habits`, one-time
   **non-consumable**, $20 USD, active. In-app products do not resolve until the app is published
   on a track, so this must happen on the same release that ships the paywall. If the id differs
   from the default, set `HABITS_LIFETIME_PRODUCT_ID` to match — the server validates the id on
@@ -1277,32 +1297,37 @@ backend change needed — it refuses to treat Play's own
   one built from the manifest change in `TherrMobile/android/app/src/main/AndroidManifest.xml` —
   bump `versionCode` past whatever is already on the track, `npm run build:release`, and upload to
   internal testing before trying to create the product.
-- [ ] (2026-08-15, habits-production-readiness) **Create a Play Console service account and set
+- [x] (2026-08-15, habits-production-readiness) **Create a Play Console service account and set
   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` + `GOOGLE_PLAY_PACKAGE_NAME` in the prod users-service
-  secrets.** The account needs "View financial data, orders, and cancellation survey responses"
+  secrets.** _(Done: both are wired in `k8s/prod/users-service-deployment.yaml`. On 2026-12-01 the
+  RTDN endpoint answered 401 rather than 503, which it does only when `isGooglePlayConfigured()` is true.)_ The account needs "View financial data, orders, and cancellation survey responses"
   — that is the permission `purchases.products.get` checks. The value may be raw JSON or base64.
   Until it is set, `GET /habits/lifetime` reports `isStoreConfigured: false` and the client hides
   the CTA, so the failure mode is a missing offer rather than a broken purchase.
 - [ ] (2026-08-15, habits-production-readiness) **Re-answer the Play Data Safety form for
-  `com.therr.habits`.** `docs/niche-sub-apps/HABITS_PLAY_LISTING.md` (**on `niche/HABITS-general`
-  only** — that path does not resolve on `general`) currently declares Financial
-  info "No" and Purchase history "No", justified by there being no payment path. Adding Play
-  Billing changes that answer, and the listing doc's own note says to re-evaluate if a payment
-  path is added. Update the doc and the console together.
+  `com.therr.habits`.** _(2026-12-08: the new answers are written up in
+  `docs/niche-sub-apps/HABITS_PLAY_LISTING.md` on `niche/HABITS-general`. What remains is
+  pasting them into Play Console → App content → Data safety.)_ Purchase history is now collected
+  (the server stores order id, product, base plan and price for every verified purchase), and Play
+  Billing changes the old "No" answer, which assumed there was no payment path. Payment card details
+  stay with Google and are not collected by the app.
 - [ ] (2026-08-15, habits-production-readiness) **Add license testers in Play Console** before
   QAing the purchase flow — a test purchase comes back with `purchaseType: 0` (`1` is promo, `2` is
   rewarded) and is the only way to exercise verification end to end without spending real money.
-- [ ] (2026-08-15, habits-production-readiness) **Unset `HABITS_FREE_PACT_LIMIT` on the prod
-  users-service** after this deploy. Nothing reads it any more; the cap is now
+- [x] (2026-08-15, habits-production-readiness) **Unset `HABITS_FREE_PACT_LIMIT` on the prod
+  users-service** after this deploy. _(Done: no k8s/prod manifest sets it.)_ Nothing reads it any more; the cap is now
   `HABITS_FREE_HABIT_LIMIT` (default 5, on habits tracked rather than pacts created). Harmless if
   left, but it will mislead the next person who greps for it.
-- [ ] (2026-08-15, habits-production-readiness) **Run the three new migrations** on users-service
+- [x] (2026-08-15, habits-production-readiness) **Run the three new migrations** on users-service
+  _(Done: Knex applies migrations in filename order, and the later `20261129*` users-service
+  migrations were confirmed in prod on 2026-12-01.)_
   (`20260815000001` user_habits, `20260815000002` lifetime_purchases, `20260815000003`
   journal_entries). The first backfills `habits.user_habits` from existing streaks and active pact
   memberships — verify it produced rows before the mobile release ships, or every existing user
   sees an empty dashboard and can re-add habits past the cap:
   `SELECT count(*) FROM habits.user_habits;`
-- [ ] (2026-08-15 / 2026-09-07, habits-production-readiness) (#3274 — code landed 2026-11-30, see the 2026-11-30 entries below) **Nothing consumes Play's
+- [x] (2026-08-15 / 2026-09-07, habits-production-readiness) (#3274 — code landed 2026-11-30, see the 2026-11-30 entries below) _(Done 2026-12-01: the RTDN consumer and the
+  daily reconcile are live. The Play Console topic check is tracked in the 2026-12-08 item.)_ **Nothing consumes Play's
   Real-Time Developer Notifications, so no entitlement is ever revoked.** One gap, both
   products, and **one Pub/Sub consumer serves both** — merged here from two entries that
   described the same missing subscriber. A refunded or charged-back founder buyer keeps
@@ -1313,7 +1338,7 @@ backend change needed — it refuses to treat Play's own
   the client verify path only ever writes an *entitling* state, so the downgrade has no
   producer at all. Until the subscriber lands, revocations are manual: null out the access
   level on the user and set the row's `status`.
-- [ ] (2026-09-07, premium-6-99-monthly) (#3275 — superseded on price by the 2026-11-30 Plus entry below: create it with `annual` + `monthly` base plans, not $6.99) **Create the Google Play subscription product before the
+- [x] (2026-09-07, premium-6-99-monthly) (#3275 — superseded on price by the 2026-11-30 Plus entry below: create it with `annual` + `monthly` base plans, not $6.99) _(Done 2026-12-08 as Plus; see that entry.)_ **Create the Google Play subscription product before the
   premium tier can sell.** Product id `habits_premium_monthly` on `com.therr.habits`, a
   **subscription** with a monthly base plan at $6.99 USD, active. Like the founder in-app product,
   it does not resolve until the app is published on a track that declares
@@ -1324,8 +1349,9 @@ backend change needed — it refuses to treat Play's own
   `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` / `GOOGLE_PLAY_PACKAGE_NAME` the founder unlock uses also
   authorizes `purchases.subscriptionsv2.get` and the subscriptions acknowledge; until they are set,
   `GET /habits/premium` reports `isStoreConfigured: false` and the client hides the CTA.
-- [ ] (2026-09-07, premium-6-99-monthly) **Run the new migration** on users-service
-  (`20260907000001_habits.subscription_purchases`). Creates `habits.subscription_purchases`; it
+- [x] (2026-09-07, premium-6-99-monthly) **Run the new migration** on users-service
+  (`20260907000001_habits.subscription_purchases`). _(Done: on 2026-12-08 a read of the table
+  in prod returned 0 rows rather than a missing-relation error.)_ Creates `habits.subscription_purchases`; it
   backfills nothing, so it is safe to run any time before the mobile release ships.
 - [ ] (2026-08-14, /work-plan) **Password change from web and dashboard starts working
   after this api-gateway deploy — it has been returning 400.** `PUT /users-service/users/change-password`
@@ -1910,8 +1936,10 @@ backend change needed — it refuses to treat Play's own
   `PUT /users/connections` are both on deployed mobile paths). Each needs its shipped-client
   payload checked against the chain before `validate` is added, then its line deleted from
   the list. No migration, no env var.
-- [ ] (2026-08-17, /quality-peer-review-niche) **Verify `com.android.vending.BILLING` survives
-  into the built artifact**, not just the source manifest. `react-native-iap` ships an empty
+- [x] (2026-08-17, /quality-peer-review-niche) **Verify `com.android.vending.BILLING` survives
+  into the built artifact** _(Done in effect: Play lets you create in-app and subscription products
+  only once an artifact on a track declares the permission, and both now exist. Re-check after any
+  `react-native-iap` upgrade.)_, not just the source manifest. `react-native-iap` ships an empty
   `AndroidManifest.xml`, so the permission arrives either from our explicit declaration or
   transitively from the Play Billing AAR. Check the merged manifest
   (`TherrMobile/android/app/build/intermediates/merged_manifests/release/AndroidManifest.xml`)
@@ -1948,7 +1976,8 @@ backend change needed — it refuses to treat Play's own
   image-picker, visibility-picker and list-picker sheets; confirm each draws over the bottom tab
   bar, that the hardware back button dismisses it, that swipe-down dismisses (all but list-picker,
   which opts out), and that the list-picker's text input is not covered by the keyboard.
-- [ ] (2026-08-19, /quality-peer-review) **The habits landing page now advertises the $20 founder
+- [x] (2026-08-19, /quality-peer-review) _(Done: the Founder Pass product is live and the Play
+  credentials are configured; see the two items above.)_ **The habits landing page now advertises the $20 founder
   unlock publicly — confirm the Play in-app product is live and the offer endpoint is configured
   before this web deploy goes out.** `therr-client-web/src/views/habits/landing.hbs` and
   `_static/habits-llms.txt` state the price, the 5,000-account cap and the 5-habit free limit as
