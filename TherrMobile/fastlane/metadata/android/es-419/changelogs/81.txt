@@ -1,0 +1,5 @@
+Novedades:
+• Tu panel ahora muestra tu puesto en tu propia liga, por ejemplo "#3 en la Liga Jade"
+• Los suscriptores de Plus pueden administrar o cancelar su suscripción en Google Play desde Configuración y la pantalla de mejora
+• Textos de Plus más claros para suscriptores
+• Corregimos un cierre al escribir tu número de teléfono en el registro y un cierre en Android al cambiar de campo

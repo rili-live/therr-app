@@ -1,0 +1,5 @@
+Nouveautés :
+• Ton tableau de bord affiche maintenant ton rang dans ta propre ligue, par exemple « #3 dans la Ligue Jade »
+• Les abonnés Plus peuvent gérer ou annuler leur abonnement dans Google Play, directement depuis Paramètres et l'écran de mise à niveau
+• Textes de Plus plus clairs pour les abonnés
+• Correction d'un plantage en saisissant ton numéro de téléphone à l'inscription et d'un plantage Android en changeant de champ
