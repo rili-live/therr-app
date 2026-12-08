@@ -1,0 +1,5 @@
+What's new:
+• Your dashboard now shows your rank in your own league, like "#3 in Jade League"
+• Plus subscribers can manage or cancel their subscription in Google Play, right from Settings and the upgrade screen
+• Clearer Plus wording for subscribers
+• Fixed a crash while typing your phone number at sign-up, and an Android crash when moving focus between fields
