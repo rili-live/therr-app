@@ -157,7 +157,9 @@ const getPremiumOffer: RequestHandler = async (req: any, res: any) => {
  */
 const revokeFromPreviousOwner = async (previousUserId: string, newUserId: string) => {
     try {
-        const otherActive = await Store.subscriptionPurchases.getActiveByUserId(previousUserId);
+        // From the primary: the claim that just moved the row away from this account
+        // committed there, and a lagging replica would still count it as theirs.
+        const otherActive = await Store.subscriptionPurchases.getActiveByUserId(previousUserId, { fromPrimary: true });
         await setAccessLevel(previousUserId, AccessLevels.HABITS_PREMIUM, !!otherActive);
         logSpan({
             level: 'info',

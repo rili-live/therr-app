@@ -123,6 +123,27 @@ describe('session revocation (password change)', () => {
             expect(req['x-userid']).to.be.eq(undefined);
         });
 
+        it('does not forward a revoked token, so sign-in looks up the typed username', async () => {
+            // users-service's login treats "authorization header present" as "already signed in"
+            // and reads the account from x-userid, which the client sends itself.
+            mgetStub.resolves([null, '1']);
+            const req = makeReq(sign({ jti: 'old', id: 'user-1', tv: 0 }));
+
+            await authenticateOptional(req, makeRes(), sinon.stub());
+
+            expect(req.headers.authorization).to.be.eq(undefined);
+        });
+
+        it('forwards a current token untouched', async () => {
+            mgetStub.resolves([null, null]);
+            const token = sign({ jti: 'new', id: 'user-1', tv: 0 });
+            const req = makeReq(token);
+
+            await authenticateOptional(req, makeRes(), sinon.stub());
+
+            expect(req.headers.authorization).to.be.eq(`Bearer ${token}`);
+        });
+
         it('identifies the user from a current token', async () => {
             mgetStub.resolves([null, null]);
             const req = makeReq(sign({ jti: 'new', id: 'user-1', tv: 0 }));

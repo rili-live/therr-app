@@ -40,7 +40,12 @@ const authenticateOptional = async (req, res, next) => {
             // so the request continues anonymously rather than as that user. Not an error: this
             // middleware fronts sign-in, and a client still holding a stale token must be able to
             // sign in again.
-            if (!await isTokenRevoked(verified)) {
+            if (await isTokenRevoked(verified)) {
+                // Drop the header too. Downstream, sign-in reads "has an authorization header" as
+                // "already signed in" and looks the account up by the client-sent x-userid instead
+                // of the username typed, so forwarding a revoked token kept the stale identity.
+                delete req.headers.authorization;
+            } else {
                 req['x-userid'] = verified.id;
                 req['x-username'] = verified.userName;
                 req['x-user-access-levels'] = verified.accessLevels ? JSON.stringify(verified.accessLevels) : '[]';

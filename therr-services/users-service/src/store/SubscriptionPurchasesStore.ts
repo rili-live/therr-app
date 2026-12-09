@@ -105,7 +105,11 @@ export default class SubscriptionPurchasesStore {
      * the offer endpoint can answer "does this account have premium" from one
      * row without re-deriving it from `subscriptionState` and `expiryTime`.
      */
-    getActiveByUserId(userId: string): Promise<ISubscriptionPurchaseRow | undefined> {
+    /**
+     * `fromPrimary` reads the write pool: for a caller that has just changed which rows
+     * the user owns and must not see a replica's older answer.
+     */
+    getActiveByUserId(userId: string, { fromPrimary = false }: { fromPrimary?: boolean } = {}): Promise<ISubscriptionPurchaseRow | undefined> {
         const queryString = knexBuilder
             .from(SUBSCRIPTION_PURCHASES_TABLE_NAME)
             .where({ userId, status: 'active' })
@@ -113,7 +117,7 @@ export default class SubscriptionPurchasesStore {
             .limit(1)
             .toString();
 
-        return this.db.read.query(queryString)
+        return (fromPrimary ? this.db.write : this.db.read).query(queryString)
             .then((response) => response.rows[0] as ISubscriptionPurchaseRow | undefined);
     }
 
@@ -204,6 +208,13 @@ export default class SubscriptionPurchasesStore {
                     );
                 }
 
+                // An adoption never re-marks a row a client has already verified. The
+                // notification handler reads "no row" before calling here, so a verify
+                // landing in between would otherwise have its proven owner downgraded
+                // to a guess, and the row made claimable by another account.
+                const isAdoptionOfVerifiedRow = !!params.adoptedAt && !!existing && !existing.adoptedAt;
+                const shouldWriteAdoptedAt = params.adoptedAt !== undefined && !isAdoptionOfVerifiedRow;
+
                 const writableColumns = {
                     userId: params.userId,
                     platform: params.platform,
@@ -222,7 +233,7 @@ export default class SubscriptionPurchasesStore {
                     verificationPayload: params.verificationPayload
                         ? JSON.stringify(params.verificationPayload)
                         : null,
-                    ...(params.adoptedAt !== undefined ? { adoptedAt: toIsoOrNull(params.adoptedAt) } : {}),
+                    ...(shouldWriteAdoptedAt ? { adoptedAt: toIsoOrNull(params.adoptedAt) } : {}),
                 };
 
                 if (existing) {

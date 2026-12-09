@@ -261,7 +261,7 @@ describe('HABITS premium subscription verification', () => {
             wasAlreadyRecorded: true,
             previousUserId: 'someone-else',
         });
-        sinon.stub(Store.subscriptionPurchases, 'getActiveByUserId').resolves(undefined);
+        const getActiveStub = sinon.stub(Store.subscriptionPurchases, 'getActiveByUserId').resolves(undefined);
         findUserStub.callsFake((where: any) => Promise.resolve([{
             id: where.id,
             accessLevels: where.id === 'someone-else'
@@ -286,6 +286,8 @@ describe('HABITS premium subscription verification', () => {
         const previousLevels = JSON.parse(previousUpdate?.args[0].accessLevels);
         expect(previousLevels).to.not.include(AccessLevels.HABITS_PREMIUM);
         expect(previousLevels).to.include.members([AccessLevels.EMAIL_VERIFIED, AccessLevels.HABITS_LIFETIME]);
+        // A replica that has not seen the claim would still count the moved row as theirs.
+        expect(getActiveStub.firstCall.args).to.deep.equal(['someone-else', { fromPrimary: true }]);
     });
 
     it('lets the previous owner keep premium when another active subscription covers them', async () => {
