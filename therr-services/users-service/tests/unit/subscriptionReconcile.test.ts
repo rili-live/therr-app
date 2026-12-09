@@ -4,6 +4,7 @@ import { AccessLevels } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import * as googlePlay from '../../src/api/googlePlay';
 import {
+    adoptLinkedSubscription,
     reconcileDueSubscriptions,
     readAutoRenewEnabled,
     reconcileSubscription,
@@ -42,6 +43,7 @@ const makeRow = (overrides: any = {}) => ({
     basePlanId: 'monthly',
     offerId: null,
     acknowledgedAt: new Date(),
+    adoptedAt: null,
     verificationPayload: {},
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -278,5 +280,43 @@ describe('Habits subscription reconcile', () => {
             [AccessLevels.HABITS_PREMIUM],
         )).to.deep.equal([AccessLevels.DEFAULT, AccessLevels.SUPER_ADMIN]);
         expect(removeAccessLevels(undefined, [AccessLevels.HABITS_PREMIUM])).to.deep.equal([]);
+    });
+    describe('adoptLinkedSubscription', () => {
+        beforeEach(() => {
+            sinon.stub(googlePlay, 'acknowledgeSubscriptionPurchase').resolves();
+        });
+
+        it('records a resubscribe for the linked owner and marks it adopted', async () => {
+            getSubStub.resolves({ ...playSub('SUBSCRIPTION_STATE_ACTIVE', 300 * DAY), linkedPurchaseToken: 'old-tok' });
+            sinon.stub(Store.subscriptionPurchases, 'getByPurchaseToken').resolves(makeRow({ purchaseToken: 'old-tok' }) as any);
+
+            const outcome = await adoptLinkedSubscription('new-tok', PRODUCT_ID);
+
+            expect(outcome).to.equal('adopted');
+            const params = upsertStub.firstCall.args[0];
+            expect(params.userId).to.equal('user-1');
+            expect(params.purchaseToken).to.equal('new-tok');
+            // The marker is what lets the purchasing client's verify claim the row
+            // for a different account (the 2026-12-09 refusal).
+            expect(params.adoptedAt).to.be.instanceOf(Date);
+            expect(params.claimAdopted).to.equal(undefined);
+        });
+
+        it('ignores a token that links to nothing recorded here', async () => {
+            getSubStub.resolves({ ...playSub('SUBSCRIPTION_STATE_ACTIVE', 300 * DAY), linkedPurchaseToken: 'old-tok' });
+            sinon.stub(Store.subscriptionPurchases, 'getByPurchaseToken').resolves(undefined);
+
+            expect(await adoptLinkedSubscription('new-tok', PRODUCT_ID)).to.equal('ignored');
+            expect(upsertStub.called).to.equal(false);
+        });
+    });
+
+    it('a reconcile refresh leaves the adoption marker alone', async () => {
+        getSubStub.resolves(playSub('SUBSCRIPTION_STATE_ACTIVE', 30 * DAY));
+
+        await reconcileSubscription(makeRow({ adoptedAt: new Date() }) as any);
+
+        expect(upsertStub.called).to.equal(true);
+        expect('adoptedAt' in upsertStub.firstCall.args[0]).to.equal(false);
     });
 });

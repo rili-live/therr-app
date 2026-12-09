@@ -260,6 +260,22 @@ describe('Integration Tests - Habit Check-ins', () => {
 
         expect(res.statusCode).to.equal(201);
         expect(res.body.graceDaysConsumed).to.equal(0);
+        // The client offers Streak Shield's 48 h repair from this.
+        expect(res.body.streakBroken?.streakBefore).to.equal(9);
+        expect(res.body.streakBroken?.streakId).to.be.a('string');
+        expect(new Date(res.body.streakBroken?.repairableUntil).getTime()).to.be.greaterThan(Date.now());
+    });
+
+    it('reports no broken streak when a freeze covers the gap', async () => {
+        if (skipTests) return;
+        const s = await setup();
+        await seedStreak(s, {
+            current: 5, gracePeriodDays: 3, graceDaysUsed: 0, lastCompletedDate: '2026-09-19',
+        });
+
+        const res = await checkin(s.userId, tap(s.habitGoalId));
+
+        expect(res.body.streakBroken).to.equal(undefined);
     });
 
     it('records a 7-day milestone, which also awards a freeze', async () => {
