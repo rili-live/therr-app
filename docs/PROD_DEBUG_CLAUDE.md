@@ -207,10 +207,47 @@ the on-demand script proves insufficient:
   image` and uploads the redacted digest as a CircleCI build artifact. Turns
   "point Claude at an output" into "the output is already waiting after every
   deploy." Still zero standing infra.
-- **Honeycomb enrichment.** Add a `--honeycomb` mode that pulls the top error
-  events for the window via the Honeycomb Query Data API (read-only key) to
-  attach trace-level `error.stack` context. Only worth it if stdout stack
-  traces prove too shallow.
+- **Honeycomb enrichment** is no longer needed as a script mode: query Honeycomb
+  directly through the claude.ai Honeycomb connector (`mcp__Honeycomb__*` tools),
+  and see § Weekly Honeycomb error review below for the recurring version.
 
 Keep the default path — human-run, read-only, redacted, one file — as the
 primary flow.
+
+---
+
+## Weekly Honeycomb error review
+
+A scheduled Claude Code task, **Weekly Honeycomb error triage**, runs every
+Wednesday at 08:33 America/New_York. It starts a fresh cloud session, reads the
+last 7 days of production errors through the Honeycomb connector (team `rili`,
+environment `production`), compares them with the week before, and files
+**draft** GitHub issues only for red flags. The task's prompt is the source of
+truth for the exact thresholds. In summary:
+
+| Filed (red flag) | Skipped (noise) |
+|---|---|
+| 5xx with a code-bug message (TypeError, SQL `relation/column does not exist`, library misuse such as FCM `Exactly one of topic, token or condition is required`) | Expected client 4xx: `jwt expired` 401 (~20k/week, the bulk of all volume), 400 validation, `invalid-password`, 404, 409 |
+| DB pool / connection exhaustion (`remaining connection slots are reserved`, connection timeouts), at any count | One-off ECONNRESET / socket hang up / ECONNREFUSED blips |
+| Sustained service-to-service ECONNREFUSED / 502 / 503 (crash loop or bad rollout) | FCM `NotRegistered` (stale tokens), SMS region restrictions |
+| New message with ≥5 occurrences, or ≥3× growth to ≥20 | A 4xx, unless it is >5× baseline and starts at a deploy marker |
+| Anything on auth, check-ins/pacts, notification queue/push, payments, or that hit ≥3 users | |
+
+How the issues look:
+
+- Title `[Draft] <service>: <symptom>`, labels `needs-triage`, `source:honeycomb`,
+  `bug`, body per the `/github-issues` template plus an `## Evidence` section
+  (counts vs. last week, Honeycomb query and trace links, trimmed stack).
+- De-duplicated by a hidden `<!-- honeycomb-fp: service|status|normalized message -->`
+  marker. A known open issue gets a weekly count comment instead of a twin; a
+  closed one that recurs is filed as `Regression: …`.
+- At most 5 new issues per run. The task never changes code, pushes, or closes issues.
+
+**Triage:** accept a draft by removing `needs-triage` and the `[Draft]` prefix
+(and promote it into `docs/WORK_IN_PROGRESS.md` if it earns a tier); otherwise
+close it as not planned. A closed draft's fingerprint stops it being re-filed
+unless the error recurs after the close date.
+
+**Prerequisite:** the scheduled task must have the Honeycomb connector attached
+(claude.ai → scheduled tasks → Weekly Honeycomb error triage). Without it, a run
+files nothing and reports that the connector was unavailable.
