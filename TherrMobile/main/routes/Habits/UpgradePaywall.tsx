@@ -812,9 +812,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 </View>
                 <Text style={styles.paywallSeatCaption}>
                     {lifetimeOffer.isSoldOut
-                        // `endsAt` is served by GET /habits/lifetime but not declared on
-                        // IHabitsLifetimeOffer (therr-react, a general-branch change), hence `any`.
-                        ? this.translate(getFounderUnavailableKey((lifetimeOffer as any).endsAt))
+                        ? this.translate(getFounderUnavailableKey(lifetimeOffer.endsAt))
                         : this.translate('pages.upgrade.seatsRemaining', {
                             remaining: formatSeatCount(lifetimeOffer.remaining, locale),
                             total: formatSeatCount(lifetimeOffer.total, locale),
