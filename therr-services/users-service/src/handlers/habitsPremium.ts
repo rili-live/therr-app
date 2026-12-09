@@ -17,7 +17,9 @@ import {
     isGooglePlayConfigured,
 } from '../api/googlePlay';
 import { mergeAccessLevels } from './helpers/checkoutSessionAccessLevels';
-import { extractPlanDetails, findLineItem, readAutoRenewEnabled } from './helpers/subscriptionReconcile';
+import {
+    extractPlanDetails, findLineItem, readAutoRenewEnabled, setAccessLevel,
+} from './helpers/subscriptionReconcile';
 import { ISubscriptionPurchaseRow } from '../store/SubscriptionPurchasesStore';
 
 /**
@@ -147,6 +149,41 @@ const getPremiumOffer: RequestHandler = async (req: any, res: any) => {
 };
 
 /**
+ * The account an adopted subscription was taken from keeps premium only if
+ * something else still covers it (another active subscription; a lifetime
+ * unlock is a different access level and is never touched here). Never fails
+ * the buyer's request: the buyer is entitled either way, and the daily
+ * reconcile is the backstop for a revoke that did not land.
+ */
+const revokeFromPreviousOwner = async (previousUserId: string, newUserId: string) => {
+    try {
+        const otherActive = await Store.subscriptionPurchases.getActiveByUserId(previousUserId);
+        await setAccessLevel(previousUserId, AccessLevels.HABITS_PREMIUM, !!otherActive);
+        logSpan({
+            level: 'info',
+            messageOrigin: 'API_SERVER',
+            messages: ['Adopted premium subscription claimed by the purchasing account'],
+            traceArgs: {
+                'user.id': newUserId,
+                'subscription.previousUserId': previousUserId,
+                'subscription.previousOwnerKeepsPremium': !!otherActive,
+            },
+        });
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to revoke premium from the previous owner of a claimed subscription'],
+            traceArgs: {
+                'error.message': err?.message,
+                'user.id': newUserId,
+                'subscription.previousUserId': previousUserId,
+            },
+        });
+    }
+};
+
+/**
  * Verify a completed Play subscription purchase and grant premium.
  *
  * Ordering mirrors the lifetime handler and is not interchangeable:
@@ -256,9 +293,18 @@ const verifyPremiumPurchase: RequestHandler = async (req: any, res: any) => {
         // A token already bound to a different account is the replay case the
         // UNIQUE index exists for. Catching it here gives a clear 409 instead of
         // a constraint violation surfacing as a 500.
+        //
+        // Except an ADOPTED row: a Play notification recorded it for the account
+        // owning the token it links to, before any client verified it. When one Play
+        // account resubscribes from a second account here, that guess names the
+        // wrong person and the notification beats this call by seconds — the buyer
+        // was refused for a subscription they had just paid for (2026-12-09). The
+        // device presenting the token is the buyer, so it may claim the row.
         const existingForToken = await Store.subscriptionPurchases.getByPurchaseToken(purchaseToken);
+        const isClaimOfAdopted = !!existingForToken && existingForToken.userId !== userId
+            && !!existingForToken.adoptedAt;
 
-        if (existingForToken && existingForToken.userId !== userId) {
+        if (existingForToken && existingForToken.userId !== userId && !isClaimOfAdopted) {
             logSpan({
                 level: 'warn',
                 messageOrigin: 'API_SERVER',
@@ -275,7 +321,7 @@ const verifyPremiumPurchase: RequestHandler = async (req: any, res: any) => {
             });
         }
 
-        const { purchase, wasAlreadyRecorded } = await Store.subscriptionPurchases.upsertByPurchaseToken({
+        const { purchase, wasAlreadyRecorded, previousUserId } = await Store.subscriptionPurchases.upsertByPurchaseToken({
             userId,
             platform: platform || 'android',
             productId: expectedProductId,
@@ -292,6 +338,9 @@ const verifyPremiumPurchase: RequestHandler = async (req: any, res: any) => {
             // paywall test can be read by base plan and currency.
             ...extractPlanDetails(lineItem),
             verificationPayload: playSub,
+            // A client has now verified this token, so it is no longer claimable.
+            adoptedAt: null,
+            claimAdopted: true,
         });
 
         // Read accessLevels explicitly. A partially-selected user record makes
@@ -316,6 +365,10 @@ const verifyPremiumPurchase: RequestHandler = async (req: any, res: any) => {
         await Store.users.updateUser({
             accessLevels: JSON.stringify(accessLevels),
         }, { id: userId });
+
+        if (previousUserId) {
+            await revokeFromPreviousOwner(previousUserId, userId);
+        }
 
         // Acknowledge last, and never let its failure fail the request: the user
         // is entitled either way, and an unacknowledged purchase is recoverable
