@@ -2,7 +2,7 @@
 name: work-plan
 description: Read docs/WORK_IN_PROGRESS.md AND the open GitHub issues, then propose a contained, near-term batch of highest-priority items to tackle next. De-dupes the two trackers against each other, reconciles tier priority with the current git branch's deploy reality, surfaces unchecked Manual Operational Follow-ups, clusters related TODOs into one coherent commit/PR, and either starts implementation or asks the user the few decisions needed first. After the batch lands it closes or comments on the issues it touched.
 user-invocable: true
-allowed-tools: Bash(git branch*), Bash(git status*), Bash(git log*), Bash(git diff*), Bash(git fetch*), Bash(git rev-list*), Bash(git merge-base*), Bash(grep*), Bash(rg*), Bash(find *), Bash(gh issue*), Bash(gh search*), mcp__github__list_issues, mcp__github__issue_read, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Edit, Glob, Grep, AskUserQuestion
+allowed-tools: Bash(git branch*), Bash(git status*), Bash(git log*), Bash(git diff*), Bash(git fetch*), Bash(git rev-list*), Bash(git merge-base*), Bash(grep*), Bash(rg*), Bash(find *), Bash(gh api*), mcp__github__list_issues, mcp__github__issue_read, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Edit, Write, Glob, Grep, AskUserQuestion
 argument-hint: [--tier <1-5>] [--niche <TAG>] [--ops-only] [--issues-only] [--no-issues] [--dry-run]
 ---
 
@@ -37,6 +37,64 @@ The point of this skill is to:
 > backlog heading. Reading only one of them is how the same job gets done twice or
 > not at all. The full convention lives in `/github-issues` — this skill is its
 > largest consumer.
+
+---
+
+## Talking to GitHub: `gh api` (REST)
+
+Every GitHub read and write in this skill goes through **`gh api` against the REST
+endpoints**. That works in all three places this skill runs: a local terminal, an IDE, and
+a Claude Code cloud session.
+
+Do **not** use `gh issue …`, `gh search …` or `gh label …`. Those porcelain commands call
+GitHub's GraphQL API. Cloud sessions refuse GraphQL with `HTTP 403: GitHub GraphQL is not
+available from Claude Code sessions`, and the built-in `mcp__github__*` tools have been
+retired there too. A run that tries either falls back to `--no-issues`, which plans from
+half the list. If a local session happens to have the `github` MCP server connected,
+its tools are fine to use instead, but `gh api` is the default and always works.
+
+The calls this skill makes:
+
+```bash
+R=repos/rili-live/therr-app
+
+# Open issues, titles only (one line per issue; count the lines for a total)
+gh api -X GET $R/issues -f state=open -f per_page=100 --paginate \
+  --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.updated_at[0:10])\t\(.comments)\t\(.title)"'
+
+# One issue's body, then its comments
+gh api $R/issues/<n> --jq '"#\(.number) [\(.state)] \(.title)\n\n\(.body)"'
+gh api $R/issues/<n>/comments --jq '.[] | "--- \(.user.login) \(.created_at[0:10])\n\(.body)"'
+
+# State of a cross-linked issue, open or closed
+gh api $R/issues/<n> --jq '"\(.number)\t\(.state)\t\(.closed_at // "-")\t\(.title)"'
+
+# A tracking issue's children
+gh api -X GET $R/issues/<n>/sub_issues -f per_page=100 --jq '.[] | "\(.number)\t\(.state)\t\(.title)"'
+
+# Keyword search
+gh api -X GET search/issues -f q='repo:rili-live/therr-app is:issue is:open <terms>' \
+  --jq '.items[] | "\(.number)\t\(.title)"'
+
+# Comment; replace the body (to tick acceptance boxes); close
+gh api $R/issues/<n>/comments -F body=@<scratchpad>/comment-<n>.md
+gh api -X PATCH $R/issues/<n> -F body=@<scratchpad>/body-<n>.md
+gh api -X PATCH $R/issues/<n> -f state=closed -f state_reason=completed   # or not_planned, duplicate
+```
+
+Four details that each produce a wrong answer quietly:
+
+- **`/issues` returns pull requests too.** Keep the `select(.pull_request | not)` filter, or
+  open PRs get counted and planned as issues.
+- **`--jq` runs once per page under `--paginate`.** A `length` or any other aggregate
+  prints one number per page (for example `97` then `17`), not a total. Emit one line per
+  item, as the commands above do, and count the lines.
+- **Write bodies from a file with `-F body=@path`** (capital `-F`; the `@` reads the file).
+  Never pass a body inline. Issue bodies here carry backticks, `$` and SQL, and shell
+  quoting mangles them silently. Write the file to the scratchpad first. End every body and
+  comment with the attribution footer from `/github-issues`.
+- **`state_reason` is `not_planned` with an underscore** in REST. The space-separated
+  spelling belongs to the `gh issue close` porcelain this skill no longer uses.
 
 ---
 
@@ -121,34 +179,43 @@ Skip only under `--no-issues` or `--ops-only`. This is where work deferred out o
 previous sessions lives; a plan built without it re-proposes work someone already
 wrote down, and leaves the deferred work to rot.
 
-Use whichever transport this session has — see `/github-issues` § Which tool talks
-to GitHub. Locally the `github` MCP server is registered, so that is normally
-`mcp__github__list_issues` (owner `rili-live`, repo `therr-app`, state `OPEN`),
-passing `fields` to leave the bodies behind on the first pass.
-
-The `gh` fallback, for a session without those tools:
+Use `gh api` (§ Talking to GitHub). List titles first and leave the bodies behind:
 
 ```bash
-gh issue list --repo rili-live/therr-app --state open --limit 100 \
-  --json number,title,labels,updatedAt,createdAt
+R=repos/rili-live/therr-app
+gh api -X GET $R/issues -f state=open -f per_page=100 --paginate \
+  --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.updated_at[0:10])\t\(.comments)\t\(.title)"'
 ```
+
+Count the lines for the plan's `issues:` figure. A `--jq length` under `--paginate` gives
+one number per page, not a total.
+
+**Tracking issues.** Some issues are parents with sub-issues, such as #3209, the iOS buildout
+(`/ios-buildout` drives that one). Treat each tracking issue as **one candidate**: the work is
+its children, and the parent's own body is an index. List the children with
+`gh api -X GET $R/issues/<n>/sub_issues -f per_page=100`, and leave them out of the
+general pool so twenty sibling tickets do not crowd the shortlist. When a tracking issue
+has its own skill, propose running that skill rather than planning a batch from its
+children here.
 
 Then fetch bodies. The body carries `## Branch`, `## Where` and `## Acceptance` —
 exactly the fields Steps 2c–4 need — but a hundred of them is most of a context
 window, so scale the read to the tracker:
 
-- **Under ~15 open issues** (the repo's normal state): read them all. The whole
-  point is that a deferred issue gets seen.
+- **Under ~15 open issues**, after setting tracking-issue children aside: read them all.
+  The whole point is that a deferred issue gets seen. (The tracker held 114 open issues on
+  2026-12-09, so expect the shortlist path below.)
 - **More than that**: shortlist on title alone first, then read only the shortlist.
   Note in the plan how many you did not open, so the user knows the sweep was
   partial. Do **not** try to branch-filter before reading — `## Branch` lives in
   the body, and guessing it from a title is how a `general`-only fix gets planned
   onto a niche branch.
 
-`mcp__github__issue_read` (`method: "get"`) per issue, or:
+Per issue, the body and then (only if they could change the plan) the comments:
 
 ```bash
-gh issue view <n> --repo rili-live/therr-app --json number,title,body,comments
+gh api $R/issues/<n> --jq '"#\(.number) [\(.state)] \(.title)\n\n\(.body)"'
+gh api $R/issues/<n>/comments --jq '.[] | "--- \(.user.login) \(.created_at[0:10])\n\(.body)"'
 ```
 
 Then resolve the **cross-linked** issues specifically — including closed ones, which
@@ -156,11 +223,9 @@ the open-issues list above does not contain. These are few (Step 2's grep found 
 all), and they are the only way to detect a backlog entry for work that already
 shipped:
 
-`mcp__github__issue_read` on each number, or:
-
 ```bash
 for n in <numbers from the (#N) grep>; do
-  gh issue view "$n" --repo rili-live/therr-app --json number,state,title,closedAt
+  gh api $R/issues/$n --jq '"\(.number)\t\(.state)\t\(.closed_at // "-")\t\(.title)"'
 done
 ```
 
@@ -476,15 +541,25 @@ For each issue in the batch's `On completion` block:
 | Every `## Acceptance` box is met | Close, `state_reason: completed`, comment naming the commit(s) and the branch |
 | Some boxes met | **Comment, leave open.** Tick the boxes that are done by editing the body; say plainly what remains |
 | Turned out already fixed | Close, `completed`, comment naming the commit that actually did it |
-| Turned out wrong or obsolete | Close, `not_planned` (`--reason 'not planned'` on `gh`), comment saying why — never delete |
+| Turned out wrong or obsolete | Close, `state_reason=not_planned`, comment saying why — never delete |
 | Attempted and abandoned | Comment with what was tried and what blocked it. Leave open |
 
-`mcp__github__issue_write` (`method: "update"`, `state: "closed"`, `state_reason`)
-followed by `mcp__github__add_issue_comment`, or:
+Comment first, then close, so the closing comment carries the commit link. Write the comment
+to the scratchpad and end it with the `/github-issues` attribution footer:
 
 ```bash
-gh issue close <n> --repo rili-live/therr-app --reason completed \
-  --comment "$(cat <scratchpad>/close-<n>.md)"
+R=repos/rili-live/therr-app
+gh api $R/issues/<n>/comments -F body=@<scratchpad>/close-<n>.md
+gh api -X PATCH $R/issues/<n> -f state=closed -f state_reason=completed   # or not_planned
+```
+
+To tick acceptance boxes on a partly-done issue, fetch the body, edit the `- [ ]` lines in a
+scratchpad copy, and write it back whole:
+
+```bash
+gh api $R/issues/<n> --jq .body > <scratchpad>/body-<n>.md
+# edit the boxes in that file
+gh api -X PATCH $R/issues/<n> -F body=@<scratchpad>/body-<n>.md
 ```
 
 Four rules, each of which has a matching way to be wrong:
