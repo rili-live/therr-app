@@ -21,6 +21,7 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { acceptInvitesOnFirstLogin } from './helpers/inviteAcceptance';
 import TherrEventEmitter from '../api/TherrEventEmitter';
 import decryptIntegrationsAccess from '../utilities/decryptIntegrationsAccess';
+import { shouldRecordBrandLastSeen } from '../utilities/brandLastSeen';
 import {
     mintHandoffCode,
     redeemHandoffCode,
@@ -698,6 +699,27 @@ const refreshToken: RequestHandler = async (req: any, res: any) => {
         // using the current request's brand-variation header.
         const { brandVariation: refreshHeaderBrand } = parseHeaders(req.headers);
         const stickyBrand = decoded.brand || refreshHeaderBrand;
+
+        // A refresh is an app open. Record it as a return visit for the session's brand, at most
+        // once per user per UTC day (#3063); otherwise lastSeenAt only moved on interactive logins.
+        // Fire-and-forget: a failed write must never fail the refresh.
+        // Same guard as login: only known brands, and the dashboard only for business accounts,
+        // so a bogus header on a legacy (brand-less) refresh token cannot grow the JSONB array.
+        const shouldTrackRefreshBrand = isKnownBrand(stickyBrand)
+            && !(stickyBrand === BrandVariations.DASHBOARD_THERR && !user.isBusinessAccount);
+        if (shouldTrackRefreshBrand && shouldRecordBrandLastSeen(user.brandVariations, stickyBrand)) {
+            Store.users.upsertBrandVariation(user.id, stickyBrand).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Failed to record brand lastSeenAt on token refresh'],
+                    traceArgs: {
+                        'user.id': user.id,
+                        'brand.variation': stickyBrand,
+                    },
+                });
+            });
+        }
 
         const newIdToken = createUserToken(userWithIntegrations, userOrgs, rememberMe, stickyBrand);
         const newRefreshTokenData = createRefreshToken(user.id, rememberMe, stickyBrand, user.tokenVersion);
