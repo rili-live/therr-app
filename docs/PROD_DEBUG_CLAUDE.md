@@ -243,6 +243,15 @@ How the issues look:
   closed one that recurs is filed as `Regression: …`.
 - At most 5 new issues per run. The task never changes code, pushes, or closes issues.
 
+**Logging improvements.** Each run also maintains one standing issue,
+`[Honeycomb] Telemetry gaps that slow error triage` (rili-live/therr-app#3394,
+labels `source:honeycomb` + `enhancement`). The run reads it first and uses any
+items that have landed (e.g. grouping by `http.route` once it exists). It ticks
+items it can confirm in the schema, and adds any gap that cost it a query or
+forced a guess. Fixing items there is the cheapest way to make the review more
+precise: route templating, deploy markers with `service.version`, upstream
+error attributes on the gateway, and one `user.id` attribute everywhere.
+
 **Triage:** accept a draft by removing `needs-triage` and the `[Draft]` prefix
 (and promote it into `docs/WORK_IN_PROGRESS.md` if it earns a tier); otherwise
 close it as not planned. A closed draft's fingerprint stops it being re-filed
@@ -251,3 +260,8 @@ unless the error recurs after the close date.
 **Prerequisite:** the scheduled task must have the Honeycomb connector attached
 (claude.ai → scheduled tasks → Weekly Honeycomb error triage). Without it, a run
 files nothing and reports that the connector was unavailable.
+
+**First run (2026-12-09, by hand):** filed rili-live/therr-app#3391 (push sends
+with no device token), rili-live/therr-app#3392 (Postgres connection slots
+exhausted) and rili-live/therr-app#3393 (ECONNREFUSED bursts to single-replica
+maps/reactions pods), and opened rili-live/therr-app#3394.
