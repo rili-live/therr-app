@@ -1,7 +1,9 @@
 import * as bcrypt from 'bcrypt';
+import logSpan from 'therr-js-utilities/log-or-update-span';
 import translate from './translator';
 import handleHttpError from './handleHttpError';
-import { hashPassword } from './userHelpers';
+import { hashPassword, createUserToken, createRefreshToken } from './userHelpers';
+import decryptIntegrationsAccess from './decryptIntegrationsAccess';
 import Store from '../store';
 import { sendPasswordChangeEmail } from '../api/email';
 
@@ -55,6 +57,9 @@ const validatePassword = async ({
         .then(() => isOtPasswordValid || (!!hashedPassword && bcrypt.compare(inputPassword, hashedPassword)));
 };
 
+/**
+ * Resolves with the updated user row (credentials included: redact before sending it anywhere).
+ */
 const updatePassword = ({
     locale,
     hashedPassword,
@@ -76,13 +81,14 @@ const updatePassword = ({
     .then((isValid) => {
         if (isValid) {
             return hashPassword(newPassword)
-                .then((hash) => Store.users
-                    .updateUser({
-                        password: hash,
-                    }, {
-                        id: userId,
-                    })
-                    .then(() => sendPasswordChangeEmail({
+                // Also signs the account out of every other session (tokenVersion) and spends the
+                // one-time password. The caller hands the current device new tokens.
+                .then((hash) => Store.users.updatePasswordAndRevokeSessions(userId, hash))
+                .then((updatedUsers) => {
+                    // Best effort. The password has already changed by now, so a mail failure must
+                    // not reach the caller as a failed change: that told the user their password was
+                    // wrong, and withheld the new tokens their own device needs to stay signed in.
+                    Promise.resolve().then(() => sendPasswordChangeEmail({
                         locale,
                         toAddresses: [emailArgs.email],
                         agencyDomainName: whiteLabelOrigin,
@@ -90,13 +96,56 @@ const updatePassword = ({
                     }, {
                         email: emailArgs.email,
                         userName: emailArgs.userName,
-                    })));
+                    })).catch((err) => {
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to send password change email', err?.message],
+                            traceArgs: {
+                                'user.id': userId,
+                            },
+                        });
+                    });
+
+                    return updatedUsers[0];
+                });
         }
 
         return Promise.reject(new Error(translate(locale, 'errorMessages.auth.incorrectUserPass')));
     });
 
+/**
+ * New tokens for the device that just changed the password.
+ *
+ * The change bumped the row's tokenVersion, which revokes the tokens this device is holding along
+ * with everyone else's. Clients that adopt these stay signed in; older builds that ignore them are
+ * signed out at their next request, which is safe.
+ *
+ * `rememberMe` is not known here, so this mints the shorter lifetimes. The client's next refresh
+ * sends its own `rememberMe` and gets the longer ones back.
+ */
+const createSessionTokensAfterPasswordChange = async (dbUser: any, brandVariation?: string) => {
+    const userOrgs = await Store.userOrganizations.get({
+        userId: dbUser.id,
+    }).catch(() => []);
+
+    const idToken = createUserToken({
+        ...dbUser,
+        isSSO: false,
+        integrations: {
+            ...decryptIntegrationsAccess(dbUser?.integrationsAccess),
+        },
+    }, userOrgs, false, brandVariation);
+    const refreshTokenData = createRefreshToken(dbUser.id, false, brandVariation, dbUser.tokenVersion);
+
+    return {
+        idToken,
+        refreshToken: refreshTokenData.token,
+    };
+};
+
 export {
+    createSessionTokensAfterPasswordChange,
     updatePassword,
     validatePassword,
 };

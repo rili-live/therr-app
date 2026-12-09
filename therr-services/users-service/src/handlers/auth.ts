@@ -11,7 +11,7 @@ import { parseHeaders } from 'therr-js-utilities/http';
 import normalizeEmail from 'normalize-email';
 import handleHttpError from '../utilities/handleHttpError';
 import Store from '../store';
-import { createUserToken, createRefreshToken } from '../utilities/userHelpers';
+import { createUserToken, createRefreshToken, getTokenVersion } from '../utilities/userHelpers';
 import translate from '../utilities/translator';
 import { redactUserCreds, shouldPayClaimedInviteRegistrationXp, validateCredentials } from './helpers/user';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
@@ -21,6 +21,7 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { acceptInvitesOnFirstLogin } from './helpers/inviteAcceptance';
 import TherrEventEmitter from '../api/TherrEventEmitter';
 import decryptIntegrationsAccess from '../utilities/decryptIntegrationsAccess';
+import { shouldRecordBrandLastSeen } from '../utilities/brandLastSeen';
 import {
     mintHandoffCode,
     redeemHandoffCode,
@@ -119,7 +120,7 @@ const issueUserSession = async (req: any, res: any, {
     });
 
     const idToken = createUserToken(user, userOrgs, req.body.rememberMe, brandVariation);
-    const refreshTokenData = createRefreshToken(user.id, req.body.rememberMe, brandVariation);
+    const refreshTokenData = createRefreshToken(user.id, req.body.rememberMe, brandVariation, user.tokenVersion);
     const userHash = basicHash(userNameEmailPhone);
 
     logSpan({
@@ -658,6 +659,18 @@ const refreshToken: RequestHandler = async (req: any, res: any) => {
             });
         }
 
+        // A password change bumps the user's tokenVersion, which ends every session minted before
+        // it. Without this, a stolen refresh token outlived the password change for good: each
+        // refresh rotates it into a new 30/90-day token. 401, like an expired refresh token, so
+        // clients take their existing "session over, sign in again" path.
+        if (getTokenVersion(decoded.tv) < getTokenVersion(user.tokenVersion)) {
+            return handleHttpError({
+                res,
+                message: 'Session has been revoked',
+                statusCode: 401,
+            });
+        }
+
         // Ensure user still has a verified email (consistent with login check)
         if (!(user.accessLevels?.includes(AccessLevels.EMAIL_VERIFIED)
             || user.accessLevels?.includes(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES))) {
@@ -687,8 +700,29 @@ const refreshToken: RequestHandler = async (req: any, res: any) => {
         const { brandVariation: refreshHeaderBrand } = parseHeaders(req.headers);
         const stickyBrand = decoded.brand || refreshHeaderBrand;
 
+        // A refresh is an app open. Record it as a return visit for the session's brand, at most
+        // once per user per UTC day (#3063); otherwise lastSeenAt only moved on interactive logins.
+        // Fire-and-forget: a failed write must never fail the refresh.
+        // Same guard as login: only known brands, and the dashboard only for business accounts,
+        // so a bogus header on a legacy (brand-less) refresh token cannot grow the JSONB array.
+        const shouldTrackRefreshBrand = isKnownBrand(stickyBrand)
+            && !(stickyBrand === BrandVariations.DASHBOARD_THERR && !user.isBusinessAccount);
+        if (shouldTrackRefreshBrand && shouldRecordBrandLastSeen(user.brandVariations, stickyBrand)) {
+            Store.users.upsertBrandVariation(user.id, stickyBrand).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Failed to record brand lastSeenAt on token refresh'],
+                    traceArgs: {
+                        'user.id': user.id,
+                        'brand.variation': stickyBrand,
+                    },
+                });
+            });
+        }
+
         const newIdToken = createUserToken(userWithIntegrations, userOrgs, rememberMe, stickyBrand);
-        const newRefreshTokenData = createRefreshToken(user.id, rememberMe, stickyBrand);
+        const newRefreshTokenData = createRefreshToken(user.id, rememberMe, stickyBrand, user.tokenVersion);
 
         redactUserCreds(userWithIntegrations);
 
@@ -891,7 +925,7 @@ const redeemHandoff: RequestHandler = async (req: any, res: any) => {
         };
 
         const idToken = createUserToken(userWithIntegrations, userOrgs, false, requestedBrand);
-        const refreshTokenData = createRefreshToken(dbUser.id, false, requestedBrand);
+        const refreshTokenData = createRefreshToken(dbUser.id, false, requestedBrand, dbUser.tokenVersion);
 
         // Track that this user is now active in the target brand. Fire-and-forget.
         Store.users.upsertBrandVariation(dbUser.id, requestedBrand).catch((err) => {

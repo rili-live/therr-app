@@ -106,6 +106,51 @@ describe('SubscriptionPurchasesStore.upsertByPurchaseToken', () => {
     });
 
     /**
+     * `adoptedAt` marks a row whose owner a Play notification inferred. Only such a
+     * row may move to the account whose device presents the token.
+     */
+    describe('adopted rows', () => {
+        const findUpdate = (queries: string[]) => queries.find((sql) => sql.trim().toLowerCase().startsWith('update')
+            && sql.includes('"purchaseToken" = \'sub-token-abc\''));
+
+        it('lets a client verify claim a row a Play notification adopted for another account', async () => {
+            const { store } = makeStore({ id: 'sub-1', userId: 'other-user', adoptedAt: new Date() });
+
+            const result = await store.upsertByPurchaseToken(params({ claimAdopted: true, adoptedAt: null }));
+
+            expect(result.previousUserId).to.equal('other-user');
+        });
+
+        it('still refuses a claim of a row a client already verified', async () => {
+            const { store } = makeStore({ id: 'sub-1', userId: 'other-user', adoptedAt: null });
+
+            let threw = false;
+            await store.upsertByPurchaseToken(params({ claimAdopted: true, adoptedAt: null })).catch(() => { threw = true; });
+
+            expect(threw).to.equal(true);
+        });
+
+        it('does not re-mark a row a client already verified as adopted', async () => {
+            // A notification that read "no row" before a verify landed then writes through
+            // the verified row. Re-marking it would make it claimable by another account.
+            const { store, client } = makeStore({ id: 'sub-1', userId: 'user-1', adoptedAt: null });
+
+            await store.upsertByPurchaseToken(params({ adoptedAt: new Date() }));
+
+            expect(findUpdate(client.queries)).to.not.contain('"adoptedAt"');
+        });
+
+        it('marks a newly recorded row as adopted', async () => {
+            const { store, client } = makeStore(null);
+
+            await store.upsertByPurchaseToken(params({ adoptedAt: new Date('2026-12-09T00:00:00.000Z') }));
+
+            const insert = client.queries.find((sql) => sql.trim().toLowerCase().startsWith('insert'));
+            expect(insert).to.contain('2026-12-09T00:00:00.000Z');
+        });
+    });
+
+    /**
      * Timestamps reach the store as `new Date(<string from Play>)`. An unparseable
      * string gives an `Invalid Date`, which is truthy — so the previous
      * `d ? d.toISOString() : null` threw a RangeError and 500'd a purchase that had
@@ -144,5 +189,28 @@ describe('SubscriptionPurchasesStore.upsertByPurchaseToken', () => {
             const insert = client.queries.find((q) => q.trim().toLowerCase().startsWith('insert'));
             expect(insert).to.contain('2026-09-01T00:00:00.000Z');
         });
+    });
+});
+
+describe('SubscriptionPurchasesStore.getActiveByUserId', () => {
+    const makePools = () => ({
+        read: { query: sinon.stub().resolves({ rows: [] }) },
+        write: { query: sinon.stub().resolves({ rows: [] }) },
+    });
+
+    it('reads the replica by default', async () => {
+        const pools = makePools();
+        await new SubscriptionPurchasesStore(pools as any).getActiveByUserId('user-1');
+
+        expect(pools.read.query.calledOnce).to.equal(true);
+        expect(pools.write.query.called).to.equal(false);
+    });
+
+    it('reads the primary when asked, for a caller that has just moved a row', async () => {
+        const pools = makePools();
+        await new SubscriptionPurchasesStore(pools as any).getActiveByUserId('user-1', { fromPrimary: true });
+
+        expect(pools.write.query.calledOnce).to.equal(true);
+        expect(pools.read.query.called).to.equal(false);
     });
 });

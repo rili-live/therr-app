@@ -158,7 +158,7 @@ const verifyUserAccount = (req, res) => {
                         // brand-binding check treats a claimless token as legacy and
                         // exempt — so a session that starts here silently opts out of it.
                         const idToken = createUserToken(verifiedUser, userOrgs, false, brandVariation);
-                        const refreshTokenData = createRefreshToken(verifiedUser.id, false, brandVariation);
+                        const refreshTokenData = createRefreshToken(verifiedUser.id, false, brandVariation, verifiedUser.tokenVersion);
 
                         redactUserCreds(verifiedUser);
 
