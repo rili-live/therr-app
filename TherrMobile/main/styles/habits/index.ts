@@ -3392,6 +3392,13 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         referralCta: {
             marginTop: space.md,
         },
+        // The referral card on the paywall takes the same inset and gap as the plan cards
+        // above it (paywallHeroCard), rather than running edge to edge.
+        paywallReferralCard: {
+            marginHorizontal: space.lg,
+            marginTop: space.lg,
+            marginBottom: 0,
+        },
         referralProgressTrack: {
             height: 8,
             borderRadius: radius.pill,

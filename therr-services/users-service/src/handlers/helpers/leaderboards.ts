@@ -12,11 +12,19 @@ import { detectAndCelebrateRankMilestones } from './leaderboardRankMilestones';
  *
  * After a successful increment, rank-milestone detection runs on the before/after
  * points (push + weeklyChampion achievement when the user climbs into the top 10/3/1).
+ * Pass `skipRankMilestones` for XP that represents no effort (registration): the points
+ * still land on the board, but a fresh signup must not earn a celebration or push an
+ * engaged user off the podium ("{userName} just passed you").
  */
+interface IAwardLeaderboardPointsOptions {
+    skipRankMilestones?: boolean;
+}
+
 const awardLeaderboardPoints = (
     headers: InternalConfigHeaders,
     points: number,
     label: string,
+    options: IAwardLeaderboardPointsOptions = {},
 ): Promise<any> => {
     const userId = headers['x-userid'];
     if (!userId || !points || points <= 0) {
@@ -28,7 +36,7 @@ const awardLeaderboardPoints = (
         .incrementPoints(brandVariation, userId, getLeaderboardPeriodStart(), points)
         .then((rows) => {
             const newPoints = Number(rows?.[0]?.points);
-            if (Number.isFinite(newPoints) && newPoints > 0) {
+            if (!options.skipRankMilestones && Number.isFinite(newPoints) && newPoints > 0) {
                 detectAndCelebrateRankMilestones(headers, {
                     prevPoints: newPoints - Math.round(points),
                     newPoints,

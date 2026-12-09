@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleProp, Text, View, ViewStyle } from 'react-native';
 import { HabitsChallengesService } from 'therr-react/services';
 import {
     IReferralRewardProgress,
@@ -21,6 +21,12 @@ interface IReferralRewardCardProps {
      * the screen it sits on is already the invite.
      */
     variant?: 'full' | 'inline';
+    /**
+     * Placement on the host screen. The card carries no horizontal margin of its own, since
+     * My Habits and the pact wizard already pad it; a screen that lays cards out with their
+     * own margins (the paywall) passes them here so the card lines up with its neighbours.
+     */
+    style?: StyleProp<ViewStyle>;
 }
 
 /** Friend rows shown before "and N more". The card is a nudge, not a roster. */
@@ -44,6 +50,7 @@ const ReferralRewardCard: React.FC<IReferralRewardCardProps> = ({
     source,
     userId,
     variant = 'full',
+    style,
 }) => {
     const [progress, setProgress] = useState<IReferralRewardProgress | null>(null);
     const isMounted = useRef(true);
@@ -83,7 +90,7 @@ const ReferralRewardCard: React.FC<IReferralRewardCardProps> = ({
     const hiddenCount = isInline ? 0 : progress.friends.length - shownFriends.length;
 
     return (
-        <View style={styles.challengeCard}>
+        <View style={[styles.challengeCard, style]}>
             <Text style={styles.challengeSectionTitle}>
                 {translate('pages.referralReward.title', { count: required })}
             </Text>

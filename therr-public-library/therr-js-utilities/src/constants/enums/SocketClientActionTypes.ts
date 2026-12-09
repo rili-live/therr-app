@@ -17,6 +17,8 @@ enum SocketClientActionTypes {
     // MESSAGES
     SEND_DIRECT_MESSAGE = 'CLIENT:SEND_DIRECT_MESSAGE',
     SEND_MESSAGE = 'CLIENT:SEND_MESSAGE',
+    // Sent after a DM reaction write succeeds; the server re-reads it and relays it (#3352)
+    RELAY_DIRECT_MESSAGE_REACTION = 'CLIENT:RELAY_DIRECT_MESSAGE_REACTION',
 
     // NOTIFICATIONS
     UPDATE_NOTIFICATION = 'CLIENT:UPDATE_NOTIFICATION',

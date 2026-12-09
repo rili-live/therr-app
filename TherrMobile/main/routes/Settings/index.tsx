@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { Pressable, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { SegmentedButtons, Switch } from 'react-native-paper';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
@@ -17,6 +17,8 @@ import {
 } from 'therr-js-utilities/constants';
 import getConfig from '../../utilities/getConfig';
 import { getMembershipStatus, isUpgradePurchasable } from '../../utilities/upgradeNudge';
+import { canManageSubscription, openManageSubscription } from '../../utilities/habitsBilling';
+import { logAppEvent } from '../../utilities/analyticsEvents';
 import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
 import UpgradeNudgeCard from '../../components/Habits/UpgradeNudgeCard';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
@@ -251,8 +253,37 @@ export class Settings extends React.Component<ISettingsProps, ISettingsState> {
                     onPress={() => navigation.navigate('UpgradePaywall', { source: 'settings' })}
                     themeHabits={this.themeHabits}
                 />
+                {!!premiumOffer?.subscription && canManageSubscription() && (
+                    <Pressable
+                        accessibilityRole="link"
+                        style={({ pressed }) => [
+                            this.themeHabits.styles.paywallTextLink,
+                            pressed && this.themeHabits.styles.pressedOpacity,
+                        ]}
+                        onPress={this.onManageSubscription}
+                    >
+                        <Text style={this.themeHabits.styles.paywallTextLinkLabel}>
+                            {this.translate('pages.upgrade.premium.manageSubscription')}
+                        </Text>
+                    </Pressable>
+                )}
             </>
         );
+    };
+
+    /**
+     * Play's subscription center is the only place a Plus subscriber can cancel or
+     * change plan, so the membership row links there. The paywall's subscribed card
+     * carries the same link.
+     */
+    onManageSubscription = () => {
+        const { premiumOffer, user } = this.props;
+
+        logAppEvent('habits_manage_subscription_open', {
+            source: 'settings',
+            userId: user.details?.id,
+        });
+        openManageSubscription(premiumOffer?.subscription?.productId || premiumOffer?.productId);
     };
 
     onUserSectionLayout = (event) => {

@@ -1557,7 +1557,9 @@
         },
         "directMessage": {
             "inputPlaceholder": "Escribe un mensaje...",
-            "noMessagesFound": "Sin mensajes recientes con {userName}"
+            "noMessagesFound": "Sin mensajes recientes con {userName}",
+            "reactHint": "Mantén presionado un mensaje para reaccionar",
+            "reactionFailed": "No se guardó esa reacción"
         },
         "editChat": {
             "headerTitleCreate": "Crear un grupo",
@@ -1662,12 +1664,12 @@
                 "youAreDemoting": "Estás bajo la línea de descenso — registra tu hábito hoy para salir",
                 "names": {
                     "habits": {
-                        "seedling": "Plántula",
-                        "sprout": "Brote",
-                        "sapling": "Arbolito",
-                        "bloom": "Floración",
-                        "oak": "Roble",
-                        "evergreen": "Perenne"
+                        "seedling": "Musgo",
+                        "sprout": "Jade",
+                        "sapling": "Ámbar",
+                        "bloom": "Coral",
+                        "oak": "Zafiro",
+                        "evergreen": "Prisma"
                     },
                     "therr": {
                         "wanderer": "Trotamundos",
@@ -1743,7 +1745,8 @@
             "buttons": {
                 "createEvent": "Crear Evento",
                 "back": "Atrás"
-            }
+            },
+            "membersOnlyPlaceholder": "Únete a este grupo para publicar"
         },
         "viewSpace": {
             "actionLinks": {
@@ -2118,12 +2121,12 @@
                 "founder": "Miembro fundador",
                 "founderWithNumber": "Fundador n.º {number}",
                 "premium": "Premium",
-                "premiumBody": "Facturación mensual. Todas las funciones desbloqueadas.",
+                "premiumBody": "Suscripción Plus. Todas las funciones desbloqueadas.",
                 "entitledBody": "Todas las funciones desbloqueadas, de por vida.",
                 "founderOfferTitle": "Obtén Plus de por vida",
                 "founderOfferBody": "Un solo pago, nada que renovar. Quedan {remaining} lugares de fundador.",
                 "premiumOfferTitle": "Hazte premium",
-                "premiumOfferBody": "Hábitos y pactos ilimitados, con facturación mensual. Cancela cuando quieras."
+                "premiumOfferBody": "Hábitos y pactos ilimitados, al mes o al año. Cancela cuando quieras."
             }
         },
         "socialSync": {
@@ -2219,11 +2222,13 @@
             "todayProgress": "Hoy",
             "bestStreak": "Mejor racha",
             "leaderboardRankTitle": "#{rank} esta semana",
+            "leaderboardLeagueRankTitle": "#{rank} en la {league}",
             "leaderboardRankSubtitle": "{points} XP · Ver la clasificación",
             "leaderboardJoinTitle": "Clasificación de esta semana",
             "leaderboardJoinSubtitle": "Registra tu progreso para ganar XP y conseguir tu lugar",
             "rankUpToast": {
                 "title": "🏆 Subiste al #{rank} esta semana",
+                "leagueTitle": "🏆 Subiste al #{rank} en la {league}",
                 "body": "Toca para ver la tabla de clasificación"
             },
             "currentStreak": "Racha actual",
@@ -2487,6 +2492,14 @@
                 "streakDayOne": "día seguido",
                 "streakStart": "Registra un hábito hoy para empezar tu racha",
                 "streakAtRisk": "Registra hoy y salva tu racha"
+            },
+            "streakRepair": {
+                "title": "Tu racha de {count} días en {habitName} se rompió",
+                "plusBody": "Tu Plus puede recuperarla. Toca para repararla (quedan {hours} h).",
+                "freeBody": "Plus puede recuperarla en 48 horas. Quedan {hours} h.",
+                "successTitle": "Racha recuperada",
+                "successBody": "Vuelves a tener una racha de {count} días.",
+                "failed": "No pudimos reparar esa racha. Inténtalo de nuevo en un momento."
             },
             "upgradeNudge": {
                 "nearCapTitle": "{used} de {limit} hábitos gratuitos en uso",
@@ -3418,8 +3431,12 @@
         "upgrade": {
             "title": "Friends with Habits Plus",
             "subtitle": "Un solo pago. Plus para siempre.",
+            "subtitlePlus": "Hábitos ilimitados y protección de rachas cuando la vida se complica.",
+            "streakRepairSubtitle": "Recupera tu racha de {count} días. Plus repara una racha rota dentro de las 48 horas.",
+            "subtitleChoice": "Suscríbete al año o al mes, o paga una sola vez y ten Plus de por vida.",
             "limitTitle": "Alcanzaste el límite gratuito",
             "limitSubtitle": "Las cuentas gratuitas tienen {limit} hábitos a la vez. Archiva uno u obtén Plus de por vida.",
+            "limitSubtitlePlus": "Las cuentas gratuitas tienen {limit} hábitos a la vez. Archiva uno u obtén Plus.",
             "limitMeterLabel": "Los {limit} espacios gratuitos están en uso",
             "startLimitTitle": "Has empezado muchos hábitos últimamente",
             "startLimitSubtitle": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Con Plus empiezas todos los que quieras.",
@@ -3447,6 +3464,7 @@
             "ownedWithNumber": "Eres el fundador n.º {number}.",
             "entitledTitle": "Todo listo",
             "soldOut": "Todos los lugares de fundador ya fueron reclamados.",
+            "founderEnded": "El Pase de Fundador estuvo a la venta hasta el 31 de enero de 2027.",
             "unavailableTitle": "Todavía no hay nada que comprar aquí",
             "unavailable": "Esta oferta no está disponible en tu dispositivo en este momento.",
             "success": {
@@ -3457,7 +3475,9 @@
                 "verifyFailed": "No pudimos confirmar esa compra. Se restaurará la próxima vez que abras esta pantalla.",
                 "purchaseFailed": "Esa compra no se completó.",
                 "purchasePending": "Aún se está procesando. Si se te hizo el cargo, tu acceso aparecerá aquí en breve.",
-                "storeUnavailable": "La tienda no está disponible en este momento."
+                "storeUnavailable": "La tienda no está disponible en este momento.",
+                "claimedElsewhereTitle": "Plus está vinculado a otra cuenta",
+                "claimedElsewhere": "El Plus de esta cuenta de Google Play ya está en otra cuenta de Friends with Habits. Inicia sesión allí o cambia de cuenta de Google Play."
             },
             "premium": {
                 "sectionTitle": "Friends with Habits Plus",
@@ -3475,6 +3495,7 @@
                 "subscribing": "Iniciando suscripción…",
                 "unavailable": "Plus no está disponible en tu dispositivo en este momento.",
                 "owned": "Tienes una suscripción Plus activa.",
+                "manageSubscription": "Administrar suscripción en Google Play",
                 "success": {
                     "title": "Todo listo",
                     "message": "Plus desbloqueado. Gracias por apoyar a Friends with Habits."
@@ -3529,7 +3550,7 @@
                 "seeLeaderboard": "Ver clasificación",
                 "done": "Listo",
                 "lockInForLife": "Asegura todas las funciones de por vida",
-                "seePlus": "Ver Plus"
+                "protectStreakPlus": "Protege tu racha de {count} días con Plus"
             },
             "bonus": {
                 "title": "El bono de hoy",

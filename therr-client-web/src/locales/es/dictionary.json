@@ -154,7 +154,11 @@
       "inputPlaceholder": "Escribe un mensaje...",
       "welcome": "Este es el inicio de una nueva conversación...",
       "panelTitle": "Mensajes",
-      "noRecentConversations": "No hay conversaciones recientes"
+      "noRecentConversations": "No hay conversaciones recientes",
+      "reactions": {
+        "reactWith": "Reaccionar con {emoji}",
+        "removeMine": "Quitar tu reacción {emoji}"
+      }
     },
     "messagesMenu": {
       "buttons": {
@@ -532,6 +536,7 @@
       "loadMore": "Cargar más"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Únete a este grupo para publicar",
       "pageTitle": "Grupo",
       "welcome": "¡Bienvenido!",
       "inputPlaceholder": "Escribe un mensaje",

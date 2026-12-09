@@ -356,6 +356,25 @@ const computeAccessLevelsAfterProfileUpdate = (
     return hasChanged ? JSON.stringify([...next]) : undefined;
 };
 
+// Access levels for a returning SSO login. The provider has verified the e-mail, so the user
+// is at least EMAIL_VERIFIED_MISSING_PROPERTIES — but EMAIL_VERIFIED (full app access, skipping
+// CreateProfile) only once the profile is complete. This used to be an if/else-if, which on a
+// username-less user's *second* login (already holding MISSING_PROPERTIES) fell through to the
+// else and granted EMAIL_VERIFIED, putting blank names on the leaderboard (#3033).
+// Never demotes: a complete user who still holds MISSING_PROPERTIES keeps it alongside.
+const computeSSOLoginAccessLevels = (
+    existingAccessLevels: string[] | undefined,
+    isMissingUserProps: boolean,
+): string[] => {
+    const next = new Set(existingAccessLevels || []);
+    if (isMissingUserProps) {
+        next.add(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES);
+    } else {
+        next.add(AccessLevels.EMAIL_VERIFIED);
+    }
+    return [...next];
+};
+
 // A profile is considered "complete" (eligible for EMAIL_VERIFIED) once it has a
 // username. Phone number and first/last name are intentionally NOT required here
 // so new users — especially invited users — can reach the app immediately with
@@ -371,6 +390,18 @@ const isUserProfileIncomplete = (updateArgs, existingUser?) => {
     // NOTE: The user update query does not nullify missing properties when the respective property already exists in the DB
     return !(updateArgs.userName || existingUser.userName);
 };
+
+// Registration XP for an invite placeholder (created by `createUserHelper` with
+// `userByInviteDetails`, which skips the award because the invitee hasn't registered yet) is paid
+// on the invitee's first sign-in instead (#3101). Two durable facts identify that sign-in:
+//   - `hasAgreedToTerms === false` — only a placeholder is created without it, so a self-registered
+//     or SSO-created account (paid at creation) never matches. CreateProfile sets it once agreed.
+//   - `loginCount === 0` — the row before this session's bump, so the award happens once. The
+//     looser `loginCount < 2` the first-login side effects use would pay twice.
+// Strict comparisons: a partial row missing either column pays nothing.
+const shouldPayClaimedInviteRegistrationXp = (userRow: any): boolean => (
+    userRow?.hasAgreedToTerms === false && Number(userRow?.loginCount) === 0
+);
 
 const createUserHelper = (
     headers: InternalConfigHeaders,
@@ -573,12 +604,14 @@ const createUserHelper = (
             // Registration XP, so a new user shows up on this week's leaderboard straight away.
             // Paid once because the account is created once. Not for a placeholder account made
             // when someone else invites an unknown email — that person hasn't registered.
-            // Never throws: a failed award is logged inside.
+            // It is paid later, on the invitee's first sign-in (`shouldPayClaimedInviteRegistrationXp`, #3101).
+            // Never throws: a failed award is logged inside. No rank-milestone detection: signing
+            // up is not a climb, and must not push an engaged user off the podium (#3100).
             if (!userByInviteDetails) {
                 awardLeaderboardPoints({
                     ...headers,
                     'x-userid': user.id,
-                }, LeaderboardXpValues.registration, 'registration');
+                }, LeaderboardXpValues.registration, 'registration', { skipRankMilestones: true });
             }
 
             if (hasInviteCode) {
@@ -926,16 +959,10 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
 
             // Verify user because they are using email SSO
             const isMissingUserProps = isUserProfileIncomplete(dbUserResults[0], false);
-            const userAccessLevels = new Set(
-                dbUserResults[0].accessLevels,
-            );
-            if (isMissingUserProps && !userAccessLevels.has(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES)) {
-                userAccessLevels.add(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES);
-            } else if (!userAccessLevels.has(AccessLevels.EMAIL_VERIFIED)) {
-                userAccessLevels.add(AccessLevels.EMAIL_VERIFIED);
-            }
-
-            return [true, { ...dbUserResults[0], accessLevels: [...userAccessLevels] }, response];
+            return [true, {
+                ...dbUserResults[0],
+                accessLevels: computeSSOLoginAccessLevels(dbUserResults[0].accessLevels, isMissingUserProps),
+            }, response];
         });
     }
 
@@ -984,8 +1011,10 @@ export {
     getUserHelper,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,
+    computeSSOLoginAccessLevels,
     createUserHelper,
     validateCredentials,
     redactUserCreds,
     getUserOrgsIdsFromHeaders,
+    shouldPayClaimedInviteRegistrationXp,
 };

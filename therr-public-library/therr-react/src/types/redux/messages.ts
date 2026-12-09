@@ -1,11 +1,21 @@
+export interface IDirectMsgReaction {
+    userId: string;
+    emoji: string;
+}
+
 export interface IDirectMsg {
     key: number | string;
+    id?: string;
+    fromUserId?: string;
     fromUserName: string;
     fromUserImgSrc: string;
     text: string;
     time: string;
     isAnnouncement?: boolean;
     isFirstMessage?: boolean;
+    // One per person, in first-reacted order. Absent on messages that arrived over the socket,
+    // which are new and so have none yet.
+    reactions?: IDirectMsgReaction[];
 }
 
 export interface IForumMsg {
@@ -37,4 +47,5 @@ export enum MessageActionTypes {
     GET_FORUM_MESSAGES = 'GET_FORUM_MESSAGES',
     GET_MORE_FORUM_MESSAGES = 'GET_MORE_FORUM_MESSAGES',
     MARK_DMS_READ = 'MARK_DMS_READ',
+    UPDATE_DIRECT_MESSAGE_REACTIONS = 'UPDATE_DIRECT_MESSAGE_REACTIONS',
 }

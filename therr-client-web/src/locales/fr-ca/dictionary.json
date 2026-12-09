@@ -154,7 +154,11 @@
       "inputPlaceholder": "Écrivez un message...",
       "welcome": "Ceci est le début d'une nouvelle conversation...",
       "panelTitle": "Messagerie",
-      "noRecentConversations": "Aucune conversation récente"
+      "noRecentConversations": "Aucune conversation récente",
+      "reactions": {
+        "reactWith": "Réagir avec {emoji}",
+        "removeMine": "Retirer votre réaction {emoji}"
+      }
     },
     "messagesMenu": {
       "buttons": {
@@ -532,6 +536,7 @@
       "backToParent": "Retour au fil"
     },
     "chatForum": {
+      "membersOnlyPlaceholder": "Rejoins ce groupe pour publier",
       "pageTitle": "Clavardage hébergé",
       "welcome": "Bienvenue!",
       "inputPlaceholder": "Écrivez un message",

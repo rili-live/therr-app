@@ -1,6 +1,9 @@
 import { it, describe, expect } from '@jest/globals';
 
 import {
+    getFounderUnavailableKey,
+    getPaywallLimitSubtitleKey,
+    getPaywallSubtitleKey,
     formatSeatCount,
     getFounderValueAnchorMonths,
     getSeatFillRatio,
@@ -87,5 +90,55 @@ describe('formatSeatCount', () => {
         expect(formatSeatCount(undefined, 'en-us')).toBe('');
         expect(formatSeatCount(null, 'en-us')).toBe('');
         expect(formatSeatCount(NaN, 'en-us')).toBe('');
+    });
+});
+
+/**
+ * "Pay once. Plus for life." describes only the Founder Pass. A Plus subscriber
+ * saw it on the paywall (2026-12-08) and was told they would never be billed again.
+ */
+describe('getPaywallSubtitleKey', () => {
+    it('never tells a subscriber they paid once', () => {
+        expect(getPaywallSubtitleKey({ ownsFounderPass: false, isEntitled: true, isFounderOffered: false }))
+            .toBe('pages.upgrade.subtitlePlus');
+    });
+
+    it('keeps "Plus for life" for someone who bought the Founder Pass', () => {
+        expect(getPaywallSubtitleKey({ ownsFounderPass: true, isEntitled: true, isFounderOffered: false }))
+            .toBe('pages.upgrade.subtitle');
+    });
+
+    it('names both options to a free account while the Founder Pass is on offer', () => {
+        expect(getPaywallSubtitleKey({ ownsFounderPass: false, isEntitled: false, isFounderOffered: true }))
+            .toBe('pages.upgrade.subtitleChoice');
+    });
+
+    it('drops the founder promise once the pass is not on offer', () => {
+        expect(getPaywallSubtitleKey({ ownsFounderPass: false, isEntitled: false, isFounderOffered: false }))
+            .toBe('pages.upgrade.subtitlePlus');
+    });
+});
+
+describe('getPaywallLimitSubtitleKey', () => {
+    it('offers "Plus for life" at the cap only while the Founder Pass can be bought', () => {
+        expect(getPaywallLimitSubtitleKey(true)).toBe('pages.upgrade.limitSubtitle');
+        expect(getPaywallLimitSubtitleKey(false)).toBe('pages.upgrade.limitSubtitlePlus');
+    });
+});
+
+describe('getFounderUnavailableKey', () => {
+    const endsAt = '2027-02-01T08:00:00.000Z';
+
+    it('says the offer ended, not that the seats ran out, once the end date has passed', () => {
+        expect(getFounderUnavailableKey(endsAt, Date.parse(endsAt))).toBe('pages.upgrade.founderEnded');
+    });
+
+    it('says the seats ran out before the end date', () => {
+        expect(getFounderUnavailableKey(endsAt, Date.parse(endsAt) - 1)).toBe('pages.upgrade.soldOut');
+    });
+
+    it('falls back to sold out when the server sent no end date', () => {
+        expect(getFounderUnavailableKey(undefined, Date.now())).toBe('pages.upgrade.soldOut');
+        expect(getFounderUnavailableKey(null)).toBe('pages.upgrade.soldOut');
     });
 });

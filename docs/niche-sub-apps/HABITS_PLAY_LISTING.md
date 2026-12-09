@@ -1,7 +1,7 @@
 # Friends with Habits — Google Play Listing
 
 **Status:** Draft for internal-testing track submission
-**Last Updated:** 2026-09-03
+**Last Updated:** 2026-12-08
 
 > **This doc is a paid-acquisition asset now.** Every ad in both arms of
 > `scripts/google-ads/campaigns/` terminates at this listing, so a stale offer
@@ -209,15 +209,32 @@ via item (2) of the pre-submission checklist above.
 | Subtype | Collected | Shared | Ephemeral | Required | Purposes |
 |---|---|---|---|---|---|
 | User payment info | **No** | — | — | — | — |
-| Purchase history | **No** | — | — | — | — |
+| Purchase history | **Yes** | No | No | Optional (only when the user buys the Founder Pass or Plus) | App functionality, Account management, Analytics |
 | Credit score | **No** | — | — | — | — |
 | Other financial info | **No** | — | — | — | — |
 
-*Rationale:* The **$20 Founder Unlock** (product id `habits_lifetime_founder`)
-and the **$6.99/mo premium subscription** (product id `habits_premium_monthly`)
-have both shipped — Google Play Billing, server-verified. Google does not
-consider Play Billing to be data collection by the app, so this section stays
-**No**. Re-evaluate if any non-Play payment path (e.g. web checkout) is added.
+*Rationale (re-answered 2026-12-08):* Both products are sold through Google Play
+Billing and verified on the server: the **Founder Pass** (`habits_lifetime_founder`,
+one-time) and **Plus** (`habits_premium_monthly`, with `annual` and `monthly` base
+plans and a 7-day trial).
+
+- **User payment info: No.** Card and bank details stay inside Google Play's
+  billing system. Play's Data safety guidance exempts payment data that the
+  billing service collects, and the app never receives it.
+- **Purchase history: Yes.** The exemption does not cover what the developer
+  keeps. For every verified purchase, users-service stores the Play order id,
+  product, base plan, offer, price, currency, purchase token and subscription
+  state against the user's account (`habits.lifetime_purchases`,
+  `habits.subscription_purchases`). That record grants and revokes Plus (App
+  functionality, Account management). The app also logs purchase events with
+  their value to Firebase Analytics (Analytics). None of it is shared with a third
+  party; Firebase is a service provider, which the form does not count as sharing.
+
+The earlier answer (**No** for both, on the grounds that Play Billing is not
+collection by the app) was written before the server stored purchase records.
+Re-evaluate again if a non-Play payment path (e.g. web checkout) is added, which
+would make User payment info a question too.
+
 
 #### 4. Health and fitness
 
@@ -348,7 +365,7 @@ reflect that. If you ever stop using Firebase Analytics, also remove the
 
 For quick reference / press: HABITS does **not** collect Location (Precise
 or Approximate), Race/ethnicity, Political/religious beliefs, Sexual
-orientation, Address, Payment info, Purchase history, Credit score, Health
+orientation, Address, Payment info, Credit score, Health
 info, Fitness info, Email/SMS messages, Audio recordings, Music or other
 audio files, Files/docs, Calendar events, Contacts, In-app search history,
 Installed apps, or Web browsing history.

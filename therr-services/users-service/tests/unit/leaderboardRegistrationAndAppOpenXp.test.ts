@@ -12,7 +12,8 @@ import { awsSES } from '../../src/api/aws';
 import Store from '../../src/store';
 import redisEphemeralClient, * as redisClient from '../../src/store/redisClient';
 import { recordAppOpen } from '../../src/handlers/leaderboards';
-import { createUserHelper } from '../../src/handlers/helpers/user';
+import { createUserHelper, shouldPayClaimedInviteRegistrationXp } from '../../src/handlers/helpers/user';
+import * as rankMilestones from '../../src/handlers/helpers/leaderboardRankMilestones';
 import { APP_OPEN_XP_DAILY_LIMIT, LeaderboardXpValues, getLeaderboardPeriodStart } from '../../src/utilities/leaderboardHelpers';
 
 const habitsHeaders = {
@@ -183,6 +184,20 @@ describe('createUserHelper — registration XP', () => {
         )).to.equal(true);
     });
 
+    it('skips rank-milestone detection for registration XP (#3100)', async () => {
+        incrementStub.resolves([{ points: LeaderboardXpValues.registration }]);
+        const detector = sinon.stub(rankMilestones, 'detectAndCelebrateRankMilestones').resolves();
+
+        await createUserHelper(registrationHeaders as any, {
+            email: 'new.user@example.com',
+            password: 'strinG123!',
+        });
+        await new Promise((resolve) => { setImmediate(resolve); });
+
+        expect(incrementStub.calledOnce).to.equal(true);
+        expect(detector.called).to.equal(false);
+    });
+
     it('pays nothing for a placeholder account created by someone else\'s invite', async () => {
         await createUserHelper(registrationHeaders as any, {
             email: 'new.user@example.com',
@@ -195,5 +210,25 @@ describe('createUserHelper — registration XP', () => {
         });
 
         expect(incrementStub.called).to.equal(false);
+    });
+});
+
+describe('shouldPayClaimedInviteRegistrationXp — invitee registration XP on first sign-in (#3101)', () => {
+    it('pays an invite placeholder on its first sign-in', () => {
+        expect(shouldPayClaimedInviteRegistrationXp({ hasAgreedToTerms: false, loginCount: 0 })).to.equal(true);
+    });
+
+    it('pays only once: not on the placeholder\'s second sign-in', () => {
+        expect(shouldPayClaimedInviteRegistrationXp({ hasAgreedToTerms: false, loginCount: 1 })).to.equal(false);
+    });
+
+    it('never pays a self-registered or SSO-created account again on its first login (paid at registration)', () => {
+        expect(shouldPayClaimedInviteRegistrationXp({ hasAgreedToTerms: true, loginCount: 0 })).to.equal(false);
+    });
+
+    it('pays nothing for a partial row missing either column', () => {
+        expect(shouldPayClaimedInviteRegistrationXp({ loginCount: 0 })).to.equal(false);
+        expect(shouldPayClaimedInviteRegistrationXp({ hasAgreedToTerms: false })).to.equal(false);
+        expect(shouldPayClaimedInviteRegistrationXp(undefined)).to.equal(false);
     });
 });

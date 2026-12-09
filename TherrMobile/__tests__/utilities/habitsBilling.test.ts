@@ -1,9 +1,13 @@
 import {
     it, describe, expect, afterEach, beforeAll, beforeEach, jest,
 } from '@jest/globals';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import DeviceInfo from 'react-native-device-info';
 import {
     endBilling,
+    getManageSubscriptionUrl,
+    openManageSubscription,
+    PLAY_SUBSCRIPTION_CENTER_URL,
     finishPurchase,
     getSubscriptionOfferToken,
     initBilling,
@@ -389,5 +393,47 @@ describe('listPlusPlans — the offer picker (#3275)', () => {
         const [annualPlan, monthlyPlan] = listPlusPlans(product([monthly, annual]));
         expect(formatMonthlyEquivalent(annualPlan, 'en-US')).toBe('$2.08');
         expect(formatMonthlyEquivalent(monthlyPlan, 'en-US')).toBe(null);
+    });
+});
+
+/**
+ * "Manage subscription": Play has no client-side cancel, so the subscriber's way
+ * out is a link to Play's subscription center. A dead link here means a subscriber
+ * who cannot find how to cancel, which is a Play policy problem as well as a support one.
+ */
+describe('manage subscription link', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('deep-links to the one subscription when product and package are known', () => {
+        expect(getManageSubscriptionUrl('habits_premium_monthly', 'com.therr.habits')).toBe(
+            'https://play.google.com/store/account/subscriptions?sku=habits_premium_monthly&package=com.therr.habits',
+        );
+    });
+
+    it('falls back to the subscription list when either half is missing', () => {
+        expect(getManageSubscriptionUrl(null, 'com.therr.habits')).toBe(PLAY_SUBSCRIPTION_CENTER_URL);
+        expect(getManageSubscriptionUrl('habits_premium_monthly', '')).toBe(PLAY_SUBSCRIPTION_CENTER_URL);
+    });
+
+    it('opens the deep link for the running app\'s own package', async () => {
+        jest.spyOn(DeviceInfo, 'getBundleId').mockReturnValue('com.therr.habits');
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as any);
+
+        await expect(openManageSubscription('habits_premium_monthly')).resolves.toBe(true);
+        expect(openURL).toHaveBeenCalledWith(
+            'https://play.google.com/store/account/subscriptions?sku=habits_premium_monthly&package=com.therr.habits',
+        );
+    });
+
+    it('retries with the bare list when the deep link will not open', async () => {
+        jest.spyOn(DeviceInfo, 'getBundleId').mockReturnValue('com.therr.habits');
+        const openURL = jest.spyOn(Linking, 'openURL')
+            .mockRejectedValueOnce(new Error('no handler'))
+            .mockResolvedValueOnce(true as any);
+
+        await expect(openManageSubscription('habits_premium_monthly')).resolves.toBe(true);
+        expect(openURL).toHaveBeenLastCalledWith(PLAY_SUBSCRIPTION_CENTER_URL);
     });
 });

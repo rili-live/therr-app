@@ -1,0 +1,4 @@
+Novedades:
+• Las ligas tienen nuevas insignias: sube por Musgo, Jade, Ámbar, Coral y Zafiro hasta Prisma, y ve toda la escalera de un vistazo
+• Mantén presionado un mensaje directo para reaccionar con un emoji
+• Los check-ins guardados sin conexión solo se envían para la cuenta que los hizo

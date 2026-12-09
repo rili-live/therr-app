@@ -198,6 +198,25 @@ describe('hourly morning pass (#3155)', () => {
         });
     });
 
+    // #3324: the cap used to count every active habit in the app, so past 2,000 the newest users
+    // were never read in any hour. The read now asks SQL for this hour's zones only.
+    describe('the habit read', () => {
+        it("asks the store for this hour's local window, so the cap counts one hour's cohort", async () => {
+            buildFakeQueue();
+            stubStores('Asia/Kolkata');
+            const now = new Date('2026-11-29T23:05:00Z');
+
+            const counters = await runHourlyMorningPass({ now });
+
+            const read = Store.userHabits.getActiveForReminders as sinon.SinonStub;
+            expect(read.called).to.equal(true);
+            read.getCalls().forEach((call) => {
+                expect(call.args[3], 'read every active habit in the app').to.deep.equal({ at: now, localHour: 4 });
+            });
+            expect(counters.morningQueued).to.equal(1);
+        });
+    });
+
     describe('dedupe', () => {
         it('queues no extra rows when the tick runs twice in one hour', async () => {
             const queue = buildFakeQueue();

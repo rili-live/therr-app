@@ -67,6 +67,7 @@ import {
     IForumMsgList,
     IForumMsgs,
     IDirectMsg,
+    IDirectMsgReaction,
     IMessagesState,
 
     // Notifications
@@ -200,6 +201,7 @@ export {
     IForumMsgList,
     IForumMsgs,
     IDirectMsg,
+    IDirectMsgReaction,
 
     // Notifications
     INotification,

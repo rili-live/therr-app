@@ -87,6 +87,41 @@ describe('StreaksStore', () => {
         });
     });
 
+    // #3325 follow-up: the check-in path's retry guard against spending a freeze twice.
+    describe('grace_used history for a check-in', () => {
+        it('records the check-in id on the grace_used row when given one', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.recordGraceUsed(STREAK_ID, 'user-1', '2026-10-14', 4, 'checkin-1');
+
+            const sql = mockConnection.write.query.lastCall.args[0];
+            expect(sql).to.match(/"checkinId"/);
+            expect(sql).to.contain("'checkin-1'");
+            expect(sql).to.contain("'grace_used'");
+        });
+
+        it('leaves checkinId off for the manual freeze endpoint', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.recordGraceUsed(STREAK_ID, 'user-1', '2026-10-14', 4);
+
+            expect(mockConnection.write.query.lastCall.args[0]).not.to.match(/"checkinId"/);
+        });
+
+        it('looks the marker up by streak, check-in and event type, on the write pool', async () => {
+            const { store, mockConnection } = buildStore();
+
+            const found = await store.hasGraceUsedForCheckin(STREAK_ID, 'checkin-1');
+
+            expect(found).to.equal(true);
+            expect(mockConnection.read.query.called, 'a replica can lag the failed attempt').to.equal(false);
+            const sql = mockConnection.write.query.lastCall.args[0];
+            expect(sql).to.contain(`"streakId" = '${STREAK_ID}'`);
+            expect(sql).to.contain('"checkinId" = \'checkin-1\'');
+            expect(sql).to.contain('"eventType" = \'grace_used\'');
+        });
+    });
+
     describe('resetStreak', () => {
         it('clears the current run\'s start date rather than leaving it on a streak of 0', async () => {
             const updates = await updatesFor('resetStreak', {

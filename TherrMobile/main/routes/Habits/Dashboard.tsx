@@ -3,9 +3,10 @@ import { View, Text, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { FeatureFlags, HABITS_FREE_HABIT_LIMIT } from 'therr-js-utilities/constants';
+import { FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
+import { getLeaderboardLeagues } from 'therr-js-utilities/config';
 import {
     HabitsActionTypes, IUserState, IHabitsState, IHabitGoal, IHabitCheckin, IStreak, IPact, IPactNudgeResult, IUserHabit,
 } from 'therr-react/types';
@@ -28,7 +29,11 @@ import {
     HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
 import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
-import { getHabitCapacityNudge, readHabitCapacity } from '../../utilities/upgradeNudge';
+import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
+import {
+    clearPendingStreakRepair, getRepairHoursLeft, IPendingStreakRepair, isNothingToRepairError, loadPendingStreakRepair,
+    readStreakBroken, requestStreakRepair, savePendingStreakRepair,
+} from '../../utilities/streakRepair';
 import { getFreezeConsumed, getStreakSavedByFreeze } from '../../utilities/streakFreezes';
 import { getApiErrorMessage, readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
@@ -60,6 +65,8 @@ import { getOpenPause } from './habitPause';
 import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcome';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
 import getConfig from '../../utilities/getConfig';
+import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
+import { getLeagueNameKey } from '../Leaderboard/leagues';
 import {
     buildHabitsWidgetSnapshot,
     getDueWeekdays,
@@ -196,10 +203,14 @@ interface IHabitsDashboardState {
     // closed.
     habitPendingArchive: IUserHabit | null;
     /**
-     * The user's standing on this week's global board, for the leaderboard row on the
-     * progress card. Null until it loads, and kept at its last value when a refresh fails.
+     * The user's standing this week, for the leaderboard row on the progress card: their rank
+     * in their own league while leagues run (`leagueId` set), else on the global board
+     * (`leagueId` null). Null until it loads, and kept at its last value when a refresh fails.
      */
-    weeklyRank: { rank: number; points: number } | null;
+    weeklyRank: { rank: number; points: number; leagueId: string | null } | null;
+    /** A streak a check-in just reset that Streak Shield (Plus) can still restore. */
+    pendingStreakRepair: IPendingStreakRepair | null;
+    isRepairingStreak: boolean;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -254,7 +265,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      */
     private checkinToastsShowing = 0;
     /** A rank the user just climbed to, waiting for the screen to be free to announce it. */
-    private pendingRankUp: number | null = null;
+    private pendingRankUp: { rank: number; leagueId: string | null } | null = null;
 
     /** The boards last fetched for the home-screen widget; see `refreshHabitsWidget`. */
     private widgetBoards: IHabitsWidgetBoards | null = null;
@@ -299,6 +310,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             awaitingActionGoalId: null,
             habitPendingArchive: null,
             weeklyRank: null,
+            pendingStreakRepair: null,
+            isRepairingStreak: false,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -317,6 +330,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', () => {
             this.handleRefresh();
+            // The paywall may have used or cleared the repair offer while it was on top.
+            this.loadStreakRepairOffer();
         });
 
         // Check-ins tapped offline replay when the connection returns, and on every mount in
@@ -325,6 +340,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.syncQueuedCheckins();
 
         this.handleRefresh();
+        this.loadStreakRepairOffer();
     };
 
     componentDidUpdate(prevProps: IHabitsDashboardProps) {
@@ -361,6 +377,60 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.unsubscribeReconnect = null;
         }
     }
+
+    loadStreakRepairOffer = () => {
+        loadPendingStreakRepair()
+            .then((pendingStreakRepair) => { if (!this.isUnmounted) { this.setState({ pendingStreakRepair }); } })
+            .catch(() => null);
+    };
+
+    dismissStreakRepairOffer = () => {
+        this.setState({ pendingStreakRepair: null });
+        clearPendingStreakRepair().catch(() => null);
+    };
+
+    isHabitsPlusEntitled = (): boolean => {
+        const { habits, user } = this.props;
+        return !!habits.premiumOffer?.isEntitled
+            || !!habits.lifetimeOffer?.isEntitled
+            || hasHabitsPremiumEntitlement(user?.details?.accessLevels || []);
+    };
+
+    handleRepairStreak = () => {
+        const { pendingStreakRepair, isRepairingStreak } = this.state;
+        if (!pendingStreakRepair || isRepairingStreak) {
+            return;
+        }
+
+        this.setState({ isRepairingStreak: true });
+        requestStreakRepair(pendingStreakRepair.streakId)
+            .then((restored: any) => {
+                logAppEvent('habits_streak_repair', {
+                    userId: this.props.user?.details?.id,
+                    streakBefore: pendingStreakRepair.streakBefore,
+                    source: 'dashboard',
+                });
+                showToast.success({
+                    text1: this.translate('pages.habits.streakRepair.successTitle'),
+                    text2: this.translate('pages.habits.streakRepair.successBody', {
+                        count: restored?.currentStreak ?? pendingStreakRepair.streakBefore,
+                    }),
+                });
+                this.dismissStreakRepairOffer();
+                this.props.getActiveStreaks().catch(() => {});
+            })
+            .catch((err: any) => {
+                if (isNothingToRepairError(err)) {
+                    this.dismissStreakRepairOffer();
+                    return;
+                }
+                showToast.error({
+                    text1: this.translate('alertTitles.backendErrorMessage'),
+                    text2: this.translate('pages.habits.streakRepair.failed'),
+                });
+            })
+            .finally(() => { if (!this.isUnmounted) { this.setState({ isRepairingStreak: false }); } });
+    };
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
 
@@ -415,6 +485,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * Loads the user's rank for the leaderboard row. `limit: 1` because only `currentUser`
      * is read — the service always returns the requester's rank, even off the page.
      *
+     * Asks for the league board, the same one the Leaderboard screen opens on, so the card and
+     * the board it links to agree. The server answers with the global board when leagues are
+     * not running for the brand, and says which it served in `scope`.
+     *
      * Kept out of `handleRefresh`'s Promise.all on purpose: the row is an invitation, not
      * part of the dashboard, so it must never hold the pull-to-refresh spinner or fail the
      * refresh. The offline fallback resolves with an empty body; the last rank is kept.
@@ -430,19 +504,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         this.refreshHabitsWidget();
 
-        UsersService.getLeaderboard({ period: 'week', scope: 'global', limit: 1 })
+        UsersService.getLeaderboard({ period: 'week', scope: 'league', limit: 1 })
             .then((response: any) => {
                 const currentUser = response?.data?.currentUser;
                 if (this.isUnmounted || response?.isOfflineFallback || typeof currentUser?.rank !== 'number') {
                     return;
                 }
+                const leagueId: string | null = response.data.scope === 'league' && response.data.league?.id
+                    ? response.data.league.id
+                    : null;
                 const previous = this.state.weeklyRank;
                 const points = Number(currentUser.points) || 0;
-                if (announceRankUp && previous && points > 0 && currentUser.rank < previous.rank) {
-                    this.pendingRankUp = currentUser.rank;
+                // Ranks on different boards (global vs a league, or one league vs the next after
+                // the weekly close) do not compare, so only a climb on the same board is announced.
+                if (announceRankUp && previous && previous.leagueId === leagueId && points > 0 && currentUser.rank < previous.rank) {
+                    this.pendingRankUp = { rank: currentUser.rank, leagueId };
                 }
                 this.setState({
-                    weeklyRank: { rank: currentUser.rank, points },
+                    weeklyRank: { rank: currentUser.rank, points, leagueId },
                 });
                 this.showPendingRankUp();
             })
@@ -453,7 +532,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * Feeds the Android home-screen widget. It carries both the friends and the global board so
      * the widget's Friends / Everyone toggle switches without a fetch; which one it shows is the
      * widget's own remembered choice. Separate from `fetchWeeklyRank`'s own request so the
-     * in-app card keeps its global rank; skipped entirely where there is no widget to feed,
+     * in-app card keeps its league rank; skipped entirely where there is no widget to feed,
      * so iOS and other brands make no extra request.
      *
      * An offline fallback or a failed read of either board keeps the last snapshot rather than
@@ -509,16 +588,19 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * than shown late. Nothing is lost; the new rank is already on the progress card.
      */
     showPendingRankUp = () => {
-        const rank = this.pendingRankUp;
-        if (rank === null || this.isUnmounted || this.checkinToastsShowing > 0) {
+        const pending = this.pendingRankUp;
+        if (pending === null || this.isUnmounted || this.checkinToastsShowing > 0) {
             return;
         }
         this.pendingRankUp = null;
         if (!celebrationQueue.isIdle) {
             return;
         }
+        const league = this.getLeagueLabel(pending.leagueId);
         showToast.success({
-            text1: this.translate('pages.habits.rankUpToast.title', { rank }),
+            text1: league
+                ? this.translate('pages.habits.rankUpToast.leagueTitle', { rank: pending.rank, league })
+                : this.translate('pages.habits.rankUpToast.title', { rank: pending.rank }),
             text2: this.translate('pages.habits.rankUpToast.body'),
             onPress: () => {
                 Toast.hide();
@@ -529,6 +611,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     goToLeaderboard = () => {
         this.props.navigation.navigate('Leaderboard');
+    };
+
+    /**
+     * "Jade League" for a league id, or null when there is none. Looked up by exact id: a league
+     * this build does not know (a newer server's ladder) falls back to the plain weekly wording
+     * rather than naming the wrong league.
+     */
+    getLeagueLabel = (leagueId: string | null): string | null => {
+        if (!leagueId) {
+            return null;
+        }
+        const league = getLeaderboardLeagues(CURRENT_BRAND_VARIATION).find((ladderLeague) => ladderLeague.id === leagueId);
+        if (!league) {
+            return null;
+        }
+        return this.translate('pages.leaderboard.leagues.title', {
+            league: this.translate(getLeagueNameKey(CURRENT_BRAND_VARIATION, league.id)),
+        });
     };
 
     /**
@@ -750,6 +850,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 onHabitCheckinCompleted({ dayKey: today });
 
                 confirmed.soloGraceLock = !!readSoloGraceLockOnCheckin(checkin);
+                const streakBroken = readStreakBroken(checkin, habitGoal.name);
+                if (streakBroken) {
+                    this.setState({ pendingStreakRepair: streakBroken });
+                    savePendingStreakRepair(streakBroken).catch(() => null);
+                }
                 if (getFreezeConsumed(checkin)) {
                     confirmed.freezeCount = getStreakSavedByFreeze(checkin);
                 }
@@ -1479,9 +1584,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         const { weeklyRank } = this.state;
         const rankToShow = weeklyRank && weeklyRank.points > 0 ? weeklyRank : null;
-        const title = rankToShow
-            ? this.translate('pages.habits.leaderboardRankTitle', { rank: rankToShow.rank })
-            : this.translate('pages.habits.leaderboardJoinTitle');
+        const league = rankToShow ? this.getLeagueLabel(rankToShow.leagueId) : null;
+        let title = this.translate('pages.habits.leaderboardJoinTitle');
+        if (rankToShow) {
+            title = league
+                ? this.translate('pages.habits.leaderboardLeagueRankTitle', { rank: rankToShow.rank, league })
+                : this.translate('pages.habits.leaderboardRankTitle', { rank: rankToShow.rank });
+        }
         const subtitle = rankToShow
             ? this.translate('pages.habits.leaderboardRankSubtitle', { points: rankToShow.points })
             : this.translate('pages.habits.leaderboardJoinSubtitle');
@@ -1674,8 +1783,74 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         );
     };
 
+    /**
+     * Streak Shield's 48 h repair, offered right after a check-in reset a run of
+     * `MIN_REPAIR_OFFER_STREAK`+ days. Losing a streak is when the perk is worth the
+     * most, and the capacity cap never reaches the users who care about streaks: they
+     * tend to track one habit. For a Plus account it is the repair itself, not an ask;
+     * for a free one it goes through the shared upsell policy (`streak-reset`) and to
+     * the paywall, which repairs on purchase.
+     */
+    renderStreakRepairOffer = () => {
+        const { pendingStreakRepair } = this.state;
+        if (!pendingStreakRepair) {
+            return null;
+        }
+
+        const habitName = pendingStreakRepair.habitName || '';
+        const title = this.translate('pages.habits.streakRepair.title', {
+            count: pendingStreakRepair.streakBefore, habitName,
+        });
+        const hours = getRepairHoursLeft(pendingStreakRepair);
+
+        if (this.isHabitsPlusEntitled()) {
+            return (
+                <UpgradeNudgeCard
+                    source="streak-repair"
+                    nudgeVariant="repair"
+                    isStatus
+                    title={title}
+                    body={this.translate('pages.habits.streakRepair.plusBody', { hours })}
+                    onPress={this.handleRepairStreak}
+                    onDismiss={this.dismissStreakRepairOffer}
+                    dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
+                    themeHabits={this.themeHabits}
+                />
+            );
+        }
+
+        const { habits, navigation } = this.props;
+        const isEligible = this.isUpgradeOfferEnabled()
+            && isUpgradePurchasable(habits.lifetimeOffer, habits.premiumOffer);
+
+        return (
+            <UpsellGate moment="streak-reset" isEligible={isEligible}>
+                {(onDismiss) => (
+                    <UpgradeNudgeCard
+                        source="streak-repair"
+                        nudgeVariant="repair"
+                        title={title}
+                        body={this.translate('pages.habits.streakRepair.freeBody', { hours })}
+                        onPress={() => navigation.navigate('UpgradePaywall', {
+                            source: 'streak-repair',
+                            repairStreakId: pendingStreakRepair.streakId,
+                            repairStreakBefore: pendingStreakRepair.streakBefore,
+                        })}
+                        onDismiss={() => {
+                            onDismiss();
+                            this.dismissStreakRepairOffer();
+                        }}
+                        dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
+                        themeHabits={this.themeHabits}
+                    />
+                )}
+            </UpsellGate>
+        );
+    };
+
     renderHabitsListHeader = () => (
         <>
+            {this.renderStreakRepairOffer()}
             {this.renderUpgradeNudge()}
             {this.renderSoloGraceCountdownBanner()}
             {this.renderSoloUnlockBanner()}

@@ -18,6 +18,7 @@ import uploadCheckinProofImage from '../../utilities/checkinProofUpload';
 import { CHECKIN_PROOF_XP } from '../../constants/checkinProofXp';
 import getConfig from '../../utilities/getConfig';
 import { isFirstCompletionResponse, logAppEvent } from '../../utilities/analyticsEvents';
+import { rememberStreakBroken } from '../../utilities/streakRepair';
 import { toLocalDateKey } from '../../utilities/localDateKey';
 import { onHabitCheckinCompleted } from '../../utilities/habitCheckinMoments';
 import { showToast } from '../../utilities/toasts';
@@ -233,6 +234,7 @@ export const CheckinDetail = ({
             }))
             .then((checkin: any) => {
                 onHabitCheckinCompleted({ dayKey: scheduledDate });
+                rememberStreakBroken(checkin, habitName);
 
                 // GA4 used to miss every check-in made from this screen (#3272). Logged only when
                 // it was the day's first completion, so adding a note to a check-in the dashboard

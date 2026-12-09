@@ -39,8 +39,18 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
         };
     }
 
+    // A stable callback ref, never an inline arrow. React swaps an inline ref on every re-render of this
+    // component: the old one is called with null during the commit's mutation phase, and the new one is
+    // attached only after PhoneInput's setState callbacks have run in the layout phase. PhoneInput reports
+    // each keystroke from a setState callback, so when this component re-rendered in the same commit
+    // (a parent update batched with a keystroke), `this.phone` was null exactly when onPhoneInputChange
+    // read it -- "Cannot read property 'getValue' of null" in CreateProfilePhoneVerify.
+    setPhoneRef = (ref) => {
+        this.phone = ref;
+    };
+
     onCountryCodeSelect = (country) => {
-        this.phone.selectCountry(country.cca2.toLowerCase());
+        this.phone?.selectCountry(country.cca2.toLowerCase());
         this.setState({
             countryCode: country.cca2,
             isCountryPickerVisible: false,
@@ -64,8 +74,9 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
             newState.countryCode = (iso2?.toUpperCase() as CountryCode);
         }
         this.setState(newState);
-        if (onChangeText) {
-            onChangeText(this.phone.getValue(), this.phone?.isValidNumber());
+        const phone = this.phone;
+        if (onChangeText && phone) {
+            onChangeText(phone.getValue(), phone.isValidNumber());
         }
     };
 
@@ -77,7 +88,7 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
             <View style={phoneStyles.phoneInputContainer}>
                 <PhoneInput
                     autoFormat={true}
-                    ref={(ref) => { this.phone = ref; }}
+                    ref={this.setPhoneRef}
                     onPressFlag={this.onPressFlag}
                     offset={0}
                     onChangePhoneNumber={this.onPhoneInputChange}
