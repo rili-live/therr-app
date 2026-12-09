@@ -41,6 +41,10 @@ fastlane/metadata/android/<play-locale>/changelogs/default.txt         # fallbac
 
 - `<play-locale>` uses Google Play BCP-47 codes. We ship: `en-US`, `es-419`
   (Latin-American Spanish), `fr-CA` — matching the app's three locales.
+  The store listing (`title.txt`, `short_description.txt`, `full_description.txt`)
+  also ships in `hi-IN` and `ko-KR`. The app has no Hindi or Korean UI, so those
+  two have no `changelogs/` (Play falls back to the default language's notes), and
+  each says near the top that the app itself is in English, Spanish and French.
 - `<versionCode>` matches `versionCode` in `TherrMobile/android/app/build.gradle`.
 
 The script looks for `<versionCode>.txt` first and falls back to `default.txt`.
