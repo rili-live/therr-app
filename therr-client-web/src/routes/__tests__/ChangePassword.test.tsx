@@ -7,6 +7,13 @@ import { act } from 'react-test-renderer';
 import { MantineProvider } from '@mantine/core';
 import { ChangePasswordComponent } from '../ChangePassword';
 
+// The real module opens a socket at import; the component under test receives `changePassword`
+// as a prop, so the action itself is never reached here.
+jest.mock('../../redux/actions/UsersActions', () => ({
+    __esModule: true,
+    default: { changePassword: jest.fn() },
+}));
+
 const mountWithProviders = (component: React.ReactElement) => mount(
     <MantineProvider>
         {component}
@@ -24,10 +31,40 @@ describe('ChangePassword', () => {
             },
         } as any,
         translate: (key: string) => key,
+        changePassword: jest.fn(() => Promise.resolve()),
     };
 
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    // Through the redux action, which adopts the new session tokens the change answers with.
+    // Calling UsersService directly dropped them, and the change signs this device out too.
+    it('submits through the changePassword action', async () => {
+        const changePassword = jest.fn(() => Promise.resolve());
+        const wrapper = mountWithProviders(<ChangePasswordComponent {...defaultProps} changePassword={changePassword} />);
+        const instance = getInstance(wrapper);
+
+        act(() => {
+            instance.setState({
+                inputs: {
+                    oldPassword: 'oldpass',
+                    newPassword: 'newpass123',
+                    newPasswordRepeat: 'newpass123',
+                },
+            });
+        });
+        await act(async () => {
+            instance.onSubmit({ preventDefault: () => {} });
+        });
+
+        expect(changePassword).toHaveBeenCalledWith({
+            oldPassword: 'oldpass',
+            newPassword: 'newpass123',
+            email: 'test@test.com',
+            userName: 'testuser',
+        });
+        expect(instance.state.isSuccess).toBe(true);
     });
 
     it('renders without crashing', () => {

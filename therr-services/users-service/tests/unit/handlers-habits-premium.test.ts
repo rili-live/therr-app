@@ -251,6 +251,75 @@ describe('HABITS premium subscription verification', () => {
         expect(updateUserStub.called).to.equal(false);
     });
 
+    it('lets the purchasing account claim a row a Play notification adopted for another account', async () => {
+        // 2026-12-09: one Play account resubscribed from a second app account. The
+        // RTDN adopted the new token for the first account seconds before this call,
+        // and the buyer was refused for a subscription they had just paid for.
+        getByTokenStub.resolves({ id: 'sub-9', userId: 'someone-else', adoptedAt: new Date() } as any);
+        upsertStub.resolves({
+            purchase: { id: 'sub-9', userId: 'user-1', status: 'active' } as any,
+            wasAlreadyRecorded: true,
+            previousUserId: 'someone-else',
+        });
+        const getActiveStub = sinon.stub(Store.subscriptionPurchases, 'getActiveByUserId').resolves(undefined);
+        findUserStub.callsFake((where: any) => Promise.resolve([{
+            id: where.id,
+            accessLevels: where.id === 'someone-else'
+                ? [AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED, AccessLevels.HABITS_PREMIUM, AccessLevels.HABITS_LIFETIME]
+                : [AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED],
+        }]));
+
+        const res = makeRes();
+        await verifyPremiumPurchase(makeReq() as any, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(200);
+        expect(res.body.isEntitled).to.equal(true);
+        const params = upsertStub.firstCall.args[0];
+        expect(params.userId).to.equal('user-1');
+        expect(params.claimAdopted).to.equal(true);
+        expect(params.adoptedAt).to.equal(null);
+
+        // The buyer is granted; the previous owner loses HABITS_PREMIUM only, and
+        // keeps EMAIL_VERIFIED and the founder level.
+        const previousUpdate = updateUserStub.getCalls().find((call) => call.args[1]?.id === 'someone-else');
+        expect(previousUpdate, 'previous owner updated').to.not.equal(undefined);
+        const previousLevels = JSON.parse(previousUpdate?.args[0].accessLevels);
+        expect(previousLevels).to.not.include(AccessLevels.HABITS_PREMIUM);
+        expect(previousLevels).to.include.members([AccessLevels.EMAIL_VERIFIED, AccessLevels.HABITS_LIFETIME]);
+        // A replica that has not seen the claim would still count the moved row as theirs.
+        expect(getActiveStub.firstCall.args).to.deep.equal(['someone-else', { fromPrimary: true }]);
+    });
+
+    it('lets the previous owner keep premium when another active subscription covers them', async () => {
+        getByTokenStub.resolves({ id: 'sub-9', userId: 'someone-else', adoptedAt: new Date() } as any);
+        upsertStub.resolves({
+            purchase: { id: 'sub-9', userId: 'user-1', status: 'active' } as any,
+            wasAlreadyRecorded: true,
+            previousUserId: 'someone-else',
+        });
+        sinon.stub(Store.subscriptionPurchases, 'getActiveByUserId').resolves({ id: 'sub-other' } as any);
+        findUserStub.callsFake((where: any) => Promise.resolve([{
+            id: where.id,
+            accessLevels: where.id === 'someone-else'
+                ? [AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED, AccessLevels.HABITS_PREMIUM]
+                : [AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED],
+        }]));
+
+        const res = makeRes();
+        await verifyPremiumPurchase(makeReq() as any, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(200);
+        const previousUpdate = updateUserStub.getCalls().find((call) => call.args[1]?.id === 'someone-else');
+        expect(previousUpdate).to.equal(undefined);
+    });
+
+    it('marks a token verified by its own account as no longer adopted', async () => {
+        const res = makeRes();
+        await verifyPremiumPurchase(makeReq() as any, res, (() => {}) as any);
+
+        expect(upsertStub.firstCall.args[0].adoptedAt).to.equal(null);
+    });
+
     it('is idempotent when the same account re-submits its own token', async () => {
         upsertStub.resolves({
             purchase: { id: 'sub-1', userId: 'user-1', status: 'active' } as any,

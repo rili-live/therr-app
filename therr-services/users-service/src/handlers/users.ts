@@ -18,7 +18,7 @@ import handleHttpError from '../utilities/handleHttpError';
 import * as globalConfig from '../../../../global-config';
 import Store from '../store';
 import translate from '../utilities/translator';
-import { updatePassword } from '../utilities/passwordUtils';
+import { createSessionTokensAfterPasswordChange, updatePassword } from '../utilities/passwordUtils';
 import syncDeviceTokenForBrand from '../utilities/syncDeviceTokenForBrand';
 import handleContentAlgorithmChange from '../utilities/handleContentAlgorithmChange';
 import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../utilities/sendEmailAndOrPushNotification';
@@ -1019,6 +1019,11 @@ const updateUser = (req, res) => {
                         })
                         .then(async (results) => {
                             const user = results[0];
+                            // The password change (if any) has already committed, so this row
+                            // carries its new tokenVersion. Mint before the credentials go.
+                            const sessionTokens = passwordResult
+                                ? await createSessionTokensAfterPasswordChange(user, brandVariation)
+                                : {};
                             // Remove credentials from object
                             redactUserCreds(user);
 
@@ -1055,6 +1060,7 @@ const updateUser = (req, res) => {
                             // Lockdown updateUser
                             return res.status(202).send({
                                 ...user,
+                                ...sessionTokens,
                                 id: userId,
                                 organizations: orgsResult,
                                 userOrganizations: userOrgs,
@@ -1318,7 +1324,11 @@ const updateUserPassword = (req, res) => Store.users.findUser({ id: req.headers[
             whiteLabelOrigin,
             brandVariation,
         })
-            .then(() => res.status(204).send())
+            .then(async (updatedUser) => {
+                // The change ended every session, this device's included. Hand it new ones.
+                const sessionTokens = await createSessionTokensAfterPasswordChange(updatedUser, brandVariation);
+                return res.status(200).send(sessionTokens);
+            })
             .catch(() => handleHttpError({
                 res,
                 message: translate(locale, 'User/password combination is incorrect'),
