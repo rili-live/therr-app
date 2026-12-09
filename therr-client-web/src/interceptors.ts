@@ -100,8 +100,23 @@ const initInterceptors = (
                     const storedUser = store.getState().user;
                     const rememberMe = storedUser?.settings?.rememberMe;
 
+                    // A password change revokes this tab's tokens too, and hands it new ones that
+                    // `adoptSessionTokens` stores a moment later. A 401 landing in that window
+                    // refreshes with the revoked token, so when the refresh is refused and the
+                    // stored token has changed since, retry once with it before signing out (#3388).
+                    const refreshWithNewerTokenOnAuthFailure = (refreshErr) => {
+                        const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
+                        const currentRefreshToken = sessionStorage.getItem('therrRefreshToken')
+                            || localStorage.getItem('therrRefreshToken');
+                        if ((status === 401 || status === 403) && currentRefreshToken && currentRefreshToken !== refreshToken) {
+                            return UsersService.refreshToken(currentRefreshToken, rememberMe);
+                        }
+                        return Promise.reject(refreshErr);
+                    };
+
                     if (refreshToken) {
                         UsersService.refreshToken(refreshToken, rememberMe)
+                            .catch(refreshWithNewerTokenOnAuthFailure)
                             .then(async (response) => {
                                 const { idToken: newIdToken, refreshToken: newRefreshToken } = response?.data || {};
 
