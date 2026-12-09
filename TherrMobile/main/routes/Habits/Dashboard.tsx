@@ -3,7 +3,7 @@ import { View, Text, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { FeatureFlags, HABITS_FREE_HABIT_LIMIT } from 'therr-js-utilities/constants';
+import { FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
@@ -29,7 +29,11 @@ import {
     HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
 import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
-import { getHabitCapacityNudge, readHabitCapacity } from '../../utilities/upgradeNudge';
+import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
+import {
+    clearPendingStreakRepair, getRepairHoursLeft, IPendingStreakRepair, isNothingToRepairError, loadPendingStreakRepair,
+    readStreakBroken, requestStreakRepair, savePendingStreakRepair,
+} from '../../utilities/streakRepair';
 import { getFreezeConsumed, getStreakSavedByFreeze } from '../../utilities/streakFreezes';
 import { getApiErrorMessage, readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
@@ -204,6 +208,9 @@ interface IHabitsDashboardState {
      * (`leagueId` null). Null until it loads, and kept at its last value when a refresh fails.
      */
     weeklyRank: { rank: number; points: number; leagueId: string | null } | null;
+    /** A streak a check-in just reset that Streak Shield (Plus) can still restore. */
+    pendingStreakRepair: IPendingStreakRepair | null;
+    isRepairingStreak: boolean;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -303,6 +310,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             awaitingActionGoalId: null,
             habitPendingArchive: null,
             weeklyRank: null,
+            pendingStreakRepair: null,
+            isRepairingStreak: false,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -321,6 +330,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', () => {
             this.handleRefresh();
+            // The paywall may have used or cleared the repair offer while it was on top.
+            this.loadStreakRepairOffer();
         });
 
         // Check-ins tapped offline replay when the connection returns, and on every mount in
@@ -329,6 +340,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.syncQueuedCheckins();
 
         this.handleRefresh();
+        this.loadStreakRepairOffer();
     };
 
     componentDidUpdate(prevProps: IHabitsDashboardProps) {
@@ -365,6 +377,60 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.unsubscribeReconnect = null;
         }
     }
+
+    loadStreakRepairOffer = () => {
+        loadPendingStreakRepair()
+            .then((pendingStreakRepair) => { if (!this.isUnmounted) { this.setState({ pendingStreakRepair }); } })
+            .catch(() => null);
+    };
+
+    dismissStreakRepairOffer = () => {
+        this.setState({ pendingStreakRepair: null });
+        clearPendingStreakRepair().catch(() => null);
+    };
+
+    isHabitsPlusEntitled = (): boolean => {
+        const { habits, user } = this.props;
+        return !!habits.premiumOffer?.isEntitled
+            || !!habits.lifetimeOffer?.isEntitled
+            || hasHabitsPremiumEntitlement(user?.details?.accessLevels || []);
+    };
+
+    handleRepairStreak = () => {
+        const { pendingStreakRepair, isRepairingStreak } = this.state;
+        if (!pendingStreakRepair || isRepairingStreak) {
+            return;
+        }
+
+        this.setState({ isRepairingStreak: true });
+        requestStreakRepair(pendingStreakRepair.streakId)
+            .then((restored: any) => {
+                logAppEvent('habits_streak_repair', {
+                    userId: this.props.user?.details?.id,
+                    streakBefore: pendingStreakRepair.streakBefore,
+                    source: 'dashboard',
+                });
+                showToast.success({
+                    text1: this.translate('pages.habits.streakRepair.successTitle'),
+                    text2: this.translate('pages.habits.streakRepair.successBody', {
+                        count: restored?.currentStreak ?? pendingStreakRepair.streakBefore,
+                    }),
+                });
+                this.dismissStreakRepairOffer();
+                this.props.getActiveStreaks().catch(() => {});
+            })
+            .catch((err: any) => {
+                if (isNothingToRepairError(err)) {
+                    this.dismissStreakRepairOffer();
+                    return;
+                }
+                showToast.error({
+                    text1: this.translate('alertTitles.backendErrorMessage'),
+                    text2: this.translate('pages.habits.streakRepair.failed'),
+                });
+            })
+            .finally(() => { if (!this.isUnmounted) { this.setState({ isRepairingStreak: false }); } });
+    };
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
 
@@ -784,6 +850,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 onHabitCheckinCompleted({ dayKey: today });
 
                 confirmed.soloGraceLock = !!readSoloGraceLockOnCheckin(checkin);
+                const streakBroken = readStreakBroken(checkin, habitGoal.name);
+                if (streakBroken) {
+                    this.setState({ pendingStreakRepair: streakBroken });
+                    savePendingStreakRepair(streakBroken).catch(() => null);
+                }
                 if (getFreezeConsumed(checkin)) {
                     confirmed.freezeCount = getStreakSavedByFreeze(checkin);
                 }
@@ -1712,8 +1783,74 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         );
     };
 
+    /**
+     * Streak Shield's 48 h repair, offered right after a check-in reset a run of
+     * `MIN_REPAIR_OFFER_STREAK`+ days. Losing a streak is when the perk is worth the
+     * most, and the capacity cap never reaches the users who care about streaks: they
+     * tend to track one habit. For a Plus account it is the repair itself, not an ask;
+     * for a free one it goes through the shared upsell policy (`streak-reset`) and to
+     * the paywall, which repairs on purchase.
+     */
+    renderStreakRepairOffer = () => {
+        const { pendingStreakRepair } = this.state;
+        if (!pendingStreakRepair) {
+            return null;
+        }
+
+        const habitName = pendingStreakRepair.habitName || '';
+        const title = this.translate('pages.habits.streakRepair.title', {
+            count: pendingStreakRepair.streakBefore, habitName,
+        });
+        const hours = getRepairHoursLeft(pendingStreakRepair);
+
+        if (this.isHabitsPlusEntitled()) {
+            return (
+                <UpgradeNudgeCard
+                    source="streak-repair"
+                    nudgeVariant="repair"
+                    isStatus
+                    title={title}
+                    body={this.translate('pages.habits.streakRepair.plusBody', { hours })}
+                    onPress={this.handleRepairStreak}
+                    onDismiss={this.dismissStreakRepairOffer}
+                    dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
+                    themeHabits={this.themeHabits}
+                />
+            );
+        }
+
+        const { habits, navigation } = this.props;
+        const isEligible = this.isUpgradeOfferEnabled()
+            && isUpgradePurchasable(habits.lifetimeOffer, habits.premiumOffer);
+
+        return (
+            <UpsellGate moment="streak-reset" isEligible={isEligible}>
+                {(onDismiss) => (
+                    <UpgradeNudgeCard
+                        source="streak-repair"
+                        nudgeVariant="repair"
+                        title={title}
+                        body={this.translate('pages.habits.streakRepair.freeBody', { hours })}
+                        onPress={() => navigation.navigate('UpgradePaywall', {
+                            source: 'streak-repair',
+                            repairStreakId: pendingStreakRepair.streakId,
+                            repairStreakBefore: pendingStreakRepair.streakBefore,
+                        })}
+                        onDismiss={() => {
+                            onDismiss();
+                            this.dismissStreakRepairOffer();
+                        }}
+                        dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
+                        themeHabits={this.themeHabits}
+                    />
+                )}
+            </UpsellGate>
+        );
+    };
+
     renderHabitsListHeader = () => (
         <>
+            {this.renderStreakRepairOffer()}
             {this.renderUpgradeNudge()}
             {this.renderSoloGraceCountdownBanner()}
             {this.renderSoloUnlockBanner()}

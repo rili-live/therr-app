@@ -596,9 +596,12 @@ export const Celebration = ({
                                 style={[themeCelebration.styles.button, themeCelebration.styles.buttonPrimary]}
                             >
                                 <Text style={themeCelebration.styles.buttonPrimaryText}>
-                                    {translate(isFounderOffer
-                                        ? 'pages.celebration.actions.lockInForLife'
-                                        : 'pages.celebration.actions.seePlus')}
+                                    {/* Names the user's own run (#2 of the 2026-12-09 subscriber
+                                        review): "See Plus" asked for a product tour, while the
+                                        streak on screen is the thing Plus actually protects. */}
+                                    {isFounderOffer
+                                        ? translate('pages.celebration.actions.lockInForLife')
+                                        : translate('pages.celebration.actions.protectStreakPlus', { count: celebration.streak })}
                                 </Text>
                             </Pressable>
                         ) : null}

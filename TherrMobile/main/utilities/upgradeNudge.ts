@@ -38,7 +38,8 @@ export type PaywallSource =
     | 'referral-reward'
     | 'settings'
     | 'weekly-recap'
-    | 'celebration-milestone';
+    | 'celebration-milestone'
+    | 'streak-repair';
 
 export type UpgradeNudgeVariant = 'atCap' | 'nearCap' | 'startCap';
 

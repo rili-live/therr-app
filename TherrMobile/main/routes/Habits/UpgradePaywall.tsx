@@ -19,6 +19,7 @@ import ReferralRewardCard from '../../components/Habits/ReferralRewardCard';
 import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
+import { clearPendingStreakRepair, isNothingToRepairError, requestStreakRepair } from '../../utilities/streakRepair';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
@@ -373,10 +374,12 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
             // access levels until the next sign-in.
             await this.props.getMe().catch(() => null);
 
-            showToast.success({
-                text1: this.translate('pages.upgrade.success.title'),
-                text2: this.translate('pages.upgrade.success.message'),
-            });
+            if (!await this.repairStreakAfterPurchase()) {
+                showToast.success({
+                    text1: this.translate('pages.upgrade.success.title'),
+                    text2: this.translate('pages.upgrade.success.message'),
+                });
+            }
 
             navigation.goBack();
         } catch {
@@ -423,19 +426,65 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
 
             await this.props.getMe().catch(() => null);
 
-            showToast.success({
-                text1: this.translate('pages.upgrade.premium.success.title'),
-                text2: this.translate('pages.upgrade.premium.success.message'),
-            });
-
-            navigation.goBack();
-        } catch {
-            if (!options.isSilent) {
-                showToast.error({
-                    text1: this.translate('alertTitles.backendErrorMessage'),
-                    text2: this.translate('pages.upgrade.errors.verifyFailed'),
+            if (!await this.repairStreakAfterPurchase()) {
+                showToast.success({
+                    text1: this.translate('pages.upgrade.premium.success.title'),
+                    text2: this.translate('pages.upgrade.premium.success.message'),
                 });
             }
+
+            navigation.goBack();
+        } catch (err: any) {
+            if (!options.isSilent) {
+                // The Play account this phone pays with already holds a Plus subscription
+                // that another Friends with Habits account verified. Saying "could not
+                // verify" sends the user to retry something that cannot work; this says
+                // what is actually going on and what to do about it.
+                const isClaimedElsewhere = err?.response?.data?.error === 'subscription-already-claimed';
+                showToast.error({
+                    text1: this.translate(isClaimedElsewhere
+                        ? 'pages.upgrade.errors.claimedElsewhereTitle'
+                        : 'alertTitles.backendErrorMessage'),
+                    text2: this.translate(isClaimedElsewhere
+                        ? 'pages.upgrade.errors.claimedElsewhere'
+                        : 'pages.upgrade.errors.verifyFailed'),
+                });
+            }
+        }
+    };
+
+    /**
+     * Opened from the streak-repair card: the purchase was made to get a broken
+     * streak back, so do that now rather than sending the user back to tap again.
+     * Returns whether it repaired (the caller then skips the generic success toast).
+     * Never throws — the purchase has already succeeded.
+     */
+    repairStreakAfterPurchase = async (): Promise<boolean> => {
+        const streakId = this.props.route?.params?.repairStreakId;
+        if (!streakId) {
+            return false;
+        }
+
+        try {
+            const restored = await requestStreakRepair(streakId);
+            clearPendingStreakRepair().catch(() => null);
+            logAppEvent('habits_streak_repair', {
+                userId: this.props.user?.details?.id,
+                streakBefore: this.props.route?.params?.repairStreakBefore,
+                source: 'paywall',
+            });
+            showToast.success({
+                text1: this.translate('pages.habits.streakRepair.successTitle'),
+                text2: this.translate('pages.habits.streakRepair.successBody', {
+                    count: restored?.currentStreak ?? this.props.route?.params?.repairStreakBefore ?? '',
+                }),
+            });
+            return true;
+        } catch (err: any) {
+            if (isNothingToRepairError(err)) {
+                clearPendingStreakRepair().catch(() => null);
+            }
+            return false;
         }
     };
 
@@ -652,6 +701,9 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         const hasLimit = Number.isFinite(limit) && limit > 0 && limit <= 12;
         const startLimit = route?.params?.startLimit;
         const startWindowDays = route?.params?.startWindowDays;
+        const repairStreakBefore = Number(route?.params?.repairStreakBefore);
+        const isStreakRepair = route?.params?.source === 'streak-repair'
+            && Number.isFinite(repairStreakBefore) && repairStreakBefore > 0;
 
         return (
             <View style={this.themeHabits.styles.paywallHeader}>
@@ -682,7 +734,9 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                         limit: startLimit ?? '',
                         days: startWindowDays ?? '',
                     })}
-                    {!isLimit && !isStartLimit && this.translate(subtitleKey)}
+                    {!isLimit && !isStartLimit && (isStreakRepair
+                        ? this.translate('pages.upgrade.streakRepairSubtitle', { count: repairStreakBefore })
+                        : this.translate(subtitleKey))}
                 </Text>
             </View>
         );

@@ -159,7 +159,8 @@ describe('Celebration — founder offer impression', () => {
         await flushPolicy();
 
         expect(impressions()).toEqual([['habits_upgrade_nudge_view', { source: 'celebration-milestone', variant: 'plus' }]]);
-        expect(JSON.stringify(tree!.toJSON())).toContain('See Plus');
+        // Names the run on screen rather than asking for a product tour.
+        expect(JSON.stringify(tree!.toJSON())).toContain('Protect your 30-day streak with Plus');
     });
 
     it('logs nothing when no offer is ever shown', () => {

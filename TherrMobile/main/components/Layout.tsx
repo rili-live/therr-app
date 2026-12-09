@@ -50,6 +50,7 @@ import {
     storePendingInvite,
 } from '../utilities/pendingInvite';
 import { buildAnalyticsUserProperties, logAppEvent, setAnalyticsUser } from '../utilities/analyticsEvents';
+import { rememberStreakBroken } from '../utilities/streakRepair';
 import getConfig from '../utilities/getConfig';
 import { sendForegroundNotification, wrapOnMessageReceived } from '../utilities/pushNotifications';
 import routes from '../routes';
@@ -2157,7 +2158,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     habitGoalId: checkinHabitGoalId,
                     ...(checkinPactId ? { pactId: checkinPactId } : {}),
                     status: 'completed',
-                }).then(() => {
+                }).then((checkin: any) => {
+                    rememberStreakBroken(checkin);
                     // The push quick-action is a real check-in and the highest-
                     // retention one there is — the user never opened the app.
                     // Omitting it here would make the notification loop look
