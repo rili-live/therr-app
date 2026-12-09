@@ -828,6 +828,8 @@ export interface IHabitsLifetimeOffer {
     claimed: number;
     remaining: number;
     isSoldOut: boolean;
+    /** ISO end of the Founder Pass sale. The server also folds it into `isSoldOut`. */
+    endsAt?: string | null;
     /** True for any entitled account, including admins and future subscribers. */
     isEntitled: boolean;
     purchase: IHabitsLifetimePurchase | null;
