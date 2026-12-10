@@ -11,6 +11,7 @@ import {
     HabitsActionTypes, IUserState, IHabitsState, IHabitGoal, IHabitCheckin, IStreak, IPact, IPactNudgeResult, IUserHabit,
 } from 'therr-react/types';
 import { FlatList, RefreshControl } from 'react-native-gesture-handler';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
@@ -140,6 +141,28 @@ const TODAY_PROGRESS_INPUTS = ['todayCheckins', 'habitGoals', 'activePacts', 'pa
 
 export const didTodayProgressInputsChange = (prevHabits: any, nextHabits: any): boolean => TODAY_PROGRESS_INPUTS
     .some((key) => prevHabits?.[key] !== nextHabits?.[key]);
+
+/**
+ * How a row travels when the list re-orders under it. A check-in moves its habit from "at risk"
+ * to "done" (`sortByHabitRisk`), so the row the user just tapped jumps to a new place in the list;
+ * with this it slides there and the rows it passes close up behind it. Reduced motion is
+ * Reanimated's system default, which makes the move instant.
+ */
+const ROW_MOVE_TRANSITION = LinearTransition.duration(320);
+
+/**
+ * The list's cell wrapper, with the layout transition that animates a moved row. The same thing
+ * Reanimated's own `Animated.FlatList` does for `itemLayoutAnimation`, here on the
+ * gesture-handler FlatList this screen needs for its refresh control.
+ *
+ * Declared at module scope on purpose: a component type created during render would be a new type
+ * on every render, and every cell in the list would remount each time.
+ */
+const AnimatedRowCell = ({ onLayout, style, children }: { onLayout?: any; style?: any; children?: React.ReactNode }) => (
+    <Animated.View layout={ROW_MOVE_TRANSITION} onLayout={onLayout} style={style}>
+        {children}
+    </Animated.View>
+);
 
 type IHabitsRow =
     | { key: string; kind: 'sectionTitle'; title: string }
@@ -2186,6 +2209,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         // Habit rows carry a composed `key`; pacts are keyed by id.
                         keyExtractor={(item: any) => item.key || item.id}
                         renderItem={this.renderRow}
+                        CellRendererComponent={AnimatedRowCell}
                         // Required, not defensive. VirtualizedList's CellRenderer is a
                         // PureComponent that is handed only `item`, `index` and `renderItem`
                         // — none of which change while a pact action is in flight, because

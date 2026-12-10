@@ -1,6 +1,18 @@
-import React from 'react';
-import { View, Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { StyleSheet, View, Text } from 'react-native';
+import Animated, {
+    useAnimatedStyle,
+    useSharedValue,
+    withSequence,
+    withSpring,
+    withTiming,
+} from 'react-native-reanimated';
 import { IStreak } from 'therr-react/types';
+import AnimatedProgressBar from '../Motion/AnimatedProgressBar';
+import CountUpText, { useCountUp } from '../Motion/CountUpText';
+import {
+    ease, POP_IN_MS, POP_SCALE, POP_SPRING,
+} from '../Motion/motion';
 import { ITherrThemeColors } from '../../styles/themes';
 import { CadenceKind } from '../../routes/Pacts/cadenceOptions';
 
@@ -41,6 +53,13 @@ interface IStreakWidgetProps {
 }
 
 const MILESTONES = [3, 7, 14, 30, 60, 90, 180, 365];
+
+const localStyles = StyleSheet.create({
+    // The number before it already carries the badge text's left margin.
+    badgeUnit: {
+        marginLeft: 0,
+    },
+});
 
 /** Beyond this the pips stop being countable at a glance; the rest collapse into "+N". */
 const MAX_RENDERED_FREEZE_PIPS = 5;
@@ -168,6 +187,26 @@ const StreakWidget: React.FC<IStreakWidgetProps> = ({
     const hasFreezeAllowance = streak.gracePeriodDays > 0;
     const hasGraceDays = hasFreezeAllowance && graceDaysRemaining > 0;
 
+    // A check-in that extends the streak counts the number up and pops the badge; a screen
+    // opening, or a list row scrolling into view, does neither (see `useCountUp`). Reduced motion
+    // is Reanimated's system default here, which lands both on their final frame at once.
+    const streakCount = useCountUp(streak.currentStreak);
+    const badgePop = useSharedValue(1);
+    const previousStreakRef = useRef(streak.currentStreak);
+    useEffect(() => {
+        const previous = previousStreakRef.current;
+        previousStreakRef.current = streak.currentStreak;
+        if (streak.currentStreak > previous) {
+            badgePop.value = withSequence(
+                withTiming(POP_SCALE, { duration: POP_IN_MS, easing: ease.outQuad }),
+                withSpring(1, POP_SPRING),
+            );
+        }
+    }, [streak.currentStreak, badgePop]);
+    const badgePopStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: badgePop.value }],
+    }));
+
     const getRiskBadgeStyle = () => {
         switch (streak.riskLevel) {
             case 'safe':
@@ -181,39 +220,48 @@ const StreakWidget: React.FC<IStreakWidgetProps> = ({
         }
     };
 
+    const badgeTextStyle = [
+        themeHabits.styles.streakBadgeText,
+        compact && themeHabits.styles.streakBadgeTextCompact,
+    ];
     const badge = (
-        <View style={[
+        <Animated.View style={[
             themeHabits.styles.streakBadge,
             getRiskBadgeStyle(),
             compact && themeHabits.styles.streakBadgeCompact,
+            badgePopStyle,
         ]}>
             <Text style={[
                 themeHabits.styles.streakBadgeEmoji,
                 compact && themeHabits.styles.streakBadgeEmojiCompact,
             ]}>{emoji}</Text>
-            <Text style={[
-                themeHabits.styles.streakBadgeText,
-                compact && themeHabits.styles.streakBadgeTextCompact,
-            ]}>
-                {streak.currentStreak}{' '}
-                {translate(getStreakUnitKey(streak.currentStreak, cadenceKind))}
+            <CountUpText
+                value={streakCount.value}
+                finalValue={streak.currentStreak}
+                fromValue={streakCount.fromValue}
+                isCounting={streakCount.isCounting}
+                style={badgeTextStyle}
+            />
+            {/* The number owns the badge text's left margin; the unit follows after a space. */}
+            <Text style={[badgeTextStyle, localStyles.badgeUnit]}>
+                {` ${translate(getStreakUnitKey(streak.currentStreak, cadenceKind))}`}
             </Text>
-        </View>
+        </Animated.View>
     );
 
     const progressBar = (
-        <View style={[
-            themeHabits.styles.streakProgressBar,
-            compact && themeHabits.styles.streakProgressBarCompact,
-        ]}>
-            <View
-                style={[
-                    themeHabits.styles.streakProgressFill,
-                    compact && themeHabits.styles.streakProgressFillCompact,
-                    { width: `${Math.min(progress, 100)}%` },
-                ]}
-            />
-        </View>
+        <AnimatedProgressBar
+            percent={progress}
+            cycleKey={nextMilestone}
+            trackStyle={[
+                themeHabits.styles.streakProgressBar,
+                compact && themeHabits.styles.streakProgressBarCompact,
+            ]}
+            fillStyle={[
+                themeHabits.styles.streakProgressFill,
+                compact && themeHabits.styles.streakProgressFillCompact,
+            ]}
+        />
     );
 
     if (compact) {
