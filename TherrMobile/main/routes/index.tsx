@@ -422,14 +422,16 @@ const routes: RouteConfig<
         }),
     },
     {
-        // Public on purpose: this screen is the landing target for the therr.com/api-access
-        // App Link, and a signed-out visitor who taps that link must see the instructions
-        // rather than be bounced to a login wall with no explanation.
+        // No `access` on purpose: this screen is the landing target for the therr.com/api-access
+        // App Link, and Layout.tsx registers routes without `access` for everyone. Signed-out
+        // visitors must see the instructions rather than a login wall, and signed-in users (the
+        // likeliest tappers) must reach it too. Do not use PUBLIC_DEFAULT here: that preset is
+        // AccessCheckType.NONE, i.e. signed-out only, which left the link dead for signed-in
+        // users (#3407).
         name: 'ApiAccess',
         component: ApiAccess,
         options: () => ({
             title: 'API Access',
-            access: AccessPresets.PUBLIC_DEFAULT,
         }),
     },
     {

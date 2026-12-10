@@ -12,9 +12,11 @@
 #   3. Syncs Firebase config files for the target brand from the per-brand vault
 #      at _bin/firebase/<brand>/ into the active build locations
 #      (TherrMobile/android/app/google-services.json and
-#      TherrMobile/ios/TherrMobile/GoogleService-Info.plist), validates the
-#      Android JSON's package_name, and clears Gradle's generated
+#      TherrMobile/ios/GoogleService-Info.plist), validates the Android JSON's
+#      package_name and the iOS plist's BUNDLE_ID, and clears Gradle's generated
 #      google-services resource directory so the next build re-derives it.
+#      The iOS check runs before step 2, so a wrong plist stops the switch
+#      before anything has been changed.
 #   4. Kills any running Metro bundler process.
 #   5. Clears Metro's temp caches.
 #   6. Reminds to reinstall iOS Pods when the brand actually changed.
@@ -75,6 +77,42 @@ if [ "$CURRENT_BRANCH" != "$EXPECTED_BRANCH" ]; then
     printMessageWarning "Continuing anyway. Run 'git checkout $EXPECTED_BRANCH' first if that wasn't intentional."
 fi
 
+# 1b. Check the iOS Firebase plist before changing anything.
+#     Firebase on iOS works only when the plist's BUNDLE_ID is the bundle id of the app
+#     being built, and a mismatch reports no error: tokens and analytics just go to the
+#     wrong app. So compare against the checked-out Xcode project rather than a
+#     per-brand constant, which could disagree with what Xcode actually builds.
+IOS_PLIST_SRC="$REPO_ROOT/_bin/firebase/$TARGET_LOWER/GoogleService-Info.plist"
+IOS_PLIST_DST="$REPO_ROOT/TherrMobile/ios/GoogleService-Info.plist"
+IOS_PBXPROJ="$REPO_ROOT/TherrMobile/ios/Therr.xcodeproj/project.pbxproj"
+
+plist_bundle_id() {
+    tr -d '\r\n' < "$1" | sed -nE 's/.*<key>BUNDLE_ID<\/key>[[:space:]]*<string>([^<]*)<\/string>.*/\1/p'
+}
+
+# The test target's id is built from $(PRODUCT_NAME), so skip ids holding a variable.
+IOS_BUNDLE_IDS=$(sed -nE 's/^[[:space:]]*PRODUCT_BUNDLE_IDENTIFIER = "?([^";$]+)"?;.*/\1/p' "$IOS_PBXPROJ" | sort -u | tr '\n' ' ')
+
+is_ios_bundle_id() {
+    [ -n "$1" ] && [[ " $IOS_BUNDLE_IDS" == *" $1 "* ]]
+}
+
+COPY_IOS_PLIST=false
+if [ -f "$IOS_PLIST_SRC" ]; then
+    IOS_PLIST_ID=$(plist_bundle_id "$IOS_PLIST_SRC")
+    if is_ios_bundle_id "$IOS_PLIST_ID"; then
+        COPY_IOS_PLIST=true
+    elif [ "$CURRENT_BRANCH" = "$EXPECTED_BRANCH" ]; then
+        printMessageError "GoogleService-Info.plist has BUNDLE_ID [$IOS_PLIST_ID] but the Xcode project builds [$IOS_BUNDLE_IDS]"
+        printMessageError "Re-export the $TARGET_LOWER iOS app from Firebase Console and save to $IOS_PLIST_SRC"
+        exit 1
+    else
+        # Another brand's branch is checked out, so its Xcode project is too. Android can
+        # still be built from here; copying this plist would only break the iOS build.
+        printMessageWarning "Not copying the $TARGET_LOWER iOS plist: BUNDLE_ID [$IOS_PLIST_ID], but this branch's Xcode project builds [$IOS_BUNDLE_IDS]"
+    fi
+fi
+
 # 2. Rewrite brandConfig.ts if needed.
 if [ ! -f "$BRAND_CONFIG" ]; then
     printMessageError "brandConfig.ts not found at $BRAND_CONFIG"
@@ -97,8 +135,6 @@ fi
 FIREBASE_VAULT="$REPO_ROOT/_bin/firebase/$TARGET_LOWER"
 ANDROID_GS_SRC="$FIREBASE_VAULT/google-services.json"
 ANDROID_GS_DST="$REPO_ROOT/TherrMobile/android/app/google-services.json"
-IOS_PLIST_SRC="$FIREBASE_VAULT/GoogleService-Info.plist"
-IOS_PLIST_DST="$REPO_ROOT/TherrMobile/ios/TherrMobile/GoogleService-Info.plist"
 
 # 3a. Android google-services.json
 if [ -f "$ANDROID_GS_SRC" ]; then
@@ -137,12 +173,25 @@ else
     fi
 fi
 
-# 3b. iOS GoogleService-Info.plist (only Therr ships iOS today; absent for niches is OK)
-if [ -f "$IOS_PLIST_SRC" ]; then
+# 3b. iOS GoogleService-Info.plist (checked in step 1b). Never fatal from here on: a brand
+#     with no iOS app yet has no vault plist, and Android builds do not need one.
+if [ "$COPY_IOS_PLIST" = true ]; then
     cp "$IOS_PLIST_SRC" "$IOS_PLIST_DST"
-    printMessageSuccess "Copied $TARGET_LOWER GoogleService-Info.plist → TherrMobile/ios/TherrMobile/"
-elif [ "$TARGET_LOWER" = "therr" ]; then
-    printMessageWarning "No source file at $IOS_PLIST_SRC — iOS Therr build will use whatever is currently at $IOS_PLIST_DST"
+    printMessageSuccess "Copied $TARGET_LOWER GoogleService-Info.plist → TherrMobile/ios/"
+    printMessageNeutral "  BUNDLE_ID OK: $IOS_PLIST_ID"
+else
+    [ -f "$IOS_PLIST_SRC" ] || printMessageWarning "No source file at $IOS_PLIST_SRC"
+    if [ ! -f "$IOS_PLIST_DST" ]; then
+        printMessageWarning "  iOS builds will fail until $IOS_PLIST_DST exists. See _bin/firebase/README.md."
+    else
+        ACTIVE_PLIST_ID=$(plist_bundle_id "$IOS_PLIST_DST")
+        if is_ios_bundle_id "$ACTIVE_PLIST_ID"; then
+            printMessageNeutral "  Keeping the existing iOS plist ($ACTIVE_PLIST_ID), which matches the Xcode project."
+        else
+            printMessageWarning "  The existing iOS plist is for [$ACTIVE_PLIST_ID], but the Xcode project builds [$IOS_BUNDLE_IDS]."
+            printMessageWarning "  Do not build iOS until it is replaced. See _bin/firebase/README.md."
+        fi
+    fi
 fi
 
 # 3c. Invalidate Gradle's generated google-services resources so the next build
@@ -185,3 +234,7 @@ fi
 echo "Next commands (two terminals):"
 echo "  Terminal 1:  cd TherrMobile && npm start"
 echo "  Terminal 2:  cd TherrMobile && npm run android:${TARGET_LOWER}"
+# No ios:teem script: Teem is shelved.
+if [ "$TARGET_LOWER" != "teem" ]; then
+    echo "          or:  cd TherrMobile && npm run ios:${TARGET_LOWER}"
+fi

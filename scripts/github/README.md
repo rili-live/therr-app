@@ -1,8 +1,8 @@
 # GitHub MCP (`github-mcp-server`)
 
-Exposes `rili-live/therr-app`'s issues to Claude Code as MCP tools, so
-`/github-issues` and `/work-plan` can read, file, comment on and close issues
-without shelling out.
+Exposes `rili-live/therr-app`'s issues to Claude Code as MCP tools. Optional: the
+skills that manage issues (`/github-issues`, `/work-plan`, `/ios-buildout`) work
+through `gh api` without it. See § The skills use `gh api`, not this server.
 
 This is the wrapper and its configuration. What the issues are *for* — the
 `(#number)` cross-link with `docs/WORK_IN_PROGRESS.md`, deferring work
@@ -87,13 +87,19 @@ surfaces only "failed to connect" — read the actual reason with:
 Nothing here prints to stdout — that is the JSON-RPC channel, and a single stray
 line on it desynchronizes the protocol. Diagnostics go to stderr.
 
-## The `gh` CLI still works
+## The skills use `gh api`, not this server
 
-Both transports are supported, and the skills document both. MCP is the default
-in a local session now that this server is registered; `gh` remains the path in
-the Claude Code **web** app, where no binary is installed. Neither is preferred
-on quality grounds — use whichever the session actually has.
+`/github-issues`, `/work-plan` and `/ios-buildout` make every GitHub call through
+**`gh api` against the REST endpoints**, as of 2026-12-09. That one path works locally and in
+Claude Code cloud sessions. In a cloud session, GitHub GraphQL is refused (HTTP 403), so the
+`gh issue` / `gh search` / `gh label` porcelain fails, and the built-in `mcp__github__*`
+tools have been retired. The REST commands each skill uses are listed in
+`/github-issues` § Which tool talks to GitHub.
 
-One difference worth knowing, because it fails a write: `gh issue close --reason`
-spells it `'not planned'`, with a space, where MCP's `state_reason` is
-`not_planned`.
+This server is therefore optional. When it is connected in a local session, its tools still
+work and the skills may use them, but nothing depends on it. If you are setting up a new
+machine, `gh auth login` alone is enough for the skills.
+
+One difference worth knowing, because it fails a write: REST's `state_reason` is spelled
+`not_planned`, with an underscore. The `gh issue close --reason 'not planned'` spelling
+belongs to the porcelain the skills no longer use.

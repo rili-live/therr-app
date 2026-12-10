@@ -20,7 +20,7 @@ import OrDivider from '../../components/Input/OrDivider';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import spacingStyles from '../../styles/layouts/spacing';
 import { getLoginErrorCopy, getRegistrationErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSSOErrorCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
 
 // Regular component props
 interface IRegisterFormProps {
@@ -319,12 +319,17 @@ export class RegisterFormComponent extends React.Component<
         if (ssoUserDetails) {
             // A first Google/Apple sign-in is a sign-up: carry the invite the e-mail form would
             // have sent, so the server connects the invitee to their friend (#3259).
-            getSsoInviteFields(AsyncStorage, {
-                inviteCode: this.state.inputs.inviteCode,
-                inviteToken: this.props.inviteToken,
-            }).then((inviteFields) => this.onSubmitLogin({
+            // It also carries the install referrer, recorded as the signup's acquisition (#3384).
+            Promise.all([
+                getSsoInviteFields(AsyncStorage, {
+                    inviteCode: this.state.inputs.inviteCode,
+                    inviteToken: this.props.inviteToken,
+                }),
+                getSsoAcquisitionFields(),
+            ]).then(([inviteFields, acquisitionFields]) => this.onSubmitLogin({
                 ...ssoUserDetails,
                 ...inviteFields,
+                ...acquisitionFields,
             }));
         } else {
             // TODO: RMOBILE-26: Add UI alert message

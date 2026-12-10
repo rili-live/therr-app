@@ -1,5 +1,7 @@
 import { it, describe, expect } from '@jest/globals';
-import { getOtherMemberNames, getRecentlyEndedPact, splitHabitsByPactState } from '../../main/routes/Habits/pactState';
+import {
+    countTodayProgress, getOtherMemberNames, getRecentlyEndedPact, splitHabitsByPactState,
+} from '../../main/routes/Habits/pactState';
 
 /**
  * Habits dashboard pact-state regression tests.
@@ -303,5 +305,30 @@ describe('getRecentlyEndedPact', () => {
     it('names everyone but the viewer, whatever their role', () => {
         expect(getOtherMemberNames(endedPact(), 'me')).toEqual(['Sam']);
         expect(getOtherMemberNames(endedPact(), 'sam')).toEqual(['Me']);
+    });
+});
+
+describe('countTodayProgress', () => {
+    const liveHabits = [{ goal: { id: 'pull-ups' } }, { goal: { id: 'work-out' } }] as any;
+
+    it('counts a habit once while its optimistic and server check-ins are both in the list', () => {
+        // The server sends the day as a full timestamp, so the reducer's upsert does not match the
+        // optimistic row until the next refetch.
+        const todayCheckins = [
+            { habitGoalId: 'pull-ups', status: 'completed', scheduledDate: '2026-12-10T00:00:00.000Z' },
+            { habitGoalId: 'pull-ups', status: 'completed', scheduledDate: '2026-12-10' },
+        ] as any;
+
+        expect(countTodayProgress(liveHabits, todayCheckins)).toEqual({ done: 1, total: 2 });
+    });
+
+    it('ignores skipped check-ins and habits that are not live', () => {
+        const todayCheckins = [
+            { habitGoalId: 'pull-ups', status: 'skipped' },
+            { habitGoalId: 'archived', status: 'completed' },
+        ] as any;
+
+        expect(countTodayProgress(liveHabits, todayCheckins)).toEqual({ done: 0, total: 2 });
+        expect(countTodayProgress(liveHabits, null)).toEqual({ done: 0, total: 2 });
     });
 });

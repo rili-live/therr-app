@@ -9,6 +9,7 @@ import { IUserState } from 'therr-react/types';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
+import useReduceMotion from '../../components/Motion/useReduceMotion';
 import PixelChameleon from '../../components/HabitCompanion/PixelChameleon';
 import SpriteLayer, { getSnappedPixelSize } from '../../components/HabitCompanion/SpriteLayer';
 import {
@@ -169,7 +170,7 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
     const [reaction, setReaction] = useState<string | null>(null);
     const [particles, setParticles] = useState<IParticle[]>([]);
     const [treatsGiven, setTreatsGiven] = useState(0);
-    const [isReduceMotion, setIsReduceMotion] = useState(false);
+    const isReduceMotion = useReduceMotion();
     const happyTimeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
     const reactionTimeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
     const cancelTreatHaptics = useRef<(() => void) | null>(null);
@@ -215,19 +216,6 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
         return () => { isMounted = false; };
     }, [userId]);
 
-    useEffect(() => {
-        let isMounted = true;
-        AccessibilityInfo.isReduceMotionEnabled()
-            .then((enabled) => { if (isMounted) setIsReduceMotion(!!enabled); })
-            .catch(() => { /* Treat an unanswered query as motion allowed. */ });
-        const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-            setIsReduceMotion(!!enabled);
-        });
-        return () => {
-            isMounted = false;
-            subscription?.remove();
-        };
-    }, []);
 
     useEffect(() => () => {
         if (happyTimeoutId.current) clearTimeout(happyTimeoutId.current);

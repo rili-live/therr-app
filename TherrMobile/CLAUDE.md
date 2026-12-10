@@ -52,7 +52,7 @@ npm start
 npm run ios                  # Build + run on simulator (Debug scheme)
 npm run ios:clean            # Nuke Pods, DerivedData, reinstall pods
 npm run ios:pod:install      # Just reinstall CocoaPods
-npm run ios:bundle:release   # Bundle for release
+npm run ios:bundle:release   # Check that the release JS bundles (Xcode makes its own for a Release build)
 
 # Android
 npm run android              # Build + run on emulator
@@ -71,6 +71,7 @@ npm run lint                 # Check for remaining errors
 > **iOS is mid-rebuild.** The native iOS project has not been compiled against RN 0.86.3.
 > Before touching `ios/**`, read `docs/IOS_BUILDOUT_PLAN.md` (tracking issue #3209) for the
 > audit, the ticket order and the build log, and add any native fix you make to that log.
+> To pick up the next ticket, run `/ios-buildout`.
 
 ## Environment Config
 
@@ -110,6 +111,10 @@ The module resolution is complex due to the monorepo. Understanding this prevent
    - `react-native-nitro-modules+0.35.10.patch`
    - `react-native-screens+4.27.0.patch` (RTTI fix required for New Architecture)
    - `react-native-worklets+0.11.4.patch` (prefab headers race fix for Reanimated 4)
+   - `react-native-date-picker+5.0.13.patch` (iOS only: drops a `modulesProvider` entry that RN
+     rejects with a full-screen red box at every launch. It patches `package.json`, which
+     patch-package skips by default, so regenerate with
+     `npx patch-package react-native-date-picker --exclude '^$' --include '^package\.json$'`)
 
    Patch filenames pin an **exact** version. When you bump a patched package the
    patch stops applying — regenerate it rather than renaming the file. Run
@@ -285,13 +290,14 @@ whether `Layout.tsx` is even in your diff. If that is the only signature reporte
 the check as passing and say so; do not add it to the baseline, and do not add an ambient
 declaration to paper over it, which would also hide a genuinely missing dependency.
 
-Four mobile-specific skills cover what lint and tsc cannot:
+Five mobile-specific skills cover what lint and tsc cannot:
 
 | Skill | When |
 |---|---|
 | `/mobile-crash-guard` | After changing anything under `main/**` — audits for runtime-only failure classes (native modules at import time, missing effect cleanup, unguarded nav params and API fields, safe-area/system-bar regressions) |
 | `/mobile-dep-guard` | After adding, upgrading, or removing a dependency — checks the Metro/Babel/tsconfig/Jest/patch-package wiring matrix that silently breaks on device |
 | `/mobile-release-preflight` | Before cutting an EAS or Gradle release build — brand/branch agreement, version bump, patch drift, deprecated Android 15 APIs, locale parity |
+| `/ios-buildout` | To continue the iOS rebuild (#3209) — reads `docs/IOS_BUILDOUT_PLAN.md` and the live ticket state, checks whether this machine has Xcode or a device, picks the next unblocked ticket that fits, and keeps the plan and the issues true |
 | `/niche-android-release` | To ship Friends with Habits to Play — checks the version is new, merges `niche/HABITS-general` → `-main`, watches whether CI's EAS build actually runs, and builds + `eas submit`s locally only when it doesn't (e.g. EAS quota spent) |
 
 See root `CLAUDE.md` for full requirements.

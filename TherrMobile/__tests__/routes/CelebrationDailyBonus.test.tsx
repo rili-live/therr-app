@@ -170,6 +170,8 @@ describe('Celebration — daily bonus reveal', () => {
         tapChameleon(tree);
         tapChameleon(tree);
         expect(textContent(tree)).not.toContain('Brilliant!');
+        // The count's sizing placeholder is in the tree from the start; the amount itself is not.
+        expect(textContent(tree)).not.toContain('+25 XP');
         tapChameleon(tree);
 
         expect(triggerTongueFlickFeedback).toHaveBeenCalledTimes(3);

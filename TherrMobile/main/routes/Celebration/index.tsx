@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-    AccessibilityInfo,
     Animated,
     BackHandler,
     Easing,
@@ -17,6 +16,7 @@ import { FeatureFlags } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { IHabitsLifetimeOffer, IHabitsPremiumOffer, IUserState } from 'therr-react/types';
 import BaseStatusBar from '../../components/BaseStatusBar';
+import useReduceMotion from '../../components/Motion/useReduceMotion';
 import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
 import { isUpgradePurchasable } from '../../utilities/upgradeNudge';
 import { requestUpsellSlot } from '../../utilities/upsellPolicy';
@@ -113,7 +113,7 @@ export const Celebration = ({
     const [stage, setStage] = useState<'celebration' | 'bonus'>('celebration');
     const [isBonusRevealed, setIsBonusRevealed] = useState(false);
     const [isCompanionRevealed, setIsCompanionRevealed] = useState(false);
-    const [isReduceMotionEnabled, setIsReduceMotionEnabled] = useState(false);
+    const isReduceMotionEnabled = useReduceMotion();
     // The dismiss path is reachable from two buttons and the hardware back button; a ref rather
     // than state because the guard has to hold within a single tick, before a re-render. It
     // guards the server write only — never the exit itself (see `dismiss`).
@@ -190,28 +190,6 @@ export const Celebration = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    useEffect(() => {
-        let isMounted = true;
-        AccessibilityInfo.isReduceMotionEnabled().then((enabled) => {
-            if (isMounted) {
-                setIsReduceMotionEnabled(enabled);
-            }
-        }).catch(() => {
-            // An unavailable accessibility bridge is not a reason to skip the celebration;
-            // fall through to the animated path, which is the default experience.
-        });
-
-        const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-            if (isMounted) {
-                setIsReduceMotionEnabled(enabled);
-            }
-        });
-
-        return () => {
-            isMounted = false;
-            subscription?.remove?.();
-        };
-    }, []);
 
     // Haptics + entrance. `triggerRewardCelebration` returns its own cancel function, which has
     // to run on unmount or a queued haptic fires against a screen that is gone.
@@ -596,9 +574,12 @@ export const Celebration = ({
                                 style={[themeCelebration.styles.button, themeCelebration.styles.buttonPrimary]}
                             >
                                 <Text style={themeCelebration.styles.buttonPrimaryText}>
-                                    {translate(isFounderOffer
-                                        ? 'pages.celebration.actions.lockInForLife'
-                                        : 'pages.celebration.actions.seePlus')}
+                                    {/* Names the user's own run (#2 of the 2026-12-09 subscriber
+                                        review): "See Plus" asked for a product tour, while the
+                                        streak on screen is the thing Plus actually protects. */}
+                                    {isFounderOffer
+                                        ? translate('pages.celebration.actions.lockInForLife')
+                                        : translate('pages.celebration.actions.protectStreakPlus', { count: celebration.streak })}
                                 </Text>
                             </Pressable>
                         ) : null}

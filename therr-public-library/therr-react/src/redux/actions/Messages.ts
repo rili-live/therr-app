@@ -1,6 +1,7 @@
 import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import { IDirectMsgReaction, MessageActionTypes } from '../../types/redux/messages';
 import MessagesService from '../../services/MessagesService';
+import formatMessageTime from '../../utilities/formatMessageTime';
 
 // The latest reaction request per direct message. Two quick taps put two requests in flight, and
 // only the newer one may write its answer (or its rollback) to the thread: an older one landing
@@ -20,7 +21,8 @@ const Messages = {
                     ? contextUserDetails.userName
                     : 'You',
                 text: directMessage.message,
-                time: `${directMessage.createdAt}`, // TODO: Format date with local timezone in mind
+                // `createdAt` is the server's UTC text; format the raw timestamp in the reader's zone (#3411)
+                time: formatMessageTime(directMessage.createdAtUnformatted, `${directMessage.createdAt}`),
                 reactions: Array.isArray(directMessage.reactions) ? directMessage.reactions : [],
             })),
             contextUserId: query.query,
@@ -112,7 +114,7 @@ const Messages = {
                 key: forumMessage.id,
                 fromUserImgSrc: `https://robohash.org/${forumMessage.fromUserId}`,
                 text: forumMessage.message,
-                time: `${forumMessage.createdAt}`, // TODO: Format date with locale timezone in mind
+                time: formatMessageTime(forumMessage.createdAtUnformatted, `${forumMessage.createdAt}`),
             }));
             dispatch({
                 type: query.pageNumber > 1 ? MessageActionTypes.GET_MORE_FORUM_MESSAGES : MessageActionTypes.GET_FORUM_MESSAGES,

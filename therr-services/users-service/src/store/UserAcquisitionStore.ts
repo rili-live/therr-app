@@ -36,6 +36,18 @@ const truncate = (value: any, max: number): string | undefined => {
 };
 
 /**
+ * GA4 and the Play install referrer fill a missing UTM with a "(not set)" placeholder, which reaches
+ * us raw, URL-encoded or unparenthesized depending on the parser. It means "no value", and storing it
+ * literally made those rows look attributed (#3384).
+ */
+const NOT_SET_RE = /^\(?not( |%20|\+)set\)?$/i;
+
+const truncateUtm = (value: any): string | undefined => {
+    const result = truncate(value, MAX_UTM_LENGTH);
+    return result && NOT_SET_RE.test(result) ? undefined : result;
+};
+
+/**
  * Reduce an untrusted `userAcquisition` payload to the columns this table has,
  * each truncated to its column width. Unknown keys are dropped rather than
  * passed through — Knex would happily build an INSERT naming a column that
@@ -58,11 +70,11 @@ export const sanitizeAttribution = (raw: any): IAttributionFields => {
     const landingPath = truncate(source.landingPath, MAX_PATH_LENGTH);
 
     return {
-        utmSource: truncate(source.utmSource, MAX_UTM_LENGTH),
-        utmMedium: truncate(source.utmMedium, MAX_UTM_LENGTH),
-        utmCampaign: truncate(source.utmCampaign, MAX_UTM_LENGTH),
-        utmContent: truncate(source.utmContent, MAX_UTM_LENGTH),
-        utmTerm: truncate(source.utmTerm, MAX_UTM_LENGTH),
+        utmSource: truncateUtm(source.utmSource),
+        utmMedium: truncateUtm(source.utmMedium),
+        utmCampaign: truncateUtm(source.utmCampaign),
+        utmContent: truncateUtm(source.utmContent),
+        utmTerm: truncateUtm(source.utmTerm),
         referrer: truncate(source.referrer, MAX_REFERRER_LENGTH),
         landingPath: landingPath ? landingPath.split(/[?#]/)[0] : undefined,
         surface: truncate(source.surface, MAX_SURFACE_LENGTH),

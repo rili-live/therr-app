@@ -103,6 +103,12 @@ const getStore = async () => {
     const storedSocketDetails = JSON.parse(therrSession || '{}');
     const therrUser = await SecureStorage.getItem('therrUser');
     const storedUser = JSON.parse(therrUser || '{}');
+    // Builds that predate #3376 spread a password change's response, refresh token included, into
+    // the saved user record. The refresh token belongs under its own key only (#3389).
+    if (storedUser && Object.prototype.hasOwnProperty.call(storedUser, 'refreshToken')) {
+        delete storedUser.refreshToken;
+        await SecureStorage.setItem('therrUser', JSON.stringify(storedUser));
+    }
     const therrUserSettings = await SecureStorage.getItem('therrUserSettings');
     const storedUserSettings = JSON.parse(therrUserSettings || '{}');
     storedUserSettings.locale = storedUserSettings.locale || 'en-us';

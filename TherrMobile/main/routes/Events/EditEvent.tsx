@@ -988,8 +988,6 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
             errorMsg,
             hashtags,
             inputs,
-            previewLinkId,
-            previewStyleState,
             isAddressDropdownVisible,
             imagePreviewPath,
             userGroups,
@@ -998,7 +996,7 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
 
         return (
             <>
-                <Pressable style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
+                <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
                     <View style={this.themeAreas.styles.mediaContainer}>
                         {
                             imagePreviewPath
@@ -1280,20 +1278,6 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
                         }
                     /> */}
                 </Pressable>
-                {
-                    !!previewLinkId
-                    && <View style={[userContentStyles.preview, this.themeAccentForms.styles.previewContainer, previewStyleState]}>
-                        <Text style={this.themeAccentForms.styles.previewHeader}>{this.translate('pages.editEvent.previewHeader')}</Text>
-                        <View style={this.themeAccentForms.styles.preview}>
-                            <YoutubePlayer
-                                height={300}
-                                play={false}
-                                videoId={previewLinkId}
-                                onFullScreenChange={this.handlePreviewFullScreen}
-                            />
-                        </View>
-                    </View>
-                }
             </>
         );
     };
@@ -1306,7 +1290,7 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
 
         return (
             <>
-                <Pressable style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
+                <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
                     <Text style={this.theme.styles.sectionDescriptionNote}>
                         {this.translate('forms.editEvent.labels.addNearbySpaceNote')}
                     </Text>

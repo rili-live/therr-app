@@ -1,7 +1,7 @@
 /* eslint-disable class-methods-use-this */
 import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import { IUser, IUserSettings, UserActionTypes } from '../../types/redux/user';
-import UsersService, { ISearchUsersArgs, ISocialSyncs } from '../../services/UsersService';
+import UsersService, { IChangePasswordArgs, ISearchUsersArgs, ISocialSyncs } from '../../services/UsersService';
 import ApiService, {
     IPhoneAuthAccount,
     IPhoneAuthSelectArgs,
@@ -110,6 +110,7 @@ class UsersActions {
             settingsPreferredReminderTime,
             settingsPreferredEveningReminderTime,
             integrations,
+            hasAgreedToTerms,
             isBusinessAccount,
             loginCount,
             userOrganizations,
@@ -133,6 +134,11 @@ class UsersActions {
             lastKnownLongitude,
             userOrganizations,
         };
+        if (hasAgreedToTerms !== undefined) {
+            // Read by the mobile map (iOS) to decide whether to show the EULA. Dropping it showed the EULA again
+            // after every sign-in. Not every response carries it, so never overwrite a stored value with undefined.
+            mutableUserData.hasAgreedToTerms = hasAgreedToTerms;
+        }
         if (idToken) {
             // Note: CAREFUL! - if this is undefined it could overwrite stored value an trigger user logout in interceptors.ts
             mutableUserData.idToken = idToken;
@@ -184,6 +190,60 @@ class UsersActions {
             userSettingsData,
         };
     };
+
+    /**
+     * Stores the refresh token a password change answers with, where `establishSession` keeps it.
+     * The local (remember me) copy is only replaced when there is one, so a session that was not
+     * remembered does not become remembered.
+     */
+    private storeRefreshToken = (refreshToken: string) => {
+        (this.NativeStorage || sessionStorage).setItem('therrRefreshToken', refreshToken);
+        if (!this.NativeStorage && localStorage.getItem('therrRefreshToken')) {
+            localStorage.setItem('therrRefreshToken', refreshToken);
+        }
+    };
+
+    /**
+     * Puts a new idToken in Redux (which the axios interceptors read it from) and in the
+     * websocket's reconnect query.
+     */
+    private applyIdToken = (idToken: string, dispatch: any) => {
+        if (this.socketIO?.io?.opts) {
+            this.socketIO.io.opts.query = buildLoginSocketQuery(this.socketIO.io.opts.query, idToken);
+        }
+        dispatch({
+            type: SocketClientActionTypes.UPDATE_USER,
+            data: {
+                details: { idToken },
+            },
+        });
+    };
+
+    /**
+     * Adopts the new tokens a password change answers with.
+     *
+     * A password change signs the account out of every session, this one included: the tokens this
+     * device holds are refused from then on. The response carries new ones for this device; without
+     * them it is signed out at its next request.
+     */
+    adoptSessionTokens = async (tokens: { idToken?: string; refreshToken?: string } | undefined, dispatch: any) => {
+        if (!tokens?.idToken || !tokens?.refreshToken) {
+            return;
+        }
+
+        const storage = this.NativeStorage || sessionStorage;
+        const sessionUserDetails = JSON.parse(await storage.getItem('therrUser') || '{}');
+        await storage.setItem('therrUser', JSON.stringify({ ...sessionUserDetails, idToken: tokens.idToken }));
+        if (!this.NativeStorage && localStorage.getItem('therrUser')) {
+            const localUserDetails = JSON.parse(localStorage.getItem('therrUser') || '{}');
+            localStorage.setItem('therrUser', JSON.stringify({ ...localUserDetails, idToken: tokens.idToken }));
+        }
+        this.storeRefreshToken(tokens.refreshToken);
+        this.applyIdToken(tokens.idToken, dispatch);
+    };
+
+    changePassword = (data: IChangePasswordArgs) => (dispatch: any) => UsersService.changePassword(data)
+        .then((response) => this.adoptSessionTokens(response?.data, dispatch));
 
     block = (userIdToBlock: string, alreadyBlockedUsers: number[]) => (dispatch: any) => UsersService
         .block(userIdToBlock, alreadyBlockedUsers).then(async (response) => {
@@ -457,7 +517,12 @@ class UsersActions {
     };
 
     // TODO: RMOBILE-26: Determine if any logout action is necessary for SSO
-    logout = (userDetails?: any) => async (dispatch: any) => {
+    /**
+     * `options.scope = 'all'` ("log out of all devices") sends the request first and rejects when it
+     * fails, leaving this device signed in, so a failed request can never look like it ended the
+     * other sessions. An ordinary logout signs out locally whatever the request answers.
+     */
+    logout = (userDetails?: any, options?: { scope?: 'all' }) => async (dispatch: any) => {
         // NOTE: Native Storage methods return a promise, but in this case we don't need to await
         userDetails = userDetails // eslint-disable-line no-param-reassign
             || JSON.parse(
@@ -465,6 +530,14 @@ class UsersActions {
                 || await (this.NativeStorage || localStorage).getItem('therrUser')
                 || null,
             );
+        const isLogoutEverywhere = options?.scope === 'all';
+        if (isLogoutEverywhere) {
+            if (!userDetails?.userName) {
+                throw new Error('Cannot log out of all devices without a signed-in user');
+            }
+            // Before storage is cleared: the request needs this device's access token
+            await UsersService.logout({ userName: userDetails.userName, scope: 'all' });
+        }
         const userSettings = JSON.parse(
             await (this.NativeStorage || sessionStorage).getItem('therrUserSettings')
             || await (this.NativeStorage || localStorage).getItem('therrUserSettings')
@@ -487,10 +560,12 @@ class UsersActions {
             }));
         }
 
-        try {
-            await ((userDetails ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
-        } catch (err) {
-            console.log(err);
+        if (!isLogoutEverywhere) {
+            try {
+                await ((userDetails ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
+            } catch (err) {
+                console.log(err);
+            }
         }
 
         dispatch({
@@ -526,6 +601,11 @@ class UsersActions {
     });
 
     update = (id: string, data: any) => (dispatch: any) => UsersService.update(id, data).then(async (response) => {
+        // Present only when the request changed the password: new tokens for this device, which
+        // the change signed out along with every other one. The refresh token is kept out of the
+        // stored user object; it has its own (secure, on mobile) storage key.
+        const { refreshToken: newRefreshToken, ...responseUser } = response?.data || {};
+        const newIdToken = newRefreshToken ? responseUser.idToken : undefined;
         const {
             accessLevels,
             blockedUsers,
@@ -583,7 +663,7 @@ class UsersActions {
         const userData: IUser = {
             ...localUserDetails,
             ...sessionUserDetails,
-            ...response.data,
+            ...responseUser,
         };
         // TODO: Utilize extractUserData()
         const userSettingsData: IUser = {
@@ -662,6 +742,11 @@ class UsersActions {
             type: SocketClientActionTypes.UPDATE_USER,
             data: dispatchData,
         });
+        // `userData` above already carries the new idToken into storage.
+        if (newIdToken && newRefreshToken) {
+            this.storeRefreshToken(newRefreshToken);
+            this.applyIdToken(newIdToken, dispatch);
+        }
         return {
             email,
             id,

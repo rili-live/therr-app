@@ -62,6 +62,7 @@ import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
 import { readSoloGraceEnded } from '../../utilities/soloGrace';
 import celebrationQueue, { enqueueStreakCelebration } from '../../utilities/celebrationQueue';
 import { logAppEvent } from '../../utilities/analyticsEvents';
+import { rememberStreakBroken } from '../../utilities/streakRepair';
 import { toLocalDateKey } from '../../utilities/localDateKey';
 import { onHabitCheckinCompleted } from '../../utilities/habitCheckinMoments';
 import { DURATION, showToast } from '../../utilities/toasts';
@@ -1297,6 +1298,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                     hasProof: false,
                 });
                 onHabitCheckinCompleted({ dayKey: today });
+                rememberStreakBroken(checkin, this.props.user?.details?.id, this.getHabitGoal()?.name);
 
                 // A freeze was spent covering a day this user missed. Say so here rather than
                 // leaving them to infer it from a streak number that did not drop — this is the

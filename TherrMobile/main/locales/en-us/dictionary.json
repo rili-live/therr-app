@@ -1471,6 +1471,15 @@
                 "accountDeactived": "Your account has been deactivated.",
                 "accountDeactivedError": "Oops! Something went wrong.",
                 "accountDeleted": "Your account has been successfully deleted. Logging out."
+            },
+            "logoutEverywhere": {
+                "button": "Log out of all devices",
+                "confirmTitle": "Log out of all devices?",
+                "confirmBody": "This signs you out everywhere you're signed in, including this phone and any other Therr apps you use with this account. Other devices are signed out the next time they connect.",
+                "confirmAction": "Log out everywhere",
+                "cancel": "Cancel",
+                "errorTitle": "Couldn't log out everywhere",
+                "errorBody": "Your other devices are still signed in. Check your connection and try again."
             }
         },
         "areas": {
@@ -1932,7 +1941,8 @@
                 "unknownError": "Oops! Something went wrong. Try again later",
                 "ownSpaceCheckIn": "Cannot check in to own spaces",
                 "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
+                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
+                "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
             },
             "bottomSheet": {
                 "noResults": "No Results"
@@ -2492,6 +2502,15 @@
                 "streakDayOne": "day streak",
                 "streakStart": "Check in today to start your streak",
                 "streakAtRisk": "Check in to save your streak"
+            },
+            "streakRepair": {
+                "title": "Your {count}-day {habitName} streak broke",
+                "titleNoHabit": "Your {count}-day streak broke",
+                "plusBody": "Your Plus can bring it back. Tap to repair ({hours}h left).",
+                "freeBody": "Plus can bring it back within 48 hours. {hours}h left.",
+                "successTitle": "Streak restored",
+                "successBody": "You're back on a {count}-day streak.",
+                "failed": "We couldn't repair that streak. Try again in a moment."
             },
             "upgradeNudge": {
                 "nearCapTitle": "{used} of {limit} free habits in use",
@@ -3134,6 +3153,7 @@
                 "postedToast": "Your open pact is posted",
                 "postedToastHint": "Join requests will show up on this pact for you to approve.",
                 "postError": "We couldn't post your pact. Try again.",
+                "requestsHeading": "Requests to join",
                 "requestsTitle": "Requests to join ({count})",
                 "requestHint": "Wants to join this pact",
                 "approve": "Approve",
@@ -3423,6 +3443,7 @@
             "title": "Friends with Habits Plus",
             "subtitle": "Pay once. Plus for life.",
             "subtitlePlus": "Unlimited habits, and streak protection when life gets in the way.",
+            "streakRepairSubtitle": "Bring back your {count}-day streak. Plus repairs a broken streak within 48 hours.",
             "subtitleChoice": "Subscribe yearly or monthly, or pay once and keep Plus for life.",
             "limitTitle": "You've reached the free limit",
             "limitSubtitle": "Free accounts track {limit} habits at a time. Archive one, or get Plus for life.",
@@ -3465,7 +3486,9 @@
                 "verifyFailed": "We could not confirm that purchase. It will be restored the next time you open this screen.",
                 "purchaseFailed": "That purchase did not go through.",
                 "purchasePending": "Still processing. If you were charged, your unlock will appear here shortly.",
-                "storeUnavailable": "The store is unavailable right now."
+                "storeUnavailable": "The store is unavailable right now.",
+                "claimedElsewhereTitle": "Plus is linked to another account",
+                "claimedElsewhere": "This Google Play account's Plus is already on another Friends with Habits account. Sign in there, or switch Google Play accounts."
             },
             "premium": {
                 "sectionTitle": "Friends with Habits Plus",
@@ -3538,7 +3561,7 @@
                 "seeLeaderboard": "See leaderboard",
                 "done": "Done",
                 "lockInForLife": "Lock in every feature for life",
-                "seePlus": "See Plus"
+                "protectStreakPlus": "Protect your {count}-day streak with Plus"
             },
             "bonus": {
                 "title": "Today's bonus",

@@ -2,7 +2,8 @@
 # Working Memory
 
 ## Active Threads
-- (2026-11-05) Play listing + Ads copy still say "no waitlist"/"limited number" — run /aso-listing, /ad-creative.
+- (2026-12-09) Play listing refreshed + hi-IN/ko-KR published 2026-12-09; by-country read due 2027-01-06. Ads copy
+  still says "no waitlist" — run /ad-creative.
 - (2026-11-11) Paused ads: bottleneck is invite->join + wk-2 retention, not traffic (205 accounts, 39 ever checked
   in, paired wk-4 0/22). Google Ads YAMLs PAUSED 2026-11-25 (2d7c9b85b); Leapd/Meta pause still unconfirmed.
 - (2026-12-08) After the next Habits build, confirm Crashlytics drops for PhoneNumberInput getValue-null

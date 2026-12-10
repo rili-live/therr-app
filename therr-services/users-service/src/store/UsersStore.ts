@@ -865,6 +865,60 @@ export default class UsersStore {
         return this.db.write.query(queryString.toString()).then((response) => response.rows);
     }
 
+    /**
+     * Sets a new password hash and ends every other session, in one statement.
+     *
+     * Bumping "tokenVersion" is what revokes the sessions (see `getTokenVersion` in
+     * utilities/userHelpers.ts). The one-time password goes too: it is the credential a reset
+     * signs in with, and it otherwise stayed valid for the rest of its 48 hours after the
+     * password it was issued to replace had been replaced.
+     *
+     * Returns the updated row, whose `tokenVersion` the caller mints the current device's new
+     * tokens at.
+     */
+    updatePasswordAndRevokeSessions(userId: string, hashedPassword: string) {
+        if (!userId || !hashedPassword) {
+            throw new Error('updatePasswordAndRevokeSessions requires a userId and a password hash');
+        }
+
+        const queryString = knexBuilder.update({
+            password: hashedPassword,
+            oneTimePassword: null,
+            updatedAt: new Date().toISOString(),
+        })
+            .increment('tokenVersion', 1)
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * "Log out everywhere": ends every session across every brand by bumping "tokenVersion", the
+     * same mechanism a password change uses. Refresh refuses any token minted below the new value.
+     *
+     * Returns the updated `{ id, tokenVersion }`, so the gateway can refuse the old access tokens
+     * straight away instead of waiting them out.
+     */
+    revokeAllSessions(userId: string) {
+        if (!userId) {
+            throw new Error('revokeAllSessions requires a userId');
+        }
+
+        const queryString = knexBuilder.update({
+            updatedAt: new Date().toISOString(),
+        })
+            .increment('tokenVersion', 1)
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning(['id', 'tokenVersion'])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
     // Append or refresh a brand-variation membership entry on the user record.
     // Uses a single JSONB statement so concurrent logins from different brands cannot lose entries.
     // - If an entry for the brand exists, bump its lastSeenAt.

@@ -1471,6 +1471,15 @@
                 "accountDeactived": "Votre compte a été désactivé.",
                 "accountDeactivedError": "Oups! Une erreur est survenue.",
                 "accountDeleted": "Votre compte a été supprimé avec succès. Déconnexion en cours."
+            },
+            "logoutEverywhere": {
+                "button": "Se déconnecter de tous les appareils",
+                "confirmTitle": "Se déconnecter de tous les appareils?",
+                "confirmBody": "Cela vous déconnecte partout où vous êtes connecté, y compris sur ce téléphone et dans les autres applications Therr que vous utilisez avec ce compte. Les autres appareils seront déconnectés à leur prochaine connexion.",
+                "confirmAction": "Tout déconnecter",
+                "cancel": "Annuler",
+                "errorTitle": "Impossible de tout déconnecter",
+                "errorBody": "Vos autres appareils sont toujours connectés. Vérifiez votre connexion et réessayez."
             }
         },
         "areas": {
@@ -1932,7 +1941,8 @@
                 "unknownError": "Oups! Une erreur est survenue. Réessayez plus tard",
                 "ownSpaceCheckIn": "Impossible de s'enregistrer dans ses propres espaces",
                 "lowFunds": "Le propriétaire de l'entreprise n'a pas suffisamment de fonds. Nous le contacterons pour demander un réapprovisionnement",
-                "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication."
+                "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication.",
+                "eulaSaveFailed": "Impossible d'enregistrer votre accord. Vérifiez votre connexion et touchez Accepter pour réessayer."
             },
             "bottomSheet": {
                 "noResults": "Aucun résultat"
@@ -2492,6 +2502,15 @@
                 "streakDayOne": "jour d'affilée",
                 "streakStart": "Enregistrez une habitude aujourd'hui pour lancer votre série",
                 "streakAtRisk": "Enregistrez pour sauver votre série"
+            },
+            "streakRepair": {
+                "title": "Ta série de {count} jours sur {habitName} s'est brisée",
+                "titleNoHabit": "Ta série de {count} jours s'est brisée",
+                "plusBody": "Ton Plus peut la ramener. Touche pour la réparer (encore {hours} h).",
+                "freeBody": "Plus peut la ramener dans les 48 heures. Encore {hours} h.",
+                "successTitle": "Série restaurée",
+                "successBody": "Tu es de retour à une série de {count} jours.",
+                "failed": "Nous n'avons pas pu réparer cette série. Réessaie dans un instant."
             },
             "upgradeNudge": {
                 "nearCapTitle": "{used} habitudes gratuites sur {limit} utilisées",
@@ -3134,6 +3153,7 @@
                 "postedToast": "Ton pacte ouvert est publié",
                 "postedToastHint": "Les demandes pour se joindre apparaîtront dans ce pacte pour que tu les approuves.",
                 "postError": "Impossible de publier ton pacte. Réessaie.",
+                "requestsHeading": "Demandes pour se joindre",
                 "requestsTitle": "Demandes pour se joindre ({count})",
                 "requestHint": "Veut se joindre à ce pacte",
                 "approve": "Approuver",
@@ -3423,6 +3443,7 @@
             "title": "Friends with Habits Plus",
             "subtitle": "Un seul paiement. Plus pour la vie.",
             "subtitlePlus": "Habitudes illimitées et protection de tes séries quand la vie s'en mêle.",
+            "streakRepairSubtitle": "Ramène ta série de {count} jours. Plus répare une série brisée dans les 48 heures.",
             "subtitleChoice": "Abonne-toi à l'année ou au mois, ou paie une seule fois et garde Plus à vie.",
             "limitTitle": "Tu as atteint la limite gratuite",
             "limitSubtitle": "Les comptes gratuits suivent {limit} habitudes à la fois. Archive-en une, ou obtiens Plus à vie.",
@@ -3465,7 +3486,9 @@
                 "verifyFailed": "Nous n'avons pas pu confirmer cet achat. Il sera restauré la prochaine fois que tu ouvriras cet écran.",
                 "purchaseFailed": "Cet achat n'a pas abouti.",
                 "purchasePending": "Toujours en cours de traitement. Si tu as été facturé, ton accès apparaîtra ici sous peu.",
-                "storeUnavailable": "La boutique est indisponible pour le moment."
+                "storeUnavailable": "La boutique est indisponible pour le moment.",
+                "claimedElsewhereTitle": "Plus est lié à un autre compte",
+                "claimedElsewhere": "Le Plus de ce compte Google Play est déjà sur un autre compte Friends with Habits. Connecte-toi à ce compte ou change de compte Google Play."
             },
             "premium": {
                 "sectionTitle": "Friends with Habits Plus",
@@ -3538,7 +3561,7 @@
                 "seeLeaderboard": "Voir le classement",
                 "done": "Terminé",
                 "lockInForLife": "Verrouille toutes les fonctionnalités à vie",
-                "seePlus": "Voir Plus"
+                "protectStreakPlus": "Protège ta série de {count} jours avec Plus"
             },
             "bonus": {
                 "title": "Le bonus du jour",

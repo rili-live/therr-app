@@ -8,9 +8,9 @@ import {
     MantineButton,
     MantineInput,
 } from 'therr-react/components/mantine';
-import { UsersService } from 'therr-react/services';
 import { IUserState } from 'therr-react/types';
 import * as globalConfig from '../../../global-config';
+import UsersActions from '../redux/actions/UsersActions';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
 
@@ -19,7 +19,7 @@ interface IStoreProps extends IChangePasswordDispatchProps {
 }
 
 interface IChangePasswordDispatchProps {
-// Add your dispatcher properties here
+    changePassword: Function;
 }
 
 interface IChangePasswordState {
@@ -40,6 +40,9 @@ const mapStateToProps = (state: any) => ({
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
+    // Through the action rather than UsersService: a password change signs every session out,
+    // this one included, and the action adopts the new tokens the response carries for it.
+    changePassword: UsersActions.changePassword,
 }, dispatch);
 
 /**
@@ -70,7 +73,7 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
 
     onSubmit = (event: any) => {
         event.preventDefault();
-        UsersService.changePassword({
+        this.props.changePassword({
             oldPassword: this.state.inputs.oldPassword,
             newPassword: this.state.inputs.newPassword,
             email: this.props.user.details.email,

@@ -16,6 +16,9 @@ interface ILoginCredentials {
 
 interface ILogoutCredentials {
     userName: string;
+    // 'all' signs the user out on every device and every brand (it bumps the user's tokenVersion).
+    // Omitted, logout ends only this device's session.
+    scope?: 'all';
 }
 
 interface IRegisterCredentials {
@@ -76,7 +79,7 @@ interface IUpdateUser {
     }
 }
 
-interface IChangePasswordArgs {
+export interface IChangePasswordArgs {
     oldPassword: string;
     newPassword: string;
     email: string;

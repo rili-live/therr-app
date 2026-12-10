@@ -50,6 +50,7 @@ import {
     storePendingInvite,
 } from '../utilities/pendingInvite';
 import { buildAnalyticsUserProperties, logAppEvent, setAnalyticsUser } from '../utilities/analyticsEvents';
+import { rememberStreakBroken } from '../utilities/streakRepair';
 import getConfig from '../utilities/getConfig';
 import { sendForegroundNotification, wrapOnMessageReceived } from '../utilities/pushNotifications';
 import routes from '../routes';
@@ -322,8 +323,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.handleNotifeeBackgroundNotificationEvent();
         this.handleNotifeeForegroundNotificationEvent();
 
+        // The link that started the app, if one did. 'url' events only cover an app already running.
+        Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
+
         if (Platform.OS === 'android') {
-            Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
             // App-shortcut cold-start: a shortcut tapped while the app is killed
             // launches via onCreate (not onNewIntent), so read the launch intent's
             // action once and route it through the same handler as the warm path.
@@ -533,6 +536,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // Anything still queued belongs to the account that just left; the next
                 // sign-in fetches its own.
                 celebrationQueue.reset();
+                // "Log out of all devices" and account deletion sign out without this.logout, so
+                // the widget is cleared here too. It must not keep showing this account's rank.
+                clearHabitsWidget();
                 this.hasLoadedAchievementsThisSession = false;
             }
         }
@@ -2157,7 +2163,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     habitGoalId: checkinHabitGoalId,
                     ...(checkinPactId ? { pactId: checkinPactId } : {}),
                     status: 'completed',
-                }).then(() => {
+                }).then((checkin: any) => {
+                    rememberStreakBroken(checkin, this.props.user?.details?.id);
                     // The push quick-action is a real check-in and the highest-
                     // retention one there is — the user never opened the app.
                     // Omitting it here would make the notification loop look

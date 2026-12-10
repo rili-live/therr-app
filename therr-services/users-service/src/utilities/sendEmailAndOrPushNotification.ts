@@ -32,10 +32,18 @@ import translate from './translator';
 // is no token at all: the send is skipped as 'no-device-token', which is visible and
 // self-healing on the user's next app open, rather than delivered to the wrong product.
 //
+// `shouldThrowOnError` (opt-in, the notification queue worker only): a failed read rejects
+// instead of resolving null. The worker treats null as final ('no-device-token', never
+// retried), so a read outage would otherwise drop the push for good and count the
+// recipient as someone who never enabled push (#3403). Request-path callers keep the
+// null default — a database blip must not fail a user's request. On error this never
+// falls back to another token; that is how pushes once reached the wrong app.
+//
 // Exported for unit testing.
 export const resolveDeviceTokenForBrand = async (
     brand: string,
     toUserId: string,
+    options: { shouldThrowOnError?: boolean } = {},
 ): Promise<string | null> => {
     if (!brand || !toUserId) {
         // Always a caller bug — every producer either pins a brand or reads one off the
@@ -58,9 +66,9 @@ export const resolveDeviceTokenForBrand = async (
         const rows = await Store.userDeviceTokens.getTokensForUser(brand, toUserId);
         return rows[0]?.token || null;
     } catch (err: any) {
-        // Distinguished from "this user has no device" by the caller only through this
-        // log: both return null. Without it a read-pool outage looks exactly like a
-        // population of users who never enabled push.
+        // By default this resolves null, the same as "this user has no device", so this
+        // log is the only thing telling a read-pool outage apart from users who never
+        // enabled push. Callers that must tell them apart pass shouldThrowOnError.
         logSpan({
             level: 'error',
             messageOrigin: 'API_SERVER',
@@ -72,6 +80,9 @@ export const resolveDeviceTokenForBrand = async (
                 source: 'users-service',
             },
         });
+        if (options.shouldThrowOnError) {
+            throw err;
+        }
         return null;
     }
 };
@@ -410,7 +421,35 @@ export default (
             });
         });
 
-        const pushNotificationPromise: Promise<any> = config.shouldSendPushNotification
+        // No registration for this brand means there is nothing to address. Sending anyway is
+        // what made "Exactly one of topic, token or condition is required" the most frequent
+        // push-service 5xx (#3391): FCM rejects a tokenless message, the push service answers
+        // 502, and the noise buries real delivery failures. The email above still goes out.
+        // The notification queue worker makes the same call before it gets here
+        // (markSkipped 'no-device-token'); this covers the request-path callers.
+        if (config.shouldSendPushNotification && !resolvedDeviceToken) {
+            logSpan({
+                level: 'info',
+                messageOrigin: 'API_SERVER',
+                messages: ['Push skipped: recipient has no device token for this brand'],
+                traceArgs: {
+                    'pushNotification.skipReason': 'no-device-token',
+                    'pushNotification.type': type,
+                    'pushNotification.brandVariation': brandVariation,
+                    'user.id': toUserId,
+                    source: 'users-service',
+                },
+            });
+
+            // The queue worker has already found a token for this row, so reaching here means the
+            // second lookup failed (a read error also resolves to null) or the token was just
+            // removed. Resolving would mark an unsent row 'sent'; throwing lets the next attempt decide.
+            if (config.shouldThrowOnError) {
+                throw new Error('no-device-token: push was not sent');
+            }
+        }
+
+        const pushNotificationPromise: Promise<any> = config.shouldSendPushNotification && resolvedDeviceToken
             ? internalRestRequest({
                 headers,
             }, {

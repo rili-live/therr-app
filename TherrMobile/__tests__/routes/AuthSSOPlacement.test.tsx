@@ -166,6 +166,10 @@ describe('buildSSOUserDetails', () => {
 describe('getSSOErrorCopy', () => {
     it('stays quiet when the user cancels', () => {
         expect(getSSOErrorCopy({ message: 'The user canceled the sign in request' }, translate)).toBeNull();
+        expect(getSSOErrorCopy({
+            code: '1001',
+            message: 'The operation couldn’t be completed. (com.apple.AuthenticationServices.AuthorizationError error 1001.)',
+        }, translate)).toBeNull();
     });
 
     it('maps provider-specific failures', () => {

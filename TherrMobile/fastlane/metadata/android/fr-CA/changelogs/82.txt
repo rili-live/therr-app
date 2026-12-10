@@ -1,0 +1,6 @@
+Nouveautés :
+• Enregistrer ton habitude est plus agréable : le bouton s'anime, ta série grimpe et l'habitude glisse à sa place
+• Série de 3 jours ou plus perdue? Plus peut la ramener dans les 48 heures, depuis ton tableau de bord
+• Les demandes pour rejoindre ton pacte ouvert sont plus claires, avec un lien vers chaque profil
+• Déconnecte tous tes appareils depuis Gérer le compte
+• L'heure des messages suit ton fuseau horaire

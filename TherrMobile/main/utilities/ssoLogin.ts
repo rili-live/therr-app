@@ -6,11 +6,26 @@
  * the payload or the error copy reaches every entry point at once.
  */
 
+import { getInstallAcquisition, IMobileUserAcquisition } from './installReferrer';
+
+/**
+ * The install referrer to add to an SSO login body (#3384). A first Google/Apple sign-in creates
+ * the account, and the server records this as the signup's acquisition row exactly as it does for
+ * the e-mail and phone forms; on a returning login it is ignored. Empty when nothing was captured,
+ * so the body is unchanged. Never throws.
+ */
+export const getSsoAcquisitionFields = async (): Promise<{ userAcquisition?: IMobileUserAcquisition }> => {
+    const userAcquisition = await getInstallAcquisition().catch(() => null);
+    return userAcquisition ? { userAcquisition } : {};
+};
+
 export interface ISSOUserDetails {
     isSSO: boolean;
     /** A stored invite, forwarded on a first SSO sign-up (#3259). */
     inviteCode?: string;
     inviteToken?: string;
+    /** Install referrer, recorded by the server only when this sign-in creates the account (#3384). */
+    userAcquisition?: IMobileUserAcquisition;
     idToken: string;
     nonce?: string;
     ssoProvider: string;
@@ -64,7 +79,8 @@ export const getSSOErrorCopy = (
 ): { title: string; message: string } | null => {
     const errMessage: string = err?.message || '';
 
-    if (errMessage.includes('The user canceled the sign in request')) {
+    // Google says so in words; Apple rejects with ASAuthorizationError.canceled, which is code 1001.
+    if (errMessage.includes('The user canceled the sign in request') || err?.code === '1001') {
         return null;
     }
 

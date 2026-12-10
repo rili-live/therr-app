@@ -389,6 +389,10 @@ export const voidPurchaseToken = async (purchaseToken: string): Promise<'founder
  * user whose app never reopens would otherwise lose premium when the old row
  * lapses. When the linked token belongs to an account here and the new
  * subscription entitles, the new token is recorded for that same account.
+ *
+ * That is a guess, marked with `adoptedAt`: the same Play account may have bought
+ * it while signed in to a different account here, and that client's verify call
+ * usually arrives seconds after this notification. It claims the row then.
  */
 export const adoptLinkedSubscription = async (
     purchaseToken: string,
@@ -421,6 +425,9 @@ export const adoptLinkedSubscription = async (
         expiryTime,
         ...extractPlanDetails(lineItem),
         verificationPayload: playSub,
+        // An inferred owner: the purchasing client's verify may still claim it for
+        // a different account (see `verifyPremiumPurchase`).
+        adoptedAt: new Date(now),
     });
     await setAccessLevel(previous.userId, AccessLevels.HABITS_PREMIUM, true);
 

@@ -169,6 +169,57 @@ export const isTokenBlacklisted = async (jti: string): Promise<boolean> => {
     }
 };
 
+// Session revocation on password change
+//
+// A password change bumps the user's `tokenVersion` (main.users), and every token carries the
+// version it was minted at in its `tv` claim. users-service enforces that at refresh, which is the
+// durable half: it ends a stolen session within one access-token lifetime. This key is the fast
+// half, so the gateway can refuse the old access tokens straight away instead of waiting them out.
+//
+// It only has to live as long as the longest access token (7 days, `rememberMe`): after that every
+// token older than the change has expired on its own. A lost key degrades to the refresh-time
+// check, never to a session that outlives the password.
+const TOKEN_VERSION_PREFIX = 'token-version:';
+const TOKEN_VERSION_TTL_SECONDS = 8 * 24 * 60 * 60;
+
+export const getTokenVersion = (value?: number | string | null) => Number(value) || 0;
+
+export const setMinTokenVersion = async (userId: string, tokenVersion: number): Promise<void> => {
+    if (!userId || !(tokenVersion > 0)) return;
+
+    try {
+        await redisClient.set(`${TOKEN_VERSION_PREFIX}${userId}`, String(tokenVersion), 'EX', TOKEN_VERSION_TTL_SECONDS);
+    } catch (err) {
+        console.error('Failed to record token version:', err);
+    }
+};
+
+/**
+ * Whether a verified access token has been revoked: logged out (its `jti` blacklisted) or minted
+ * before the user's last password change. One round trip, the same one the blacklist check alone
+ * used to cost.
+ *
+ * Fails open, like the blacklist check it replaces: with Redis down, a token is judged on its
+ * signature and expiry alone.
+ */
+export const isTokenRevoked = async (decoded: { jti?: string; id?: string; tv?: number }): Promise<boolean> => {
+    if (!decoded?.jti && !decoded?.id) return false;
+
+    try {
+        const [blacklisted, minTokenVersion] = await redisClient.mget(
+            `${TOKEN_BLACKLIST_PREFIX}${decoded.jti || ''}`,
+            `${TOKEN_VERSION_PREFIX}${decoded.id || ''}`,
+        );
+        if (decoded.jti && blacklisted !== null) {
+            return true;
+        }
+        return !!decoded.id && minTokenVersion !== null && getTokenVersion(decoded.tv) < getTokenVersion(minTokenVersion);
+    } catch (err) {
+        console.error('Failed to check token revocation:', err);
+        return false;
+    }
+};
+
 // Refresh token store helpers
 //
 // Key shape evolution (multi-app auth):

@@ -91,8 +91,14 @@ const searchDirectMessages: RequestHandler = (req: any, res: any) => {
 
     return Promise.all([searchPromise, countPromise]).then(([results, countResult]) => {
         const response = {
+            // `createdAt` stays server-formatted text because released apps display it as is. That text is in
+            // the server's time zone (UTC), so current clients format `createdAtUnformatted` on the device (#3411).
             results: results // TODO: RFRONT-25 - localize dates
-                .map((result) => ({ ...result, createdAt: moment(result.createdAt).format('M/D/YY, h:mma') })),
+                .map((result) => ({
+                    ...result,
+                    createdAt: moment(result.createdAt).format('M/D/YY, h:mma'),
+                    createdAtUnformatted: result.createdAt,
+                })),
             pagination: {
                 // totalItems: Number(countResult[0].count),
                 totalItems: 100, // arbitraty number because count is slow and not needed

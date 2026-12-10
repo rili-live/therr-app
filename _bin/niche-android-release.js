@@ -494,6 +494,16 @@ const runBuild = async (app, shaArg) => {
         // eslint-disable-next-line no-await-in-loop -- build order matters: therr-react imports the other two
         await runStep(`build ${lib}`, 'npm', ['run', 'build'], path.join(REPO, 'therr-public-library', lib), env, logFile);
     }
+
+    // React Native's createBundleReleaseJsAndAssets writes the bundle and every require()d image
+    // into build/generated/{assets,res}/react but never deletes what an earlier build put there,
+    // and Gradle packs the whole directory. Habits vc80 shipped 15.8 MB of images no code
+    // referenced any more (left by a build three weeks earlier) and Play flagged the install size.
+    // EAS builds from a clean checkout and never sees this. Clear both so the AAB holds only
+    // what this commit bundles.
+    for (const generated of ['android/app/build/generated/res/react', 'android/app/build/generated/assets/react']) {
+        fs.rmSync(path.join(MOBILE, generated), { recursive: true, force: true });
+    }
     await runStep('gradle :app:bundleRelease', './gradlew', [':app:bundleRelease'], path.join(MOBILE, 'android'), env, logFile);
 
     const verified = verifyAab(app, expected, started);

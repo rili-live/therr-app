@@ -3,7 +3,9 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Switch } from 'react-native-paper';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { IPactJoinRequest } from 'therr-react/types';
+import { Avatar } from '../BaseAvatar';
 import { Button } from '../BaseButton';
+import { formatRelativeOrAbsolute } from '../../utilities/formatDate';
 
 interface IOpenPactCardProps {
     isOpen: boolean;
@@ -16,6 +18,8 @@ interface IOpenPactCardProps {
     answeringRequestId: string | null;
     onApprove: (request: IPactJoinRequest) => void;
     onDecline: (request: IPactJoinRequest) => void;
+    /** Opens the requester's profile, so the creator can see who is asking before answering. */
+    onViewRequester?: (request: IPactJoinRequest) => void;
     /** Offered only while nobody has accepted: "your invite went unanswered, look elsewhere". */
     onFindOpenPacts?: () => void;
     /**
@@ -45,12 +49,12 @@ const OpenPactCard = ({
     answeringRequestId,
     onApprove,
     onDecline,
+    onViewRequester,
     onFindOpenPacts,
     isAwaitingPartners = false,
     habitName,
     translate,
     themeHabits,
-    themeButtons,
 }: IOpenPactCardProps) => {
     if (!canToggle && !joinRequests.length && !onFindOpenPacts) {
         return null;
@@ -98,52 +102,111 @@ const OpenPactCard = ({
             )}
 
             {joinRequests.length > 0 && (
-                <View style={{ marginTop: canToggle ? 12 : 0 }}>
-                    <Text style={themeHabits.styles.streakWidgetTitle}>
-                        {translate('pages.pacts.openPact.requestsTitle', { count: joinRequests.length })}
-                    </Text>
+                <View style={canToggle ? themeHabits.styles.openPactRequestsSection : undefined}>
+                    <View style={themeHabits.styles.openPactRequestsHeader}>
+                        <Text style={themeHabits.styles.streakWidgetTitle} accessibilityRole="header">
+                            {translate('pages.pacts.openPact.requestsHeading')}
+                        </Text>
+                        <View
+                            style={themeHabits.styles.openPactRequestsCount}
+                            accessible
+                            accessibilityLabel={translate('pages.pacts.openPact.requestsTitle', { count: joinRequests.length })}
+                        >
+                            <Text style={themeHabits.styles.openPactRequestsCountText}>
+                                {joinRequests.length}
+                            </Text>
+                        </View>
+                    </View>
                     {joinRequests.map((request, index) => {
                         const name = request.requesterUserName || translate('pages.pacts.partnerFallback');
                         const isAnswering = answeringRequestId === request.id;
+                        const age = formatRelativeOrAbsolute(request.createdAt, translate);
+                        const hint = age
+                            ? `${translate('pages.pacts.openPact.requestHint')} · ${age}`
+                            : translate('pages.pacts.openPact.requestHint');
+                        const identity = (
+                            <>
+                                {/* Initials only: the request carries no media, and a robohash
+                                    stand-in would not match the photo on the requester's profile. */}
+                                <Avatar title={(name[0] || '?').toUpperCase()} rounded size="small" />
+                                <View style={themeHabits.styles.pactMemberDetails}>
+                                    <Text style={themeHabits.styles.pactMemberName} numberOfLines={1}>
+                                        {name}
+                                    </Text>
+                                    <Text style={themeHabits.styles.pactMemberMeta}>
+                                        {hint}
+                                    </Text>
+                                </View>
+                            </>
+                        );
 
                         return (
                             <View
                                 key={request.id}
                                 style={[
-                                    themeHabits.styles.habitNotificationPrefsRow,
-                                    index > 0 && themeHabits.styles.pactMemberRowDivided,
+                                    themeHabits.styles.openPactRequestRow,
+                                    index > 0 && themeHabits.styles.openPactRequestRowDivided,
                                 ]}
                             >
-                                <View style={themeHabits.styles.habitNotificationPrefsLabelContainer}>
-                                    <Text style={themeHabits.styles.habitNotificationPrefsLabel}>
-                                        {name}
-                                    </Text>
-                                    <Text style={themeHabits.styles.habitNotificationPrefsHint}>
-                                        {translate('pages.pacts.openPact.requestHint')}
-                                    </Text>
-                                </View>
-                                {isAnswering ? (
-                                    <ActivityIndicator color={themeHabits.colors.primary3} />
+                                {/* The requester is usually a stranger: their profile is how the
+                                    creator decides, so the name opens it when the screen can. */}
+                                {onViewRequester ? (
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={translate('pages.pacts.viewProfileOf', { name })}
+                                        onPress={() => onViewRequester(request)}
+                                        style={({ pressed }) => [
+                                            themeHabits.styles.pactMemberRowLink,
+                                            pressed && themeHabits.styles.pactPressedSurface,
+                                        ]}
+                                    >
+                                        {identity}
+                                        <MaterialIcon
+                                            name="chevron-right"
+                                            size={22}
+                                            color={themeHabits.colors.onSurfaceMuted}
+                                        />
+                                    </Pressable>
                                 ) : (
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                        <Button
-                                            buttonStyle={themeButtons.styles.btnClear}
-                                            titleStyle={themeButtons.styles.btnTitleBlack}
-                                            title={translate('pages.pacts.openPact.decline')}
-                                            accessibilityLabel={translate('pages.pacts.openPact.declineFor', { name })}
-                                            onPress={() => onDecline(request)}
-                                            disabled={!!answeringRequestId}
-                                        />
-                                        <Button
-                                            buttonStyle={themeButtons.styles.btnClear}
-                                            titleStyle={themeButtons.styles.btnTitleBlack}
-                                            title={translate('pages.pacts.openPact.approve')}
-                                            accessibilityLabel={translate('pages.pacts.openPact.approveFor', { name })}
-                                            onPress={() => onApprove(request)}
-                                            disabled={!!answeringRequestId}
-                                        />
+                                    <View style={themeHabits.styles.pactMemberRowLink}>
+                                        {identity}
                                     </View>
                                 )}
+                                <View style={themeHabits.styles.openPactRequestActions}>
+                                    {isAnswering ? (
+                                        <ActivityIndicator color={themeHabits.colors.primary3} />
+                                    ) : (
+                                        <>
+                                            <Button
+                                                type="outline"
+                                                variant="primary"
+                                                size="sm"
+                                                shape="pill"
+                                                buttonStyle={[
+                                                    themeHabits.styles.openPactRequestButton,
+                                                    themeHabits.styles.openPactDeclineButton,
+                                                ]}
+                                                titleStyle={themeHabits.styles.openPactDeclineTitle}
+                                                title={translate('pages.pacts.openPact.decline')}
+                                                accessibilityLabel={translate('pages.pacts.openPact.declineFor', { name })}
+                                                testID={`open-pact-decline-${request.id}`}
+                                                onPress={() => onDecline(request)}
+                                                disabled={!!answeringRequestId}
+                                            />
+                                            <Button
+                                                variant="primary"
+                                                size="sm"
+                                                shape="pill"
+                                                buttonStyle={themeHabits.styles.openPactRequestButton}
+                                                title={translate('pages.pacts.openPact.approve')}
+                                                accessibilityLabel={translate('pages.pacts.openPact.approveFor', { name })}
+                                                testID={`open-pact-approve-${request.id}`}
+                                                onPress={() => onApprove(request)}
+                                                disabled={!!answeringRequestId}
+                                            />
+                                        </>
+                                    )}
+                                </View>
                             </View>
                         );
                     })}

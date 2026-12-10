@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { Alert, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { connect } from 'react-redux';
@@ -42,6 +42,7 @@ interface IManageAccountState {
     isCropping: boolean;
     isDeleteAccountModalVisible: boolean;
     isDeleting: boolean;
+    isLoggingOutEverywhere: boolean;
     isSubmitting: boolean;
     passwordErrorMessage: string;
 }
@@ -84,6 +85,7 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
             isCropping: false,
             isDeleteAccountModalVisible: false,
             isDeleting: false,
+            isLoggingOutEverywhere: false,
             isSubmitting: false,
             passwordErrorMessage: '',
         };
@@ -127,6 +129,39 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
             }).catch((err) => console.log(err));
         }).finally(() => {
             this.setState({ isDeleting: false });
+        });
+    };
+
+    onLogoutEverywherePress = () => {
+        Alert.alert(
+            this.translate('pages.advancedSettings.logoutEverywhere.confirmTitle'),
+            this.translate('pages.advancedSettings.logoutEverywhere.confirmBody'),
+            [
+                { text: this.translate('pages.advancedSettings.logoutEverywhere.cancel'), style: 'cancel' },
+                {
+                    text: this.translate('pages.advancedSettings.logoutEverywhere.confirmAction'),
+                    style: 'destructive',
+                    onPress: this.onLogoutEverywhereConfirm,
+                },
+            ],
+        );
+    };
+
+    // The action rejects without signing out when the request fails, so the user is never told
+    // their other devices were signed out when they were not.
+    onLogoutEverywhereConfirm = () => {
+        if (this.state.isLoggingOutEverywhere) {
+            return;
+        }
+        this.setState({ isLoggingOutEverywhere: true });
+
+        Promise.resolve(this.props.logout(undefined, { scope: 'all' })).catch((error: any) => {
+            console.log(error);
+            this.setState({ isLoggingOutEverywhere: false });
+            showToast.error({
+                text1: this.translate('pages.advancedSettings.logoutEverywhere.errorTitle'),
+                text2: this.translate('pages.advancedSettings.logoutEverywhere.errorBody'),
+            });
         });
     };
 
@@ -207,7 +242,7 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
 
     render() {
         const { navigation, user } = this.props;
-        const  { isDeleteAccountModalVisible, isDeleting } = this.state;
+        const  { isDeleteAccountModalVisible, isDeleting, isLoggingOutEverywhere } = this.state;
         const pageHeaderAdvancedSettings = this.translate('pages.advancedSettings.pageHeaderAccountActions');
 
         return (
@@ -223,6 +258,18 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
                             <View style={this.theme.styles.sectionContainer}>
                                 <Text style={this.theme.styles.sectionTitle}>
                                     {pageHeaderAdvancedSettings}
+                                </Text>
+                            </View>
+                            <View style={this.themeSettingsForm.styles.advancedContainer}>
+                                <Text style={this.theme.styles.sectionDescription}>
+                                    <Text
+                                        accessibilityRole="button"
+                                        accessibilityState={{ disabled: isLoggingOutEverywhere }}
+                                        style={this.themeForms.styles.buttonLink}
+                                        onPress={isLoggingOutEverywhere ? undefined : this.onLogoutEverywherePress}
+                                    >
+                                        {this.translate('pages.advancedSettings.logoutEverywhere.button')}
+                                    </Text>
                                 </Text>
                             </View>
                             <View style={this.themeSettingsForm.styles.advancedContainer}>

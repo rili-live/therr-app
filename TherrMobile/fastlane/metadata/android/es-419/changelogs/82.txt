@@ -1,0 +1,6 @@
+Novedades:
+• Registrar tu hábito se siente mejor: el botón se anima, tu racha sube y el hábito se desliza a su lugar
+• ¿Perdiste una racha de 3 días o más? Plus puede recuperarla en 48 horas, desde tu panel
+• Es más fácil revisar las solicitudes para unirse a tu pacto abierto, con enlace al perfil de cada persona
+• Cierra sesión en todos tus dispositivos desde Administrar cuenta
+• Los mensajes muestran la hora de tu zona horaria

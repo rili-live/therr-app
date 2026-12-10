@@ -8,6 +8,17 @@ const saltRounds = 12;
 
 export const hashPassword = (password: string) => bcrypt.hash(password, saltRounds);
 
+/**
+ * The session generation a token was minted at (`tv` claim), or of a user row (`tokenVersion`).
+ *
+ * A password change bumps `main.users."tokenVersion"`, and any token minted at an older version is
+ * refused: at refresh by `handlers/auth.ts`, and per request by the gateway's `authenticate`
+ * middleware, which reads the claim under the same name. Tokens and rows that predate the column
+ * have none, and count as 0.
+ */
+export const TOKEN_VERSION_CLAIM = 'tv';
+export const getTokenVersion = (value?: number | string | null) => Number(value) || 0;
+
 export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean, brand?: string) => {
     const {
         id,
@@ -18,6 +29,7 @@ export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean
         isBlocked,
         isSSO,
         accessLevels,
+        tokenVersion,
     } = user;
     const mappedUserOrgs = userOrgs
         .filter((o) => o.inviteStatus === 'accepted' && o.isEnabled)
@@ -41,6 +53,7 @@ export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean
         isSSO: isSSO || false,
         accessLevels,
         organizations: mappedUserOrgs,
+        [TOKEN_VERSION_CLAIM]: getTokenVersion(tokenVersion),
     };
     if (brand) {
         payload.brand = brand;
@@ -64,13 +77,18 @@ export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean
     );
 };
 
-export const createRefreshToken = (userId: string, rememberMe?: boolean, brand?: string) => {
+/**
+ * `tokenVersion` is the user row's `tokenVersion`. Pass it from the same row the id token was
+ * minted from: a refresh token minted below the row's version is refused at its first refresh.
+ */
+export const createRefreshToken = (userId: string, rememberMe?: boolean, brand?: string, tokenVersion?: number | null) => {
     const jti = uuidv4();
 
     const payload: Record<string, any> = {
         jti,
         id: userId,
         type: 'refresh',
+        [TOKEN_VERSION_CLAIM]: getTokenVersion(tokenVersion),
     };
     if (brand) {
         payload.brand = brand;

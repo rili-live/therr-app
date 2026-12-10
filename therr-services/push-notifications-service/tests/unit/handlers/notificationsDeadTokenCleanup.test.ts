@@ -141,3 +141,28 @@ describe('isInvalidTokenError', () => {
         expect(isInvalidTokenError(undefined)).to.equal(false);
     });
 });
+
+// #3391: users-service sent pushes for recipients with no device token, FCM rejected each
+// one ("Exactly one of topic, token or condition is required"), and the 502 this route
+// answered was the most frequent push 5xx. A missing token is a caller error, not a
+// delivery failure, so it is refused before FCM is called.
+describe('predictAndSendPushNotification — missing device token', () => {
+    [undefined, null, '', '   '].forEach((token) => {
+        it(`answers 400 missing-device-token without calling FCM (token: ${JSON.stringify(token)})`, async () => {
+            // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+            const { Messaging } = require('firebase-admin/messaging');
+            const original = Messaging.prototype.send;
+            const sendStub = sinon.stub().resolves('message-id');
+            Messaging.prototype.send = sendStub;
+            try {
+                const res = await send({ 'x-userid': '' }, { toUserId: 'recipient-1', toUserDeviceToken: token });
+
+                expect(res.status.firstCall.args[0]).to.equal(400);
+                expect(res.send.firstCall.args[0].errorCode).to.equal('missing-device-token');
+                expect(sendStub.called, 'FCM must not be called').to.equal(false);
+            } finally {
+                Messaging.prototype.send = original;
+            }
+        });
+    });
+});

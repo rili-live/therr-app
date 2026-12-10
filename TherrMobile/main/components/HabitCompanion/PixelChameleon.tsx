@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
+import useReduceMotion from '../Motion/useReduceMotion';
 import { CompanionStageId } from '../../utilities/companionGrowth';
 import { triggerCompanionTapFeedback } from '../../utilities/rewardFeedback';
 import SpriteLayer, { getSnappedPixelSize } from './SpriteLayer';
@@ -63,7 +64,7 @@ const PixelChameleon = ({
     danceDurationMs = 1600,
 }: IPixelChameleonProps) => {
     const [skinIndex, setSkinIndex] = useState(0);
-    const [isReduceMotion, setIsReduceMotion] = useState(false);
+    const isReduceMotion = useReduceMotion();
     const idle = useRef(new Animated.Value(0)).current;
     const hop = useRef(new Animated.Value(0)).current;
     const sway = useRef(new Animated.Value(0)).current;
@@ -79,19 +80,6 @@ const PixelChameleon = ({
     const creaturePalette = useMemo(() => getCompanionPalette(themeColors, skinIndex), [themeColors, skinIndex]);
     const branchPalette = useMemo(() => getCompanionPalette(themeColors), [themeColors]);
 
-    useEffect(() => {
-        let isMounted = true;
-        AccessibilityInfo.isReduceMotionEnabled()
-            .then((enabled) => { if (isMounted) setIsReduceMotion(!!enabled); })
-            .catch(() => { /* Treat an unanswered query as motion allowed. */ });
-        const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
-            setIsReduceMotion(!!enabled);
-        });
-        return () => {
-            isMounted = false;
-            subscription?.remove();
-        };
-    }, []);
 
     useEffect(() => {
         if (isReduceMotion) {
