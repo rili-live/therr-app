@@ -73,7 +73,7 @@ function AppleSignInButton({
                 onLoginSuccess,
                 setDisabled,
             })}
-            buttonStyle={AppleButton.Style.WHITE}
+            buttonStyle={AppleButton.Style.WHITE_OUTLINE}
             buttonType={type}
             style={themeForms.styles.appleButtonContainer}
             textStyle={themeForms.styles.appleTitleStyle}

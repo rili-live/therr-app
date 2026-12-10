@@ -108,10 +108,10 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
-| IOS-04 | #3213 | G | ◐ | mac | last box: IOS-07 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. All done except a universal link reaching JS, which needs the Debug entitlements from IOS-07 |
+| IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☐ | mac | IOS-05 | Simulator smoke test (safe areas, keyboard, dialogs, map, permissions, media, orientation) |
-| IOS-07 | #3216 | G | ☐ | mac (config edits: any) | IOS-05 | Debug entitlements; Google and Apple sign-in config per platform and environment |
+| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
+| IOS-07 | #3216 | G | ◐ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Left: complete a Google and an Apple sign-in on the simulator, then Google against prod once users-service is deployed |
 
 ### Phase 1b: device and push
 
@@ -203,6 +203,10 @@ npm run ios                                      # terminal 2 (Therr_Debug schem
 Uninstalling the app does not sign you out on iOS: the Keychain keeps the session. Use a new
 simulator (`xcrun simctl create`) to see the signed-out screens.
 
+Debug builds carry the push, Sign in with Apple and Associated Domains entitlements. The simulator
+does not need an account for them. A physical iPhone needs the paid team (IOS-17): a free personal
+team cannot sign them.
+
 ## Build log
 
 Record every native fix needed to build or run on iOS here: date, pod or file, error, fix, ticket.
@@ -221,6 +225,36 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-09 | Podfile, `project.pbxproj` | Not hit; dead settings | Removed the Folly patch, the `Therr_Debug`/`Therr_Release` configuration mappings (those are schemes, not configurations), the forced `ONLY_ACTIVE_ARCH = NO` (pods now build one architecture in Debug, all in Release), and the Flipper, SonarKit, `FirebaseInstanceID` and `FirebaseCoreDiagnostics` entries. Built and launched in IOS-05 | IOS-03 |
 | 2026-12-09 | react-native-maps 1.27.2 (Google) | Crash when the map mounts: `NSRangeException: minZoom was greater than maxZoom`. The crash report blames `setCameraTargetBounds:`, which is a misread symbol | On the new architecture an omitted `maxZoomLevel` reaches iOS as `0`. `ClusteredMapView` now always passes one on iOS. Any other `MapView` given `minZoomLevel` needs the same | IOS-05 |
 | 2026-12-09 | `AppDelegate.mm` | None printed; the splash never appeared | BootSplash starts from `customizeRootView`, the only root-view hook the new architecture calls. Keep `RCTReactNativeFactory`'s delegate in a strong property: the factory holds it weakly | IOS-04 |
+| 2026-12-09 | react-native-paper `Surface` | None printed; an empty panel showed below dialogs | On iOS Paper puts `maxHeight` on an inner layer, so a percentage is taken twice. Give dialogs a pixel `maxHeight` (`BaseModal`) | IOS-06 |
+| 2026-12-09 | RN `Image` (new architecture) | None printed; spinners stayed on loaded images | For a cached image iOS delivers `onLoadEnd` **before** `onLoadStart`. Never switch a loading state back on in `onLoadStart` (`BaseImage`) | IOS-06 |
+| 2026-12-09 | react-native-youtube-iframe 1.4.2 | `Error 153: Video player configuration error` | Upgraded to 2.4.1, which loads the player from an https page, so YouTube gets a referrer. JavaScript only, no pod change | IOS-06 |
+| 2026-12-10 | Debug entitlements | None printed; Debug was signed with no entitlements | Debug now signs `TherrDebug.entitlements`, and both files list `www.therr.com`. Without a team Xcode signs simulator builds as `FAKETEAMID`, which is not the team in the live association file. Links were confirmed with `DEVELOPMENT_TEAM=22AN4MZ6H5` added to the `xcodebuild` command; never commit it to Debug | IOS-07 |
+| 2026-12-10 | Google sign-in 16.1.2 | None printed | Without `iosClientId` the library uses the client in `GoogleService-Info.plist`, so dev was signing in with the prod client all along. `env-config.js` now names both: `googleOAuth2IosClientId` signs in, `googleOAuth2WebClientId` is the token's audience. A brand with its own iOS client changes only the first, plus its URL scheme in `Info.plist` | IOS-07 |
+
+## Simulator smoke test (IOS-06, 2026-12-09)
+
+Therr Debug on iPhone 17 (Dynamic Island) and iPhone SE (3rd gen), iOS 26.2, against the local
+stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats this list for Habits.
+
+| Area | Result | Notes |
+|---|---|---|
+| Safe areas | pass | Header, button menu, landing screens and side menu on both phones |
+| Status bar | pass | Light, dark and retro |
+| Keyboard | pass after fixes | Action sheets opened behind the keyboard. Login and register hid the next field and the button. DM and thought reply were fine |
+| Dialogs and overlays | pass after fixes | Launch prompts stacked; the EULA opened at launch and again after every sign-in, but not when creating; empty panel under dialogs; disclosure text was black on dark and retro |
+| Map | pass | Tiles, clusters, user location and "Search this area" |
+| Permissions | **fail: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing leads to Settings, and choosing an existing photo asks for the camera |
+| Media | pass after fixes | Photo library and cropper work; YouTube previews needed the upgrade above. The `UserMedia` webview is not imported anywhere, so there was nothing to test |
+| Sound and haptics | pass | Every `rewardFeedback.ts` entry point runs without a crash. Real output is IOS-08 |
+| Android-only modules | pass | No-ops |
+| Orientation | pass | Stays portrait when the phone is turned (`411e5e85d`). Tried on the iPhone 17 only |
+| VoiceOver | partly checked | Landing and the create forms were one unreachable element; fixed. Twice the whole screen also vanished from the accessibility tree after a dialog, until the next launch or screen. Cause unknown; check with real VoiceOver in IOS-08 |
+
+No red box or error on cold start → login → map → feed → DM → settings. The notices left are
+library deprecations, listed in `LogBox.ignoreLogs` in `App.tsx`.
+
+Not covered: syncing contacts after allowing it, the map after denying location (in #3409), the
+event form past its group-role check, and iPad.
 
 ## Decisions
 
@@ -230,7 +264,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 |---|---|---|---|
 | Habits iOS bundle id | (recommended `com.therr.habits`) | | IOS-11 |
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
-| iOS orientation | (recommended portrait, matching Android) | | IOS-06 |
+| iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
 | iOS CI compile gate | (recommended macOS simulator job) | | IOS-10 |
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |

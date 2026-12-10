@@ -457,7 +457,7 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
                             { backgroundColor: this.theme.colorVariations.primary2Fade },
                         ]}
                     >
-                        <Pressable style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
+                        <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
                             <RoundTextInput
                                 autoFocus
                                 placeholder={this.translate(

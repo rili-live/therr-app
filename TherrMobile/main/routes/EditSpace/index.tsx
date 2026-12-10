@@ -1276,7 +1276,7 @@ export class EditSpace extends React.PureComponent<IEditSpaceProps, IEditSpaceSt
 
         return (
             <>
-                <Pressable style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
+                <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
                     <Text style={this.theme.styles.sectionTitleCenter}>
                         {this.translate('forms.editSpace.labels.addIncentivesNote')}
                     </Text>

@@ -40,7 +40,7 @@ const googleOAuth2ClientId = `${globalConfig[process.env.NODE_ENV].googleOAuth2W
 const googleOAuth2Client = new OAuth2Client(googleOAuth2ClientId);
 const googleOAuth2ClientIdAndroid = `${globalConfig[process.env.NODE_ENV].googleOAuth2WebClientIdAndroid}`;
 const googleOAuth2ClientAndroid = new OAuth2Client(googleOAuth2ClientIdAndroid);
-const googleOAuth2ClientIdiOS = `${globalConfig[process.env.NODE_ENV].googleOAuth2WebClientIdiOS}`;
+const googleOAuth2ClientIdiOS = `${globalConfig[process.env.NODE_ENV].googleOAuth2IosClientId}`;
 const googleOAuth2ClientiOS = new OAuth2Client(googleOAuth2ClientIdiOS);
 
 interface IRequiredUserDetails {
@@ -878,7 +878,9 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
             } else if (reqBody.ssoPlatform === 'ios') {
                 verifyTokenPromise = googleOAuth2ClientiOS.verifyIdToken({
                     idToken: reqBody.idToken,
-                    audience: googleOAuth2ClientIdiOS,
+                    // The app asks for a token issued to the web client. Builds from before IOS-07 (#3216)
+                    // send one issued to the iOS client itself.
+                    audience: [googleOAuth2ClientId, googleOAuth2ClientIdiOS],
                 });
             }
         } else if (reqBody.ssoProvider === 'apple') {

@@ -105,6 +105,10 @@ brand's `client[]` (Android) or whole-file (iOS) config, but the
 `TherrMobile/env-config.js`. So the webClientId in env-config.js is the
 same for both brands and never needs to change when switching.
 
+`googleOAuth2IosClientId` is different: it belongs to one bundle id. It has to match
+`CLIENT_ID` in that brand's `GoogleService-Info.plist`, and its reversed form has to be
+a URL scheme in `ios/Therr/Info.plist`.
+
 If/when a brand splits into its own Firebase project, see
 `docs/MULTI_BRAND_ARCHITECTURE.md` "Migration path: when to split into
 per-brand Firebase projects" for the full procedure.

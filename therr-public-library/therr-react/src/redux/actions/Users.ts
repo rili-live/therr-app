@@ -110,6 +110,7 @@ class UsersActions {
             settingsPreferredReminderTime,
             settingsPreferredEveningReminderTime,
             integrations,
+            hasAgreedToTerms,
             isBusinessAccount,
             loginCount,
             userOrganizations,
@@ -133,6 +134,11 @@ class UsersActions {
             lastKnownLongitude,
             userOrganizations,
         };
+        if (hasAgreedToTerms !== undefined) {
+            // Read by the mobile map (iOS) to decide whether to show the EULA. Dropping it showed the EULA again
+            // after every sign-in. Not every response carries it, so never overwrite a stored value with undefined.
+            mutableUserData.hasAgreedToTerms = hasAgreedToTerms;
+        }
         if (idToken) {
             // Note: CAREFUL! - if this is undefined it could overwrite stored value an trigger user logout in interceptors.ts
             mutableUserData.idToken = idToken;
