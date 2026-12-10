@@ -16,7 +16,8 @@ interface ILoginCredentials {
 
 interface ILogoutCredentials {
     userName: string;
-    // 'all' signs the user out on every device and in every brand's app (#3410). Omitted: this device only.
+    // 'all' signs the user out on every device and every brand (it bumps the user's tokenVersion).
+    // Omitted, logout ends only this device's session.
     scope?: 'all';
 }
 

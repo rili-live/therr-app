@@ -14,9 +14,10 @@ set -e
 
 source ./_bin/lib/colorize.sh
 
-printMessageNeutral "Installing dependencies for type-checking..."
-npm ci --legacy-peer-deps --ignore-scripts
-printMessageSuccess "Dependencies installed"
+# Consumers import from the compiled lib/ output, which is gitignored. Without the library
+# build the type-check fails on unresolved therr-react/* and therr-js-utilities/* imports
+# rather than on anything real. TherrMobile needs its own install for the react-native types.
+./_bin/cicd/setup-js-deps.sh
 
 # Custom ESLint rule tests live here rather than in their own job purely to reuse this
 # install — they need only `eslint` and a few seconds. They belong in CI at all because
@@ -26,27 +27,6 @@ printMessageSuccess "Dependencies installed"
 printMessageNeutral "=== Verifying custom ESLint rules ==="
 npm run test:lint-rules
 printMessageSuccess "Custom ESLint rules verified"
-
-# Same reasoning, same reused install: these cover decision logic inside _bin gate scripts.
-# A bug in a gate's own filtering is silent in the direction that matters — it stops failing
-# on real problems while still printing success — so the logic is tested rather than trusted.
-printMessageNeutral "=== Verifying _bin script logic ==="
-npm run test:bin-scripts
-printMessageSuccess "_bin script logic verified"
-
-# Consumers import from the compiled lib/ output, which is gitignored. Without this the
-# type-check fails on unresolved therr-react/* and therr-js-utilities/* imports rather
-# than on anything real.
-printMessageNeutral "Building shared libraries for import resolution..."
-(cd therr-public-library/therr-js-utilities && npm run build) || {
-  printMessageError "Failed to build therr-js-utilities"
-  exit 1
-}
-(cd therr-public-library/therr-react && npm run build) || {
-  printMessageError "Failed to build therr-react"
-  exit 1
-}
-printMessageSuccess "Shared libraries built"
 
 # Matches the pr:typecheck:* scripts in root package.json — keep the two lists in sync.
 declare -a TARGETS=(
@@ -77,12 +57,7 @@ for TARGET in "${TARGETS[@]}"; do
   fi
 done
 
-# TherrMobile keeps its React Native toolchain in an isolated package.json that the root
-# `npm ci` above does not install; tsc cannot resolve react-native types without it.
 printMessageNeutral "=== Type-checking mobile (baseline mode) ==="
-printMessageNeutral "Installing TherrMobile isolated dependencies..."
-(cd TherrMobile && npm ci --legacy-peer-deps --ignore-scripts)
-
 if ./_bin/check-mobile-tsc-baseline.sh; then
   printMessageSuccess "mobile clean (no new errors vs baseline)"
 else

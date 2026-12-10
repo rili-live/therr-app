@@ -516,21 +516,13 @@ class UsersActions {
         });
     };
 
-    /**
-     * "Log out of all devices" (#3415). Unlike `logout`, the server request goes first and a failure
-     * rejects with nothing cleared: an ordinary logout can sign out locally whatever the server says,
-     * but this one must not look like it ended the other sessions when it did not.
-     *
-     * `tokenVersion` is per user, so this also ends the user's sessions in the other brands' apps.
-     */
-    logoutEverywhere = (userDetails: any) => async (dispatch: any) => {
-        await UsersService.logout({ userName: userDetails?.userName, scope: 'all' });
-
-        return this.logout(userDetails, { hasLoggedOutOnServer: true })(dispatch);
-    };
-
     // TODO: RMOBILE-26: Determine if any logout action is necessary for SSO
-    logout = (userDetails?: any, options?: { hasLoggedOutOnServer?: boolean }) => async (dispatch: any) => {
+    /**
+     * `options.scope = 'all'` ("log out of all devices") sends the request first and rejects when it
+     * fails, leaving this device signed in, so a failed request can never look like it ended the
+     * other sessions. An ordinary logout signs out locally whatever the request answers.
+     */
+    logout = (userDetails?: any, options?: { scope?: 'all' }) => async (dispatch: any) => {
         // NOTE: Native Storage methods return a promise, but in this case we don't need to await
         userDetails = userDetails // eslint-disable-line no-param-reassign
             || JSON.parse(
@@ -538,6 +530,14 @@ class UsersActions {
                 || await (this.NativeStorage || localStorage).getItem('therrUser')
                 || null,
             );
+        const isLogoutEverywhere = options?.scope === 'all';
+        if (isLogoutEverywhere) {
+            if (!userDetails?.userName) {
+                throw new Error('Cannot log out of all devices without a signed-in user');
+            }
+            // Before storage is cleared: the request needs this device's access token
+            await UsersService.logout({ userName: userDetails.userName, scope: 'all' });
+        }
         const userSettings = JSON.parse(
             await (this.NativeStorage || sessionStorage).getItem('therrUserSettings')
             || await (this.NativeStorage || localStorage).getItem('therrUserSettings')
@@ -560,10 +560,12 @@ class UsersActions {
             }));
         }
 
-        try {
-            await ((userDetails && !options?.hasLoggedOutOnServer ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
-        } catch (err) {
-            console.log(err);
+        if (!isLogoutEverywhere) {
+            try {
+                await ((userDetails ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
+            } catch (err) {
+                console.log(err);
+            }
         }
 
         dispatch({

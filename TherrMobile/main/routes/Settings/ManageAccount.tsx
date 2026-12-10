@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { Alert, View, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { connect } from 'react-redux';
@@ -19,11 +19,9 @@ import { buildStyles as buildSettingsFormStyles } from '../../styles/forms/setti
 import { buildStyles as buildModalStyles } from '../../styles/modal';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import DeleteAccountModal from '../../components/Modals/DeleteAccountModal';
-import ConfirmModal from '../../components/Modals/ConfirmModal';
 
 interface IManageAccountDispatchProps {
     logout: Function;
-    logoutEverywhere: Function;
     updateUser: Function;
 }
 
@@ -44,8 +42,7 @@ interface IManageAccountState {
     isCropping: boolean;
     isDeleteAccountModalVisible: boolean;
     isDeleting: boolean;
-    isLogoutAllModalVisible: boolean;
-    isLoggingOutAll: boolean;
+    isLoggingOutEverywhere: boolean;
     isSubmitting: boolean;
     passwordErrorMessage: string;
 }
@@ -56,7 +53,6 @@ const mapStateToProps = (state) => ({
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     logout: UsersActions.logout,
-    logoutEverywhere: UsersActions.logoutEverywhere,
     updateUser: UsersActions.update,
 }, dispatch);
 
@@ -89,8 +85,7 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
             isCropping: false,
             isDeleteAccountModalVisible: false,
             isDeleting: false,
-            isLogoutAllModalVisible: false,
-            isLoggingOutAll: false,
+            isLoggingOutEverywhere: false,
             isSubmitting: false,
             passwordErrorMessage: '',
         };
@@ -137,29 +132,35 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
         });
     };
 
-    toggleLogoutAllModal = (shouldOpen: boolean) => {
-        this.setState({
-            isLogoutAllModalVisible: shouldOpen,
-        });
+    onLogoutEverywherePress = () => {
+        Alert.alert(
+            this.translate('pages.advancedSettings.logoutEverywhere.confirmTitle'),
+            this.translate('pages.advancedSettings.logoutEverywhere.confirmBody'),
+            [
+                { text: this.translate('pages.advancedSettings.logoutEverywhere.cancel'), style: 'cancel' },
+                {
+                    text: this.translate('pages.advancedSettings.logoutEverywhere.confirmAction'),
+                    style: 'destructive',
+                    onPress: this.onLogoutEverywhereConfirm,
+                },
+            ],
+        );
     };
 
-    // Signs out every device and every brand's app (#3415). On failure nothing is signed out, and
-    // the user is told so rather than shown a success: the request is the only thing that ends the
-    // other sessions.
-    onLogoutAllConfirm = () => {
-        const { logoutEverywhere, user } = this.props;
+    // The action rejects without signing out when the request fails, so the user is never told
+    // their other devices were signed out when they were not.
+    onLogoutEverywhereConfirm = () => {
+        if (this.state.isLoggingOutEverywhere) {
+            return;
+        }
+        this.setState({ isLoggingOutEverywhere: true });
 
-        this.setState({ isLoggingOutAll: true });
-
-        logoutEverywhere(user.details).catch((error: any) => {
+        Promise.resolve(this.props.logout(undefined, { scope: 'all' })).catch((error: any) => {
             console.log(error);
-            this.setState({
-                isLoggingOutAll: false,
-                isLogoutAllModalVisible: false,
-            });
+            this.setState({ isLoggingOutEverywhere: false });
             showToast.error({
-                text1: this.translate('pages.advancedSettings.alertTitles.logoutAllDevicesError'),
-                text2: this.translate('pages.advancedSettings.alertMessages.logoutAllDevicesError'),
+                text1: this.translate('pages.advancedSettings.logoutEverywhere.errorTitle'),
+                text2: this.translate('pages.advancedSettings.logoutEverywhere.errorBody'),
             });
         });
     };
@@ -241,7 +242,7 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
 
     render() {
         const { navigation, user } = this.props;
-        const  { isDeleteAccountModalVisible, isDeleting, isLogoutAllModalVisible, isLoggingOutAll } = this.state;
+        const  { isDeleteAccountModalVisible, isDeleting, isLoggingOutEverywhere } = this.state;
         const pageHeaderAdvancedSettings = this.translate('pages.advancedSettings.pageHeaderAccountActions');
 
         return (
@@ -263,8 +264,12 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
                                 <Text style={this.theme.styles.sectionDescription}>
                                     <Text
                                         accessibilityRole="button"
+                                        accessibilityState={{ disabled: isLoggingOutEverywhere }}
                                         style={this.themeForms.styles.buttonLink}
-                                        onPress={() => this.toggleLogoutAllModal(true)}>{this.translate('pages.advancedSettings.logoutAllDevices')}</Text>
+                                        onPress={isLoggingOutEverywhere ? undefined : this.onLogoutEverywherePress}
+                                    >
+                                        {this.translate('pages.advancedSettings.logoutEverywhere.button')}
+                                    </Text>
                                 </Text>
                             </View>
                             <View style={this.themeSettingsForm.styles.advancedContainer}>
@@ -289,18 +294,6 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
                     isVisible={isDeleteAccountModalVisible}
                     translate={this.translate}
                     onRequestClose={(action) => this.onDeleteAccountModalClose(action)}
-                    themeButtons={this.themeButtons}
-                    themeModal={this.themeModal}
-                />
-                <ConfirmModal
-                    headerText={this.translate('pages.advancedSettings.logoutAllDevicesConfirmHeader')}
-                    isConfirming={isLoggingOutAll}
-                    isVisible={isLogoutAllModalVisible}
-                    onCancel={() => this.toggleLogoutAllModal(false)}
-                    onConfirm={this.onLogoutAllConfirm}
-                    text={this.translate('pages.advancedSettings.logoutAllDevicesConfirmText')}
-                    textConfirm={this.translate('pages.advancedSettings.logoutAllDevicesConfirmButton')}
-                    translate={this.translate}
                     themeButtons={this.themeButtons}
                     themeModal={this.themeModal}
                 />

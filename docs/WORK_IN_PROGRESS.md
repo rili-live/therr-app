@@ -2017,15 +2017,6 @@ backend change needed — it refuses to treat Play's own
   repos when the automator lands.** Human posts render `"${name}, ${stateAbbr}"` from the `Cities`
   catalog; the automator must emit the same form ("Chicago, IL") or one place shows up under two
   spellings in the feed. No CI can see both sides.
-- [ ] (2026-08-23, /quality-peer-review) **Make a CircleCI rerun of the stage publish job
-  reconcile with `origin/stage` before committing `VERSIONS.txt`.** A rerun starts from a fresh
-  checkout at `CIRCLE_SHA1`, so the working tree holds the pre-publish ledger while
-  `origin/stage` already carries the `[skip ci]` commit the first run pushed. `publish.sh` then
-  builds a sibling commit and `git push` is rejected as non-fast-forward — the job reports a
-  broken publish that actually succeeded. Pre-existing (the pre-rewrite script failed the same
-  way), and not something the empty-index guard addresses. Fix is to `git fetch origin stage` and
-  re-load the ledger from the remote tip before `ledger_write`, so the guard sees the real state.
-  Until then, recover by re-running the *stage pipeline* rather than the single job.
 - [ ] (2026-08-23, /quality-peer-review) **After the reposts deploy, confirm
   `20260809000001_main.thoughts.repostThoughtId` actually applied to production.**
   `_bin/cicd/run-migrations.sh` runs migrations *after* `kubectl set image`, so the new
