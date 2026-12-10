@@ -596,8 +596,13 @@ const loginWithVerifiedPhone: RequestHandler = (req: any, res: any) => {
 };
 
 // Logout user
+//
+// `scope: 'all'` ("log out everywhere") bumps the caller's tokenVersion, which makes users-service
+// refuse every refresh token minted before it, on every device and brand. The user is the one the
+// gateway decoded from the access token (`x-userid`), never the `userName` in the body, so a
+// signed-in user cannot sign someone else out. A default (per-device) logout changes nothing here.
 const logout: RequestHandler = (req: any, res: any) => Store.users.getUserByConditions({ userName: req.body.userName })
-    .then((results) => {
+    .then(async (results) => {
         if (!results.length) {
             return handleHttpError({
                 res,
@@ -605,7 +610,16 @@ const logout: RequestHandler = (req: any, res: any) => Store.users.getUserByCond
                 statusCode: 404,
             });
         }
-        res.status(204).send(req.request);
+
+        const userId = req.headers['x-userid'];
+        if (req.body?.scope === 'all' && userId) {
+            const [revoked] = await Store.users.revokeAllSessions(userId);
+            if (revoked) {
+                return res.status(200).send({ userId: revoked.id, tokenVersion: revoked.tokenVersion });
+            }
+        }
+
+        return res.status(204).send(req.request);
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' }));
 
