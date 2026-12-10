@@ -33,6 +33,7 @@ interface IRoomData {
 
 const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data: IRoomData, decodedAuthenticationToken: any) => {
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
+    const createdAt = new Date().toISOString(); // formatted on the device (#3411)
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
@@ -71,6 +72,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             fromUserName: 'you',
             fromUserImgSrc: data.userImgSrc,
             time: now,
+            createdAt,
             text: socketMessage,
             isAnnouncement: true,
         });
@@ -85,6 +87,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
                     fromUserName: data.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: now,
+                    createdAt,
                     text: dbMessage,
                     isAnnouncement: true,
                 },
@@ -113,6 +116,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
 
 const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data: IRoomData, decodedAuthenticationToken: any) => {
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
+    const createdAt = new Date().toISOString(); // formatted on the device (#3411)
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
@@ -128,6 +132,7 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
                 fromUserName: 'you',
                 fromUserImgSrc: data.userImgSrc,
                 time: now,
+                createdAt,
                 text: `You left the room, ${data.roomId}`,
                 isAnnouncement: true,
             },
@@ -144,6 +149,7 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
                 fromUserName: data.userName,
                 fromUserImgSrc: data.userImgSrc,
                 time: now,
+                createdAt,
                 text: `${data.userName} left the room`,
                 isAnnouncement: true,
             },

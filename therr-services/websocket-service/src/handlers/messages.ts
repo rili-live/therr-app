@@ -38,6 +38,8 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         // TODO: RFRONT-25 - localize dates
         const timeFormatted = moment(message.createdAt || Date.now()).format(COMMON_DATE_FORMAT);
+        // `time` is in the server's time zone and kept for released apps; current clients format `createdAt` (#3411)
+        const createdAt = new Date(message.createdAt || Date.now()).toISOString();
         socket.emit('action', {
             type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
             data: {
@@ -48,6 +50,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                     fromUserName: 'you',
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
+                    createdAt,
                     text: data.message,
                 },
             },
@@ -63,6 +66,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                         fromUserName: sender.userName,
                         fromUserImgSrc: data.userImgSrc,
                         time: timeFormatted,
+                        createdAt,
                         text: data.message,
                     },
                 },
@@ -150,6 +154,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         const timeFormatted = moment(message?.createdAt || Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
+        const createdAt = new Date(message?.createdAt || Date.now()).toISOString(); // formatted on the device (#3411)
         socket.emit('action', {
             type: SocketServerActionTypes.SEND_MESSAGE,
             data: {
@@ -159,6 +164,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                     fromUserName: 'you',
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
+                    createdAt,
                     text: data.message,
                 },
             },
@@ -172,6 +178,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                     fromUserName: sender.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
+                    createdAt,
                     text: data.message,
                 },
             },
