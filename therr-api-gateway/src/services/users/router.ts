@@ -227,7 +227,10 @@ usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (r
             const decoded = jwt.decode(token) as { jti?: string; exp?: number; id?: string; brand?: string } | null;
             if (decoded?.jti && decoded?.exp) {
                 const remainingTtl = decoded.exp - Math.floor(Date.now() / 1000);
-                if (remainingTtl > 0) {
+                // Not for `scope=all`: users-service can still refuse or fail, and the app then keeps this
+                // device signed in and offers a retry, which a blacklisted token could never complete.
+                // When it succeeds, recordLogoutEverywhereRevocation refuses this token with all the others.
+                if (remainingTtl > 0 && req.body?.scope !== 'all') {
                     await blacklistToken(decoded.jti, remainingTtl);
                 }
                 // Refresh-token revocation scope:

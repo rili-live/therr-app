@@ -10,9 +10,10 @@
  * pins it on the other.
  */
 import { expect } from 'chai';
+import jwt from 'jsonwebtoken';
 import * as sinon from 'sinon';
 import redisClient, { isTokenRevoked } from '../../../../src/store/redisClient';
-import { recordLogoutEverywhereRevocation } from '../../../../src/services/users/router';
+import usersServiceRouter, { recordLogoutEverywhereRevocation } from '../../../../src/services/users/router';
 
 // The hook does not await the Redis write (it must never delay the logout response), so let it land.
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -85,5 +86,51 @@ describe('recordLogoutEverywhereRevocation', () => {
 
         expect(() => recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 2 })).to.not.throw();
         await flush();
+    });
+});
+
+describe('POST /auth/logout, before users-service answers', () => {
+    let sandbox: sinon.SinonSandbox;
+    let blacklistedKeys: string[];
+
+    // The step that runs just before the request is proxied to users-service
+    const runRevocationStep = async (body: Record<string, any>) => {
+        const { route } = (usersServiceRouter as any).stack.find((layer: any) => layer.route?.path === '/auth/logout');
+        const revocationStep = route.stack[route.stack.length - 2].handle;
+        const token = jwt.sign({ jti: 'this-device', id: 'user-1', brand: 'therr' }, 'test-secret', { expiresIn: '1d' });
+        const next = sandbox.stub();
+
+        await revocationStep({ headers: { authorization: `Bearer ${token}` }, body }, {}, next);
+
+        expect(next.calledOnceWithExactly()).to.be.eq(true);
+    };
+
+    beforeEach(() => {
+        sandbox = sinon.createSandbox();
+        blacklistedKeys = [];
+        sandbox.stub(redisClient, 'set').callsFake(async (key: any) => {
+            blacklistedKeys.push(String(key));
+            return 'OK' as any;
+        });
+        sandbox.stub(redisClient, 'scan').resolves(['0', []] as any);
+    });
+
+    afterEach(() => {
+        sandbox.restore();
+    });
+
+    it('refuses this access token from now on for a default (per-device) logout', async () => {
+        await runRevocationStep({ userName: 'tester' });
+
+        expect(blacklistedKeys).to.have.lengthOf(1);
+        expect(blacklistedKeys[0]).to.match(/token-blacklist:this-device$/);
+    });
+
+    // Regression: the token was blacklisted first, so when users-service failed the app said "try again"
+    // and every retry was refused with a 401.
+    it('keeps this access token usable for scope=all, so a failed request can be retried', async () => {
+        await runRevocationStep({ userName: 'tester', scope: 'all' });
+
+        expect(blacklistedKeys).to.deep.eq([]);
     });
 });
