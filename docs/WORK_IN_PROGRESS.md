@@ -1771,7 +1771,8 @@ backend change needed — it refuses to treat Play's own
   not the browser — and only builds containing 81f94b546 have the `ApiAccess` screen to
   land on. Installs older than that still fall through to
   `handleOpenByNotifeeNotification` and dead-end. Same release carries 541701457's eager
-  Android channel registration.
+  Android channel registration. It must also carry the #3407 fix (`ApiAccess` route
+  registered for signed-in users); builds before it dead-end every signed-in tap.
 - [ ] (2026-08-05, /quality-peer-review) Accept that 541701457 cannot repair existing
   installs whose `reminders` channel was already created at the wrong importance —
   Android locks a channel's importance and vibration at first creation, so the eager
