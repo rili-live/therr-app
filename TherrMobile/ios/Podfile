@@ -96,5 +96,18 @@ target 'Therr' do
        config.build_settings['ENABLE_BITCODE'] = 'NO'
       end
     end
+
+    # React Native's prebuilt core exposes its headers outside any framework module, and
+    # Xcode 26 makes it an error for the (static framework) RNFB pods to include them.
+    installer.pods_project.targets.each do |target|
+      next unless target.name.start_with?('RNFB')
+
+      target.build_configurations.each do |config|
+        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+        # RNFBApp's module then claims the React headers it includes, so its siblings fail with
+        # "declaration of 'RCT…' must be imported from module 'RNFBApp…'". Include textually instead.
+        config.build_settings['CLANG_ENABLE_MODULES'] = 'NO' unless target.name == 'RNFBApp'
+      end
+    end
   end
 end

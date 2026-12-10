@@ -110,6 +110,10 @@ The module resolution is complex due to the monorepo. Understanding this prevent
    - `@react-native-community+slider+5.1.2.patch`
    - `react-native-actions-sheet+0.9.8.patch`
    - `react-native-tab-view+3.5.2.patch`
+   - `react-native-date-picker+5.0.13.patch` (iOS only: drops a `modulesProvider` entry that RN
+     rejects with a full-screen red box at every launch. It patches `package.json`, which
+     patch-package skips by default, so regenerate with
+     `npx patch-package react-native-date-picker --exclude '^$' --include '^package\.json$'`)
 
    Patch filenames pin an **exact** version. When you bump a patched package the
    patch stops applying — regenerate it rather than renaming the file. Run

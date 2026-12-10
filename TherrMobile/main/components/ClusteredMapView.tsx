@@ -6,7 +6,7 @@ import React, {
     useImperativeHandle,
     useMemo,
 } from 'react';
-import { Text, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Platform, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import type { MapViewProps, Region } from 'react-native-maps';
 import SuperCluster from 'supercluster';
@@ -19,6 +19,9 @@ interface ClusteredMapViewProps extends MapViewProps {
     animationEnabled?: boolean;
     spiderLineColor?: string;
 }
+
+// Google Maps' own maximum (kGMSMaxZoomLevel).
+const IOS_MAX_ZOOM_LEVEL = 21;
 
 const isMarkerElement = (
     child: React.ReactNode
@@ -146,6 +149,9 @@ const ClusteredMapView = forwardRef<MapView, ClusteredMapViewProps>(
         return (
             <MapView
                 {...mapViewProps}
+                // On iOS, react-native-maps sends an omitted max as 0. Any min above that makes
+                // Google Maps throw "minZoom was greater than maxZoom", which kills the app.
+                maxZoomLevel={mapViewProps.maxZoomLevel ?? (Platform.OS === 'ios' ? IOS_MAX_ZOOM_LEVEL : undefined)}
                 ref={mapRef}
                 onRegionChangeComplete={handleRegionChangeComplete}
             >
