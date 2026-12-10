@@ -708,10 +708,10 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
 - [ ] **Check the Apple Developer Program membership for team `22AN4MZ6H5`** (active, lapsed,
   renewal date) and whether App Store listing `id1569988763` still exists. Everything in Phase 3
   of the plan, and real APNs delivery in Phase 1b, waits on the answer. → IOS-17 (#3226)
-- [ ] **Put the iOS Firebase plists in the vault** once IOS-02 (#3211) fixes the copy path:
-  `_bin/firebase/therr/GoogleService-Info.plist` from the Therr Firebase project. Add
-  `_bin/firebase/habits/GoogleService-Info.plist` once IOS-11 (#3220) registers the Habits
-  iOS app.
+- [ ] **Back up the Therr iOS Firebase plist in the password manager**
+  (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
+  machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
+  and the password manager once IOS-11 (#3220) registers the Habits iOS app.
 
 ## iOS demand tracking (added 2026-09-14) (#3049)
 

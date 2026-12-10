@@ -13,11 +13,13 @@ _bin/firebase/
 ├── therr/
 │   ├── google-services.example.json       <-- committed sanitized template
 │   ├── google-services.json               <-- Android, package_name=app.therrmobile (gitignored)
-│   └── GoogleService-Info.plist           <-- iOS, BUNDLE_ID=app.therrmobile (gitignored)
+│   ├── GoogleService-Info.example.plist   <-- committed sanitized template
+│   └── GoogleService-Info.plist           <-- iOS, BUNDLE_ID=com.therr.mobile.Therr (gitignored)
 ├── habits/
 │   ├── google-services.example.json       <-- committed sanitized template
 │   ├── google-services.json               <-- Android, package_name=com.therr.habits (gitignored)
-│   └── GoogleService-Info.plist           <-- iOS, when Habits ships on iOS (gitignored)
+│   ├── GoogleService-Info.example.plist   <-- committed sanitized template
+│   └── GoogleService-Info.plist           <-- iOS, once IOS-11 (#3220) registers the app (gitignored)
 └── teem/
     └── (future, when TEEM is registered in Firebase)
 ```
@@ -26,7 +28,8 @@ Each `google-services.json` is the **unmodified single-app export** from
 Firebase Console — no manual merging required. The sibling
 `google-services.example.json` is a committed, sanitized template you can
 diff your real file against to confirm shape (one `client[]` entry,
-correct `package_name`).
+correct `package_name`). `GoogleService-Info.example.plist` does the same for
+iOS, where the key to check is `BUNDLE_ID`.
 
 ## How it gets used
 
@@ -36,11 +39,21 @@ build locations every time it runs:
 | Source (this dir)                                   | Destination (active build)                              |
 |-----------------------------------------------------|---------------------------------------------------------|
 | `_bin/firebase/<brand>/google-services.json`        | `TherrMobile/android/app/google-services.json`          |
-| `_bin/firebase/<brand>/GoogleService-Info.plist`    | `TherrMobile/ios/TherrMobile/GoogleService-Info.plist`  |
+| `_bin/firebase/<brand>/GoogleService-Info.plist`    | `TherrMobile/ios/GoogleService-Info.plist`              |
 
 After copying, the script validates that the Android JSON's `package_name`
 matches the expected `applicationId` for the brand and prints the registered
 SHA-1 fingerprint so you can eyeball it against your local debug keystore.
+
+The iOS plist is checked first, before the script changes anything. Its
+`BUNDLE_ID` must be one the checked-out Xcode project builds:
+
+- **On the brand's own branch**, a mismatch stops the switch. The vault holds the
+  wrong export.
+- **On any other branch**, the plist is not copied, because that branch's Xcode
+  project builds a different app. The rest of the switch goes ahead.
+- **No plist in the vault**: the script keeps the active one and says whether it
+  matches the project.
 
 **Do not edit the destination files directly.** The next `switch-brand.sh`
 run will overwrite them. Edit the vault copy here, then re-run the script.

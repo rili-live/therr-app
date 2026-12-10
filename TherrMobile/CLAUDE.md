@@ -52,7 +52,7 @@ npm start
 npm run ios                  # Build + run on simulator (Debug scheme)
 npm run ios:clean            # Nuke Pods, DerivedData, reinstall pods
 npm run ios:pod:install      # Just reinstall CocoaPods
-npm run ios:bundle:release   # Bundle for release
+npm run ios:bundle:release   # Check that the release JS bundles (Xcode makes its own for a Release build)
 
 # Android
 npm run android              # Build + run on emulator

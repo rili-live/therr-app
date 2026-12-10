@@ -19,7 +19,6 @@
 		54D2863C556D4F5A93EE7F44 /* Lexend-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B6ACA09A08A64285AF7A4A44 /* Lexend-SemiBold.ttf */; };
 		5B5FFDE17DD5483D8342BAA9 /* Lexend-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9D301F8E359543F4A7D37CCA /* Lexend-Bold.ttf */; };
 		6EC44828FA4A4198BACAF4C5 /* Lexend-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 65A714420C6F463F8B8A6C0F /* Lexend-Medium.ttf */; };
-		7134E4B425E16E7F00F7A07C /* main.jsbundle in Resources */ = {isa = PBXBuildFile; fileRef = 008F07F21AC5B25A0029DE68 /* main.jsbundle */; };
 		714AA58126B0911A003E88A1 /* Contacts.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 714AA58026B0911A003E88A1 /* Contacts.framework */; };
 		715B89602618EA6300408914 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 715B895E2618EA6300408914 /* GoogleService-Info.plist */; };
 		715B89612618EA6300408914 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 715B895E2618EA6300408914 /* GoogleService-Info.plist */; };
@@ -52,7 +51,6 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		008F07F21AC5B25A0029DE68 /* main.jsbundle */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = main.jsbundle; sourceTree = "<group>"; };
 		00E356EE1AD99517003FC87E /* TherrTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TherrTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		00E356F11AD99517003FC87E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		00E356F21AD99517003FC87E /* TherrTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = TherrTests.m; sourceTree = "<group>"; };
@@ -200,7 +198,6 @@
 				71F9E0B5277251A8006CDC68 /* BootSplash.storyboard */,
 				715B89C52619FD9100408914 /* TherrRelease.entitlements */,
 				715B89BF2619FD6600408914 /* TherrDebug.entitlements */,
-				008F07F21AC5B25A0029DE68 /* main.jsbundle */,
 				13B07FAF1A68108700A75B9A /* AppDelegate.h */,
 				13B07FB01A68108700A75B9A /* AppDelegate.mm */,
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
@@ -456,7 +453,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				71EFC8F225C64E2200F57AB8 /* assets in Resources */,
-				7134E4B425E16E7F00F7A07C /* main.jsbundle in Resources */,
 				71F9E0B6277251A8006CDC68 /* BootSplash.storyboard in Resources */,
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				715B89602618EA6300408914 /* GoogleService-Info.plist in Resources */,

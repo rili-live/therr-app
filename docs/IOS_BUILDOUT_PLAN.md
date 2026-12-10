@@ -94,7 +94,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-01 | #3210 | G | ☑ | mac (Gemfile/docs: any) | — | Mac toolchain (Xcode, Ruby/CocoaPods), Gemfile aligned to the 0.86.3 template, iOS section in `SECRETS_AND_LOCAL_BOOTSTRAP.md` |
-| IOS-02 | #3211 | G | ☐ | any | — | Fix `switch-brand.sh` iOS plist path, add an iOS vault example, tidy the `ios*` npm scripts, add `ios:<brand>` aliases |
+| IOS-02 | #3211 | G | ◐ | any; last box: mac (IOS-05) | — | Fix `switch-brand.sh` iOS plist path, add an iOS vault example, tidy the `ios*` npm scripts, add `ios:<brand>` aliases. All done except proving `npm run ios` from a clean checkout, which is ticked with IOS-05's first green build |
 
 ### Phase 1: Therr on the simulator
 
@@ -172,7 +172,7 @@ IOS-17 ─> IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
   `general`**, timed to ship when Habits iOS builds reach testers. Switching `iosApnsTopic`
   early drops every data-only push to anyone still running Habits JS in the Therr binary.
 
-## Local iOS quickstart (IOS-01 steps verified; the rest fill in as IOS-02/03/05 land)
+## Local iOS quickstart (toolchain and brand switch verified; the rest fill in as IOS-03/05 land)
 
 ```bash
 # once per machine: Xcode 26.x, Node 24.12 (.nvmrc), rbenv
@@ -181,7 +181,8 @@ cd TherrMobile
 rbenv install -s "$(cat .ruby-version)"          # Ruby 3.3.7
 bundle install                                   # CocoaPods 1.15.2 from Gemfile.lock
 npm install --legacy-peer-deps                   # public registry only, no credentials needed
-cp <vault>/GoogleService-Info.plist ios/         # or ../_bin/switch-brand.sh therr (after IOS-02)
+# put the plist in ../_bin/firebase/therr/ first (see ../_bin/firebase/README.md)
+../_bin/switch-brand.sh therr                    # copies it to ios/ and checks its BUNDLE_ID
 echo "GOOGLE_APIS_IOS_KEY=..." >> .env           # read by react-native-config in AppDelegate
 npm run ios:pod:install                          # bundle exec pod install; never a bare `pod`
 npm start                                        # terminal 1
@@ -200,6 +201,7 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-10-09 | react-native-date-picker 5.0.13 | Red box at launch: `Module provider RNDatePickerManager does not conform to RCTModuleProvider` | None yet. Non-fatal; dismiss it | for IOS-05 |
 | 2026-12-09 | Toolchain | none | Recorded for reference: Xcode 26.3 (17C529), Ruby 3.3.7, Bundler 2.5.22, CocoaPods 1.15.2, xcodeproj 1.25.1 | IOS-01 |
 | 2026-12-09 | Gemfile | `cocoapods < 1.15` contradicted `Podfile.lock` (1.15.2) | Adopted the 0.86.3 template Gemfile and regenerated `Gemfile.lock`. `xcodeproj < 1.26.0` is what holds CocoaPods at 1.15.2. `bundle install` passes on Ruby 3.3.7 and 3.4.1 from the same lockfile | IOS-01 |
+| 2026-12-09 | `project.pbxproj`, `main.jsbundle` | Not hit; found by reading. The app target listed the gitignored `ios/main.jsbundle` as a resource, so a clean checkout could not build without first running `ios:bundle`, even for Debug | Removed the reference along with the `ios:bundle` script. Debug loads from Metro; in Release the "Bundle React Native code and images" phase writes the bundle. **Not built yet:** confirm Debug in IOS-05 and Release at the first archive (IOS-18) | IOS-02 |
 
 ## Decisions
 

@@ -274,12 +274,14 @@ matching files into the active build locations every time it runs:
 | Source                                              | Destination                                              |
 |-----------------------------------------------------|----------------------------------------------------------|
 | `_bin/firebase/<brand>/google-services.json`        | `TherrMobile/android/app/google-services.json`           |
-| `_bin/firebase/<brand>/GoogleService-Info.plist`    | `TherrMobile/ios/TherrMobile/GoogleService-Info.plist`   |
+| `_bin/firebase/<brand>/GoogleService-Info.plist`    | `TherrMobile/ios/GoogleService-Info.plist`               |
 
 Each vault file is the unmodified single-app export from Firebase Console —
 no manual merging. After copying, `switch-brand.sh` validates that the
 Android JSON's `package_name` matches the brand's expected `applicationId`
-and prints the registered SHA-1, failing loudly on mismatch. It also
+and prints the registered SHA-1, failing loudly on mismatch. Before changing
+anything, it also checks that the iOS plist's `BUNDLE_ID` is the bundle id the
+checked-out Xcode project builds. It then
 clears `TherrMobile/android/app/build/generated/res/google-services` so
 Gradle re-derives `default_web_client_id` strings.xml from the new JSON
 on the next build.

@@ -99,12 +99,13 @@ Resources"), so a build without it fails. The Firebase iOS SDK then reads it at
 runtime.
 
 **Path:** `TherrMobile/ios/GoogleService-Info.plist`, next to the `Podfile`. Not
-`ios/TherrMobile/`, which does not exist. `_bin/switch-brand.sh` still copies to
-that wrong path until IOS-02 (#3211) lands, so **copy the file by hand for now**.
+`ios/TherrMobile/`, which does not exist. Like the Android file, it is a build
+artifact: `_bin/switch-brand.sh <brand>` copies it from the vault.
 
 **Source of truth:** Per-brand vault at
 `_bin/firebase/<brand>/GoogleService-Info.plist` (gitignored). iOS does NOT
-support the merged-file pattern: each `BUNDLE_ID` requires its own plist.
+support the merged-file pattern: each `BUNDLE_ID` requires its own plist. A
+committed `GoogleService-Info.example.plist` beside it shows the expected shape.
 
 | Brand | `BUNDLE_ID` | Registered in Firebase |
 |---|---|---|
@@ -115,9 +116,9 @@ support the merged-file pattern: each `BUNDLE_ID` requires its own plist.
 1. Firebase Console → therr-app project → iOS app entry for the brand.
 2. Download `GoogleService-Info.plist`.
 3. Save to `_bin/firebase/<brand>/GoogleService-Info.plist`.
-4. Copy it to `TherrMobile/ios/GoogleService-Info.plist`.
-5. Check it: `/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' TherrMobile/ios/GoogleService-Info.plist`
-   must print the brand's bundle id from the table above.
+4. Run `./_bin/switch-brand.sh <brand>` on the brand's branch. It copies the file
+   into place, and stops before changing anything if the plist's `BUNDLE_ID` is not
+   the one the Xcode project builds.
 
 ---
 
