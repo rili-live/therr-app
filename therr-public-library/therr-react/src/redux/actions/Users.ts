@@ -517,7 +517,12 @@ class UsersActions {
     };
 
     // TODO: RMOBILE-26: Determine if any logout action is necessary for SSO
-    logout = (userDetails?: any) => async (dispatch: any) => {
+    /**
+     * `options.scope = 'all'` ("log out of all devices") sends the request first and rejects when it
+     * fails, leaving this device signed in, so a failed request can never look like it ended the
+     * other sessions. An ordinary logout signs out locally whatever the request answers.
+     */
+    logout = (userDetails?: any, options?: { scope?: 'all' }) => async (dispatch: any) => {
         // NOTE: Native Storage methods return a promise, but in this case we don't need to await
         userDetails = userDetails // eslint-disable-line no-param-reassign
             || JSON.parse(
@@ -525,6 +530,14 @@ class UsersActions {
                 || await (this.NativeStorage || localStorage).getItem('therrUser')
                 || null,
             );
+        const isLogoutEverywhere = options?.scope === 'all';
+        if (isLogoutEverywhere) {
+            if (!userDetails?.userName) {
+                throw new Error('Cannot log out of all devices without a signed-in user');
+            }
+            // Before storage is cleared: the request needs this device's access token
+            await UsersService.logout({ userName: userDetails.userName, scope: 'all' });
+        }
         const userSettings = JSON.parse(
             await (this.NativeStorage || sessionStorage).getItem('therrUserSettings')
             || await (this.NativeStorage || localStorage).getItem('therrUserSettings')
@@ -547,10 +560,12 @@ class UsersActions {
             }));
         }
 
-        try {
-            await ((userDetails ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
-        } catch (err) {
-            console.log(err);
+        if (!isLogoutEverywhere) {
+            try {
+                await ((userDetails ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
+            } catch (err) {
+                console.log(err);
+            }
         }
 
         dispatch({
