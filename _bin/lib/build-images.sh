@@ -5,8 +5,9 @@
 # Every registry service gets its published image, plus a `test` image when its
 # Dockerfile has a `test` stage. The published image carries production dependencies
 # only, so mocha, ts-node and the test sources exist nowhere but in the test image.
-# The two share every layer up to the end of the `builder` stage, so the second build of
-# the pair is nearly free.
+# Both targets go to BuildKit as one `bake`, so the `builder` stage they share runs once.
+# Two separate `docker build` calls would rely on the layer cache for that, and on CircleCI
+# the second call missed it and ran webpack again for every service.
 #
 # REQUIRES colorize.sh and service-registry.sh to be sourced, and the local images
 # therrapp/service-dependencies and therrapp/service-runtime (both from the root
@@ -48,14 +49,20 @@ build_service_image()
 
     local DOCKERFILE CONTEXT TAG
     local TAG_ARGS=()
+    local TAGS_JSON=''
     DOCKERFILE="$(service_dockerfile "$KEY")" || return 1
     CONTEXT="$(service_context "$KEY")" || return 1
     for TAG in "$@"; do
         TAG_ARGS+=(-t "$TAG")
+        TAGS_JSON="$TAGS_JSON${TAGS_JSON:+,}\"$TAG\""
     done
 
     if service_has_test_stage "$KEY"; then
-        docker build --target test -t "$(service_test_image "$KEY")" -f "$DOCKERFILE" "$CONTEXT" || return 1
+        # bake resolves a relative dockerfile against the context, hence the absolute path.
+        printf '{"target":{"test":{"context":"%s","dockerfile":"%s","target":"test","tags":["%s"]},"runner":{"context":"%s","dockerfile":"%s","target":"runner","tags":[%s]}}}' \
+            "$CONTEXT" "$PWD/${DOCKERFILE#./}" "$(service_test_image "$KEY")" "$CONTEXT" "$PWD/${DOCKERFILE#./}" "$TAGS_JSON" \
+            | docker buildx bake -f - test runner
+        return
     fi
 
     docker build "${TAG_ARGS[@]}" -f "$DOCKERFILE" "$CONTEXT"
