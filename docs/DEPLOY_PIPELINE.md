@@ -13,6 +13,24 @@ failure modes the pipeline is now built to refuse rather than absorb.
 `niche/*` branches never enter this chain. See the branch section of the root
 `CLAUDE.md`.
 
+### Checks gate the publish
+
+On `stage`, `docker_build_test_publish_images` requires `typecheck`, `test_clients`,
+`lint_changed_files` and `deploy_pipeline_gates` as well as the base image. If one fails,
+nothing is published, and the next `stage` → `main` deploy refuses the services that
+changed as `stale-build`. Until 2026-12-10 it waited only for the base image, so a red
+build could still be published and promoted.
+
+GitHub branch protection matches checks by job name (`ci/circleci: <job>`) and is not in
+this repo. **Renaming or removing a CircleCI job means updating the required checks too**:
+a required check that no job reports blocks every PR for anyone who can't bypass it.
+Two things limit what can be required:
+
+- `test-e2e-critical-path` does not run on `general`, so a `general` → `stage` PR never
+  reports it. Require it on `general` only.
+- `main` cannot require any of them yet. The `stage` → `main` PR ends on the
+  `[skip ci] Publish …` commit, which gets no checks, so every promotion would be blocked.
+
 ## VERSIONS.txt is a per-service ledger
 
 ```
@@ -29,6 +47,13 @@ Two rules keep it honest:
    what removes the merge conflict it used to produce on every back-merge.
 2. **A row is written only after both `docker push`es succeed.** A row is a promise
    to the deploy that the tag is pullable.
+
+The rows are committed on top of `origin/stage` as it is at that moment, not on top of the
+job's checkout (`_bin/lib/publish-ledger.sh`), and retried if stage moves again before the
+push. Two merges in quick succession, or a CircleCI rerun, are therefore safe. Runs can
+finish out of order, so a row that already names a newer commit is kept. On 2026-12-01 a
+second merge landed mid-publish, the push was rejected, and the next deploy refused all
+eight services.
 
 A service with no row resolves to **nothing**, and is left alone (`unresolved`). It does
 *not* fall back to `LAST_PUBLISHED_GIT_SHA`: that field is a watermark meaning "most
@@ -340,6 +365,10 @@ actually moved through** — read from the plan `deploy.sh` writes, not from the
 diff. A migration missed by a skipped deploy is therefore picked up by the next one,
 which the `HEAD^1` range could not do. Expand/contract only; `RUN_MIGRATIONS_ON_DEPLOY=false`
 opts out.
+
+Both steps skip pods that are shutting down (`pod_for`). Those still report
+`phase=Running`, and running `migrate:latest` in one applies the *old* image's migrations:
+it finds none pending and reports success.
 
 It then asks every migratable service's running pod how many of *its own* migrations
 are unapplied. If a **Ready** pod reports any, the deploy applies them in that pod — the

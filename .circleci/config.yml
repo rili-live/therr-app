@@ -479,9 +479,17 @@ workflows:
       # introduces it, not on the promotion that trips over it.
       - deploy_pipeline_gates
       - google_ads_tooling_tests
+      # Publishing is what makes a build deployable, so it waits for every check that runs
+      # on stage and covers shipped code. They run alongside the base image build, so this
+      # costs almost no time. When one fails nothing is published, and the stage -> main
+      # deploy then refuses the unpublished services as `stale-build`.
       - docker_build_test_publish_images:
           requires:
           - docker_build_base_image
+          - typecheck
+          - test_clients
+          - lint_changed_files
+          - deploy_pipeline_gates
           filters:
             branches:
               only:
