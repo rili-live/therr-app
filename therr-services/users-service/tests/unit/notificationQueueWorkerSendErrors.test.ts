@@ -54,6 +54,7 @@ describe('notificationQueueWorker — send errors', () => {
     let markSkipped: sinon.SinonStub;
     let deleteByToken: sinon.SinonStub;
     let internalRestRequest: sinon.SinonStub;
+    let getTokensForUser: sinon.SinonStub;
 
     beforeEach(() => {
         resetRetentionThrottleForTests();
@@ -73,7 +74,7 @@ describe('notificationQueueWorker — send errors', () => {
             isUnclaimed: false,
             settingsEmailInvites: true,
         }] as any);
-        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: DEVICE_TOKEN } as any]);
+        getTokensForUser = sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: DEVICE_TOKEN } as any]);
         deleteByToken = sinon.stub(Store.userDeviceTokens, 'deleteByToken').resolves(1);
         internalRestRequest = sinon.stub(internalRestRequestModule, 'internalRestRequest');
     });
@@ -142,6 +143,20 @@ describe('notificationQueueWorker — send errors', () => {
 
         expect(markFailed.firstCall.args[1]).to.equal('connect ECONNREFUSED 10.0.0.1:7775');
         expect(deleteByToken.called).to.equal(false);
+    });
+
+    it('retries the row, never marks it sent, when the token lookup fails between the worker check and the send', async () => {
+        // The token is read twice: by the worker, then by the sender. A failed read resolves to
+        // null like "no device", so the sender skips the push, and the worker must hear about it.
+        getTokensForUser.onFirstCall().resolves([{ token: DEVICE_TOKEN } as any]);
+        getTokensForUser.onSecondCall().rejects(new Error('remaining connection slots are reserved'));
+
+        await runNotificationQueueTick();
+
+        expect(internalRestRequest.called).to.equal(false);
+        expect(markSent.called).to.equal(false);
+        expect(markFailed.calledOnce).to.equal(true);
+        expect(markFailed.firstCall.args[1]).to.have.string('no-device-token');
     });
 });
 

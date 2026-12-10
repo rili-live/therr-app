@@ -429,6 +429,13 @@ export default (
                     source: 'users-service',
                 },
             });
+
+            // The queue worker has already found a token for this row, so reaching here means the
+            // second lookup failed (a read error also resolves to null) or the token was just
+            // removed. Resolving would mark an unsent row 'sent'; throwing lets the next attempt decide.
+            if (config.shouldThrowOnError) {
+                throw new Error('no-device-token: push was not sent');
+            }
         }
 
         const pushNotificationPromise: Promise<any> = config.shouldSendPushNotification && resolvedDeviceToken
