@@ -400,6 +400,8 @@ const login: RequestHandler = (req: any, res: any) => {
                     // inviter's username the e-mail form would have sent.
                     inviteToken: req.body.inviteToken,
                     inviteCode: req.body.inviteCode,
+                    // Only read when the SSO sign-in creates the account (#3384).
+                    userAcquisition: req.body.userAcquisition,
                 },
             }, res).then(async ([isValid, userDetails, oauthResponseData]) => {
                 if (isValid) {

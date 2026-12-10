@@ -21,6 +21,9 @@ export const authenticateUserValidation = [
     // checkFalsy: clients send null/'' when there is no invite.
     body('inviteToken').optional({ checkFalsy: true }).isUUID(4),
     body('inviteCode').optional({ checkFalsy: true }).isString().isLength({ max: 64 }),
+    // A first-time SSO sign-up records the same attribution row registration does (#3384).
+    // checkFalsy: clients send null when nothing was captured.
+    body('userAcquisition').optional({ checkFalsy: true }).isObject(),
     oneOf([
         [
             body('userName').exists().isString(),
