@@ -278,6 +278,30 @@ describe('UsersStore', () => {
         });
     });
 
+    describe('revokeAllSessions', () => {
+        it('bumps tokenVersion for one user and returns the new version', () => {
+            const mockStore = {
+                write: {
+                    query: sinon.stub().callsFake(() => Promise.resolve({ rows: [] })),
+                },
+            };
+            const store = new UsersStore(mockStore);
+            store.revokeAllSessions('user-1');
+
+            const sql = mockStore.write.query.args[0][0];
+            expect(sql).to.match(/^update "main"\."users" set /);
+            expect(sql).to.contain(`"tokenVersion" = "tokenVersion" + 1`);
+            expect(sql).not.to.contain('"password"');
+            expect(sql).to.contain(`where "id" = 'user-1' returning "id", "tokenVersion"`);
+        });
+
+        it('refuses to run without a user id, rather than signing out every user', () => {
+            const store = new UsersStore({ write: { query: sinon.stub() } });
+
+            expect(() => store.revokeAllSessions('')).to.throw();
+        });
+    });
+
     describe('updateUser', () => {
         it('only updates specific properties', () => {
             const expected = `update "main"."users" set "userName" = 'tests', "phoneNumber" = '+3176665849', "updatedAt" =`;
