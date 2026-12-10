@@ -91,37 +91,45 @@ populating procedure; `TherrMobile/CLAUDE.md` for module-resolution gotchas.
 
 ---
 
-### `TherrMobile/ios/TherrMobile/GoogleService-Info.plist`
+### `TherrMobile/ios/GoogleService-Info.plist`
 
-**What it is:** iOS equivalent of `google-services.json`. Read by the
-Firebase iOS SDK at runtime (not build time).
+**What it is:** iOS equivalent of `google-services.json`. The Xcode project copies
+it into the app bundle (`project.pbxproj` → "GoogleService-Info.plist in
+Resources"), so a build without it fails. The Firebase iOS SDK then reads it at
+runtime.
 
-**Current state:** Should exist on disk for iOS builds; gitignored. Like the
-Android counterpart, this is per-Firebase-project. iOS does NOT support the
-merged-file pattern — each `BUNDLE_ID` requires its own plist.
+**Path:** `TherrMobile/ios/GoogleService-Info.plist`, next to the `Podfile`. Not
+`ios/TherrMobile/`, which does not exist. `_bin/switch-brand.sh` still copies to
+that wrong path until IOS-02 (#3211) lands, so **copy the file by hand for now**.
 
 **Source of truth:** Per-brand vault at
-`_bin/firebase/<brand>/GoogleService-Info.plist`. `_bin/switch-brand.sh
-<brand>` copies the matching file into
-`TherrMobile/ios/TherrMobile/GoogleService-Info.plist` on every run.
-Currently only `_bin/firebase/therr/GoogleService-Info.plist` is populated
-because Therr is the only brand shipping iOS today; switching to a niche
-brand without a vault plist leaves the Therr plist in place and prints a
-non-fatal warning.
+`_bin/firebase/<brand>/GoogleService-Info.plist` (gitignored). iOS does NOT
+support the merged-file pattern: each `BUNDLE_ID` requires its own plist.
+
+| Brand | `BUNDLE_ID` | Registered in Firebase |
+|---|---|---|
+| Therr | `com.therr.mobile.Therr` | yes, project `therr-app` |
+| Friends with Habits | chosen in IOS-11 (#3220) | not yet |
 
 **Regenerate from upstream if lost:**
 1. Firebase Console → therr-app project → iOS app entry for the brand.
 2. Download `GoogleService-Info.plist`.
 3. Save to `_bin/firebase/<brand>/GoogleService-Info.plist`.
-4. Run `./_bin/switch-brand.sh <brand>` to copy it into
-   `TherrMobile/ios/TherrMobile/GoogleService-Info.plist`.
+4. Copy it to `TherrMobile/ios/GoogleService-Info.plist`.
+5. Check it: `/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' TherrMobile/ios/GoogleService-Info.plist`
+   must print the brand's bundle id from the table above.
 
 ---
 
 ### `TherrMobile/.env`
 
-**What it is:** Mobile-app build-time secrets, loaded via
-`react-native-dotenv` and surfaced in `metro.config.js`.
+**What it is:** Mobile-app build-time secrets. Two loaders read the same file:
+- JavaScript, through `react-native-dotenv`.
+- iOS native code, through `react-native-config`. `ios/Therr/AppDelegate.mm` reads
+  `GOOGLE_APIS_IOS_KEY` with `[RNCConfig envFor:]` to start the Maps SDK. The value
+  is compiled in, so rebuild the app after changing it; a Metro reload is not enough.
+
+Start from the committed `TherrMobile/.env.template`.
 
 **Required keys:**
 ```
@@ -165,6 +173,57 @@ This requires Play Console support intervention and can take 1–2 weeks.
 2. Store the keystore password and key password as separate fields
 3. Note the SHA-1 and SHA-256 fingerprints (run `keytool -list -v -keystore therr-upload.keystore`) for use in Firebase Console and Google Cloud OAuth client config
 4. Verify quarterly that the backup is still readable
+
+---
+
+## iOS (TherrMobile): Mac setup
+
+Everything a Mac needs before `pod install` and an Xcode build. The build itself is
+tracked in [`IOS_BUILDOUT_PLAN.md`](IOS_BUILDOUT_PLAN.md) (#3209).
+
+### Toolchain
+
+| Tool | Version | Pinned by |
+|---|---|---|
+| Xcode | ≥ 16.1 to build RN 0.86; 26.x for App Store uploads | React Native `min_xcode_version_supported` |
+| iOS simulator runtime | iOS 15.1 or newer | React Native `min_ios_version_supported` |
+| Node | 24.12.0 | `.nvmrc` |
+| Ruby | 3.3.7 (3.4 also works) | `TherrMobile/.ruby-version` |
+| CocoaPods | 1.15.2 | `TherrMobile/Gemfile.lock` |
+
+macOS ships Ruby 2.6, which is too old for the pinned gems. Install Ruby with rbenv:
+
+```bash
+brew install rbenv ruby-build
+cd TherrMobile
+rbenv install -s "$(cat .ruby-version)"
+ruby -v                    # must print 3.3.7; if not, add `eval "$(rbenv init -)"` to your shell profile
+bundle install             # installs into vendor/bundle (gitignored), from Gemfile.lock
+bundle exec pod --version  # must print 1.15.2
+```
+
+**Always run CocoaPods through Bundler:** `bundle exec pod …`, or
+`npm run ios:pod:install`, which does that for you. A bare `pod` runs whichever
+version is installed globally and can rewrite `ios/Podfile.lock`.
+
+`Gemfile.lock` is committed on purpose: it pins the CocoaPods that writes
+`ios/Podfile.lock`. After changing `Gemfile`, commit both files.
+
+### Files and secrets an iOS build reads
+
+| File | Committed? | Where it comes from |
+|---|---|---|
+| `TherrMobile/.env` → `GOOGLE_APIS_IOS_KEY` | no | Google Cloud → Credentials; see [`TherrMobile/.env`](#therrmobileenv). If it is empty the map is blank and nothing reports an error |
+| `TherrMobile/ios/GoogleService-Info.plist` | no | Firebase Console, one per brand; see [above](#therrmobileiosgoogleservice-infoplist) |
+| `TherrMobile/ios/.xcode.env` | yes | Tells Xcode's script phases which `node` to run |
+| `TherrMobile/ios/.xcode.env.local` | no | Optional override. Needed with nvm, because Xcode does not load your shell profile: `echo "export NODE_BINARY=$(command -v node)" > ios/.xcode.env.local` |
+| `TherrMobile/env-config.js` | yes | OAuth client ids and API hosts. Public identifiers, not secrets |
+
+No npm credentials are needed. `react-native-background-geolocation` installs from
+the public npm registry; its license key is an Android manifest entry.
+
+Simulator builds need no signing identity. Running on a physical iPhone (IOS-08) and
+uploading to TestFlight (IOS-18) do; those tickets add their signing assets here.
 
 ---
 
@@ -443,7 +502,7 @@ restore in:
 3. From password manager, restore in this order:
    - `TherrMobile/.env`
    - `TherrMobile/android/app/google-services.json`
-   - `TherrMobile/ios/TherrMobile/GoogleService-Info.plist`
+   - `TherrMobile/ios/GoogleService-Info.plist`
    - `TherrMobile/android/app/therr-upload.keystore` (if releasing)
    - `TherrMobile/android/app/habits-upload.keystore` (if releasing HABITS)
    - `TherrMobile/android/app/debug.keystore` (or generate fresh)
@@ -452,6 +511,7 @@ restore in:
 4. `npm install --legacy-peer-deps` at root and in `TherrMobile/`
 5. Authenticate to GCP: `gcloud auth login` and configure kubectl context
 6. Verify mobile build: `cd TherrMobile && npm run android`
+   For iOS, follow § iOS (TherrMobile): Mac setup
 7. Verify backend dev stack: `docker compose -f docker-compose.infra.yml up`
 
 If any step fails because a secret is missing or stale, **document the gap

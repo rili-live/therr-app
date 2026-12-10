@@ -28,9 +28,13 @@ Nothing below was compiled. The audit read the files on `origin/general` and
 `origin/niche/HABITS-general`, and the RN 0.86.3 sources. Treat each finding as "very likely",
 to be confirmed by IOS-05.
 
+Correction (2026-12-09): the audit missed one earlier build. On 2026-10-09 a Therr Debug build
+on RN 0.86.3 did compile and launch on a simulator under Xcode 26.3, using local workarounds
+that were never committed. They are in § Build log, and IOS-03 / IOS-05 should start from them.
+
 | Area | Finding | Ticket |
 |---|---|---|
-| Build verification | No CI job compiles the mobile app. `TherrMobile/ios/` was last changed by a merge on 2026-09-16. The iOS half of the 0.86.3 upgrade has never been built | IOS-05, IOS-10 |
+| Build verification | No CI job compiles the mobile app. `TherrMobile/ios/` was last changed by a merge on 2026-09-16. The iOS half of the 0.86.3 upgrade has never been built from committed code (see the correction above) | IOS-05, IOS-10 |
 | Pods | `Podfile.lock` is at RN 0.86.3 but is missing `RNFBAppCheck`, although `@react-native-firebase/app-check` is a dependency. The niche's lockfile has it, so the branches disagree. The Podfile maps `Therr_Debug`/`Therr_Release` configs that do not exist, and forces `ONLY_ACTIVE_ARCH=NO` on every pod | IOS-03 |
 | Ruby toolchain | `Gemfile` pins `cocoapods < 1.15`, but the lockfile was written by 1.15.2. The 0.86.3 template's constraints differ (and add Ruby 3.4 gems) | IOS-01 |
 | AppDelegate | Subclasses `RCTAppDelegate`, which is deprecated in 0.86.3. BootSplash is initialized in `createRootViewWithBridge`, which the new-arch `RCTRootViewFactory` path never calls. It only calls `customizeRootView` | IOS-04 |
@@ -89,7 +93,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-01 | #3210 | G | ☐ | mac (Gemfile/docs: any) | — | Mac toolchain (Xcode, Ruby/CocoaPods), Gemfile aligned to the 0.86.3 template, iOS section in `SECRETS_AND_LOCAL_BOOTSTRAP.md` |
+| IOS-01 | #3210 | G | ☑ | mac (Gemfile/docs: any) | — | Mac toolchain (Xcode, Ruby/CocoaPods), Gemfile aligned to the 0.86.3 template, iOS section in `SECRETS_AND_LOCAL_BOOTSTRAP.md` |
 | IOS-02 | #3211 | G | ☐ | any | — | Fix `switch-brand.sh` iOS plist path, add an iOS vault example, tidy the `ios*` npm scripts, add `ios:<brand>` aliases |
 
 ### Phase 1: Therr on the simulator
@@ -168,16 +172,18 @@ IOS-17 ─> IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
   `general`**, timed to ship when Habits iOS builds reach testers. Switching `iosApnsTopic`
   early drops every data-only push to anyone still running Habits JS in the Therr binary.
 
-## Local iOS quickstart (fill in as IOS-01/02 land)
+## Local iOS quickstart (IOS-01 steps verified; the rest fill in as IOS-02/03/05 land)
 
 ```bash
-# once per machine: Xcode 26.x, Ruby ≥ 3.1, Node 24.12 (.nvmrc)
+# once per machine: Xcode 26.x, Node 24.12 (.nvmrc), rbenv
+# details: SECRETS_AND_LOCAL_BOOTSTRAP.md § iOS (TherrMobile): Mac setup
 cd TherrMobile
-bundle install                                   # CocoaPods from Gemfile (IOS-01)
-npm install --legacy-peer-deps                   # needs background-geolocation npm creds for Therr
+rbenv install -s "$(cat .ruby-version)"          # Ruby 3.3.7
+bundle install                                   # CocoaPods 1.15.2 from Gemfile.lock
+npm install --legacy-peer-deps                   # public registry only, no credentials needed
 cp <vault>/GoogleService-Info.plist ios/         # or ../_bin/switch-brand.sh therr (after IOS-02)
 echo "GOOGLE_APIS_IOS_KEY=..." >> .env           # read by react-native-config in AppDelegate
-cd ios && bundle exec pod install && cd ..
+npm run ios:pod:install                          # bundle exec pod install; never a bare `pod`
 npm start                                        # terminal 1
 npm run ios                                      # terminal 2 (Therr_Debug scheme)
 ```
@@ -189,7 +195,11 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 
 | Date | Component | Error | Fix | Ticket |
 |---|---|---|---|---|
-| | | | | |
+| 2026-10-09 | RNFBApp (Xcode 26.3) | `include of non-modular header inside framework module` | Local only, not committed: build with `CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES=YES CLANG_ENABLE_EXPLICIT_MODULES=NO SWIFT_ENABLE_EXPLICIT_MODULES=NO`. Make it durable in the Podfile `post_install` | for IOS-03/05 |
+| 2026-10-09 | RNFBMessaging, RNFBCrashlytics (Xcode 26.3) | `declaration of 'RCTConvert' must be imported from module 'RNFBApp…'` | Local only, not committed: `CLANG_ENABLE_MODULES = NO` in the xcconfig of every RNFB pod except RNFBApp. `pod install` drops it, so it also belongs in `post_install` | for IOS-03/05 |
+| 2026-10-09 | react-native-date-picker 5.0.13 | Red box at launch: `Module provider RNDatePickerManager does not conform to RCTModuleProvider` | None yet. Non-fatal; dismiss it | for IOS-05 |
+| 2026-12-09 | Toolchain | none | Recorded for reference: Xcode 26.3 (17C529), Ruby 3.3.7, Bundler 2.5.22, CocoaPods 1.15.2, xcodeproj 1.25.1 | IOS-01 |
+| 2026-12-09 | Gemfile | `cocoapods < 1.15` contradicted `Podfile.lock` (1.15.2) | Adopted the 0.86.3 template Gemfile and regenerated `Gemfile.lock`. `xcodeproj < 1.26.0` is what holds CocoaPods at 1.15.2. `bundle install` passes on Ruby 3.3.7 and 3.4.1 from the same lockfile | IOS-01 |
 
 ## Decisions
 
