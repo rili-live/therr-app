@@ -417,9 +417,9 @@ const Habits = {
     }),
 
     // Tracked habits (solo/personal)
-    getUserHabits: (status?: 'active' | 'archived') => (dispatch: any) => {
+    getUserHabits: (status?: 'active' | 'archived', timeZone?: string) => (dispatch: any) => {
         dispatch({ type: HabitsActionTypes.HABITS_LOADING });
-        return UserHabitsService.getUserHabits(status).then((response: any) => {
+        return UserHabitsService.getUserHabits(status, timeZone).then((response: any) => {
             if (response?.isOfflineFallback) return undefined;
             dispatch({
                 type: HabitsActionTypes.GET_USER_HABITS,

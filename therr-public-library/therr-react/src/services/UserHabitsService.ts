@@ -39,9 +39,15 @@ export interface IUserHabitNotificationPreferencesBody {
 }
 
 class UserHabitsService {
-    getUserHabits = (status?: 'active' | 'archived') => {
+    /**
+     * `timeZone` is the device's IANA zone. Each habit's `weekProgress` and `pause` describe the
+     * user's own "today", which the service only knows from the account's saved zone; without this
+     * an account that never saved one gets its rest days for the service's fallback zone.
+     */
+    getUserHabits = (status?: 'active' | 'archived', timeZone?: string) => {
         const params = new URLSearchParams();
         if (status) params.append('status', status);
+        if (timeZone) params.append('timeZone', timeZone);
         const queryString = params.toString() ? `?${params.toString()}` : '';
 
         return axios({
