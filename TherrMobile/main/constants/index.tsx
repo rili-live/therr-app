@@ -68,7 +68,8 @@ const MAX_DISTANCE_TO_NEARBY_SPACE = 120; // Distance in meters (roughly 400 fee
 const EST_US_RADIUS_METERS = 6250000;
 
 // RegEx
-const youtubeLinkRegex = /(?:http(?:s?):\/\/)?(?:www\.)?youtu(?:be\.com\/watch\?v=|\.be\/)([\w\-_]*)(&(amp;)?[\w?‌​=]*)?/mi;
+// Video ids are always 11 characters. Matching fewer handed the player a half-typed id, which it rejects for good.
+const youtubeLinkRegex = /(?:http(?:s?):\/\/)?(?:www\.)?youtu(?:be\.com\/watch\?v=|\.be\/)([\w-]{11})(&(amp;)?[\w?‌​=]*)?/mi;
 
 // User Constants
 const DEFAULT_FIRSTNAME = 'Anonymous';

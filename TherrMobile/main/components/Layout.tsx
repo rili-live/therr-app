@@ -296,8 +296,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.handleNotifeeBackgroundNotificationEvent();
         this.handleNotifeeForegroundNotificationEvent();
 
+        // The link that started the app, if one did. 'url' events only cover an app already running.
+        Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
+
         if (Platform.OS === 'android') {
-            Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
             // App-shortcut cold-start: a shortcut tapped while the app is killed
             // launches via onCreate (not onNewIntent), so read the launch intent's
             // action once and route it through the same handler as the warm path.
@@ -2655,7 +2657,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                         translate={this.translate}
                         themeDisclosure={this.themeDisclosure}
                     />
-                    {permissionPrimerType ? (
+                    {/* One prompt at a time: the primer waits until the location disclosure is answered. */}
+                    {permissionPrimerType && !isBackgroundLocationDisclosureVisible ? (
                         <PermissionPrimerModal
                             permissionType={permissionPrimerType}
                             isVisible={!!permissionPrimerType}

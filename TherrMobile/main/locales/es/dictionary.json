@@ -1386,6 +1386,15 @@
         "accountDeactived": "Tu cuenta ha sido desactivada.",
         "accountDeactivedError": "¡Ups! Algo salió mal.",
         "accountDeleted": "Tu cuenta ha sido eliminada exitosamente. Cerrando sesión."
+      },
+      "logoutEverywhere": {
+        "button": "Cerrar sesión en todos los dispositivos",
+        "confirmTitle": "¿Cerrar sesión en todos los dispositivos?",
+        "confirmBody": "Esto cierra tu sesión en todos los lugares donde la tengas abierta, incluido este teléfono y cualquier otra app de Therr que uses con esta cuenta. Los demás dispositivos se desconectarán la próxima vez que se conecten.",
+        "confirmAction": "Cerrar sesión en todos",
+        "cancel": "Cancelar",
+        "errorTitle": "No se pudo cerrar sesión en todos",
+        "errorBody": "Tus otros dispositivos siguen con la sesión abierta. Revisa tu conexión e inténtalo de nuevo."
       }
     },
     "areas": {
@@ -1817,7 +1826,8 @@
         "unknownError": "¡Ups! Algo salió mal. Inténtalo de nuevo más tarde",
         "ownSpaceCheckIn": "No puedes registrarte en tus propios espacios",
         "lowFunds": "El propietario del negocio no tiene fondos suficientes. Nos comunicaremos con él para solicitar una recarga",
-        "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación."
+        "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación.",
+        "eulaSaveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
       },
       "bottomSheet": {
         "noResults": "Sin resultados"

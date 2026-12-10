@@ -708,10 +708,14 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
 - [ ] **Check the Apple Developer Program membership for team `22AN4MZ6H5`** (active, lapsed,
   renewal date) and whether App Store listing `id1569988763` still exists. Everything in Phase 3
   of the plan, and real APNs delivery in Phase 1b, waits on the answer. → IOS-17 (#3226)
-- [ ] **Put the iOS Firebase plists in the vault** once IOS-02 (#3211) fixes the copy path:
-  `_bin/firebase/therr/GoogleService-Info.plist` from the Therr Firebase project. Add
-  `_bin/firebase/habits/GoogleService-Info.plist` once IOS-11 (#3220) registers the Habits
-  iOS app.
+- [ ] **Back up the Therr iOS Firebase plist in the password manager**
+  (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
+  machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
+  and the password manager once IOS-11 (#3220) registers the Habits iOS app.
+- [ ] **Deploy users-service before any iOS build that has the IOS-07 change reaches a tester.**
+  The app now asks Google for a token issued to the web client. The users-service in prod today
+  accepts only the iOS client from iOS, so Google sign-in fails there until it is deployed.
+  Android and web are not affected. → IOS-07 (#3216)
 
 ## iOS demand tracking (added 2026-09-14) (#3049)
 
@@ -1601,7 +1605,7 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-07-29, /quality-peer-review) **Notification volume will drop after this deploy — expected, watch it anyway.** `UserLocationCache.setLastMomentNotificationDate`/`setLastSpaceNotificationDate` passed `this.keys.<x>KeyPrefix`, which was always `undefined` (`this.keys` holds hash *field* names, not key prefixes). ioredis coerces a nullish key to the empty string rather than throwing, so every write silently landed on the bare client keyPrefix while the getters read the real per-user hash — `hasSentNotificationRecently()` therefore always returned falsy and `MIN_TIME_BETWEEN_PUSH_NOTIFICATIONS_MS` (3 min) has never been enforced since the method was written in `165d2a30e`. Now fixed. Two effects: proximity-required area pushes are throttled to one per 3 min, and `activateAreasAndNotify` will skip the `NEW_AREAS_ACTIVATED` in-app notification *and* push for 3 min after any moment/space notification (it gates on both dates being stale — pre-existing logic that was simply never reachable). If engagement metrics dip after deploy, this is the cause and the lever is `MIN_TIME_BETWEEN_PUSH_NOTIFICATIONS_MS` in `therr-public-library/therr-js-utilities/src/constants/Location.ts`. Also worth a one-off cleanup: the stray `push-notifications-service:` hash (empty-suffix key, no TTL) that accumulated these writes in each environment can be deleted.
 - [ ] (2026-07-29, /quality-peer-review) Dwellings are now cached in redis for 6 hours (`DWELLING_CACHE_TTL_SEC`, key `push-notifications-service:user:<id>:dwelling-locations`). Two consequences for the tuning work above: (1) a change to `DWELL_MIN_DISTINCT_DAYS` or `DWELL_LOCATION_RADIUS_METERS` will not take full effect until cached entries expire — flush the `*:dwelling-locations` keys after deploying a constant change if you want an immediate read; (2) when judging whether suppression is working, remember a newly-qualifying dwelling can take up to 6 hours to start suppressing. The key is deliberately excluded from `clearCache()`/`invalidateCache()`, so travelling does not evict it.
 - [ ] (2026-07-28, /quality-peer-review) Expectation-setting for the dwelling rollout: the migration's backfill recovers almost no day history, so dwelling suppression will look like it is doing nothing for the first ~3 days after deploy. Before this change the create/on-conflict merge only bumped `visitCount` and left `updatedAt` at its insert value, so for nearly every existing row `updatedAt = createdAt`, the spanned-day count lands on 1, and `distinctDayCount` backfills to 1. Only rows where the user explicitly set `isDeclaredHome` are recognized immediately. Do **not** read a quiet first day or two as a broken feature or start tuning `DWELL_MIN_DISTINCT_DAYS` off it — wait for the tuning check above to have real data.
-- [ ] (2026-07-27, reward-claim-feedback) Rebuild the mobile native projects for the new `react-native-audio-api` dependency — `cd TherrMobile && npm install --legacy-peer-deps && npm run ios:pod:install`, then a clean Android build (`npm run android:clean` before `npm run android`). This is a JSI/native module: an over-the-air JS-only update cannot pick it up. Until the rebuild lands, `main/utilities/rewardFeedback.ts` catches the missing module and reward claims stay silent (haptics still fire), so nothing breaks — the sound just doesn't play. Verify on a physical device: haptics are simulator no-ops, and the iOS ringer-switch behavior (session is `ambient` + `mixWithOthers`) can only be checked on hardware. → iOS half: IOS-03 (#3212) and IOS-08 (#3217), § iOS buildout.
+- [ ] (2026-07-27, reward-claim-feedback) Rebuild the mobile native projects for the new `react-native-audio-api` dependency — `cd TherrMobile && npm install --legacy-peer-deps && npm run ios:pod:install`, then a clean Android build (`npm run android:clean` before `npm run android`). This is a JSI/native module: an over-the-air JS-only update cannot pick it up. Until the rebuild lands, `main/utilities/rewardFeedback.ts` catches the missing module and reward claims stay silent (haptics still fire), so nothing breaks — the sound just doesn't play. Verify on a physical device: haptics are simulator no-ops, and the iOS ringer-switch behavior (session is `ambient` + `mixWithOthers`) can only be checked on hardware. → iOS half: built and launched on the simulator (IOS-05, #3214); the hardware check is IOS-08 (#3217), § iOS buildout.
 - [ ] (2026-07-25, /quality-peer-review) Before the passwordless phone auth release goes live, confirm the Twilio A2P 10DLC campaign and messaging throughput cover the two **new unauthenticated** SMS-dispatching routes (`POST /v1/phone/auth/start`, `POST /v1/phone/register/start`) — previously only the authenticated `/phone/verify` sent SMS. Set a Twilio spend alert at the same time. Sends are now capped per destination number (5/hour, `chargeSmsSendBudget` in `therr-api-gateway/src/services/phone/verificationCodes.ts`) on top of the per-IP limiter, so the exposure is bounded — but the bound is `5 × distinct numbers/hour`, which is still worth a billing alarm.
 - [ ] (2026-07-25, /quality-peer-review) Product decision to confirm on the passwordless sign-in flow: `POST /v1/phone/auth/start` no longer returns `INVALID_REGION`. It cannot — an SMS is only attempted for a number that *has* an account, so surfacing a region error would confirm the account exists, which is the one fact the uniform response withholds. Consequence: a user in a Twilio-unroutable region who has an account gets "code sent" and never receives one. Twilio failures are logged (`Failed to dispatch passwordless sign-in code`); watch that log after launch and consider a static country-code allow-list on the client if it shows real volume. Sign-*up* (`/register/start`) is unaffected and still reports the region error.
 - [ ] (2026-07-25, /quality-peer-review) Post-deploy smoke test of passwordless phone sign-in against a **real production account whose phone was set via profile edit** (not via the `/phone/verify` flow). Those two paths store different dialects in `main.users.phoneNumber` — `createUser`/`updateUser` write `req.body.phoneNumber` verbatim (compact E.164, `+13175551234`) while `updatePhoneVerification` writes the gateway's normalized display format (`+1 317-555-1234`). `UsersStore.getByPhoneNumber` / `getAllByPhoneNumber` now match the full candidate set, so both resolve; before that fix the compact-E.164 rows resolved to zero accounts and, because `/phone/auth/start` is enumeration-safe, the user got a "code sent" response and no SMS. Verify by checking that the SMS actually arrives, not by the API response.
@@ -1771,7 +1775,8 @@ backend change needed — it refuses to treat Play's own
   not the browser — and only builds containing 81f94b546 have the `ApiAccess` screen to
   land on. Installs older than that still fall through to
   `handleOpenByNotifeeNotification` and dead-end. Same release carries 541701457's eager
-  Android channel registration.
+  Android channel registration. It must also carry the #3407 fix (`ApiAccess` route
+  registered for signed-in users); builds before it dead-end every signed-in tap.
 - [ ] (2026-08-05, /quality-peer-review) Accept that 541701457 cannot repair existing
   installs whose `reminders` channel was already created at the wrong importance —
   Android locks a channel's importance and vibration at first creation, so the eager
@@ -2012,15 +2017,6 @@ backend change needed — it refuses to treat Play's own
   repos when the automator lands.** Human posts render `"${name}, ${stateAbbr}"` from the `Cities`
   catalog; the automator must emit the same form ("Chicago, IL") or one place shows up under two
   spellings in the feed. No CI can see both sides.
-- [ ] (2026-08-23, /quality-peer-review) **Make a CircleCI rerun of the stage publish job
-  reconcile with `origin/stage` before committing `VERSIONS.txt`.** A rerun starts from a fresh
-  checkout at `CIRCLE_SHA1`, so the working tree holds the pre-publish ledger while
-  `origin/stage` already carries the `[skip ci]` commit the first run pushed. `publish.sh` then
-  builds a sibling commit and `git push` is rejected as non-fast-forward — the job reports a
-  broken publish that actually succeeded. Pre-existing (the pre-rewrite script failed the same
-  way), and not something the empty-index guard addresses. Fix is to `git fetch origin stage` and
-  re-load the ledger from the remote tip before `ledger_write`, so the guard sees the real state.
-  Until then, recover by re-running the *stage pipeline* rather than the single job.
 - [ ] (2026-08-23, /quality-peer-review) **After the reposts deploy, confirm
   `20260809000001_main.thoughts.repostThoughtId` actually applied to production.**
   `_bin/cicd/run-migrations.sh` runs migrations *after* `kubectl set image`, so the new
@@ -2122,8 +2118,8 @@ backend change needed — it refuses to treat Play's own
 > the three `stale-build` services that refused the next promotion; the forced `global-config.js`
 > publish that was meant to clear them; and the un-suffixed prod tags the manual rollout skipped.
 > `VERSIONS.txt` now carries a `PUBLISHED_*` row for **all eight** services at one SHA
-> (`58a22c50e`), and three further stage publishes have run since. Only the rerun-reconciliation
-> defect below is still real — it is a script bug, not an artifact of that incident.
+> (`58a22c50e`), and three further stage publishes have run since. The separate
+> rerun-reconciliation defect is fixed too (`212826a8a`, `_bin/lib/publish-ledger.sh`).
 
 - [ ] (2026-08-30, /quality-peer-review) **Confirm the LaunchKiwi badge actually renders on
   https://habits.therr.com.** Helmet's CSP is skipped entirely when
@@ -2134,7 +2130,7 @@ backend change needed — it refuses to treat Play's own
   this was written, so it is live; check the browser console for a CSP violation, not just the
   rendered page.
 
-- [ ] (2026-08-31, /quality-peer-review) **Cut a real Android *and* iOS build of the RN 0.86.3 upgrade before promoting past `stage`.** No CI job compiles the mobile app, so the entire native half of this upgrade is unverified by the pipeline that will happily deploy it. Jest, tsc-baseline and lint are all green and prove nothing about it. `react-native-gesture-handler` (2.30 -> 2.32) and `react-native-keyboard-controller` (1.21 -> 1.22.4) were both bumped specifically because the older pins fail to compile against 0.86, and `react-native-worklets` is held at `~0.11.4` on purpose (0.12 drops `executeSync`, which `react-native-audio-api` still calls) - a careless `npm update` past that pin breaks audio at runtime, not at build. Run `/mobile-release-preflight`, then a signed release build on both platforms. → iOS half: IOS-05 (#3214), § iOS buildout.
+- [ ] (2026-08-31, /quality-peer-review) **Cut a real Android *and* iOS build of the RN 0.86.3 upgrade before promoting past `stage`.** No CI job compiles the mobile app, so the entire native half of this upgrade is unverified by the pipeline that will happily deploy it. Jest, tsc-baseline and lint are all green and prove nothing about it. `react-native-gesture-handler` (2.30 -> 2.32) and `react-native-keyboard-controller` (1.21 -> 1.22.4) were both bumped specifically because the older pins fail to compile against 0.86, and `react-native-worklets` is held at `~0.11.4` on purpose (0.12 drops `executeSync`, which `react-native-audio-api` still calls) - a careless `npm update` past that pin breaks audio at runtime, not at build. Run `/mobile-release-preflight`, then a signed release build on both platforms. → iOS half: the Debug simulator build is green (IOS-05, #3214); the signed release build is IOS-18 (#3227), § iOS buildout.
 - [ ] (2026-08-31, /quality-peer-review) **Treat the Play Console deprecated-API (Android 15) finding as OPEN, not fixed by `patches/react-native+0.86.3.patch`.** Verified 2026-08-31 against a signed 0.86.3 release APK: Gradle resolves `com.facebook.react:react-android` as a prebuilt Maven AAR (no `react.buildFromSource`, no `:ReactAndroid` task), so the patched `StatusBarModule.kt` is never compiled and the shipped APK still carries the `ValueAnimator` + `setStatusBarColor` bytecode the patch deletes. The APK also references the deprecated setters from `androidx.activity`, `com.google.android.material`, `com.swmansion.rnscreens.ScreenViewManager` and RN's own `views/view`, so no edit to that one file could clear the report. Keep the patch (harmless, documents intent) but re-check the finding against a real APK rather than assuming it is handled. Details in `TherrMobile/CLAUDE.md` -> Edge-to-Edge.
 
 - [ ] (2026-09-02, /quality-peer-review) **Verify `GET /users-service/habits/checkins/:id/proofs` returns 200 through the deployed gateway, not just the service.** The route shipped unreachable: the users-service handler, its router entry, the `therr-react` service method and the redux action all existed, but the api-gateway names every route it proxies and has no wildcard, so the request 404'd at the edge. Nothing that ran could see the missing hop — there is still no consumer on `general`, so it would have surfaced later as an apparent client bug when the day-sheet UI was built on `niche/HABITS-general`. The gateway entry and a `routeOrdering` regression test asserting it are now in; confirm end-to-end against `stage` with a real check-in id that has `hasProof = true`, since the gateway is the only hop no unit test exercises.
@@ -2251,6 +2247,7 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-03, /quality-peer-review) **Deploy `stage → main` (messages-service + api-gateway) before the Therr Android build 3.18.7 (469) leaves the internal track**, then confirm migration `20261203000001_main.directMessageReactions.js` ran (`main."directMessageReactions"` exists in the messages DB). That build long-presses to `PUT /direct-messages/:id/reaction`. Without the gateway route every reaction answers 404 and shows "That reaction didn't save". Thread reads fail soft without the table. New table, read by neither automator.
 - [ ] (2026-12-09, /work-plan) **A week after users-service ships the refresh-path `lastSeenAt` bump (#3063), check day-1/day-7 retention from the DB against Firebase.** Token refresh now bumps `brandVariations[].lastSeenAt` for the session's brand once per UTC day, so the first days after deploy are the first in which `lastSeenAt` means "came back" rather than "last typed a password". Via `/prod-db`, compare the share of habits users whose `lastSeenAt` is ≥1 day after `firstSeenAt` before and after the deploy, then a signup cohort's D1/D7 against Firebase. Within a few points closes #3063's last acceptance box. `lastLoginAt` is unchanged and still means interactive login. `docs/CROSS_REPO_INTEGRATION.md` lists no automator read of `brandVariations`; confirm in their `src/store/` if either starts using it.
 - [ ] (2026-12-10, /work-plan) **A week after users-service and push-notifications-service ship the no-device-token guard (#3391), confirm the FCM "Exactly one of topic, token or condition is required" 502 is gone.** Request-path pushes (pact bulk-invite, connection requests) to a recipient with no device token for the brand now skip the push and still send the email, and the push service answers 400 `missing-device-token` without calling FCM. In Honeycomb, the `push-notifications-service` 502 with that message should read 0 for the week after deploy (it was 17 and 38 the two weeks before). Any 400 `missing-device-token` that does show up names a caller that bypasses `sendEmailAndOrPushNotification`. Closes #3391's last acceptance box.
+- [ ] (2026-12-10, /quality-peer-review) **On the first `general` → `stage` merge carrying the CI and image changes (`212826a8a`, `9afb0ea7e`), confirm the ledger push lands, before merging `stage` → `main`.** CI pushes the `[skip ci] Publish …` commit straight to `stage` with the repo deploy key, and `stage` has required 8 status checks since 2026-12-10. If GitHub rejects that push, the images are published but `VERSIONS.txt` doesn't name them, and the deploy refuses every service as `stale-build`. Check that `docker_build_test_publish_images` ran after its four new required jobs and that the commit lists all eight services. If it was rejected, let the deploy key bypass the rule and re-run the job, which is now safe. The deploy after it rolls all eight services onto the slim `service-runtime` image, so watch pod restarts during the rollout.
 <!-- skill-followups:end -->
 
 ---
@@ -3659,11 +3656,16 @@ biggest App Store rejection risk.
 - `therr-services/maps-service/src/handlers/helpers/index.ts:163` — Email
   admin on flagged content
 
-### 4.2 Locale-aware date formatting (RFRONT-25)
+### 4.2 Locale-aware date formatting (RFRONT-25) (#3411)
 
 Dates are formatted server-side in `en-US` and shipped to mobile/web. Three
 locales are supported (`en-us`, `es`, `fr-ca`) — Spanish/French users see
 English-formatted timestamps.
+
+The time zone half is done for message times: clients now format the raw
+timestamp on the device in the reader's zone (#3411, `formatMessageTime` in
+therr-react). What remains is the language — that formatter and the server
+text are both `M/D/YY, h:mma` in every locale.
 
 - `therr-services/websocket-service/src/index.ts:42` — Localize dates
 - `therr-services/websocket-service/src/handlers/auth.ts:35, 114` — Same
@@ -3674,8 +3676,6 @@ English-formatted timestamps.
 - `therr-services/messages-service/src/handlers/forums.ts:403` — Same
 - `therr-services/messages-service/src/handlers/directMessages.ts:47, 93` —
   Same
-- `therr-public-library/therr-react/src/redux/actions/Messages.ts:16, 48` —
-  Format with locale timezone in mind
 - `TherrMobile/main/routes/Map/index.tsx:251` — Derive locale from user
   settings instead of hardcoded `en-US`
 - `TherrMobile/main/routes/Map/TherrMapView.tsx:153` — Same

@@ -864,14 +864,12 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
             errorMsg,
             hashtags,
             inputs,
-            previewLinkId,
-            previewStyleState,
             imagePreviewPath,
         } = this.state;
 
         return (
             <>
-                <Pressable style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
+                <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
                     <View style={this.themeMoments.styles.mediaContainer}>
                         {
                             imagePreviewPath
@@ -1100,20 +1098,6 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                         }
                     /> */}
                 </Pressable>
-                {
-                    !!previewLinkId
-                    && <View style={[userContentStyles.preview, this.themeAccentForms.styles.previewContainer, previewStyleState]}>
-                        <Text style={this.themeAccentForms.styles.previewHeader}>{this.translate('pages.editMoment.previewHeader')}</Text>
-                        <View style={this.themeAccentForms.styles.preview}>
-                            <YoutubePlayer
-                                height={300}
-                                play={false}
-                                videoId={previewLinkId}
-                                onFullScreenChange={this.handlePreviewFullScreen}
-                            />
-                        </View>
-                    </View>
-                }
             </>
         );
     };
@@ -1126,7 +1110,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
 
         return (
             <>
-                <Pressable style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
+                <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
                     <Text style={this.theme.styles.sectionDescriptionNote}>
                         {this.translate('forms.editMoment.labels.addNearbySpaceNote')}
                     </Text>

@@ -18,7 +18,11 @@ const hostProd = 'therr.com';
 // re-open the app instead of the browser. dashboard.therr.com is not in the intent filter.
 const dashboardHostDev = `http://${hostDev}:7071`;
 const dashboardHostProd = 'https://dashboard.therr.com';
+// The server (web) client: what the ID token is issued for, and what users-service checks it against.
 const googleOAuth2WebClientId = '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com';
+// The iOS app's own OAuth client. It is the one in GoogleService-Info.plist, and its reversed id is the
+// URL scheme in Info.plist, so dev and prod share it. All three have to change together.
+const googleOAuth2IosClientId = '718962923226-1rhet8adgsvuviutj7ja2006bhcncr87.apps.googleusercontent.com';
 
 // Feature flags for enabling/disabling app features
 // NICHE: Update these values for each niche app variant
@@ -67,8 +71,7 @@ module.exports = {
         googleAnalyticsKey: '',
         googleAnalyticsKeyDashboard: '',
         googleOAuth2WebClientId,
-        googleOAuth2WebClientIdAndroid: '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com',
-        googleOAuth2WebClientIdiOS: '718962923226-os68t9a1pi6giap1l447r3vtshf2ie3c.apps.googleusercontent.com',
+        googleOAuth2IosClientId,
         host: hostDev,
         dashboardHostFull: dashboardHostDev,
         socket: {
@@ -87,9 +90,7 @@ module.exports = {
         googleAnalyticsKey: '',
         googleAnalyticsKeyDashboard: '',
         googleOAuth2WebClientId,
-        // Implement these along with server side logic to select the corresponding "audience" (ie. android, ios, web client_id)
-        googleOAuth2WebClientIdAndroid: '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com',
-        googleOAuth2WebClientIdiOS: '718962923226-1rhet8adgsvuviutj7ja2006bhcncr87.apps.googleusercontent.com',
+        googleOAuth2IosClientId,
         host: hostProd,
         hostFull: `https://${hostProd}`,
         dashboardHostFull: dashboardHostProd,

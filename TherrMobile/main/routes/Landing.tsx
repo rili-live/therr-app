@@ -100,6 +100,8 @@ const ContentOverlay = ({
 
     return (
         <Pressable
+            // Not one big element to VoiceOver/TalkBack: the button inside must stay reachable
+            accessible={false}
             style={themeFTUI.styles.landingContentOverlay}
             onStartShouldSetResponder={() => true}
             onTouchStart={onTouchStart}

@@ -132,6 +132,10 @@ class LoginComponent extends React.Component<ILoginProps, ILoginState> {
                 <BaseStatusBar therrThemeName={this.props.user.settings?.mobileThemeName}/>
                 <SafeAreaView edges={[]}  style={this.theme.styles.safeAreaView}>
                     <KeyboardAwareScrollView
+                        // Keeps the password field and the sign-in button above the keyboard while typing the username
+                        bottomOffset={170}
+                        // Without this the first tap on "Sign In" only closes the keyboard
+                        keyboardShouldPersistTaps="handled"
                         contentInsetAdjustmentBehavior="automatic"
                         style={this.theme.styles.bodyFlex}
                         contentContainerStyle={this.theme.styles.bodyScroll}

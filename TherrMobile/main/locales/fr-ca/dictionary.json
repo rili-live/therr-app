@@ -1386,6 +1386,15 @@
         "accountDeactived": "Votre compte a été désactivé.",
         "accountDeactivedError": "Oups! Une erreur est survenue.",
         "accountDeleted": "Votre compte a été supprimé avec succès. Déconnexion en cours."
+      },
+      "logoutEverywhere": {
+        "button": "Se déconnecter de tous les appareils",
+        "confirmTitle": "Se déconnecter de tous les appareils?",
+        "confirmBody": "Cela vous déconnecte partout où vous êtes connecté, y compris sur ce téléphone et dans les autres applications Therr que vous utilisez avec ce compte. Les autres appareils seront déconnectés à leur prochaine connexion.",
+        "confirmAction": "Tout déconnecter",
+        "cancel": "Annuler",
+        "errorTitle": "Impossible de tout déconnecter",
+        "errorBody": "Vos autres appareils sont toujours connectés. Vérifiez votre connexion et réessayez."
       }
     },
     "areas": {
@@ -1817,7 +1826,8 @@
         "unknownError": "Oups! Une erreur est survenue. Réessayez plus tard",
         "ownSpaceCheckIn": "Impossible de s'enregistrer dans ses propres espaces",
         "lowFunds": "Le propriétaire de l'entreprise n'a pas suffisamment de fonds. Nous le contacterons pour demander un réapprovisionnement",
-        "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication."
+        "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication.",
+        "eulaSaveFailed": "Impossible d'enregistrer votre accord. Vérifiez votre connexion et touchez Accepter pour réessayer."
       },
       "bottomSheet": {
         "noResults": "Aucun résultat"

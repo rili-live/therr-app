@@ -35,6 +35,9 @@ const dashboardHostStage = 'stage.dashboard.therr.com';
 const hostProd = 'therr.com';
 const dashboardHostProd = 'dashboard.therr.com';
 const googleOAuth2WebClientId = '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com';
+// The iOS app's own OAuth client. It is the one in GoogleService-Info.plist, and its reversed id is the
+// URL scheme in Info.plist, so dev and prod share it. All three have to change together.
+const googleOAuth2IosClientId = '718962923226-1rhet8adgsvuviutj7ja2006bhcncr87.apps.googleusercontent.com';
 
 module.exports = {
     any: {
@@ -77,7 +80,7 @@ module.exports = {
         isStripeCheckoutSessionsEnabled: true,
         googleOAuth2WebClientId,
         googleOAuth2WebClientIdAndroid: '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com',
-        googleOAuth2WebClientIdiOS: '718962923226-os68t9a1pi6giap1l447r3vtshf2ie3c.apps.googleusercontent.com',
+        googleOAuth2IosClientId,
         host: hostDev,
         hostFull: `http://${hostDev}:${clientPort}`,
         dashboardHost: hostDev,
@@ -125,7 +128,7 @@ module.exports = {
         isStripeCheckoutSessionsEnabled: true,
         googleOAuth2WebClientId,
         googleOAuth2WebClientIdAndroid: '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com',
-        googleOAuth2WebClientIdiOS: '718962923226-os68t9a1pi6giap1l447r3vtshf2ie3c.apps.googleusercontent.com',
+        googleOAuth2IosClientId,
         host: hostStage,
         hostFull: `https://${hostStage}`,
         dashboardHost: dashboardHostStage,
@@ -174,7 +177,7 @@ module.exports = {
         googleOAuth2WebClientId,
         // Implement these along with server side logic to select the corresponding "audience" (ie. android, ios, web client_id)
         googleOAuth2WebClientIdAndroid: '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com',
-        googleOAuth2WebClientIdiOS: '718962923226-1rhet8adgsvuviutj7ja2006bhcncr87.apps.googleusercontent.com',
+        googleOAuth2IosClientId,
         host: hostProd,
         hostFull: `https://${hostProd}`,
         dashboardHost: dashboardHostProd,

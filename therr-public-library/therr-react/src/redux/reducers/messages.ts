@@ -1,6 +1,7 @@
 import { produce } from 'immer';
 import { SocketClientActionTypes, SocketServerActionTypes } from 'therr-js-utilities/constants';
 import { IMessagesState, MessageActionTypes } from '../../types/redux/messages';
+import formatMessageTime from '../../utilities/formatMessageTime';
 
 const MAX_THREAD_MESSAGES = 200;
 
@@ -11,6 +12,12 @@ const initialState: IMessagesState = {
     forumMsgs: {},
     hasUnreadDms: false,
 };
+
+// Socket messages carry `time` as text formatted in the server's zone (UTC) and, from current servers,
+// the raw `createdAt`. Show the reader's local time when the raw value is there (#3411).
+const withLocalTime = (message: any) => (message?.createdAt
+    ? { ...message, time: formatMessageTime(message.createdAt, message.time) }
+    : message);
 
 const messages = produce((draft: IMessagesState, action: any) => {
     switch (action.type) {
@@ -24,7 +31,7 @@ const messages = produce((draft: IMessagesState, action: any) => {
                     draft.forumMsgs[action.data.roomId] = [];
                 }
                 if (action.data?.message) {
-                    (draft.forumMsgs[action.data.roomId] as any[]).unshift(action.data.message);
+                    (draft.forumMsgs[action.data.roomId] as any[]).unshift(withLocalTime(action.data.message));
                 }
             }
             break;
@@ -86,7 +93,7 @@ const messages = produce((draft: IMessagesState, action: any) => {
             if (!draft.dms[action.data.contextUserId]) {
                 draft.dms[action.data.contextUserId] = [] as any;
             }
-            (draft.dms[action.data.contextUserId] as any[]).unshift(action.data.message);
+            (draft.dms[action.data.contextUserId] as any[]).unshift(withLocalTime(action.data.message));
             draft.hasUnreadDms = true;
             break;
         }
