@@ -14,7 +14,7 @@ import Store from '../../src/store';
 import * as sendEmailModule from '../../src/api/email/sendEmail';
 import { refreshToken } from '../../src/handlers/auth';
 import { updateUserPassword } from '../../src/handlers/users';
-import { updatePassword } from '../../src/utilities/passwordUtils';
+import { canClientAdoptSessionTokens, updatePassword } from '../../src/utilities/passwordUtils';
 import {
     createRefreshToken, createUserToken, getTokenVersion, hashPassword,
 } from '../../src/utilities/userHelpers';
@@ -180,6 +180,31 @@ describe('password change revokes sessions', () => {
             expect((jwt.decode(body.idToken) as any).tv).to.equal(1);
             expect((jwt.decode(body.refreshToken) as any).tv).to.equal(1);
             expect(body).to.not.have.property('password');
+        });
+    });
+
+    // #3389: builds that predate token adoption would persist a refresh token inside `therrUser`.
+    describe('canClientAdoptSessionTokens (PUT /users/:id)', () => {
+        it('always answers web with tokens', () => {
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'desktop' }, 'therr')).to.equal(true);
+            expect(canClientAdoptSessionTokens({}, 'habits')).to.equal(true);
+        });
+
+        it('withholds tokens from mobile builds below the brand\'s adoption version', () => {
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'android', 'x-app-version': '3.18.8' }, 'therr')).to.equal(false);
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'android', 'x-app-version': '1.39.1' }, 'habits')).to.equal(false);
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'mobile', 'x-app-version': '1.2.0' }, 'therr')).to.equal(false);
+        });
+
+        it('answers mobile builds at or above the adoption version', () => {
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'android', 'x-app-version': '3.18.9' }, 'therr')).to.equal(true);
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'ios', 'x-app-version': '1.40.0' }, 'habits')).to.equal(true);
+        });
+
+        it('withholds tokens from a mobile build with no usable version, or a brand with no cutoff', () => {
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'android' }, 'therr')).to.equal(false);
+            expect(canClientAdoptSessionTokens({ 'x-app-os': 'android', 'x-app-version': 'garbage' }, 'therr')).to.equal(false);
+            expect(canClientAdoptSessionTokens({ 'x-platform': 'android', 'x-app-version': '9.0.0' }, 'teem')).to.equal(false);
         });
     });
 });

@@ -197,6 +197,53 @@ describe('interceptors', () => {
             expect(store.dispatch).toHaveBeenCalledWith(mockLogoutAction);
         });
 
+        // #3388: a password change revokes this device's tokens and hands it new ones. A 401 that
+        // lands before they are stored refreshes with the revoked token.
+        it('retries once with a refresh token stored while the refresh was in flight', async () => {
+            const error401 = {
+                config: { url: '/api/data', _isRetry: false, headers: {}, adapter: mockAdapter },
+                response: { status: 401, data: {} },
+                message: 'Unauthorized',
+            };
+
+            (SecureStorage.getItem as jest.Mock)
+                .mockResolvedValueOnce('revoked-refresh-token') // first refresh
+                .mockResolvedValueOnce('adopted-refresh-token') // re-read after the 401
+                .mockResolvedValueOnce('adopted-refresh-token') // second refresh
+                .mockResolvedValueOnce(JSON.stringify({ id: 'user-1' }));
+            mockRefreshToken
+                .mockRejectedValueOnce({ response: { status: 401 }, statusCode: 401 })
+                .mockResolvedValueOnce({ data: { idToken: 'new-id-token', refreshToken: 'rotated-refresh-token' } });
+
+            const promise = responseInterceptorError(error401).catch(() => {});
+            await flushAsync();
+            await flushAsync();
+            await promise;
+
+            expect(mockRefreshToken).toHaveBeenNthCalledWith(1, 'revoked-refresh-token', false);
+            expect(mockRefreshToken).toHaveBeenNthCalledWith(2, 'adopted-refresh-token', false);
+            expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+            expect(SecureStorage.setItem).toHaveBeenCalledWith('therrRefreshToken', 'rotated-refresh-token');
+        });
+
+        it('still logs out when the stored refresh token is the one that was refused', async () => {
+            const error401 = {
+                config: { url: '/api/data', _isRetry: false, headers: {} },
+                response: { status: 401, data: {} },
+                message: 'Unauthorized',
+            };
+
+            (SecureStorage.getItem as jest.Mock).mockResolvedValue('revoked-refresh-token');
+            mockRefreshToken.mockRejectedValueOnce({ response: { status: 401 }, statusCode: 401 });
+
+            const promise = responseInterceptorError(error401).catch(() => {});
+            await flushAsync();
+            await promise;
+
+            expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+            expect(store.dispatch).toHaveBeenCalledWith(mockLogoutAction);
+        });
+
         it('DOES logout on 403 refresh failure (blocked user)', async () => {
             const error401 = {
                 config: { url: '/api/data', _isRetry: false, headers: {} },
