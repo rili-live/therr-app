@@ -30,7 +30,10 @@ to be confirmed by IOS-05.
 
 Correction (2026-12-09): the audit missed one earlier build. On 2026-10-09 a Therr Debug build
 on RN 0.86.3 did compile and launch on a simulator under Xcode 26.3, using local workarounds
-that were never committed. They are in § Build log, and IOS-03 / IOS-05 should start from them.
+that were never committed. They are in § Build log, and IOS-05 should start from them.
+
+Correction (2026-12-09, IOS-03): `RNFBAppCheck` was already in `general`'s `Podfile.lock`; only its
+checksums were wrong. See § Build log.
 
 | Area | Finding | Ticket |
 |---|---|---|
@@ -57,7 +60,11 @@ that were never committed. They are in § Build log, and IOS-03 / IOS-05 should 
 ### Facts worth not re-deriving
 
 - RN 0.86.3 requires **iOS 15.1** (`min_ios_version_supported`) and **Xcode ≥ 16.1**. App Store
-  uploads need the current SDK (Xcode 26.x). The Podfile already carries an Xcode 26 Folly patch.
+  uploads need the current SDK (Xcode 26.x).
+- RN 0.86.3 installs `React-Core-prebuilt` and `ReactNativeDependencies`, so no `RCT-Folly` pod is
+  built from source. The old Xcode 26 patch to `folly/lang/New.h` is gone from the Podfile; it is
+  needed again only if someone switches RN back to building its dependencies from source.
+- `react-native-edge-to-edge` ships no iOS pod, so its absence from `Podfile.lock` is correct.
 - New architecture is on (`RCTNewArchEnabled` in Info.plist). The bridge path is legacy; do not
   add code that depends on `RCTBridge`.
 - `use_frameworks! :linkage => :static` is required for Firebase's Swift pods. Keep it.
@@ -100,7 +107,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-03 | #3212 | G | ☐ | mac | IOS-01 | Regenerate Pods (app-check missing), clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch) |
+| IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
 | IOS-04 | #3213 | G | ☐ | any to write; mac to verify | — | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView` |
 | IOS-05 | #3214 | G | ☐ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
 | IOS-06 | #3215 | G | ☐ | mac | IOS-05 | Simulator smoke test (safe areas, keyboard, dialogs, map, permissions, media, orientation) |
@@ -172,7 +179,7 @@ IOS-17 ─> IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
   `general`**, timed to ship when Habits iOS builds reach testers. Switching `iosApnsTopic`
   early drops every data-only push to anyone still running Habits JS in the Therr binary.
 
-## Local iOS quickstart (toolchain and brand switch verified; the rest fill in as IOS-03/05 land)
+## Local iOS quickstart (verified through `ios:pod:install`; the last two steps wait on IOS-05)
 
 ```bash
 # once per machine: Xcode 26.x, Node 24.12 (.nvmrc), rbenv
@@ -181,6 +188,7 @@ cd TherrMobile
 rbenv install -s "$(cat .ruby-version)"          # Ruby 3.3.7
 bundle install                                   # CocoaPods 1.15.2 from Gemfile.lock
 npm install --legacy-peer-deps                   # public registry only, no credentials needed
+                                                 # re-run after every general <-> niche switch, before pod install
 # put the plist in ../_bin/firebase/therr/ first (see ../_bin/firebase/README.md)
 ../_bin/switch-brand.sh therr                    # copies it to ios/ and checks its BUNDLE_ID
 echo "GOOGLE_APIS_IOS_KEY=..." >> .env           # read by react-native-config in AppDelegate
@@ -196,12 +204,15 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 
 | Date | Component | Error | Fix | Ticket |
 |---|---|---|---|---|
-| 2026-10-09 | RNFBApp (Xcode 26.3) | `include of non-modular header inside framework module` | Local only, not committed: build with `CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES=YES CLANG_ENABLE_EXPLICIT_MODULES=NO SWIFT_ENABLE_EXPLICIT_MODULES=NO`. Make it durable in the Podfile `post_install` | for IOS-03/05 |
-| 2026-10-09 | RNFBMessaging, RNFBCrashlytics (Xcode 26.3) | `declaration of 'RCTConvert' must be imported from module 'RNFBApp…'` | Local only, not committed: `CLANG_ENABLE_MODULES = NO` in the xcconfig of every RNFB pod except RNFBApp. `pod install` drops it, so it also belongs in `post_install` | for IOS-03/05 |
+| 2026-10-09 | RNFBApp (Xcode 26.3) | `include of non-modular header inside framework module` | Local only, not committed: build with `CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES=YES CLANG_ENABLE_EXPLICIT_MODULES=NO SWIFT_ENABLE_EXPLICIT_MODULES=NO`. Make it durable in the Podfile `post_install` | for IOS-05 |
+| 2026-10-09 | RNFBMessaging, RNFBCrashlytics (Xcode 26.3) | `declaration of 'RCTConvert' must be imported from module 'RNFBApp…'` | Local only, not committed: `CLANG_ENABLE_MODULES = NO` in the xcconfig of every RNFB pod except RNFBApp. `pod install` drops it, so it also belongs in `post_install` | for IOS-05 |
 | 2026-10-09 | react-native-date-picker 5.0.13 | Red box at launch: `Module provider RNDatePickerManager does not conform to RCTModuleProvider` | None yet. Non-fatal; dismiss it | for IOS-05 |
 | 2026-12-09 | Toolchain | none | Recorded for reference: Xcode 26.3 (17C529), Ruby 3.3.7, Bundler 2.5.22, CocoaPods 1.15.2, xcodeproj 1.25.1 | IOS-01 |
 | 2026-12-09 | Gemfile | `cocoapods < 1.15` contradicted `Podfile.lock` (1.15.2) | Adopted the 0.86.3 template Gemfile and regenerated `Gemfile.lock`. `xcodeproj < 1.26.0` is what holds CocoaPods at 1.15.2. `bundle install` passes on Ruby 3.3.7 and 3.4.1 from the same lockfile | IOS-01 |
 | 2026-12-09 | `project.pbxproj`, `main.jsbundle` | Not hit; found by reading. The app target listed the gitignored `ios/main.jsbundle` as a resource, so a clean checkout could not build without first running `ios:bundle`, even for Debug | Removed the reference along with the `ios:bundle` script. Debug loads from Metro; in Release the "Bundle React Native code and images" phase writes the bundle. **Not built yet:** confirm Debug in IOS-05 and Release at the first archive (IOS-18) | IOS-02 |
+| 2026-12-09 | `Podfile.lock` | About 100 local pods changed checksum with no version change | The old lockfile was written by a bare `pod` on Ruby 2.7.6. Its JSON writer prints an empty array across three lines, and CocoaPods hashes that text. Regenerated through `bundle exec` on Ruby 3.3.7; a clean clone at another path then gives no diff. Expect the same one-time churn on `niche/HABITS-general` | IOS-03 |
+| 2026-12-09 | `node_modules` left over from the niche branch | None printed. `react-native-background-geolocation` was missing and `ios/Pods` held `NitroIap`, so `pod install` would have dropped `RNBackgroundGeolocation` from `general`'s lockfile | Run `npm install --legacy-peer-deps` after switching branches, before `pod install` | IOS-03 |
+| 2026-12-09 | Podfile, `project.pbxproj` | Not hit; dead settings | Removed the Folly patch, the `Therr_Debug`/`Therr_Release` configuration mappings (those are schemes, not configurations), the forced `ONLY_ACTIVE_ARCH = NO` (pods now build one architecture in Debug, all in Release), and the Flipper, SonarKit, `FirebaseInstanceID` and `FirebaseCoreDiagnostics` entries. **Not built yet:** IOS-05 | IOS-03 |
 
 ## Decisions
 
