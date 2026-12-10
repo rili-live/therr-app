@@ -110,7 +110,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
 | IOS-04 | #3213 | G | ◐ | mac | last box: IOS-07 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. All done except a universal link reaching JS, which needs the Debug entitlements from IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☐ | mac | IOS-05 | Simulator smoke test (safe areas, keyboard, dialogs, map, permissions, media, orientation) |
+| IOS-06 | #3215 | G | ◐ | mac | IOS-05 | Simulator smoke test (safe areas, keyboard, dialogs, map, permissions, media, orientation). Portrait lock is in Info.plist but not built yet; the checklist has not been started |
 | IOS-07 | #3216 | G | ☐ | mac (config edits: any) | IOS-05 | Debug entitlements; Google and Apple sign-in config per platform and environment |
 
 ### Phase 1b: device and push
@@ -230,7 +230,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 |---|---|---|---|
 | Habits iOS bundle id | (recommended `com.therr.habits`) | | IOS-11 |
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
-| iOS orientation | (recommended portrait, matching Android) | | IOS-06 |
+| iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
 | iOS CI compile gate | (recommended macOS simulator job) | | IOS-10 |
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
