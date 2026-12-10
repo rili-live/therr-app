@@ -208,6 +208,7 @@ const refreshHabitsWidgetInBackground = async (
             { connections: friends.data, global: global.data },
             {
                 ...countTodayProgress(live, asList(todayCheckins.data)),
+                hasHabits: live.length > 0,
                 dueWeekdays: getDueWeekdays(live.map(({ goal }) => goal)),
                 stake: dailyStreak.ok ? getStakeVerdict(dailyStreak.data) : null,
             },

@@ -3,7 +3,7 @@ import { View, Text, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
+import { BrandVariations, FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
@@ -15,6 +15,7 @@ import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import TherrIcon from '../../components/TherrIcon';
+import UsersActions from '../../redux/actions/UsersActions';
 import translator from '../../utilities/translator';
 import permissions from '../../utilities/permissionsOrchestrator';
 import isPactInviteAwaitingResponse from '../../utilities/pactInviteState';
@@ -59,6 +60,7 @@ import {
     canManagePactMembers, countTodayProgress, getNonTerminalPactMemberIds, getOtherMemberNames, getRecentlyEndedPact,
     IHabitWithPactState, isPactSuperseded, splitHabitsByPactState,
 } from './pactState';
+import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
 import SlidingCell from '../../components/Motion/SlidingCell';
 import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
@@ -170,6 +172,8 @@ interface IHabitsDashboardDispatchProps {
     renewPact: Function;
     archiveUserHabit: Function;
     continueSoloUserHabit: Function;
+    // Optional for the same reason as the local writes above.
+    getMe?: Function;
 }
 
 interface IStoreProps extends IHabitsDashboardDispatchProps {
@@ -212,6 +216,9 @@ interface IHabitsDashboardState {
     /** A streak a check-in just reset that Streak Shield (Plus) can still restore. */
     pendingStreakRepair: IPendingStreakRepair | null;
     isRepairingStreak: boolean;
+    /** Bumped by a check-in made on this screen; the header's companion hops, or dances on the last. */
+    companionHopSignal: number;
+    companionDanceSignal: number;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -244,6 +251,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     renewPact: HabitActions.renewPact,
     archiveUserHabit: HabitActions.archiveUserHabit,
     continueSoloUserHabit: HabitActions.continueSoloUserHabit,
+    getMe: UsersActions.getMe,
 }, dispatch);
 
 // Shared identity for every "not loaded yet" list read by the habits memo below.
@@ -313,6 +321,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             weeklyRank: null,
             pendingStreakRepair: null,
             isRepairingStreak: false,
+            companionHopSignal: 0,
+            companionDanceSignal: 0,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -342,6 +352,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         this.handleRefresh();
         this.loadStreakRepairOffer();
+
+        // The companion's growth needs the account's age, which older sessions never stored. Without
+        // it every account reads as brand new and the header shows too young a chameleon.
+        const { getMe, user } = this.props;
+        if (user?.details?.id && !user.details.createdAt) {
+            getMe?.()?.catch?.(() => null);
+        }
     };
 
     componentDidUpdate(prevProps: IHabitsDashboardProps) {
@@ -434,6 +451,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
+
+    /** The same two conditions as the Achievements screen its companion opens. */
+    isCompanionEnabled = (): boolean => CURRENT_BRAND_VARIATION === BrandVariations.HABITS
+        && getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
 
     isUpgradeOfferEnabled = (): boolean => getConfig()
         .featureFlags?.[FeatureFlags.ENABLE_HABITS_LIFETIME_OFFER] === true;
@@ -568,6 +589,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.widgetBoards,
             {
                 ...this.getTodayProgress(live),
+                hasHabits: live.length > 0,
                 dueWeekdays: getDueWeekdays(live.map(({ goal }) => goal)),
                 // Loaded by Layout on open; a check-in's response keeps it current.
                 stake: getStakeVerdict(this.props.habits?.dailyStreak),
@@ -576,7 +598,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         ));
     };
 
-    /** Today's completed check-ins over checkin-able habits; see `countTodayProgress`. */
+    /** Today's completed check-ins over the habits open today; see `countTodayProgress`. */
     getTodayProgress = (liveHabits: IHabitWithPactState[]): { done: number; total: number } => (
         countTodayProgress(liveHabits, this.props.habits?.todayCheckins)
     );
@@ -608,6 +630,32 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 this.goToLeaderboard();
             },
         });
+    };
+
+    /**
+     * The companion answers a check-in: a hop for each, a dance for the one that finishes the day
+     * (a dance is made of hops, so that one does not hop as well). Called on the tap, like the rest
+     * of the optimistic check-in, so the top of the hop lands as the button's tick starts to draw.
+     *
+     * Driven from the tap and not from the progress count, which also moves when today's check-ins
+     * load, an offline one syncs or another device checks in — nothing the user just did.
+     */
+    reactToCheckin = (optimisticCheckin: IHabitCheckin) => {
+        const { live } = this.getHabitsByPactState();
+        const before = this.getTodayProgress(live);
+        const after = countTodayProgress(live, [...(this.props.habits?.todayCheckins || []), optimisticCheckin]);
+        if (after.done <= before.done) {
+            return;
+        }
+        if (after.done === after.total) {
+            this.setState((prev) => ({ companionDanceSignal: prev.companionDanceSignal + 1 }));
+        } else {
+            this.setState((prev) => ({ companionHopSignal: prev.companionHopSignal + 1 }));
+        }
+    };
+
+    goToAchievements = () => {
+        this.props.navigation.navigate('Achievements');
     };
 
     goToLeaderboard = () => {
@@ -779,7 +827,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // The previous streaks are kept for a rollback; today's list is rolled back by removing
         // the optimistic row, so a check-in on another habit that landed meanwhile survives.
         const previousStreaks = habits?.activeStreaks || [];
-        markCheckinOptimistic?.(buildOptimisticCheckin(habitGoalId, today));
+        const optimisticCheckin = buildOptimisticCheckin(habitGoalId, today);
+        // Before the write: it compares today with and without this check-in.
+        this.reactToCheckin(optimisticCheckin);
+        markCheckinOptimistic?.(optimisticCheckin);
         replaceActiveStreaks?.(applyOptimisticStreak(previousStreaks, habitGoalId, today));
 
         // What the server's answer adds to the toast's aftermath. Read in the toast's onHide, so
@@ -1335,7 +1386,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     getStreakForHabit = (habitGoalId: string): IStreak | undefined => {
         const { habits } = this.props;
-        return habits.activeStreaks.find((s: IStreak) => s.habitGoalId === habitGoalId);
+        return (habits.activeStreaks || []).find((s: IStreak) => s.habitGoalId === habitGoalId);
     };
 
     /**
@@ -1686,6 +1737,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         );
     };
 
+    /** The leaderboard row and the streaks. Today's count is the header ring's (#3425). */
     renderOverallProgress = (liveHabits: IHabitWithPactState[]) => {
         const { habits } = this.props;
         const { activeStreaks } = habits;
@@ -1694,7 +1746,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return null;
         }
 
-        const { done: completedToday, total: totalHabits } = this.getTodayProgress(liveHabits);
         const longestStreak = activeStreaks.reduce(
             (max: number, s: IStreak) => Math.max(max, s.currentStreak),
             0,
@@ -1704,14 +1755,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             <View style={this.themeHabits.styles.streakWidgetContainer}>
                 {this.renderLeaderboardRow()}
                 <View style={this.themeHabits.styles.pactComparisonContainer}>
-                    <View style={this.themeHabits.styles.pactComparisonItem}>
-                        <Text style={this.themeHabits.styles.pactComparisonValue}>
-                            {completedToday}/{totalHabits}
-                        </Text>
-                        <Text style={this.themeHabits.styles.pactComparisonLabel}>
-                            {this.translate('pages.habits.todayProgress')}
-                        </Text>
-                    </View>
                     {this.renderOverallStreakStat()}
                     <View style={this.themeHabits.styles.pactComparisonItem}>
                         <Text style={this.themeHabits.styles.pactComparisonValue}>
@@ -2134,8 +2177,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const {
             isRefreshing, hasFetched, pactIdPendingDecline,
             checkinLoadingIds, respondingPactId, renewingPactId, nudgingPactId,
-            awaitingActionGoalId, habitPendingArchive,
+            awaitingActionGoalId, habitPendingArchive, companionHopSignal, companionDanceSignal,
         } = this.state;
+        const { done: doneToday, total: totalToday } = this.getTodayProgress(this.getHabitsByPactState().live);
         const arePactsEnabled = this.arePactsEnabled();
         const isHabitsTab = this.getEffectiveTab() === 'habits';
         const data: any[] = isHabitsTab ? this.getHabitsRows() : this.getPactsList();
@@ -2171,14 +2215,19 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     edges={[]}
                     style={[this.theme.styles.safeAreaView, this.themeHabits.styles.dashboardContainer]}
                 >
-                    <View style={this.themeHabits.styles.dashboardHeader}>
-                        <Text style={this.themeHabits.styles.dashboardGreeting}>
-                            {this.getGreeting()}
-                        </Text>
-                        <Text style={this.themeHabits.styles.dashboardSubtitle}>
-                            {this.translate('pages.habits.dashboardSubtitle')}
-                        </Text>
-                    </View>
+                    <HabitsDashboardHeader
+                        greeting={this.getGreeting()}
+                        done={doneToday}
+                        total={totalToday}
+                        isCompanionShown={this.isCompanionEnabled()}
+                        achievements={user.achievements}
+                        accountCreatedAt={user.details?.createdAt}
+                        hopSignal={companionHopSignal}
+                        danceSignal={companionDanceSignal}
+                        onPressCompanion={this.goToAchievements}
+                        themeHabits={this.themeHabits}
+                        translate={this.translate}
+                    />
 
                     {arePactsEnabled && this.renderTabBar()}
 

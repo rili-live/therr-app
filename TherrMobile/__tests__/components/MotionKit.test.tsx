@@ -11,6 +11,7 @@ import {
 
 import CountUpText, { useCountUp } from '../../main/components/Motion/CountUpText';
 import AnimatedProgressBar from '../../main/components/Motion/AnimatedProgressBar';
+import ProgressRing from '../../main/components/Motion/ProgressRing';
 import { getCountUpDuration } from '../../main/components/Motion/motion';
 
 /**
@@ -163,5 +164,40 @@ describe('AnimatedProgressBar', () => {
         expect(fillWidth(mountBar(-5))).toBe('0%');
         expect(fillWidth(mountBar(Number.NaN))).toBe('0%');
         expect(fillWidth(mountBar(42))).toBe('42%');
+    });
+});
+
+describe('ProgressRing', () => {
+    const SIZE = 48;
+    const STROKE = 5;
+    const circumference = Math.PI * (SIZE - STROKE);
+    const ring = (progress: number) => (
+        <ProgressRing progress={progress} size={SIZE} strokeWidth={STROKE} color="#111" trackColor="#eee" />
+    );
+    /** The filling arc is the last circle drawn. */
+    const arcProps = (component: renderer.ReactTestRenderer) => {
+        const arcs = component.root.findAll((node) => !!node.props.animatedProps);
+        return arcs[arcs.length - 1].props.animatedProps;
+    };
+
+    it('is already at its value on first mount, and clamps what it is given', () => {
+        let component: renderer.ReactTestRenderer;
+        act(() => {
+            component = renderer.create(ring(0.5));
+        });
+        expect(arcProps(component!).strokeDashoffset).toBeCloseTo(circumference / 2);
+
+        act(() => {
+            component = renderer.create(ring(7));
+        });
+        expect(arcProps(component!).strokeDashoffset).toBeCloseTo(0);
+    });
+
+    it('draws no arc at zero, where the round cap would leave a dot', () => {
+        let component: renderer.ReactTestRenderer;
+        act(() => {
+            component = renderer.create(ring(0));
+        });
+        expect(arcProps(component!).strokeOpacity).toBe(0);
     });
 });

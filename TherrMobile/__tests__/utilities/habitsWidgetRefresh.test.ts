@@ -183,6 +183,22 @@ describe('refreshHabitsWidgetInBackground', () => {
         expect(finishRefresh).not.toHaveBeenCalled();
     });
 
+    it('says nothing is due, not "start a habit", when every habit is paused or resting', async () => {
+        stubApi({
+            'checkins/today': jsonResponse([]),
+            'user-habits': jsonResponse({
+                userHabits: [
+                    { habitGoalId: 'g-live', status: 'active', weekProgress: { urgency: 'rest', target: 3 } },
+                    { habitGoalId: 'g-solo', status: 'active', pause: { id: 'pause-1', pausedOn: '2026-09-28' } },
+                ],
+            }),
+        });
+        await loadModule().default({ reason: 'periodic' });
+
+        expect(published().today).toEqual({ done: 0, total: 0 });
+        expect(published().labels.todayProgress).toBe('Nothing due today');
+    });
+
     it('sends the stored session on every request, and the device zone on the today read', async () => {
         await loadModule().default();
 

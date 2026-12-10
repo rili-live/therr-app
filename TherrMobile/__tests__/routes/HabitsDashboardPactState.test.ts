@@ -331,4 +331,34 @@ describe('countTodayProgress', () => {
         expect(countTodayProgress(liveHabits, todayCheckins)).toEqual({ done: 0, total: 2 });
         expect(countTodayProgress(liveHabits, null)).toEqual({ done: 0, total: 2 });
     });
+
+    describe('habits that owe nothing today (#3425)', () => {
+        const daily = { goal: { id: 'daily' }, userHabit: { weekProgress: { urgency: 'required', target: 7 } } };
+        const paused = { goal: { id: 'paused' }, userHabit: { pause: { id: 'p-1', pausedOn: '2026-12-01' } } };
+        const resting = { goal: { id: 'resting' }, userHabit: { weekProgress: { urgency: 'rest', target: 3 } } };
+        const met = { goal: { id: 'met' }, userHabit: { weekProgress: { urgency: 'met', target: 3 } } };
+        const flexible = { goal: { id: 'flexible' }, userHabit: { weekProgress: { urgency: 'flexible', target: 3 } } };
+        const completed = (id: string) => ({ habitGoalId: id, status: 'completed' });
+
+        it('leaves them out, so the day can be finished', () => {
+            const live = [daily, paused, resting, met] as any;
+
+            expect(countTodayProgress(live, [])).toEqual({ done: 0, total: 1 });
+            expect(countTodayProgress(live, [completed('daily')] as any)).toEqual({ done: 1, total: 1 });
+        });
+
+        it('counts one that is checked in anyway, on both sides', () => {
+            const live = [daily, resting] as any;
+
+            expect(countTodayProgress(live, [completed('resting')] as any)).toEqual({ done: 1, total: 2 });
+        });
+
+        it('keeps a weekly-count habit that still has check-ins to make', () => {
+            expect(countTodayProgress([flexible] as any, [])).toEqual({ done: 0, total: 1 });
+        });
+
+        it('is 0 of 0 when every habit is paused or resting', () => {
+            expect(countTodayProgress([paused, resting] as any, [])).toEqual({ done: 0, total: 0 });
+        });
+    });
 });

@@ -151,6 +151,11 @@ export interface IHabitsWidgetStakeVerdict {
 export interface IHabitsWidgetToday {
     done: number;
     total: number;
+    /**
+     * Whether there is any habit to check in, due today or not. Tells a day with nothing due
+     * (`total` 0, all resting or paused) from an account with no habits to start from.
+     */
+    hasHabits?: boolean;
     /** See `streak.dueWeekdays`; from `getDueWeekdays`. Absent means no warning. */
     dueWeekdays?: number[];
     /** See `streak.stake`; from `getStakeVerdict`. */
@@ -264,6 +269,7 @@ export const buildHabitsWidgetSnapshot = (
 ): IHabitsWidgetSnapshot => {
     const total = Math.max(0, today.total);
     const done = Math.min(Math.max(0, today.done), total);
+    const emptyTodayKey = today.hasHabits ? 'pages.habits.widget.nothingDue' : 'pages.habits.widget.startHabit';
     const hasFriends = hasFriendsOnBoard(boards.connections);
     const friendsBoard = buildBoardView(boards.connections, 'connections', translate);
     const globalBoard = buildBoardView(boards.global, 'global', translate);
@@ -296,7 +302,7 @@ export const buildHabitsWidgetSnapshot = (
             today: translate('pages.habits.todayProgress'),
             todayProgress: total > 0
                 ? translate('pages.habits.widget.habitsDone', { done, total })
-                : translate('pages.habits.widget.startHabit'),
+                : translate(emptyTodayKey),
             newWeek: translate('pages.habits.widget.newWeek'),
             invite: translate('pages.habits.widget.inviteFriends'),
             refreshing: translate('pages.habits.widget.refreshing'),

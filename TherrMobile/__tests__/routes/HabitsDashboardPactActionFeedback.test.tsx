@@ -65,6 +65,9 @@ jest.mock('react-native-permissions', () => ({
 }));
 
 // Pacts on, so the segmented control and the pact segments render at all.
+// Reaches the socket, which reads config the stub below leaves out.
+jest.mock('../../main/redux/actions/UsersActions', () => ({ __esModule: true, default: {} }));
+
 jest.mock('../../main/utilities/getConfig', () => ({
     __esModule: true,
     default: () => ({ featureFlags: { ENABLE_PACTS: true } }),

@@ -105,7 +105,8 @@ const buildInstance = ({ shouldReject = false } = {}) => {
 
     const instance = new HabitsDashboard(props);
     const setState = jest.fn((partial: any) => {
-        instance.state = { ...instance.state, ...partial };
+        const next = typeof partial === 'function' ? partial(instance.state) : partial;
+        instance.state = { ...instance.state, ...next };
     }) as any;
     instance.setState = setState;
     instance.handleRefresh = jest.fn() as any;
@@ -265,5 +266,61 @@ describe('habits dashboard one-tap check-in', () => {
         expect(calls.map((call: any) => call[0].type).some((type: string) => /^error/.test(type))).toBe(false);
         expect(calls[calls.length - 1][0].type).toBe('info');
         expect(calls[calls.length - 1][0].text2).toContain('Saved on this phone');
+    });
+
+    describe('the header companion reacts to the tap (#3425)', () => {
+        const OTHER: any = { id: 'goal-2', name: 'Read' };
+        const build = (habits: any, createCheckin: any = jest.fn(() => Promise.resolve({ id: 'c' }))) => {
+            const { instance } = buildInstance();
+            (instance as any).props = {
+                ...instance.props,
+                createCheckin,
+                habits: { ...instance.props.habits, ...habits },
+            };
+            return instance;
+        };
+        const signals = ({ state }: any) => [state.companionHopSignal, state.companionDanceSignal];
+
+        it('hops for a check-in that leaves others to do, on the tap itself', () => {
+            const instance = build({ habitGoals: [HABIT, OTHER] });
+
+            instance.handleCheckin(HABIT);
+
+            // No awaiting: it must not wait for the server.
+            expect(signals(instance)).toEqual([1, 0]);
+        });
+
+        it('dances for the check-in that finishes the day', () => {
+            const instance = build({
+                habitGoals: [HABIT, OTHER],
+                todayCheckins: [{ id: 'c-2', habitGoalId: 'goal-2', status: 'completed' }],
+            });
+
+            instance.handleCheckin(HABIT);
+
+            expect(signals(instance)).toEqual([0, 1]);
+        });
+
+        it('dances although another habit is paused', () => {
+            const instance = build({
+                habitGoals: [HABIT, OTHER],
+                userHabits: [{ habitGoalId: 'goal-2', status: 'active', pause: { id: 'p', pausedOn: '2026-12-01' } }],
+            });
+
+            instance.handleCheckin(HABIT);
+
+            expect(signals(instance)).toEqual([0, 1]);
+        });
+
+        it('does nothing for a habit that was already done', () => {
+            const instance = build({
+                habitGoals: [HABIT],
+                todayCheckins: [{ id: 'c-1', habitGoalId: 'goal-1', status: 'completed' }],
+            });
+
+            instance.handleCheckin(HABIT);
+
+            expect(signals(instance)).toEqual([0, 0]);
+        });
     });
 });

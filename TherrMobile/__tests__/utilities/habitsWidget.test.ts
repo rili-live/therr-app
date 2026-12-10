@@ -134,6 +134,9 @@ describe('buildHabitsWidgetSnapshot', () => {
         const over = buildHabitsWidgetSnapshot(boards, { done: 5, total: 2 }, translate);
 
         expect(none.labels.todayProgress).toBe('pages.habits.widget.startHabit');
+        // Nothing due is not the same as nothing to do: someone on a rest day has habits already.
+        const restDay = buildHabitsWidgetSnapshot(boards, { done: 0, total: 0, hasHabits: true }, translate);
+        expect(restDay.labels.todayProgress).toBe('pages.habits.widget.nothingDue');
         expect(over.today).toEqual({ done: 2, total: 2 });
     });
 });
