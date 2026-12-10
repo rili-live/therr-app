@@ -125,7 +125,12 @@ const CountUpText = ({
  */
 export const useCountUp = (target: number, isReduceMotion = false) => {
     const value = useSharedValue(target);
-    const [count, setCount] = useState({ isCounting: false, fromValue: target });
+    const [count, setCount] = useState({ isCounting: false, fromValue: target, target });
+    // Set while rendering, not in the effect below: an effect runs after the commit, so the new
+    // value would show as settled text for a moment, then drop back to the old one and count.
+    if (count.target !== target) {
+        setCount({ isCounting: !isReduceMotion, fromValue: count.target, target });
+    }
     const previousRef = useRef(target);
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -147,16 +152,14 @@ export const useCountUp = (target: number, isReduceMotion = false) => {
         }
         if (isReduceMotion) {
             value.value = target;
-            setCount({ isCounting: false, fromValue: target });
             return;
         }
         const duration = getCountUpDuration(target - fromValue);
         value.value = fromValue;
         value.value = withTiming(target, { duration, easing: ease.outCubic });
-        setCount({ isCounting: true, fromValue });
         timeoutRef.current = setTimeout(() => {
             timeoutRef.current = null;
-            setCount({ isCounting: false, fromValue: target });
+            setCount({ isCounting: false, fromValue: target, target });
         }, duration);
     }, [target, isReduceMotion, value]);
 

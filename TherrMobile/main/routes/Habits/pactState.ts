@@ -263,10 +263,12 @@ export const countTodayProgress = (
     liveHabits: IHabitWithPactState[],
     todayCheckins: IHabitCheckin[] | null | undefined,
 ): { done: number; total: number } => {
-    const liveGoalIds = liveHabits.map(({ goal }) => goal.id);
-    const done = (todayCheckins || []).filter(
-        (checkin) => checkin.status === 'completed' && liveGoalIds.includes(checkin.habitGoalId),
-    ).length;
+    // Habits done, not rows: right after a check-in the list can hold two rows for one habit, the
+    // optimistic one and the server's, until the next refetch.
+    const doneGoalIds = new Set((todayCheckins || [])
+        .filter((checkin) => checkin.status === 'completed')
+        .map((checkin) => checkin.habitGoalId));
+    const done = liveHabits.filter(({ goal }) => doneGoalIds.has(goal.id)).length;
     return { done, total: liveHabits.length };
 };
 

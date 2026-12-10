@@ -1,4 +1,6 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, {
+    useEffect, useLayoutEffect, useRef, useState,
+} from 'react';
 import {
     ActivityIndicator,
     ColorValue,
@@ -133,6 +135,30 @@ const CheckMark = ({
     );
 };
 
+/**
+ * Slides and fades its content in when it mounts, or shows it at once when there is nothing to
+ * celebrate. Mounted fresh for each state (by `key`) because the hidden start has to be its first
+ * frame: resetting a value the visible label already holds reaches the screen a frame or two after
+ * the new text does, and the finished label flashes before its own entrance.
+ */
+const LabelEntrance = ({ getIsAnimated, children }: { getIsAnimated: () => boolean; children: React.ReactNode }) => {
+    const [isAnimated] = useState(getIsAnimated);
+    const progress = useSharedValue(isAnimated ? 0 : 1);
+
+    useEffect(() => {
+        if (isAnimated) {
+            progress.value = withDelay(LABEL_AT_MS, withTiming(1, { duration: LABEL_MS, easing: ease.outCubic }));
+        }
+    }, [isAnimated, progress]);
+
+    const entranceStyle = useAnimatedStyle(() => ({
+        opacity: progress.value,
+        transform: [{ translateX: -LABEL_SLIDE * (1 - progress.value) }],
+    }));
+
+    return <Animated.View style={entranceStyle}>{children}</Animated.View>;
+};
+
 /** A theme style's colour, read once rather than duplicated here and allowed to drift. */
 const getStyleColor = (style: any, key: 'backgroundColor' | 'borderColor' | 'color', fallback: string): string => {
     const value = StyleSheet.flatten(style)?.[key];
@@ -157,6 +183,8 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
     const doneColor = getStyleColor(styles.checkinButtonCompleted, 'backgroundColor', actionColor);
     const doneBorderColor = getStyleColor(styles.checkinButtonCompleted, 'borderColor', doneColor);
     const doneInkColor = getStyleColor(styles.checkinButtonIconCompleted, 'color', colors.brandingWhite);
+    const actionTextColor = getStyleColor(styles.checkinButtonText, 'color', colors.brandingWhite);
+    const doneTextColor = getStyleColor(styles.checkinButtonTextCompleted, 'color', actionTextColor);
     // A disabled button keeps its own colour throughout; there is nothing to celebrate on it.
     const fromColor = isDisabled ? disabledColor : actionColor;
     const toColor = isDisabled ? disabledColor : doneColor;
@@ -168,10 +196,11 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
     const fill = useSharedValue(settled);
     const ring = useSharedValue(settled);
     const draw = useSharedValue(settled);
-    const label = useSharedValue(1);
     const lastPressAtRef = useRef(0);
     const wasCompletedRef = useRef(isCompleted);
     const cueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const getIsFromPress = () => Date.now() - lastPressAtRef.current < CELEBRATE_WINDOW_MS;
 
     useEffect(() => () => {
         if (cueTimeoutRef.current) {
@@ -191,19 +220,16 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
             cueTimeoutRef.current = null;
         }
         const target = isCompleted ? 1 : 0;
-        const isFromPress = Date.now() - lastPressAtRef.current < CELEBRATE_WINDOW_MS;
+        const isFromPress = getIsFromPress();
 
         if (!isFromPress) {
             fill.value = target;
             ring.value = target;
             draw.value = target;
-            label.value = 1;
             return;
         }
 
         const colourTiming = { duration: FILL_MS, easing: ease.inOutCubic, reduceMotion: ReduceMotion.Never };
-        label.value = 0;
-        label.value = withDelay(LABEL_AT_MS, withTiming(1, { duration: LABEL_MS, easing: ease.outCubic }));
 
         if (isCompleted) {
             fill.value = withTiming(1, colourTiming);
@@ -224,15 +250,17 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
         fill.value = withTiming(0, { ...colourTiming, duration: FADE_MS });
         ring.value = 0;
         draw.value = 0;
-    }, [isCompleted, fill, ring, draw, label]);
+    }, [isCompleted, fill, ring, draw]);
 
     const fillStyle = useAnimatedStyle(() => ({
         backgroundColor: interpolateColor(fill.value, [0, 1], [fromColor, toColor]),
         borderColor: interpolateColor(fill.value, [0, 1], [fromColor, toBorderColor]),
     }));
-    const labelStyle = useAnimatedStyle(() => ({
-        opacity: label.value,
-        transform: [{ translateX: -LABEL_SLIDE * (1 - label.value) }],
+
+    // The label's colour moves with the fill. Switched outright, the done ink sits on the action
+    // colour until the fill catches up, and dark green on purple cannot be read.
+    const labelColorStyle = useAnimatedStyle(() => ({
+        color: interpolateColor(fill.value, [0, 1], [actionTextColor, doneTextColor]),
     }));
 
     const handlePress = () => {
@@ -271,14 +299,15 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
                         style={styles.checkinButtonIcon}
                     />
                 )}
-                <Animated.View style={labelStyle}>
-                    <Text style={[
+                <LabelEntrance key={isCompleted ? 'done' : 'action'} getIsAnimated={getIsFromPress}>
+                    <Animated.Text style={[
                         styles.checkinButtonText,
                         isCompleted && styles.checkinButtonTextCompleted,
+                        labelColorStyle,
                     ]}>
                         {isCompleted ? completedTitle : title}
-                    </Text>
-                </Animated.View>
+                    </Animated.Text>
+                </LabelEntrance>
             </>
         );
     };
@@ -312,7 +341,7 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
         <View style={showAddDetail ? styles.checkinButtonWithDetailContainer : undefined}>
             {button}
             {showAddDetail && (
-                <Animated.View style={labelStyle}>
+                <LabelEntrance getIsAnimated={getIsFromPress}>
                     <Pressable
                         style={({ pressed }) => [
                             styles.checkinAddDetailButton,
@@ -332,7 +361,7 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
                             {addDetailTitle}
                         </Text>
                     </Pressable>
-                </Animated.View>
+                </LabelEntrance>
             )}
         </View>
     );

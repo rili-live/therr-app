@@ -30,6 +30,9 @@ export const POP_SCALE = 1.14;
 export const POP_IN_MS = 110;
 export const POP_SPRING = { damping: 9, stiffness: 260, mass: 0.7 };
 
+/** A list row travelling to its new place when the list re-orders. */
+export const ROW_MOVE_MS = 320;
+
 /** Colour and opacity changes: the part of a transition kept even with reduced motion. */
 export const FADE_MS = 200;
 

@@ -74,6 +74,27 @@ describe('useCountUp + CountUpText', () => {
         expect(textContent(component)).toEqual(['7 days']);
     });
 
+    it('never commits the new value as settled text before the count starts', () => {
+        const commits: string[][] = [];
+        const Recorder = ({ target }: { target: number }) => {
+            const count = useCountUp(target);
+            React.useLayoutEffect(() => {
+                commits.push([String(target), String(count.isCounting)]);
+            });
+            return null;
+        };
+        let component: renderer.ReactTestRenderer;
+        act(() => {
+            component = renderer.create(<Recorder target={2} />);
+        });
+        act(() => {
+            component.update(<Recorder target={3} />);
+        });
+
+        // Otherwise the badge reads 3, drops back to 2, then counts up to 3 again.
+        expect(commits).toEqual([['2', 'false'], ['3', 'true']]);
+    });
+
     it('sizes the placeholder for the wider of the two values', () => {
         const component = mount(9);
 
