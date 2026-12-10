@@ -516,8 +516,21 @@ class UsersActions {
         });
     };
 
+    /**
+     * "Log out of all devices" (#3415). Unlike `logout`, the server request goes first and a failure
+     * rejects with nothing cleared: an ordinary logout can sign out locally whatever the server says,
+     * but this one must not look like it ended the other sessions when it did not.
+     *
+     * `tokenVersion` is per user, so this also ends the user's sessions in the other brands' apps.
+     */
+    logoutEverywhere = (userDetails: any) => async (dispatch: any) => {
+        await UsersService.logout({ userName: userDetails?.userName, scope: 'all' });
+
+        return this.logout(userDetails, { hasLoggedOutOnServer: true })(dispatch);
+    };
+
     // TODO: RMOBILE-26: Determine if any logout action is necessary for SSO
-    logout = (userDetails?: any) => async (dispatch: any) => {
+    logout = (userDetails?: any, options?: { hasLoggedOutOnServer?: boolean }) => async (dispatch: any) => {
         // NOTE: Native Storage methods return a promise, but in this case we don't need to await
         userDetails = userDetails // eslint-disable-line no-param-reassign
             || JSON.parse(
@@ -548,7 +561,7 @@ class UsersActions {
         }
 
         try {
-            await ((userDetails ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
+            await ((userDetails && !options?.hasLoggedOutOnServer ? UsersService.logout(userDetails) : Promise.resolve()) as Promise<any>);
         } catch (err) {
             console.log(err);
         }
