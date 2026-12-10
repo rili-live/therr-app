@@ -1,25 +1,15 @@
-# Rebuild the source code only when needed
+# Build and test on the full toolchain image; ship on the slim one. See the root Dockerfile.
 FROM therrapp/service-dependencies AS builder
 
 ARG BUILD_MODE=production
-ENV BUILD_MODE $BUILD_MODE
+ENV BUILD_MODE=$BUILD_MODE
 
-RUN npm i npm@11 -g
-
-WORKDIR /app
-
-# Create app directory
-RUN mkdir /app/therr-services && mkdir /app/therr-services/maps-service
 WORKDIR /app/therr-services/maps-service
-COPY . .
 
-# Install microservice dependencies
-RUN \
-  if [ -f yarn.lock ]; then yarn --frozen-lockfile; \
-  elif [ -f package-lock.json ]; then npm ci --ignore-scripts --omit=optional --legacy-peer-deps; \
-  elif [ -f pnpm-lock.yaml ]; then yarn global add pnpm && pnpm i --frozen-lockfile; \
-  else echo "Lockfile not found." && exit 1; \
-  fi
+# Manifests first, so a source edit does not bust the install layer.
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --omit=optional --legacy-peer-deps
+COPY . .
 RUN if [ "$BUILD_MODE" = "development" ]; then \
     echo "Building in $BUILD_MODE mode" \
     && npm run build:dev; \
@@ -28,35 +18,32 @@ RUN if [ "$BUILD_MODE" = "development" ]; then \
     && npm run build;\
   fi
 
-# Production image, copy all the files and run next
-FROM builder AS runner
-WORKDIR /app
+# What CI runs the mocha suites in (`--target test`). Never published: it carries the
+# devDependencies, sources and tests that the runner stage deliberately leaves behind.
+FROM builder AS test
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nodeuser
+ENV NODE_ENV=$BUILD_MODE
+USER nodeuser
 
-# Uncomment the following line in case you want to disable telemetry during runtime.
-# ENV NEXT_TELEMETRY_DISABLED 1
+# Production image
+FROM therrapp/service-runtime AS runner
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nodeuser
-
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/therr-services/maps-service ./therr-services/maps-service
-
-COPY --from=builder --chown=nodeuser:nodejs /app/therr-services/maps-service/build ./
-COPY --from=builder --chown=nodeuser:nodejs /app/therr-services/maps-service/build ./build
+ARG BUILD_MODE=production
+ENV BUILD_MODE=$BUILD_MODE
+ENV NODE_ENV=$BUILD_MODE
 
 WORKDIR /app/therr-services/maps-service
 
-# check every 30s to ensure this service returns HTTP 200
-# HEALTHCHECK --interval=30s CMD node healthcheck.js
+COPY --from=builder /app/therr-services/maps-service/package.json ./
+# knex migrations, seeds and the knexfile: run-migrations.sh runs `npm run migrations:run`
+# inside the live pod, so these ship with the server.
+COPY --from=builder /app/therr-services/maps-service/src/store ./src/store
+COPY --from=builder /app/therr-services/maps-service/build ./build
 
-# Run app with an environment equal to the mode that it was built
-ARG BUILD_MODE=production
-ENV BUILD_MODE $BUILD_MODE
-ENV NODE_ENV $BUILD_MODE
-RUN echo "Running app in $NODE_ENV"
+RUN node /app/_bin/lib/check-runtime-modules.js build/server.js
 
 USER nodeuser
 EXPOSE 7773
-ENV PORT 7773
+ENV PORT=7773
 
 CMD ["node", "build/server.js"]

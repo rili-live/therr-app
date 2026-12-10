@@ -4,20 +4,21 @@ version: 2.1
 
 commands:
   load_deps_image:
-    description: "Load the Therr dependencies image and tag it as latest"
+    description: "Load the two base images built by docker_build_base_image and tag them as latest"
     parameters:
       for:
         type: string
     steps:
       - run:
-          name: Load Therr Deps image
+          name: Load Therr base images
           command: |
-            echo Loading dependencies image for << parameters.for >> Therr services
+            echo Loading base images for << parameters.for >> Therr services
             docker image load < "images/therr_deps_${CIRCLE_SHA1}"
       - run:
-         name: Tag Therr Deps image locally
+         name: Tag Therr base images locally
          command: |
            docker tag "therrapp/service-dependencies:${CIRCLE_SHA1}" "therrapp/service-dependencies:latest"
+           docker tag "therrapp/service-runtime:${CIRCLE_SHA1}" "therrapp/service-runtime:latest"
 
 jobs:
   docker_build_base_image:
@@ -42,18 +43,24 @@ jobs:
           name: Login to DockerHub
           command: echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USER" --password-stdin
       - run:
-          name: Build Docker Dependencies Image
-          command: docker build -t "therrapp/service-dependencies:${CIRCLE_SHA1}" .
+          # `dependencies` is the full toolchain that services are built and tested on.
+          # `runtime` is the slim base that they ship on. See the root Dockerfile.
+          name: Build Docker base images
+          command: |
+            docker build --target dependencies -t "therrapp/service-dependencies:${CIRCLE_SHA1}" .
+            docker build --target runtime -t "therrapp/service-runtime:${CIRCLE_SHA1}" .
       - run:
-          name: Save Docker Dependencies Image as tar
+          name: Save Docker base images as tar
           command: |
             mkdir -p images
-            docker image save -o "images/therr_deps_${CIRCLE_SHA1}" "therrapp/service-dependencies:${CIRCLE_SHA1}"
+            docker image save -o "images/therr_deps_${CIRCLE_SHA1}" \
+              "therrapp/service-dependencies:${CIRCLE_SHA1}" \
+              "therrapp/service-runtime:${CIRCLE_SHA1}"
+      # Only the images: every job that needs the source checks it out itself.
       - persist_to_workspace:
           root: ~/
           paths:
-            - project
-            - images
+            - project/images
   test_libraries:
     docker:
       - image: cimg/go:1.24.4
@@ -75,10 +82,6 @@ jobs:
       - run:
           name: Run Unit Tests - React Library
           command: docker run -it therrapp/service-dependencies /bin/sh -c 'cd therr-public-library/therr-react/; npm test'
-      - persist_to_workspace:
-          root: ~/
-          paths:
-            - project
   build_and_test_changed_services:
     docker:
       - image: cimg/go:1.24.4
@@ -239,15 +242,13 @@ jobs:
           name: Login to DockerHub
           command: echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USER" --password-stdin
       - run:
-          name: Build API Gateway Image for E2E
-          command: ./_bin/cicd/build-changed-services.sh
-      - run:
           name: Setup Test DB Infrastructure
           command: ./_bin/cicd/setup-test-db.sh
       - run:
           name: Run Critical-Path Campaign E2E (referral + QR + incentive)
           # Fast subset on every PR to catch the 3 highest-stakes regressions
-          # (referral payout, QR check-in, Space Incentive redemption).
+          # (referral payout, QR check-in, Space Incentive redemption). Builds the three
+          # service images it needs itself.
           command: ./_bin/cicd/test-campaign-e2e.sh critical
       - run:
           name: Teardown Test DB Infrastructure
