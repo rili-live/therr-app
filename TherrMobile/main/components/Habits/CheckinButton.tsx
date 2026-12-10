@@ -1,7 +1,28 @@
-import React from 'react';
-import { Pressable, Text, ActivityIndicator, View } from 'react-native';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import {
+    ActivityIndicator,
+    ColorValue,
+    Pressable,
+    StyleSheet,
+    Text,
+    View,
+} from 'react-native';
+import Animated, {
+    interpolateColor,
+    ReduceMotion,
+    SharedValue,
+    useAnimatedProps,
+    useAnimatedStyle,
+    useSharedValue,
+    withDelay,
+    withTiming,
+} from 'react-native-reanimated';
+import Svg, { Circle, Path } from 'react-native-svg';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ITherrThemeColors } from '../../styles/themes';
+import PressableScale from '../Motion/PressableScale';
+import { ease, FADE_MS } from '../Motion/motion';
+import { triggerClaimPressFeedback, triggerClaimSuccessFeedback } from '../../utilities/rewardFeedback';
 
 interface ICheckinButtonProps {
     isCompleted?: boolean;
@@ -26,6 +47,98 @@ interface ICheckinButtonProps {
     };
 }
 
+// ---- The completion, in ms from the moment the button turns "done" -----------------------------
+
+/** The button's colour moves from the action colour to the done tint. Colour, so it runs even with reduced motion. */
+const FILL_MS = 260;
+/** The disc of the check mark pops in with a small overshoot. */
+const RING_POP_MS = 240;
+/** The tick draws itself across the disc once the disc is mostly in. */
+const CHECK_DRAW_AT_MS = 140;
+const CHECK_DRAW_MS = 220;
+/** The success haptic and coin tick land as the tick starts to draw: on the frame that reads as "done". */
+const SUCCESS_CUE_AT_MS = CHECK_DRAW_AT_MS;
+/** The label slides in just behind the colour change. */
+const LABEL_AT_MS = 60;
+const LABEL_MS = 200;
+const LABEL_SLIDE = 6;
+
+/**
+ * How recently this button must have been pressed for a change to "done" to be celebrated.
+ *
+ * `isCompleted` also turns true without the user touching this button: today's check-ins load
+ * after the screen opens, a queued offline check-in syncs, another device checks in. Animating
+ * those would replay a celebration for something the user did hours ago, and buzz the phone with
+ * it. So the completion only plays when it follows a press here. The window is generous because
+ * HabitDetail waits for the server before turning done (the dashboard is optimistic and turns done
+ * on the same tick), and a slow network must not cost the user their moment.
+ */
+const CELEBRATE_WINDOW_MS = 30000;
+
+// ---- The check mark ---------------------------------------------------------------------------
+
+const ICON_SIZE = 24;
+const CHECK_RADIUS = 10;
+const CHECK_PATH = 'M7.2 12.4 L10.6 15.8 L16.9 9.2';
+/** A little over the path's length (about 14.0), so the dash fully covers it at rest. */
+const CHECK_PATH_LENGTH = 15;
+const CHECK_STROKE_WIDTH = 2.4;
+
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/**
+ * The done state's icon: a filled disc with a tick, the shape of Material's `check-circle`, drawn
+ * in SVG so the tick can draw itself in. The tick is stroked in the surface colour, which is what
+ * shows through the cut-out of the icon font's glyph it replaces.
+ */
+const CheckMark = ({
+    ring,
+    draw,
+    inkColor,
+    cutoutColor,
+}: {
+    ring: SharedValue<number>;
+    draw: SharedValue<number>;
+    inkColor: ColorValue;
+    cutoutColor: ColorValue;
+}) => {
+    const ringProps = useAnimatedProps(() => ({
+        r: CHECK_RADIUS * ring.value,
+    }));
+    const tickProps = useAnimatedProps(() => ({
+        strokeDashoffset: CHECK_PATH_LENGTH * (1 - draw.value),
+    }));
+
+    return (
+        <Svg width={ICON_SIZE} height={ICON_SIZE} viewBox={`0 0 ${ICON_SIZE} ${ICON_SIZE}`}>
+            <AnimatedCircle
+                cx={ICON_SIZE / 2}
+                cy={ICON_SIZE / 2}
+                r={CHECK_RADIUS}
+                fill={inkColor}
+                animatedProps={ringProps}
+            />
+            <AnimatedPath
+                d={CHECK_PATH}
+                fill="none"
+                stroke={cutoutColor}
+                strokeWidth={CHECK_STROKE_WIDTH}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={CHECK_PATH_LENGTH}
+                animatedProps={tickProps}
+            />
+        </Svg>
+    );
+};
+
+/** A theme style's colour, read once rather than duplicated here and allowed to drift. */
+const getStyleColor = (style: any, key: 'backgroundColor' | 'borderColor' | 'color', fallback: string): string => {
+    const value = StyleSheet.flatten(style)?.[key];
+    return typeof value === 'string' ? value : fallback;
+};
+
 const CheckinButton: React.FC<ICheckinButtonProps> = ({
     isCompleted = false,
     isLoading = false,
@@ -37,87 +150,192 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
     addDetailTitle = 'Add a note or photo',
     themeHabits,
 }) => {
+    const { styles, colors } = themeHabits;
+
+    const actionColor = getStyleColor(styles.checkinButton, 'backgroundColor', colors.primary3);
+    const disabledColor = getStyleColor(styles.checkinButtonDisabled, 'backgroundColor', colors.primary4);
+    const doneColor = getStyleColor(styles.checkinButtonCompleted, 'backgroundColor', actionColor);
+    const doneBorderColor = getStyleColor(styles.checkinButtonCompleted, 'borderColor', doneColor);
+    const doneInkColor = getStyleColor(styles.checkinButtonIconCompleted, 'color', colors.brandingWhite);
+    // A disabled button keeps its own colour throughout; there is nothing to celebrate on it.
+    const fromColor = isDisabled ? disabledColor : actionColor;
+    const toColor = isDisabled ? disabledColor : doneColor;
+    // From the fill colour, so the border is invisible until the done outline fades in.
+    const toBorderColor = isDisabled ? disabledColor : doneBorderColor;
+
+    const settled = isCompleted ? 1 : 0;
+    /** 0 = the action colour, 1 = the done tint. */
+    const fill = useSharedValue(settled);
+    const ring = useSharedValue(settled);
+    const draw = useSharedValue(settled);
+    const label = useSharedValue(1);
+    const lastPressAtRef = useRef(0);
+    const wasCompletedRef = useRef(isCompleted);
+    const cueTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => () => {
+        if (cueTimeoutRef.current) {
+            clearTimeout(cueTimeoutRef.current);
+        }
+    }, []);
+
+    // A layout effect, so a change that is *not* celebrated lands before paint rather than showing
+    // one frame of an empty check mark.
+    useLayoutEffect(() => {
+        if (wasCompletedRef.current === isCompleted) {
+            return;
+        }
+        wasCompletedRef.current = isCompleted;
+        if (cueTimeoutRef.current) {
+            clearTimeout(cueTimeoutRef.current);
+            cueTimeoutRef.current = null;
+        }
+        const target = isCompleted ? 1 : 0;
+        const isFromPress = Date.now() - lastPressAtRef.current < CELEBRATE_WINDOW_MS;
+
+        if (!isFromPress) {
+            fill.value = target;
+            ring.value = target;
+            draw.value = target;
+            label.value = 1;
+            return;
+        }
+
+        const colourTiming = { duration: FILL_MS, easing: ease.inOutCubic, reduceMotion: ReduceMotion.Never };
+        label.value = 0;
+        label.value = withDelay(LABEL_AT_MS, withTiming(1, { duration: LABEL_MS, easing: ease.outCubic }));
+
+        if (isCompleted) {
+            fill.value = withTiming(1, colourTiming);
+            ring.value = 0;
+            ring.value = withTiming(1, { duration: RING_POP_MS, easing: ease.outBack });
+            draw.value = 0;
+            draw.value = withDelay(CHECK_DRAW_AT_MS, withTiming(1, { duration: CHECK_DRAW_MS, easing: ease.outQuad }));
+            cueTimeoutRef.current = setTimeout(() => {
+                cueTimeoutRef.current = null;
+                triggerClaimSuccessFeedback();
+            }, SUCCESS_CUE_AT_MS);
+            return;
+        }
+
+        // The check-in was refused and rolled back: the button eases back to the action it still is.
+        // That press is spent, so a later load turning the habit done is not celebrated on its behalf.
+        lastPressAtRef.current = 0;
+        fill.value = withTiming(0, { ...colourTiming, duration: FADE_MS });
+        ring.value = 0;
+        draw.value = 0;
+    }, [isCompleted, fill, ring, draw, label]);
+
+    const fillStyle = useAnimatedStyle(() => ({
+        backgroundColor: interpolateColor(fill.value, [0, 1], [fromColor, toColor]),
+        borderColor: interpolateColor(fill.value, [0, 1], [fromColor, toBorderColor]),
+    }));
+    const labelStyle = useAnimatedStyle(() => ({
+        opacity: label.value,
+        transform: [{ translateX: -LABEL_SLIDE * (1 - label.value) }],
+    }));
+
+    const handlePress = () => {
+        lastPressAtRef.current = Date.now();
+        triggerClaimPressFeedback();
+        onPress();
+    };
+
     const getButtonStyle = () => {
         if (isDisabled) {
-            return themeHabits.styles.checkinButtonDisabled;
+            return styles.checkinButtonDisabled;
         }
         if (isCompleted) {
-            return themeHabits.styles.checkinButtonCompleted;
+            return styles.checkinButtonCompleted;
         }
-        return themeHabits.styles.checkinButton;
+        return styles.checkinButton;
     };
 
-    const getIconName = () => {
-        if (isCompleted) {
-            return 'check-circle';
+    const renderContent = () => {
+        if (isLoading) {
+            return <ActivityIndicator color={colors.brandingWhite} size="small" />;
         }
-        return 'add-circle';
-    };
-
-    const button = (
-        <Pressable
-            style={[themeHabits.styles.checkinButtonContainer, getButtonStyle()]}
-            onPress={onPress}
-            disabled={isDisabled || isLoading || isCompleted}
-            accessibilityRole="button"
-            accessibilityLabel={isCompleted ? completedTitle : title}
-            accessibilityState={{ disabled: isDisabled || isLoading || isCompleted, busy: isLoading }}
-        >
-            {isLoading ? (
-                <ActivityIndicator color={themeHabits.colors.brandingWhite} size="small" />
-            ) : (
-                <>
-                    <MaterialIcon
-                        name={getIconName()}
-                        size={24}
-                        style={[
-                            themeHabits.styles.checkinButtonIcon,
-                            isCompleted && themeHabits.styles.checkinButtonIconCompleted,
-                        ]}
+        return (
+            <>
+                {isCompleted ? (
+                    <CheckMark
+                        ring={ring}
+                        draw={draw}
+                        inkColor={doneInkColor}
+                        cutoutColor={colors.surface || colors.brandingWhite}
                     />
+                ) : (
+                    <MaterialIcon
+                        name="add-circle"
+                        size={ICON_SIZE}
+                        style={styles.checkinButtonIcon}
+                    />
+                )}
+                <Animated.View style={labelStyle}>
                     <Text style={[
-                        themeHabits.styles.checkinButtonText,
-                        isCompleted && themeHabits.styles.checkinButtonTextCompleted,
+                        styles.checkinButtonText,
+                        isCompleted && styles.checkinButtonTextCompleted,
                     ]}>
                         {isCompleted ? completedTitle : title}
                     </Text>
-                </>
-            )}
-        </Pressable>
+                </Animated.View>
+            </>
+        );
+    };
+
+    const isInert = isDisabled || isLoading || isCompleted;
+    const button = (
+        <PressableScale
+            style={styles.checkinButtonContainer}
+            onPress={handlePress}
+            disabled={isInert}
+            accessibilityRole="button"
+            accessibilityLabel={isCompleted ? completedTitle : title}
+            accessibilityState={{ disabled: isInert, busy: isLoading }}
+        >
+            <Animated.View style={[getButtonStyle(), fillStyle]}>
+                {renderContent()}
+            </Animated.View>
+        </PressableScale>
     );
 
     // The check-in commits on the first tap and the proof sheet is only offered
     // from the success toast, which is transient. Once the day is done, keep a
     // standing entry point to attach a note or photo so an accidentally-closed
     // (or missed) sheet is not a dead end.
-    if (isCompleted && onAddDetail) {
-        return (
-            <View style={themeHabits.styles.checkinButtonWithDetailContainer}>
-                {button}
-                <Pressable
-                    style={({ pressed }) => [
-                        themeHabits.styles.checkinAddDetailButton,
-                        pressed && themeHabits.styles.pressedOpacity,
-                    ]}
-                    onPress={onAddDetail}
-                    disabled={isLoading}
-                    accessibilityRole="button"
-                    accessibilityLabel={addDetailTitle}
-                >
-                    <MaterialIcon
-                        name="add-a-photo"
-                        size={16}
-                        style={themeHabits.styles.checkinAddDetailIcon}
-                    />
-                    <Text style={themeHabits.styles.checkinAddDetailText}>
-                        {addDetailTitle}
-                    </Text>
-                </Pressable>
-            </View>
-        );
-    }
+    const showAddDetail = isCompleted && !!onAddDetail;
 
-    return button;
+    // One tree shape in both states. Returning the bare button while pending and a wrapper once
+    // done would remount the button at the exact moment it turns done, resetting the animation
+    // that is meant to play then.
+    return (
+        <View style={showAddDetail ? styles.checkinButtonWithDetailContainer : undefined}>
+            {button}
+            {showAddDetail && (
+                <Animated.View style={labelStyle}>
+                    <Pressable
+                        style={({ pressed }) => [
+                            styles.checkinAddDetailButton,
+                            pressed && styles.pressedOpacity,
+                        ]}
+                        onPress={onAddDetail}
+                        disabled={isLoading}
+                        accessibilityRole="button"
+                        accessibilityLabel={addDetailTitle}
+                    >
+                        <MaterialIcon
+                            name="add-a-photo"
+                            size={16}
+                            style={styles.checkinAddDetailIcon}
+                        />
+                        <Text style={styles.checkinAddDetailText}>
+                            {addDetailTitle}
+                        </Text>
+                    </Pressable>
+                </Animated.View>
+            )}
+        </View>
+    );
 };
 
 export default CheckinButton;
