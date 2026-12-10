@@ -1,0 +1,8 @@
+What's new in this update:
+• Log out of all your devices at once, from Manage Account in settings
+• Message times now show in your own time zone
+• Changing your password keeps you signed in on this phone
+• Sign In responds to your first tap, even with the keyboard open
+• The location prompt is easier to read in the dark and retro themes
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

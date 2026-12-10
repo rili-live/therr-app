@@ -1,0 +1,8 @@
+Novedades de esta actualización:
+• Cierra sesión en todos tus dispositivos a la vez desde Administrar cuenta
+• La hora de los mensajes aparece en tu zona horaria
+• Al cambiar tu contraseña, sigues con la sesión abierta en este teléfono
+• El botón de iniciar sesión responde al primer toque, aun con el teclado abierto
+• El aviso de ubicación se lee mejor en los temas oscuro y retro
+
+¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.

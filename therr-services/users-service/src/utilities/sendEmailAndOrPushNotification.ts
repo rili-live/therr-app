@@ -32,10 +32,18 @@ import translate from './translator';
 // is no token at all: the send is skipped as 'no-device-token', which is visible and
 // self-healing on the user's next app open, rather than delivered to the wrong product.
 //
+// `shouldThrowOnError` (opt-in, the notification queue worker only): a failed read rejects
+// instead of resolving null. The worker treats null as final ('no-device-token', never
+// retried), so a read outage would otherwise drop the push for good and count the
+// recipient as someone who never enabled push (#3403). Request-path callers keep the
+// null default — a database blip must not fail a user's request. On error this never
+// falls back to another token; that is how pushes once reached the wrong app.
+//
 // Exported for unit testing.
 export const resolveDeviceTokenForBrand = async (
     brand: string,
     toUserId: string,
+    options: { shouldThrowOnError?: boolean } = {},
 ): Promise<string | null> => {
     if (!brand || !toUserId) {
         // Always a caller bug — every producer either pins a brand or reads one off the
@@ -58,9 +66,9 @@ export const resolveDeviceTokenForBrand = async (
         const rows = await Store.userDeviceTokens.getTokensForUser(brand, toUserId);
         return rows[0]?.token || null;
     } catch (err: any) {
-        // Distinguished from "this user has no device" by the caller only through this
-        // log: both return null. Without it a read-pool outage looks exactly like a
-        // population of users who never enabled push.
+        // By default this resolves null, the same as "this user has no device", so this
+        // log is the only thing telling a read-pool outage apart from users who never
+        // enabled push. Callers that must tell them apart pass shouldThrowOnError.
         logSpan({
             level: 'error',
             messageOrigin: 'API_SERVER',
@@ -72,6 +80,9 @@ export const resolveDeviceTokenForBrand = async (
                 source: 'users-service',
             },
         });
+        if (options.shouldThrowOnError) {
+            throw err;
+        }
         return null;
     }
 };

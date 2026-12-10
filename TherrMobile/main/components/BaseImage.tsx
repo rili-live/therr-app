@@ -40,8 +40,13 @@ export const Image = ({
     PlaceholderContent,
     onPress,
 }: IImageProps) => {
-    const [loading, setLoading] = useState(true);
-    const [hasError, setHasError] = useState(false);
+    // Tracks which source finished instead of toggling on onLoadStart: for a cached image, iOS delivers onLoadEnd
+    // *before* onLoadStart, so a start handler turned the spinner back on and it never went away.
+    const sourceKey = (source as any)?.uri ?? source;
+    const [loadedKey, setLoadedKey] = useState<unknown>(null);
+    const [failedKey, setFailedKey] = useState<unknown>(null);
+    const isLoading = loadedKey !== sourceKey;
+    const hasError = failedKey === sourceKey;
 
     const sizeStyle: ImageStyle = {};
     if (height != null) { sizeStyle.height = height; }
@@ -52,9 +57,9 @@ export const Image = ({
             source={source}
             style={[sizeStyle, style]}
             resizeMode={resizeMode}
-            onLoadStart={() => { setLoading(true); setHasError(false); }}
-            onLoadEnd={() => setLoading(false)}
-            onError={(e) => { console.warn('[BaseImage] failed to load:', (source as any)?.uri, e.nativeEvent); setHasError(true); }}
+            onLoad={() => setFailedKey(null)}
+            onLoadEnd={() => setLoadedKey(sourceKey)}
+            onError={(e) => { console.warn('[BaseImage] failed to load:', (source as any)?.uri, e.nativeEvent); setFailedKey(sourceKey); }}
         />
     );
 
@@ -64,7 +69,7 @@ export const Image = ({
     const imageElement = needsWrapper ? (
         <View style={containerStyle}>
             {rnImage}
-            {(loading || hasError) && PlaceholderContent && (
+            {(isLoading || hasError) && PlaceholderContent && (
                 <View style={styles.placeholder}>
                     {PlaceholderContent}
                 </View>

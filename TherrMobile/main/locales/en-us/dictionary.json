@@ -1386,6 +1386,15 @@
         "accountDeactived": "Your account has been deactivated.",
         "accountDeactivedError": "Oops! Something went wrong.",
         "accountDeleted": "Your account has been successfully deleted. Logging out."
+      },
+      "logoutEverywhere": {
+        "button": "Log out of all devices",
+        "confirmTitle": "Log out of all devices?",
+        "confirmBody": "This signs you out everywhere you're signed in, including this phone and any other Therr apps you use with this account. Other devices are signed out the next time they connect.",
+        "confirmAction": "Log out everywhere",
+        "cancel": "Cancel",
+        "errorTitle": "Couldn't log out everywhere",
+        "errorBody": "Your other devices are still signed in. Check your connection and try again."
       }
     },
     "areas": {
@@ -1817,7 +1826,8 @@
         "unknownError": "Oops! Something went wrong. Try again later",
         "ownSpaceCheckIn": "Cannot check in to own spaces",
         "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
+        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
+        "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
       },
       "bottomSheet": {
         "noResults": "No Results"

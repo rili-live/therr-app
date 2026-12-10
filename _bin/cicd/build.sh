@@ -8,6 +8,7 @@ source ./_bin/lib/service-registry.sh
 source ./_bin/lib/versions-ledger.sh
 source ./_bin/lib/build-scope.sh
 source ./_bin/lib/build-manifest.sh
+source ./_bin/lib/build-images.sh
 
 # The registry is upstream of build, publish and deploy alike, so a drift between
 # it and k8s/prod is caught here rather than three jobs later at the cluster.
@@ -44,32 +45,33 @@ ledger_load VERSIONS.txt
 # nothing" rather than "never ran".
 manifest_reset
 
+KEYS_TO_BUILD=()
 for KEY in $(service_keys); do
-  IMAGE="$(service_image "$KEY")"
-
-  if ! service_needs_build "$KEY"; then
+  if service_needs_build "$KEY"; then
+    KEYS_TO_BUILD+=("$KEY")
+  else
     echo "Skipping $KEY build (No Changes)"
-    continue
   fi
-
-  LATEST_TAG="therrapp/$IMAGE$SUFFIX:latest"
-  SHA_TAG="therrapp/$IMAGE$SUFFIX:$GIT_SHA"
-
-  printMessageNeutral "Building $KEY -> $SHA_TAG"
-  docker build \
-    -t "$LATEST_TAG" \
-    -t "$SHA_TAG" \
-    -f "$(service_dockerfile "$KEY")" \
-    --build-arg NODE_VERSION=${NODE_VERSION} \
-    "$(service_context "$KEY")"
-
-  # Both tags, because publish.sh pushes both. Verified here rather than trusted:
-  # docker build's exit status does not by itself promise a loaded image.
-  assert_image_exists "$SHA_TAG" "just built for $KEY"
-  assert_image_exists "$LATEST_TAG" "just built for $KEY"
-
-  manifest_add "$KEY" "$LATEST_TAG" "$SHA_TAG"
 done
+
+if [ "${#KEYS_TO_BUILD[@]}" -gt 0 ]; then
+  build_images_in_parallel "$SUFFIX" "$GIT_SHA" "${KEYS_TO_BUILD[@]}"
+
+  # Recorded only once every build has succeeded, and from this one process: parallel
+  # builds appending to the manifest themselves could interleave.
+  for KEY in "${KEYS_TO_BUILD[@]}"; do
+    IMAGE="$(service_image "$KEY")"
+    LATEST_TAG="therrapp/$IMAGE$SUFFIX:latest"
+    SHA_TAG="therrapp/$IMAGE$SUFFIX:$GIT_SHA"
+
+    # Both tags, because publish.sh pushes both. Verified here rather than trusted:
+    # docker build's exit status does not by itself promise a loaded image.
+    assert_image_exists "$SHA_TAG" "just built for $KEY"
+    assert_image_exists "$LATEST_TAG" "just built for $KEY"
+
+    manifest_add "$KEY" "$LATEST_TAG" "$SHA_TAG"
+  done
+fi
 
 echo "Docker build complete for all services with changes"
 echo "--- $BUILD_MANIFEST_FILE ---"

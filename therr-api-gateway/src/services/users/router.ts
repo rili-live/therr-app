@@ -197,6 +197,28 @@ usersServiceRouter.post('/auth', authenticateOptional, loginAttemptLimiter, auth
     }
 }));
 
+/**
+ * A `scope=all` logout bumps the user's token version in users-service, which answers with the new
+ * version. Recording it lets `authenticate` refuse every older access token now, on every device,
+ * rather than when each expires. Only runs on a successful response, so a failed bump can never
+ * leave a minimum version that the user's next login would be minted below.
+ */
+export const recordLogoutEverywhereRevocation = (responseData) => {
+    try {
+        if (responseData?.userId && responseData.tokenVersion > 0) {
+            setMinTokenVersion(responseData.userId, Number(responseData.tokenVersion));
+        }
+    } catch (err) {
+        // Non-critical: the refresh-time check in users-service still ends the old sessions
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_GATEWAY_USERS_ROUTER',
+            messages: ['Failed to record token version after logout everywhere'],
+            traceArgs: { 'error.message': err instanceof Error ? err.message : String(err) },
+        });
+    }
+};
+
 usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (req, res, next) => {
     // Blacklist the current access token on server-side logout
     try {
@@ -205,7 +227,10 @@ usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (r
             const decoded = jwt.decode(token) as { jti?: string; exp?: number; id?: string; brand?: string } | null;
             if (decoded?.jti && decoded?.exp) {
                 const remainingTtl = decoded.exp - Math.floor(Date.now() / 1000);
-                if (remainingTtl > 0) {
+                // Not for `scope=all`: users-service can still refuse or fail, and the app then keeps this
+                // device signed in and offers a retry, which a blacklisted token could never complete.
+                // When it succeeds, recordLogoutEverywhereRevocation refuses this token with all the others.
+                if (remainingTtl > 0 && req.body?.scope !== 'all') {
                     await blacklistToken(decoded.jti, remainingTtl);
                 }
                 // Refresh-token revocation scope:
@@ -235,7 +260,7 @@ usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (r
 }, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}));
+}, recordLogoutEverywhereRevocation));
 
 usersServiceRouter.post('/auth/user-token/validate', authenticateUserTokenValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,

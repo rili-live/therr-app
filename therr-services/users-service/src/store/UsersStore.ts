@@ -895,6 +895,30 @@ export default class UsersStore {
         return this.db.write.query(queryString).then((response) => response.rows);
     }
 
+    /**
+     * "Log out everywhere": ends every session across every brand by bumping "tokenVersion", the
+     * same mechanism a password change uses. Refresh refuses any token minted below the new value.
+     *
+     * Returns the updated `{ id, tokenVersion }`, so the gateway can refuse the old access tokens
+     * straight away instead of waiting them out.
+     */
+    revokeAllSessions(userId: string) {
+        if (!userId) {
+            throw new Error('revokeAllSessions requires a userId');
+        }
+
+        const queryString = knexBuilder.update({
+            updatedAt: new Date().toISOString(),
+        })
+            .increment('tokenVersion', 1)
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning(['id', 'tokenVersion'])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
     // Append or refresh a brand-variation membership entry on the user record.
     // Uses a single JSONB statement so concurrent logins from different brands cannot lose entries.
     // - If an entry for the brand exists, bump its lastSeenAt.

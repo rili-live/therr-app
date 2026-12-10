@@ -20,4 +20,19 @@ describe('UsersActions.extractUserData', () => {
 
         expect(userData.createdAt).toBe('2026-01-02T03:04:05.000Z');
     });
+
+    // Regression: iOS shows the EULA whenever this is falsy. The whitelist dropped it, so users who
+    // had already agreed were asked again after every sign-in.
+    it('keeps hasAgreedToTerms on user details', () => {
+        const { userData } = createActions().extractUserData({ id: 'u1', userName: 'user1', hasAgreedToTerms: true });
+
+        expect(userData.hasAgreedToTerms).toBe(true);
+    });
+
+    it('leaves hasAgreedToTerms out when the response does not carry it', () => {
+        const { userData } = createActions().extractUserData({ id: 'u1', userName: 'user1' });
+
+        // A present-but-undefined key would wipe the stored value when the details are merged.
+        expect('hasAgreedToTerms' in userData).toBe(false);
+    });
 });

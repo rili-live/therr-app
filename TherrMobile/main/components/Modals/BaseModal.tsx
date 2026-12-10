@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, ViewStyle } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { Dialog, Divider, Portal } from 'react-native-paper';
 import { ScrollView } from 'react-native-gesture-handler';
 import { useSelector } from 'react-redux';
@@ -50,8 +50,12 @@ const BaseModal = ({
 }: IBaseModalProps) => {
     const themeName = useSelector((state: any) => state?.user?.settings?.mobileThemeName);
     const therrTheme = getTheme(themeName);
+    const { height: windowHeight } = useWindowDimensions();
 
     const containerStyle: ViewStyle = {
+        // Constrain height so very long bodies don't push actions off-screen. In pixels, not a percentage: on
+        // iOS Paper puts maxHeight on an inner layer, so '80%' left an empty panel showing below the dialog.
+        maxHeight: windowHeight * 0.8,
         // Phase 2 semantic aliases — `surfaceAlt` reads as a soft inset surface,
         // `onSurface` is the matching text color for both light and dark.
         backgroundColor: therrTheme.colors.surfaceAlt,
@@ -103,8 +107,6 @@ const BaseModal = ({
 
 const localStyles = StyleSheet.create({
     container: {
-        // Constrain height so very long bodies don't push actions off-screen.
-        maxHeight: '80%',
         // Default width used when caller doesn't pass `width`.
         width: '85%',
         alignSelf: 'center',

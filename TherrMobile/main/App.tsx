@@ -7,6 +7,12 @@ import { InteractionManager, LogBox, StyleSheet } from 'react-native';
 // — proper fix is migration to @react-native-vector-icons/<family> packages.
 LogBox.ignoreLogs([
     /Your app \(or one of its dependencies\) is using an outdated JSX transform/,
+    // react-native-actions-sheet reads the deprecated core SafeAreaView.
+    /SafeAreaView has been deprecated/,
+    // Still works, as a deprecated stub: used by App, Map, HeaderMenuRight and AchievementClaim.
+    /InteractionManager has been deprecated/,
+    // Layout awaits this call before getToken(). Whether iOS still needs it is decided with push (IOS-09, #3218).
+    /registerDeviceForRemoteMessages\(\)" is not required/,
 ]);
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';

@@ -1,0 +1,8 @@
+Nouveautés de cette mise à jour :
+• Déconnectez tous vos appareils d'un coup depuis Gérer le compte
+• L'heure des messages s'affiche dans votre fuseau horaire
+• Changer votre mot de passe ne vous déconnecte plus de ce téléphone
+• Le bouton de connexion répond au premier toucher, même clavier ouvert
+• L'avis de localisation est plus lisible dans les thèmes sombre et rétro
+
+Merci d'utiliser Therr! Des commentaires? Écrivez-nous dans les réglages.

@@ -13,6 +13,24 @@ failure modes the pipeline is now built to refuse rather than absorb.
 `niche/*` branches never enter this chain. See the branch section of the root
 `CLAUDE.md`.
 
+### Checks gate the publish
+
+On `stage`, `docker_build_test_publish_images` requires `typecheck`, `test_clients`,
+`lint_changed_files` and `deploy_pipeline_gates` as well as the base image. If one fails,
+nothing is published, and the next `stage` → `main` deploy refuses the services that
+changed as `stale-build`. Until 2026-12-10 it waited only for the base image, so a red
+build could still be published and promoted.
+
+GitHub branch protection matches checks by job name (`ci/circleci: <job>`) and is not in
+this repo. **Renaming or removing a CircleCI job means updating the required checks too**:
+a required check that no job reports blocks every PR for anyone who can't bypass it.
+Two things limit what can be required:
+
+- `test-e2e-critical-path` does not run on `general`, so a `general` → `stage` PR never
+  reports it. Require it on `general` only.
+- `main` cannot require any of them yet. The `stage` → `main` PR ends on the
+  `[skip ci] Publish …` commit, which gets no checks, so every promotion would be blocked.
+
 ## VERSIONS.txt is a per-service ledger
 
 ```
@@ -29,6 +47,13 @@ Two rules keep it honest:
    what removes the merge conflict it used to produce on every back-merge.
 2. **A row is written only after both `docker push`es succeed.** A row is a promise
    to the deploy that the tag is pullable.
+
+The rows are committed on top of `origin/stage` as it is at that moment, not on top of the
+job's checkout (`_bin/lib/publish-ledger.sh`), and retried if stage moves again before the
+push. Two merges in quick succession, or a CircleCI rerun, are therefore safe. Runs can
+finish out of order, so a row that already names a newer commit is kept. On 2026-12-01 a
+second merge landed mid-publish, the push was rejected, and the next deploy refused all
+eight services.
 
 A service with no row resolves to **nothing**, and is left alone (`unresolved`). It does
 *not* fall back to `LAST_PUBLISHED_GIT_SHA`: that field is a watermark meaning "most
@@ -232,6 +257,47 @@ That is the supported way to resynchronise a cluster that has drifted behind the
 
 Never hand-edit `VERSIONS.txt` to do it.
 
+## Two base images, and a test image per service
+
+The root `Dockerfile` produces both bases, in `docker_build_base_image`:
+
+| Image | Target | Contents |
+|---|---|---|
+| `therrapp/service-dependencies` | `dependencies` | Full install, compilers, built shared libraries. Services are built and tested on it. |
+| `therrapp/service-runtime` | `runtime` | Production `dependencies` and the compiled `therr-js-utilities`. Services ship on it. |
+
+Each service Dockerfile then has a `builder` stage, a `test` stage (backend services only)
+and a `runner` stage. `_bin/lib/build-images.sh` builds the `test` stage as
+`therrapp/<svc>-test:latest`, which is never pushed, and the `runner` stage as the image
+that is published. It builds several services at once: one per CPU of the Docker daemon with
+at least 2 GB of memory each, or `THERR_BUILD_PARALLELISM` if set.
+
+Until 2026-12-10 the runner was `FROM builder`, so production ran the compilers and every
+devDependency, and each service copied and pushed its own ~1 GB `node_modules`. Images went
+from 2.2 GB to about 0.7 GB, nearly all of it one shared layer set.
+
+What to know when changing a service:
+
+- **A package a server imports must be in the root `dependencies`.** webpack leaves root
+  packages as runtime `require`s, so one listed under `devDependencies`, or only hoisted by
+  dev tooling, passes every test and then crashes the container on boot. The last step of
+  each Dockerfile, `check-runtime-modules.js`, fails the build and names the package.
+- **Migrations run in the slim image.** Production runs `npm run migrations:run` inside the
+  live pod, so `src/store` ships with the migratable services, and the integration tests
+  migrate with the image about to be published rather than the test image. A migration that
+  requires a file outside `src/store` needs that file in the runtime image too.
+- **On `stage`, the tests cover what was built.** Both test scripts read the build manifest
+  (below), so a service rebuilt only because its ledger row was behind is tested as well.
+
+## The Node checks share one setup
+
+`js_setup` runs `_bin/cicd/setup-js-deps.sh`: the root install, the TherrMobile install and
+the shared library build. `lint_changed_files`, `typecheck` and `test_clients` require it,
+restore both `node_modules` trees from the cache (keyed on `.nvmrc`, `package.json` and the
+lockfile) and take the compiled libraries from the workspace. Each script still calls
+`setup-js-deps.sh` itself. It skips whatever is in place, so the scripts also work by hand
+or after a cache miss.
+
 ## build.sh hands publish.sh a manifest
 
 Both scripts run as steps of the one `docker_build_test_publish_images` job, over one
@@ -340,6 +406,10 @@ actually moved through** — read from the plan `deploy.sh` writes, not from the
 diff. A migration missed by a skipped deploy is therefore picked up by the next one,
 which the `HEAD^1` range could not do. Expand/contract only; `RUN_MIGRATIONS_ON_DEPLOY=false`
 opts out.
+
+Both steps skip pods that are shutting down (`pod_for`). Those still report
+`phase=Running`, and running `migrate:latest` in one applies the *old* image's migrations:
+it finds none pending and reports success.
 
 It then asks every migratable service's running pod how many of *its own* migrations
 are unapplied. If a **Ready** pod reports any, the deploy applies them in that pod — the

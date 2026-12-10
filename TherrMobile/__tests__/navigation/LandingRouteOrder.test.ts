@@ -139,3 +139,49 @@ describe('Landing route order', () => {
         expect(UsersService.isAuthorized(AccessPresets.ANY_AUTHENTICATED, missingPropertiesUser)).toBe(true);
     });
 });
+
+/**
+ * Deep-link landing targets have to be registered for every auth state that can tap the
+ * link. Layout.tsx only registers a screen the filter keeps, and navigating to an
+ * unregistered one fails silently in release builds (#3407: `therr.com/api-access` did
+ * nothing for signed-in users because the route used the signed-out-only PUBLIC_DEFAULT).
+ */
+describe('ApiAccess route visibility', () => {
+    const routes = parseRoutesInOrder();
+    const signedOutUser = {} as any;
+    const defaultOnlyUser = buildUser([AccessLevels.DEFAULT]);
+
+    const isRegistered = (routeName: string, user: any): boolean => {
+        const route = routes.find((r) => r.name === routeName);
+
+        if (!route) {
+            return false;
+        }
+
+        if (!route.accessPresetName) {
+            return true;
+        }
+
+        return UsersService.isAuthorized(AccessPresets[route.accessPresetName], user);
+    };
+
+    it('is in the route table', () => {
+        expect(routes.map((r) => r.name)).toContain('ApiAccess');
+    });
+
+    it('is registered for a signed-in, fully verified user', () => {
+        expect(isRegistered('ApiAccess', fullyVerifiedUser)).toBe(true);
+    });
+
+    it('is registered for a signed-in user with missing properties', () => {
+        expect(isRegistered('ApiAccess', missingPropertiesUser)).toBe(true);
+    });
+
+    it('is registered for a signed-in user who has not verified their email', () => {
+        expect(isRegistered('ApiAccess', defaultOnlyUser)).toBe(true);
+    });
+
+    it('is registered for a signed-out visitor', () => {
+        expect(isRegistered('ApiAccess', signedOutUser)).toBe(true);
+    });
+});
