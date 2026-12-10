@@ -712,6 +712,10 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
   and the password manager once IOS-11 (#3220) registers the Habits iOS app.
+- [ ] **Deploy users-service before any iOS build that has the IOS-07 change reaches a tester.**
+  The app now asks Google for a token issued to the web client. The users-service in prod today
+  accepts only the iOS client from iOS, so Google sign-in fails there until it is deployed.
+  Android and web are not affected. → IOS-07 (#3216)
 
 ## iOS demand tracking (added 2026-09-14) (#3049)
 
@@ -3660,7 +3664,7 @@ biggest App Store rejection risk.
 - `therr-services/maps-service/src/handlers/helpers/index.ts:163` — Email
   admin on flagged content
 
-### 4.2 Locale-aware date formatting (RFRONT-25)
+### 4.2 Locale-aware date formatting (RFRONT-25) (#3411)
 
 Dates are formatted server-side in `en-US` and shipped to mobile/web. Three
 locales are supported (`en-us`, `es`, `fr-ca`) — Spanish/French users see

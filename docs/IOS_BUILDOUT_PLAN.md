@@ -108,10 +108,10 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
-| IOS-04 | #3213 | G | ◐ | mac | last box: IOS-07 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. All done except a universal link reaching JS, which needs the Debug entitlements from IOS-07 |
+| IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
 | IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
-| IOS-07 | #3216 | G | ☐ | mac (config edits: any) | IOS-05 | Debug entitlements; Google and Apple sign-in config per platform and environment |
+| IOS-07 | #3216 | G | ◐ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Left: complete a Google and an Apple sign-in on the simulator, then Google against prod once users-service is deployed |
 
 ### Phase 1b: device and push
 
@@ -203,6 +203,10 @@ npm run ios                                      # terminal 2 (Therr_Debug schem
 Uninstalling the app does not sign you out on iOS: the Keychain keeps the session. Use a new
 simulator (`xcrun simctl create`) to see the signed-out screens.
 
+Debug builds carry the push, Sign in with Apple and Associated Domains entitlements. The simulator
+does not need an account for them. A physical iPhone needs the paid team (IOS-17): a free personal
+team cannot sign them.
+
 ## Build log
 
 Record every native fix needed to build or run on iOS here: date, pod or file, error, fix, ticket.
@@ -224,6 +228,8 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-09 | react-native-paper `Surface` | None printed; an empty panel showed below dialogs | On iOS Paper puts `maxHeight` on an inner layer, so a percentage is taken twice. Give dialogs a pixel `maxHeight` (`BaseModal`) | IOS-06 |
 | 2026-12-09 | RN `Image` (new architecture) | None printed; spinners stayed on loaded images | For a cached image iOS delivers `onLoadEnd` **before** `onLoadStart`. Never switch a loading state back on in `onLoadStart` (`BaseImage`) | IOS-06 |
 | 2026-12-09 | react-native-youtube-iframe 1.4.2 | `Error 153: Video player configuration error` | Upgraded to 2.4.1, which loads the player from an https page, so YouTube gets a referrer. JavaScript only, no pod change | IOS-06 |
+| 2026-12-10 | Debug entitlements | None printed; Debug was signed with no entitlements | Debug now signs `TherrDebug.entitlements`, and both files list `www.therr.com`. Without a team Xcode signs simulator builds as `FAKETEAMID`, which is not the team in the live association file. Links were confirmed with `DEVELOPMENT_TEAM=22AN4MZ6H5` added to the `xcodebuild` command; never commit it to Debug | IOS-07 |
+| 2026-12-10 | Google sign-in 16.1.2 | None printed | Without `iosClientId` the library uses the client in `GoogleService-Info.plist`, so dev was signing in with the prod client all along. `env-config.js` now names both: `googleOAuth2IosClientId` signs in, `googleOAuth2WebClientId` is the token's audience. A brand with its own iOS client changes only the first, plus its URL scheme in `Info.plist` | IOS-07 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
