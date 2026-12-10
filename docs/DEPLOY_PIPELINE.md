@@ -289,6 +289,15 @@ What to know when changing a service:
 - **On `stage`, the tests cover what was built.** Both test scripts read the build manifest
   (below), so a service rebuilt only because its ledger row was behind is tested as well.
 
+## The Node checks share one setup
+
+`js_setup` runs `_bin/cicd/setup-js-deps.sh`: the root install, the TherrMobile install and
+the shared library build. `lint_changed_files`, `typecheck` and `test_clients` require it,
+restore both `node_modules` trees from the cache (keyed on `.nvmrc`, `package.json` and the
+lockfile) and take the compiled libraries from the workspace. Each script still calls
+`setup-js-deps.sh` itself. It skips whatever is in place, so the scripts also work by hand
+or after a cache miss.
+
 ## build.sh hands publish.sh a manifest
 
 Both scripts run as steps of the one `docker_build_test_publish_images` job, over one

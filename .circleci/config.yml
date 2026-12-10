@@ -19,6 +19,19 @@ commands:
          command: |
            docker tag "therrapp/service-dependencies:${CIRCLE_SHA1}" "therrapp/service-dependencies:latest"
            docker tag "therrapp/service-runtime:${CIRCLE_SHA1}" "therrapp/service-runtime:latest"
+  restore_js_dependencies:
+    description: "Restore both node_modules trees as js_setup left them"
+    # package.json is in the key as well as the lockfile because setup-js-deps.sh checks an
+    # install against both. A miss is safe: that script then installs what is missing.
+    steps:
+      - restore_cache:
+          name: Restore root node_modules
+          keys:
+            - js-root-v1-{{ checksum ".nvmrc" }}-{{ checksum "package.json" }}-{{ checksum "package-lock.json" }}
+      - restore_cache:
+          name: Restore TherrMobile node_modules
+          keys:
+            - js-mobile-v1-{{ checksum ".nvmrc" }}-{{ checksum "TherrMobile/package.json" }}-{{ checksum "TherrMobile/package-lock.json" }}
 
 jobs:
   docker_build_base_image:
@@ -107,11 +120,43 @@ jobs:
       - run:
           name: Run unit tests for changed services
           command: ./_bin/cicd/test-changed-services-unit.sh
+  js_setup:
+    # The setup that lint_changed_files, typecheck and test_clients have in common: both
+    # npm installs and the shared library build. Each of them used to repeat all of it, at
+    # about two minutes apiece. node_modules travels through the cache, so most runs skip
+    # the installs too. The compiled libraries change with the code, so they travel through
+    # the workspace of this one pipeline.
+    docker:
+      - image: cimg/node:24.12.0
+    steps:
+      - checkout
+      - restore_js_dependencies
+      - run:
+          name: Install dependencies and build shared libraries
+          command: ./_bin/cicd/setup-js-deps.sh
+      - save_cache:
+          name: Save root node_modules
+          key: js-root-v1-{{ checksum ".nvmrc" }}-{{ checksum "package.json" }}-{{ checksum "package-lock.json" }}
+          paths:
+            - node_modules
+      - save_cache:
+          name: Save TherrMobile node_modules
+          key: js-mobile-v1-{{ checksum ".nvmrc" }}-{{ checksum "TherrMobile/package.json" }}-{{ checksum "TherrMobile/package-lock.json" }}
+          paths:
+            - TherrMobile/node_modules
+      - persist_to_workspace:
+          root: ~/
+          paths:
+            - project/therr-public-library/therr-js-utilities/lib
+            - project/therr-public-library/therr-react/lib
   lint_changed_files:
     docker:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - attach_workspace:
+          at: ~/
+      - restore_js_dependencies
       - run:
           name: Lint changed files
           command: ./_bin/cicd/lint-changed-files.sh
@@ -120,6 +165,9 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - attach_workspace:
+          at: ~/
+      - restore_js_dependencies
       - run:
           name: Type-check all packages
           command: ./_bin/cicd/typecheck.sh
@@ -129,6 +177,9 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - attach_workspace:
+          at: ~/
+      - restore_js_dependencies
       - run:
           name: Run web, dashboard, and mobile Jest suites
           command: ./_bin/cicd/test-clients.sh
@@ -457,7 +508,10 @@ workflows:
               ignore:
                 - stage
                 - main
+      - js_setup
       - lint_changed_files:
+          requires:
+          - js_setup
           filters:
             branches:
               ignore:
@@ -466,8 +520,12 @@ workflows:
       # branch, including `general` and `stage`. Neither job was running anywhere
       # before — tsc appeared nowhere in this config, and the ~1,314 web/dashboard/
       # mobile Jest cases had no job at all.
-      - typecheck
-      - test_clients
+      - typecheck:
+          requires:
+          - js_setup
+      - test_clients:
+          requires:
+          - js_setup
       # Also unfiltered: the deploy scripts decide what production runs, so a drift
       # between the service registry and k8s/prod must fail on the branch that
       # introduces it, not on the promotion that trips over it.
