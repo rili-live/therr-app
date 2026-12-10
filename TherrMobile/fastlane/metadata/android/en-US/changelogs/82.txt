@@ -1,0 +1,6 @@
+What's new:
+• Checking in feels better: the button animates, your streak counts up and the habit slides into place
+• Lost a streak of 3+ days? Plus can bring it back within 48 hours, right from your dashboard
+• Requests to join your open pact are easier to review, with a link to each person's profile
+• Log out of all your devices at once from Manage Account
+• Message times now show in your own time zone
