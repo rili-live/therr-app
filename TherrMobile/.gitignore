@@ -70,6 +70,11 @@ buck-out/
 # Bundle artifact
 *.jsbundle
 
+# Signed release builds (Android Studio writes them to android/app/release/). Never commit
+# one: each is ~80 MB, and 188 past versions are most of this repo's history.
+*.aab
+*.apk
+
 # Ruby / CocoaPods
 **/Pods/
 /vendor/bundle/
