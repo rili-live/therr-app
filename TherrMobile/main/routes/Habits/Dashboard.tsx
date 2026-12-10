@@ -32,7 +32,7 @@ import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
 import {
     clearPendingStreakRepair, getRepairHoursLeft, IPendingStreakRepair, isNothingToRepairError, loadPendingStreakRepair,
-    readStreakBroken, requestStreakRepair, savePendingStreakRepair,
+    readStreakBroken, rememberStreakBroken, requestStreakRepair, savePendingStreakRepair,
 } from '../../utilities/streakRepair';
 import { getFreezeConsumed, getStreakSavedByFreeze } from '../../utilities/streakFreezes';
 import { getApiErrorMessage, readApiError } from '../../utilities/apiErrorMessage';
@@ -379,7 +379,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     }
 
     loadStreakRepairOffer = () => {
-        loadPendingStreakRepair()
+        loadPendingStreakRepair(this.props.user?.details?.id)
             .then((pendingStreakRepair) => { if (!this.isUnmounted) { this.setState({ pendingStreakRepair }); } })
             .catch(() => null);
     };
@@ -850,7 +850,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 onHabitCheckinCompleted({ dayKey: today });
 
                 confirmed.soloGraceLock = !!readSoloGraceLockOnCheckin(checkin);
-                const streakBroken = readStreakBroken(checkin, habitGoal.name);
+                const streakBroken = readStreakBroken(checkin, this.props.user?.details?.id, habitGoal.name);
                 if (streakBroken) {
                     this.setState({ pendingStreakRepair: streakBroken });
                     savePendingStreakRepair(streakBroken).catch(() => null);
@@ -933,7 +933,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      */
     syncQueuedCheckins = () => {
         // Only this account's queued check-ins are sent: the queue outlives a logout (#3330).
-        drainCheckinQueue(AsyncStorage, this.props.user?.details?.id, (queued) => this.props.createCheckin(queued))
+        drainCheckinQueue(AsyncStorage, this.props.user?.details?.id, async (queued) => {
+            const checkin = await this.props.createCheckin(queued);
+            // A replayed check-in can reset a streak too, and only its response says so.
+            rememberStreakBroken(checkin, this.props.user?.details?.id);
+            return checkin;
+        })
             .then(({ sent, refused }) => {
                 if (this.isUnmounted || (!sent.length && !refused.length)) {
                     return;
@@ -942,6 +947,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     showToast.success({ text1: this.translate('pages.habits.checkinToast.syncedTitle') });
                 }
                 this.handleRefresh();
+                this.loadStreakRepairOffer();
                 const refusal = refused.find(({ error }) => isRefusedCheckinError(error));
                 const paywallParams = refusal ? getHabitCapPaywallParams(refusal.error, 'dashboard-checkin') : null;
                 if (paywallParams) {
@@ -1797,10 +1803,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return null;
         }
 
-        const habitName = pendingStreakRepair.habitName || '';
-        const title = this.translate('pages.habits.streakRepair.title', {
-            count: pendingStreakRepair.streakBefore, habitName,
-        });
+        // A check-in from a push button does not know the habit's name.
+        const { habitName, streakBefore } = pendingStreakRepair;
+        const title = habitName
+            ? this.translate('pages.habits.streakRepair.title', { count: streakBefore, habitName })
+            : this.translate('pages.habits.streakRepair.titleNoHabit', { count: streakBefore });
         const hours = getRepairHoursLeft(pendingStreakRepair);
 
         if (this.isHabitsPlusEntitled()) {

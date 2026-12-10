@@ -1298,7 +1298,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                     hasProof: false,
                 });
                 onHabitCheckinCompleted({ dayKey: today });
-                rememberStreakBroken(checkin, this.getHabitGoal()?.name);
+                rememberStreakBroken(checkin, this.props.user?.details?.id, this.getHabitGoal()?.name);
 
                 // A freeze was spent covering a day this user missed. Say so here rather than
                 // leaving them to infer it from a streak number that did not drop — this is the

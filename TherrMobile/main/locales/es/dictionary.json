@@ -2505,6 +2505,7 @@
             },
             "streakRepair": {
                 "title": "Tu racha de {count} días en {habitName} se rompió",
+                "titleNoHabit": "Tu racha de {count} días se rompió",
                 "plusBody": "Tu Plus puede recuperarla. Toca para repararla (quedan {hours} h).",
                 "freeBody": "Plus puede recuperarla en 48 horas. Quedan {hours} h.",
                 "successTitle": "Racha recuperada",

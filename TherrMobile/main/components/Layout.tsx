@@ -536,6 +536,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // Anything still queued belongs to the account that just left; the next
                 // sign-in fetches its own.
                 celebrationQueue.reset();
+                // "Log out of all devices" and account deletion sign out without this.logout, so
+                // the widget is cleared here too. It must not keep showing this account's rank.
+                clearHabitsWidget();
                 this.hasLoadedAchievementsThisSession = false;
             }
         }
@@ -2161,7 +2164,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     ...(checkinPactId ? { pactId: checkinPactId } : {}),
                     status: 'completed',
                 }).then((checkin: any) => {
-                    rememberStreakBroken(checkin);
+                    rememberStreakBroken(checkin, this.props.user?.details?.id);
                     // The push quick-action is a real check-in and the highest-
                     // retention one there is — the user never opened the app.
                     // Omitting it here would make the notification loop look

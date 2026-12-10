@@ -2505,6 +2505,7 @@
             },
             "streakRepair": {
                 "title": "Ta série de {count} jours sur {habitName} s'est brisée",
+                "titleNoHabit": "Ta série de {count} jours s'est brisée",
                 "plusBody": "Ton Plus peut la ramener. Touche pour la réparer (encore {hours} h).",
                 "freeBody": "Plus peut la ramener dans les 48 heures. Encore {hours} h.",
                 "successTitle": "Série restaurée",

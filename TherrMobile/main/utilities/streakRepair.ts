@@ -12,6 +12,10 @@ import axios from 'axios';
  * restart both happen inside the window.
  *
  * A server that predates `streakBroken` sends nothing, which reads as "no break".
+ *
+ * The stored offer carries the id of the account whose streak broke, because it outlives a logout
+ * (like the check-in queue, #3330). Without an owner the next account to sign in on the device saw
+ * someone else's habit, and could buy Plus for a repair the server then refuses (403).
  */
 
 /** Below this, a lost run is not worth an ask: a 1–2 day streak is a fresh start. */
@@ -20,6 +24,8 @@ export const MIN_REPAIR_OFFER_STREAK = 3;
 export const PENDING_STREAK_REPAIR_STORAGE_KEY = 'habitsPendingStreakRepair';
 
 export interface IPendingStreakRepair {
+    /** The account whose streak broke. Only that account is ever shown the offer. */
+    userId: string;
     streakId: string;
     streakBefore: number;
     /** ISO timestamp; the server refuses the repair after it. */
@@ -30,17 +36,20 @@ export interface IPendingStreakRepair {
 const isUsable = (repair: IPendingStreakRepair | null | undefined, now: number): repair is IPendingStreakRepair => !!repair
     && typeof repair.streakId === 'string'
     && !!repair.streakId
+    && !!repair.userId
     && Number(repair.streakBefore) >= MIN_REPAIR_OFFER_STREAK
     && new Date(repair.repairableUntil).getTime() > now;
 
 /** The repair offer a check-in response carries, or null when there is none worth making. */
 export const readStreakBroken = (
     checkin: any,
+    userId: string | null | undefined,
     habitName?: string,
     now: number = Date.now(),
 ): IPendingStreakRepair | null => {
     const broken = checkin?.streakBroken;
-    const candidate = broken ? {
+    const candidate = broken && userId ? {
+        userId,
         streakId: broken.streakId,
         streakBefore: Number(broken.streakBefore),
         repairableUntil: broken.repairableUntil,
@@ -62,13 +71,19 @@ export const savePendingStreakRepair = (repair: IPendingStreakRepair): Promise<v
 export const clearPendingStreakRepair = (): Promise<void> => AsyncStorage
     .removeItem(PENDING_STREAK_REPAIR_STORAGE_KEY);
 
-/** The stored offer while it can still be used; an expired or unreadable one is dropped. */
-export const loadPendingStreakRepair = async (now: number = Date.now()): Promise<IPendingStreakRepair | null> => {
+/**
+ * The signed-in user's stored offer while it can still be used; an expired or unreadable one is
+ * dropped. Another account's offer reads as none but stays stored, so its owner still finds it.
+ */
+export const loadPendingStreakRepair = async (
+    userId: string | null | undefined,
+    now: number = Date.now(),
+): Promise<IPendingStreakRepair | null> => {
     try {
         const raw = await AsyncStorage.getItem(PENDING_STREAK_REPAIR_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : null;
         if (isUsable(parsed, now)) {
-            return parsed;
+            return parsed.userId === userId ? parsed : null;
         }
         if (raw) {
             await clearPendingStreakRepair();
@@ -98,8 +113,8 @@ export const isNothingToRepairError = (err: any): boolean => err?.response?.stat
  * push quick action): store the offer so the dashboard shows it when it next gains
  * focus. Never throws — a check-in's success path must not fail on it.
  */
-export const rememberStreakBroken = (checkin: any, habitName?: string): void => {
-    const repair = readStreakBroken(checkin, habitName);
+export const rememberStreakBroken = (checkin: any, userId: string | null | undefined, habitName?: string): void => {
+    const repair = readStreakBroken(checkin, userId, habitName);
     if (repair) {
         savePendingStreakRepair(repair).catch(() => null);
     }
