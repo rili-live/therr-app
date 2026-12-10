@@ -18,7 +18,7 @@ import handleHttpError from '../utilities/handleHttpError';
 import * as globalConfig from '../../../../global-config';
 import Store from '../store';
 import translate from '../utilities/translator';
-import { createSessionTokensAfterPasswordChange, updatePassword } from '../utilities/passwordUtils';
+import { canClientAdoptSessionTokens, createSessionTokensAfterPasswordChange, updatePassword } from '../utilities/passwordUtils';
 import syncDeviceTokenForBrand from '../utilities/syncDeviceTokenForBrand';
 import handleContentAlgorithmChange from '../utilities/handleContentAlgorithmChange';
 import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../utilities/sendEmailAndOrPushNotification';
@@ -1020,8 +1020,10 @@ const updateUser = (req, res) => {
                         .then(async (results) => {
                             const user = results[0];
                             // The password change (if any) has already committed, so this row
-                            // carries its new tokenVersion. Mint before the credentials go.
-                            const sessionTokens = passwordResult
+                            // carries its new tokenVersion. Mint before the credentials go. Mobile
+                            // builds that predate token adoption would persist the refresh token
+                            // inside their saved user record, so they get none (#3389).
+                            const sessionTokens = passwordResult && canClientAdoptSessionTokens(req.headers, brandVariation)
                                 ? await createSessionTokensAfterPasswordChange(user, brandVariation)
                                 : {};
                             // Remove credentials from object

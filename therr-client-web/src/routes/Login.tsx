@@ -3,6 +3,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import qs from 'qs';
 import { IUserState } from 'therr-react/types';
+import { getStoredAttribution } from 'therr-react/utilities/attribution';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import { Location, NavigateFunction } from 'react-router-dom';
 import LoginForm from '../components/forms/LoginForm';
@@ -108,7 +109,12 @@ export class LoginComponent extends React.Component<ILoginProps, ILoginState> {
             userEmail: ssoData.userEmail,
             hasIdToken: !!ssoData.idToken,
         });
-        return this.props.login(ssoData, { google: ssoData.idToken })
+        // Google sign-in from this page creates the account when none exists, so it carries the
+        // session's attribution. The server ignores it on a returning login (#3384).
+        return this.props.login({
+            ...ssoData,
+            userAcquisition: getStoredAttribution() || undefined,
+        }, { google: ssoData.idToken })
             .then((result: any) => {
                 console.log('[LoginSSO] Login succeeded', result); // eslint-disable-line no-console
                 return result;

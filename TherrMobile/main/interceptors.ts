@@ -88,12 +88,16 @@ const handleLogout = (store) => {
     }
 };
 
-const attemptRefresh = (store) => {
+// `hasRetriedWithNewerToken` caps the stored-token re-read below at one extra attempt per refresh.
+const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
+    let usedRefreshToken: string | null = null;
+
     SecureStorage.getItem('therrRefreshToken')
         .then((refreshToken) => {
             if (!refreshToken) {
                 throw new Error('No refresh token available');
             }
+            usedRefreshToken = refreshToken;
 
             const storedUser = store.getState().user;
             const rememberMe = storedUser?.settings?.rememberMe;
@@ -150,7 +154,19 @@ const attemptRefresh = (store) => {
                 }
             }
         })
-        .catch((refreshErr) => {
+        .catch(async (refreshErr) => {
+            if (isAuthFailure(refreshErr) && !hasRetriedWithNewerToken && usedRefreshToken) {
+                // A password change revokes this device's tokens too, and hands it new ones that
+                // `adoptSessionTokens` stores a moment later. A 401 landing in that window refreshes
+                // with the revoked token. If the stored token changed while we were refreshing,
+                // try once more with it before treating the failure as a sign-out (#3388).
+                const currentRefreshToken = await SecureStorage.getItem('therrRefreshToken').catch(() => null);
+                if (currentRefreshToken && currentRefreshToken !== usedRefreshToken) {
+                    attemptRefresh(store, true);
+                    return;
+                }
+            }
+
             if (isAuthFailure(refreshErr)) {
                 // Definitive auth failure (expired/invalid refresh token, blocked user)
                 isRefreshing = false;
@@ -165,7 +181,7 @@ const attemptRefresh = (store) => {
                     console.log(`[Interceptor] Refresh failed (transient), retry ${refreshRetryCount}/${MAX_REFRESH_RETRIES}`);
                 }
                 setTimeout(() => {
-                    attemptRefresh(store);
+                    attemptRefresh(store, hasRetriedWithNewerToken);
                 }, REFRESH_RETRY_DELAY);
             } else {
                 // Exhausted retries — reject queued requests but do NOT logout

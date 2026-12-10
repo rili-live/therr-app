@@ -410,7 +410,35 @@ export default (
             });
         });
 
-        const pushNotificationPromise: Promise<any> = config.shouldSendPushNotification
+        // No registration for this brand means there is nothing to address. Sending anyway is
+        // what made "Exactly one of topic, token or condition is required" the most frequent
+        // push-service 5xx (#3391): FCM rejects a tokenless message, the push service answers
+        // 502, and the noise buries real delivery failures. The email above still goes out.
+        // The notification queue worker makes the same call before it gets here
+        // (markSkipped 'no-device-token'); this covers the request-path callers.
+        if (config.shouldSendPushNotification && !resolvedDeviceToken) {
+            logSpan({
+                level: 'info',
+                messageOrigin: 'API_SERVER',
+                messages: ['Push skipped: recipient has no device token for this brand'],
+                traceArgs: {
+                    'pushNotification.skipReason': 'no-device-token',
+                    'pushNotification.type': type,
+                    'pushNotification.brandVariation': brandVariation,
+                    'user.id': toUserId,
+                    source: 'users-service',
+                },
+            });
+
+            // The queue worker has already found a token for this row, so reaching here means the
+            // second lookup failed (a read error also resolves to null) or the token was just
+            // removed. Resolving would mark an unsent row 'sent'; throwing lets the next attempt decide.
+            if (config.shouldThrowOnError) {
+                throw new Error('no-device-token: push was not sent');
+            }
+        }
+
+        const pushNotificationPromise: Promise<any> = config.shouldSendPushNotification && resolvedDeviceToken
             ? internalRestRequest({
                 headers,
             }, {

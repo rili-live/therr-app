@@ -6,6 +6,7 @@ import { hashPassword, createUserToken, createRefreshToken } from './userHelpers
 import decryptIntegrationsAccess from './decryptIntegrationsAccess';
 import Store from '../store';
 import { sendPasswordChangeEmail } from '../api/email';
+import { compareAppVersions, isValidAppVersion } from './appVersionPolicy';
 
 export interface IValidatePasswordArgs {
     hashedPassword?: string;
@@ -144,7 +145,47 @@ const createSessionTokensAfterPasswordChange = async (dbUser: any, brandVariatio
     };
 };
 
+// `x-platform` values a mobile build sends: `Platform.OS` today, the literal 'mobile' before that.
+const MOBILE_PLATFORMS = ['ios', 'android', 'mobile'];
+
+/**
+ * First mobile build, per brand, whose therr-react adopts the tokens `PUT /users/:id` answers a
+ * password change with (#3376). Older builds spread the whole response into the `therrUser` record
+ * they persist, so a refresh token handed to them ends up in user storage next to the profile
+ * instead of under its own key, and stays there (#3389). They are signed out at their next request
+ * either way, so withholding the tokens costs them nothing.
+ *
+ * Each is the version after the last one cut before #3376 merged (therr 3.18.8 on 2026-12-07,
+ * habits 1.39.1 on niche/HABITS-general). A brand missing here gets no tokens on mobile.
+ */
+const SESSION_TOKEN_ADOPTION_MIN_VERSION: { [brand: string]: string } = {
+    therr: '3.18.9',
+    habits: '1.39.2',
+};
+
+/**
+ * Whether a password-changing `PUT /users/:id` may put new session tokens in its response.
+ * Web (and anything that is not a mobile build) ships with the server, so it always may.
+ */
+const canClientAdoptSessionTokens = (requestHeaders: any, brandVariation?: string): boolean => {
+    const headers = requestHeaders || {};
+    const platform = String(headers['x-platform'] || '').toLowerCase().trim();
+    const isMobile = MOBILE_PLATFORMS.includes(platform) || !!headers['x-app-os'];
+    if (!isMobile) {
+        return true;
+    }
+
+    const minVersion = SESSION_TOKEN_ADOPTION_MIN_VERSION[brandVariation || ''];
+    const appVersion = headers['x-app-version'];
+    if (!minVersion || !isValidAppVersion(appVersion)) {
+        return false;
+    }
+
+    return compareAppVersions(appVersion, minVersion) >= 0;
+};
+
 export {
+    canClientAdoptSessionTokens,
     createSessionTokensAfterPasswordChange,
     updatePassword,
     validatePassword,

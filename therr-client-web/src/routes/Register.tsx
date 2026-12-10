@@ -97,7 +97,12 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
             userEmail: ssoData.userEmail,
             hasIdToken: !!ssoData.idToken,
         });
-        return this.props.login(ssoData, { google: ssoData.idToken })
+        // A first Google sign-in creates the account through the login endpoint, so it carries the
+        // same attribution the e-mail form sends. The server ignores it on a returning login (#3384).
+        return this.props.login({
+            ...ssoData,
+            userAcquisition: getStoredAttribution() || undefined,
+        }, { google: ssoData.idToken })
             .then((result: any) => {
                 console.log('[RegisterSSO] Login succeeded', result); // eslint-disable-line no-console
                 return result;
