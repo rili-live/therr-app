@@ -73,6 +73,28 @@ describe('resolveDeviceTokenForBrand', () => {
         expect(result).to.equal(null);
     });
 
+    it('rejects with the store error when the caller opts in with shouldThrowOnError', async () => {
+        // The queue worker's opt-in (#3403): it must tell a failed read from "no device".
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').rejects(new Error('db down'));
+
+        let caught: any;
+        try {
+            await resolveDeviceTokenForBrand('habits', 'user-1', { shouldThrowOnError: true });
+        } catch (err) {
+            caught = err;
+        }
+
+        expect(caught?.message).to.equal('db down');
+    });
+
+    it('still resolves null for no registration when shouldThrowOnError is set', async () => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([]);
+
+        const result = await resolveDeviceTokenForBrand('habits', 'user-1', { shouldThrowOnError: true });
+
+        expect(result).to.equal(null);
+    });
+
     it('returns null without querying when brand is empty', async () => {
         // An absent brand is a caller bug. It used to resolve the shared legacy column,
         // which is exactly how a brandless producer leaked into the Therr app.
