@@ -702,7 +702,8 @@ The plan for getting the iOS app building again, Therr first on `general` and th
 Habits on `niche/HABITS-general`, lives in `docs/IOS_BUILDOUT_PLAN.md`. Its 20 tickets are
 sub-issues of #3209 (IOS-01 → IOS-20, #3210–#3229). The code work is tracked there. Only the
 steps that need a person holding credentials are listed here. Five older iOS bullets in this
-file now point at the ticket that closes them.
+file now point at the ticket that closes them. Run `/ios-buildout` to continue the work;
+`/work-plan` treats #3209 as one candidate and defers to that skill.
 
 - [ ] **Check the Apple Developer Program membership for team `22AN4MZ6H5`** (active, lapsed,
   renewal date) and whether App Store listing `id1569988763` still exists. Everything in Phase 3
