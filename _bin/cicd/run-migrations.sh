@@ -202,13 +202,21 @@ report_out_of_scope()
 }
 
 # Echoes the name of a running pod for a service, or nothing.
+#
+# A pod that is shutting down still reports phase=Running until its containers exit, and
+# `kubectl rollout status` returns while the old pod is still draining. Only its
+# deletionTimestamp tells the two apart, and a field selector cannot test for one.
+# Picking the old pod is wrong both ways: an exec into it can die partway, and if it
+# survives, `migrate:latest` runs the *old* image's migrations, finds none pending, and
+# reports success with the new one never applied.
 pod_for()
 {
   local COMPONENT=$1
 
   kubectl get pods -l "component=$COMPONENT" \
     --field-selector=status.phase=Running \
-    -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true
+    -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.deletionTimestamp}{"\n"}{end}' 2>/dev/null \
+    | awk -F'\t' '$1 != "" && $2 == "" && !found { print $1; found = 1 }' || true
 }
 
 run_service_migrations()
