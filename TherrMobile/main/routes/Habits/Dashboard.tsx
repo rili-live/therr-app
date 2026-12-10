@@ -65,6 +65,7 @@ import {
 } from './pactState';
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
+import { CHECKIN_SETTLE_MS } from '../../components/Motion/motion';
 import SlidingCell from '../../components/Motion/SlidingCell';
 import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
 import { getOpenPause } from './habitPause';
@@ -149,7 +150,15 @@ export const didTodayProgressInputsChange = (prevHabits: any, nextHabits: any): 
 
 type IHabitsRow =
     | { key: string; kind: 'sectionTitle'; title: string }
-    | { key: string; kind: 'habit'; entry: IHabitWithPactState; isAwaitingPartner: boolean; risk?: HabitRisk };
+    | { key: string; kind: 'habit'; entry: IHabitWithPactState; isAwaitingPartner: boolean; risk?: HabitRisk; isSettling?: boolean };
+
+/** The live habits' order, frozen while a check-in's own animation plays. Replaced, never mutated. */
+interface IOrderHold {
+    /** Goal ids, top first, as they were when the first of these check-ins was tapped. */
+    goalIds: string[];
+    /** The habits just checked in. */
+    settlingGoalIds: string[];
+}
 
 interface IHabitsDashboardDispatchProps {
     getUserGoals: Function;
@@ -270,6 +279,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     private unsubscribeNavigationListener: any;
     private unsubscribeReconnect: (() => void) | null = null;
     private appStateListener: { remove: () => void } | null = null;
+    /** Set by a check-in on this screen until its row may move; see `holdOrderForCheckin`. */
+    private orderHold: IOrderHold | null = null;
+    private orderHoldTimeout: ReturnType<typeof setTimeout> | null = null;
     /** The app has been in the background since it was last active; see `handleAppStateChange`. */
     private wasBackgrounded = false;
     private isUnmounted = false;
@@ -306,6 +318,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         todayCheckins: any;
         activeStreaks: any;
         userId?: string;
+        hold: IOrderHold | null;
         split: { live: IHabitWithPactState[]; pending: IHabitWithPactState[] };
         rows: IHabitsRow[];
     } | null = null;
@@ -400,6 +413,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         if (this.unsubscribeReconnect) {
             this.unsubscribeReconnect();
             this.unsubscribeReconnect = null;
+        }
+        if (this.orderHoldTimeout) {
+            clearTimeout(this.orderHoldTimeout);
+            this.orderHoldTimeout = null;
         }
         this.appStateListener?.remove();
         this.appStateListener = null;
@@ -690,6 +707,33 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         }
     };
 
+    /**
+     * Keeps every habit where it is until the tapped button has finished turning "done". The
+     * optimistic write re-sorts the list on the tap itself, which carried the card away before its
+     * tick was drawn and slid the next one up in its place.
+     *
+     * The whole order is held, not just this row, so no other Check In button moves under a finger
+     * either. A second check-in restarts the wait, and the rows then move together.
+     */
+    holdOrderForCheckin = (habitGoalId: string) => {
+        this.orderHold = {
+            goalIds: this.orderHold?.goalIds || this.getHabitsRows()
+                .reduce<string[]>((ids, row) => (row.kind === 'habit' ? [...ids, row.entry.goal.id] : ids), []),
+            settlingGoalIds: [...(this.orderHold?.settlingGoalIds || []), habitGoalId],
+        };
+        if (this.orderHoldTimeout) {
+            clearTimeout(this.orderHoldTimeout);
+        }
+        this.orderHoldTimeout = setTimeout(() => {
+            this.orderHoldTimeout = null;
+            this.orderHold = null;
+            if (!this.isUnmounted) {
+                // The hold is part of the rows' memo key, so a render is all it takes.
+                this.setState({});
+            }
+        }, CHECKIN_SETTLE_MS);
+    };
+
     goToAchievements = () => {
         this.props.navigation.navigate('Achievements');
     };
@@ -867,6 +911,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const optimisticCheckin = buildOptimisticCheckin(habitGoalId, today);
         // Before the write: it compares today with and without this check-in.
         this.reactToCheckin(optimisticCheckin);
+        // Before it too: it records the order the write is about to change.
+        this.holdOrderForCheckin(habitGoalId);
         markCheckinOptimistic?.(optimisticCheckin);
         replaceActiveStreaks?.(applyOptimisticStreak(previousStreaks, habitGoalId, today));
 
@@ -1446,6 +1492,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const todayCheckins = habits.todayCheckins || EMPTY_LIST;
         const activeStreaks = habits.activeStreaks || EMPTY_LIST;
         const userId = user.details?.id;
+        const hold = this.orderHold;
         const memo = this.habitsRowsMemo;
 
         if (memo
@@ -1455,7 +1502,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             && memo.userHabits === userHabits
             && memo.todayCheckins === todayCheckins
             && memo.activeStreaks === activeStreaks
-            && memo.userId === userId) {
+            && memo.userId === userId
+            && memo.hold === hold) {
             return memo;
         }
 
@@ -1469,6 +1517,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             todayCheckins,
             activeStreaks,
             userId,
+            hold,
             split,
             rows: this.buildHabitsRows(split),
         };
@@ -1551,12 +1600,23 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     }),
                 };
             });
-            sortByHabitRisk(ranked, (item) => item).forEach(({ entry, risk }) => rows.push({
+            const sorted = sortByHabitRisk(ranked, (item) => item);
+            const hold = this.orderHold;
+            if (hold) {
+                // A habit that arrived during the hold has no held place, so it goes last for now.
+                const heldIndex = ({ entry }: typeof sorted[number]) => {
+                    const index = hold.goalIds.indexOf(entry.goal.id);
+                    return index === -1 ? hold.goalIds.length : index;
+                };
+                sorted.sort((a, b) => heldIndex(a) - heldIndex(b));
+            }
+            sorted.forEach(({ entry, risk }) => rows.push({
                 key: `habit-${entry.goal.id}`,
                 kind: 'habit',
                 entry,
                 isAwaitingPartner: false,
                 risk,
+                isSettling: !!hold?.settlingGoalIds.includes(entry.goal.id),
             }));
         }
 
@@ -1985,7 +2045,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 })}
                 onPress={() => this.handleHabitPress(goal)}
                 onCheckin={() => this.handleCheckin(goal)}
-                onAddCheckinDetail={() => this.handleAddCheckinDetail(goal)}
+                // Offered once the card settles: the extra row makes the card taller, which would
+                // push the ones below it down just before they slide up.
+                onAddCheckinDetail={item.isSettling ? undefined : () => this.handleAddCheckinDetail(goal)}
                 isCheckinLoading={checkinLoadingIds.has(goal.id)}
                 showStreak={true}
                 isAwaitingPartner={item.isAwaitingPartner}
@@ -2274,7 +2336,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         keyExtractor={(item: any) => item.key || item.id}
                         renderItem={this.renderRow}
                         // A check-in moves its habit from "at risk" to "done" (`sortByHabitRisk`), so
-                        // the row just tapped changes place; this slides it there.
+                        // the row just tapped changes place; this slides it there, once its button
+                        // has finished (`holdOrderForCheckin`).
                         CellRendererComponent={SlidingCell}
                         // Required, not defensive. VirtualizedList's CellRenderer is a
                         // PureComponent that is handed only `item`, `index` and `renderItem`
