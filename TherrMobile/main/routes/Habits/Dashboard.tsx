@@ -371,7 +371,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         }
 
         // A check-in moved the numerator, or a habit started, archived or lost its pact moved
-        // the denominator — keep the widget's "2/3" in step with the progress card either way.
+        // the denominator — keep the widget's "2/3" in step with the header ring either way.
         // The daily streak too: its `isAtStakeToday` is the streak widget's evening warning.
         if (this.widgetBoards && (didTodayProgressInputsChange(prevProps.habits, this.props.habits)
             || prevProps.habits?.dailyStreak !== this.props.habits?.dailyStreak)) {

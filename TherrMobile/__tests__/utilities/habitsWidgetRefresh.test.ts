@@ -199,12 +199,15 @@ describe('refreshHabitsWidgetInBackground', () => {
         expect(published().labels.todayProgress).toBe('Nothing due today');
     });
 
-    it('sends the stored session on every request, and the device zone on the today read', async () => {
+    it('sends the stored session on every request, and the device zone on the reads that decide today', async () => {
         await loadModule().default();
 
         const urls = calledUrls();
         expect(urls.every((url) => url.startsWith('https://api.example.com/v1/users-service/'))).toBe(true);
         expect(urls.find((url) => url.includes('checkins/today'))).toContain('timeZone=America%2FChicago');
+        // Rest days come from this one. Without the zone an account with no saved one gets the
+        // server's fallback day, and a habit due today drops out of the widget's total.
+        expect(urls.find((url) => url.includes('habits/user-habits'))).toContain('timeZone=America%2FChicago');
         expect(urls.find((url) => url.includes('scope=connections'))).toContain('limit=3');
         expect(urls.find((url) => url.includes('scope=global'))).toContain('limit=3');
         mockFetch.mock.calls.forEach(([, init]: any) => {

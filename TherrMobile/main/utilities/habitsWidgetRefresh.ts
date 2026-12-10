@@ -147,6 +147,16 @@ const buildDailyStreakPath = (): string => {
     return `/users-service/habits/daily-streak/me${timeZone ? `?timeZone=${encodeURIComponent(timeZone)}` : ''}`;
 };
 
+/**
+ * The tracking registry. Its `weekProgress` says whether today is a rest day or the week's target
+ * is already met, which decides the widget's total — so it must be asked about the same day as the
+ * check-ins above, or the two halves of "1/2" describe different days.
+ */
+const buildUserHabitsPath = (): string => {
+    const timeZone = getDeviceTimeZone();
+    return `/users-service/habits/user-habits${timeZone ? `?timeZone=${encodeURIComponent(timeZone)}` : ''}`;
+};
+
 const isBoard = (result: IJsonResult): boolean => result.ok && typeof result.data?.currentUser?.rank === 'number';
 
 const asList = (value: any): any[] => (Array.isArray(value) ? value : []);
@@ -178,7 +188,7 @@ const refreshHabitsWidgetInBackground = async (
         getJson('/users-service/habits/goals', session),
         getJson('/users-service/habits/pacts/active', session),
         getJson('/users-service/habits/pacts', session),
-        getJson('/users-service/habits/user-habits', session),
+        getJson(buildUserHabitsPath(), session),
         getJson(buildDailyStreakPath(), session),
     ]);
 
