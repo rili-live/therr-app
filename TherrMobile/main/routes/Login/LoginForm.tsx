@@ -38,7 +38,7 @@ import {
     IRememberedProfile,
 } from '../../utilities/rememberedProfiles';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSSOErrorCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
 
 export type { ISSOUserDetails };
 
@@ -260,9 +260,14 @@ export class LoginFormComponent extends React.Component<
         if (ssoUserDetails) {
             // "Continue with Google" on the sign-in screen creates the account for a new user, so
             // it carries a stored invite too (#3259). The server reads it only on a first sign-up.
-            getSsoInviteFields(AsyncStorage).then((inviteFields) => this.onSubmit({
+            // Same for the install referrer, recorded as the signup's acquisition (#3384).
+            Promise.all([
+                getSsoInviteFields(AsyncStorage),
+                getSsoAcquisitionFields(),
+            ]).then(([inviteFields, acquisitionFields]) => this.onSubmit({
                 ...ssoUserDetails,
                 ...inviteFields,
+                ...acquisitionFields,
             }));
         } else {
             // TODO: RMOBILE-26: Add UI alert message

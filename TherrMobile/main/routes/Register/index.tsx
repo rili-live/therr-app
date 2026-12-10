@@ -32,7 +32,7 @@ import LanguageSelector from '../../components/LanguageSelector';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSSOErrorCopy } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy } from '../../utilities/ssoLogin';
 import eula from '../Map/EULA';
 
 interface IRegisterDispatchProps {
@@ -238,11 +238,15 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
         // A first Google/Apple sign-in is a sign-up, so it carries the invite that brought the
         // user here (#3259) — an `/invite/<username>` link lands on this screen with the SSO
         // buttons leading, and without this the invitee is never connected to their friend.
-        getSsoInviteFields(AsyncStorage, {
-            inviteCode: this.props.route?.params?.inviteCode,
-            inviteToken: this.props.route?.params?.inviteToken,
-        })
-            .then((inviteFields) => this.props.login({ ...ssoUserDetails, ...inviteFields }, {
+        // It also carries the install referrer, recorded as the signup's acquisition (#3384).
+        Promise.all([
+            getSsoInviteFields(AsyncStorage, {
+                inviteCode: this.props.route?.params?.inviteCode,
+                inviteToken: this.props.route?.params?.inviteToken,
+            }),
+            getSsoAcquisitionFields(),
+        ])
+            .then(([inviteFields, acquisitionFields]) => this.props.login({ ...ssoUserDetails, ...inviteFields, ...acquisitionFields }, {
                 googleSSOIdToken: ssoUserDetails.idToken,
             }))
             .catch((error: any) => {

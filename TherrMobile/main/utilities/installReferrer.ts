@@ -99,6 +99,9 @@ const UTM_KEYS: [keyof IMobileUserAcquisition, string][] = [
     ['utmTerm', 'utm_term'],
 ];
 
+/** GA4/Play's "no value" placeholder, raw, unparenthesized or still URL-encoded. */
+const NOT_SET_RE = /^\(?not( |%20|\+)set\)?$/i;
+
 const truncate = (value: string | null | undefined, max: number): string | undefined => {
     if (!value) return undefined;
     const trimmed = String(value).trim();
@@ -112,11 +115,15 @@ const truncate = (value: string | null | undefined, max: number): string | undef
  *   utm_source=google-play&utm_medium=organic
  *   utm_source=google&utm_medium=cpc&utm_campaign=fwh-app-us-installs-2026q3
  *
- * Two values are deliberately NOT treated as attribution:
- *   `utm_source=google-play&utm_medium=organic` — Play's own placeholder for an
- *     install that came from browsing the store. Recording it would relabel
- *     every organic install as a campaign named "google-play".
- *   `not%20set` / `not set` — what Play returns when it has nothing.
+ * An organic install — `utm_source=google-play&utm_medium=organic`, Play's own
+ * value for someone who browsed the store — IS recorded, as `google-play /
+ * organic` with no campaign (#3384). It used to be dropped, which made "organic
+ * install" look exactly like "attribution was never captured" in
+ * `main."userAcquisition"`. It carries no `utmCampaign`, so the per-campaign
+ * reads (which filter on that column) still never see it.
+ *
+ * "Nothing" is still null: an empty string, Play's bare `not set` / `not%20set`,
+ * and a referrer whose every parameter is a `(not set)` placeholder.
  *
  * Exported and pure so the parsing rules are testable without an emulator,
  * which is the only way they get tested at all.
@@ -124,7 +131,7 @@ const truncate = (value: string | null | undefined, max: number): string | undef
 export const parseInstallReferrer = (referrer?: string | null): IMobileUserAcquisition | null => {
     const raw = typeof referrer === 'string' ? referrer.trim() : '';
 
-    if (!raw || raw === 'not set' || raw === 'not%20set') return null;
+    if (!raw || NOT_SET_RE.test(raw)) return null;
 
     const acquisition: IMobileUserAcquisition = { surface: 'mobile' };
     // Parsed at full length, and only what is *kept* is capped below. Truncating
@@ -137,16 +144,19 @@ export const parseInstallReferrer = (referrer?: string | null): IMobileUserAcqui
     // split does not, and is available in React Native's runtime.
     const params = new URLSearchParams(raw);
 
+    // `utm_source=(not%20set)&utm_medium=(not%20set)` says nothing at all; storing it
+    // made rows look attributed that were not (#3384).
+    const values = Array.from(params.values()).map((value) => value.trim());
+    if (values.length && values.every((value) => NOT_SET_RE.test(value))) {
+        return null;
+    }
+
     UTM_KEYS.forEach(([field, param]) => {
         const value = truncate(params.get(param), MAX_UTM_LENGTH);
-        if (value) {
+        if (value && !NOT_SET_RE.test(value)) {
             (acquisition as any)[field] = value;
         }
     });
-
-    if (acquisition.utmSource === 'google-play' && acquisition.utmMedium === 'organic') {
-        return null;
-    }
 
     // Kept whether or not a campaign was found. An unrecognised referrer is
     // still evidence about where installs come from, and the column exists.

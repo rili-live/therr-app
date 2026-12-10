@@ -44,12 +44,20 @@ describe('parseInstallReferrer', () => {
     });
 
     describe('an organic install', () => {
-        it('does not turn Play\'s own placeholder into a campaign', () => {
-            // utm_source=google-play&utm_medium=organic is what Play sends for
-            // someone who browsed the store. Recording it would relabel every
-            // organic install as a campaign named "google-play" and make the
-            // paid cohort unfindable.
-            expect(parseInstallReferrer(PLAY_ORGANIC)).toBeNull();
+        it('records Play\'s organic value as google-play / organic, with no campaign (#3384)', () => {
+            // Dropping it made "organic install" indistinguishable from "attribution never
+            // captured". No utmCampaign, so per-campaign reads still never count it.
+            const parsed = parseInstallReferrer(PLAY_ORGANIC);
+
+            expect(parsed).toMatchObject({ utmSource: 'google-play', utmMedium: 'organic', surface: 'mobile' });
+            expect(parsed?.utmCampaign).toBeUndefined();
+        });
+
+        it('keeps the real fields and drops a not-set one', () => {
+            const parsed = parseInstallReferrer('utm_source=google&utm_medium=cpc&utm_campaign=(not%20set)');
+
+            expect(parsed).toMatchObject({ utmSource: 'google', utmMedium: 'cpc' });
+            expect(parsed?.utmCampaign).toBeUndefined();
         });
 
         it.each([
@@ -59,6 +67,9 @@ describe('parseInstallReferrer', () => {
             ['whitespace', '   '],
             ['Play\'s literal not-set', 'not set'],
             ['Play\'s encoded not-set', 'not%20set'],
+            ['a parenthesized not-set', '(not set)'],
+            ['a referrer whose every parameter is not-set', 'utm_source=(not%20set)&utm_medium=(not%20set)'],
+            ['the same, decoded', 'utm_source=(not set)&utm_medium=(not set)'],
         ])('returns null for %s', (_label, value) => {
             expect(parseInstallReferrer(value)).toBeNull();
         });
@@ -142,7 +153,7 @@ describe('getInstallAcquisition', () => {
         // The read flag is stored separately from the value, so "read it and
         // there was nothing" stays distinguishable from "never read it".
         (NativeModules as any).InstallReferrer.getInstallReferrer
-            .mockResolvedValue({ referrer: PLAY_ORGANIC });
+            .mockResolvedValue({ referrer: 'not set' });
 
         await expect(getInstallAcquisition()).resolves.toBeNull();
         await expect(getInstallAcquisition()).resolves.toBeNull();
