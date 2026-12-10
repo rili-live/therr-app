@@ -1,0 +1,5 @@
+Novedades:
+• Tu camaleón ahora vive en tu panel. Salta cuando registras un hábito y baila cuando completas el día
+• Un nuevo anillo muestra cuántos hábitos de hoy ya hiciste
+• Los hábitos en pausa y los días de descanso ya no cuentan en contra de tu día, ni en la app ni en el widget
+• Registra un hábito desde una notificación y tu panel estará al día cuando vuelvas, incluida la oferta para recuperar una racha perdida
