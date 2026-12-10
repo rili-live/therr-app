@@ -9,7 +9,6 @@ import {
     Pressable,
     StyleSheet,
     Text,
-    TextInput,
     useWindowDimensions,
     View,
 } from 'react-native';
@@ -18,7 +17,6 @@ import Animated, {
     Easing,
     ReduceMotion,
     SharedValue,
-    useAnimatedProps,
     useAnimatedStyle,
     useSharedValue,
     withDelay,
@@ -28,6 +26,7 @@ import Animated, {
     withTiming,
 } from 'react-native-reanimated';
 import { ITherrThemeColors } from '../../../styles/themes';
+import CountUpText from '../../Motion/CountUpText';
 import { triggerGemBurstFeedback, triggerTongueFlickFeedback } from '../../../utilities/rewardFeedback';
 import { ChameleonBody, ChameleonLimbs, IRigValues } from './ChameleonRig';
 import Gems from './Gems';
@@ -96,8 +95,6 @@ interface IChameleonCatchProps {
 
 /** Stands in for the amount in the translated "+{xp} XP", so the UI thread can count into it. */
 const XP_TOKEN = '\u0007';
-
-const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
 const ease = {
     outQuad: Easing.out(Easing.quad),
@@ -417,12 +414,7 @@ const ChameleonCatch = ({
     };
 
     // ---- The result area: pips and hint, then the count ---------------------------------------
-    const [xpPrefix, xpSuffix] = translate('pages.celebration.bonus.xp', { xp: XP_TOKEN }).split(XP_TOKEN);
-    // `text` is not in TextInput's typed props, but it is how a native text value is set
-    // without a JS render on every frame; hence the cast.
-    const countProps = useAnimatedProps(() => ({
-        text: `${xpPrefix}${Math.round(count.value)}${xpSuffix ?? ''}`,
-    } as any));
+    const [xpPrefix, xpSuffix = ''] = translate('pages.celebration.bonus.xp', { xp: XP_TOKEN }).split(XP_TOKEN);
     const xpStyle = useAnimatedStyle(() => ({
         // Hidden until the count starts, then in with the pop: never a "+0" waiting on screen.
         opacity: Math.min(1, Math.max(0, ((xpPop.value - motion.XP_POP_FROM) / (1 - motion.XP_POP_FROM)) * 2)),
@@ -445,7 +437,6 @@ const ChameleonCatch = ({
         hint = translate('pages.celebration.bonus.hintKeepGoing');
     }
     const resultColor = isBigBonus(bonus.rarity) ? palette.resultGold : colors.textWhite;
-    const finalXp = translate('pages.celebration.bonus.xp', { xp: bonus.bonusXp });
 
     return (
         <View style={styles.container}>
@@ -526,19 +517,16 @@ const ChameleonCatch = ({
                 >
                     <View style={styles.xpRow}>
                         <Animated.View style={xpStyle}>
-                            {phase === 'counted' ? (
-                                <Text style={[styles.xp, { color: resultColor }]}>{finalXp}</Text>
-                            ) : (
-                                <AnimatedTextInput
-                                    animatedProps={countProps}
-                                    defaultValue={`${xpPrefix}0${xpSuffix ?? ''}`}
-                                    editable={false}
-                                    caretHidden
-                                    underlineColorAndroid="transparent"
-                                    importantForAccessibility="no"
-                                    style={[styles.xp, styles.xpCounting, { color: resultColor }]}
-                                />
-                            )}
+                            {/* Counting from mount, so the input exists before the burst frame. */}
+                            <CountUpText
+                                value={count}
+                                finalValue={bonus.bonusXp}
+                                isCounting={phase !== 'counted'}
+                                prefix={xpPrefix}
+                                suffix={xpSuffix}
+                                align="center"
+                                style={[styles.xp, { color: resultColor }]}
+                            />
                         </Animated.View>
                     </View>
                     {phase === 'aiming' ? null : (
@@ -608,14 +596,6 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         letterSpacing: -1,
         textAlign: 'center',
-    },
-    // A TextInput carries platform padding and font padding a Text does not; without these the
-    // number would jump when the count hands over to the final Text.
-    xpCounting: {
-        padding: 0,
-        margin: 0,
-        includeFontPadding: false,
-        minWidth: XP_FONT_SIZE * 4,
     },
     rarity: {
         fontSize: 22,

@@ -61,6 +61,21 @@ export const Easing = {
     bezier: easingFactory,
 };
 
+/**
+ * Layout-animation builders (`LinearTransition.duration(320)`). A layout animation only runs when a
+ * native view moves, so here it is a chainable stand-in that ends up as an inert `layout` prop.
+ * A plain object rather than a Proxy, so a renderer serialising props never walks into it forever.
+ */
+const LAYOUT_BUILDER_METHODS = ['duration', 'delay', 'easing', 'springify', 'damping', 'stiffness', 'mass', 'reduceMotion'];
+const makeLayoutBuilder = () => {
+    const builder: { [method: string]: () => any } = {};
+    LAYOUT_BUILDER_METHODS.forEach((method) => {
+        builder[method] = () => builder;
+    });
+    return builder;
+};
+export const LinearTransition = makeLayoutBuilder();
+
 export const ReduceMotion = {
     System: 'system',
     Always: 'always',
