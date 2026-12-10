@@ -240,7 +240,11 @@ const mapDispatchToProps = (dispatch: any) =>
         dispatch
     );
 
+type CreateActionArgs = [action?: ICreateMomentAction, isBusinessAccount?: boolean, isCreatorAccount?: boolean];
+
 class Map extends React.PureComponent<IMapProps, IMapState> {
+    private createArgsPendingEULA: CreateActionArgs | null = null;
+
     private bottomSheetRef: React.RefObject<BottomSheetMethods> | undefined;
     private scrollAnimationRef;
     private localeShort = 'en-US'; // TODO: Derive from user locale
@@ -767,7 +771,26 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
         }
     };
 
-    handleCreate = (action: ICreateMomentAction = 'moment', isBusinessAccount = false, isCreatorAccount = false) => {
+    /**
+     * Entry point for every create action on the map. On iOS the user must accept the EULA before creating
+     * anything (App Store Guideline 1.2); the action they tapped resumes once they agree.
+     */
+    handleCreate = (...args: CreateActionArgs) => {
+        const { user } = this.props;
+
+        if (Platform.OS === 'ios' && this.isUserAuthenticated() && !user?.details?.hasAgreedToTerms) {
+            this.createArgsPendingEULA = args;
+            this.setState({
+                isConfirmEULAModalVisible: true,
+                shouldShowCreateActions: false,
+            });
+            return;
+        }
+
+        return this.startCreate(...args);
+    };
+
+    startCreate = (...[action = 'moment', isBusinessAccount = false, isCreatorAccount = false]: CreateActionArgs) => {
         const { createSpaceCheckInMetrics, location, navigation } = this.props;
         const { circleCenter, nearbySpaces } = this.state;
 
@@ -1678,6 +1701,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
     };
 
     onConfirmModalCancel = () => {
+        this.createArgsPendingEULA = null;
         this.setState({
             isConfirmEULAModalVisible: false,
         });
@@ -1685,13 +1709,26 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
 
     onConfirmModalAccept = () => {
         const { user, updateUser } = this.props;
+        const createArgs = this.createArgsPendingEULA || [];
+        this.createArgsPendingEULA = null;
         this.setState({
             isConfirmEULAModalVisible: false,
         });
 
-        // Update user property to show confirmed
+        // Update user property to show confirmed. Nothing is created until the agreement is saved
+        // (App Store Guideline 1.2). On failure, keep the tapped action and ask again, so one more
+        // tap on Agree retries instead of the user having to find the create action a second time.
         updateUser(user?.details.id, { hasAgreedToTerms: true }).then(() => {
-            this.handleCreate('upload');
+            this.startCreate(...createArgs);
+        }).catch((err) => {
+            console.log(err);
+            this.createArgsPendingEULA = createArgs;
+            this.setState({
+                isConfirmEULAModalVisible: true,
+            });
+            showToast.error({
+                text1: this.translate('pages.map.areaAlerts.eulaSaveFailed'),
+            });
         });
     };
 
@@ -1760,21 +1797,18 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
         });
     };
 
-    hideCreateActions = () => this.toggleCreateActions(true);
+    // Runs on every map press, including the ones fired from code while the map loads, so it must never prompt.
+    hideCreateActions = () => {
+        if (this.state.shouldShowCreateActions) {
+            this.setState({ shouldShowCreateActions: false });
+        }
+    };
 
-    toggleCreateActions = (shouldHide: boolean = false) => {
-        const { user } = this.props;
+    toggleCreateActions = () => {
         const { shouldShowCreateActions } = this.state;
 
-        if (Platform.OS === 'ios' && this.isUserAuthenticated() && !user?.details.hasAgreedToTerms) {
-            this.setState({
-                isConfirmEULAModalVisible: true,
-            });
-            return;
-        }
-
         this.setState({
-            shouldShowCreateActions: shouldHide ? false : !shouldShowCreateActions,
+            shouldShowCreateActions: !shouldShowCreateActions,
         });
     };
 

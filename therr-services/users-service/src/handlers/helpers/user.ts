@@ -40,7 +40,7 @@ const googleOAuth2ClientId = `${globalConfig[process.env.NODE_ENV].googleOAuth2W
 const googleOAuth2Client = new OAuth2Client(googleOAuth2ClientId);
 const googleOAuth2ClientIdAndroid = `${globalConfig[process.env.NODE_ENV].googleOAuth2WebClientIdAndroid}`;
 const googleOAuth2ClientAndroid = new OAuth2Client(googleOAuth2ClientIdAndroid);
-const googleOAuth2ClientIdiOS = `${globalConfig[process.env.NODE_ENV].googleOAuth2WebClientIdiOS}`;
+const googleOAuth2ClientIdiOS = `${globalConfig[process.env.NODE_ENV].googleOAuth2IosClientId}`;
 const googleOAuth2ClientiOS = new OAuth2Client(googleOAuth2ClientIdiOS);
 
 interface IRequiredUserDetails {
@@ -851,6 +851,8 @@ interface IValidateCredentials {
         inviteToken?: string;
         /** The inviter's username (share link / typed referral code), on a first-time SSO sign-up. */
         inviteCode?: string;
+        /** Install / landing attribution, recorded only when this SSO sign-in creates the account (#3384). */
+        userAcquisition?: any;
     };
 }
 
@@ -876,7 +878,9 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
             } else if (reqBody.ssoPlatform === 'ios') {
                 verifyTokenPromise = googleOAuth2ClientiOS.verifyIdToken({
                     idToken: reqBody.idToken,
-                    audience: googleOAuth2ClientIdiOS,
+                    // The app asks for a token issued to the web client. Builds from before IOS-07 (#3216)
+                    // send one issued to the iOS client itself.
+                    audience: [googleOAuth2ClientId, googleOAuth2ClientIdiOS],
                 });
             }
         } else if (reqBody.ssoProvider === 'apple') {
@@ -942,6 +946,10 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
                         isSSO: true,
                         hasInviteCode: !!inviterId,
                         inviteToken,
+                        // A first-time SSO sign-in is a sign-up, so it records the same
+                        // attribution row the e-mail and phone forms do (#3384). Without it,
+                        // every Google/Apple signup looked identical to "not captured".
+                        userAcquisition: reqBody.userAcquisition,
                     }).then((user) => {
                         if (inviterId && user?.id && inviterId !== user.id) {
                             rewardReferralInviter(headers as any, inviterId);

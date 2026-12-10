@@ -69,7 +69,9 @@ import {
     onCheckinDeleted,
     IDailyStreakView,
 } from './helpers/dailyStreak';
-import { getMaxFreezes, mayBePlus, planShieldRefill } from '../utilities/streakShield';
+import {
+    getMaxFreezes, mayBePlus, planShieldRefill, STREAK_REPAIR_WINDOW_MS,
+} from '../utilities/streakShield';
 import { isValidTimeZone } from '../utilities/localReminderSchedule';
 
 // CREATE
@@ -397,6 +399,11 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
             // infer from an unchanged streak number that something caught them.
             let graceDaysConsumed = 0;
             let streakSavedByFreeze = 0;
+            // Set when this check-in found a gap the freezes could not cover and reset the
+            // streak. The moment a user learns a run is gone is the moment Streak Shield's
+            // 48 h repair (a Plus perk, `POST /streaks/:id/repair`) is worth offering, and
+            // nothing else tells the client a repairable break exists.
+            let streakBroken: { streakId: string; streakBefore: number; repairableUntil: string } | null = null;
             // The app-level daily streak as of this check-in, so the client can run its
             // celebration without a second round trip. Null when nothing about the daily
             // streak could have moved (a pending/skipped check-in).
@@ -695,6 +702,15 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         } else {
                             await Store.streaks.recordMissed(streak.id, userId, checkinDate, streak.currentStreak);
                             await Store.streaks.resetStreak(streak.id);
+                            if ((Number(streak.currentStreak) || 0) > 0) {
+                                streakBroken = {
+                                    streakId: streak.id,
+                                    streakBefore: Number(streak.currentStreak),
+                                    // Measured from the history row just written, as
+                                    // `findRepairableBreak` measures it.
+                                    repairableUntil: new Date(Date.now() + STREAK_REPAIR_WINDOW_MS).toISOString(),
+                                };
+                            }
                         }
                         streak = await Store.streaks.getById(streak.id);
                     }
@@ -1107,6 +1123,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 graceDaysConsumed,
                 streakSavedByFreeze,
                 dailyStreak,
+                // Present only when this check-in reset a running streak (see above).
+                ...(streakBroken ? { streakBroken } : {}),
                 // True only when this check-in ended a pause on the habit.
                 ...(endedPause ? { endedPause } : {}),
                 // Present only when the solo grace has ended without an invite (#3267).

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { SvgButton } from 'therr-react/components';
 import { MantineInput } from 'therr-react/components/mantine';
 import { SocketActions, MessageActions } from 'therr-react/redux/actions';
+import formatMessageTime from 'therr-react/utilities/formatMessageTime';
 import scrollTo from 'therr-js-utilities/scroll-to';
 import {
     applyMyReaction,
@@ -330,7 +331,8 @@ export class MessagingContainerComponent extends React.Component<IMessagingConta
                                     </div>
                                 </div>
                                 <div className="chat-date">
-                                    {dm.createdAtFormatted}
+                                    {/* Reader's local time; `createdAtFormatted` is the server's UTC text (#3411) */}
+                                    {formatMessageTime(dm.createdAt, dm.createdAtFormatted)}
                                 </div>
                             </div>
                         );

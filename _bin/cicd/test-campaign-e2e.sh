@@ -19,7 +19,8 @@
 set -e
 
 source ./_bin/lib/colorize.sh
-source ./_bin/lib/has_diff_changes.sh
+source ./_bin/lib/service-registry.sh
+source ./_bin/lib/build-images.sh
 source ./_bin/lib/test-helpers.sh
 
 CURRENT_BRANCH=${CICD_BRANCH:-$CIRCLE_BRANCH}
@@ -41,35 +42,14 @@ else
   printMessageNeutral "Running CRITICAL-path campaign E2E (referral + qrCheckin + spaceIncentive)"
 fi
 
-# build-changed-services.sh tags every image unsuffixed on every branch, so these
-# are the only tags that step ever produces.
-GATEWAY_IMAGE="therrapp/api-gateway:latest"
+# Built here rather than in a separate step, and only these three: the suite needs no other
+# service. Always built, because `docker run` of a missing tag silently PULLS whatever is on
+# Docker Hub, and the suite then reports green against code that is not under review.
+build_images_in_parallel "" "" api-gateway users-service maps-service
+
+GATEWAY_TEST_IMAGE="$(service_test_image api-gateway)"
 USERS_IMAGE="therrapp/users-service:latest"
 MAPS_IMAGE="therrapp/maps-service:latest"
-
-# That step only builds a service when that service, therr-js-utilities or
-# global-config.js changed, so on a PR touching only another package the image is
-# absent here. Without this guard `docker run` silently PULLS whatever tag happens
-# to be on DockerHub and the suite reports green against code that is not the code
-# under review.
-ensure_image()
-{
-  local IMAGE=$1
-  local DOCKERFILE=$2
-  local CONTEXT=$3
-
-  if docker image inspect "$IMAGE" > /dev/null 2>&1; then
-    return 0
-  fi
-
-  printMessageNeutral "No locally-built $IMAGE; building it so the suite runs against this commit"
-  docker build -t "$IMAGE" -f "$DOCKERFILE" \
-    --build-arg NODE_VERSION="${NODE_VERSION:-24.12.0}" "$CONTEXT"
-}
-
-ensure_image "$GATEWAY_IMAGE" ./therr-api-gateway/Dockerfile ./therr-api-gateway
-ensure_image "$USERS_IMAGE" ./therr-services/users-service/Dockerfile ./therr-services/users-service
-ensure_image "$MAPS_IMAGE" ./therr-services/maps-service/Dockerfile ./therr-services/maps-service
 
 # Migrate both databases. The suite reads main.users out of therr_dev_users and
 # main.spaces / moments / events / spaceIncentives out of therr_dev_maps, and
@@ -90,7 +70,7 @@ docker run --rm \
   -e MAPS_SERVICE_DATABASE=therr_dev_maps \
   -e NODE_ENV=test \
   -e CI=true \
-  $GATEWAY_IMAGE /bin/sh -c "$CMD" || {
+  $GATEWAY_TEST_IMAGE /bin/sh -c "$CMD" || {
     printMessageError "Campaign E2E suite failed"
     exit 1
   }

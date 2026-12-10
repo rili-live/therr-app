@@ -1,0 +1,136 @@
+/**
+ * The gateway half of "log out everywhere" (#3414).
+ *
+ * A `scope=all` logout bumps the user's token version in users-service, which answers
+ * `{ userId, tokenVersion }` (`handlers/auth.ts`, `logout`). `recordLogoutEverywhereRevocation`
+ * turns that answer into a minimum token version in Redis, so `authenticate` refuses the user's
+ * older access tokens straight away. If either field is renamed in users-service, nothing errors:
+ * the hook silently records nothing and old access tokens live until they expire. These tests pin
+ * that contract on this side; `users-service/tests/unit/logoutEverywhereRevokesSessions.test.ts`
+ * pins it on the other.
+ */
+import { expect } from 'chai';
+import jwt from 'jsonwebtoken';
+import * as sinon from 'sinon';
+import redisClient, { isTokenRevoked } from '../../../../src/store/redisClient';
+import usersServiceRouter, { recordLogoutEverywhereRevocation } from '../../../../src/services/users/router';
+
+// The hook does not await the Redis write (it must never delay the logout response), so let it land.
+const flush = () => new Promise((resolve) => { setImmediate(resolve); });
+
+describe('recordLogoutEverywhereRevocation', () => {
+    let sandbox: sinon.SinonSandbox;
+    let store: Map<string, string>;
+    let setStub: sinon.SinonStub;
+
+    beforeEach(() => {
+        sandbox = sinon.createSandbox();
+        store = new Map();
+        // A minimal in-memory Redis, so what the hook writes is what isTokenRevoked reads back
+        setStub = sandbox.stub(redisClient, 'set').callsFake(async (key: any, value: any) => {
+            store.set(String(key), String(value));
+            return 'OK' as any;
+        });
+        sandbox.stub(redisClient, 'mget').callsFake(async (...keys: any[]) => keys.flat().map((key) => store.get(String(key)) ?? null) as any);
+    });
+
+    afterEach(() => {
+        sandbox.restore();
+    });
+
+    it('records the version from a { userId, tokenVersion } response for that user', async () => {
+        recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 3 });
+        await flush();
+
+        expect(setStub.callCount).to.be.eq(1);
+        const [key, value, mode, ttl] = setStub.firstCall.args;
+        expect(key).to.match(/token-version:user-1$/);
+        expect(value).to.be.eq('3');
+        expect(mode).to.be.eq('EX');
+        // Must outlive the longest access token (7 days with rememberMe)
+        expect(ttl).to.be.at.least(7 * 24 * 60 * 60);
+    });
+
+    it('records nothing for a default (per-device) logout, which answers 204 with no body', async () => {
+        recordLogoutEverywhereRevocation(undefined);
+        recordLogoutEverywhereRevocation('');
+        recordLogoutEverywhereRevocation({});
+        await flush();
+
+        expect(setStub.called).to.be.eq(false);
+    });
+
+    it('records nothing when the response has no positive token version', async () => {
+        recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 0 });
+        recordLogoutEverywhereRevocation({ userId: 'user-1' });
+        recordLogoutEverywhereRevocation({ tokenVersion: 2 });
+        await flush();
+
+        expect(setStub.called).to.be.eq(false);
+    });
+
+    it('after a recorded version, refuses a token minted below it and accepts one minted at it', async () => {
+        recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 2 });
+        await flush();
+
+        expect(await isTokenRevoked({ jti: 'old-device', id: 'user-1', tv: 1 })).to.be.eq(true);
+        // Tokens minted before versioning existed carry no `tv` claim
+        expect(await isTokenRevoked({ jti: 'legacy-device', id: 'user-1' })).to.be.eq(true);
+        expect(await isTokenRevoked({ jti: 'next-login', id: 'user-1', tv: 2 })).to.be.eq(false);
+        // Another user's tokens are untouched
+        expect(await isTokenRevoked({ jti: 'other-user', id: 'user-2', tv: 0 })).to.be.eq(false);
+    });
+
+    it('does not throw when the Redis write fails', async () => {
+        setStub.rejects(new Error('redis down'));
+
+        expect(() => recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 2 })).to.not.throw();
+        await flush();
+    });
+});
+
+describe('POST /auth/logout, before users-service answers', () => {
+    let sandbox: sinon.SinonSandbox;
+    let blacklistedKeys: string[];
+
+    // The step that runs just before the request is proxied to users-service
+    const runRevocationStep = async (body: Record<string, any>) => {
+        const { route } = (usersServiceRouter as any).stack.find((layer: any) => layer.route?.path === '/auth/logout');
+        const revocationStep = route.stack[route.stack.length - 2].handle;
+        const token = jwt.sign({ jti: 'this-device', id: 'user-1', brand: 'therr' }, 'test-secret', { expiresIn: '1d' });
+        const next = sandbox.stub();
+
+        await revocationStep({ headers: { authorization: `Bearer ${token}` }, body }, {}, next);
+
+        expect(next.calledOnceWithExactly()).to.be.eq(true);
+    };
+
+    beforeEach(() => {
+        sandbox = sinon.createSandbox();
+        blacklistedKeys = [];
+        sandbox.stub(redisClient, 'set').callsFake(async (key: any) => {
+            blacklistedKeys.push(String(key));
+            return 'OK' as any;
+        });
+        sandbox.stub(redisClient, 'scan').resolves(['0', []] as any);
+    });
+
+    afterEach(() => {
+        sandbox.restore();
+    });
+
+    it('refuses this access token from now on for a default (per-device) logout', async () => {
+        await runRevocationStep({ userName: 'tester' });
+
+        expect(blacklistedKeys).to.have.lengthOf(1);
+        expect(blacklistedKeys[0]).to.match(/token-blacklist:this-device$/);
+    });
+
+    // Regression: the token was blacklisted first, so when users-service failed the app said "try again"
+    // and every retry was refused with a 401.
+    it('keeps this access token usable for scope=all, so a failed request can be retried', async () => {
+        await runRevocationStep({ userName: 'tester', scope: 'all' });
+
+        expect(blacklistedKeys).to.deep.eq([]);
+    });
+});

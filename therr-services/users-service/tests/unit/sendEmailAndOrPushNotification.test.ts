@@ -73,6 +73,28 @@ describe('resolveDeviceTokenForBrand', () => {
         expect(result).to.equal(null);
     });
 
+    it('rejects with the store error when the caller opts in with shouldThrowOnError', async () => {
+        // The queue worker's opt-in (#3403): it must tell a failed read from "no device".
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').rejects(new Error('db down'));
+
+        let caught: any;
+        try {
+            await resolveDeviceTokenForBrand('habits', 'user-1', { shouldThrowOnError: true });
+        } catch (err) {
+            caught = err;
+        }
+
+        expect(caught?.message).to.equal('db down');
+    });
+
+    it('still resolves null for no registration when shouldThrowOnError is set', async () => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([]);
+
+        const result = await resolveDeviceTokenForBrand('habits', 'user-1', { shouldThrowOnError: true });
+
+        expect(result).to.equal(null);
+    });
+
     it('returns null without querying when brand is empty', async () => {
         // An absent brand is a caller bug. It used to resolve the shared legacy column,
         // which is exactly how a brandless producer leaked into the Therr app.
@@ -222,5 +244,45 @@ describe('sendEmailAndOrPushNotification (push payload)', () => {
         const { data } = requestStub.firstCall.args[1] as any;
         expect(data.cycleNumber).to.equal(4);
         expect(data.durationDays).to.equal(30);
+    });
+
+    // #3391: a tokenless push reached FCM, which rejects it ("Exactly one of topic, token or
+    // condition is required"), and the push service's 502 was the most frequent push 5xx.
+    it('skips the push call when the recipient has no device token for the brand', async () => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([]);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, {} as any, {
+            toUserId: 'invitee-1',
+            locale: 'en-us',
+            type: 'pact-invitation' as any,
+            brandVariation: 'habits',
+            whiteLabelOrigin: '',
+        } as any, { shouldSendPushNotification: true, shouldSendEmail: false });
+
+        expect(requestStub.called, 'no request to push-notifications-service').to.equal(false);
+    });
+
+    it('still sends the email when the push is skipped for a missing token', async () => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([]);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+        const emailModule = require('../../src/api/email/for-social/retention/sendPendingInviteEmail');
+        const emailStub = sinon.stub(emailModule, 'default').resolves();
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false, settingsEmailInvites: true }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, {} as any, {
+            toUserId: 'invitee-1',
+            locale: 'en-us',
+            fromUser: { id: 'sender-1', userName: 'sender' },
+            type: 'new-connection-request' as any,
+            retentionEmailType: 'new-connection-request' as any,
+            brandVariation: 'habits',
+            whiteLabelOrigin: '',
+        } as any, { shouldSendPushNotification: true, shouldSendEmail: true });
+
+        expect(requestStub.called).to.equal(false);
+        expect(emailStub.calledOnce, 'the email still goes out').to.equal(true);
     });
 });

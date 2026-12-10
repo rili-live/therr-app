@@ -11,6 +11,15 @@ A social network that connects people by proximity through the distance of time
 
 ## Getting Started
 
+### Clone
+
+```bash
+git clone --filter=blob:none https://github.com/rili-live/therr-app.git
+```
+
+The filter downloads old file versions only when they are needed. Without it the clone is
+about 2.7 GB, most of it past Android release bundles that are no longer tracked.
+
 ### Option 1: Docker Compose - Backend Services (Recommended)
 
 Run backend services in Docker, frontend locally. Best balance of convenience and debugging.

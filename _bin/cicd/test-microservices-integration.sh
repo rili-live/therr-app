@@ -1,18 +1,17 @@
 #!/bin/bash
-# Run integration tests for all microservices with changes
+# Run integration tests for all microservices built in this job
 # This script requires database connectivity via Docker network
 
 set -e
 
 source ./_bin/lib/colorize.sh
-source ./_bin/lib/has_diff_changes.sh
+source ./_bin/lib/service-registry.sh
+source ./_bin/lib/build-manifest.sh
+source ./_bin/lib/build-images.sh
 source ./_bin/lib/test-helpers.sh
 
 CURRENT_BRANCH=${CICD_BRANCH:-$CIRCLE_BRANCH}
 echo "Current branch is $CURRENT_BRANCH"
-
-DESTINATION_BRANCH="main"
-echo "Destination branch is $DESTINATION_BRANCH"
 
 # Only run tests when the source branch is stage or main
 if [[ ("$CURRENT_BRANCH" != "stage") && ("$CURRENT_BRANCH" != "main") ]]; then
@@ -20,31 +19,25 @@ if [[ ("$CURRENT_BRANCH" != "stage") && ("$CURRENT_BRANCH" != "main") ]]; then
   exit 0
 fi
 
-[[ "$CURRENT_BRANCH" = "stage" ]] && SUFFIX="-stage" || SUFFIX=""
-
-HAS_GLOBAL_CONFIG_FILE_CHANGES=false
-HAS_ANY_LIBRARY_CHANGES=false
-HAS_UTILITIES_LIBRARY_CHANGES=false
-
-if has_prev_diff_changes "global-config.js"; then
-  HAS_GLOBAL_CONFIG_FILE_CHANGES=true
+# Test what build.sh built in this job, which is exactly what publish.sh is about to push.
+# These scripts used to ask their own question (`git diff HEAD^1`) instead, so a service
+# rebuilt because the ledger was behind was published without its tests having run.
+if ! manifest_exists; then
+  printMessageError "No build manifest at $BUILD_MANIFEST_FILE — build.sh must run earlier in this job."
+  exit 1
 fi
 
-if has_prev_diff_changes "therr-public-library/therr-styles" || \
-  has_prev_diff_changes "therr-public-library/therr-js-utilities" || \
-  has_prev_diff_changes "therr-public-library/therr-react"; then
-  HAS_ANY_LIBRARY_CHANGES=true
-fi
+KEYS_TO_TEST=()
+for KEY in $THERR_MIGRATABLE_SERVICES; do
+  if manifest_has "$KEY"; then
+    KEYS_TO_TEST+=("$KEY")
+  fi
+done
 
-if has_prev_diff_changes "therr-public-library/therr-js-utilities"; then
-  HAS_UTILITIES_LIBRARY_CHANGES=true
+if [ "${#KEYS_TO_TEST[@]}" -eq 0 ]; then
+  printMessageNeutral "No service with a database was built. Skipping integration tests."
+  exit 0
 fi
-
-should_test_service()
-{
-  SERVICE_DIR=$1
-  has_prev_diff_changes $SERVICE_DIR || [ "$HAS_ANY_LIBRARY_CHANGES" = "true" ] || [ "$HAS_GLOBAL_CONFIG_FILE_CHANGES" = "true" ]
-}
 
 # =============================================================================
 # Test Infrastructure Setup
@@ -67,32 +60,16 @@ printMessageNeutral "=========================================="
 printMessageNeutral "Running Integration Tests for Microservices"
 printMessageNeutral "=========================================="
 
-# Maps Service (uses therr_dev_maps database with PostGIS)
-if should_test_service "therr-services/maps-service"; then
-  printMessageNeutral "=== Maps Service ==="
-  run_migrations "MAPS_SERVICE" "therr_dev_maps" "therrapp/maps-service$SUFFIX:latest"
-  run_integration_tests "maps-service" "therrapp/maps-service$SUFFIX:latest" "therr_dev_maps" "MAPS_SERVICE_DATABASE"
-fi
+for KEY in "${KEYS_TO_TEST[@]}"; do
+  printMessageNeutral "=== $KEY ==="
+  # users-service -> USERS_SERVICE and therr_dev_users, as setup-test-db.sh names them.
+  ENV_PREFIX="$(printf '%s' "$KEY" | tr 'a-z-' 'A-Z_')"
+  DB_NAME="therr_dev_${KEY%-service}"
 
-# Messages Service (uses therr_dev_messages database)
-if should_test_service "therr-services/messages-service"; then
-  printMessageNeutral "=== Messages Service ==="
-  run_migrations "MESSAGES_SERVICE" "therr_dev_messages" "therrapp/messages-service$SUFFIX:latest"
-  run_integration_tests "messages-service" "therrapp/messages-service$SUFFIX:latest" "therr_dev_messages" "MESSAGES_SERVICE_DATABASE"
-fi
-
-# Reactions Service (uses therr_dev_reactions database)
-if should_test_service "therr-services/reactions-service"; then
-  printMessageNeutral "=== Reactions Service ==="
-  run_migrations "REACTIONS_SERVICE" "therr_dev_reactions" "therrapp/reactions-service$SUFFIX:latest"
-  run_integration_tests "reactions-service" "therrapp/reactions-service$SUFFIX:latest" "therr_dev_reactions" "REACTIONS_SERVICE_DATABASE"
-fi
-
-# Users Service (uses therr_dev_users database)
-if should_test_service "therr-services/users-service"; then
-  printMessageNeutral "=== Users Service ==="
-  run_migrations "USERS_SERVICE" "therr_dev_users" "therrapp/users-service$SUFFIX:latest"
-  run_integration_tests "users-service" "therrapp/users-service$SUFFIX:latest" "therr_dev_users" "USERS_SERVICE_DATABASE"
-fi
+  # Migrations run in the image that will be published, not the test image: production
+  # runs them inside the live pod, so this is what proves the slim image can.
+  run_migrations "$ENV_PREFIX" "$DB_NAME" "$(manifest_tag_latest "$KEY")"
+  run_integration_tests "$KEY" "$(service_test_image "$KEY")" "$DB_NAME" "${ENV_PREFIX}_DATABASE"
+done
 
 printMessageSuccess "Integration tests complete for all services with changes"

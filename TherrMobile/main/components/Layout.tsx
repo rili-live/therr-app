@@ -323,8 +323,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.handleNotifeeBackgroundNotificationEvent();
         this.handleNotifeeForegroundNotificationEvent();
 
+        // The link that started the app, if one did. 'url' events only cover an app already running.
+        Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
+
         if (Platform.OS === 'android') {
-            Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
             // App-shortcut cold-start: a shortcut tapped while the app is killed
             // launches via onCreate (not onNewIntent), so read the launch intent's
             // action once and route it through the same handler as the warm path.

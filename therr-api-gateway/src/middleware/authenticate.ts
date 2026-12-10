@@ -3,7 +3,7 @@ import unless from 'express-unless';
 import { hasValidStandardClaims } from 'therr-js-utilities/constants';
 import handleHttpError from '../utilities/handleHttpError';
 import isBlacklisted from '../utilities/isBlacklisted';
-import { isTokenBlacklisted } from '../store/redisClient';
+import { isTokenRevoked } from '../store/redisClient';
 import authenticateApiKey from './authenticateApiKey';
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -30,8 +30,10 @@ const authenticate = async (req, res, next) => {
         if (req.headers.authorization?.split(' ')[0] === 'Bearer') {
             const decoded = await verifyJwt(req.headers.authorization.split(' ')[1], JWT_SECRET);
 
-            // Check if token has been revoked (server-side logout)
-            if (decoded.jti && await isTokenBlacklisted(decoded.jti)) {
+            // Revoked by a server-side logout, or minted before the user's last password change.
+            // 401, like an expired token: clients try a refresh, which users-service refuses for
+            // the same reason, and then sign out.
+            if (await isTokenRevoked(decoded)) {
                 return handleHttpError({
                     res,
                     message: 'Token has been revoked',

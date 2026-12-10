@@ -306,7 +306,15 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
             <>
                 <BaseStatusBar therrThemeName={this.props.user.settings?.mobileThemeName}/>
                 <SafeAreaView edges={[]}  style={this.theme.styles.safeAreaView}>
-                    <KeyboardAwareScrollView style={this.theme.styles.bodyFlex} contentContainerStyle={this.theme.styles.bodyScroll} enableOnAndroid>
+                    <KeyboardAwareScrollView
+                        // Keeps the focused field and the "Send Code" button above the keyboard. The number pad has no
+                        // return key, so a covered button left no obvious way forward.
+                        bottomOffset={120}
+                        // Without this the first tap on a button only closes the keyboard
+                        keyboardShouldPersistTaps="handled"
+                        style={this.theme.styles.bodyFlex}
+                        contentContainerStyle={this.theme.styles.bodyScroll}
+                    >
                         <View style={iPadDynamicStyles}>
                             <View style={this.theme.styles.sectionContainerWide}>
                                 <Text style={this.themeFTUI.styles.titleWithNoSpacing}>

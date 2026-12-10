@@ -125,7 +125,8 @@ describe('habits blog cross-posts', () => {
 
             HABITS_BLOG_POSTS.forEach((post) => {
                 expect(html).toContain(`href="/blog/${post.slug}"`);
-                expect(html).toContain(post.title);
+                // The template HTML-escapes the title, so one with an apostrophe renders as &#x27;.
+                expect(html).toContain(hbs.handlebars.escapeExpression(post.title));
             });
         });
 

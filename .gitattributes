@@ -1,0 +1,3 @@
+# Line endings are decided here rather than by each clone's core.autocrlf.
+# Git detects binary files itself; text is stored and checked out as LF.
+* text=auto eol=lf

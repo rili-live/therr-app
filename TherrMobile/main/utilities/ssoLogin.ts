@@ -79,7 +79,8 @@ export const getSSOErrorCopy = (
 ): { title: string; message: string } | null => {
     const errMessage: string = err?.message || '';
 
-    if (errMessage.includes('The user canceled the sign in request')) {
+    // Google says so in words; Apple rejects with ASAuthorizationError.canceled, which is code 1001.
+    if (errMessage.includes('The user canceled the sign in request') || err?.code === '1001') {
         return null;
     }
 
