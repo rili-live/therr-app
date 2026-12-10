@@ -14,7 +14,7 @@ import {
     NotificationActions, SocketActions, MapActions, MessageActions,
 } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
-import { captureAttribution } from 'therr-react/utilities/attribution';
+import { captureAttribution, getStoredAttribution } from 'therr-react/utilities/attribution';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
 // import { Loader } from '../library/loader';
 import classNames from 'classnames';
@@ -206,6 +206,8 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
                 idToken: userAuthCode,
                 isDashboard: true,
                 rememberMe: true,
+                // Recorded only when this sign-in creates the account (#3384).
+                userAcquisition: getStoredAttribution() || undefined,
             }).catch((error: any) => {
                 if (error.statusCode === 401 || error.statusCode === 404) {
                     this.toggleAlert(true, 'Error Authenticating', 'danger', error.message);

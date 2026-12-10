@@ -113,6 +113,18 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         messageVariant,
     } = req.body;
 
+    // Backstop for #3391. FCM rejects a message with no token ("Exactly one of topic, token
+    // or condition is required"), and reporting that as a 502 made "the recipient has no
+    // device" the most frequent push 5xx. It is the caller's mistake, not a delivery failure,
+    // so it is answered as one before FCM is called. users-service already skips these
+    // (sendEmailAndOrPushNotification, and the queue worker's 'no-device-token').
+    if (typeof toUserDeviceToken !== 'string' || !toUserDeviceToken.trim()) {
+        return res.status(400).send({
+            errorCode: 'missing-device-token',
+            errorMessage: 'toUserDeviceToken is required to send a push notification',
+        });
+    }
+
     return predictAndSendNotification(
         // TODO: This endpoint should accept a type
         type || PushNotifications.Types.newDirectMessage,

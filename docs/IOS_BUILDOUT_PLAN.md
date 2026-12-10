@@ -1,6 +1,8 @@
 # iOS Buildout Plan
 
 Started 2026-11-17. Tracking issue: **#3209**. The tickets are its sub-issues, IOS-01 to IOS-20.
+To continue the work in any session, run **`/ios-buildout`**. It picks the next ticket this
+machine can do, in plan order, and keeps this file and the issues in step.
 
 This is the plan for bringing the iOS app back after the RN 0.83 → 0.86.3 upgrade and the
 months of Android-only work that followed it. It is the reference future sessions read
@@ -69,60 +71,74 @@ to be confirmed by IOS-05.
 
 Status: ☐ open · ◐ in progress · ☑ done. Branch: G = `general`, H = `niche/HABITS-general`.
 
+**Needs** is what a session must have to do the ticket:
+- `any`: works anywhere, including a Linux cloud session
+- `mac`: Xcode and a simulator
+- `device`: a physical iPhone, plus the Mac
+- `account`: Apple Developer access, held by a person
+- `human`: a console step only a person can do (Firebase, Google Cloud, App Store Connect)
+- `decision`: the user must choose first. The recommendation is in § Decisions.
+
+"Any to write; mac to verify" means the code can be written anywhere, but its acceptance boxes
+can only be ticked after a Mac build.
+
+**After** lists the tickets that must be closed first. `/ios-buildout` reads these two columns
+to pick the next ticket, so keep them current when a ticket's scope changes.
+
 ### Phase 0: dev environment
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-01 | #3210 | G | ☐ | Mac toolchain (Xcode, Ruby/CocoaPods), Gemfile aligned to the 0.86.3 template, iOS section in `SECRETS_AND_LOCAL_BOOTSTRAP.md` |
-| IOS-02 | #3211 | G | ☐ | Fix `switch-brand.sh` iOS plist path, add an iOS vault example, tidy the `ios*` npm scripts, add `ios:<brand>` aliases |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-01 | #3210 | G | ☐ | mac (Gemfile/docs: any) | — | Mac toolchain (Xcode, Ruby/CocoaPods), Gemfile aligned to the 0.86.3 template, iOS section in `SECRETS_AND_LOCAL_BOOTSTRAP.md` |
+| IOS-02 | #3211 | G | ☐ | any | — | Fix `switch-brand.sh` iOS plist path, add an iOS vault example, tidy the `ios*` npm scripts, add `ios:<brand>` aliases |
 
 ### Phase 1: Therr on the simulator
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-03 | #3212 | G | ☐ | Regenerate Pods (app-check missing), clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch) |
-| IOS-04 | #3213 | G | ☐ | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView` |
-| IOS-05 | #3214 | G | ☐ | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☐ | Simulator smoke test (safe areas, keyboard, dialogs, map, permissions, media, orientation) |
-| IOS-07 | #3216 | G | ☐ | Debug entitlements; Google and Apple sign-in config per platform and environment |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-03 | #3212 | G | ☐ | mac | IOS-01 | Regenerate Pods (app-check missing), clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch) |
+| IOS-04 | #3213 | G | ☐ | any to write; mac to verify | — | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView` |
+| IOS-05 | #3214 | G | ☐ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
+| IOS-06 | #3215 | G | ☐ | mac | IOS-05 | Simulator smoke test (safe areas, keyboard, dialogs, map, permissions, media, orientation) |
+| IOS-07 | #3216 | G | ☐ | mac (config edits: any) | IOS-05 | Debug entitlements; Google and Apple sign-in config per platform and environment |
 
 ### Phase 1b: device and push
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-08 | #3217 | G | ☐ | Physical iPhone against the local stack (host override, signing per developer, hardware checks) |
-| IOS-09 | #3218 | G | ☐ | Push end to end: simulator payloads first, then real APNs once IOS-17 lands |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-08 | #3217 | G | ☐ | device | IOS-05, IOS-07 | Physical iPhone against the local stack (host override, signing per developer, hardware checks) |
+| IOS-09 | #3218 | G | ☐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end: simulator payloads first, then real APNs once IOS-17 lands |
 
 ### Phase 1c: keep it from rotting
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-10 | #3219 | G | ☐ | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-10 | #3219 | G | ☐ | any + decision | IOS-05 | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
 
 ### Phase 2: Friends with Habits on iOS
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-11 | #3220 | H | ☐ | **Decision:** bundle id (recommendation: `com.therr.habits`). Identity, Firebase iOS app, OAuth client, entitlements, usage strings, new version sequence |
-| IOS-12 | #3221 | G | ☐ | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA. Ships together with IOS-11 |
-| IOS-13 | #3222 | H | ☐ | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-11 | #3220 | H | ☐ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | **Decision:** bundle id (recommendation: `com.therr.habits`). Identity, Firebase iOS app, OAuth client, entitlements, usage strings, new version sequence |
+| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA. Ships together with IOS-11 |
+| IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
 
 ### Phase 2b: iOS parity features
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-14 | #3223 | H + G | ☐ | **Decision:** StoreKit vs. free-tier-only on iOS (recommendation: free-tier-only for the first TestFlight) |
-| IOS-15 | #3224 | G (+H) | ☐ | App Attest for App Check, so iOS phone sign-in leaves the strict lane |
-| IOS-16 | #3225 | H | ☐ | WidgetKit widget (post-launch; create the App Group with the App ID in IOS-17) |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-14 | #3223 | H + G | ☐ | any to write; mac to verify + decision | IOS-13 | **Decision:** StoreKit vs. free-tier-only on iOS (recommendation: free-tier-only for the first TestFlight) |
+| IOS-15 | #3224 | G (+H) | ☐ | account + mac | IOS-17 (Habits half: IOS-11) | App Attest for App Check, so iOS phone sign-in leaves the strict lane |
+| IOS-16 | #3225 | H | ☐ | mac | IOS-13, IOS-17 | WidgetKit widget (post-launch; create the App Group with the App ID in IOS-17) |
 
 ### Phase 3: Apple Developer, signing, App Store
 
-| ID | Issue | Branch | Status | Summary |
-|---|---|---|---|---|
-| IOS-17 | #3226 | n/a | ☐ | Membership, App IDs and capabilities, APNs key into both Firebase projects, ASC API key |
-| IOS-18 | #3227 | G (+H) | ☐ | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
-| IOS-19 | #3228 | G + H | ☐ | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
-| IOS-20 | #3229 | G + H | ☐ | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
+| ID | Issue | Branch | Status | Needs | After | Summary |
+|---|---|---|---|---|---|---|
+| IOS-17 | #3226 | n/a | ☐ | account (human) | — | Membership, App IDs and capabilities, APNs key into both Firebase projects, ASC API key |
+| IOS-18 | #3227 | G (+H) | ☐ | any to write; account to run + decision | IOS-17 | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
+| IOS-19 | #3228 | G + H | ☐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
+| IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
 
 ### Dependencies
 
@@ -196,5 +212,5 @@ Record each decision with its date and the reason, as the tickets resolve them.
 - `docs/APP_CHECK.md`: read before IOS-15
 - `docs/SECRETS_AND_LOCAL_BOOTSTRAP.md`: gains an iOS section in IOS-01
 - `docs/WORK_IN_PROGRESS.md` § iOS buildout (#3209) and § iOS demand tracking (#3049)
-- Skills: `/mobile-dep-guard` after any pod or npm change, `/mobile-crash-guard` after `main/**`
+- Skills: `/ios-buildout` to continue the plan, `/mobile-dep-guard` after any pod or npm change, `/mobile-crash-guard` after `main/**`
   changes, `/split-branch-prs` for every general → niche hop, `/push-notification-guard` for IOS-09/12

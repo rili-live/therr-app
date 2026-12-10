@@ -88,6 +88,22 @@ describe('sanitizeUserAcquisition', () => {
         expect(result.utmMedium).to.equal(undefined);
         expect(result.utmCampaign).to.equal('spaced');
     });
+
+    it('drops "(not set)" placeholders in every spelling the referrer parsers produce (#3384)', () => {
+        const result = sanitizeUserAcquisition({
+            utmSource: '(not set)',
+            utmMedium: '(not%20set)',
+            utmCampaign: 'not set',
+            utmContent: 'NOT+SET',
+            utmTerm: 'not settled',
+        }, { userId: 'user-1' });
+
+        expect(result.utmSource).to.equal(undefined);
+        expect(result.utmMedium).to.equal(undefined);
+        expect(result.utmCampaign).to.equal(undefined);
+        expect(result.utmContent).to.equal(undefined);
+        expect(result.utmTerm).to.equal('not settled');
+    });
 });
 
 describe('UserAcquisitionStore', () => {
