@@ -2,6 +2,7 @@ import {
     it, describe, expect, jest, beforeEach,
 } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState } from 'react-native';
 
 /**
  * Who sees the streak-repair card, and what it says when the check-in that broke the streak came
@@ -135,5 +136,66 @@ describe('habits dashboard streak-repair offer', () => {
         await flushPromises();
 
         expect(instance.state.pendingStreakRepair?.streakId).toBe('streak-1');
+    });
+
+    describe('returning to the app', () => {
+        const buildOnScreen = ({ isFocused = true, createCheckin = jest.fn() as any } = {}) => {
+            const instance = buildInstance('user-1', createCheckin);
+            (instance as any).props.navigation.isFocused = () => isFocused;
+            return instance;
+        };
+
+        it('refreshes and shows the offer a tray check-in stored while the app was in the background', async () => {
+            const instance = buildOnScreen();
+
+            instance.handleAppStateChange('background');
+            rememberStreakBroken(brokenCheckin(), 'user-1');
+            await flushPromises();
+            instance.handleAppStateChange('active');
+            await flushPromises();
+
+            expect(instance.handleRefresh).toHaveBeenCalledTimes(1);
+            expect(instance.state.pendingStreakRepair?.streakId).toBe('streak-1');
+        });
+
+        it('replays a check-in that is still queued, which the refresh alone would show as undone', async () => {
+            await AsyncStorage.setItem(CHECKIN_QUEUE_KEY, JSON.stringify([{
+                habitGoalId: 'goal-1', scheduledDate: '2026-12-10', status: 'completed', userId: 'user-1', queuedAt: Date.now(),
+            }]));
+            const createCheckin = jest.fn(() => Promise.resolve({ id: 'checkin-1' }));
+            const instance = buildOnScreen({ createCheckin });
+
+            instance.handleAppStateChange('background');
+            instance.handleAppStateChange('active');
+            await flushPromises();
+
+            expect(createCheckin).toHaveBeenCalledTimes(1);
+        });
+
+        it('does nothing for a system dialog, or while another screen is on top', () => {
+            const dialog = buildOnScreen();
+            dialog.handleAppStateChange('inactive');
+            dialog.handleAppStateChange('active');
+            expect(dialog.handleRefresh).not.toHaveBeenCalled();
+
+            const covered = buildOnScreen({ isFocused: false });
+            covered.handleAppStateChange('background');
+            covered.handleAppStateChange('active');
+            expect(covered.handleRefresh).not.toHaveBeenCalled();
+        });
+
+        it('listens while mounted and stops on unmount', () => {
+            const remove = jest.fn();
+            const addEventListener = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove } as any);
+            const instance = buildOnScreen();
+            (instance as any).props.navigation.setOptions = jest.fn();
+
+            instance.componentDidMount();
+            expect(addEventListener).toHaveBeenCalledWith('change', instance.handleAppStateChange);
+
+            instance.componentWillUnmount();
+            expect(remove).toHaveBeenCalledTimes(1);
+            addEventListener.mockRestore();
+        });
     });
 });

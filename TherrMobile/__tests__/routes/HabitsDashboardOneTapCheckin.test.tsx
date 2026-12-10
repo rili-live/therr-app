@@ -160,6 +160,7 @@ describe('habits dashboard one-tap check-in', () => {
      */
     it('reads today\'s check-ins in the device zone, the same zone the write stamps', async () => {
         const getTodayCheckins = jest.fn(() => Promise.resolve()) as any;
+        const getUserHabits = jest.fn(() => Promise.resolve()) as any;
         const props: any = {
             user: { settings: {}, details: { id: 'me' } },
             habits: {
@@ -175,7 +176,7 @@ describe('habits dashboard one-tap check-in', () => {
             getUserPacts: jest.fn(() => Promise.resolve()),
             getPendingInvites: jest.fn(() => Promise.resolve()),
             getUserHabitEligibility: jest.fn(() => Promise.resolve()),
-            getUserHabits: jest.fn(() => Promise.resolve()),
+            getUserHabits,
         };
         const instance = new HabitsDashboard(props);
         instance.setState = jest.fn() as any;
@@ -184,6 +185,8 @@ describe('habits dashboard one-tap check-in', () => {
         await flushPromises();
 
         expect(getTodayCheckins).toHaveBeenCalledWith(undefined, Intl.DateTimeFormat().resolvedOptions().timeZone);
+        // Rest days come from this list and set the ring's total, so it has to mean the same day.
+        expect(getUserHabits).toHaveBeenCalledWith(undefined, Intl.DateTimeFormat().resolvedOptions().timeZone);
     });
 
     /**

@@ -1,5 +1,7 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import {
+    AppState, AppStateStatus, View, Text, Pressable,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
@@ -17,6 +19,7 @@ import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import TherrIcon from '../../components/TherrIcon';
 import UsersActions from '../../redux/actions/UsersActions';
 import translator from '../../utilities/translator';
+import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import permissions from '../../utilities/permissionsOrchestrator';
 import isPactInviteAwaitingResponse from '../../utilities/pactInviteState';
 import { buildStyles } from '../../styles';
@@ -266,6 +269,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     private themeButtons = buildButtonsStyles();
     private unsubscribeNavigationListener: any;
     private unsubscribeReconnect: (() => void) | null = null;
+    private appStateListener: { remove: () => void } | null = null;
+    /** The app has been in the background since it was last active; see `handleAppStateChange`. */
+    private wasBackgrounded = false;
     private isUnmounted = false;
     /**
      * Check-in toasts shown and not yet hidden; the rank-up toast waits behind them. Counted
@@ -349,6 +355,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // case it returned while the app was closed (#3282).
         this.unsubscribeReconnect = onReconnect(this.syncQueuedCheckins);
         this.syncQueuedCheckins();
+        this.appStateListener = AppState.addEventListener('change', this.handleAppStateChange);
 
         this.handleRefresh();
         this.loadStreakRepairOffer();
@@ -394,7 +401,36 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.unsubscribeReconnect();
             this.unsubscribeReconnect = null;
         }
+        this.appStateListener?.remove();
+        this.appStateListener = null;
     }
+
+    /**
+     * Coming back to the app is not a navigation, so the focus listener never hears of it. A
+     * check-in made from the notification tray meanwhile left its habit looking undone and its
+     * streak-repair offer unseen, and a dashboard left open overnight kept yesterday's.
+     *
+     * Only a return from the background counts: iOS also reports 'inactive' for the control centre
+     * and system dialogs. When another screen is on top, focus does this on the way back. The queue
+     * is replayed as on mount, because the refresh replaces today's list and would otherwise show
+     * a check-in that is still waiting to be sent as undone.
+     */
+    handleAppStateChange = (nextAppState: AppStateStatus) => {
+        if (nextAppState === 'background') {
+            this.wasBackgrounded = true;
+            return;
+        }
+        if (nextAppState !== 'active' || !this.wasBackgrounded) {
+            return;
+        }
+        this.wasBackgrounded = false;
+        if (!this.props.navigation.isFocused?.()) {
+            return;
+        }
+        this.syncQueuedCheckins();
+        this.handleRefresh();
+        this.loadStreakRepairOffer();
+    };
 
     loadStreakRepairOffer = () => {
         loadPendingStreakRepair(this.props.user?.details?.id)
@@ -743,8 +779,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             // The tracking registry. Drives the archived filter (an archived habit
             // leaves the active list) and carries the id the continue-solo/archive
             // actions address. Failing drops the two decision buttons rather than
-            // blocking the refresh.
-            getUserHabits().catch(() => {}),
+            // blocking the refresh. The zone for the same reason as the check-ins above: rest days
+            // are decided for the user's own day, and they set the total in the header ring.
+            getUserHabits(undefined, getDeviceTimeZone() || undefined).catch(() => {}),
             // Feeds the solo-unlock banner below, and the same progress on the
             // onboarding overlay — which renders in place of this screen's
             // children and so never gets a fetch of its own. Failing drops the
