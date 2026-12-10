@@ -1292,6 +1292,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             answeringRequestId={answeringRequestId}
                             onApprove={(request) => this.handleAnswerJoinRequest(request, 'approve')}
                             onDecline={(request) => this.handleAnswerJoinRequest(request, 'decline')}
+                            onViewRequester={(request) => this.goToUserProfile(request.requesterUserId)}
                             onFindOpenPacts={canFindOpenPacts ? () => this.goToOpenPacts(pact) : undefined}
                             isAwaitingPartners={isOpenAwaitingPartners}
                             habitName={pact.habitGoalName}
