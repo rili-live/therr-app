@@ -1,6 +1,7 @@
 import { CURRENT_BRAND_VARIATION } from '../config/brandConfig';
 import getConfig from './getConfig';
 import readStoredSession, { IStoredSession } from './storedSession';
+import { readStreakBroken, savePendingStreakRepair } from './streakRepair';
 
 /**
  * Completes a habit check-in straight from a notification action, without
@@ -58,11 +59,35 @@ export const buildCheckinUrl = (baseApiGatewayRoute: string): string => `${baseA
 
 export const buildPushOpenUrl = (baseApiGatewayRoute: string): string => `${baseApiGatewayRoute}/users-service/users/notifications/push-opens`;
 
+interface IBackgroundPostResult {
+    ok: boolean;
+    /** The parsed JSON response, or null when it was not requested, absent or unparseable. */
+    body: any;
+}
+
+/**
+ * Best-effort JSON read of a response the server already accepted. A missing or malformed
+ * body reads as null: the status code alone decides success, so a body the app cannot
+ * parse must never turn a recorded check-in into a reported failure.
+ */
+const readJsonBody = async (response: Response): Promise<any> => {
+    try {
+        return typeof response.json === 'function' ? await response.json() : null;
+    } catch {
+        return null;
+    }
+};
+
 /**
  * One authenticated JSON POST from the headless context. Resolves whether the server
- * accepted it; never rejects.
+ * accepted it (and, with `readBody`, what it answered); never rejects.
  */
-const postInBackground = async (url: string, session: IStoredSession, body: Record<string, unknown>): Promise<boolean> => {
+const postInBackground = async (
+    url: string,
+    session: IStoredSession,
+    body: Record<string, unknown>,
+    readBody = false,
+): Promise<IBackgroundPostResult> => {
     // Without a timeout a background handler can be held open until the OS kills
     // it, which on Android costs the notification update the caller is waiting
     // to post.
@@ -90,11 +115,15 @@ const postInBackground = async (url: string, session: IStoredSession, body: Reco
             body: JSON.stringify(body),
         });
 
-        return response.ok;
+        // Read inside the timeout, so a body that never finishes arriving is aborted too.
+        return {
+            ok: response.ok,
+            body: readBody && response.ok ? await readJsonBody(response) : null,
+        };
     } catch {
         // Network failure, timeout, or abort — all indistinguishable from the
         // caller's point of view, and all mean "open the app instead".
-        return false;
+        return { ok: false, body: null };
     } finally {
         clearTimeout(timeoutId);
     }
@@ -146,9 +175,9 @@ const completeCheckinInBackground = async ({
             notificationQueueId,
             pressActionId: pressActionId || 'default',
         })
-        : Promise.resolve(false);
+        : Promise.resolve(null);
 
-    const didCheckIn = habitGoalId
+    const checkin = habitGoalId
         ? await postInBackground(buildCheckinUrl(baseApiGatewayRoute), session, {
             habitGoalId,
             // Omitted rather than sent as undefined: the handler resolves
@@ -161,8 +190,20 @@ const completeCheckinInBackground = async ({
             // anything would erase what they logged in the app this morning.
             ...(savedAmount && savedAmount.trim().length ? { savedAmount } : {}),
             status: 'completed',
-        })
-        : false;
+        }, true)
+        : null;
+    const didCheckIn = !!checkin?.ok;
+
+    // Streak Shield repair (#3429): a check-in that reset a run carries `streakBroken`, and
+    // every in-app check-in surface stores the offer for the dashboard. Without this, the
+    // tray button — most often pressed the morning after a missed day — is the one path
+    // that loses it. Stored for the session's own account, so another sign-in never sees it.
+    // Awaited, unlike `rememberStreakBroken`, because the headless task may be torn down as
+    // soon as this resolves; a storage failure is swallowed and cannot change the result.
+    const pendingRepair = didCheckIn ? readStreakBroken(checkin?.body, id) : null;
+    if (pendingRepair) {
+        await savePendingStreakRepair(pendingRepair).catch(() => null);
+    }
 
     // Awaited before returning because the headless task may be torn down once the
     // handler resolves, which would drop a report still in flight.
