@@ -37,8 +37,9 @@ Run the narrowest command that reproduces the job. All of these run from the rep
 | CircleCI job | Runs on | Reproduce locally |
 |---|---|---|
 | `lint_changed_files` | all but `main` | `./_bin/cicd/lint-changed-files.sh`. It runs `npm run locales:check` and `node scripts/mirrored-files/index.js` before ESLint, so an early failure is translation drift or a mirrored file edited in only one copy. For the ESLint part alone, `npx eslint <files>` |
-| `typecheck` | every branch | Run `npm run test:lint-rules` and `npm run test:bin-scripts` first — the job runs them before tsc, so an early failure is usually one of them. Then build `therr-js-utilities` and `therr-react` (`npm run build` in each), then `npm run pr:typecheck:<pkg>`; for mobile, `npm run pr:tsc-baseline:mobile` |
-| `test_clients` | every branch | Build the two libraries as above, then `npm test` in `therr-client-web`, `therr-client-web-dashboard`, `TherrMobile` |
+| `js_setup` | every branch | `./_bin/cicd/setup-js-deps.sh`: both npm installs and the shared library build. The three jobs around this row wait for it |
+| `typecheck` | every branch | Run `npm run test:lint-rules` first — the job runs it before tsc, so an early failure is usually that. Then `./_bin/cicd/setup-js-deps.sh`, then `npm run pr:typecheck:<pkg>`; for mobile, `npm run pr:tsc-baseline:mobile` |
+| `test_clients` | every branch | `./_bin/cicd/setup-js-deps.sh`, then `npm test` in `therr-client-web`, `therr-client-web-dashboard`, `TherrMobile` |
 | `deploy_pipeline_gates` | every branch | `npm run k8s:check-services && npm run k8s:check-waves && npm run test:bin-scripts && npm run test:harness` (no install needed) |
 | `google_ads_tooling_tests` | every branch | `npm run test:google-ads` (needs PyYAML) |
 | `test_libraries` | all but `stage`/`main` | `npm test` in `therr-public-library/therr-js-utilities` and `therr-react` |

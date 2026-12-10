@@ -65,3 +65,31 @@ RUN npm run build
 WORKDIR /app
 
 CMD ["sh"]
+
+# What the service containers actually run on: production dependencies only, with no
+# compiler toolchain and no devDependencies. Built as its own image
+# (therrapp/service-runtime) so every service shares the same node_modules layers instead
+# of each one copying, exporting and pushing its own ~1 GB copy.
+#
+# webpack leaves every root node_modules package as a runtime `require`, so a package that
+# a service imports must be in the root `dependencies`, not `devDependencies`. Each service
+# Dockerfile runs check-runtime-modules.js to fail the build when one is not.
+FROM base AS runtime
+RUN apk add --no-cache libc6-compat
+
+WORKDIR /app
+RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nodeuser
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --legacy-peer-deps && npm cache clean --force
+# Compiled in the deps stage, where the toolchain is.
+COPY --from=deps /app/node_modules/bcrypt/lib/binding ./node_modules/bcrypt/lib/binding
+COPY ./_bin/lib/check-runtime-modules.js ./_bin/lib/
+# The server bundles already contain this. It is here for the migrations that require it by
+# relative path (20250219152223_main.users.js), which knex loads from source in the live pod.
+COPY --from=deps /app/therr-public-library/therr-js-utilities/lib ./therr-public-library/therr-js-utilities/lib
+
+CMD ["sh"]
+
+# Last, so that a plain `docker build .` still produces therrapp/service-dependencies.
+FROM deps AS dependencies

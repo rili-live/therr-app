@@ -499,7 +499,7 @@ Token → use the "Edit zone DNS" template restricted to the relevant zones.
 restore in:
 
 1. Install Node 24.12.0, npm 11+, Android Studio, Xcode, kubectl, gcloud
-2. Clone the monorepo
+2. Clone the monorepo: `git clone --filter=blob:none https://github.com/rili-live/therr-app.git`
 3. From password manager, restore in this order:
    - `TherrMobile/.env`
    - `TherrMobile/android/app/google-services.json`
