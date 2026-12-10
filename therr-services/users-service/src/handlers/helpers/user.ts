@@ -851,6 +851,8 @@ interface IValidateCredentials {
         inviteToken?: string;
         /** The inviter's username (share link / typed referral code), on a first-time SSO sign-up. */
         inviteCode?: string;
+        /** Install / landing attribution, recorded only when this SSO sign-in creates the account (#3384). */
+        userAcquisition?: any;
     };
 }
 
@@ -942,6 +944,10 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
                         isSSO: true,
                         hasInviteCode: !!inviterId,
                         inviteToken,
+                        // A first-time SSO sign-in is a sign-up, so it records the same
+                        // attribution row the e-mail and phone forms do (#3384). Without it,
+                        // every Google/Apple signup looked identical to "not captured".
+                        userAcquisition: reqBody.userAcquisition,
                     }).then((user) => {
                         if (inviterId && user?.id && inviterId !== user.id) {
                             rewardReferralInviter(headers as any, inviterId);
