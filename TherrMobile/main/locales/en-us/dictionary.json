@@ -1826,7 +1826,8 @@
         "unknownError": "Oops! Something went wrong. Try again later",
         "ownSpaceCheckIn": "Cannot check in to own spaces",
         "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
+        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
+        "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
       },
       "bottomSheet": {
         "noResults": "No Results"

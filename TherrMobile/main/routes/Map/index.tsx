@@ -1705,9 +1705,20 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             isConfirmEULAModalVisible: false,
         });
 
-        // Update user property to show confirmed
+        // Update user property to show confirmed. Nothing is created until the agreement is saved
+        // (App Store Guideline 1.2). On failure, keep the tapped action and ask again, so one more
+        // tap on Agree retries instead of the user having to find the create action a second time.
         updateUser(user?.details.id, { hasAgreedToTerms: true }).then(() => {
             this.startCreate(...createArgs);
+        }).catch((err) => {
+            console.log(err);
+            this.createArgsPendingEULA = createArgs;
+            this.setState({
+                isConfirmEULAModalVisible: true,
+            });
+            showToast.error({
+                text1: this.translate('pages.map.areaAlerts.eulaSaveFailed'),
+            });
         });
     };
 

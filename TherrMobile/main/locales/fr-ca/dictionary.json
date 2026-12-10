@@ -1826,7 +1826,8 @@
         "unknownError": "Oups! Une erreur est survenue. Réessayez plus tard",
         "ownSpaceCheckIn": "Impossible de s'enregistrer dans ses propres espaces",
         "lowFunds": "Le propriétaire de l'entreprise n'a pas suffisamment de fonds. Nous le contacterons pour demander un réapprovisionnement",
-        "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication."
+        "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication.",
+        "eulaSaveFailed": "Impossible d'enregistrer votre accord. Vérifiez votre connexion et touchez Accepter pour réessayer."
       },
       "bottomSheet": {
         "noResults": "Aucun résultat"
