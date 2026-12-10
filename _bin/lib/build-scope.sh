@@ -54,3 +54,22 @@ service_needs_build()
 
     has_prev_diff_changes_any $SOURCES
 }
+
+# The same question on a feature branch, where there is no ledger: has this service changed
+# relative to <branch>, the next one down the promotion chain (see resolve_diff_base)?
+# build-changed-services.sh and test-changed-services-unit.sh must both decide through this,
+# or the tests look for an image that was never built.
+service_changed_since_branch()
+{
+    local KEY=$1
+    local BRANCH=$2
+    local SOURCE
+
+    for SOURCE in $(service_sources "$KEY"); do
+        if has_diff_changes "$BRANCH" "$SOURCE"; then
+            return 0
+        fi
+    done
+
+    return 1
+}

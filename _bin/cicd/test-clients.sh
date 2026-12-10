@@ -15,21 +15,9 @@ set -e
 
 source ./_bin/lib/colorize.sh
 
-printMessageNeutral "Installing dependencies for client tests..."
-npm ci --legacy-peer-deps --ignore-scripts
-printMessageSuccess "Dependencies installed"
-
-# The client suites import from the compiled lib/ output, which is gitignored.
-printMessageNeutral "Building shared libraries..."
-(cd therr-public-library/therr-js-utilities && npm run build) || {
-  printMessageError "Failed to build therr-js-utilities"
-  exit 1
-}
-(cd therr-public-library/therr-react && npm run build) || {
-  printMessageError "Failed to build therr-react"
-  exit 1
-}
-printMessageSuccess "Shared libraries built"
+# The client suites import from the compiled lib/ output, and TherrMobile's jest.config.js
+# uses `preset: 'react-native'`, which resolves from its own separate install.
+./_bin/cicd/setup-js-deps.sh
 
 TEST_FAILURES=0
 FAILED_PACKAGES=""
@@ -48,11 +36,6 @@ run_suite() {
 
 run_suite "therr-client-web"
 run_suite "therr-client-web-dashboard"
-
-# TherrMobile's jest.config.js uses `preset: 'react-native'`, which resolves from
-# TherrMobile/node_modules — the root `npm ci` above does not install it.
-printMessageNeutral "Installing TherrMobile isolated dependencies..."
-(cd TherrMobile && npm ci --legacy-peer-deps --ignore-scripts)
 
 # babel.config.js sets `allowUndefined: false` on react-native-dotenv, so any test that
 # imports a screen using these keys (Map, EditSpace, EditEvent) fails to compile without

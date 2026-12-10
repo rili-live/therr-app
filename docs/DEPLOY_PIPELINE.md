@@ -257,6 +257,47 @@ That is the supported way to resynchronise a cluster that has drifted behind the
 
 Never hand-edit `VERSIONS.txt` to do it.
 
+## Two base images, and a test image per service
+
+The root `Dockerfile` produces both bases, in `docker_build_base_image`:
+
+| Image | Target | Contents |
+|---|---|---|
+| `therrapp/service-dependencies` | `dependencies` | Full install, compilers, built shared libraries. Services are built and tested on it. |
+| `therrapp/service-runtime` | `runtime` | Production `dependencies` and the compiled `therr-js-utilities`. Services ship on it. |
+
+Each service Dockerfile then has a `builder` stage, a `test` stage (backend services only)
+and a `runner` stage. `_bin/lib/build-images.sh` builds the `test` stage as
+`therrapp/<svc>-test:latest`, which is never pushed, and the `runner` stage as the image
+that is published. It builds several services at once: one per CPU of the Docker daemon with
+at least 2 GB of memory each, or `THERR_BUILD_PARALLELISM` if set.
+
+Until 2026-12-10 the runner was `FROM builder`, so production ran the compilers and every
+devDependency, and each service copied and pushed its own ~1 GB `node_modules`. Images went
+from 2.2 GB to about 0.7 GB, nearly all of it one shared layer set.
+
+What to know when changing a service:
+
+- **A package a server imports must be in the root `dependencies`.** webpack leaves root
+  packages as runtime `require`s, so one listed under `devDependencies`, or only hoisted by
+  dev tooling, passes every test and then crashes the container on boot. The last step of
+  each Dockerfile, `check-runtime-modules.js`, fails the build and names the package.
+- **Migrations run in the slim image.** Production runs `npm run migrations:run` inside the
+  live pod, so `src/store` ships with the migratable services, and the integration tests
+  migrate with the image about to be published rather than the test image. A migration that
+  requires a file outside `src/store` needs that file in the runtime image too.
+- **On `stage`, the tests cover what was built.** Both test scripts read the build manifest
+  (below), so a service rebuilt only because its ledger row was behind is tested as well.
+
+## The Node checks share one setup
+
+`js_setup` runs `_bin/cicd/setup-js-deps.sh`: the root install, the TherrMobile install and
+the shared library build. `lint_changed_files`, `typecheck` and `test_clients` require it,
+restore both `node_modules` trees from the cache (keyed on `.nvmrc`, `package.json` and the
+lockfile) and take the compiled libraries from the workspace. Each script still calls
+`setup-js-deps.sh` itself. It skips whatever is in place, so the scripts also work by hand
+or after a cache miss.
+
 ## build.sh hands publish.sh a manifest
 
 Both scripts run as steps of the one `docker_build_test_publish_images` job, over one

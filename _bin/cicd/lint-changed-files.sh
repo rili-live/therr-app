@@ -50,32 +50,10 @@ fi
 FILE_COUNT=$(echo "$CHANGED_FILES" | wc -l | tr -d ' ')
 printMessageNeutral "Found ${FILE_COUNT} changed file(s) to lint"
 
-# Install dependencies (eslint and plugins are in root package.json devDependencies)
-printMessageNeutral "Installing dependencies for linting..."
-npm ci --legacy-peer-deps --ignore-scripts
-printMessageSuccess "Dependencies installed"
-
-# Unit tests for eslint-plugin-therr. These rules are the repo's architectural invariants
-# (brand-scoped table access, Knex builder footguns, migration idempotency) and nothing else
-# exercises them — a rule that silently stops matching keeps passing every lint run it is
-# part of. Runs here rather than in its own job because it needs the root install and
-# nothing else, so it is effectively free at this point in the script.
-printMessageNeutral "=== ESLint custom rule tests ==="
-npm run test:lint-rules
-printMessageSuccess "Custom rule tests passed"
-
-# Build shared libraries so eslint can resolve therr-react/* and therr-js-utilities/* imports
-# (lib/ directories are gitignored and must be built before linting consumers)
-printMessageNeutral "Building shared libraries for import resolution..."
-(cd therr-public-library/therr-js-utilities && npm run build) || {
-  printMessageError "Failed to build therr-js-utilities"
-  exit 1
-}
-(cd therr-public-library/therr-react && npm run build) || {
-  printMessageError "Failed to build therr-react"
-  exit 1
-}
-printMessageSuccess "Shared libraries built"
+# eslint and its plugins are root devDependencies, and it resolves therr-react/* and
+# therr-js-utilities/* imports from their compiled output. The tests for the custom
+# eslint-plugin-therr rules run in the typecheck job, which covers every branch.
+./_bin/cicd/setup-js-deps.sh root libs
 
 # Define packages and their root directories
 # Each package has its own .eslintrc.js
@@ -114,15 +92,13 @@ for PKG in "${PACKAGES[@]}"; do
   printMessageNeutral "=== Linting ${PKG_FILE_COUNT} file(s) in ${PKG} ==="
 
   # TherrMobile keeps its React Native toolchain in an isolated package.json that the
-  # root `npm ci` above does not install. Its .eslintrc.js does `extends: ['@react-native']`,
+  # root install does not cover. Its .eslintrc.js does `extends: ['@react-native']`,
   # which resolves @react-native/eslint-config from TherrMobile/node_modules — so without
   # this install eslint fails with "couldn't find the config @react-native to extend from".
   # Install (deps only; --ignore-scripts skips native postinstall) before linting it.
   # Other packages resolve their eslint config/plugins from the hoisted root install.
   if [ "${PKG}" = "TherrMobile" ]; then
-    printMessageNeutral "Installing TherrMobile isolated dependencies for linting..."
-    (cd TherrMobile && npm ci --legacy-peer-deps --ignore-scripts)
-    printMessageSuccess "TherrMobile dependencies installed"
+    ./_bin/cicd/setup-js-deps.sh mobile
   fi
 
   # Convert package-relative paths for eslint (strip package prefix)
