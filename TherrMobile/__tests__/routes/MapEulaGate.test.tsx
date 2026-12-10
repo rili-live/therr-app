@@ -68,6 +68,25 @@ describe('Map EULA gate', () => {
         expect(props.navigation.navigate).toHaveBeenCalledWith('CreateDrop', {});
     });
 
+    it('when saving the agreement fails, opens nothing and asks again with the same action', async () => {
+        const { props, screen } = createScreen({ hasAgreedToTerms: false });
+        props.updateUser = jest.fn(() => Promise.reject(new Error('Network Error')));
+        screen.props = props;
+
+        screen.handleCreate('drop');
+        screen.onConfirmModalAccept();
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(props.navigation.navigate).not.toHaveBeenCalled();
+        expect(screen.state.isConfirmEULAModalVisible).toBe(true);
+
+        // One more tap on Agree retries the same action, once the save goes through
+        props.updateUser = jest.fn(() => Promise.resolve());
+        screen.onConfirmModalAccept();
+        await Promise.resolve();
+        expect(props.navigation.navigate).toHaveBeenCalledWith('CreateDrop', {});
+    });
+
     it('creates straight away for a user who already agreed', () => {
         const { props, screen } = createScreen({ hasAgreedToTerms: true });
 

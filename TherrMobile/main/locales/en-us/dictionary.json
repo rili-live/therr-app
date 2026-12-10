@@ -1377,14 +1377,20 @@
     "advancedSettings": {
       "headerTitle": "Manage Account",
       "pageHeaderAccountActions": "Account Actions",
+      "logoutAllDevices": "Log out of all devices",
+      "logoutAllDevicesConfirmHeader": "Log out of all devices?",
+      "logoutAllDevicesConfirmText": "This signs you out everywhere you're signed in, including this phone and any other apps that use your Therr account. Devices that are open right now may stay connected for a little while.",
+      "logoutAllDevicesConfirmButton": "Log Out Everywhere",
       "alertTitles": {
         "accountDeactived": "Account Deactivated",
         "accountError": "Unknown Error",
+        "logoutAllDevicesError": "Couldn't log out other devices",
         "accountDeleted": "Account Deleted"
       },
       "alertMessages": {
         "accountDeactived": "Your account has been deactivated.",
         "accountDeactivedError": "Oops! Something went wrong.",
+        "logoutAllDevicesError": "Nothing was signed out. Check your connection and try again.",
         "accountDeleted": "Your account has been successfully deleted. Logging out."
       }
     },
@@ -1817,7 +1823,8 @@
         "unknownError": "Oops! Something went wrong. Try again later",
         "ownSpaceCheckIn": "Cannot check in to own spaces",
         "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
+        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
+        "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
       },
       "bottomSheet": {
         "noResults": "No Results"
