@@ -336,7 +336,13 @@ const sendOne = async (row: INotificationQueueRow): Promise<void> => {
     // meant a row whose brand had no registration still sent — to whichever app
     // wrote that shared column last. Skipping it here is the correct outcome and
     // costs one fewer query per row.
-    const deviceToken = await resolveDeviceTokenForBrand(row.brandVariation, row.userId);
+    //
+    // A failed read throws (shouldThrowOnError) rather than resolving null: null here is
+    // final, and a read outage would otherwise skip the row as 'no-device-token' for good
+    // — the dedupe key stops the producer re-queueing it and requeueFailed only picks up
+    // 'failed' rows (#3403). The throw reaches drainBrand's catch, which marks the row
+    // 'failed' with the database error, so it is retried within MAX_ATTEMPTS.
+    const deviceToken = await resolveDeviceTokenForBrand(row.brandVariation, row.userId, { shouldThrowOnError: true });
     if (!deviceToken) {
         await Store.notificationQueue.markSkipped(row.id, 'no-device-token');
         return;

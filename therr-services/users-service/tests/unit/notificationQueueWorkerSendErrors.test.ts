@@ -158,6 +158,31 @@ describe('notificationQueueWorker — send errors', () => {
         expect(markFailed.calledOnce).to.equal(true);
         expect(markFailed.firstCall.args[1]).to.have.string('no-device-token');
     });
+
+    it('marks the row failed with the database error, not skipped, when the first token lookup fails', async () => {
+        // #3403: a read outage used to resolve null here, skip the row as 'no-device-token' and
+        // never retry it. 'failed' is what requeueFailed picks up again.
+        getTokensForUser.rejects(new Error('remaining connection slots are reserved'));
+
+        await runNotificationQueueTick();
+
+        expect(markSkipped.called).to.equal(false);
+        expect(internalRestRequest.called).to.equal(false);
+        expect(markSent.called).to.equal(false);
+        expect(markFailed.calledOnce).to.equal(true);
+        expect(markFailed.firstCall.args[0]).to.equal(ROW_ID);
+        expect(markFailed.firstCall.args[1]).to.equal('remaining connection slots are reserved');
+    });
+
+    it('still skips the row as no-device-token when the user has no registration for the brand', async () => {
+        getTokensForUser.resolves([]);
+
+        await runNotificationQueueTick();
+
+        expect(markSkipped.calledOnceWithExactly(ROW_ID, 'no-device-token')).to.equal(true);
+        expect(markFailed.called).to.equal(false);
+        expect(internalRestRequest.called).to.equal(false);
+    });
 });
 
 describe('describePushSendError', () => {
