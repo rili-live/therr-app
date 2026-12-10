@@ -3666,6 +3666,11 @@ Dates are formatted server-side in `en-US` and shipped to mobile/web. Three
 locales are supported (`en-us`, `es`, `fr-ca`) — Spanish/French users see
 English-formatted timestamps.
 
+The time zone half is done for message times: clients now format the raw
+timestamp on the device in the reader's zone (#3411, `formatMessageTime` in
+therr-react). What remains is the language — that formatter and the server
+text are both `M/D/YY, h:mma` in every locale.
+
 - `therr-services/websocket-service/src/index.ts:42` — Localize dates
 - `therr-services/websocket-service/src/handlers/auth.ts:35, 114` — Same
 - `therr-services/websocket-service/src/handlers/messages.ts:28, 140` —
@@ -3675,8 +3680,6 @@ English-formatted timestamps.
 - `therr-services/messages-service/src/handlers/forums.ts:403` — Same
 - `therr-services/messages-service/src/handlers/directMessages.ts:47, 93` —
   Same
-- `therr-public-library/therr-react/src/redux/actions/Messages.ts:16, 48` —
-  Format with locale timezone in mind
 - `TherrMobile/main/routes/Map/index.tsx:251` — Derive locale from user
   settings instead of hardcoded `en-US`
 - `TherrMobile/main/routes/Map/TherrMapView.tsx:153` — Same

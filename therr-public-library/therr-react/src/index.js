@@ -45,6 +45,7 @@ const utilities = [
     'utilities/cacheHelpers',
     'utilities/attribution',
     'utilities/analytics',
+    'utilities/formatMessageTime',
 ];
 
 module.exports = {
