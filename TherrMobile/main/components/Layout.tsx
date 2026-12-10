@@ -2655,7 +2655,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                         translate={this.translate}
                         themeDisclosure={this.themeDisclosure}
                     />
-                    {permissionPrimerType ? (
+                    {/* One prompt at a time: the primer waits until the location disclosure is answered. */}
+                    {permissionPrimerType && !isBackgroundLocationDisclosureVisible ? (
                         <PermissionPrimerModal
                             permissionType={permissionPrimerType}
                             isVisible={!!permissionPrimerType}

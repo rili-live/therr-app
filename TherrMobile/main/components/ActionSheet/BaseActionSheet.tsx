@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Keyboard } from 'react-native';
 import ActionSheet, { ActionSheetProps, ActionSheetRef } from 'react-native-actions-sheet';
 
 /**
@@ -20,15 +21,25 @@ import ActionSheet, { ActionSheetProps, ActionSheetRef } from 'react-native-acti
  * for the backdrop and the gesture users try first. It also renders the drag indicator.
  *
  * Both are overridable per sheet — pass the prop and it wins.
+ *
+ * The keyboard is closed as a sheet opens. With `isModal={false}` the sheet sits in the app's own window, and
+ * the iOS keyboard draws above that, so a sheet opened from a focused form was completely hidden behind it.
+ * `SheetProvider` mounts a sheet each time it opens, so a mount effect covers every open.
  */
-const BaseActionSheet = React.forwardRef<ActionSheetRef, ActionSheetProps>((props, ref) => (
-    <ActionSheet
-        isModal={false}
-        gestureEnabled
-        {...props}
-        ref={ref}
-    />
-));
+const BaseActionSheet = React.forwardRef<ActionSheetRef, ActionSheetProps>((props, ref) => {
+    useEffect(() => {
+        Keyboard.dismiss();
+    }, []);
+
+    return (
+        <ActionSheet
+            isModal={false}
+            gestureEnabled
+            {...props}
+            ref={ref}
+        />
+    );
+});
 
 BaseActionSheet.displayName = 'BaseActionSheet';
 

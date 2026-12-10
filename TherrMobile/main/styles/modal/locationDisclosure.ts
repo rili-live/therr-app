@@ -28,6 +28,8 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             paddingBottom: 8,
         },
         text: {
+            // Without a color this defaults to black, which is unreadable on the dark and retro themes
+            color: therrTheme.colors.onSurface,
             paddingBottom: 5,
         },
         textEmphasis: {
