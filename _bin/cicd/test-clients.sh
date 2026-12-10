@@ -53,6 +53,15 @@ run_suite "therr-client-web-dashboard"
 # TherrMobile/node_modules — the root `npm ci` above does not install it.
 printMessageNeutral "Installing TherrMobile isolated dependencies..."
 (cd TherrMobile && npm ci --legacy-peer-deps --ignore-scripts)
+
+# babel.config.js sets `allowUndefined: false` on react-native-dotenv, so any test that
+# imports a screen using these keys (Map, EditSpace, EditEvent) fails to compile without
+# them. CI has no TherrMobile/.env, which is gitignored, so such a test passes on a
+# developer's machine and fails here. The plugin also reads the process environment, so
+# dummies are exported rather than written to a .env that a local run would overwrite.
+# Nothing under Jest calls Google.
+export GOOGLE_APIS_ANDROID_KEY="${GOOGLE_APIS_ANDROID_KEY:-ci-dummy-key}"
+export GOOGLE_APIS_IOS_KEY="${GOOGLE_APIS_IOS_KEY:-ci-dummy-key}"
 run_suite "TherrMobile"
 
 if [ $TEST_FAILURES -gt 0 ]; then
