@@ -190,6 +190,17 @@ test('an EAS build that errored → LOCAL_NEEDED, flagged as a possible code fai
     assert.strictEqual(d.reason, 'eas-build-errored');
 });
 
+test('CI green (--no-wait) but the EAS build errored afterwards → LOCAL_NEEDED (eas-build-errored), not ci-skipped', () => {
+    const d = decideReleasePath({ ciState: 'success', easBuilds: [{ status: 'ERRORED' }] });
+    assert.strictEqual(d.decision, 'LOCAL_NEEDED');
+    assert.strictEqual(d.reason, 'eas-build-errored');
+});
+
+test('a retried EAS build that is running beats an earlier errored one', () => {
+    const d = decideReleasePath({ ciState: 'success', easBuilds: [{ status: 'ERRORED' }, { status: 'IN_QUEUE' }] });
+    assert.strictEqual(d.decision, 'EAS_HANDLING');
+});
+
 test('CI green with no EAS build means the job skipped itself → LOCAL_NEEDED (ci-skipped)', () => {
     const d = decideReleasePath({ ciState: 'success', easBuilds: [] });
     assert.strictEqual(d.decision, 'LOCAL_NEEDED');

@@ -172,9 +172,10 @@ const classifyCiFailure = (log) => {
 //   CANCEL_EAS    — (preferLocal) cancel `builds`, then poll again
 //   LOCAL_NEEDED  — nothing is going to upload this versionCode; build and submit locally
 //
-// An EAS build that exists always wins over the CI job's state: the job can be killed by
-// its own no-output timeout after the build is registered, and the build (and its
-// auto-submit) carries on server-side regardless.
+// An EAS build that exists always wins over the CI job's state: the job only starts the
+// build (`--no-wait`, #3440) and goes green before EAS has built anything, and older
+// jobs could be killed by their no-output timeout after the build was registered. Either
+// way the build (and its auto-submit) carries on server-side regardless.
 const decideReleasePath = ({
     ciState, easBuilds = [], ciLog = '', ledgerTag = false, preferLocal = false,
 }) => {
@@ -215,16 +216,20 @@ const decideReleasePath = ({
     const finished = easBuilds.find((b) => b.status === 'FINISHED');
     if (finished) return { decision: 'EAS_DONE', reason: 'eas-build-finished', build: finished };
 
+    // The CI job runs `eas build --no-wait` (#3440), so it goes green as soon as EAS
+    // accepts the build. A build that fails afterwards leaves a green job behind it,
+    // so a failed EAS build is checked whatever the CI state.
+    const failedEas = easBuilds.find((b) => EAS_FAILED.includes(b.status));
+    if (failedEas && ciState && ciState !== 'pending') {
+        return {
+            decision: 'LOCAL_NEEDED',
+            reason: `eas-build-${failedEas.status.toLowerCase()}`,
+            detail: 'the EAS build itself failed — read its log before building locally, it may fail the same way',
+            build: failedEas,
+        };
+    }
+
     if (ciState === 'failure' || ciState === 'error') {
-        const failedEas = easBuilds.find((b) => EAS_FAILED.includes(b.status));
-        if (failedEas) {
-            return {
-                decision: 'LOCAL_NEEDED',
-                reason: `eas-build-${failedEas.status.toLowerCase()}`,
-                detail: 'the EAS build itself failed — read its log before building locally, it may fail the same way',
-                build: failedEas,
-            };
-        }
         return { decision: 'LOCAL_NEEDED', ...classifyCiFailure(ciLog) };
     }
 

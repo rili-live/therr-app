@@ -137,9 +137,11 @@ It exits as soon as the path is decided:
 | `LOCAL_NEEDED` / `ci-skipped` | CI went green without building. It judged the merge to have no mobile changes | Step 5, but say that this is unexpected for a release |
 | `LOCAL_NEEDED` / `ci-failed`, `eas-auth`, `eas-build-errored` | CI or the EAS build broke for another reason | Show the CI/EAS log excerpt and **ask the user** before Step 5. A code failure on EAS will usually fail locally too, and an auth failure needs fixing in CI rather than bypassing |
 
-An EAS build that exists always beats the CI job's state. The job's CLI can be killed by
-its own no-output timeout after the build is registered, and the build and its auto-submit
-carry on server-side.
+An EAS build that exists always beats the CI job's state. The job runs `eas build --no-wait`
+(#3440), so it goes green once EAS has accepted the build and its auto-submit, before anything
+is built. A green job is not a release on Play; the EAS build's status is. (Jobs from before
+that change waited on the CLI and could be killed by their own no-output timeout after the
+build was registered; the build and its auto-submit carried on server-side.)
 
 ## Step 5: Build locally
 
