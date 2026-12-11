@@ -1370,6 +1370,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                     <PactTogetherBadge
                                         members={pact.members.filter((m) => m.status === 'active')}
                                         play={this.state.pactMoments.playTogether}
+                                        isPending={this.state.pactMoments.isTogetherPending}
                                         afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
                                         colors={this.themeHabits.colors}
                                         translate={this.translate}

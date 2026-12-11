@@ -145,6 +145,9 @@ export const Leaderboard = ({
     const pendingClimbRef = useRef<ILeaderboardClimb | null>(isValidClimb(climbParam) ? climbParam : null);
     const takenClimbKeyRef = useRef<number | null>(pendingClimbRef.current?.key ?? null);
     const [climb, setClimb] = useState<ILeaderboardClimbPlan | null>(null);
+    // The last climb played. Outlives `climb`, so the user's row keeps its identity when the climb
+    // ends: a row that changed wrapper or key there remounted, and its avatar blinked.
+    const [climbRowKey, setClimbRowKey] = useState(0);
 
     useEffect(() => () => {
         isMountedRef.current = false;
@@ -207,6 +210,9 @@ export const Leaderboard = ({
                 });
                 pendingClimbRef.current = null;
                 setClimb(plan);
+                if (plan) {
+                    setClimbRowKey(plan.key);
+                }
             }
             hasPickedInitialScopeRef.current = true;
             if (isInitialProbe) {
@@ -416,7 +422,7 @@ export const Leaderboard = ({
         if (isCounting && climb) {
             return (
                 <ClimbCount
-                    key={climb.key}
+                    key={`points-${climb.key}`}
                     fromValue={climb.fromPoints}
                     toValue={points}
                     prefix={pointsAffixes.prefix}
@@ -447,7 +453,7 @@ export const Leaderboard = ({
                 {
                     isClimbing
                     && <ClimbGlow
-                        key={climb.key}
+                        key={`glow-${climb.key}`}
                         delayMs={getClimbSlideDuration(climb.slots)}
                         color={theme.colors.primary3}
                         style={themeLeaderboard.styles.climbGlow}
@@ -496,7 +502,11 @@ export const Leaderboard = ({
         return (
             <>
                 {scope === 'league' && getLeagueLinesAbove(entries, index, league).map(renderLeagueLine)}
-                {isClimbing ? <ClimbSlide key={climb.key} slots={climb.slots}>{row}</ClimbSlide> : row}
+                {
+                    item.isRequestingUser
+                        ? <ClimbSlide key={`row-${climbRowKey}`} slots={isClimbing ? climb.slots : 0}>{row}</ClimbSlide>
+                        : row
+                }
             </>
         );
     };

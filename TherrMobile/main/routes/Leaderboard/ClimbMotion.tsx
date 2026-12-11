@@ -3,6 +3,7 @@ import {
     LayoutChangeEvent, StyleProp, StyleSheet, TextStyle, View, ViewProps, ViewStyle,
 } from 'react-native';
 import Animated, {
+    ReduceMotion,
     useAnimatedStyle,
     useSharedValue,
     withDelay,
@@ -135,10 +136,11 @@ export const ClimbGlow = ({ delayMs, color, style }: IClimbGlowProps) => {
     const opacity = useSharedValue(0);
 
     useEffect(() => {
+        // Never: left to the system setting, reduced motion would skip to the faded-out end.
         opacity.value = withDelay(isReduceMotion ? 0 : delayMs, withSequence(
             withTiming(GLOW_PEAK_OPACITY, { duration: FADE_MS }),
             withDelay(GLOW_HOLD_MS, withTiming(0, { duration: GLOW_OUT_MS, easing: ease.outQuad })),
-        ));
+        ), ReduceMotion.Never);
         // Plays once per mount; the board remounts it for a new climb.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);

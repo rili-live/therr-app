@@ -14,6 +14,11 @@ export interface IPactMoments {
     /** The "together" moment should animate now (first time today on this device). */
     playTogether: boolean;
     /**
+     * Everyone is done, but the device has not yet said whether the moment already played today.
+     * The badge stays hidden until it has, or it would be standing still before it animates in.
+     */
+    isTogetherPending: boolean;
+    /**
      * The set was completed while this screen was open (most often by the user's own check-in),
      * so the moment waits for the check-in animation to finish instead of playing over it.
      */
@@ -36,6 +41,7 @@ const usePactMoments = (pact: IPact, currentUserId: string, enabled = true): IPa
 
     const [arrivalIds, setArrivalIds] = useState<string[]>([]);
     const [playTogether, setPlayTogether] = useState(false);
+    const [answeredClaimKey, setAnsweredClaimKey] = useState('');
     const wasTogetherRef = useRef<boolean | null>(null);
     const [isTogetherJustCompleted, setIsTogetherJustCompleted] = useState(false);
 
@@ -62,6 +68,7 @@ const usePactMoments = (pact: IPact, currentUserId: string, enabled = true): IPa
             if (claim.playTogether) {
                 setPlayTogether(true);
             }
+            setAnsweredClaimKey(claimKey);
         });
         return () => {
             isMounted = false;
@@ -74,6 +81,7 @@ const usePactMoments = (pact: IPact, currentUserId: string, enabled = true): IPa
         arrivalIds,
         isTogether,
         playTogether: isTogether && playTogether,
+        isTogetherPending: isTogether && !!currentUserId && answeredClaimKey !== claimKey,
         isTogetherJustCompleted,
     };
 };
@@ -92,7 +100,13 @@ interface IPactMomentsObserverProps {
  */
 export const PactMomentsObserver = ({ pact, currentUserId, onChange }: IPactMomentsObserverProps): null => {
     const moments = usePactMoments(pact, currentUserId);
-    const key = `${moments.arrivalIds.join(',')}|${moments.isTogether}|${moments.playTogether}|${moments.isTogetherJustCompleted}`;
+    const key = [
+        moments.arrivalIds.join(','),
+        moments.isTogether,
+        moments.playTogether,
+        moments.isTogetherPending,
+        moments.isTogetherJustCompleted,
+    ].join('|');
     useEffect(() => {
         onChange(moments);
         // `key` captures every field of `moments`; `onChange` is a stable class method.
