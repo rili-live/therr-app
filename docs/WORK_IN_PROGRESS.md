@@ -2249,6 +2249,7 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-10, /work-plan) **A week after users-service and push-notifications-service ship the no-device-token guard (#3391), confirm the FCM "Exactly one of topic, token or condition is required" 502 is gone.** Request-path pushes (pact bulk-invite, connection requests) to a recipient with no device token for the brand now skip the push and still send the email, and the push service answers 400 `missing-device-token` without calling FCM. In Honeycomb, the `push-notifications-service` 502 with that message should read 0 for the week after deploy (it was 17 and 38 the two weeks before). Any 400 `missing-device-token` that does show up names a caller that bypasses `sendEmailAndOrPushNotification`. Closes #3391's last acceptance box.
 - [x] (2026-12-10, /quality-peer-review) **On the first `general` → `stage` merge carrying the CI and image changes (`212826a8a`, `9afb0ea7e`), confirm the ledger push lands, before merging `stage` → `main`.** _(Confirmed 2026-12-11: `3add81389` published all eight services at `cd1dd22`, and the `main` deploy and `post_deploy_uat` that followed were green.)_ CI pushes the `[skip ci] Publish …` commit straight to `stage` with the repo deploy key, and `stage` has required 8 status checks since 2026-12-10. If GitHub rejects that push, the images are published but `VERSIONS.txt` doesn't name them, and the deploy refuses every service as `stale-build`. Check that `docker_build_test_publish_images` ran after its four new required jobs and that the commit lists all eight services. If it was rejected, let the deploy key bypass the rule and re-run the job, which is now safe. The deploy after it rolls all eight services onto the slim `service-runtime` image, so watch pod restarts during the rollout.
 - [ ] (2026-12-11, /work-plan) **After the websocket-service deploy that checks token revocation (#3379), check the socket on a handset and in Honeycomb.** (a) Change the password on one signed-in device: direct messages still arrive live there (therr-react re-opens the socket with the new token), and a second device signed in to the same account is dropped from the socket within 30 seconds, then signed out at its next request. (b) Mobile builds from before this therr-react change are disconnected from the socket after their own password change and stay off it until the app restarts. HTTP is unaffected, so expect that, not a bug. (c) In Honeycomb, `REDIS_TOKEN_REVOCATION_CONNECTION_ERROR` or `Failed to check token revocation` on websocket-service means the check is failing open. The deploy applies `REDIS_GENERIC_HOST` from `k8s/prod/websocket-service-deployment.yaml`; without it the service reads the same Redis through `REDIS_PUB_HOST`.
+- [ ] (2026-12-11, /work-plan) **After the deploy that shrinks the DB pools (#3392), watch for pool waits instead of refusals, then read `pg_stat_activity`.** The four services' pools dropped from 68 connections in total to 18 (`docs/ARCHITECTURE.md` → "Postgres connection budget"). A full pool now makes a query wait up to 5s rather than being refused. (a) In Honeycomb, the `remaining connection slots` fingerprints should stop. A new `timeout exceeded when trying to connect` error means that service's pool is too small: raise its `DB_POOL_READ_MAX`/`DB_POOL_WRITE_MAX` in `k8s/prod/<svc>-deployment.yaml` (no code change), as long as the total stays inside the budget. (b) Once, at a busy hour, run `SELECT application_name, usename, state, count(*) FROM pg_stat_activity GROUP BY 1, 2, 3 ORDER BY 4 DESC;` through `/prod-db`. Connections with an empty `application_name` are the automators, a migration or a human. Their share says whether bounding the automators' pools is the next fix. Two clean weekly reviews close #3392's last acceptance box.
 <!-- skill-followups:end -->
 
 ---
@@ -3547,6 +3548,22 @@ these after items in 3.3 are merged and a perf baseline is captured.
 - `therr-client-web-dashboard/src/routes/OAuth2Landing.tsx:75` —
   React Router v6 navigation flicker after new-user login (also at
   `routes/Login/index.tsx:76`, `routes/Register/index.tsx:69`)
+
+#### 3.4.1 Postgres connection slots exhausted (#3392, related #3393)
+
+Cause, found 2026-12-11 (/work-plan): prod Postgres is a `db-f1-micro` with about 25 `max_connections`
+(about 22 usable), and the four services' pools could open 68. The pools are now sized to fit, about 18 at
+`replicas: 1`, and each connection carries `application_name`. The budget and how to change it are in
+`docs/ARCHITECTURE.md` → "Postgres connection budget". Still open:
+
+- **The automators are unbounded.** `therr-messaging-automator` (`src/store/*DbConnection.ts`) and
+  `therr-ai-automator` (`src/store/createDbConnection.ts`) use `pg`'s default `max: 10` per pool. They need
+  `max: 1–2` and an `application_name`, in their own repos. The messaging automator's `getReadPool`/
+  `getWritePool` also build a `new Pool` on every call. Check whether that runs once per invocation or
+  once per query: once per query would leak a pool each time.
+- **Second replicas (#3393) need instance headroom first.** One more maps-service pod costs 5 slots, and the
+  budget has about 4 spare. Moving to `db-g1-small` (about 50) in `therr-infra-terraform` is the cheapest
+  unblock; then raise `DB_POOL_*_MAX` to match.
 
 ### 3.5 CI/CD & deploy automation (dev → deploy → debug)
 

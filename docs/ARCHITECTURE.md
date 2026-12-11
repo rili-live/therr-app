@@ -153,14 +153,17 @@ Each service maintains separate connection pools for reads and writes:
 ```typescript
 // Pattern from therr-services/users-service/src/store/connection.ts
 const read: Pool = new Pool({
-    host: process.env.DB_HOST_MAIN_READ,
-    max: 20,
-    idleTimeoutMillis: 10000,
+    host: config.db.read.host,
+    max: config.db.pool.readMax,               // DB_POOL_READ_MAX — see the budget below
+    application_name: 'users-service:read',    // names the connection in pg_stat_activity
+    idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
 });
 
 const write: Pool = new Pool({
-    host: process.env.DB_HOST_MAIN_WRITE,
+    host: config.db.write.host,
+    max: config.db.pool.writeMax,              // DB_POOL_WRITE_MAX
+    application_name: 'users-service:write',
     // ... same pool config
 });
 ```
@@ -176,6 +179,53 @@ const write: Pool = new Pool({
 > and `main.thoughtReactions` (with intentionally future-dated `createdAt`), and
 > `therr-messaging-automator` reads users, notifications, achievements, moments, and spaces.
 > Migrations must be expand/contract. See [CROSS_REPO_INTEGRATION.md](./CROSS_REPO_INTEGRATION.md) §2.
+
+### Postgres connection budget
+
+Production runs every service database on **one** Cloud SQL instance, `therr-db-main-prod-14`
+(`db-f1-micro`, no `max_connections` flag, so the default of about **25**). Three of those slots are
+reserved for superusers, which leaves **about 22** for everything else. Read and write pools both reach
+that same instance through each pod's cloud-sql-proxy sidecar, so read and write slots come from the
+same budget.
+
+When the database is full it **refuses** a new connection (`remaining connection slots are reserved
+for non-replication superuser connections`), and the query fails with a 500. When a *pool* is full,
+the query waits in the service for up to `connectionTimeoutMillis` (5s) for a free client. So pools are
+sized to keep the database from ever filling up. The numbers below are each service's `config.ts`
+default, and `DB_POOL_READ_MAX` / `DB_POOL_WRITE_MAX` on the deployment override them without a code
+change:
+
+| Consumer | read | write | Max connections |
+|---|---|---|---|
+| users-service | 4 | 3 | 7 |
+| maps-service | 3 | 2 | 5 |
+| messages-service | 2 | 1 | 3 |
+| reactions-service | 2 | 1 | 3 |
+| **Services at `replicas: 1`** | | | **18** |
+| Headroom: automators, deploy-time migrations, `scripts/prod-query` | | | ~4 |
+
+Rules for changing it:
+
+- **Pools open connections lazily** and close idle ones after 30s, so the table is a ceiling, not a
+  steady-state count.
+- **Replicas multiply pools.** A second maps-service replica adds 5 connections. During a rollout
+  (`RollingUpdate`, `maxSurge: 1`) the old and new pods briefly hold pools side by side, which is part
+  of why the headroom exists.
+- **users-service's write pool must stay at 3 or more.** The hourly morning pass holds one write
+  client for its whole run (session advisory lock), and several stores take a second one for a
+  `BEGIN … COMMIT` transaction. messages-service and reactions-service take no transaction clients, so
+  a write pool of 1 just queues.
+- **The automators are not sized at all.** Both use `pg`'s default `max: 10` per pool, and
+  `therr-messaging-automator` creates read and write pools for three databases. A scheduler firing that
+  opens several of them can take the remaining headroom by itself. Sizing them belongs in those repos.
+- **To raise the ceiling**, change the instance in `therr-infra-terraform`
+  (`production/projects/therr-app/SQLInstance/us-central1/therr-db-main-prod-14.tf`): `db-g1-small`
+  defaults to about 50, and a 1-vCPU custom tier to about 100. Then raise the env overrides to match.
+
+To see who holds the slots during an incident, run this through `scripts/prod-query`:
+`SELECT application_name, usename, state, count(*) FROM pg_stat_activity GROUP BY 1, 2, 3 ORDER BY 4 DESC;`.
+The services name themselves `<service>:read` / `<service>:write`. Any other name, or an empty one, is
+an automator, a migration or a human session.
 
 ### Redis Strategy
 
