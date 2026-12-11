@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import { SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
 import tokenRevocation, { isRevokedBy } from '../../../src/store/tokenRevocation';
 import authenticate from '../../../src/utilities/authenticate';
-import { sweepRevokedSockets } from '../../../src/utilities/revokedSocketSweep';
+import { startRevokedSocketSweep, sweepRevokedSockets } from '../../../src/utilities/revokedSocketSweep';
 
 const TEST_JWT_SECRET = 'test-websocket-jwt-secret';
 
@@ -163,6 +163,19 @@ describe('Socket authentication', () => {
             const findRevoked = sinon.stub(tokenRevocation, 'findRevoked').resolves([]);
 
             expect(await sweepRevokedSockets([buildSocket()])).to.equal(0);
+            expect(findRevoked.called).to.be.eq(false);
+        });
+
+        // The client queues no commands while it connects. Created by the first lookup, it failed
+        // that lookup, so the first action on every new pod went unchecked.
+        it('opens the revocation connection at startup, before any socket action', () => {
+            const connect = sinon.stub(tokenRevocation, 'connect');
+            const findRevoked = sinon.stub(tokenRevocation, 'findRevoked').resolves([]);
+
+            const timer = startRevokedSocketSweep({ of: () => ({ sockets: new Map() }) }, 60 * 60 * 1000);
+            clearInterval(timer);
+
+            expect(connect.calledOnce).to.be.eq(true);
             expect(findRevoked.called).to.be.eq(false);
         });
     });

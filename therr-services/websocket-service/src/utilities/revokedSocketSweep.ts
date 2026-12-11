@@ -40,6 +40,9 @@ export const sweepRevokedSockets = async (sockets: Iterable<any>): Promise<numbe
  * scales with replicas without coordination.
  */
 export const startRevokedSocketSweep = (io, intervalMs = REVOKED_SOCKET_SWEEP_INTERVAL_MS) => {
+    // Connect now, at startup, so the first socket action is checked as well.
+    tokenRevocation.connect();
+
     const timer = setInterval(() => {
         sweepRevokedSockets(io.of('/').sockets.values())
             .then((disconnected) => {

@@ -84,6 +84,17 @@ const getClient = (): Redis => {
 };
 
 /**
+ * Opens the connection ahead of the first lookup. Call once at startup.
+ *
+ * Commands are not queued while the client connects, so if it were first created by a lookup,
+ * that lookup would always fail. The first action on every new pod would then skip the
+ * revocation check and log the same warning as a real Redis outage.
+ */
+const connect = () => {
+    getClient();
+};
+
+/**
  * Checks many tokens in as few round trips as possible. Returns one boolean per token, in order.
  */
 const findRevoked = async (tokens: IRevocableToken[]): Promise<boolean[]> => {
@@ -131,6 +142,7 @@ const isRevoked = async (token: IRevocableToken): Promise<boolean> => {
 
 // Exported as one object so tests can stub the lookups.
 export default {
+    connect,
     findRevoked,
     isRevoked,
 };
