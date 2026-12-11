@@ -20,6 +20,7 @@ import redisAdapter from './store/redisAdapter';
 import redisSessions from './store/redisSessions';
 import { connectToRedis } from './store/redisClient';
 import authenticate from './utilities/authenticate';
+import { startRevokedSocketSweep } from './utilities/revokedSocketSweep';
 import notifyConnections from './utilities/notify-connections';
 import { UserStatus } from './constants';
 import { FORUM_PREFIX } from './handlers/rooms';
@@ -110,6 +111,9 @@ const startExpressSocketIOServer = () => {
 
     io.adapter(redisAdapter);
 
+    // Disconnects sockets whose token was revoked since they last sent an action (#3379)
+    startRevokedSocketSweep(io);
+
     io.of('/').adapter.on('error', (err) => {
         logSpan({
             level: 'error',
@@ -154,7 +158,11 @@ const startExpressSocketIOServer = () => {
             // Skip JWT cache for actions that may carry a refreshed token
             const shouldSkipCache = action.type === SocketClientActionTypes.LOGIN
                 || action.type === SocketClientActionTypes.UPDATE_SESSION;
-            const decodedAuthenticationToken: any = await authenticate(socket, { skipCache: shouldSkipCache });
+            const decodedAuthenticationToken: any = await authenticate(socket, {
+                skipCache: shouldSkipCache,
+                // A per-device logout revokes the token over HTTP before the app sends LOGOUT here
+                allowRevoked: action.type === SocketClientActionTypes.LOGOUT,
+            });
             if (decodedAuthenticationToken) {
                 decodedAuthenticationToken.locale = decodedAuthenticationToken.locale || 'en-us';
             }
@@ -207,19 +215,23 @@ const startExpressSocketIOServer = () => {
 
                     break;
                 case SocketClientActionTypes.LOGIN:
-                    socketHandlers.login(internalRestConfig, {
-                        appName: rsAppName,
-                        socket,
-                        data: action.data,
-                    });
-                    break;
-                case SocketClientActionTypes.LOGOUT:
-                    if (action.data) {
-                        socketHandlers.logout(internalRestConfig, {
+                    // The session is created for the token's user. Without a verified token, any
+                    // client could register its socket as any user and be sent their messages.
+                    if (decodedAuthenticationToken) {
+                        socketHandlers.login(internalRestConfig, {
+                            appName: rsAppName,
                             socket,
                             data: action.data,
-                        });
+                        }, decodedAuthenticationToken);
                     }
+                    break;
+                case SocketClientActionTypes.LOGOUT:
+                    // Runs without a valid token too: it only closes this socket's own session, and
+                    // tells the user's connections only when the token says who the user is.
+                    socketHandlers.logout(internalRestConfig, {
+                        socket,
+                        data: action.data,
+                    }, decodedAuthenticationToken);
                     break;
                 case SocketClientActionTypes.UPDATE_SESSION:
                     if (decodedAuthenticationToken) {
@@ -308,7 +320,7 @@ const startExpressSocketIOServer = () => {
                     { ...user, status: UserStatus.AWAY },
                     SocketServerActionTypes.ACTIVE_CONNECTION_DISCONNECTED,
                     false,
-                    {},
+                    socket.data?.decodedToken || {},
                 );
             }
         });

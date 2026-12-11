@@ -53,9 +53,14 @@ export class RedisHelper {
         const userId = userSocketConfig.data.id;
         const ttl = userSocketConfig.ttl || defaultExpire;
         const prevSocketId = userSocketConfig.data.previousSocketId;
+        // The previous socket id comes from the client. Only drop its mapping when it belongs to
+        // this user, so a client cannot unlink another user's live socket.
+        const prevSocketUserId = prevSocketId ? await this.client.get(`userSockets:${prevSocketId}`) : null;
         const pipeline = this.client.pipeline();
 
-        pipeline.del(`userSockets:${prevSocketId}`);
+        if (prevSocketId && prevSocketUserId === `${userId}`) {
+            pipeline.del(`userSockets:${prevSocketId}`);
+        }
         pipeline.setex(`userSockets:${userSocketConfig.socketId}`, ttl, userId);
 
         // Updates the socketId
