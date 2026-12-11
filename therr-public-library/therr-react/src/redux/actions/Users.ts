@@ -204,10 +204,15 @@ class UsersActions {
     };
 
     /**
-     * Puts a new idToken in Redux (which the axios interceptors read it from) and in the
-     * websocket's reconnect query.
+     * Puts a new idToken in Redux (which the axios interceptors read it from) and re-opens the
+     * websocket with it.
+     *
+     * The websocket authenticates every action against the token in its handshake, which is fixed
+     * for the life of a connection. A password change revokes the old token, so the server refuses
+     * and disconnects a socket still holding it (#3379). Re-opening it here, and re-registering the
+     * session on the new connection, keeps live messages working on the device that made the change.
      */
-    private applyIdToken = (idToken: string, dispatch: any) => {
+    private applyIdToken = (idToken: string, dispatch: any, userDetails: any = {}) => {
         if (this.socketIO?.io?.opts) {
             this.socketIO.io.opts.query = buildLoginSocketQuery(this.socketIO.io.opts.query, idToken);
         }
@@ -217,6 +222,24 @@ class UsersActions {
                 details: { idToken },
             },
         });
+
+        if (typeof this.socketIO?.connect === 'function') {
+            const previousSocketId = this.socketIO.id;
+            // Unconditional: a no-op on a closed socket (the server may already have dropped it),
+            // and it cancels any pending auto-reconnect that would present the revoked token.
+            this.socketIO.disconnect();
+            this.socketIO.once('connect', () => {
+                dispatch({
+                    type: SocketClientActionTypes.UPDATE_SESSION,
+                    data: {
+                        details: { ...userDetails, idToken },
+                        socketDetails: { session: { id: previousSocketId } },
+                        isAuthenticated: true,
+                    },
+                });
+            });
+            this.socketIO.connect();
+        }
     };
 
     /**
@@ -239,7 +262,7 @@ class UsersActions {
             localStorage.setItem('therrUser', JSON.stringify({ ...localUserDetails, idToken: tokens.idToken }));
         }
         this.storeRefreshToken(tokens.refreshToken);
-        this.applyIdToken(tokens.idToken, dispatch);
+        this.applyIdToken(tokens.idToken, dispatch, sessionUserDetails);
     };
 
     changePassword = (data: IChangePasswordArgs) => (dispatch: any) => UsersService.changePassword(data)
@@ -745,7 +768,7 @@ class UsersActions {
         // `userData` above already carries the new idToken into storage.
         if (newIdToken && newRefreshToken) {
             this.storeRefreshToken(newRefreshToken);
-            this.applyIdToken(newIdToken, dispatch);
+            this.applyIdToken(newIdToken, dispatch, userData);
         }
         return {
             email,
