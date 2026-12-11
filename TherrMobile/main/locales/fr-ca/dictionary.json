@@ -3088,6 +3088,8 @@
             "vs": "vs",
             "todayDone": "Fait aujourd'hui",
             "todayPending": "Pas encore aujourd'hui",
+            "togetherTodayPair": "Tous les deux enregistrés aujourd'hui",
+            "togetherTodayGroup": "Tout le monde s'est enregistré aujourd'hui",
             "memberStreak": "série de {count} jours",
             "memberCheckedInToday": "{name} s'est enregistré aujourd'hui",
             "memberNotCheckedInToday": "{name} ne s'est pas encore enregistré aujourd'hui",
@@ -3587,6 +3589,7 @@
         },
         "firstCheckin": {
             "title": "Jour 1",
+            "dayCount": "Jour {day}",
             "defaultHabitName": "ton habitude",
             "askTitle": "Ton check-in pour aujourd’hui?",
             "askSubtitle": "Tu as fait {habitName} aujourd’hui? Un toucher et le jour 1 est inscrit.",

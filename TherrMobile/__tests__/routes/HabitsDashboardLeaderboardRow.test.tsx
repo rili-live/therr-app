@@ -255,7 +255,12 @@ describe('habits dashboard rank-up toast', () => {
         expect(shownTitles()).toContain(RANK_UP);
         const rankUpToast = (Toast.show as any).mock.calls.find((call: any[]) => call[0].text1 === RANK_UP)[0];
         rankUpToast.onPress();
-        expect(instance.props.navigation.navigate).toHaveBeenCalledWith('Leaderboard');
+        // The tap carries the climb, so the board can play it from the rank the user left.
+        expect(instance.props.navigation.navigate).toHaveBeenCalledWith('Leaderboard', {
+            climb: {
+                fromRank: 14, fromPoints: 100, leagueId: null, key: expect.any(Number),
+            },
+        });
     });
 
     it('stands down when the note screen or a celebration holds the queue', async () => {

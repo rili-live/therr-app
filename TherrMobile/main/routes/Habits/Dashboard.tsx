@@ -73,7 +73,7 @@ import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcom
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
 import getConfig from '../../utilities/getConfig';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
-import { getLeagueNameKey } from '../Leaderboard/leagues';
+import { getLeagueNameKey, ILeaderboardClimb } from '../Leaderboard/leagues';
 import {
     buildHabitsWidgetSnapshot,
     getDueWeekdays,
@@ -211,6 +211,8 @@ interface IHabitsDashboardState {
     respondingPactId: string | null;
     renewingPactId: string | null;
     nudgingPactId: string | null;
+    /** The last delivered nudge, so its card plays the poke (#3423). */
+    nudgePoke?: { pactId: string; key: number };
     pactIdPendingDecline: string | null;
     // The awaiting-partner habit whose "continue solo" / "archive" request is in
     // flight, keyed by goal id so its card can show a spinner while both buttons
@@ -291,8 +293,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * overlap, and a boolean would let the first hide release the second.
      */
     private checkinToastsShowing = 0;
-    /** A rank the user just climbed to, waiting for the screen to be free to announce it. */
-    private pendingRankUp: { rank: number; leagueId: string | null } | null = null;
+    /**
+     * A rank the user just climbed to, waiting for the screen to be free to announce it. The rank
+     * and points it climbed from ride along so the toast's tap can play the climb on the board.
+     */
+    private pendingRankUp: ILeaderboardClimb & { rank: number } | null = null;
 
     /** The boards last fetched for the home-screen widget; see `refreshHabitsWidget`. */
     private widgetBoards: IHabitsWidgetBoards | null = null;
@@ -593,7 +598,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // Ranks on different boards (global vs a league, or one league vs the next after
                 // the weekly close) do not compare, so only a climb on the same board is announced.
                 if (announceRankUp && previous && previous.leagueId === leagueId && points > 0 && currentUser.rank < previous.rank) {
-                    this.pendingRankUp = { rank: currentUser.rank, leagueId };
+                    this.pendingRankUp = {
+                        rank: currentUser.rank,
+                        leagueId,
+                        fromRank: previous.rank,
+                        fromPoints: previous.points,
+                        key: Date.now(),
+                    };
                 }
                 this.setState({
                     weeklyRank: { rank: currentUser.rank, points, leagueId },
@@ -673,6 +684,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return;
         }
         const league = this.getLeagueLabel(pending.leagueId);
+        const climb: ILeaderboardClimb = {
+            fromRank: pending.fromRank,
+            fromPoints: pending.fromPoints,
+            leagueId: pending.leagueId,
+            key: pending.key,
+        };
         showToast.success({
             text1: league
                 ? this.translate('pages.habits.rankUpToast.leagueTitle', { rank: pending.rank, league })
@@ -680,7 +697,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             text2: this.translate('pages.habits.rankUpToast.body'),
             onPress: () => {
                 Toast.hide();
-                this.goToLeaderboard();
+                // Only this tap carries the climb: every other way onto the board opens it settled.
+                this.props.navigation.navigate('Leaderboard', { climb });
             },
         });
     };
@@ -1214,6 +1232,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // went out. See `nudgeOutcome.ts` for how each case is worded.
                 const results: IPactNudgeResult[] = response?.nudgeResults || [];
                 const toast = getNudgeOutcomeToast(results, this.formatNudgeDate);
+
+                // Only a delivered nudge gets the poke (#3423); a partial, cooldown or
+                // undeliverable outcome keeps its toast and nothing celebratory.
+                if (toast.type === 'success') {
+                    this.setState({ nudgePoke: { pactId: pact.id, key: Date.now() } });
+                }
 
                 showToast[toast.type]({
                     text1: this.translate(toast.key, toast.params),
@@ -2102,6 +2126,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     userName={user.details?.userName || ''}
                     isNudging={nudgingPactId === item.id}
                     onNudge={this.handleNudge}
+                    nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
                     onInviteSomeoneElse={this.handleInviteSomeoneElse}
                     themeHabits={this.themeHabits}
                     translate={this.translate}
@@ -2127,6 +2152,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 isRenewPending={renewingPactId === item.id}
                 onViewSourcePact={this.handleViewLineagePact}
                 onViewSuccessorPact={this.handleViewLineagePact}
+                showMoments
                 themeHabits={this.themeHabits}
                 translate={this.translate}
             />
@@ -2286,6 +2312,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // it is never `===` to the previous value once any of these moves.
         const extraData = [
             respondingPactId, renewingPactId, nudgingPactId,
+            this.state.nudgePoke?.key,
             // The awaiting-partner card's spinner keys off this; without it here the
             // continue-solo/archive buttons would neither spin nor disable while their
             // request runs — the same second-tap hole the pact flags close.

@@ -8,6 +8,10 @@ import { ITherrThemeColors } from '../../styles/themes';
 import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
 import { hoursDaysOrYearsSince } from '../../utilities/formatDate';
 import { getSentInviteState } from '../../utilities/pactInviteState';
+import NudgePoke from './NudgePoke';
+
+/** A poke older than this is history, not a moment. */
+const NUDGE_POKE_FRESH_MS = 3000;
 
 interface ISentInviteCardProps {
     pact: IPact;
@@ -16,6 +20,11 @@ interface ISentInviteCardProps {
     userName: string;
     isNudging?: boolean;
     onNudge?: (pact: IPact) => void;
+    /**
+     * `Date.now()` of a delivered nudge on this pact: plays the poke. Ignored once it is a few
+     * seconds old, so a card remounted later (a tab switch) does not replay it.
+     */
+    nudgePokeKey?: number;
     onInviteSomeoneElse?: (pact: IPact) => void;
     themeHabits: { colors: ITherrThemeColors; styles: any };
     translate: (key: string, params?: any) => string;
@@ -29,6 +38,7 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
     userName,
     isNudging,
     onNudge,
+    nudgePokeKey,
     onInviteSomeoneElse,
     themeHabits,
     translate,
@@ -89,6 +99,9 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
                         })}
                     </Text>
                 </View>
+                {!!nudgePokeKey && Date.now() - nudgePokeKey < NUDGE_POKE_FRESH_MS && (
+                    <NudgePoke key={nudgePokeKey} color={themeHabits.colors.brand} />
+                )}
             </View>
 
             {canNudge && !!onNudge && (

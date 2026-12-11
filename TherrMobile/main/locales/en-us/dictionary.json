@@ -3088,6 +3088,8 @@
             "vs": "vs",
             "todayDone": "Done today",
             "todayPending": "Not yet today",
+            "togetherTodayPair": "You both checked in today",
+            "togetherTodayGroup": "Everyone checked in today",
             "memberStreak": "{count}-day streak",
             "memberCheckedInToday": "{name} checked in today",
             "memberNotCheckedInToday": "{name} has not checked in today",
@@ -3587,6 +3589,7 @@
         },
         "firstCheckin": {
             "title": "Day 1",
+            "dayCount": "Day {day}",
             "defaultHabitName": "your habit",
             "askTitle": "Check in for today?",
             "askSubtitle": "Done {habitName} today? One tap and day 1 is on the board.",
