@@ -23,7 +23,7 @@ const write: Pool = new Pool({
     password: process.env.DB_PASSWORD_MAIN_WRITE,
     database: process.env.NEW_SERVICE_DATABASE,
     port: Number(process.env.DB_PORT_MAIN_WRITE),
-    max: Number(process.env.DB_POOL_WRITE_MAX) || 1,
+    max: Number(process.env.DB_POOL_WRITE_MAX) || 2,
     application_name: 'new-service:write',
 });
 

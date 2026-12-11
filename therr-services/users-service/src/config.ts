@@ -75,10 +75,11 @@ const config = {
         },
         // Connection budget: docs/ARCHITECTURE.md → "Postgres connection budget". Every
         // service, both automators and deploy-time migrations share one small Cloud SQL
-        // instance, so raise these only after re-doing that arithmetic.
+        // instance. Write pools are sized for bursts and, added up, exceed it on purpose;
+        // read that section before raising either number.
         pool: {
             readMax: getNum('DB_POOL_READ_MAX', 4),
-            writeMax: getNum('DB_POOL_WRITE_MAX', 3),
+            writeMax: getNum('DB_POOL_WRITE_MAX', 6),
         },
     },
 };

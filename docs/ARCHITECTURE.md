@@ -190,34 +190,40 @@ same budget.
 
 When the database is full it **refuses** a new connection (`remaining connection slots are reserved
 for non-replication superuser connections`), and the query fails with a 500. When a *pool* is full,
-the query waits in the service for up to `connectionTimeoutMillis` (5s) for a free client. So pools are
-sized to keep the database from ever filling up. The numbers below are each service's `config.ts`
-default, and `DB_POOL_READ_MAX` / `DB_POOL_WRITE_MAX` on the deployment override them without a code
-change:
+the query waits in the service for up to `connectionTimeoutMillis` (5s) for a free client. Read pools
+are sized so that, together, they can't fill the database. **Write pools are sized for bursts instead,
+and added up they exceed the budget on purpose** (see the rules below). The numbers are each service's
+`config.ts` default. `DB_POOL_READ_MAX` / `DB_POOL_WRITE_MAX` on the deployment override them without a
+code change:
 
 | Consumer | read | write | Max connections |
 |---|---|---|---|
-| users-service | 4 | 3 | 7 |
-| maps-service | 3 | 2 | 5 |
-| messages-service | 2 | 1 | 3 |
-| reactions-service | 2 | 1 | 3 |
-| **Services at `replicas: 1`** | | | **18** |
-| Headroom: automators, deploy-time migrations, `scripts/prod-query` | | | ~4 |
+| users-service | 4 | 6 | 10 |
+| maps-service | 3 | 4 | 7 |
+| messages-service | 2 | 3 | 5 |
+| reactions-service | 2 | 3 | 5 |
+| **Services at `replicas: 1`** | **11** | **16** | **27**, against ~22 usable |
 
 Rules for changing it:
 
 - **Pools open connections lazily** and close idle ones after 30s, so the table is a ceiling, not a
   steady-state count.
-- **Replicas multiply pools.** A second maps-service replica adds 5 connections. During a rollout
-  (`RollingUpdate`, `maxSurge: 1`) the old and new pods briefly hold pools side by side, which is part
-  of why the headroom exists.
+- **Why the writes are oversubscribed.** A write that waits behind a full pool for 5s fails just like
+  one the database refuses, and write bursts (check-in spikes, purchases, the hourly morning pass) hit
+  one service at a time far more often than all four at once. So each write pool gets room for its own
+  bursts, and the instance's limit is the shared backstop. The cost: if every service bursts at once
+  while the automators or a migration hold slots, the database refuses connections again
+  (`remaining connection slots…`). Read pools still fit, so reads alone can never cause that.
+- **Replicas multiply pools.** A second maps-service replica adds up to 7 connections. During a rollout
+  (`RollingUpdate`, `maxSurge: 1`) the old and new pods briefly hold pools side by side; the old pod's
+  pools are mostly idle by then, and idle clients close after 30s.
 - **users-service's write pool must stay at 3 or more.** The hourly morning pass holds one write
   client for its whole run (session advisory lock), and several stores take a second one for a
   `BEGIN … COMMIT` transaction. messages-service and reactions-service take no transaction clients, so
-  a write pool of 1 just queues.
+  their write pools only set how many writes run at once.
 - **The automators are not sized at all.** Both use `pg`'s default `max: 10` per pool, and
   `therr-messaging-automator` creates read and write pools for three databases. A scheduler firing that
-  opens several of them can take the remaining headroom by itself. Sizing them belongs in those repos.
+  opens several of them can take most of the database by itself. Sizing them belongs in those repos.
 - **To raise the ceiling**, change the instance in `therr-infra-terraform`
   (`production/projects/therr-app/SQLInstance/us-central1/therr-db-main-prod-14.tf`): `db-g1-small`
   defaults to about 50, and a 1-vCPU custom tier to about 100. Then raise the env overrides to match.
