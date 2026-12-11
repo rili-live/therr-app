@@ -115,60 +115,47 @@ describe('celebrationQueue — blocking', () => {
     });
 });
 
-describe('celebrationQueue — onceIdle', () => {
+describe('celebrationQueue — whenIdle', () => {
     beforeEach(() => {
         navigate.mockClear();
         celebrationQueue.reset();
     });
 
-    it('waits through the toast, the celebration it released and the next one, then runs once', () => {
+    it('runs at once when nothing holds the screen', () => {
+        const listener = jest.fn();
+        celebrationQueue.whenIdle(listener);
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits out every celebration in line, then runs once', () => {
         const listener = jest.fn();
         celebrationQueue.block();
         celebrationQueue.enqueue(streak());
         celebrationQueue.enqueue(placement());
-        celebrationQueue.onceIdle(listener);
+        celebrationQueue.whenIdle(listener);
 
-        celebrationQueue.unblock(); // the placement takes the screen
-        expect(listener).not.toHaveBeenCalled();
-
-        celebrationQueue.onDismissed(); // the streak follows it
+        celebrationQueue.unblock(); // the placement presents
+        celebrationQueue.onDismissed(); // the streak presents
         expect(listener).not.toHaveBeenCalled();
 
         celebrationQueue.onDismissed();
-        expect(listener).toHaveBeenCalledTimes(1);
-
         celebrationQueue.block();
         celebrationQueue.unblock();
         expect(listener).toHaveBeenCalledTimes(1);
     });
 
-    it('waits for the note screen to close as well', () => {
-        const listener = jest.fn();
+    it('can be cancelled, and is forgotten on reset', () => {
+        const cancelled = jest.fn();
+        const forgotten = jest.fn();
         celebrationQueue.block();
-        celebrationQueue.block();
-        celebrationQueue.onceIdle(listener);
-
-        celebrationQueue.unblock();
-        expect(listener).not.toHaveBeenCalled();
-        celebrationQueue.unblock();
-        expect(listener).toHaveBeenCalledTimes(1);
-    });
-
-    it('can be unsubscribed, and forgets every listener on reset', () => {
-        const unsubscribed = jest.fn();
-        const resetAway = jest.fn();
-        celebrationQueue.block();
-        const unsubscribe = celebrationQueue.onceIdle(unsubscribed);
-        unsubscribe();
-        celebrationQueue.unblock();
-        expect(unsubscribed).not.toHaveBeenCalled();
-
-        celebrationQueue.block();
-        celebrationQueue.onceIdle(resetAway);
+        celebrationQueue.whenIdle(cancelled)();
+        celebrationQueue.whenIdle(forgotten);
         celebrationQueue.reset();
         celebrationQueue.block();
         celebrationQueue.unblock();
-        expect(resetAway).not.toHaveBeenCalled();
+
+        expect(cancelled).not.toHaveBeenCalled();
+        expect(forgotten).not.toHaveBeenCalled();
     });
 });
 

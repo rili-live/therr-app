@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Color from 'color';
 import Animated, {
+    ReduceMotion,
     useAnimatedStyle,
     useSharedValue,
     withDelay,
@@ -69,6 +70,8 @@ interface IPactTogetherBadgeProps {
     members: IPactMember[];
     /** Animate in (first time today). Otherwise render the settled state. */
     play: boolean;
+    /** `play` is not known yet: hold the badge's place, hidden, until it is. */
+    isPending?: boolean;
     /** Wait for the check-in animation that completed the set before playing. */
     afterCheckin?: boolean;
     colors: ITherrThemeColors;
@@ -83,6 +86,7 @@ interface IPactTogetherBadgeProps {
 const PactTogetherBadge = ({
     members,
     play,
+    isPending = false,
     afterCheckin = false,
     colors,
     translate,
@@ -91,25 +95,31 @@ const PactTogetherBadge = ({
     const isPair = members.length <= 2;
     const [first, second] = members;
 
-    // Settled values; an animated play starts them apart and hidden.
-    const meet = useSharedValue(play ? 0 : 1);
-    const flameScale = useSharedValue(play ? 0 : 1);
-    const opacity = useSharedValue(play ? 0 : 1);
+    // Settled values; an animated play starts them apart and hidden. So does a pending one, because
+    // `play` is answered from storage after the badge has mounted.
+    const initial = play || isPending ? 0 : 1;
+    const meet = useSharedValue(initial);
+    const flameScale = useSharedValue(initial);
+    const opacity = useSharedValue(initial);
+    const hasPlayedRef = useRef(false);
 
     useEffect(() => {
-        if (!play) {
+        if (isPending || hasPlayedRef.current) {
             return undefined;
         }
+        if (!play) {
+            meet.value = 1;
+            flameScale.value = 1;
+            opacity.value = 1;
+            return undefined;
+        }
+        hasPlayedRef.current = true;
         const delay = afterCheckin ? CHECKIN_SETTLE_MS : 0;
-        // The claim that turns `play` on is async, so the badge may already be standing settled;
-        // start from apart and hidden either way, or the play has nothing to animate.
-        opacity.value = 0;
-        meet.value = isReduceMotion ? 1 : 0;
-        flameScale.value = isReduceMotion ? 1 : 0;
         if (isReduceMotion) {
             meet.value = 1;
             flameScale.value = 1;
-            opacity.value = withDelay(delay, withTiming(1, { duration: FADE_MS }));
+            // A cross-fade is not motion, so it (and its wait) runs with reduced motion too.
+            opacity.value = withDelay(delay, withTiming(1, { duration: FADE_MS }), ReduceMotion.Never);
         } else {
             opacity.value = withDelay(delay, withTiming(1, { duration: FADE_MS }));
             meet.value = withDelay(delay, withTiming(1, { duration: MEET_MS, easing: ease.outBack }));
@@ -120,9 +130,9 @@ const PactTogetherBadge = ({
         }
         const timer = setTimeout(triggerClaimSuccessFeedback, delay + (isReduceMotion ? 0 : MEET_MS));
         return () => clearTimeout(timer);
-        // Plays once, when `play` turns true. The shared values are stable refs.
+        // Plays once, when `play` is known to be true. The shared values are stable refs.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [play]);
+    }, [play, isPending]);
 
     const rowStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
     const leftStyle = useAnimatedStyle(() => ({

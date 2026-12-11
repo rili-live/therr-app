@@ -1,5 +1,8 @@
 What's new:
 • Your chameleon now lives on your dashboard. It hops when you check in and dances when you finish the day
 • A new ring shows how many of today's habits are done
-• Paused habits and rest days no longer count against your day, in the app or the widget
-• Check in from a notification and your dashboard is up to date when you come back, including the offer to restore a lost streak
+• Your first check-in has its own day-one moment
+• See when your pact partner checks in, and when you've both done today
+• Watch yourself climb the leaderboard when you move up
+• Paused habits and rest days no longer count against your day
+• Check in from a notification and your dashboard stays up to date

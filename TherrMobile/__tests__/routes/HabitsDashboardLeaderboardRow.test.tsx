@@ -24,15 +24,6 @@ jest.mock('therr-react/services', () => ({
     },
 }));
 
-// The celebration queue presents through the root navigator; a ready stand-in lets a streak
-// celebration actually take the screen, so the rank-up's wait for it is exercised.
-const mockRootNavigate = jest.fn();
-jest.mock('../../main/components/RootNavigation', () => ({
-    __esModule: true,
-    navigationRef: { isReady: () => true },
-    RootNavigation: { navigate: (...args: any[]) => (mockRootNavigate as any)(...args) },
-}));
-
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn(), hide: jest.fn() },
@@ -77,6 +68,15 @@ jest.mock('react-native-permissions', () => ({
     RESULTS: { GRANTED: 'granted', DENIED: 'denied', BLOCKED: 'blocked' },
 }));
 
+// The celebration queue presents through the root navigator; stand in for a ready one so a
+// streak celebration earned by a check-in actually takes the screen in these tests.
+const mockRootNavigate = jest.fn();
+jest.mock('../../main/components/RootNavigation', () => ({
+    __esModule: true,
+    navigationRef: { isReady: () => true },
+    RootNavigation: { navigate: (...args: any[]) => (mockRootNavigate as any)(...args) },
+}));
+
 // Imported after the mocks above deliberately — the screen pulls in a chain of
 // native modules at import time.
 import Toast from 'react-native-toast-message';
@@ -86,19 +86,23 @@ import * as habitsWidget from '../../main/utilities/habitsWidget';
 
 const flushPromises = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
-const buildInstance = () => {
+const buildInstance = ({ isFocused = true }: { isFocused?: boolean } = {}) => {
+    const focus = { value: isFocused };
     const props: any = {
         user: { settings: { locale: 'en-us' }, details: { id: 'me' } },
         habits: {
             habitGoals: [], todayCheckins: [], streaks: [], pacts: [], activePacts: [], pendingInvites: [],
         },
-        navigation: { navigate: jest.fn(), addListener: jest.fn(), setOptions: jest.fn() },
+        navigation: {
+            navigate: jest.fn(), addListener: jest.fn(), setOptions: jest.fn(), isFocused: () => focus.value,
+        },
         route: { params: {} },
         createCheckin: jest.fn(() => Promise.resolve({ id: 'checkin-1' })),
         getActiveStreaks: jest.fn(() => Promise.resolve([])),
     };
 
     const instance = new HabitsDashboard(props);
+    (instance as any).setFocused = (value: boolean) => { focus.value = value; };
     instance.setState = jest.fn((partial: any) => {
         instance.state = { ...instance.state, ...partial };
     }) as any;
@@ -272,7 +276,7 @@ describe('habits dashboard rank-up toast', () => {
         });
     });
 
-    it('stands down when the note screen or a celebration holds the queue', async () => {
+    it('waits for the note screen to close, then announces', async () => {
         withRank(9, 150);
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
@@ -283,51 +287,91 @@ describe('habits dashboard rank-up toast', () => {
         // The user tapped through to the note screen, which holds the queue until it closes.
         celebrationQueue.block();
         (Toast.show as any).mock.calls[0][0].onHide();
-
-        expect(shownTitles()).not.toContain(RANK_UP);
-    });
-
-    it('waits for the streak celebration earned by the same check-in, then announces (#3434)', async () => {
-        withRank(9, 150);
-        const instance = buildInstance();
-        instance.props.navigation.isFocused = jest.fn(() => true);
-        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
-
-        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
-        await flushPromises();
-
-        // The day's first check-in: the toast's hide releases the streak celebration, which
-        // takes the screen, so the rank-up has to wait.
-        celebrationQueue.enqueue({
-            type: 'streak', streak: 3, week: [], milestone: false, perfectWeek: false, newLongest: false, date: '2026-12-11',
-        });
-        (Toast.show as any).mock.calls[0][0].onHide();
-        expect(mockRootNavigate).toHaveBeenCalledWith('Celebration', expect.objectContaining({ type: 'streak' }));
         expect(shownTitles()).not.toContain(RANK_UP);
 
-        // The celebration closes; the dashboard underneath is focused again.
-        celebrationQueue.onDismissed();
-
+        celebrationQueue.unblock();
         expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
     });
 
-    it('says nothing after the celebration if the user has left the dashboard (#3434)', async () => {
-        withRank(9, 150);
-        const instance = buildInstance();
-        instance.props.navigation.isFocused = jest.fn(() => false);
-        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+    // #3434: the day's first check-in earns both, and the rank-up used to be dropped.
+    describe('with a streak celebration earned by the same check-in', () => {
+        const withStreakCelebration = (instance: HabitsDashboard) => {
+            (instance.props as any).createCheckin = jest.fn(() => Promise.resolve({
+                id: 'checkin-1',
+                dailyStreak: {
+                    today: '2026-12-11',
+                    week: [],
+                    pendingCelebration: {
+                        streak: 3, kind: 'daily', isPerfectWeek: false, isNewLongest: false,
+                    },
+                },
+            }));
+        };
 
-        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
-        await flushPromises();
-        celebrationQueue.block(); // the note screen
-        (Toast.show as any).mock.calls[0][0].onHide();
-        celebrationQueue.unblock();
+        beforeEach(() => {
+            mockRootNavigate.mockClear();
+        });
 
-        expect(shownTitles()).not.toContain(RANK_UP);
-        // And nothing is left over to surface on a later visit.
-        instance.props.navigation.isFocused = jest.fn(() => true);
-        instance.showPendingRankUp();
-        expect(shownTitles()).not.toContain(RANK_UP);
+        const checkInAndCloseToast = async (instance: HabitsDashboard) => {
+            instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+            withStreakCelebration(instance);
+            instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+            await flushPromises();
+            (Toast.show as any).mock.calls[0][0].onHide();
+        };
+
+        it('announces once the celebration closes, never on top of it', async () => {
+            withRank(9, 150);
+            const instance = buildInstance();
+
+            await checkInAndCloseToast(instance);
+
+            expect(mockRootNavigate).toHaveBeenCalledWith('Celebration', expect.objectContaining({ type: 'streak' }));
+            expect(shownTitles()).not.toContain(RANK_UP);
+
+            celebrationQueue.onDismissed();
+
+            expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+            const rankUpToast = (Toast.show as any).mock.calls.find((call: any[]) => call[0].text1 === RANK_UP)[0];
+            rankUpToast.onPress();
+            expect(instance.props.navigation.navigate).toHaveBeenCalledWith('Leaderboard', {
+                climb: expect.objectContaining({ fromRank: 14, fromPoints: 100 }),
+            });
+        });
+
+        it('waits for the dashboard to regain focus as the celebration closes', async () => {
+            withRank(9, 150);
+            const instance = buildInstance();
+            await checkInAndCloseToast(instance);
+
+            (instance as any).setFocused(false);
+            celebrationQueue.onDismissed();
+            expect(shownTitles()).not.toContain(RANK_UP);
+
+            (instance as any).setFocused(true);
+            instance.handleRankUpRefocus();
+            expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+        });
+
+        it('shows nothing if the user has left the dashboard by then', async () => {
+            withRank(9, 150);
+            const instance = buildInstance();
+            await checkInAndCloseToast(instance);
+
+            (instance as any).setFocused(false);
+            const now = jest.spyOn(Date, 'now');
+            now.mockReturnValue(1_000_000);
+            celebrationQueue.onDismissed();
+
+            // They came back to the dashboard much later, from somewhere else.
+            now.mockReturnValue(1_000_000 + 60_000);
+            (instance as any).setFocused(true);
+            instance.handleRankUpRefocus();
+            instance.showPendingRankUp();
+            now.mockRestore();
+
+            expect(shownTitles()).not.toContain(RANK_UP);
+        });
     });
 
     it('stays quiet when the rank did not improve', async () => {

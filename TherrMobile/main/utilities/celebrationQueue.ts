@@ -84,8 +84,8 @@ class CelebrationQueue {
      */
     private presented: ICelebration[] = [];
 
-    /** Called once, the next time the queue goes idle; see `onceIdle`. */
-    private idleListeners: Array<() => void> = [];
+    /** One-shot callbacks waiting for the queue to go idle; see `whenIdle`. */
+    private idleListeners = new Set<() => void>();
 
     enqueue(celebration: ICelebration) {
         // A placement and a streak can arrive from the same fetch on every foreground. Dropping
@@ -108,39 +108,38 @@ class CelebrationQueue {
     unblock() {
         this.blockers = Math.max(0, this.blockers - 1);
         this.flush();
-        this.notifyIdle();
+        this.notifyIfIdle();
     }
 
     /** Called by the celebration screen as it unmounts, to release the next one. */
     onDismissed() {
         this.isPresenting = false;
         this.flush();
-        this.notifyIdle();
+        this.notifyIfIdle();
     }
 
     /**
-     * Run `listener` once, the next time the queue is idle: the last celebration dismissed and the
-     * last holder (the note/photo screen, a check-in toast) gone. Lighter feedback that had to
-     * stand down for a celebration uses this to come back afterwards instead of being lost. Both
-     * releases happen as a screen unmounts, so the screen underneath is focused again by then.
-     *
-     * Only the transitions that can make the queue idle (`unblock`, `onDismissed`) notify, so a
-     * listener added while the queue is already idle waits for the next time; callers check
-     * `isIdle` first. Returns an unsubscribe.
+     * Run `listener` once, the next time nothing is on screen, waiting or holding the queue —
+     * at once if that is already true. For lighter feedback that must wait out a celebration
+     * rather than be dropped by it (the rank-up toast, #3434). Returns an unsubscribe.
      */
-    onceIdle(listener: () => void): () => void {
-        this.idleListeners.push(listener);
+    whenIdle(listener: () => void): () => void {
+        if (this.isIdle) {
+            listener();
+            return () => {};
+        }
+        this.idleListeners.add(listener);
         return () => {
-            this.idleListeners = this.idleListeners.filter((other) => other !== listener);
+            this.idleListeners.delete(listener);
         };
     }
 
-    private notifyIdle() {
-        if (!this.isIdle || !this.idleListeners.length) {
+    private notifyIfIdle() {
+        if (!this.isIdle || !this.idleListeners.size) {
             return;
         }
-        const listeners = this.idleListeners;
-        this.idleListeners = [];
+        const listeners = [...this.idleListeners];
+        this.idleListeners.clear();
         listeners.forEach((listener) => listener());
     }
 
@@ -170,7 +169,7 @@ class CelebrationQueue {
         this.blockers = 0;
         this.isPresenting = false;
         this.presented = [];
-        this.idleListeners = [];
+        this.idleListeners.clear();
     }
 
     get size() {

@@ -1,7 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-    ActivityIndicator, FlatList, Pressable, Text, View, ViewToken,
-} from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View, ViewToken } from 'react-native';
 import { RefreshControl } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
@@ -50,10 +48,12 @@ import {
 } from './ClimbMotion';
 
 const PAGE_SIZE = 50;
-/** A row counts as on screen for the climb once most of it is visible. */
-const VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 60 };
-/** Longest a staged climb waits for its row to come into view before playing anyway. */
-const CLIMB_SCROLL_FALLBACK_MS = 1500;
+/** How long a climb waits for the list to report which rows are on screen (#3436). */
+const VIEWABILITY_WAIT_MS = 150;
+/** Time for a scroll to the user's row to land before the climb starts. */
+const SCROLL_SETTLE_MS = 450;
+const SCROLL_SETTLE_REDUCED_MS = 100;
+const ROW_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 100 };
 
 type ILeaderboardPeriod = 'week' | 'allTime';
 // 'league' ranks the requester's own league; the server answers it with the global board (and says
@@ -152,83 +152,24 @@ export const Leaderboard = ({
     const pendingClimbRef = useRef<ILeaderboardClimb | null>(isValidClimb(climbParam) ? climbParam : null);
     const takenClimbKeyRef = useRef<number | null>(pendingClimbRef.current?.key ?? null);
     const [climb, setClimb] = useState<ILeaderboardClimbPlan | null>(null);
-    // A climb whose row is on the page but maybe below the first screenful (#3436). It waits here
-    // until the list has brought the row into view, then becomes `climb` and plays.
-    const stagedClimbRef = useRef<{ plan: ILeaderboardClimbPlan; index: number; hasScrolled: boolean } | null>(null);
-    const stagedClimbFallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // The last climb played. Outlives `climb`, so the user's row keeps its identity when the climb
+    // ends: a row that changed wrapper or key there remounted, and its avatar blinked.
+    const [climbRowKey, setClimbRowKey] = useState(0);
+    // A climb whose row has to be brought on screen before it plays, so it is not spent below the
+    // fold (#3436). Only a climb with a row to slide waits; a rank-bar count plays in place.
+    const [climbAwaitingRow, setClimbAwaitingRow] = useState<ILeaderboardClimbPlan | null>(null);
     const listRef = useRef<FlatList<ILeaderboardEntry>>(null);
     const isReduceMotion = useReduceMotion();
-    const isReduceMotionRef = useRef(isReduceMotion);
-    isReduceMotionRef.current = isReduceMotion;
-
-    const clearStagedClimb = useCallback(() => {
-        stagedClimbRef.current = null;
-        if (stagedClimbFallbackRef.current) {
-            clearTimeout(stagedClimbFallbackRef.current);
-            stagedClimbFallbackRef.current = null;
-        }
-    }, []);
-
-    const playStagedClimb = useCallback(() => {
-        const staged = stagedClimbRef.current;
-        clearStagedClimb();
-        if (staged && isMountedRef.current) {
-            setClimb(staged.plan);
-        }
-    }, [clearStagedClimb]);
-
-    /**
-     * The climb plays where the user can see it. A row already on screen plays at once, with no
-     * scrolling; a row further down the page is scrolled to the middle of the list first (with no
-     * animation under reduced motion) and plays once it is in view. The list reports what is
-     * visible after its first layout, which is what decides between the two. If it never reports,
-     * the climb plays anyway rather than not at all.
-     */
-    const stageClimb = useCallback((plan: ILeaderboardClimbPlan, index: number) => {
-        clearStagedClimb();
-        stagedClimbRef.current = { plan, index, hasScrolled: false };
-        stagedClimbFallbackRef.current = setTimeout(playStagedClimb, CLIMB_SCROLL_FALLBACK_MS);
-    }, [clearStagedClimb, playStagedClimb]);
-
-    // Stable for the FlatList's lifetime: it rejects a changing `onViewableItemsChanged`.
-    const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-        const staged = stagedClimbRef.current;
-        if (!staged) {
-            return;
-        }
-        if (viewableItems.some((item) => item.index === staged.index)) {
-            playStagedClimb();
-            return;
-        }
-        if (!staged.hasScrolled) {
-            staged.hasScrolled = true;
-            listRef.current?.scrollToIndex({
-                index: staged.index,
-                viewPosition: 0.5,
-                animated: !isReduceMotionRef.current,
-            });
-        }
+    // Which rows the list last reported fully on screen, by user id. Null until it has reported.
+    const visibleUserIdsRef = useRef<Set<string> | null>(null);
+    // FlatList requires this callback to keep its identity for the life of the list.
+    const handleViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+        visibleUserIdsRef.current = new Set(viewableItems.map((token) => token.item?.userId));
     }).current;
-
-    // Rows have no fixed height, so a row beyond the rendered window cannot be scrolled to directly:
-    // jump to its estimated offset, which renders it, then centre it.
-    const onScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
-        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
-        setTimeout(() => {
-            if (isMountedRef.current && stagedClimbRef.current?.index === info.index) {
-                listRef.current?.scrollToIndex({
-                    index: info.index,
-                    viewPosition: 0.5,
-                    animated: !isReduceMotionRef.current,
-                });
-            }
-        }, 50);
-    }, []);
 
     useEffect(() => () => {
         isMountedRef.current = false;
-        clearStagedClimb();
-    }, [clearStagedClimb]);
+    }, []);
 
     const theme = useMemo(() => buildStyles(user.settings?.mobileThemeName), [user.settings?.mobileThemeName]);
     const themeMenu = useMemo(() => buildMenuStyles(user.settings?.mobileThemeName), [user.settings?.mobileThemeName]);
@@ -286,15 +227,14 @@ export const Leaderboard = ({
                     currentUser: response.data.currentUser || null,
                 });
                 pendingClimbRef.current = null;
-                const userIndex = response.data.entries.findIndex((entry: ILeaderboardEntry) => entry.isRequestingUser);
-                if (plan && plan.slots > 0 && userIndex >= 0) {
-                    stageClimb(plan, userIndex);
+                if (plan && plan.slots > 0) {
+                    setClimbAwaitingRow(plan);
                 } else {
                     setClimb(plan);
+                    if (plan) {
+                        setClimbRowKey(plan.key);
+                    }
                 }
-            } else {
-                // Any other board replaces the one a staged climb was waiting on.
-                clearStagedClimb();
             }
             hasPickedInitialScopeRef.current = true;
             if (isInitialProbe) {
@@ -326,7 +266,7 @@ export const Leaderboard = ({
                 setHasLoadedOnce(true);
             }
         });
-    }, [translate, stageClimb, clearStagedClimb]);
+    }, [translate]);
 
     useEffect(() => {
         navigation.setOptions({
@@ -349,8 +289,8 @@ export const Leaderboard = ({
         }
         takenClimbKeyRef.current = climbParam.key;
         pendingClimbRef.current = climbParam;
-        clearStagedClimb();
         setClimb(null);
+        setClimbAwaitingRow(null);
         const climbScope: ILeaderboardScope = climbParam.leagueId ? 'league' : 'global';
         if (period === 'week' && scope === climbScope) {
             fetchLeaderboard('week', climbScope);
@@ -370,6 +310,55 @@ export const Leaderboard = ({
         }
         fetchLeaderboard(period, scope);
     }, [fetchLeaderboard, period, scope]);
+
+    // Bring the user's row on screen, then play the climb (#3436). A row already in view does not
+    // scroll; under reduced motion the list jumps instead of scrolling, and the highlight still fades.
+    useEffect(() => {
+        if (!climbAwaitingRow) {
+            return undefined;
+        }
+        const plan = climbAwaitingRow;
+        let settleTimeout: ReturnType<typeof setTimeout> | null = null;
+        const start = () => {
+            if (isMountedRef.current) {
+                setClimbAwaitingRow(null);
+                setClimb(plan);
+                // A new key remounts the row's ClimbSlide, which slides only on its first layout.
+                setClimbRowKey(plan.key);
+            }
+        };
+        // Give the list a moment to lay the new board out and report what is on screen.
+        const decideTimeout = setTimeout(() => {
+            const index = entries.findIndex((entry) => entry.isRequestingUser);
+            const visibleUserIds = visibleUserIdsRef.current;
+            // No report from the list (nothing to go on) or the row is already in view: play here.
+            if (index < 0 || !visibleUserIds || visibleUserIds.has(entries[index].userId)) {
+                start();
+                return;
+            }
+            listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !isReduceMotion });
+            settleTimeout = setTimeout(start, isReduceMotion ? SCROLL_SETTLE_REDUCED_MS : SCROLL_SETTLE_MS);
+        }, VIEWABILITY_WAIT_MS);
+        return () => {
+            clearTimeout(decideTimeout);
+            if (settleTimeout) {
+                clearTimeout(settleTimeout);
+            }
+        };
+        // Started by the plan alone; the entries it reads are the ones that plan was made from.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [climbAwaitingRow]);
+
+    // Rows have no fixed height, so a row past the rendered window cannot be scrolled to directly:
+    // jump to its estimated offset, which renders it, then centre it.
+    const handleScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+        setTimeout(() => {
+            if (isMountedRef.current) {
+                listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: false });
+            }
+        }, 50);
+    }, []);
 
     // Once the climb has played, the board renders settled, so a row scrolled out of view and back
     // (a FlatList remounts it) does not climb a second time.
@@ -505,7 +494,7 @@ export const Leaderboard = ({
         if (isCounting && climb) {
             return (
                 <ClimbCount
-                    key={climb.key}
+                    key={`points-${climb.key}`}
                     fromValue={climb.fromPoints}
                     toValue={points}
                     prefix={pointsAffixes.prefix}
@@ -536,7 +525,7 @@ export const Leaderboard = ({
                 {
                     isClimbing
                     && <ClimbGlow
-                        key={climb.key}
+                        key={`glow-${climb.key}`}
                         delayMs={getClimbSlideDuration(climb.slots)}
                         color={theme.colors.primary3}
                         style={themeLeaderboard.styles.climbGlow}
@@ -585,7 +574,11 @@ export const Leaderboard = ({
         return (
             <>
                 {scope === 'league' && getLeagueLinesAbove(entries, index, league).map(renderLeagueLine)}
-                {isClimbing ? <ClimbSlide key={climb.key} slots={climb.slots}>{row}</ClimbSlide> : row}
+                {
+                    item.isRequestingUser
+                        ? <ClimbSlide key={`row-${climbRowKey}`} slots={isClimbing ? climb.slots : 0}>{row}</ClimbSlide>
+                        : row
+                }
             </>
         );
     };
@@ -733,9 +726,9 @@ export const Leaderboard = ({
                         <FlatList
                             ref={listRef}
                             data={entries}
-                            onViewableItemsChanged={onViewableItemsChanged}
-                            viewabilityConfig={VIEWABILITY_CONFIG}
-                            onScrollToIndexFailed={onScrollToIndexFailed}
+                            onViewableItemsChanged={handleViewableItemsChanged}
+                            viewabilityConfig={ROW_VIEWABILITY_CONFIG}
+                            onScrollToIndexFailed={handleScrollToIndexFailed}
                             keyExtractor={(item) => item.userId}
                             renderItem={renderItem}
                             CellRendererComponent={ClimbCell}

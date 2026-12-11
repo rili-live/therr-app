@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 import Animated, {
+    ReduceMotion,
     useAnimatedStyle,
     useSharedValue,
     withDelay,
@@ -37,7 +38,7 @@ const PopIn = ({
             return;
         }
         opacity.value = 0;
-        opacity.value = withDelay(delayMs, withTiming(1, { duration: FADE_MS }));
+        opacity.value = withDelay(delayMs, withTiming(1, { duration: FADE_MS }), ReduceMotion.Never);
         if (!isReduceMotion) {
             scale.value = 0;
             scale.value = withDelay(delayMs, withSequence(
