@@ -1,5 +1,8 @@
 Nouveautés :
-• Ton caméléon vit maintenant sur ton tableau de bord. Il saute quand tu enregistres une habitude et danse quand ta journée est complète
-• Un nouvel anneau montre combien d'habitudes du jour sont faites
-• Les habitudes en pause et les jours de repos ne comptent plus contre ta journée, dans l'appli comme dans le widget
-• Enregistre une habitude depuis une notification : ton tableau de bord est à jour à ton retour, même l'offre de ramener une série perdue
+• Ton caméléon vit sur ton tableau de bord : il saute à chaque enregistrement et danse quand ta journée est complète
+• Un anneau montre les habitudes faites aujourd'hui
+• Ton premier enregistrement a son propre moment
+• Vois quand ton partenaire de pacte s'enregistre et quand vous avez tous les deux fini
+• Regarde-toi monter au classement
+• Les pauses et les jours de repos ne comptent plus contre toi
+• Enregistre-toi depuis une notification : ton tableau de bord est à jour
