@@ -1,5 +1,13 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, Pressable } from 'react-native';
+import Animated, {
+    ReduceMotion,
+    useAnimatedStyle,
+    useSharedValue,
+    withSequence,
+    withSpring,
+    withTiming,
+} from 'react-native-reanimated';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { getPledgeCharity } from 'therr-js-utilities/constants';
 import { IPactMember } from 'therr-react/types';
@@ -7,6 +15,10 @@ import { Avatar } from '../BaseAvatar';
 import { getUserImageUri } from '../../utilities/content';
 import { ITherrThemeColors } from '../../styles/themes';
 import { formatPledgeAmount, getValidPledge } from '../../utilities/pactPledge';
+import useReduceMotion from '../Motion/useReduceMotion';
+import {
+    ease, FADE_MS, POP_IN_MS, POP_SCALE, POP_SPRING,
+} from '../Motion/motion';
 
 interface IPactMemberRowProps {
     member: IPactMember;
@@ -17,6 +29,11 @@ interface IPactMemberRowProps {
     onMessagePress?: () => void;
     /** Creator-only. Present makes this member removable from the pact. */
     onRemovePress?: () => void;
+    /**
+     * This partner's check-in is new since the user last looked (#3423): the check pops in and the
+     * avatar ring fills, once. Without it a checked-in row renders settled.
+     */
+    isArrival?: boolean;
     locale?: string;
     themeHabits: {
         colors: ITherrThemeColors;
@@ -79,10 +96,12 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
     onPress,
     onMessagePress,
     onRemovePress,
+    isArrival = false,
     locale,
     themeHabits,
     translate,
 }) => {
+    const isReduceMotion = useReduceMotion();
     const name = getMemberName(member, translate);
     // A partner's pledge is what makes it a pledge: someone they chose can see it. Shown only
     // while they are in the pact, like the streak.
@@ -90,6 +109,39 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
     const checkedInToday = getCheckedInToday(member);
     // Only meaningful for someone actually in the pact today.
     const showTodayState = member.status === 'active' && checkedInToday !== undefined;
+    const isCheckedInState = showTodayState && checkedInToday === true;
+
+    // Settled at 1. An arrival starts the check and the ring from nothing and plays them in.
+    const arrival = useSharedValue(1);
+    const ringOpacity = useSharedValue(1);
+    const shouldPlayArrival = isArrival && isCheckedInState;
+    useEffect(() => {
+        if (!shouldPlayArrival) {
+            return;
+        }
+        if (isReduceMotion) {
+            ringOpacity.value = 0;
+            ringOpacity.value = withTiming(1, { duration: FADE_MS, reduceMotion: ReduceMotion.Never });
+            return;
+        }
+        arrival.value = 0;
+        ringOpacity.value = 0;
+        arrival.value = withSequence(
+            withTiming(POP_SCALE, { duration: POP_IN_MS * 2, easing: ease.outBack }),
+            withSpring(1, POP_SPRING),
+        );
+        ringOpacity.value = withTiming(1, { duration: POP_IN_MS * 3, easing: ease.outCubic });
+        // The shared values are stable refs; this plays once per arrival.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [shouldPlayArrival]);
+    const badgeAnimatedStyle = useAnimatedStyle(() => ({
+        transform: [{ scale: arrival.value }],
+        opacity: Math.min(1, arrival.value * 2) * ringOpacity.value,
+    }));
+    const ringAnimatedStyle = useAnimatedStyle(() => ({
+        opacity: ringOpacity.value,
+        transform: [{ scale: 0.8 + 0.2 * ringOpacity.value }],
+    }));
 
     return (
         <View style={[
@@ -105,16 +157,29 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                     pressed && themeHabits.styles.pactPressedSurface,
                 ]}
             >
-                <Avatar
-                    title={getMemberInitials(member)}
-                    rounded
-                    size="small"
-                    source={{
-                        uri: getUserImageUri({
-                            details: { id: member.userId, media: member.userMedia },
-                        }, 100),
-                    }}
-                />
+                <View>
+                    <Avatar
+                        title={getMemberInitials(member)}
+                        rounded
+                        size="small"
+                        source={{
+                            uri: getUserImageUri({
+                                details: { id: member.userId, media: member.userMedia },
+                            }, 100),
+                        }}
+                    />
+                    {isCheckedInState && (
+                        <Animated.View
+                            pointerEvents="none"
+                            testID="pact-member-checked-in-ring"
+                            style={[
+                                themeHabits.styles.pactMemberAvatarRing,
+                                { borderColor: themeHabits.colors.alertSuccess },
+                                ringAnimatedStyle,
+                            ]}
+                        />
+                    )}
+                </View>
                 <View style={themeHabits.styles.pactMemberDetails}>
                     <Text style={themeHabits.styles.pactMemberName}>{name}</Text>
                     <Text style={themeHabits.styles.pactMemberMeta}>
@@ -130,7 +195,7 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                     )}
                 </View>
                 {showTodayState && (
-                    <View
+                    <Animated.View
                         accessible
                         accessibilityLabel={translate(checkedInToday
                             ? 'pages.pacts.memberCheckedInToday'
@@ -140,6 +205,7 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                             checkedInToday
                                 ? themeHabits.styles.pactMemberTodayBadgeDone
                                 : themeHabits.styles.pactMemberTodayBadgePending,
+                            isCheckedInState && badgeAnimatedStyle,
                         ]}
                     >
                         <MaterialIcon
@@ -149,7 +215,7 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                                 ? themeHabits.colors.alertSuccess
                                 : themeHabits.colors.textGray}
                         />
-                    </View>
+                    </Animated.View>
                 )}
                 <MaterialIcon
                     name="chevron-right"

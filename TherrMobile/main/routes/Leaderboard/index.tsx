@@ -24,13 +24,27 @@ import formatOrdinal from '../../utilities/formatOrdinal';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import LeagueHeader from './LeagueHeader';
 import {
+    ILeaderboardClimb,
+    ILeaderboardClimbPlan,
     ILeaderboardLeagueStatus,
     LeagueLine,
     getLeagueLinesAbove,
     getLeagueNameKey,
     getLeagueZone,
+    planLeaderboardClimb,
     resolveLeague,
 } from './leagues';
+import {
+    ClimbCell,
+    ClimbCount,
+    ClimbGlow,
+    ClimbSlide,
+    ClimbingCellContext,
+    LinePulse,
+    getClimbSlideDuration,
+    getClimbTotalDuration,
+    splitAroundValue,
+} from './ClimbMotion';
 
 const PAGE_SIZE = 50;
 
@@ -56,8 +70,11 @@ interface ILeaderboardEntry {
 
 interface ILeaderboardProps {
     navigation: any;
-    /** `initialScope` opens a specific board — the home-screen widget links to the one it shows. */
-    route?: { params?: { initialScope?: ILeaderboardScope } };
+    /**
+     * `initialScope` opens a specific board — the home-screen widget links to the one it shows.
+     * `climb` comes only from the dashboard's rank-up toast, and plays the climb once (#3424).
+     */
+    route?: { params?: { initialScope?: ILeaderboardScope; climb?: ILeaderboardClimb } };
     user: IUserState;
     /**
      * Unacknowledged end-of-period placements, loaded by the daily-streak fetch on app
@@ -76,6 +93,14 @@ const mapStateToProps = (state: any) => ({
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     acknowledgePlacement: HabitActions.acknowledgePlacement,
 }, dispatch);
+
+const isValidClimb = (climb: any): climb is ILeaderboardClimb => (
+    !!climb
+    && typeof climb.fromRank === 'number'
+    && typeof climb.fromPoints === 'number'
+    && typeof climb.key === 'number'
+    && (climb.leagueId === null || typeof climb.leagueId === 'string')
+);
 
 const getDaysUntilReset = (periodEnd: string | null): number => {
     if (!periodEnd) {
@@ -114,6 +139,15 @@ export const Leaderboard = ({
     // Only the latest request may update the board: a slow response must not overwrite a tab the
     // user has since switched to.
     const latestRequestIdRef = useRef(0);
+    // A climb from the rank-up toast, waiting for the first board to load. Taken by that load
+    // whether or not it can play there, so a refresh or a tab switch never replays it.
+    const climbParam = route?.params?.climb;
+    const pendingClimbRef = useRef<ILeaderboardClimb | null>(isValidClimb(climbParam) ? climbParam : null);
+    const takenClimbKeyRef = useRef<number | null>(pendingClimbRef.current?.key ?? null);
+    const [climb, setClimb] = useState<ILeaderboardClimbPlan | null>(null);
+    // The last climb played. Outlives `climb`, so the user's row keeps its identity when the climb
+    // ends: a row that changed wrapper or key there remounted, and its avatar blinked.
+    const [climbRowKey, setClimbRowKey] = useState(0);
 
     useEffect(() => () => {
         isMountedRef.current = false;
@@ -166,6 +200,20 @@ export const Leaderboard = ({
             setLeague(nextLeague);
             // A server that predates leagues omits `league` and answers an unknown scope globally.
             const servedScope: ILeaderboardScope = nextLeague && response.data.scope === 'league' ? 'league' : 'global';
+            if (pendingClimbRef.current) {
+                const plan = planLeaderboardClimb(pendingClimbRef.current, {
+                    servedScope: nextScope === 'connections' ? 'connections' : servedScope,
+                    period: nextPeriod,
+                    league: nextLeague,
+                    entries: response.data.entries,
+                    currentUser: response.data.currentUser || null,
+                });
+                pendingClimbRef.current = null;
+                setClimb(plan);
+                if (plan) {
+                    setClimbRowKey(plan.key);
+                }
+            }
             hasPickedInitialScopeRef.current = true;
             if (isInitialProbe) {
                 if (servedScope === 'league') {
@@ -211,6 +259,27 @@ export const Leaderboard = ({
         }
     }, [route?.params?.initialScope, initialScope]);
 
+    // A rank-up toast tapped while the board is already open arrives as new params, not a remount:
+    // go to the board the climb happened on and load it fresh, so it plays from there.
+    useEffect(() => {
+        if (!isValidClimb(climbParam) || climbParam.key === takenClimbKeyRef.current) {
+            return;
+        }
+        takenClimbKeyRef.current = climbParam.key;
+        pendingClimbRef.current = climbParam;
+        setClimb(null);
+        const climbScope: ILeaderboardScope = climbParam.leagueId ? 'league' : 'global';
+        if (period === 'week' && scope === climbScope) {
+            fetchLeaderboard('week', climbScope);
+            return;
+        }
+        hasPickedInitialScopeRef.current = true;
+        setPeriod('week');
+        setScope(climbScope);
+        // Only the param starts this; the board's own state changes must not.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [climbParam?.key]);
+
     useEffect(() => {
         if (skipNextFetchRef.current) {
             skipNextFetchRef.current = false;
@@ -218,6 +287,25 @@ export const Leaderboard = ({
         }
         fetchLeaderboard(period, scope);
     }, [fetchLeaderboard, period, scope]);
+
+    // Once the climb has played, the board renders settled, so a row scrolled out of view and back
+    // (a FlatList remounts it) does not climb a second time.
+    useEffect(() => {
+        if (!climb) {
+            return undefined;
+        }
+        const timeout = setTimeout(() => {
+            if (isMountedRef.current) {
+                setClimb(null);
+            }
+        }, getClimbTotalDuration(climb.slots, climb.toPoints - climb.fromPoints));
+        return () => clearTimeout(timeout);
+    }, [climb]);
+
+    const pointsAffixes = useMemo(
+        () => splitAroundValue(translate, 'pages.leaderboard.labels.xpPoints', 'points'),
+        [translate],
+    );
 
     const goToViewUser = (userId: string) => {
         if (userId === user.details?.id) {
@@ -295,7 +383,7 @@ export const Leaderboard = ({
     // line drops one.
     const renderLeagueLine = (line: LeagueLine) => {
         const color = LEAGUE_ZONE_COLORS[line === 'promotion' ? 'promote' : 'demote'];
-        return (
+        const lineView = (
             <View
                 key={line}
                 style={themeLeaderboard.styles.leagueLine}
@@ -319,11 +407,42 @@ export const Leaderboard = ({
                 <View style={[themeLeaderboard.styles.leagueLineRule, { backgroundColor: color }]} />
             </View>
         );
+        if (line === 'promotion' && climb?.crossesPromotionLine) {
+            return (
+                <LinePulse key={`${line}-${climb.key}`} delayMs={getClimbSlideDuration(climb.slots)}>
+                    {lineView}
+                </LinePulse>
+            );
+        }
+        return lineView;
     };
 
-    const renderItem = ({ item, index }: { item: ILeaderboardEntry, index: number }) => (
-        <>
-            {scope === 'league' && getLeagueLinesAbove(entries, index, league).map(renderLeagueLine)}
+    // Climbing, the points count up from where they were before the check-in; otherwise plain text.
+    const renderPoints = (points: number, isCounting: boolean, testID?: string) => {
+        if (isCounting && climb) {
+            return (
+                <ClimbCount
+                    key={`points-${climb.key}`}
+                    fromValue={climb.fromPoints}
+                    toValue={points}
+                    prefix={pointsAffixes.prefix}
+                    suffix={pointsAffixes.suffix}
+                    align="right"
+                    style={themeLeaderboard.styles.pointsText}
+                    testID={testID}
+                />
+            );
+        }
+        return (
+            <Text style={themeLeaderboard.styles.pointsText}>
+                {translate('pages.leaderboard.labels.xpPoints', { points })}
+            </Text>
+        );
+    };
+
+    const renderItem = ({ item, index }: { item: ILeaderboardEntry, index: number }) => {
+        const isClimbing = !!climb && climb.slots > 0 && item.isRequestingUser;
+        const row = (
             <Pressable
                 onPress={() => goToViewUser(item.userId)}
                 style={[
@@ -331,6 +450,15 @@ export const Leaderboard = ({
                     item.isRequestingUser ? themeLeaderboard.styles.rowContainerHighlighted : null,
                 ]}
             >
+                {
+                    isClimbing
+                    && <ClimbGlow
+                        key={`glow-${climb.key}`}
+                        delayMs={getClimbSlideDuration(climb.slots)}
+                        color={theme.colors.primary3}
+                        style={themeLeaderboard.styles.climbGlow}
+                    />
+                }
                 <View style={themeLeaderboard.styles.rankContainer}>
                     {renderRank(item.rank)}
                 </View>
@@ -367,13 +495,21 @@ export const Leaderboard = ({
                         <Text style={themeCelebration.styles.streakChipText}>{item.dailyStreak}</Text>
                     </View>
                 ) : null}
-                <Text style={themeLeaderboard.styles.pointsText}>
-                    {translate('pages.leaderboard.labels.xpPoints', { points: item.points })}
-                </Text>
+                {renderPoints(item.points, isClimbing)}
                 {renderZoneIndicator(item.rank, index + 1)}
             </Pressable>
-        </>
-    );
+        );
+        return (
+            <>
+                {scope === 'league' && getLeagueLinesAbove(entries, index, league).map(renderLeagueLine)}
+                {
+                    item.isRequestingUser
+                        ? <ClimbSlide key={`row-${climbRowKey}`} slots={isClimbing ? climb.slots : 0}>{row}</ClimbSlide>
+                        : row
+                }
+            </>
+        );
+    };
 
     // Below the page, the lines are out of sight, so the rank bar says which side of them the
     // user is on. Their position is past the page, so their rank stands in for it.
@@ -424,7 +560,9 @@ export const Leaderboard = ({
         );
     };
 
-    const isCurrentUserVisible = entries.some((entry) => entry.isRequestingUser);
+    const currentUserIndex = entries.findIndex((entry) => entry.isRequestingUser);
+    const isCurrentUserVisible = currentUserIndex >= 0;
+    const climbingIndex = climb && climb.slots > 0 ? currentUserIndex : -1;
     const isRankBarVisible = !isCurrentUserVisible && !!currentUser;
 
     // A podium finish gets the full-screen celebration (queued on app foreground), so only the
@@ -512,29 +650,33 @@ export const Leaderboard = ({
                             {translate('pages.leaderboard.labels.resetsIn', { days: getDaysUntilReset(periodEnd) })}
                         </Text>
                     }
-                    <FlatList
-                        data={entries}
-                        keyExtractor={(item) => item.userId}
-                        renderItem={renderItem}
-                        contentContainerStyle={isRankBarVisible ? undefined : themeLeaderboard.styles.listContentContainer}
-                        refreshControl={<RefreshControl
-                            refreshing={isRefreshing}
-                            onRefresh={() => fetchLeaderboard(period, scope)}
-                        />}
-                        ListEmptyComponent={
-                            <View style={themeLeaderboard.styles.emptyContainer}>
-                                {
-                                    hasLoadedOnce
-                                        ? <Text style={themeLeaderboard.styles.emptyText}>
-                                            {translate(scope === 'connections'
-                                                ? 'pages.leaderboard.info.noFriendScores'
-                                                : 'pages.leaderboard.info.noScores')}
-                                        </Text>
-                                        : <ActivityIndicator size="large" color={theme.colors.primary3} />
-                                }
-                            </View>
-                        }
-                    />
+                    <ClimbingCellContext.Provider value={climbingIndex}>
+                        <FlatList
+                            data={entries}
+                            keyExtractor={(item) => item.userId}
+                            renderItem={renderItem}
+                            CellRendererComponent={ClimbCell}
+                            extraData={climb}
+                            contentContainerStyle={isRankBarVisible ? undefined : themeLeaderboard.styles.listContentContainer}
+                            refreshControl={<RefreshControl
+                                refreshing={isRefreshing}
+                                onRefresh={() => fetchLeaderboard(period, scope)}
+                            />}
+                            ListEmptyComponent={
+                                <View style={themeLeaderboard.styles.emptyContainer}>
+                                    {
+                                        hasLoadedOnce
+                                            ? <Text style={themeLeaderboard.styles.emptyText}>
+                                                {translate(scope === 'connections'
+                                                    ? 'pages.leaderboard.info.noFriendScores'
+                                                    : 'pages.leaderboard.info.noScores')}
+                                            </Text>
+                                            : <ActivityIndicator size="large" color={theme.colors.primary3} />
+                                    }
+                                </View>
+                            }
+                        />
+                    </ClimbingCellContext.Provider>
                     {
                         isRankBarVisible
                         && <View style={themeLeaderboard.styles.currentUserBar}>
@@ -556,9 +698,8 @@ export const Leaderboard = ({
                                     </Text>
                                 }
                             </View>
-                            <Text style={themeLeaderboard.styles.pointsText}>
-                                {translate('pages.leaderboard.labels.xpPoints', { points: currentUser.points })}
-                            </Text>
+                            {/* Past the page there is no slot to slide from, so the points count up in place. */}
+                            {renderPoints(currentUser.points, !!climb && climb.slots === 0, 'leaderboard-rank-bar-points')}
                         </View>
                     }
                 </View>

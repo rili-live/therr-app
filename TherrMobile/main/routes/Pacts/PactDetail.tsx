@@ -32,6 +32,8 @@ import { Button } from '../../components/BaseButton';
 import {
     AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, SavingsProgressCard,
 } from '../../components/Habits';
+import PactTogetherBadge from '../../components/Habits/PactTogetherBadge';
+import { IPactMoments, PactMomentsObserver } from '../../components/Habits/usePactMoments';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonStyles } from '../../styles/buttons';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
@@ -74,6 +76,8 @@ export interface IPactDetailProps extends IStoreProps {
 }
 
 interface IPactDetailState {
+    /** Partner moments to play on this visit (#3423), from `PactMomentsObserver`. */
+    pactMoments?: IPactMoments;
     isRefreshing: boolean;
     isActionLoading: boolean;
     isPledgeSaving: boolean;
@@ -930,6 +934,10 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         </Pressable>
     );
 
+    handlePactMomentsChange = (pactMoments: IPactMoments) => {
+        this.setState({ pactMoments });
+    };
+
     renderMembersCard = (pact: IPact, currentUserId: string) => {
         const otherMembers = (pact.members || []).filter((m) => m.userId !== currentUserId);
         const canManageMembers = canManagePactMembers(pact, currentUserId);
@@ -959,6 +967,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         onRemovePress={canManageMembers && canRemovePactMember(pact, member)
                             ? () => this.handleRemoveMember(member)
                             : undefined}
+                        isArrival={!!this.state.pactMoments?.arrivalIds.includes(member.userId)}
                         locale={this.props.user?.settings?.locale}
                         themeHabits={this.themeHabits}
                         translate={this.translate}
@@ -1272,6 +1281,14 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             />
                         ) : null}
 
+                        {!formerMember && !!currentUserId && (
+                            <PactMomentsObserver
+                                pact={pact}
+                                currentUserId={currentUserId}
+                                onChange={this.handlePactMomentsChange}
+                            />
+                        )}
+
                         {this.renderMembersCard(pact, currentUserId)}
 
                         <PactBuddySearchCard
@@ -1349,6 +1366,16 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                         },
                                     )}
                                 </View>
+                                {this.state.pactMoments?.isTogether && (
+                                    <PactTogetherBadge
+                                        members={pact.members.filter((m) => m.status === 'active')}
+                                        play={this.state.pactMoments.playTogether}
+                                        isPending={this.state.pactMoments.isTogetherPending}
+                                        afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
+                                        colors={this.themeHabits.colors}
+                                        translate={this.translate}
+                                    />
+                                )}
                             </View>
                         )}
 

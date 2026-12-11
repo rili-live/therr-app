@@ -1478,6 +1478,16 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
         // Today's check-in state, rendered per member so a partner's absence is
         // noticeable — the whole mechanism behind the Friend Streak result.
+        // The ring a checked-in partner's avatar wears; it fills in when their check-in arrives.
+        pactMemberAvatarRing: {
+            position: 'absolute',
+            top: -3,
+            left: -3,
+            right: -3,
+            bottom: -3,
+            borderRadius: 999,
+            borderWidth: 2,
+        },
         pactMemberTodayBadge: {
             width: 26,
             height: 26,
@@ -1825,6 +1835,31 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             paddingTop: space.lg,
             paddingBottom: space.md,
             backgroundColor: therrTheme.colors.surface,
+        },
+        // The Habits dashboard's own header: greeting, today ring, companion (HabitsDashboardHeader).
+        dashboardHeaderRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.md,
+        },
+        dashboardHeaderGreeting: {
+            flex: 1,
+        },
+        // Mirrored: the sprite is drawn facing right, which at the right edge is off the screen.
+        dashboardHeaderCompanion: {
+            transform: [{ scaleX: -1 }],
+        },
+        // Read for its colours, not laid out: the ring is SVG. The same pair as the streak bar, so
+        // "filled" and "still to go" look the same in both.
+        dashboardRing: {
+            color: streakBar.fill,
+            backgroundColor: streakBar.track,
+        },
+        dashboardRingText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.bold,
+            color: therrTheme.colors.onSurface,
         },
         dashboardGreeting: {
             fontFamily: therrFontFamily,

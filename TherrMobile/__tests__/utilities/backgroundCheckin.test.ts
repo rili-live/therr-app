@@ -270,4 +270,63 @@ describe('backgroundCheckin', () => {
         expect(result.didCheckIn).toBe(false);
         expect(result.locale).toBe('en-us');
     });
+
+    describe('streak repair offer (#3429)', () => {
+        const HOUR = 60 * 60 * 1000;
+        const brokenBody = () => ({
+            id: 'checkin-1',
+            streakBroken: {
+                streakId: 'streak-1',
+                streakBefore: 5,
+                repairableUntil: new Date(Date.now() + 48 * HOUR).toISOString(),
+            },
+        });
+        // Required after loadModule, so it is the same registry instance the module wrote to.
+        const loadRepair = () => require('../../main/utilities/streakRepair');
+
+        it('stores the offer a 3+ day break reports, for the signed-in account only', async () => {
+            stubSession(SESSION);
+            mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve(brokenBody()) } as never);
+
+            const result = await loadModule().default({ habitGoalId: 'goal-1' });
+            const { loadPendingStreakRepair } = loadRepair();
+
+            expect(result.didCheckIn).toBe(true);
+            const stored = await loadPendingStreakRepair('user-1');
+            expect(stored).toEqual(expect.objectContaining({ userId: 'user-1', streakId: 'streak-1', streakBefore: 5 }));
+            expect(await loadPendingStreakRepair('user-2')).toBeNull();
+        });
+
+        it('stores nothing for a check-in that broke no streak', async () => {
+            stubSession(SESSION);
+            mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ id: 'checkin-1' }) } as never);
+
+            await loadModule().default({ habitGoalId: 'goal-1' });
+
+            expect(await loadRepair().loadPendingStreakRepair('user-1')).toBeNull();
+        });
+
+        it('still reports success when the body is missing or malformed', async () => {
+            stubSession(SESSION);
+            mockFetch.mockResolvedValueOnce({ ok: true } as never);
+            expect((await loadModule().default({ habitGoalId: 'goal-1' })).didCheckIn).toBe(true);
+
+            jest.resetModules();
+            stubSession(SESSION);
+            mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.reject(new SyntaxError('Unexpected token')) } as never);
+            expect((await loadModule().default({ habitGoalId: 'goal-1' })).didCheckIn).toBe(true);
+            expect(await loadRepair().loadPendingStreakRepair('user-1')).toBeNull();
+        });
+
+        it('does not read the body of a rejected check-in', async () => {
+            stubSession(SESSION);
+            const json = jest.fn(() => Promise.resolve(brokenBody()));
+            mockFetch.mockResolvedValue({ ok: false, status: 500, json } as never);
+
+            const result = await loadModule().default({ habitGoalId: 'goal-1' });
+
+            expect(result.didCheckIn).toBe(false);
+            expect(json).not.toHaveBeenCalled();
+        });
+    });
 });

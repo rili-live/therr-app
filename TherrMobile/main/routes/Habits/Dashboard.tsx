@@ -1,9 +1,11 @@
 import React from 'react';
-import { View, Text, Pressable } from 'react-native';
+import {
+    AppState, AppStateStatus, View, Text, Pressable,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import { FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
+import { BrandVariations, FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
@@ -15,7 +17,9 @@ import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import TherrIcon from '../../components/TherrIcon';
+import UsersActions from '../../redux/actions/UsersActions';
 import translator from '../../utilities/translator';
+import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import permissions from '../../utilities/permissionsOrchestrator';
 import isPactInviteAwaitingResponse from '../../utilities/pactInviteState';
 import { buildStyles } from '../../styles';
@@ -59,7 +63,9 @@ import {
     canManagePactMembers, countTodayProgress, getNonTerminalPactMemberIds, getOtherMemberNames, getRecentlyEndedPact,
     IHabitWithPactState, isPactSuperseded, splitHabitsByPactState,
 } from './pactState';
+import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
+import { CHECKIN_SETTLE_MS } from '../../components/Motion/motion';
 import SlidingCell from '../../components/Motion/SlidingCell';
 import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
 import { getOpenPause } from './habitPause';
@@ -67,7 +73,7 @@ import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcom
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
 import getConfig from '../../utilities/getConfig';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
-import { getLeagueNameKey } from '../Leaderboard/leagues';
+import { getLeagueNameKey, ILeaderboardClimb } from '../Leaderboard/leagues';
 import {
     buildHabitsWidgetSnapshot,
     getDueWeekdays,
@@ -144,7 +150,15 @@ export const didTodayProgressInputsChange = (prevHabits: any, nextHabits: any): 
 
 type IHabitsRow =
     | { key: string; kind: 'sectionTitle'; title: string }
-    | { key: string; kind: 'habit'; entry: IHabitWithPactState; isAwaitingPartner: boolean; risk?: HabitRisk };
+    | { key: string; kind: 'habit'; entry: IHabitWithPactState; isAwaitingPartner: boolean; risk?: HabitRisk; isSettling?: boolean };
+
+/** The live habits' order, frozen while a check-in's own animation plays. Replaced, never mutated. */
+interface IOrderHold {
+    /** Goal ids, top first, as they were when the first of these check-ins was tapped. */
+    goalIds: string[];
+    /** The habits just checked in. */
+    settlingGoalIds: string[];
+}
 
 interface IHabitsDashboardDispatchProps {
     getUserGoals: Function;
@@ -170,6 +184,8 @@ interface IHabitsDashboardDispatchProps {
     renewPact: Function;
     archiveUserHabit: Function;
     continueSoloUserHabit: Function;
+    // Optional for the same reason as the local writes above.
+    getMe?: Function;
 }
 
 interface IStoreProps extends IHabitsDashboardDispatchProps {
@@ -195,6 +211,8 @@ interface IHabitsDashboardState {
     respondingPactId: string | null;
     renewingPactId: string | null;
     nudgingPactId: string | null;
+    /** The last delivered nudge, so its card plays the poke (#3423). */
+    nudgePoke?: { pactId: string; key: number };
     pactIdPendingDecline: string | null;
     // The awaiting-partner habit whose "continue solo" / "archive" request is in
     // flight, keyed by goal id so its card can show a spinner while both buttons
@@ -212,6 +230,9 @@ interface IHabitsDashboardState {
     /** A streak a check-in just reset that Streak Shield (Plus) can still restore. */
     pendingStreakRepair: IPendingStreakRepair | null;
     isRepairingStreak: boolean;
+    /** Bumped by a check-in made on this screen; the header's companion hops, or dances on the last. */
+    companionHopSignal: number;
+    companionDanceSignal: number;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -244,6 +265,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     renewPact: HabitActions.renewPact,
     archiveUserHabit: HabitActions.archiveUserHabit,
     continueSoloUserHabit: HabitActions.continueSoloUserHabit,
+    getMe: UsersActions.getMe,
 }, dispatch);
 
 // Shared identity for every "not loaded yet" list read by the habits memo below.
@@ -258,6 +280,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     private themeButtons = buildButtonsStyles();
     private unsubscribeNavigationListener: any;
     private unsubscribeReconnect: (() => void) | null = null;
+    private appStateListener: { remove: () => void } | null = null;
+    /** Set by a check-in on this screen until its row may move; see `holdOrderForCheckin`. */
+    private orderHold: IOrderHold | null = null;
+    private orderHoldTimeout: ReturnType<typeof setTimeout> | null = null;
+    /** The app has been in the background since it was last active; see `handleAppStateChange`. */
+    private wasBackgrounded = false;
     private isUnmounted = false;
     /**
      * Check-in toasts shown and not yet hidden; the rank-up toast waits behind them. Counted
@@ -265,8 +293,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * overlap, and a boolean would let the first hide release the second.
      */
     private checkinToastsShowing = 0;
-    /** A rank the user just climbed to, waiting for the screen to be free to announce it. */
-    private pendingRankUp: { rank: number; leagueId: string | null } | null = null;
+    /**
+     * A rank the user just climbed to, waiting for the screen to be free to announce it. The rank
+     * and points it climbed from ride along so the toast's tap can play the climb on the board.
+     */
+    private pendingRankUp: ILeaderboardClimb & { rank: number } | null = null;
 
     /** The boards last fetched for the home-screen widget; see `refreshHabitsWidget`. */
     private widgetBoards: IHabitsWidgetBoards | null = null;
@@ -292,6 +323,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         todayCheckins: any;
         activeStreaks: any;
         userId?: string;
+        hold: IOrderHold | null;
         split: { live: IHabitWithPactState[]; pending: IHabitWithPactState[] };
         rows: IHabitsRow[];
     } | null = null;
@@ -313,6 +345,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             weeklyRank: null,
             pendingStreakRepair: null,
             isRepairingStreak: false,
+            companionHopSignal: 0,
+            companionDanceSignal: 0,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -339,9 +373,17 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // case it returned while the app was closed (#3282).
         this.unsubscribeReconnect = onReconnect(this.syncQueuedCheckins);
         this.syncQueuedCheckins();
+        this.appStateListener = AppState.addEventListener('change', this.handleAppStateChange);
 
         this.handleRefresh();
         this.loadStreakRepairOffer();
+
+        // The companion's growth needs the account's age, which older sessions never stored. Without
+        // it every account reads as brand new and the header shows too young a chameleon.
+        const { getMe, user } = this.props;
+        if (user?.details?.id && !user.details.createdAt) {
+            getMe?.()?.catch?.(() => null);
+        }
     };
 
     componentDidUpdate(prevProps: IHabitsDashboardProps) {
@@ -354,7 +396,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         }
 
         // A check-in moved the numerator, or a habit started, archived or lost its pact moved
-        // the denominator — keep the widget's "2/3" in step with the progress card either way.
+        // the denominator — keep the widget's "2/3" in step with the header ring either way.
         // The daily streak too: its `isAtStakeToday` is the streak widget's evening warning.
         if (this.widgetBoards && (didTodayProgressInputsChange(prevProps.habits, this.props.habits)
             || prevProps.habits?.dailyStreak !== this.props.habits?.dailyStreak)) {
@@ -377,7 +419,40 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.unsubscribeReconnect();
             this.unsubscribeReconnect = null;
         }
+        if (this.orderHoldTimeout) {
+            clearTimeout(this.orderHoldTimeout);
+            this.orderHoldTimeout = null;
+        }
+        this.appStateListener?.remove();
+        this.appStateListener = null;
     }
+
+    /**
+     * Coming back to the app is not a navigation, so the focus listener never hears of it. A
+     * check-in made from the notification tray meanwhile left its habit looking undone and its
+     * streak-repair offer unseen, and a dashboard left open overnight kept yesterday's.
+     *
+     * Only a return from the background counts: iOS also reports 'inactive' for the control centre
+     * and system dialogs. When another screen is on top, focus does this on the way back. The queue
+     * is replayed as on mount, because the refresh replaces today's list and would otherwise show
+     * a check-in that is still waiting to be sent as undone.
+     */
+    handleAppStateChange = (nextAppState: AppStateStatus) => {
+        if (nextAppState === 'background') {
+            this.wasBackgrounded = true;
+            return;
+        }
+        if (nextAppState !== 'active' || !this.wasBackgrounded) {
+            return;
+        }
+        this.wasBackgrounded = false;
+        if (!this.props.navigation.isFocused?.()) {
+            return;
+        }
+        this.syncQueuedCheckins();
+        this.handleRefresh();
+        this.loadStreakRepairOffer();
+    };
 
     loadStreakRepairOffer = () => {
         loadPendingStreakRepair(this.props.user?.details?.id)
@@ -434,6 +509,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
+
+    /** The same two conditions as the Achievements screen its companion opens. */
+    isCompanionEnabled = (): boolean => CURRENT_BRAND_VARIATION === BrandVariations.HABITS
+        && getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
 
     isUpgradeOfferEnabled = (): boolean => getConfig()
         .featureFlags?.[FeatureFlags.ENABLE_HABITS_LIFETIME_OFFER] === true;
@@ -519,7 +598,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // Ranks on different boards (global vs a league, or one league vs the next after
                 // the weekly close) do not compare, so only a climb on the same board is announced.
                 if (announceRankUp && previous && previous.leagueId === leagueId && points > 0 && currentUser.rank < previous.rank) {
-                    this.pendingRankUp = { rank: currentUser.rank, leagueId };
+                    this.pendingRankUp = {
+                        rank: currentUser.rank,
+                        leagueId,
+                        fromRank: previous.rank,
+                        fromPoints: previous.points,
+                        key: Date.now(),
+                    };
                 }
                 this.setState({
                     weeklyRank: { rank: currentUser.rank, points, leagueId },
@@ -568,6 +653,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.widgetBoards,
             {
                 ...this.getTodayProgress(live),
+                hasHabits: live.length > 0,
                 dueWeekdays: getDueWeekdays(live.map(({ goal }) => goal)),
                 // Loaded by Layout on open; a check-in's response keeps it current.
                 stake: getStakeVerdict(this.props.habits?.dailyStreak),
@@ -576,7 +662,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         ));
     };
 
-    /** Today's completed check-ins over checkin-able habits; see `countTodayProgress`. */
+    /** Today's completed check-ins over the habits open today; see `countTodayProgress`. */
     getTodayProgress = (liveHabits: IHabitWithPactState[]): { done: number; total: number } => (
         countTodayProgress(liveHabits, this.props.habits?.todayCheckins)
     );
@@ -598,6 +684,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return;
         }
         const league = this.getLeagueLabel(pending.leagueId);
+        const climb: ILeaderboardClimb = {
+            fromRank: pending.fromRank,
+            fromPoints: pending.fromPoints,
+            leagueId: pending.leagueId,
+            key: pending.key,
+        };
         showToast.success({
             text1: league
                 ? this.translate('pages.habits.rankUpToast.leagueTitle', { rank: pending.rank, league })
@@ -605,9 +697,63 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             text2: this.translate('pages.habits.rankUpToast.body'),
             onPress: () => {
                 Toast.hide();
-                this.goToLeaderboard();
+                // Only this tap carries the climb: every other way onto the board opens it settled.
+                this.props.navigation.navigate('Leaderboard', { climb });
             },
         });
+    };
+
+    /**
+     * The companion answers a check-in: a hop for each, a dance for the one that finishes the day
+     * (a dance is made of hops, so that one does not hop as well). Called on the tap, like the rest
+     * of the optimistic check-in, so the top of the hop lands as the button's tick starts to draw.
+     *
+     * Driven from the tap and not from the progress count, which also moves when today's check-ins
+     * load, an offline one syncs or another device checks in — nothing the user just did.
+     */
+    reactToCheckin = (optimisticCheckin: IHabitCheckin) => {
+        const { live } = this.getHabitsByPactState();
+        const before = this.getTodayProgress(live);
+        const after = countTodayProgress(live, [...(this.props.habits?.todayCheckins || []), optimisticCheckin]);
+        if (after.done <= before.done) {
+            return;
+        }
+        if (after.done === after.total) {
+            this.setState((prev) => ({ companionDanceSignal: prev.companionDanceSignal + 1 }));
+        } else {
+            this.setState((prev) => ({ companionHopSignal: prev.companionHopSignal + 1 }));
+        }
+    };
+
+    /**
+     * Keeps every habit where it is until the tapped button has finished turning "done". The
+     * optimistic write re-sorts the list on the tap itself, which carried the card away before its
+     * tick was drawn and slid the next one up in its place.
+     *
+     * The whole order is held, not just this row, so no other Check In button moves under a finger
+     * either. A second check-in restarts the wait, and the rows then move together.
+     */
+    holdOrderForCheckin = (habitGoalId: string) => {
+        this.orderHold = {
+            goalIds: this.orderHold?.goalIds || this.getHabitsRows()
+                .reduce<string[]>((ids, row) => (row.kind === 'habit' ? [...ids, row.entry.goal.id] : ids), []),
+            settlingGoalIds: [...(this.orderHold?.settlingGoalIds || []), habitGoalId],
+        };
+        if (this.orderHoldTimeout) {
+            clearTimeout(this.orderHoldTimeout);
+        }
+        this.orderHoldTimeout = setTimeout(() => {
+            this.orderHoldTimeout = null;
+            this.orderHold = null;
+            if (!this.isUnmounted) {
+                // The hold is part of the rows' memo key, so a render is all it takes.
+                this.setState({});
+            }
+        }, CHECKIN_SETTLE_MS);
+    };
+
+    goToAchievements = () => {
+        this.props.navigation.navigate('Achievements');
     };
 
     goToLeaderboard = () => {
@@ -695,8 +841,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             // The tracking registry. Drives the archived filter (an archived habit
             // leaves the active list) and carries the id the continue-solo/archive
             // actions address. Failing drops the two decision buttons rather than
-            // blocking the refresh.
-            getUserHabits().catch(() => {}),
+            // blocking the refresh. The zone for the same reason as the check-ins above: rest days
+            // are decided for the user's own day, and they set the total in the header ring.
+            getUserHabits(undefined, getDeviceTimeZone() || undefined).catch(() => {}),
             // Feeds the solo-unlock banner below, and the same progress on the
             // onboarding overlay — which renders in place of this screen's
             // children and so never gets a fetch of its own. Failing drops the
@@ -779,7 +926,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // The previous streaks are kept for a rollback; today's list is rolled back by removing
         // the optimistic row, so a check-in on another habit that landed meanwhile survives.
         const previousStreaks = habits?.activeStreaks || [];
-        markCheckinOptimistic?.(buildOptimisticCheckin(habitGoalId, today));
+        const optimisticCheckin = buildOptimisticCheckin(habitGoalId, today);
+        // Before the write: it compares today with and without this check-in.
+        this.reactToCheckin(optimisticCheckin);
+        // Before it too: it records the order the write is about to change.
+        this.holdOrderForCheckin(habitGoalId);
+        markCheckinOptimistic?.(optimisticCheckin);
         replaceActiveStreaks?.(applyOptimisticStreak(previousStreaks, habitGoalId, today));
 
         // What the server's answer adds to the toast's aftermath. Read in the toast's onHide, so
@@ -863,6 +1015,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // The server's streak replaces the optimistic one: it knows about freezes and
                 // resets that the local +1 cannot.
                 getActiveStreaks().catch(() => {});
+
+                // Who is done today comes with the pact, not with today's check-ins. Without this
+                // the pact card went on saying "Not yet today" beside a full ring, and the "you
+                // both checked in" moment (#3423) never saw the check-in that completed the set.
+                if ((this.props.habits?.pacts || []).some((pact: IPact) => pact.habitGoalId === habitGoal.id && pact.status === 'active')) {
+                    this.props.getUserPacts().catch(() => {});
+                }
 
                 // A check-in awards XP, so the rank on the progress card may have moved —
                 // and when it moved up, that is worth saying.
@@ -1080,6 +1239,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // went out. See `nudgeOutcome.ts` for how each case is worded.
                 const results: IPactNudgeResult[] = response?.nudgeResults || [];
                 const toast = getNudgeOutcomeToast(results, this.formatNudgeDate);
+
+                // Only a delivered nudge gets the poke (#3423); a partial, cooldown or
+                // undeliverable outcome keeps its toast and nothing celebratory.
+                if (toast.type === 'success') {
+                    this.setState({ nudgePoke: { pactId: pact.id, key: Date.now() } });
+                }
 
                 showToast[toast.type]({
                     text1: this.translate(toast.key, toast.params),
@@ -1335,7 +1500,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     getStreakForHabit = (habitGoalId: string): IStreak | undefined => {
         const { habits } = this.props;
-        return habits.activeStreaks.find((s: IStreak) => s.habitGoalId === habitGoalId);
+        return (habits.activeStreaks || []).find((s: IStreak) => s.habitGoalId === habitGoalId);
     };
 
     /**
@@ -1358,6 +1523,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const todayCheckins = habits.todayCheckins || EMPTY_LIST;
         const activeStreaks = habits.activeStreaks || EMPTY_LIST;
         const userId = user.details?.id;
+        const hold = this.orderHold;
         const memo = this.habitsRowsMemo;
 
         if (memo
@@ -1367,7 +1533,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             && memo.userHabits === userHabits
             && memo.todayCheckins === todayCheckins
             && memo.activeStreaks === activeStreaks
-            && memo.userId === userId) {
+            && memo.userId === userId
+            && memo.hold === hold) {
             return memo;
         }
 
@@ -1381,6 +1548,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             todayCheckins,
             activeStreaks,
             userId,
+            hold,
             split,
             rows: this.buildHabitsRows(split),
         };
@@ -1463,12 +1631,23 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     }),
                 };
             });
-            sortByHabitRisk(ranked, (item) => item).forEach(({ entry, risk }) => rows.push({
+            const sorted = sortByHabitRisk(ranked, (item) => item);
+            const hold = this.orderHold;
+            if (hold) {
+                // A habit that arrived during the hold has no held place, so it goes last for now.
+                const heldIndex = ({ entry }: typeof sorted[number]) => {
+                    const index = hold.goalIds.indexOf(entry.goal.id);
+                    return index === -1 ? hold.goalIds.length : index;
+                };
+                sorted.sort((a, b) => heldIndex(a) - heldIndex(b));
+            }
+            sorted.forEach(({ entry, risk }) => rows.push({
                 key: `habit-${entry.goal.id}`,
                 kind: 'habit',
                 entry,
                 isAwaitingPartner: false,
                 risk,
+                isSettling: !!hold?.settlingGoalIds.includes(entry.goal.id),
             }));
         }
 
@@ -1686,6 +1865,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         );
     };
 
+    /** The leaderboard row and the streaks. Today's count is the header ring's (#3425). */
     renderOverallProgress = (liveHabits: IHabitWithPactState[]) => {
         const { habits } = this.props;
         const { activeStreaks } = habits;
@@ -1694,7 +1874,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return null;
         }
 
-        const { done: completedToday, total: totalHabits } = this.getTodayProgress(liveHabits);
         const longestStreak = activeStreaks.reduce(
             (max: number, s: IStreak) => Math.max(max, s.currentStreak),
             0,
@@ -1704,14 +1883,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             <View style={this.themeHabits.styles.streakWidgetContainer}>
                 {this.renderLeaderboardRow()}
                 <View style={this.themeHabits.styles.pactComparisonContainer}>
-                    <View style={this.themeHabits.styles.pactComparisonItem}>
-                        <Text style={this.themeHabits.styles.pactComparisonValue}>
-                            {completedToday}/{totalHabits}
-                        </Text>
-                        <Text style={this.themeHabits.styles.pactComparisonLabel}>
-                            {this.translate('pages.habits.todayProgress')}
-                        </Text>
-                    </View>
                     {this.renderOverallStreakStat()}
                     <View style={this.themeHabits.styles.pactComparisonItem}>
                         <Text style={this.themeHabits.styles.pactComparisonValue}>
@@ -1905,7 +2076,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 })}
                 onPress={() => this.handleHabitPress(goal)}
                 onCheckin={() => this.handleCheckin(goal)}
-                onAddCheckinDetail={() => this.handleAddCheckinDetail(goal)}
+                // Offered once the card settles: the extra row makes the card taller, which would
+                // push the ones below it down just before they slide up.
+                onAddCheckinDetail={item.isSettling ? undefined : () => this.handleAddCheckinDetail(goal)}
                 isCheckinLoading={checkinLoadingIds.has(goal.id)}
                 showStreak={true}
                 isAwaitingPartner={item.isAwaitingPartner}
@@ -1960,6 +2133,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     userName={user.details?.userName || ''}
                     isNudging={nudgingPactId === item.id}
                     onNudge={this.handleNudge}
+                    nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
                     onInviteSomeoneElse={this.handleInviteSomeoneElse}
                     themeHabits={this.themeHabits}
                     translate={this.translate}
@@ -1985,6 +2159,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 isRenewPending={renewingPactId === item.id}
                 onViewSourcePact={this.handleViewLineagePact}
                 onViewSuccessorPact={this.handleViewLineagePact}
+                showMoments
                 themeHabits={this.themeHabits}
                 translate={this.translate}
             />
@@ -2134,8 +2309,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const {
             isRefreshing, hasFetched, pactIdPendingDecline,
             checkinLoadingIds, respondingPactId, renewingPactId, nudgingPactId,
-            awaitingActionGoalId, habitPendingArchive,
+            awaitingActionGoalId, habitPendingArchive, companionHopSignal, companionDanceSignal,
         } = this.state;
+        const { done: doneToday, total: totalToday } = this.getTodayProgress(this.getHabitsByPactState().live);
         const arePactsEnabled = this.arePactsEnabled();
         const isHabitsTab = this.getEffectiveTab() === 'habits';
         const data: any[] = isHabitsTab ? this.getHabitsRows() : this.getPactsList();
@@ -2143,6 +2319,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // it is never `===` to the previous value once any of these moves.
         const extraData = [
             respondingPactId, renewingPactId, nudgingPactId,
+            this.state.nudgePoke?.key,
             // The awaiting-partner card's spinner keys off this; without it here the
             // continue-solo/archive buttons would neither spin nor disable while their
             // request runs — the same second-tap hole the pact flags close.
@@ -2171,14 +2348,19 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     edges={[]}
                     style={[this.theme.styles.safeAreaView, this.themeHabits.styles.dashboardContainer]}
                 >
-                    <View style={this.themeHabits.styles.dashboardHeader}>
-                        <Text style={this.themeHabits.styles.dashboardGreeting}>
-                            {this.getGreeting()}
-                        </Text>
-                        <Text style={this.themeHabits.styles.dashboardSubtitle}>
-                            {this.translate('pages.habits.dashboardSubtitle')}
-                        </Text>
-                    </View>
+                    <HabitsDashboardHeader
+                        greeting={this.getGreeting()}
+                        done={doneToday}
+                        total={totalToday}
+                        isCompanionShown={this.isCompanionEnabled()}
+                        achievements={user.achievements}
+                        accountCreatedAt={user.details?.createdAt}
+                        hopSignal={companionHopSignal}
+                        danceSignal={companionDanceSignal}
+                        onPressCompanion={this.goToAchievements}
+                        themeHabits={this.themeHabits}
+                        translate={this.translate}
+                    />
 
                     {arePactsEnabled && this.renderTabBar()}
 
@@ -2188,7 +2370,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         keyExtractor={(item: any) => item.key || item.id}
                         renderItem={this.renderRow}
                         // A check-in moves its habit from "at risk" to "done" (`sortByHabitRisk`), so
-                        // the row just tapped changes place; this slides it there.
+                        // the row just tapped changes place; this slides it there, once its button
+                        // has finished (`holdOrderForCheckin`).
                         CellRendererComponent={SlidingCell}
                         // Required, not defensive. VirtualizedList's CellRenderer is a
                         // PureComponent that is handed only `item`, `index` and `renderItem`

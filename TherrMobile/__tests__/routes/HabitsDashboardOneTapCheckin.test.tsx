@@ -105,7 +105,8 @@ const buildInstance = ({ shouldReject = false } = {}) => {
 
     const instance = new HabitsDashboard(props);
     const setState = jest.fn((partial: any) => {
-        instance.state = { ...instance.state, ...partial };
+        const next = typeof partial === 'function' ? partial(instance.state) : partial;
+        instance.state = { ...instance.state, ...next };
     }) as any;
     instance.setState = setState;
     instance.handleRefresh = jest.fn() as any;
@@ -138,6 +139,30 @@ describe('habits dashboard one-tap check-in', () => {
         expect(instance.props.navigation.navigate).not.toHaveBeenCalled();
     });
 
+    // The pact carries who is done today. Left stale, its card said "Not yet today" beside a full
+    // ring, and the check-in that completed the set never played "you both checked in" (#3423).
+    it('re-reads the pacts after a check-in on a habit with an active pact, and only then', async () => {
+        const { instance } = buildInstance();
+        const getUserPacts = jest.fn(() => Promise.resolve()) as any;
+        const withPact = (status: string) => {
+            instance.props = {
+                ...instance.props,
+                getUserPacts,
+                habits: { ...instance.props.habits, pacts: [{ id: 'pact-1', habitGoalId: 'goal-1', status }] },
+            } as any;
+        };
+
+        withPact('expired');
+        instance.handleCheckin(HABIT);
+        await flushPromises();
+        expect(getUserPacts).not.toHaveBeenCalled();
+
+        withPact('active');
+        instance.handleCheckin(HABIT);
+        await flushPromises();
+        expect(getUserPacts).toHaveBeenCalledTimes(1);
+    });
+
     it('sends the device timezone so the daily streak counts the user\'s own day', async () => {
         const { instance, createCheckin } = buildInstance();
 
@@ -159,6 +184,7 @@ describe('habits dashboard one-tap check-in', () => {
      */
     it('reads today\'s check-ins in the device zone, the same zone the write stamps', async () => {
         const getTodayCheckins = jest.fn(() => Promise.resolve()) as any;
+        const getUserHabits = jest.fn(() => Promise.resolve()) as any;
         const props: any = {
             user: { settings: {}, details: { id: 'me' } },
             habits: {
@@ -174,7 +200,7 @@ describe('habits dashboard one-tap check-in', () => {
             getUserPacts: jest.fn(() => Promise.resolve()),
             getPendingInvites: jest.fn(() => Promise.resolve()),
             getUserHabitEligibility: jest.fn(() => Promise.resolve()),
-            getUserHabits: jest.fn(() => Promise.resolve()),
+            getUserHabits,
         };
         const instance = new HabitsDashboard(props);
         instance.setState = jest.fn() as any;
@@ -183,6 +209,8 @@ describe('habits dashboard one-tap check-in', () => {
         await flushPromises();
 
         expect(getTodayCheckins).toHaveBeenCalledWith(undefined, Intl.DateTimeFormat().resolvedOptions().timeZone);
+        // Rest days come from this list and set the ring's total, so it has to mean the same day.
+        expect(getUserHabits).toHaveBeenCalledWith(undefined, Intl.DateTimeFormat().resolvedOptions().timeZone);
     });
 
     /**
@@ -265,5 +293,61 @@ describe('habits dashboard one-tap check-in', () => {
         expect(calls.map((call: any) => call[0].type).some((type: string) => /^error/.test(type))).toBe(false);
         expect(calls[calls.length - 1][0].type).toBe('info');
         expect(calls[calls.length - 1][0].text2).toContain('Saved on this phone');
+    });
+
+    describe('the header companion reacts to the tap (#3425)', () => {
+        const OTHER: any = { id: 'goal-2', name: 'Read' };
+        const build = (habits: any, createCheckin: any = jest.fn(() => Promise.resolve({ id: 'c' }))) => {
+            const { instance } = buildInstance();
+            (instance as any).props = {
+                ...instance.props,
+                createCheckin,
+                habits: { ...instance.props.habits, ...habits },
+            };
+            return instance;
+        };
+        const signals = ({ state }: any) => [state.companionHopSignal, state.companionDanceSignal];
+
+        it('hops for a check-in that leaves others to do, on the tap itself', () => {
+            const instance = build({ habitGoals: [HABIT, OTHER] });
+
+            instance.handleCheckin(HABIT);
+
+            // No awaiting: it must not wait for the server.
+            expect(signals(instance)).toEqual([1, 0]);
+        });
+
+        it('dances for the check-in that finishes the day', () => {
+            const instance = build({
+                habitGoals: [HABIT, OTHER],
+                todayCheckins: [{ id: 'c-2', habitGoalId: 'goal-2', status: 'completed' }],
+            });
+
+            instance.handleCheckin(HABIT);
+
+            expect(signals(instance)).toEqual([0, 1]);
+        });
+
+        it('dances although another habit is paused', () => {
+            const instance = build({
+                habitGoals: [HABIT, OTHER],
+                userHabits: [{ habitGoalId: 'goal-2', status: 'active', pause: { id: 'p', pausedOn: '2026-12-01' } }],
+            });
+
+            instance.handleCheckin(HABIT);
+
+            expect(signals(instance)).toEqual([0, 1]);
+        });
+
+        it('does nothing for a habit that was already done', () => {
+            const instance = build({
+                habitGoals: [HABIT],
+                todayCheckins: [{ id: 'c-1', habitGoalId: 'goal-1', status: 'completed' }],
+            });
+
+            instance.handleCheckin(HABIT);
+
+            expect(signals(instance)).toEqual([0, 0]);
+        });
     });
 });

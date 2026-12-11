@@ -17,6 +17,7 @@ import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { HabitsListLoader } from '../../components/Habits';
 import translator from '../../utilities/translator';
+import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import { showToast } from '../../utilities/toasts';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMenu';
@@ -130,7 +131,8 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
         this.loadFeed();
         // The habit list backs the composer's tag chips. Failing to load it
         // degrades to an untagged-only composer rather than blocking the screen.
-        this.props.getUserHabits('active').catch(() => null);
+        // The zone because the dashboard reads the same list, rest days included.
+        this.props.getUserHabits('active', getDeviceTimeZone() || undefined).catch(() => null);
 
         // Re-fetch on focus: check-ins and achievements are created on other
         // screens, so a stale journal is the default without this.

@@ -543,7 +543,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
                 // The week and all-time amounts arrive on `habits.userHabits`, which
                 // `updateGoal` does not touch.
-                return getUserHabits().catch(() => undefined);
+                return getUserHabits(undefined, getDeviceTimeZone() || undefined).catch(() => undefined);
             })
             .catch(() => {
                 showToast.error({
@@ -593,7 +593,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
             // deep-link target: arriving from a notification, nothing else has run.
             // A failure only costs those two controls, so it must not take the
             // calendar down with it.
-            getUserHabits().catch(() => undefined),
+            getUserHabits(undefined, getDeviceTimeZone() || undefined).catch(() => undefined),
         ]).then(([checkinsData, streakData]) => {
             this.setState({
                 checkins: checkinsData || [],
@@ -798,7 +798,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 // read `habits.userHabits`, where the same three cadence columns arrive
                 // *joined onto* the tracking row, and nothing in that action touches them.
                 // Without this the user would go back and see the schedule they just changed.
-                return getUserHabits().catch(() => undefined);
+                return getUserHabits(undefined, getDeviceTimeZone() || undefined).catch(() => undefined);
             })
             .catch(() => {
                 showToast.error({
@@ -912,7 +912,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                     text1: this.translate('alertTitles.backendErrorMessage'),
                     text2: getApiErrorMessage(err) || this.translate('pages.habits.pause.errorMessage'),
                 });
-                this.props.getUserHabits();
+                this.props.getUserHabits(undefined, getDeviceTimeZone() || undefined);
             })
             .finally(() => {
                 if (!this.isUnmounted) {

@@ -1,0 +1,8 @@
+Novedades:
+• Tu camaleón ahora vive en tu panel: salta con cada registro y baila cuando completas el día
+• Un anillo muestra cuántos hábitos de hoy ya hiciste
+• Tu primer registro tiene su propio momento
+• Mira cuándo se registra tu compañero de pacto y cuándo los dos cumplieron hoy
+• Mírate subir en la tabla de clasificación
+• Los hábitos en pausa y los días de descanso ya no cuentan en tu contra
+• Regístrate desde una notificación y tu panel estará al día

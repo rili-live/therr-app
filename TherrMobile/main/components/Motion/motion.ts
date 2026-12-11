@@ -33,6 +33,13 @@ export const POP_SPRING = { damping: 9, stiffness: 260, mass: 0.7 };
 /** A list row travelling to its new place when the list re-orders. */
 export const ROW_MOVE_MS = 320;
 
+/**
+ * How long a checked-in row stays where it was tapped before it moves. The button's tick takes
+ * 360 ms to draw, the streak count 320 and its bar 450; the rest is a beat to read the result.
+ * Started together, the row carried its button away before the tick had been drawn.
+ */
+export const CHECKIN_SETTLE_MS = 900;
+
 /** Colour and opacity changes: the part of a transition kept even with reduced motion. */
 export const FADE_MS = 200;
 

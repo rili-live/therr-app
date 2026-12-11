@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { HabitActions } from 'therr-react/redux/actions';
-import { IUserState } from 'therr-react/types';
+import { IDailyStreakWeekDay, IUserState } from 'therr-react/types';
 import translator from '../../utilities/translator';
 import permissions from '../../utilities/permissionsOrchestrator';
 import { logAppEvent } from '../../utilities/analyticsEvents';
@@ -18,6 +18,9 @@ import { buildStyles as buildButtonStyles } from '../../styles/buttons';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import { Button } from '../../components/BaseButton';
 import BaseStatusBar from '../../components/BaseStatusBar';
+import FirstCheckinCatch from '../../components/Celebrations/FirstCheckinCatch';
+import WeekStrip from '../../components/Celebrations/WeekStrip';
+import { DayOneCount, REVEAL_STEP, RevealAfterCatch } from './FirstCheckinReveal';
 
 /**
  * The first session's first check-in (#3010).
@@ -30,7 +33,28 @@ import BaseStatusBar from '../../components/BaseStatusBar';
  * Only after the check-in does the friend come up, and as protection for a streak that now
  * exists rather than a toll on the way in. "Invite a friend" opens the wizard on this habit;
  * "Later" goes to the dashboard. Either way the habit is tracked and day 1 is done.
+ *
+ * The check-in is a small moment rather than a state swap (#3422): the daily-bonus chameleon
+ * idles beside the habit's emoji, and when the check-in lands it catches a flame. Day 1 then
+ * lights on the week strip and counts in, and only after that do the invite ask and its buttons
+ * fade in. A failed check-in never plays the catch.
  */
+
+/** This week, Monday first, with today checked in. The days before today predate the habit. */
+export const getDayOneWeek = (now: Date): IDailyStreakWeekDay[] => {
+    const todayDow = (now.getDay() + 6) % 7;
+    return Array.from({ length: 7 }, (_, dow) => {
+        const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (dow - todayDow));
+        const isToday = dow === todayDow;
+        return {
+            date: toLocalDateKey(date),
+            dow,
+            // Not 'missed': the habit did not exist yet, so nothing was broken on those days.
+            status: isToday ? 'upheld' : 'future',
+            isToday,
+        };
+    });
+};
 
 interface IFirstCheckinDispatchProps {
     createCheckin: Function;
@@ -167,9 +191,8 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
         this.goToDashboard();
     };
 
-    renderReady = (habitName: string, habitEmoji: string) => (
+    renderReady = (habitName: string) => (
         <>
-            <Text style={{ fontSize: 64, textAlign: 'center', marginBottom: 16 }}>{habitEmoji}</Text>
             <Text style={[this.themeHabits.styles.dashboardGreeting, { textAlign: 'center', fontSize: 24 }]}>
                 {this.translate('pages.firstCheckin.askTitle')}
             </Text>
@@ -179,20 +202,40 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
         </>
     );
 
-    renderDone = (habitName: string) => (
-        <>
-            <Text style={{ fontSize: 64, textAlign: 'center', marginBottom: 16 }}>{'🔥'}</Text>
-            <Text style={[this.themeHabits.styles.dashboardGreeting, { textAlign: 'center', fontSize: 24 }]}>
-                {this.translate('pages.firstCheckin.doneTitle')}
-            </Text>
-            <Text style={[this.themeHabits.styles.dashboardSubtitle, { textAlign: 'center', marginTop: 12 }]}>
-                {this.translate('pages.firstCheckin.doneStreak')}
-            </Text>
-            <Text style={[this.themeHabits.styles.streakMilestoneText, { textAlign: 'center', marginTop: 32 }]}>
-                {this.translate('pages.firstCheckin.inviteAsk', { habitName })}
-            </Text>
-        </>
-    );
+    renderDone = (habitName: string) => {
+        const weekdayLabels = Array.from(
+            { length: 7 },
+            (_, index) => this.translate(`pages.celebration.weekdaysShort.${index}`),
+        );
+
+        return (
+            <>
+                <RevealAfterCatch step={REVEAL_STEP.result} isPop>
+                    <View accessible accessibilityRole="header" accessibilityLabel={this.translate('pages.firstCheckin.doneTitle')}>
+                        <DayOneCount
+                            translate={this.translate}
+                            // The greeting's own line height is for its smaller size, and cut the tail off the "y".
+                            style={[this.themeHabits.styles.dashboardGreeting, { fontSize: 32, lineHeight: 40 }]}
+                        />
+                    </View>
+                    <WeekStrip
+                        days={getDayOneWeek(new Date())}
+                        dayLabels={weekdayLabels}
+                        colors={this.theme.colors}
+                        accessibilityLabel={this.translate('pages.celebration.streak.weekAccessibility')}
+                    />
+                    <Text style={[this.themeHabits.styles.dashboardSubtitle, { textAlign: 'center', marginTop: 16 }]}>
+                        {this.translate('pages.firstCheckin.doneStreak')}
+                    </Text>
+                </RevealAfterCatch>
+                <RevealAfterCatch step={REVEAL_STEP.ask}>
+                    <Text style={[this.themeHabits.styles.streakMilestoneText, { textAlign: 'center', marginTop: 32 }]}>
+                        {this.translate('pages.firstCheckin.inviteAsk', { habitName })}
+                    </Text>
+                </RevealAfterCatch>
+            </>
+        );
+    };
 
     render() {
         const { user } = this.props;
@@ -208,12 +251,18 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
                     edges={['bottom']}
                     style={[this.theme.styles.safeAreaView, this.themeHabits.styles.dashboardContainer]}
                 >
-                    <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 48 }}>
-                        {isDone ? this.renderDone(habitName) : this.renderReady(habitName, habitEmoji)}
+                    <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 24 }}>
+                        {/* Mounted across both states, so the catch plays on the same chameleon. */}
+                        <FirstCheckinCatch
+                            habitEmoji={habitEmoji}
+                            isCaught={isDone}
+                            colors={this.theme.colors}
+                        />
+                        {isDone ? this.renderDone(habitName) : this.renderReady(habitName)}
                     </ScrollView>
                     <View style={{ padding: 24 }}>
                         {isDone ? (
-                            <>
+                            <RevealAfterCatch step={REVEAL_STEP.actions}>
                                 <Button
                                     buttonStyle={[this.themeButtons.styles.btnLargeWithText, { width: '100%' }]}
                                     titleStyle={this.themeButtons.styles.btnLargeTitle}
@@ -229,7 +278,7 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
                                         {this.translate('pages.firstCheckin.laterButton')}
                                     </Text>
                                 </Pressable>
-                            </>
+                            </RevealAfterCatch>
                         ) : (
                             <>
                                 <Button

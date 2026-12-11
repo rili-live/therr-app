@@ -1,6 +1,8 @@
 import {
     IHabitCheckin, IHabitGoal, IPact, IPactMember, IUserHabit,
 } from 'therr-react/types';
+import { getOpenPause } from './habitPause';
+import { getHabitRisk } from './habitRisk';
 
 /**
  * A habit goal paired with the state of the pact(s) it belongs to. A goal is
@@ -254,10 +256,17 @@ export const splitHabitsByPactState = (
 };
 
 /**
- * Today's completed check-ins over habits that can be checked in. Only habits with a live
- * pact are checkin-able, so counting the pending ones in the denominator would make "today"
- * unreachable. Shared by the dashboard's progress card and the home-screen widget — including
- * the widget's background refresh, which has no dashboard to ask.
+ * Today's completed check-ins over the habits still open today. Only habits with a live pact are
+ * checkin-able, so counting the pending ones in the denominator would make "today" unreachable —
+ * and so would counting a habit that owes nothing today: one that is paused, on a rest day, or
+ * already at its weekly target. Those count only once they are checked in anyway.
+ *
+ * Whether a habit owes anything is `getHabitRisk`'s answer, the one that orders the list, so the
+ * total agrees with what the cards say. `total` is therefore 0 on a day of nothing but rest days,
+ * which is not the same as having no habits.
+ *
+ * Shared by the dashboard's header ring and the home-screen widget — including the widget's
+ * background refresh, which has no dashboard to ask.
  */
 export const countTodayProgress = (
     liveHabits: IHabitWithPactState[],
@@ -268,8 +277,20 @@ export const countTodayProgress = (
     const doneGoalIds = new Set((todayCheckins || [])
         .filter((checkin) => checkin.status === 'completed')
         .map((checkin) => checkin.habitGoalId));
+    const isOpenToday = ({ userHabit }: IHabitWithPactState) => {
+        const risk = getHabitRisk({
+            isCompletedToday: false,
+            weekProgress: userHabit?.weekProgress,
+            // Only separates "at risk" from "due", and both are open.
+            streakCount: 0,
+            isPaused: !!getOpenPause(userHabit),
+        });
+        // 'done' with no check-in today: the week's target is already met.
+        return risk !== 'paused' && risk !== 'restDay' && risk !== 'done';
+    };
     const done = liveHabits.filter(({ goal }) => doneGoalIds.has(goal.id)).length;
-    return { done, total: liveHabits.length };
+    const open = liveHabits.filter((entry) => !doneGoalIds.has(entry.goal.id) && isOpenToday(entry)).length;
+    return { done, total: done + open };
 };
 
 /**
