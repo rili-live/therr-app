@@ -3088,6 +3088,8 @@
             "vs": "vs",
             "todayDone": "Done today",
             "todayPending": "Not yet today",
+            "togetherTodayPair": "You both checked in today",
+            "togetherTodayGroup": "Everyone checked in today",
             "memberStreak": "{count}-day streak",
             "memberCheckedInToday": "{name} checked in today",
             "memberNotCheckedInToday": "{name} has not checked in today",

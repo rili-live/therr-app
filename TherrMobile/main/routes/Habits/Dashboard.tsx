@@ -211,6 +211,8 @@ interface IHabitsDashboardState {
     respondingPactId: string | null;
     renewingPactId: string | null;
     nudgingPactId: string | null;
+    /** The last delivered nudge, so its card plays the poke (#3423). */
+    nudgePoke?: { pactId: string; key: number };
     pactIdPendingDecline: string | null;
     // The awaiting-partner habit whose "continue solo" / "archive" request is in
     // flight, keyed by goal id so its card can show a spinner while both buttons
@@ -1215,6 +1217,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 const results: IPactNudgeResult[] = response?.nudgeResults || [];
                 const toast = getNudgeOutcomeToast(results, this.formatNudgeDate);
 
+                // Only a delivered nudge gets the poke (#3423); a partial, cooldown or
+                // undeliverable outcome keeps its toast and nothing celebratory.
+                if (toast.type === 'success') {
+                    this.setState({ nudgePoke: { pactId: pact.id, key: Date.now() } });
+                }
+
                 showToast[toast.type]({
                     text1: this.translate(toast.key, toast.params),
                     // Partial and undeliverable outcomes need a sentence of explanation; a
@@ -2102,6 +2110,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     userName={user.details?.userName || ''}
                     isNudging={nudgingPactId === item.id}
                     onNudge={this.handleNudge}
+                    nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
                     onInviteSomeoneElse={this.handleInviteSomeoneElse}
                     themeHabits={this.themeHabits}
                     translate={this.translate}
@@ -2127,6 +2136,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 isRenewPending={renewingPactId === item.id}
                 onViewSourcePact={this.handleViewLineagePact}
                 onViewSuccessorPact={this.handleViewLineagePact}
+                showMoments
                 themeHabits={this.themeHabits}
                 translate={this.translate}
             />
@@ -2286,6 +2296,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // it is never `===` to the previous value once any of these moves.
         const extraData = [
             respondingPactId, renewingPactId, nudgingPactId,
+            this.state.nudgePoke?.key,
             // The awaiting-partner card's spinner keys off this; without it here the
             // continue-solo/archive buttons would neither spin nor disable while their
             // request runs — the same second-tap hole the pact flags close.

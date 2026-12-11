@@ -10,6 +10,9 @@ import { isPactRenewable, isPactSuperseded } from '../../routes/Habits/pactState
 import { formatUnreadCount } from '../../routes/Pacts/pactChatState';
 import { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
 import { BRAND_WHITE } from '../../styles/themes/brandConstants';
+import PopIn from '../Motion/PopIn';
+import PactTogetherBadge from './PactTogetherBadge';
+import usePactMoments from './usePactMoments';
 
 const localStyles = StyleSheet.create({
     unreadBadge: {
@@ -48,6 +51,12 @@ interface IPactCardProps {
     // pact has one; omit them and the card just states the relationship.
     onViewSourcePact?: (sourcePactId: string) => void;
     onViewSuccessorPact?: (successorPactId: string) => void;
+    /**
+     * Play partner moments (#3423): a partner's check-in popping in, and "you both checked in
+     * today". Only where the pact is the signed-in user's own; another user's profile leaves it
+     * off so the once-a-day moment is not spent there.
+     */
+    showMoments?: boolean;
     themeHabits: {
         colors: ITherrThemeColors;
         styles: any;
@@ -107,9 +116,11 @@ const PactCard: React.FC<IPactCardProps> = ({
     isRenewPending,
     onViewSourcePact,
     onViewSuccessorPact,
+    showMoments = false,
     themeHabits,
     translate,
 }) => {
+    const moments = usePactMoments(pact, currentUserId, showMoments);
     const currentUserMember = pact.members?.find((m) => m.userId === currentUserId);
     const partnerMember = pact.members?.find((m) => m.userId !== currentUserId);
     const showInviteActions = !!onAccept && !!onDecline;
@@ -229,7 +240,10 @@ const PactCard: React.FC<IPactCardProps> = ({
                     </Text>
                 )}
                 {checkedInToday !== undefined && (
-                    <View style={themeHabits.styles.pactComparisonTodayRow}>
+                    <PopIn
+                        play={!!checkedInToday && !!member && moments.arrivalIds.includes(member.userId)}
+                        style={themeHabits.styles.pactComparisonTodayRow}
+                    >
                         <FontAwesome5Icon
                             name={checkedInToday ? 'check-circle' : 'clock'}
                             size={11}
@@ -242,7 +256,7 @@ const PactCard: React.FC<IPactCardProps> = ({
                                 ? 'pages.pacts.todayDone'
                                 : 'pages.pacts.todayPending')}
                         </Text>
-                    </View>
+                    </PopIn>
                 )}
             </View>
         );
@@ -328,6 +342,16 @@ const PactCard: React.FC<IPactCardProps> = ({
                         partnerMember?.firstName || translate('pages.pacts.partnerFallback'),
                     )}
                 </View>
+            )}
+
+            {moments.isTogether && (
+                <PactTogetherBadge
+                    members={(pact.members || []).filter((m) => m.status === 'active')}
+                    play={moments.playTogether}
+                    afterCheckin={moments.isTogetherJustCompleted}
+                    colors={themeHabits.colors}
+                    translate={translate}
+                />
             )}
 
             {showInviteActions && (
