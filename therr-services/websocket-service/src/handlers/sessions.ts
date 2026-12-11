@@ -5,6 +5,7 @@ import { IInternalConfig } from 'therr-js-utilities/internal-rest-request';
 import redisSessions from '../store/redisSessions';
 import notifyConnections from '../utilities/notify-connections';
 import { UserStatus } from '../constants';
+import { getSessionUser } from './auth';
 
 export interface ILoginData {
     idToken: string;
@@ -29,8 +30,10 @@ const update = (internalConfig: IInternalConfig, {
     socket,
     data,
 }: IUpdateSessionnArgs, decodedAuthenticationToken: any) => {
-    const user = data.details;
-    const socketDetails = data.socketDetails;
+    // The id comes from the verified token, not the payload, as at LOGIN: any signed-in user could
+    // otherwise move another user's session onto their own socket.
+    const user = getSessionUser(data?.details, decodedAuthenticationToken);
+    const previousSocketId = data?.socketDetails?.session?.id || null;
 
     logSpan({
         level: 'info',
@@ -42,11 +45,11 @@ const update = (internalConfig: IInternalConfig, {
             'user.userName': user.userName,
             'user.firstName': user.firstName,
             'user.lastName': user.lastName,
-            'socket.previousSocketId': socketDetails.session.id,
+            'socket.previousSocketId': previousSocketId,
         },
     });
 
-    if (socket.handshake && (socket.handshake.headers as any) && (socket.handshake.headers as any).host && data.isAuthenticated) {
+    if (socket.handshake && (socket.handshake.headers as any) && (socket.handshake.headers as any).host && data?.isAuthenticated) {
         redisSessions.update({
             app: appName,
             socketId: socket.id,
@@ -54,13 +57,10 @@ const update = (internalConfig: IInternalConfig, {
             // 30 minutes (in seconds, matching Redis setex)
             ttl: 60 * 30,
             data: {
-                id: user.id,
+                ...user,
                 socketId: socket.id,
-                previousSocketId: socketDetails.session.id || null,
-                userName: user.userName,
-                firstName: user.firstName,
-                lastName: user.lastName,
-                idToken: user.idToken,
+                previousSocketId,
+                idToken: data.details?.idToken,
                 status: UserStatus.ACTIVE,
             },
         }).then((response: any) => {

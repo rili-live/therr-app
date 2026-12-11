@@ -14,7 +14,11 @@ const read: Pool = new Pool({
     password: config.db.read.password,
     database: config.db.name,
     port: config.db.read.port,
-    max: 12, // right-sized for cloud-sql-proxy limits (20 total across read+write)
+    // Pools are sized against the database's max_connections, not the proxy: a full pool
+    // queues the query here for up to connectionTimeoutMillis, whereas a full database
+    // refuses it outright. See config.db.pool.
+    max: config.db.pool.readMax,
+    application_name: 'reactions-service:read', // attributes connections in pg_stat_activity
     idleTimeoutMillis: 30000, // keep idle connections longer to reduce reconnect overhead
     connectionTimeoutMillis: 5000,
     maxUses: 7500, // recycle connections to prevent memory leaks from long-lived connections
@@ -28,7 +32,8 @@ const write: Pool = new Pool({
     password: config.db.write.password,
     database: config.db.name,
     port: config.db.write.port,
-    max: 5, // writes are less frequent; keep pool small to avoid proxy bottleneck
+    max: config.db.pool.writeMax,
+    application_name: 'reactions-service:write',
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
     maxUses: 7500,
