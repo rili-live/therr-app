@@ -24,6 +24,15 @@ jest.mock('therr-react/services', () => ({
     },
 }));
 
+// The celebration queue presents through the root navigator; a ready stand-in lets a streak
+// celebration actually take the screen, so the rank-up's wait for it is exercised.
+const mockRootNavigate = jest.fn();
+jest.mock('../../main/components/RootNavigation', () => ({
+    __esModule: true,
+    navigationRef: { isReady: () => true },
+    RootNavigation: { navigate: (...args: any[]) => (mockRootNavigate as any)(...args) },
+}));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn(), hide: jest.fn() },
@@ -275,6 +284,49 @@ describe('habits dashboard rank-up toast', () => {
         celebrationQueue.block();
         (Toast.show as any).mock.calls[0][0].onHide();
 
+        expect(shownTitles()).not.toContain(RANK_UP);
+    });
+
+    it('waits for the streak celebration earned by the same check-in, then announces (#3434)', async () => {
+        withRank(9, 150);
+        const instance = buildInstance();
+        instance.props.navigation.isFocused = jest.fn(() => true);
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+
+        // The day's first check-in: the toast's hide releases the streak celebration, which
+        // takes the screen, so the rank-up has to wait.
+        celebrationQueue.enqueue({
+            type: 'streak', streak: 3, week: [], milestone: false, perfectWeek: false, newLongest: false, date: '2026-12-11',
+        });
+        (Toast.show as any).mock.calls[0][0].onHide();
+        expect(mockRootNavigate).toHaveBeenCalledWith('Celebration', expect.objectContaining({ type: 'streak' }));
+        expect(shownTitles()).not.toContain(RANK_UP);
+
+        // The celebration closes; the dashboard underneath is focused again.
+        celebrationQueue.onDismissed();
+
+        expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+    });
+
+    it('says nothing after the celebration if the user has left the dashboard (#3434)', async () => {
+        withRank(9, 150);
+        const instance = buildInstance();
+        instance.props.navigation.isFocused = jest.fn(() => false);
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+        celebrationQueue.block(); // the note screen
+        (Toast.show as any).mock.calls[0][0].onHide();
+        celebrationQueue.unblock();
+
+        expect(shownTitles()).not.toContain(RANK_UP);
+        // And nothing is left over to surface on a later visit.
+        instance.props.navigation.isFocused = jest.fn(() => true);
+        instance.showPendingRankUp();
         expect(shownTitles()).not.toContain(RANK_UP);
     });
 

@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { AccessibilityInfo, FlatList, Text } from 'react-native';
 import React from 'react';
 
 // Note: test renderer must be required after react-native.
@@ -147,8 +147,103 @@ describe('Leaderboard screen — climb', () => {
         return component!;
     };
 
+    const list = (component: renderer.ReactTestRenderer) => component.root.findByType(FlatList);
+    const reportVisible = (component: renderer.ReactTestRenderer, indices: number[]) => {
+        act(() => {
+            list(component).props.onViewableItemsChanged({
+                viewableItems: indices.map((index) => ({ index, isViewable: true })),
+                changed: [],
+            });
+        });
+    };
+    // A row near rank 30 is past the test list's render window, so the plan it hands its cells
+    // (`extraData`) says whether the climb is playing.
+    const isClimbing = (component: renderer.ReactTestRenderer) => !!list(component).props.extraData;
+    const spyScroll = (component: renderer.ReactTestRenderer) => {
+        const instance: any = list(component).instance;
+        instance.scrollToIndex = jest.fn();
+        return instance.scrollToIndex as jest.Mock;
+    };
+
     beforeEach(() => {
         getLeaderboard.mockReset();
+    });
+
+    describe('bringing the row on screen first (#3436)', () => {
+        // A row around rank 30, below the first screenful.
+        const farBoard = () => board({
+            entries: rows(40, 30),
+            currentUser: { userId: 'me', rank: 30, points: 190 },
+        });
+
+        it('scrolls a row below the fold to the middle, and plays only once it is in view', async () => {
+            getLeaderboard.mockResolvedValue(farBoard());
+            const component = await renderScreen({ climb: climbParam({ fromRank: 34 }) });
+            const scrollToIndex = spyScroll(component);
+
+            reportVisible(component, [0, 1, 2, 3, 4, 5, 6, 7]);
+            expect(scrollToIndex).toHaveBeenCalledWith({ index: 29, viewPosition: 0.5, animated: true });
+            expect(isClimbing(component)).toBe(false);
+
+            reportVisible(component, [25, 26, 27, 28, 29, 30, 31, 32]);
+            expect(isClimbing(component)).toBe(true);
+            expect(scrollToIndex).toHaveBeenCalledTimes(1);
+            await act(async () => { component.unmount(); });
+        });
+
+        it('does not scroll for a row already on screen', async () => {
+            getLeaderboard.mockResolvedValue(board());
+            const component = await renderScreen({ climb: climbParam() });
+            const scrollToIndex = spyScroll(component);
+
+            reportVisible(component, [0, 1, 2, 3, 4]);
+
+            expect(scrollToIndex).not.toHaveBeenCalled();
+            expect(component.root.findAllByType(ClimbSlide)).toHaveLength(1);
+            await act(async () => { component.unmount(); });
+        });
+
+        it('does not scroll when the board was opened any other way', async () => {
+            getLeaderboard.mockResolvedValue(farBoard());
+            const component = await renderScreen();
+            const scrollToIndex = spyScroll(component);
+
+            reportVisible(component, [0, 1, 2, 3, 4, 5, 6, 7]);
+
+            expect(scrollToIndex).not.toHaveBeenCalled();
+            await act(async () => { component.unmount(); });
+        });
+
+        it('jumps without animation under reduced motion, and still plays', async () => {
+            // Replaced and put back by hand: the jest setup's own mock would lose its implementation
+            // to a spy's mockRestore, and every later test would crash on it.
+            const original = AccessibilityInfo.isReduceMotionEnabled;
+            (AccessibilityInfo as any).isReduceMotionEnabled = jest.fn(() => Promise.resolve(true));
+            getLeaderboard.mockResolvedValue(farBoard());
+            const component = await renderScreen({ climb: climbParam({ fromRank: 34 }) });
+            const scrollToIndex = spyScroll(component);
+
+            reportVisible(component, [0, 1, 2]);
+            expect(scrollToIndex).toHaveBeenCalledWith({ index: 29, viewPosition: 0.5, animated: false });
+            reportVisible(component, [28, 29, 30]);
+            expect(isClimbing(component)).toBe(true);
+
+            await act(async () => { component.unmount(); });
+            (AccessibilityInfo as any).isReduceMotionEnabled = original;
+        });
+
+        it('plays anyway if the list never reports its row', async () => {
+            jest.useFakeTimers();
+            getLeaderboard.mockResolvedValue(farBoard());
+            const component = await renderScreen({ climb: climbParam({ fromRank: 34 }) });
+
+            expect(isClimbing(component)).toBe(false);
+            await act(async () => { jest.advanceTimersByTime(1500); });
+            expect(isClimbing(component)).toBe(true);
+
+            await act(async () => { component.unmount(); });
+            jest.useRealTimers();
+        });
     });
 
     it('plays the climb once when opened from the rank-up toast', async () => {
@@ -156,6 +251,8 @@ describe('Leaderboard screen — climb', () => {
         getLeaderboard.mockResolvedValue(board());
 
         const component = await renderScreen({ climb: climbParam() });
+        // The list reports the row on screen after its first layout; that is what starts it.
+        reportVisible(component, [0, 1, 2, 3, 4]);
 
         expect(component.root.findAllByType(ClimbSlide)).toHaveLength(1);
         expect(component.root.findByType(ClimbSlide).props.slots).toBe(4);

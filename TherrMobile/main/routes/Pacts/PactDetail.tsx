@@ -78,6 +78,11 @@ export interface IPactDetailProps extends IStoreProps {
 interface IPactDetailState {
     /** Partner moments to play on this visit (#3423), from `PactMomentsObserver`. */
     pactMoments?: IPactMoments;
+    /**
+     * The screen has finished sliding in, so a partner moment started now is seen (#3435). Until
+     * then the moments are not claimed, and the day's only showing is not spent off screen.
+     */
+    isEntryTransitionDone: boolean;
     isRefreshing: boolean;
     isActionLoading: boolean;
     isPledgeSaving: boolean;
@@ -100,6 +105,12 @@ interface IPactDetailState {
     /** A former member's "ask to join again" request: in flight, or sent this visit. */
     rejoinRequest: 'idle' | 'sending' | 'sent';
 }
+
+/**
+ * How long to wait for the entry transition to report its end before treating the screen as
+ * settled anyway. A native-stack push takes ~350 ms; this only matters when no event comes.
+ */
+const ENTRY_TRANSITION_FALLBACK_MS = 1000;
 
 const mapStateToProps = (state: any) => ({
     user: state.user,
@@ -129,11 +140,14 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     private themeMenu = buildMenuStyles();
     private themeModal = buildModalStyles();
     private themeChat = buildChatStyles();
+    private unsubscribeTransitionEnd: (() => void) | null = null;
+    private entryTransitionFallback: ReturnType<typeof setTimeout> | null = null;
 
     constructor(props: IPactDetailProps) {
         super(props);
 
         this.state = {
+            isEntryTransitionDone: false,
             isRefreshing: false,
             isActionLoading: false,
             isPledgeSaving: false,
@@ -164,7 +178,34 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             title: this.translate('pages.pacts.detailTitle'),
         });
 
+        this.unsubscribeTransitionEnd = this.props.navigation.addListener?.('transitionEnd', (event: any) => {
+            if (!event?.data?.closing) {
+                this.markEntryTransitionDone();
+            }
+        }) || null;
+        // A screen that appears without a transition never hears one end.
+        this.entryTransitionFallback = setTimeout(this.markEntryTransitionDone, ENTRY_TRANSITION_FALLBACK_MS);
+
         this.handleRefresh();
+    };
+
+    componentWillUnmount = () => {
+        this.unsubscribeTransitionEnd?.();
+        this.unsubscribeTransitionEnd = null;
+        if (this.entryTransitionFallback) {
+            clearTimeout(this.entryTransitionFallback);
+            this.entryTransitionFallback = null;
+        }
+    };
+
+    markEntryTransitionDone = () => {
+        if (this.entryTransitionFallback) {
+            clearTimeout(this.entryTransitionFallback);
+            this.entryTransitionFallback = null;
+        }
+        if (!this.state.isEntryTransitionDone) {
+            this.setState({ isEntryTransitionDone: true });
+        }
     };
 
     getPact = (): IPact | undefined => {
@@ -938,6 +979,29 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         this.setState({ pactMoments });
     };
 
+    /**
+     * "You both checked in today" (#3423). It sits at the top of the partners card, high enough to
+     * be on screen at open (#3435): it used to sit in the comparison card below the fold, and the
+     * once-a-day animation played there unseen. It waits for the claim to answer so it does not
+     * stand settled and then replay.
+     */
+    renderTogetherBadge = (pact: IPact) => {
+        const moments = this.state.pactMoments;
+        const activeMembers = (pact.members || []).filter((m) => m.status === 'active');
+        if (pact.status !== 'active' || !moments?.isTogether || !moments.isClaimResolved || activeMembers.length < 2) {
+            return null;
+        }
+        return (
+            <PactTogetherBadge
+                members={activeMembers}
+                play={moments.playTogether}
+                afterCheckin={moments.isTogetherJustCompleted}
+                colors={this.themeHabits.colors}
+                translate={this.translate}
+            />
+        );
+    };
+
     renderMembersCard = (pact: IPact, currentUserId: string) => {
         const otherMembers = (pact.members || []).filter((m) => m.userId !== currentUserId);
         const canManageMembers = canManagePactMembers(pact, currentUserId);
@@ -955,6 +1019,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                 <Text style={this.themeHabits.styles.streakWidgetTitle}>
                     {this.translate('pages.pacts.partnersTitle')}
                 </Text>
+                {this.renderTogetherBadge(pact)}
                 {otherMembers.map((member, index) => (
                     <PactMemberRow
                         key={member.id || member.userId}
@@ -1285,6 +1350,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             <PactMomentsObserver
                                 pact={pact}
                                 currentUserId={currentUserId}
+                                canClaim={this.state.isEntryTransitionDone}
                                 onChange={this.handlePactMomentsChange}
                             />
                         )}
@@ -1366,15 +1432,6 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                         },
                                     )}
                                 </View>
-                                {this.state.pactMoments?.isTogether && (
-                                    <PactTogetherBadge
-                                        members={pact.members.filter((m) => m.status === 'active')}
-                                        play={this.state.pactMoments.playTogether}
-                                        afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
-                                        colors={this.themeHabits.colors}
-                                        translate={this.translate}
-                                    />
-                                )}
                             </View>
                         )}
 

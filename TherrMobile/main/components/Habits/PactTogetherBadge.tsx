@@ -101,6 +101,11 @@ const PactTogetherBadge = ({
             return undefined;
         }
         const delay = afterCheckin ? CHECKIN_SETTLE_MS : 0;
+        // The claim that turns `play` on is async, so the badge may already be standing settled;
+        // start from apart and hidden either way, or the play has nothing to animate.
+        opacity.value = 0;
+        meet.value = isReduceMotion ? 1 : 0;
+        flameScale.value = isReduceMotion ? 1 : 0;
         if (isReduceMotion) {
             meet.value = 1;
             flameScale.value = 1;
