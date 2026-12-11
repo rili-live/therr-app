@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { AccessibilityInfo, FlatList, Text } from 'react-native';
 import React from 'react';
 
 // Note: test renderer must be required after react-native.
@@ -10,7 +10,7 @@ import { it, describe, expect } from '@jest/globals';
 import { UsersService } from 'therr-react/services';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
 import { CURRENT_BRAND_VARIATION } from '../../main/config/brandConfig';
-import { Leaderboard } from '../../main/routes/Leaderboard';
+import { CLIMB_SCROLL_FALLBACK_MS, Leaderboard } from '../../main/routes/Leaderboard';
 import { ClimbCount, ClimbGlow, ClimbSlide, LinePulse, splitAroundValue } from '../../main/routes/Leaderboard/ClimbMotion';
 import { ILeaderboardLeagueStatus, planLeaderboardClimb } from '../../main/routes/Leaderboard/leagues';
 import translator from '../../main/utilities/translator';
@@ -151,11 +151,31 @@ describe('Leaderboard screen — climb', () => {
         getLeaderboard.mockReset();
     });
 
+    // The test renderer does no layout, so the list never reports what is on screen by itself.
+    const reportVisibleRows = async (component: renderer.ReactTestRenderer, from: number, to: number) => {
+        const list = component.root.findByType(FlatList);
+        const viewableItems = Array.from({ length: to - from + 1 }, (_, i) => ({
+            index: from + i, isViewable: true, item: null, key: `${from + i}`,
+        }));
+        await act(async () => { list.props.onViewableItemsChanged({ viewableItems, changed: viewableItems }); });
+    };
+    const spyOnScroll = (component: renderer.ReactTestRenderer) => {
+        const list = component.root.findByType(FlatList).instance as any;
+        list.scrollToIndex = jest.fn();
+        return list.scrollToIndex as jest.Mock;
+    };
+
     it('plays the climb once when opened from the rank-up toast', async () => {
         jest.useFakeTimers();
         getLeaderboard.mockResolvedValue(board());
 
         const component = await renderScreen({ climb: climbParam() });
+        const scrollToIndex = spyOnScroll(component);
+        // The climb waits until the list says the user's row is on screen.
+        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(0);
+        await reportVisibleRows(component, 0, 9);
+        // Already visible: it plays where it is, with no scrolling.
+        expect(scrollToIndex).not.toHaveBeenCalled();
 
         expect(component.root.findAllByType(ClimbSlide)).toHaveLength(1);
         expect(component.root.findByType(ClimbSlide).props.slots).toBe(4);
@@ -170,6 +190,79 @@ describe('Leaderboard screen — climb', () => {
         await act(async () => { jest.advanceTimersByTime(5000); await Promise.resolve(); });
         await act(async () => { component.unmount(); });
         jest.useRealTimers();
+    });
+
+    it('scrolls a row below the fold into view before it climbs (#3436)', async () => {
+        jest.useFakeTimers();
+        getLeaderboard.mockResolvedValue(board({
+            entries: rows(40, 30),
+            currentUser: { userId: 'me', rank: 30, points: 0 },
+            scope: 'global',
+            league: null,
+        }));
+
+        const component = await renderScreen({ climb: climbParam({ fromRank: 36, fromPoints: -100, leagueId: null }) });
+        const scrollToIndex = spyOnScroll(component);
+
+        await reportVisibleRows(component, 0, 8);
+        expect(scrollToIndex).toHaveBeenCalledTimes(1);
+        expect(scrollToIndex).toHaveBeenCalledWith({ index: 29, viewPosition: 0.5, animated: true });
+        // The test renderer only renders the first window of rows, so the climb is read from the
+        // list's extraData, which re-renders its cells when the climb starts.
+        const playingClimb = () => component.root.findByType(FlatList).props.extraData;
+        expect(playingClimb()).toBeNull();
+
+        // Mid-scroll reports do not aim again.
+        await reportVisibleRows(component, 10, 20);
+        expect(scrollToIndex).toHaveBeenCalledTimes(1);
+
+        await reportVisibleRows(component, 24, 34);
+        expect(playingClimb()).toMatchObject({ toRank: 30, slots: 6 });
+        await act(async () => { component.unmount(); });
+        jest.useRealTimers();
+    });
+
+    it('jumps to the row without animating under reduced motion', async () => {
+        const original = AccessibilityInfo.isReduceMotionEnabled;
+        AccessibilityInfo.isReduceMotionEnabled = () => Promise.resolve(true);
+        getLeaderboard.mockResolvedValue(board({
+            entries: rows(40, 30),
+            currentUser: { userId: 'me', rank: 30, points: 0 },
+            scope: 'global',
+            league: null,
+        }));
+
+        const component = await renderScreen({ climb: climbParam({ fromRank: 36, fromPoints: -100, leagueId: null }) });
+        const scrollToIndex = spyOnScroll(component);
+        await reportVisibleRows(component, 0, 8);
+
+        expect(scrollToIndex).toHaveBeenCalledWith({ index: 29, viewPosition: 0.5, animated: false });
+        await act(async () => { component.unmount(); });
+        AccessibilityInfo.isReduceMotionEnabled = original;
+    });
+
+    it('starts the climb anyway if the row is never reported on screen', async () => {
+        jest.useFakeTimers();
+        getLeaderboard.mockResolvedValue(board());
+
+        const component = await renderScreen({ climb: climbParam() });
+        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(0);
+
+        await act(async () => { jest.advanceTimersByTime(CLIMB_SCROLL_FALLBACK_MS); });
+        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(1);
+        await act(async () => { component.unmount(); });
+        jest.useRealTimers();
+    });
+
+    it('does not scroll when opened any other way', async () => {
+        getLeaderboard.mockResolvedValue(board({ entries: rows(40, 30), currentUser: { userId: 'me', rank: 30, points: 0 } }));
+
+        const component = await renderScreen();
+        const scrollToIndex = spyOnScroll(component);
+        await reportVisibleRows(component, 0, 8);
+
+        expect(scrollToIndex).not.toHaveBeenCalled();
+        await act(async () => { component.unmount(); });
     });
 
     it('shows the board settled when opened any other way', async () => {

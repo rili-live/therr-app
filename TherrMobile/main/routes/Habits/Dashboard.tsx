@@ -298,6 +298,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * and points it climbed from ride along so the toast's tap can play the climb on the board.
      */
     private pendingRankUp: ILeaderboardClimb & { rank: number } | null = null;
+    /** Set while the rank-up toast waits for a celebration or the note screen to close (#3434). */
+    private unsubscribeRankUpIdle: (() => void) | null = null;
 
     /** The boards last fetched for the home-screen widget; see `refreshHabitsWidget`. */
     private widgetBoards: IHabitsWidgetBoards | null = null;
@@ -412,6 +414,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     componentWillUnmount() {
         this.isUnmounted = true;
+        if (this.unsubscribeRankUpIdle) {
+            this.unsubscribeRankUpIdle();
+            this.unsubscribeRankUpIdle = null;
+        }
         if (this.unsubscribeNavigationListener) {
             this.unsubscribeNavigationListener();
         }
@@ -670,17 +676,28 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     /**
      * The "you climbed to #9" toast. It must not cost the check-in toast its screen time —
      * that toast is the only route to the note/photo screen — so it waits for it to hide.
-     * After that it shows only if the screen is otherwise free: a streak celebration or the
-     * note screen taking over means the moment has passed, and the message is dropped rather
-     * than shown late. Nothing is lost; the new rank is already on the progress card.
+     * It never lands on top of a streak celebration or the note screen either: it waits for the
+     * celebration queue to go idle and then shows once (#3434). Dropping it there instead meant
+     * the day's first check-in, the one that earns the streak celebration, never offered the
+     * climb. If the user has left the dashboard by then, it is dropped; the new rank is already
+     * on the progress card.
      */
     showPendingRankUp = () => {
         const pending = this.pendingRankUp;
         if (pending === null || this.isUnmounted || this.checkinToastsShowing > 0) {
             return;
         }
-        this.pendingRankUp = null;
         if (!celebrationQueue.isIdle) {
+            if (!this.unsubscribeRankUpIdle) {
+                this.unsubscribeRankUpIdle = celebrationQueue.onceIdle(() => {
+                    this.unsubscribeRankUpIdle = null;
+                    this.showPendingRankUp();
+                });
+            }
+            return;
+        }
+        this.pendingRankUp = null;
+        if (this.props.navigation.isFocused?.() === false) {
             return;
         }
         const league = this.getLeagueLabel(pending.leagueId);
@@ -960,7 +977,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             onHide: () => {
                 this.checkinToastsShowing = Math.max(0, this.checkinToastsShowing - 1);
                 // Unblock first: a celebration it releases takes the screen, and the
-                // rank-up toast then sees a busy queue and stands down.
+                // rank-up toast then waits for it to close.
                 celebrationQueue.unblock();
                 this.showPendingRankUp();
                 // A freeze covering a missed day is the more surprising fact, and the only place

@@ -99,7 +99,15 @@ interface IPactDetailState {
     chatOpenedAt: number | null;
     /** A former member's "ask to join again" request: in flight, or sent this visit. */
     rejoinRequest: 'idle' | 'sending' | 'sent';
+    /**
+     * The screen has finished sliding in. Partner moments are claimed only after that, so neither
+     * an arrival nor the once-a-day together moment plays during the transition (#3435).
+     */
+    isScreenSettled: boolean;
 }
+
+/** Starts the moments anyway when the navigator never reports the transition's end. */
+export const SCREEN_SETTLE_FALLBACK_MS = 600;
 
 const mapStateToProps = (state: any) => ({
     user: state.user,
@@ -129,6 +137,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     private themeMenu = buildMenuStyles();
     private themeModal = buildModalStyles();
     private themeChat = buildChatStyles();
+    private isUnmounted = false;
+    private unsubscribeTransitionEnd: (() => void) | null = null;
+    private settleTimeout: ReturnType<typeof setTimeout> | null = null;
 
     constructor(props: IPactDetailProps) {
         super(props);
@@ -147,6 +158,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             answeringRequestId: null,
             chatOpenedAt: null,
             rejoinRequest: 'idle',
+            isScreenSettled: false,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -164,7 +176,30 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             title: this.translate('pages.pacts.detailTitle'),
         });
 
+        this.unsubscribeTransitionEnd = this.props.navigation.addListener?.('transitionEnd', this.handleScreenSettled) || null;
+        this.settleTimeout = setTimeout(this.handleScreenSettled, SCREEN_SETTLE_FALLBACK_MS);
+
         this.handleRefresh();
+    };
+
+    componentWillUnmount() {
+        this.isUnmounted = true;
+        this.unsubscribeTransitionEnd?.();
+        this.unsubscribeTransitionEnd = null;
+        if (this.settleTimeout) {
+            clearTimeout(this.settleTimeout);
+            this.settleTimeout = null;
+        }
+    }
+
+    handleScreenSettled = () => {
+        if (this.settleTimeout) {
+            clearTimeout(this.settleTimeout);
+            this.settleTimeout = null;
+        }
+        if (!this.isUnmounted && !this.state.isScreenSettled) {
+            this.setState({ isScreenSettled: true });
+        }
     };
 
     getPact = (): IPact | undefined => {
@@ -1246,6 +1281,20 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                 pact.renewedFromPactId,
                                 'pages.pacts.renew.extendedFrom',
                             )}
+
+                            {/* In the header card, so it is on screen when the pact opens: the
+                                moment is shown once a day, and further down it was spent below
+                                the fold on a visit where it was never seen (#3435). */}
+                            {isActive && !formerMember && pact.members && pact.members.length > 1
+                                && this.state.pactMoments?.isTogether && (
+                                <PactTogetherBadge
+                                    members={pact.members.filter((m) => m.status === 'active')}
+                                    play={this.state.pactMoments.playTogether}
+                                    afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
+                                    colors={this.themeHabits.colors}
+                                    translate={this.translate}
+                                />
+                            )}
                         </View>
 
                         {formerMember && this.renderFormerMemberCard(pact, formerMember)}
@@ -1281,7 +1330,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             />
                         ) : null}
 
-                        {!formerMember && !!currentUserId && (
+                        {!formerMember && !!currentUserId && this.state.isScreenSettled && (
                             <PactMomentsObserver
                                 pact={pact}
                                 currentUserId={currentUserId}
@@ -1366,15 +1415,6 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                         },
                                     )}
                                 </View>
-                                {this.state.pactMoments?.isTogether && (
-                                    <PactTogetherBadge
-                                        members={pact.members.filter((m) => m.status === 'active')}
-                                        play={this.state.pactMoments.playTogether}
-                                        afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
-                                        colors={this.themeHabits.colors}
-                                        translate={this.translate}
-                                    />
-                                )}
                             </View>
                         )}
 

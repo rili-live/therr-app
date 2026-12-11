@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View, ViewToken } from 'react-native';
 import { RefreshControl } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
@@ -12,6 +12,7 @@ import { Avatar } from '../../components/BaseAvatar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import LeagueBadge from '../../components/LeagueBadge';
 import BaseStatusBar from '../../components/BaseStatusBar';
+import useReduceMotion from '../../components/Motion/useReduceMotion';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
 import { getUserImageUri } from '../../utilities/content';
@@ -47,6 +48,14 @@ import {
 } from './ClimbMotion';
 
 const PAGE_SIZE = 50;
+
+// The user's row counts as seen only once it is fully on screen (#3436).
+const CLIMB_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 100 };
+// A climb waiting for its row to come into view starts anyway after this long, so a list that never
+// reports what it shows (or a scroll that never lands) cannot swallow it.
+export const CLIMB_SCROLL_FALLBACK_MS = 1200;
+// Rows have no fixed height, so a row past the rendered window is first reached by estimate.
+const MAX_CLIMB_SCROLL_RETRIES = 2;
 
 type ILeaderboardPeriod = 'week' | 'allTime';
 // 'league' ranks the requester's own league; the server answers it with the global board (and says
@@ -145,10 +154,82 @@ export const Leaderboard = ({
     const pendingClimbRef = useRef<ILeaderboardClimb | null>(isValidClimb(climbParam) ? climbParam : null);
     const takenClimbKeyRef = useRef<number | null>(pendingClimbRef.current?.key ?? null);
     const [climb, setClimb] = useState<ILeaderboardClimbPlan | null>(null);
+    // A climb whose row is on the page waits here until that row is on screen, so it never plays
+    // below the fold where the user cannot see it (#3436). The ref mirrors the state for the list's
+    // callbacks, which FlatList requires to stay the same function for the life of the list.
+    const [stagedClimb, setStagedClimb] = useState<ILeaderboardClimbPlan | null>(null);
+    const stagedClimbRef = useRef<{ plan: ILeaderboardClimbPlan; rowIndex: number } | null>(null);
+    const hasScrolledForClimbRef = useRef(false);
+    const climbScrollRetriesRef = useRef(0);
+    const listRef = useRef<FlatList<ILeaderboardEntry>>(null);
+    const isReduceMotion = useReduceMotion();
+    const isReduceMotionRef = useRef(isReduceMotion);
+    isReduceMotionRef.current = isReduceMotion;
 
     useEffect(() => () => {
         isMountedRef.current = false;
     }, []);
+
+    const stageClimb = useCallback((plan: ILeaderboardClimbPlan | null, rowIndex: number) => {
+        stagedClimbRef.current = plan ? { plan, rowIndex } : null;
+        hasScrolledForClimbRef.current = false;
+        climbScrollRetriesRef.current = 0;
+        setStagedClimb(plan);
+    }, []);
+
+    const startStagedClimb = useCallback(() => {
+        const staged = stagedClimbRef.current;
+        if (!staged || !isMountedRef.current) {
+            return;
+        }
+        stageClimb(null, -1);
+        setClimb(staged.plan);
+    }, [stageClimb]);
+
+    // Centred, so the slot it climbs from is in view too. Under reduced motion the board jumps.
+    const scrollToClimbRow = useCallback((rowIndex: number) => {
+        listRef.current?.scrollToIndex({ index: rowIndex, viewPosition: 0.5, animated: !isReduceMotionRef.current });
+    }, []);
+
+    // The list reports which rows are fully on screen: a visible row starts the climb where it is; a
+    // row below the fold is scrolled to first, and the climb starts once the list reports it in view.
+    const onViewableItemsChangedRef = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+        const staged = stagedClimbRef.current;
+        if (!staged || !viewableItems.length) {
+            return;
+        }
+        if (viewableItems.some((token) => token.isViewable && token.index === staged.rowIndex)) {
+            startStagedClimb();
+            return;
+        }
+        if (!hasScrolledForClimbRef.current) {
+            hasScrolledForClimbRef.current = true;
+            scrollToClimbRow(staged.rowIndex);
+        }
+    });
+
+    // A row past the rendered window has not been measured yet: jump near it by the average row
+    // height, then aim again once the rows around it have rendered.
+    const onScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+        if (climbScrollRetriesRef.current >= MAX_CLIMB_SCROLL_RETRIES) {
+            return;
+        }
+        climbScrollRetriesRef.current += 1;
+        setTimeout(() => {
+            if (isMountedRef.current && stagedClimbRef.current?.rowIndex === info.index) {
+                scrollToClimbRow(info.index);
+            }
+        }, 50);
+    }, [scrollToClimbRow]);
+
+    useEffect(() => {
+        if (!stagedClimb) {
+            return undefined;
+        }
+        const timeout = setTimeout(startStagedClimb, CLIMB_SCROLL_FALLBACK_MS);
+        return () => clearTimeout(timeout);
+    }, [stagedClimb, startStagedClimb]);
 
     const theme = useMemo(() => buildStyles(user.settings?.mobileThemeName), [user.settings?.mobileThemeName]);
     const themeMenu = useMemo(() => buildMenuStyles(user.settings?.mobileThemeName), [user.settings?.mobileThemeName]);
@@ -206,7 +287,17 @@ export const Leaderboard = ({
                     currentUser: response.data.currentUser || null,
                 });
                 pendingClimbRef.current = null;
-                setClimb(plan);
+                const rowIndex = response.data.entries.findIndex((entry: ILeaderboardEntry) => entry.isRequestingUser);
+                if (plan && plan.slots > 0 && rowIndex >= 0) {
+                    // The row is on this page: bring it on screen before it climbs.
+                    stageClimb(plan, rowIndex);
+                } else {
+                    // Past the page, the rank bar counts up in place, and it is always in view.
+                    setClimb(plan);
+                }
+            } else if (stagedClimbRef.current) {
+                // A different board replaced the one the climb was waiting on.
+                stageClimb(null, -1);
             }
             hasPickedInitialScopeRef.current = true;
             if (isInitialProbe) {
@@ -238,7 +329,7 @@ export const Leaderboard = ({
                 setHasLoadedOnce(true);
             }
         });
-    }, [translate]);
+    }, [translate, stageClimb]);
 
     useEffect(() => {
         navigation.setOptions({
@@ -262,6 +353,7 @@ export const Leaderboard = ({
         takenClimbKeyRef.current = climbParam.key;
         pendingClimbRef.current = climbParam;
         setClimb(null);
+        stageClimb(null, -1);
         const climbScope: ILeaderboardScope = climbParam.leagueId ? 'league' : 'global';
         if (period === 'week' && scope === climbScope) {
             fetchLeaderboard('week', climbScope);
@@ -642,11 +734,15 @@ export const Leaderboard = ({
                     }
                     <ClimbingCellContext.Provider value={climbingIndex}>
                         <FlatList
+                            ref={listRef}
                             data={entries}
                             keyExtractor={(item) => item.userId}
                             renderItem={renderItem}
                             CellRendererComponent={ClimbCell}
                             extraData={climb}
+                            viewabilityConfig={CLIMB_VIEWABILITY_CONFIG}
+                            onViewableItemsChanged={onViewableItemsChangedRef.current}
+                            onScrollToIndexFailed={onScrollToIndexFailed}
                             contentContainerStyle={isRankBarVisible ? undefined : themeLeaderboard.styles.listContentContainer}
                             refreshControl={<RefreshControl
                                 refreshing={isRefreshing}

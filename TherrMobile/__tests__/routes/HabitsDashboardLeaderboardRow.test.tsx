@@ -218,8 +218,8 @@ describe('habits dashboard leaderboard row', () => {
 
 /**
  * The "you climbed to #N" toast after a check-in. The check-in toast is the only route to the
- * note/photo screen, so the rank-up must wait for it, and must stand down entirely when a streak
- * celebration or the note screen has the user's attention — the new rank is on the card anyway.
+ * note/photo screen, so the rank-up must wait for it, and for a streak celebration or the note
+ * screen to close — then it shows once, if the user is still on the dashboard (#3434).
  */
 describe('habits dashboard rank-up toast', () => {
     const shownTitles = () => (Toast.show as any).mock.calls.map((call: any[]) => call[0].text1);
@@ -263,7 +263,7 @@ describe('habits dashboard rank-up toast', () => {
         });
     });
 
-    it('stands down when the note screen or a celebration holds the queue', async () => {
+    it('waits for the note screen or a celebration to close, then announces once (#3434)', async () => {
         withRank(9, 150);
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
@@ -274,6 +274,66 @@ describe('habits dashboard rank-up toast', () => {
         // The user tapped through to the note screen, which holds the queue until it closes.
         celebrationQueue.block();
         (Toast.show as any).mock.calls[0][0].onHide();
+        expect(shownTitles()).not.toContain(RANK_UP);
+
+        celebrationQueue.unblock();
+        expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+
+        // A later idle moment does not repeat it.
+        celebrationQueue.block();
+        celebrationQueue.unblock();
+        expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+    });
+
+    it('announces after the streak celebration earned by the same check-in closes (#3434)', async () => {
+        withRank(9, 150);
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+
+        // The day's first check-in: the streak celebration it earned takes the screen as the
+        // toast goes. (The navigator is not mounted in Jest, so the queue is told it is busy.)
+        const isIdle = jest.spyOn(celebrationQueue, 'isIdle', 'get').mockReturnValue(false);
+        (Toast.show as any).mock.calls[0][0].onHide();
+        expect(shownTitles()).not.toContain(RANK_UP);
+
+        // The celebration screen closes, and nothing else is waiting.
+        isIdle.mockRestore();
+        celebrationQueue.onDismissed();
+        expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+    });
+
+    it('drops the rank-up if the user has left the dashboard by the time the queue is free', async () => {
+        withRank(9, 150);
+        const instance = buildInstance();
+        instance.props.navigation.isFocused = jest.fn(() => true);
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+
+        celebrationQueue.block();
+        (Toast.show as any).mock.calls[0][0].onHide();
+        instance.props.navigation.isFocused.mockReturnValue(false);
+        celebrationQueue.unblock();
+
+        expect(shownTitles()).not.toContain(RANK_UP);
+    });
+
+    it('stops waiting when the dashboard unmounts', async () => {
+        withRank(9, 150);
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+
+        instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+        await flushPromises();
+
+        celebrationQueue.block();
+        (Toast.show as any).mock.calls[0][0].onHide();
+        instance.componentWillUnmount();
+        celebrationQueue.unblock();
 
         expect(shownTitles()).not.toContain(RANK_UP);
     });

@@ -115,6 +115,58 @@ describe('celebrationQueue — blocking', () => {
     });
 });
 
+describe('celebrationQueue — onceIdle', () => {
+    beforeEach(() => {
+        celebrationQueue.reset();
+        mockNavigate.mockClear();
+        mockIsReady.value = true;
+    });
+
+    it('calls back once the celebration on screen is dismissed and nothing else waits (#3434)', () => {
+        const listener = jest.fn();
+        celebrationQueue.enqueue(streak());
+        celebrationQueue.enqueue(placement());
+        celebrationQueue.onceIdle(listener);
+
+        // The placement is on screen, the streak waits behind it.
+        celebrationQueue.onDismissed();
+        expect(listener).not.toHaveBeenCalled();
+
+        celebrationQueue.onDismissed();
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        celebrationQueue.block();
+        celebrationQueue.unblock();
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for every blocker to release, and can be cancelled', () => {
+        const listener = jest.fn();
+        const cancelled = jest.fn();
+        celebrationQueue.block();
+        celebrationQueue.block();
+        celebrationQueue.onceIdle(listener);
+        const unsubscribe = celebrationQueue.onceIdle(cancelled);
+        unsubscribe();
+
+        celebrationQueue.unblock();
+        expect(listener).not.toHaveBeenCalled();
+        celebrationQueue.unblock();
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(cancelled).not.toHaveBeenCalled();
+    });
+
+    it('forgets its listeners on reset (sign-out)', () => {
+        const listener = jest.fn();
+        celebrationQueue.block();
+        celebrationQueue.onceIdle(listener);
+        celebrationQueue.reset();
+        celebrationQueue.block();
+        celebrationQueue.unblock();
+        expect(listener).not.toHaveBeenCalled();
+    });
+});
+
 describe('celebrationQueue — navigator readiness', () => {
     beforeEach(() => {
         navigate.mockClear();
