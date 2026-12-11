@@ -3088,6 +3088,8 @@
             "vs": "vs",
             "todayDone": "Fait aujourd'hui",
             "todayPending": "Pas encore aujourd'hui",
+            "togetherTodayPair": "Tous les deux enregistrés aujourd'hui",
+            "togetherTodayGroup": "Tout le monde s'est enregistré aujourd'hui",
             "memberStreak": "série de {count} jours",
             "memberCheckedInToday": "{name} s'est enregistré aujourd'hui",
             "memberNotCheckedInToday": "{name} ne s'est pas encore enregistré aujourd'hui",

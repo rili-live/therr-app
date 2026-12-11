@@ -1478,6 +1478,16 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
         // Today's check-in state, rendered per member so a partner's absence is
         // noticeable — the whole mechanism behind the Friend Streak result.
+        // The ring a checked-in partner's avatar wears; it fills in when their check-in arrives.
+        pactMemberAvatarRing: {
+            position: 'absolute',
+            top: -3,
+            left: -3,
+            right: -3,
+            bottom: -3,
+            borderRadius: 999,
+            borderWidth: 2,
+        },
         pactMemberTodayBadge: {
             width: 26,
             height: 26,
