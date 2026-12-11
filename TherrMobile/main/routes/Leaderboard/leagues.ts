@@ -91,3 +91,83 @@ export const getLeagueLinesAbove = (
     }
     return lines;
 };
+
+/**
+ * A climb the user just made on the weekly board, carried from the dashboard's rank-up toast into
+ * the Leaderboard's route params (#3424). Only that tap carries it, so every other way onto the
+ * board opens it settled.
+ */
+export interface ILeaderboardClimb {
+    /** The user's rank before the check-in that moved them. */
+    fromRank: number;
+    /** Their weekly points before it. */
+    fromPoints: number;
+    /** The board the climb was measured on: the league id, or null for the global weekly board. */
+    leagueId: string | null;
+    /** Unique per tap, so a second tap on an open board plays again and a re-render does not. */
+    key: number;
+}
+
+export interface ILeaderboardClimbPlan {
+    key: number;
+    fromRank: number;
+    toRank: number;
+    fromPoints: number;
+    toPoints: number;
+    /**
+     * Rows the user's row slides up through to reach its place. 0 when the row is not on the page:
+     * the rank bar under the list counts up in place instead.
+     */
+    slots: number;
+    /** The climb took the user over the promotion line, which pulses once. */
+    crossesPromotionLine: boolean;
+}
+
+interface IClimbBoard {
+    /** The board actually served: a league, the global board, or anything else (no climb there). */
+    servedScope: string;
+    period: string;
+    league: ILeaderboardLeagueStatus | null;
+    entries: ReadonlyArray<{ rank: number; points: number; isRequestingUser?: boolean }>;
+    currentUser: { rank: number; points: number } | null;
+}
+
+/**
+ * How to play a climb on the board that just loaded, or null when there is nothing to play: the
+ * board is not the one the climb was measured on (a different tab, or the week closed and the user
+ * is in a new league), or the user is no longer above where they started.
+ */
+export const planLeaderboardClimb = (
+    climb: ILeaderboardClimb | null | undefined,
+    board: IClimbBoard,
+): ILeaderboardClimbPlan | null => {
+    if (!climb || !board.currentUser || board.period !== 'week') {
+        return null;
+    }
+    const boardLeagueId = board.servedScope === 'league' ? board.league?.id ?? null : null;
+    const isSameBoard = board.servedScope === 'league'
+        ? boardLeagueId !== null && boardLeagueId === climb.leagueId
+        : board.servedScope === 'global' && climb.leagueId === null;
+    const toRank = board.currentUser.rank;
+    if (!isSameBoard || !(toRank < climb.fromRank)) {
+        return null;
+    }
+    const index = board.entries.findIndex((entry) => entry.isRequestingUser);
+    const toPoints = index >= 0 ? board.entries[index].points : board.currentUser.points;
+    // A start past the end of the page slides in from just below the last row.
+    const slots = index >= 0 ? Math.min(climb.fromRank - toRank, board.entries.length - index) : 0;
+    const crossesPromotionLine = board.servedScope === 'league'
+        && index >= 0
+        && getLeagueZone(toRank, index + 1, board.league) === 'promote'
+        && getLeagueZone(climb.fromRank, climb.fromRank, board.league) !== 'promote';
+
+    return {
+        key: climb.key,
+        fromRank: climb.fromRank,
+        toRank,
+        fromPoints: Math.min(climb.fromPoints, toPoints),
+        toPoints,
+        slots,
+        crossesPromotionLine,
+    };
+};
