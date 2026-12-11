@@ -3587,6 +3587,7 @@
         },
         "firstCheckin": {
             "title": "Día 1",
+            "dayCount": "Día {day}",
             "defaultHabitName": "tu hábito",
             "askTitle": "¿Registras tu check-in de hoy?",
             "askSubtitle": "¿Hiciste {habitName} hoy? Un toque y el día 1 queda registrado.",

@@ -3587,6 +3587,7 @@
         },
         "firstCheckin": {
             "title": "Jour 1",
+            "dayCount": "Jour {day}",
             "defaultHabitName": "ton habitude",
             "askTitle": "Ton check-in pour aujourd’hui?",
             "askSubtitle": "Tu as fait {habitName} aujourd’hui? Un toucher et le jour 1 est inscrit.",
