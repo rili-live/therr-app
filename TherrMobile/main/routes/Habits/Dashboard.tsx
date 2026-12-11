@@ -143,6 +143,12 @@ export const normalizeInitialTab = (initialTab?: string): HabitsTab => {
  * four lists `splitHabitsByPactState` derives the checkin-able habits from (the "3"). Reference
  * comparisons, like the habits memo — every reducer case that changes one replaces it.
  */
+/**
+ * How long after a celebration closes the dashboard may take to regain focus and still show a
+ * rank-up that was waiting on it. Past this the user went somewhere else, and it is dropped.
+ */
+const RANK_UP_REFOCUS_MS = 2000;
+
 const TODAY_PROGRESS_INPUTS = ['todayCheckins', 'habitGoals', 'activePacts', 'pacts', 'userHabits'] as const;
 
 export const didTodayProgressInputsChange = (prevHabits: any, nextHabits: any): boolean => TODAY_PROGRESS_INPUTS
@@ -298,6 +304,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * and points it climbed from ride along so the toast's tap can play the climb on the board.
      */
     private pendingRankUp: ILeaderboardClimb & { rank: number } | null = null;
+    /** Waiting for a celebration to close before announcing `pendingRankUp` (#3434). */
+    private unsubscribeRankUpIdle: (() => void) | null = null;
+    /** When the queue went idle while the dashboard was not yet focused again. */
+    private rankUpIdleAt: number | null = null;
 
     /** The boards last fetched for the home-screen widget; see `refreshHabitsWidget`. */
     private widgetBoards: IHabitsWidgetBoards | null = null;
@@ -364,6 +374,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         });
 
         this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', () => {
+            // Before the refresh, whose rank fetch would otherwise announce a stale rank-up.
+            this.handleRankUpRefocus();
             this.handleRefresh();
             // The paywall may have used or cleared the repair offer while it was on top.
             this.loadStreakRepairOffer();
@@ -412,6 +424,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     componentWillUnmount() {
         this.isUnmounted = true;
+        this.unsubscribeRankUpIdle?.();
+        this.unsubscribeRankUpIdle = null;
         if (this.unsubscribeNavigationListener) {
             this.unsubscribeNavigationListener();
         }
@@ -670,19 +684,27 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     /**
      * The "you climbed to #9" toast. It must not cost the check-in toast its screen time —
      * that toast is the only route to the note/photo screen — so it waits for it to hide.
-     * After that it shows only if the screen is otherwise free: a streak celebration or the
-     * note screen taking over means the moment has passed, and the message is dropped rather
-     * than shown late. Nothing is lost; the new rank is already on the progress card.
+     * It never lands on top of a streak celebration or the note screen either: while one of
+     * those holds the queue, it waits for the queue to go idle and then shows once, if the
+     * dashboard is still the screen in front (#3434). The day's first check-in is the one that
+     * earns the streak celebration, so dropping it there meant the climb was almost never seen.
      */
     showPendingRankUp = () => {
         const pending = this.pendingRankUp;
         if (pending === null || this.isUnmounted || this.checkinToastsShowing > 0) {
             return;
         }
-        this.pendingRankUp = null;
-        if (!celebrationQueue.isIdle) {
+        if (this.rankUpIdleAt !== null) {
+            // Waiting for the dashboard to come back into focus; `handleRankUpRefocus` decides.
             return;
         }
+        if (!celebrationQueue.isIdle) {
+            if (!this.unsubscribeRankUpIdle) {
+                this.unsubscribeRankUpIdle = celebrationQueue.whenIdle(this.handleQueueIdleForRankUp);
+            }
+            return;
+        }
+        this.pendingRankUp = null;
         const league = this.getLeagueLabel(pending.leagueId);
         const climb: ILeaderboardClimb = {
             fromRank: pending.fromRank,
@@ -701,6 +723,35 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 this.props.navigation.navigate('Leaderboard', { climb });
             },
         });
+    };
+
+    /** The celebration (or note screen) that held back a rank-up has gone. */
+    handleQueueIdleForRankUp = () => {
+        this.unsubscribeRankUpIdle = null;
+        if (this.pendingRankUp === null || this.isUnmounted) {
+            return;
+        }
+        if (this.props.navigation.isFocused?.()) {
+            this.showPendingRankUp();
+            return;
+        }
+        // The closing screen may still be handing focus back. The focus listener decides.
+        this.rankUpIdleAt = Date.now();
+    };
+
+    /** On focus: show a rank-up that was waiting for it, if the wait was the screen closing. */
+    handleRankUpRefocus = () => {
+        if (this.rankUpIdleAt === null) {
+            return;
+        }
+        const isPrompt = Date.now() - this.rankUpIdleAt <= RANK_UP_REFOCUS_MS;
+        this.rankUpIdleAt = null;
+        if (isPrompt) {
+            this.showPendingRankUp();
+        } else {
+            // The user went elsewhere in the meantime; the moment has passed.
+            this.pendingRankUp = null;
+        }
     };
 
     /**
@@ -960,7 +1011,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             onHide: () => {
                 this.checkinToastsShowing = Math.max(0, this.checkinToastsShowing - 1);
                 // Unblock first: a celebration it releases takes the screen, and the
-                // rank-up toast then sees a busy queue and stands down.
+                // rank-up toast then waits for it to close.
                 celebrationQueue.unblock();
                 this.showPendingRankUp();
                 // A freeze covering a missed day is the more surprising fact, and the only place
@@ -1026,6 +1077,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // A check-in awards XP, so the rank on the progress card may have moved —
                 // and when it moved up, that is worth saying.
                 this.pendingRankUp = null;
+                this.rankUpIdleAt = null;
                 this.fetchWeeklyRank({ announceRankUp: true });
 
                 // Queue whatever this check-in earned. It shows once the toast (and any screen

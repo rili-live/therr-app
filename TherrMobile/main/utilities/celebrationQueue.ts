@@ -84,6 +84,9 @@ class CelebrationQueue {
      */
     private presented: ICelebration[] = [];
 
+    /** One-shot callbacks waiting for the queue to go idle; see `whenIdle`. */
+    private idleListeners = new Set<() => void>();
+
     enqueue(celebration: ICelebration) {
         // A placement and a streak can arrive from the same fetch on every foreground. Dropping
         // a duplicate here keeps a re-fetch (a second foreground before the user dismisses)
@@ -105,12 +108,39 @@ class CelebrationQueue {
     unblock() {
         this.blockers = Math.max(0, this.blockers - 1);
         this.flush();
+        this.notifyIfIdle();
     }
 
     /** Called by the celebration screen as it unmounts, to release the next one. */
     onDismissed() {
         this.isPresenting = false;
         this.flush();
+        this.notifyIfIdle();
+    }
+
+    /**
+     * Run `listener` once, the next time nothing is on screen, waiting or holding the queue —
+     * at once if that is already true. For lighter feedback that must wait out a celebration
+     * rather than be dropped by it (the rank-up toast, #3434). Returns an unsubscribe.
+     */
+    whenIdle(listener: () => void): () => void {
+        if (this.isIdle) {
+            listener();
+            return () => {};
+        }
+        this.idleListeners.add(listener);
+        return () => {
+            this.idleListeners.delete(listener);
+        };
+    }
+
+    private notifyIfIdle() {
+        if (!this.isIdle || !this.idleListeners.size) {
+            return;
+        }
+        const listeners = [...this.idleListeners];
+        this.idleListeners.clear();
+        listeners.forEach((listener) => listener());
     }
 
     flush() {
@@ -139,6 +169,7 @@ class CelebrationQueue {
         this.blockers = 0;
         this.isPresenting = false;
         this.presented = [];
+        this.idleListeners.clear();
     }
 
     get size() {
