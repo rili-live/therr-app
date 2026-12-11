@@ -73,7 +73,7 @@ import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcom
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
 import getConfig from '../../utilities/getConfig';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
-import { getLeagueNameKey } from '../Leaderboard/leagues';
+import { getLeagueNameKey, ILeaderboardClimb } from '../Leaderboard/leagues';
 import {
     buildHabitsWidgetSnapshot,
     getDueWeekdays,
@@ -293,8 +293,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * overlap, and a boolean would let the first hide release the second.
      */
     private checkinToastsShowing = 0;
-    /** A rank the user just climbed to, waiting for the screen to be free to announce it. */
-    private pendingRankUp: { rank: number; leagueId: string | null } | null = null;
+    /**
+     * A rank the user just climbed to, waiting for the screen to be free to announce it. The rank
+     * and points it climbed from ride along so the toast's tap can play the climb on the board.
+     */
+    private pendingRankUp: ILeaderboardClimb & { rank: number } | null = null;
 
     /** The boards last fetched for the home-screen widget; see `refreshHabitsWidget`. */
     private widgetBoards: IHabitsWidgetBoards | null = null;
@@ -595,7 +598,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // Ranks on different boards (global vs a league, or one league vs the next after
                 // the weekly close) do not compare, so only a climb on the same board is announced.
                 if (announceRankUp && previous && previous.leagueId === leagueId && points > 0 && currentUser.rank < previous.rank) {
-                    this.pendingRankUp = { rank: currentUser.rank, leagueId };
+                    this.pendingRankUp = {
+                        rank: currentUser.rank,
+                        leagueId,
+                        fromRank: previous.rank,
+                        fromPoints: previous.points,
+                        key: Date.now(),
+                    };
                 }
                 this.setState({
                     weeklyRank: { rank: currentUser.rank, points, leagueId },
@@ -675,6 +684,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return;
         }
         const league = this.getLeagueLabel(pending.leagueId);
+        const climb: ILeaderboardClimb = {
+            fromRank: pending.fromRank,
+            fromPoints: pending.fromPoints,
+            leagueId: pending.leagueId,
+            key: pending.key,
+        };
         showToast.success({
             text1: league
                 ? this.translate('pages.habits.rankUpToast.leagueTitle', { rank: pending.rank, league })
@@ -682,7 +697,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             text2: this.translate('pages.habits.rankUpToast.body'),
             onPress: () => {
                 Toast.hide();
-                this.goToLeaderboard();
+                // Only this tap carries the climb: every other way onto the board opens it settled.
+                this.props.navigation.navigate('Leaderboard', { climb });
             },
         });
     };

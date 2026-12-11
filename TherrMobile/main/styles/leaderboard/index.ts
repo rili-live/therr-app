@@ -63,6 +63,10 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         rowContainerHighlighted: {
             backgroundColor: therrTheme.colors.brandingLightBlue,
         },
+        // Laid over the user's row as a climb lands; matches the row's corners.
+        climbGlow: {
+            borderRadius: 10,
+        },
         rankContainer: {
             width: 38,
             alignItems: 'center',
