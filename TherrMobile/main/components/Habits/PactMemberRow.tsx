@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { View, Text, Pressable } from 'react-native';
 import Animated, {
+    ReduceMotion,
     useAnimatedStyle,
     useSharedValue,
     withSequence,
@@ -120,7 +121,7 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
         }
         if (isReduceMotion) {
             ringOpacity.value = 0;
-            ringOpacity.value = withTiming(1, { duration: FADE_MS });
+            ringOpacity.value = withTiming(1, { duration: FADE_MS, reduceMotion: ReduceMotion.Never });
             return;
         }
         arrival.value = 0;

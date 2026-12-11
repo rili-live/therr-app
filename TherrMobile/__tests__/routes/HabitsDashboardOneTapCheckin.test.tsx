@@ -139,6 +139,30 @@ describe('habits dashboard one-tap check-in', () => {
         expect(instance.props.navigation.navigate).not.toHaveBeenCalled();
     });
 
+    // The pact carries who is done today. Left stale, its card said "Not yet today" beside a full
+    // ring, and the check-in that completed the set never played "you both checked in" (#3423).
+    it('re-reads the pacts after a check-in on a habit with an active pact, and only then', async () => {
+        const { instance } = buildInstance();
+        const getUserPacts = jest.fn(() => Promise.resolve()) as any;
+        const withPact = (status: string) => {
+            instance.props = {
+                ...instance.props,
+                getUserPacts,
+                habits: { ...instance.props.habits, pacts: [{ id: 'pact-1', habitGoalId: 'goal-1', status }] },
+            } as any;
+        };
+
+        withPact('expired');
+        instance.handleCheckin(HABIT);
+        await flushPromises();
+        expect(getUserPacts).not.toHaveBeenCalled();
+
+        withPact('active');
+        instance.handleCheckin(HABIT);
+        await flushPromises();
+        expect(getUserPacts).toHaveBeenCalledTimes(1);
+    });
+
     it('sends the device timezone so the daily streak counts the user\'s own day', async () => {
         const { instance, createCheckin } = buildInstance();
 

@@ -1067,6 +1067,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // resets that the local +1 cannot.
                 getActiveStreaks().catch(() => {});
 
+                // Who is done today comes with the pact, not with today's check-ins. Without this
+                // the pact card went on saying "Not yet today" beside a full ring, and the "you
+                // both checked in" moment (#3423) never saw the check-in that completed the set.
+                if ((this.props.habits?.pacts || []).some((pact: IPact) => pact.habitGoalId === habitGoal.id && pact.status === 'active')) {
+                    this.props.getUserPacts().catch(() => {});
+                }
+
                 // A check-in awards XP, so the rank on the progress card may have moved —
                 // and when it moved up, that is worth saying.
                 this.pendingRankUp = null;

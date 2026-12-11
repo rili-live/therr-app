@@ -57,7 +57,8 @@ export const RevealAfterCatch = ({
     useEffect(() => {
         const delay = getRevealDelay(step, isReduceMotion);
         // Opacity is kept with reduced motion: a cross-fade is not motion.
-        opacity.value = withDelay(delay, withTiming(1, { duration: FADE_MS, easing: ease.outQuad, reduceMotion: ReduceMotion.Never }));
+        // So is the wait: with reduced motion, a default `withDelay` skips it.
+        opacity.value = withDelay(delay, withTiming(1, { duration: FADE_MS, easing: ease.outQuad }), ReduceMotion.Never);
         if (isPop) {
             scale.value = withDelay(delay, withSpring(1, POP_SPRING));
         }

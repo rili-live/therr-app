@@ -152,6 +152,9 @@ export const Leaderboard = ({
     const pendingClimbRef = useRef<ILeaderboardClimb | null>(isValidClimb(climbParam) ? climbParam : null);
     const takenClimbKeyRef = useRef<number | null>(pendingClimbRef.current?.key ?? null);
     const [climb, setClimb] = useState<ILeaderboardClimbPlan | null>(null);
+    // The last climb played. Outlives `climb`, so the user's row keeps its identity when the climb
+    // ends: a row that changed wrapper or key there remounted, and its avatar blinked.
+    const [climbRowKey, setClimbRowKey] = useState(0);
     // A climb whose row has to be brought on screen before it plays, so it is not spent below the
     // fold (#3436). Only a climb with a row to slide waits; a rank-bar count plays in place.
     const [climbAwaitingRow, setClimbAwaitingRow] = useState<ILeaderboardClimbPlan | null>(null);
@@ -228,6 +231,9 @@ export const Leaderboard = ({
                     setClimbAwaitingRow(plan);
                 } else {
                     setClimb(plan);
+                    if (plan) {
+                        setClimbRowKey(plan.key);
+                    }
                 }
             }
             hasPickedInitialScopeRef.current = true;
@@ -317,6 +323,8 @@ export const Leaderboard = ({
             if (isMountedRef.current) {
                 setClimbAwaitingRow(null);
                 setClimb(plan);
+                // A new key remounts the row's ClimbSlide, which slides only on its first layout.
+                setClimbRowKey(plan.key);
             }
         };
         // Give the list a moment to lay the new board out and report what is on screen.
@@ -486,7 +494,7 @@ export const Leaderboard = ({
         if (isCounting && climb) {
             return (
                 <ClimbCount
-                    key={climb.key}
+                    key={`points-${climb.key}`}
                     fromValue={climb.fromPoints}
                     toValue={points}
                     prefix={pointsAffixes.prefix}
@@ -517,7 +525,7 @@ export const Leaderboard = ({
                 {
                     isClimbing
                     && <ClimbGlow
-                        key={climb.key}
+                        key={`glow-${climb.key}`}
                         delayMs={getClimbSlideDuration(climb.slots)}
                         color={theme.colors.primary3}
                         style={themeLeaderboard.styles.climbGlow}
@@ -566,7 +574,11 @@ export const Leaderboard = ({
         return (
             <>
                 {scope === 'league' && getLeagueLinesAbove(entries, index, league).map(renderLeagueLine)}
-                {isClimbing ? <ClimbSlide key={climb.key} slots={climb.slots}>{row}</ClimbSlide> : row}
+                {
+                    item.isRequestingUser
+                        ? <ClimbSlide key={`row-${climbRowKey}`} slots={isClimbing ? climb.slots : 0}>{row}</ClimbSlide>
+                        : row
+                }
             </>
         );
     };

@@ -348,6 +348,7 @@ const PactCard: React.FC<IPactCardProps> = ({
                 <PactTogetherBadge
                     members={(pact.members || []).filter((m) => m.status === 'active')}
                     play={moments.playTogether}
+                    isPending={moments.isTogetherPending}
                     afterCheckin={moments.isTogetherJustCompleted}
                     colors={themeHabits.colors}
                     translate={translate}

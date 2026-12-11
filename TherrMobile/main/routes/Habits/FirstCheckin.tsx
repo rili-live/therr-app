@@ -214,7 +214,8 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
                     <View accessible accessibilityRole="header" accessibilityLabel={this.translate('pages.firstCheckin.doneTitle')}>
                         <DayOneCount
                             translate={this.translate}
-                            style={[this.themeHabits.styles.dashboardGreeting, { fontSize: 32 }]}
+                            // The greeting's own line height is for its smaller size, and cut the tail off the "y".
+                            style={[this.themeHabits.styles.dashboardGreeting, { fontSize: 32, lineHeight: 40 }]}
                         />
                     </View>
                     <WeekStrip

@@ -3,6 +3,7 @@ import {
 } from '@jest/globals';
 import React from 'react';
 import { Text } from 'react-native';
+import * as Reanimated from 'react-native-reanimated';
 import renderer, { act } from 'react-test-renderer';
 
 jest.mock('react-native-vector-icons/FontAwesome5', () => ({ __esModule: true, default: () => null }));
@@ -17,6 +18,7 @@ jest.mock('../../main/utilities/rewardFeedback', () => ({
 import PactMemberRow from '../../main/components/Habits/PactMemberRow';
 import PactTogetherBadge from '../../main/components/Habits/PactTogetherBadge';
 import NudgePoke from '../../main/components/Habits/NudgePoke';
+import { IPactMoments, PactMomentsObserver } from '../../main/components/Habits/usePactMoments';
 
 /**
  * Pact partner moments (#3423) at the component level. The frames are native and collapsed by the
@@ -93,6 +95,41 @@ describe('PactTogetherBadge', () => {
         expect(labels(tree!)).toContain('pages.pacts.togetherTodayGroup');
     });
 
+    // Whether to play is read from storage after the badge mounts. It used to mount settled in the
+    // meantime, so there was nothing left to animate and the avatars never met.
+    it('stays hidden while it is not known whether the moment already played', () => {
+        const rowOpacity = (tree: renderer.ReactTestRenderer) => Object.assign(
+            {},
+            ...[(tree.toJSON() as any).props.style].flat(Infinity).filter(Boolean),
+        ).opacity;
+        const badge = (props: any) => (
+            <PactTogetherBadge members={members} colors={themeHabits.colors} translate={translate} {...props} />
+        );
+        let tree: renderer.ReactTestRenderer;
+        act(() => { tree = renderer.create(badge({ play: false, isPending: true })); });
+        expect(rowOpacity(tree!)).toBe(0);
+
+        // Played earlier today: it shows, standing still.
+        act(() => { tree.update(badge({ play: false, isPending: false })); });
+        act(() => { tree.update(badge({ play: false, isPending: false })); });
+        expect(rowOpacity(tree!)).toBe(1);
+    });
+
+    it('is pending until the claim answers, then plays in the same update', async () => {
+        const pact: any = {
+            id: 'pact-1', status: 'active', members: [member(true), { ...member(true), userId: 'me' }],
+        };
+        const seen: IPactMoments[] = [];
+        await act(async () => {
+            renderer.create(<PactMomentsObserver pact={pact} currentUserId="me" onChange={(moments) => seen.push(moments)} />);
+        });
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 0); }); });
+
+        expect(seen[0]).toMatchObject({ isTogether: true, isTogetherPending: true, playTogether: false });
+        expect(seen[seen.length - 1]).toMatchObject({ isTogetherPending: false, playTogether: true });
+        expect(seen.some((moments) => !moments.isTogetherPending && !moments.playTogether)).toBe(false);
+    });
+
     it('renders nothing with fewer than two members', () => {
         let tree: renderer.ReactTestRenderer;
         act(() => {
@@ -110,5 +147,16 @@ describe('NudgePoke', () => {
             renderer.create(<NudgePoke color="#000" />);
         });
         expect(feedback.triggerClaimPressFeedback).toHaveBeenCalledTimes(1);
+    });
+
+    // Reanimated's default under reduced motion is to skip to the end, which for a fade in and out is
+    // "never shown". The poke's fade has to opt out of that.
+    it('keeps its fade with reduced motion', () => {
+        const withSequence = jest.spyOn(Reanimated, 'withSequence') as any;
+        act(() => {
+            renderer.create(<NudgePoke color="#000" />);
+        });
+        expect(withSequence.mock.calls[0][0]).toBe(Reanimated.ReduceMotion.Never);
+        withSequence.mockRestore();
     });
 });

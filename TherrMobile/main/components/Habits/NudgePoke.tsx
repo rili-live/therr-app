@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import Animated, {
+    ReduceMotion,
     useAnimatedStyle,
     useSharedValue,
     withDelay,
@@ -41,7 +42,10 @@ const NudgePoke = ({ color }: INudgePokeProps) => {
     useEffect(() => {
         triggerClaimPressFeedback();
         const total = isReduceMotion ? FADE_MS + HOLD_MS : POKE_MS * 4 + HOLD_MS;
+        // Never: left to the system setting, reduced motion would jump straight to the faded-out end
+        // and the hand would not be seen at all. A fade is not motion.
         opacity.value = withSequence(
+            ReduceMotion.Never,
             withTiming(1, { duration: FADE_MS }),
             withDelay(total - FADE_MS, withTiming(0, { duration: FADE_MS })),
         );

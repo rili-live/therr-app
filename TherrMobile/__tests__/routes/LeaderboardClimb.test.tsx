@@ -21,6 +21,17 @@ jest.mock('therr-react/services', () => ({
     },
 }));
 jest.mock('../../main/components/ButtonMenu/MainButtonMenu', () => () => null);
+// Counts mounts by initials, to tell a row that stayed from one that was rebuilt.
+const mockAvatarMounts: string[] = [];
+jest.mock('../../main/components/BaseAvatar', () => {
+    const { useEffect } = jest.requireActual('react') as typeof React;
+    return {
+        Avatar: ({ source }: any) => {
+            useEffect(() => { mockAvatarMounts.push(source.uri); }, [source.uri]);
+            return null;
+        },
+    };
+});
 
 const league = (overrides: Partial<ILeaderboardLeagueStatus> = {}): ILeaderboardLeagueStatus => ({
     id: getLeaderboardLeagues(CURRENT_BRAND_VARIATION)[2].id,
@@ -149,7 +160,12 @@ describe('Leaderboard screen — climb', () => {
 
     beforeEach(() => {
         getLeaderboard.mockReset();
+        mockAvatarMounts.length = 0;
     });
+
+    // The user's own row always sits in a slide; only one with slots to cover is climbing.
+    const climbingSlides = (component: renderer.ReactTestRenderer) => component.root
+        .findAllByType(ClimbSlide).filter((slide) => slide.props.slots > 0);
 
     it('plays the climb once when opened from the rank-up toast', async () => {
         jest.useFakeTimers();
@@ -159,8 +175,8 @@ describe('Leaderboard screen — climb', () => {
         // The climb waits a beat for the list to say whether the row is on screen (#3436).
         await act(async () => { jest.advanceTimersByTime(200); });
 
-        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(1);
-        expect(component.root.findByType(ClimbSlide).props.slots).toBe(4);
+        expect(climbingSlides(component)).toHaveLength(1);
+        expect(climbingSlides(component)[0].props.slots).toBe(4);
         expect(component.root.findAllByType(ClimbGlow)).toHaveLength(1);
         expect(component.root.findByType(ClimbCount).props).toMatchObject({ fromValue: 120, toValue: 190 });
         // Climbing over the promotion line pulses it.
@@ -168,10 +184,41 @@ describe('Leaderboard screen — climb', () => {
 
         // Once played, the board settles; a refresh does not replay it.
         await act(async () => { jest.advanceTimersByTime(5000); });
-        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(0);
+        expect(climbingSlides(component)).toHaveLength(0);
         await act(async () => { jest.advanceTimersByTime(5000); await Promise.resolve(); });
         await act(async () => { component.unmount(); });
         jest.useRealTimers();
+    });
+
+    // The row used to change wrapper when the climb ended, which rebuilt it: the avatar blinked out.
+    it('keeps the same row when the climb ends', async () => {
+        jest.useFakeTimers();
+        getLeaderboard.mockResolvedValue(board());
+
+        const component = await renderScreen({ climb: climbParam() });
+        // The climb starts once the list has had its chance to report the row on screen (#3436).
+        await act(async () => { jest.advanceTimersByTime(200); });
+        expect(component.root.findAllByType(ClimbGlow)).toHaveLength(1);
+        const mountsWhileClimbing = mockAvatarMounts.length;
+        expect(mountsWhileClimbing).toBeGreaterThan(0);
+        await act(async () => { jest.advanceTimersByTime(5000); });
+
+        expect(component.root.findAllByType(ClimbGlow)).toHaveLength(0);
+        expect(mockAvatarMounts).toHaveLength(mountsWhileClimbing);
+        await act(async () => { component.unmount(); });
+        jest.useRealTimers();
+    });
+
+    // The glow and the count are siblings in the row and were both keyed by the climb alone.
+    it('gives the climbing row\'s parts distinct keys', async () => {
+        const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+        getLeaderboard.mockResolvedValue(board());
+
+        const component = await renderScreen({ climb: climbParam() });
+
+        expect(consoleError.mock.calls.filter(([message]) => String(message).includes('same key'))).toHaveLength(0);
+        await act(async () => { component.unmount(); });
+        consoleError.mockRestore();
     });
 
     it('shows the board settled when opened any other way', async () => {
@@ -179,7 +226,7 @@ describe('Leaderboard screen — climb', () => {
 
         const component = await renderScreen();
 
-        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(0);
+        expect(climbingSlides(component)).toHaveLength(0);
         expect(component.root.findAllByType(ClimbCount)).toHaveLength(0);
         expect(component.root.findAllByType(LinePulse)).toHaveLength(0);
         await act(async () => { component.unmount(); });
@@ -193,7 +240,7 @@ describe('Leaderboard screen — climb', () => {
 
         const component = await renderScreen({ climb: climbParam({ fromRank: 55, fromPoints: 20 }) });
 
-        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(0);
+        expect(climbingSlides(component)).toHaveLength(0);
         const count = component.root.findByProps({ testID: 'leaderboard-rank-bar-points' });
         expect(count.props).toMatchObject({ fromValue: 20, toValue: 30 });
         await act(async () => { component.unmount(); });
@@ -204,7 +251,7 @@ describe('Leaderboard screen — climb', () => {
 
         const component = await renderScreen({ climb: { fromRank: 'six' } });
 
-        expect(component.root.findAllByType(ClimbSlide)).toHaveLength(0);
+        expect(climbingSlides(component)).toHaveLength(0);
         expect(component.root.findAllByType(Text).length).toBeGreaterThan(0);
         await act(async () => { component.unmount(); });
     });
