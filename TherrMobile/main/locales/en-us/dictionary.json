@@ -3587,6 +3587,7 @@
         },
         "firstCheckin": {
             "title": "Day 1",
+            "dayCount": "Day {day}",
             "defaultHabitName": "your habit",
             "askTitle": "Check in for today?",
             "askSubtitle": "Done {habitName} today? One tap and day 1 is on the board.",
