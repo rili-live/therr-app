@@ -1634,8 +1634,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.setState({ activeTab: tab });
     };
 
-    openPactsView = () => {
-        this.setActiveTab('pacts');
+    /** The header's Pacts / Habits button: into the Pacts view, or back to the habit list. */
+    togglePactsView = () => {
+        this.setActiveTab(this.getEffectiveTab() === 'pacts' ? 'todo' : 'pacts');
     };
 
     getTodayCheckinForHabit = (habitGoalId: string): IHabitCheckin | undefined => {
@@ -2707,7 +2708,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         hopSignal={companionHopSignal}
                         danceSignal={companionDanceSignal}
                         onPressCompanion={this.goToAchievements}
-                        onPressPacts={arePactsEnabled ? this.openPactsView : undefined}
+                        onPressPacts={arePactsEnabled ? this.togglePactsView : undefined}
+                        isPactsViewShown={activeTab === 'pacts'}
                         pactInviteCount={this.getPactInviteCount()}
                         themeHabits={this.themeHabits}
                         translate={this.translate}

@@ -134,6 +134,19 @@ describe('HabitsDashboardHeader', () => {
         expect(onPressPacts).toHaveBeenCalledTimes(1);
     });
 
+    it('reads "Habits" in the Pacts view and goes back from there, without the invite badge', () => {
+        const onPressPacts = jest.fn();
+        const root = mount({ onPressPacts, pactInviteCount: 2, isPactsViewShown: true } as any);
+        const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
+
+        expect(button.props.accessibilityLabel).toBe('Back to habits');
+        expect(texts(button)).toContain('Habits');
+        expect(texts(button)).not.toContain('Pacts');
+        expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
+        button.props.onPress();
+        expect(onPressPacts).toHaveBeenCalledTimes(1);
+    });
+
     it('leaves the Pacts button out where pacts are off, and unbadged with nothing to answer', () => {
         expect(mount().findAll((node: any) => node.props.testID === 'dashboard-pacts-button')).toHaveLength(0);
 

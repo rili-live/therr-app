@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import { ITherrThemeColors } from '../../styles/themes';
 import { getCompanionGrowth } from '../../utilities/companionGrowth';
+import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import TherrIcon from '../TherrIcon';
 import PixelChameleon from '../HabitCompanion/PixelChameleon';
 import ProgressRing from '../Motion/ProgressRing';
@@ -28,10 +29,15 @@ interface IHabitsDashboardHeaderProps {
     danceSignal: number;
     onPressCompanion: () => void;
     /**
-     * Opens the Pacts view (invites to answer, invites sent, every pact). Absent where pacts are
-     * switched off, which leaves the button out.
+     * Toggles between the habit list and the Pacts view (invites to answer, invites sent, every
+     * pact). Absent where pacts are switched off, which leaves the button out.
      */
     onPressPacts?: () => void;
+    /**
+     * The Pacts view is showing. The button then reads "Habits", with the tab bar's Habits icon,
+     * and takes the user back: one button that names where it goes, never where they already are.
+     */
+    isPactsViewShown?: boolean;
     /** Invites waiting on this user's answer: the button's badge. */
     pactInviteCount?: number;
     themeHabits: {
@@ -64,6 +70,7 @@ const HabitsDashboardHeader = ({
     danceSignal,
     onPressCompanion,
     onPressPacts,
+    isPactsViewShown = false,
     pactInviteCount = 0,
     themeHabits,
     translate,
@@ -113,6 +120,43 @@ const HabitsDashboardHeader = ({
         );
     };
 
+    /** Pacts from the habit list, Habits from the Pacts view. */
+    const renderViewToggle = (onPress: () => void) => {
+        // The badge counts invites to answer; in the Pacts view they are listed right below.
+        const isBadged = !isPactsViewShown && pactInviteCount > 0;
+        let accessibilityLabel = translate('pages.habits.pactsButtonAccessibility');
+        if (isPactsViewShown) {
+            accessibilityLabel = translate('pages.habits.pactsView.back');
+        } else if (isBadged) {
+            accessibilityLabel = translate('pages.habits.pactsButtonAccessibilityWithInvites', { count: pactInviteCount });
+        }
+
+        return (
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={accessibilityLabel}
+                onPress={onPress}
+                hitSlop={8}
+                testID="dashboard-pacts-button"
+                style={({ pressed }) => [styles.dashboardPactsButton, pressed && styles.pressedOpacity]}
+            >
+                {isPactsViewShown
+                    ? <MaterialIcon name="check-circle" size={20} style={styles.dashboardPactsButtonIcon} />
+                    : <TherrIcon name="group" size={20} style={styles.dashboardPactsButtonIcon} />}
+                <Text style={styles.dashboardPactsButtonLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                    {translate(isPactsViewShown ? 'pages.habits.tabs.habits' : 'pages.habits.pactsButtonLabel')}
+                </Text>
+                {isBadged && (
+                    <View style={styles.dashboardPactsBadge} pointerEvents="none">
+                        <Text style={styles.dashboardPactsBadgeText} maxFontSizeMultiplier={1.2}>
+                            {pactInviteCount > 9 ? '9+' : String(pactInviteCount)}
+                        </Text>
+                    </View>
+                )}
+            </Pressable>
+        );
+    };
+
     return (
         <View style={[styles.dashboardHeader, styles.dashboardHeaderRow]}>
             <Text
@@ -144,30 +188,7 @@ const HabitsDashboardHeader = ({
                 </View>
             )}
             {isCompanionInRingPlace && renderCompanion()}
-            {!!onPressPacts && (
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={pactInviteCount > 0
-                        ? translate('pages.habits.pactsButtonAccessibilityWithInvites', { count: pactInviteCount })
-                        : translate('pages.habits.pactsButtonAccessibility')}
-                    onPress={onPressPacts}
-                    hitSlop={8}
-                    testID="dashboard-pacts-button"
-                    style={({ pressed }) => [styles.dashboardPactsButton, pressed && styles.pressedOpacity]}
-                >
-                    <TherrIcon name="group" size={20} style={styles.dashboardPactsButtonIcon} />
-                    <Text style={styles.dashboardPactsButtonLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                        {translate('pages.habits.pactsButtonLabel')}
-                    </Text>
-                    {pactInviteCount > 0 && (
-                        <View style={styles.dashboardPactsBadge} pointerEvents="none">
-                            <Text style={styles.dashboardPactsBadgeText} maxFontSizeMultiplier={1.2}>
-                                {pactInviteCount > 9 ? '9+' : String(pactInviteCount)}
-                            </Text>
-                        </View>
-                    )}
-                </Pressable>
-            )}
+            {!!onPressPacts && renderViewToggle(onPressPacts)}
         </View>
     );
 };

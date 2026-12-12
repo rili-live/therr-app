@@ -305,6 +305,18 @@ describe('HabitsDashboard Pacts view', () => {
         expect(instance.setState).toHaveBeenCalledWith({ activeTab: 'todo' });
     });
 
+    it('toggles between the habit list and the Pacts view from the header button', () => {
+        const instance: any = buildInstance('todo');
+        instance.setState = jest.fn((partial: any) => {
+            instance.state = { ...instance.state, ...partial };
+        });
+
+        instance.togglePactsView();
+        expect(instance.state.activeTab).toBe('pacts');
+        instance.togglePactsView();
+        expect(instance.state.activeTab).toBe('todo');
+    });
+
     it('lets back leave the screen from the habit list', () => {
         const instance: any = buildInstance('todo');
         instance.props.navigation.isFocused = () => true;
