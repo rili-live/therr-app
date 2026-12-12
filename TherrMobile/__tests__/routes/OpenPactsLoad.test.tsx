@@ -82,11 +82,11 @@ const renderedText = (instance: any): string => flattenElements(instance.render(
     .filter((child) => typeof child === 'string')
     .join('\n');
 
-const buildInstance = () => {
+const buildInstance = (params: any = { habitGoalId: 'goal-1' }) => {
     const props: any = {
         user: { settings: { locale: 'en-us' }, details: { id: 'me' } },
         navigation: { navigate: jest.fn(), setOptions: jest.fn() },
-        route: { params: { habitGoalId: 'goal-1' } },
+        route: { params },
     };
     const instance: any = new OpenPacts(props);
     // Applied synchronously so the test can read the state each answer leaves behind.
@@ -187,5 +187,50 @@ describe('OpenPacts list loading', () => {
         await flushPromises();
 
         expect(renderedCards(instance).map((card) => card.maxMembers)).toEqual([null]);
+    });
+});
+
+describe('OpenPacts: starting one of your own', () => {
+    beforeEach(() => {
+        mockGetOpenPacts.mockReset();
+    });
+
+    const createButton = (instance: any) => flattenElements(instance.render())
+        .find((el) => el.props?.testID === 'open-pacts-create');
+
+    it('offers it under the list and opens the wizard in open-pact mode', async () => {
+        mockGetOpenPacts.mockResolvedValue({ data: { pacts: [OPEN_PACT], maxMembers: 6 } });
+        const instance = buildInstance({});
+
+        instance.handleRefresh();
+        await flushPromises();
+
+        const button = createButton(instance);
+        expect(button).toBeTruthy();
+        button.props.onPress();
+        expect(instance.props.navigation.navigate).toHaveBeenCalledWith('CreatePactInvite', { mode: 'open' });
+    });
+
+    it('offers it in the empty state, which no longer says "for this habit" when listing every habit', async () => {
+        mockGetOpenPacts.mockResolvedValue({ data: { pacts: [], maxMembers: 6 } });
+        const instance = buildInstance({});
+
+        instance.handleRefresh();
+        await flushPromises();
+
+        expect(createButton(instance)).toBeTruthy();
+        const text = renderedText(instance);
+        expect(text).toContain('No open pacts right now');
+        expect(text).not.toContain('for this habit');
+    });
+
+    it('is not offered on one habit\'s list, reached from a pact the user already has on it', async () => {
+        mockGetOpenPacts.mockResolvedValue({ data: { pacts: [], maxMembers: 6 } });
+        const instance = buildInstance();
+
+        instance.handleRefresh();
+        await flushPromises();
+
+        expect(createButton(instance)).toBeUndefined();
     });
 });

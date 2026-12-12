@@ -5,6 +5,7 @@ import {
     getFinalAction,
     getInitialStep,
     getNextStep,
+    isOpenPactShortcut,
     isSoloReview,
     offersNoInviteeRoutes,
     selectionChangeClearsNoInviteeChoice,
@@ -224,5 +225,38 @@ describe('create-habit wizard — no-invitee routes vs a selection', () => {
         expect(getFinalAction(count, isOpenPact, isBuddyPact)).toBe('startSolo');
         // Locked users stay on the partner step rather than reaching a review they did not choose.
         expect(canAdvanceFromPartnerStep(count, false, false, isOpenPact, isBuddyPact)).toBe(false);
+    });
+});
+
+/**
+ * Open-pact mode: the wizard entered from a "start an open pact" button (the dashboard's open-pacts
+ * card, the open pacts list). There is nobody to pick, so the partner step is skipped both ways, and
+ * — unlike solo mode — without the invite unlock, which an open pact is exempt from.
+ */
+describe('open-pact mode', () => {
+    const locked = { isSoloMode: false, canCreateSolo: false, isOpenPactMode: true };
+
+    it('skips the partner step forward and back, even while locked', () => {
+        expect(getNextStep('pick', locked)).toBe('configure');
+        expect(getNextStep('configure', locked)).toBe('review');
+        expect(getBackTarget('review', locked)).toBe('configure');
+    });
+
+    it('lands on the open-only review, not a solo one', () => {
+        expect(getFinalAction(0, true)).toBe('postOpen');
+        expect(isSoloReview(0, true)).toBe(false);
+    });
+
+    it('does not apply to an existing habit, which opens on the partner step', () => {
+        const existing = { ...locked, isExistingHabit: true };
+        expect(isOpenPactShortcut(existing)).toBe(false);
+        expect(getInitialStep(existing)).toBe('partners');
+        expect(getBackTarget('review', existing)).toBe('partners');
+    });
+
+    it('leaves the ordinary wizard alone when off', () => {
+        const off = { isSoloMode: false, canCreateSolo: false, isOpenPactMode: false };
+        expect(getNextStep('configure', off)).toBe('partners');
+        expect(getBackTarget('review', off)).toBe('partners');
     });
 });

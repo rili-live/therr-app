@@ -77,6 +77,7 @@ import {
     getInitialStep,
     getFinalAction,
     getNextStep,
+    isOpenPactShortcut,
     isSoloReview,
     offersNoInviteeRoutes,
     selectionChangeClearsNoInviteeChoice,
@@ -308,7 +309,8 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             showAmountUnitError: false,
             selectedPartnerIds: [],
             selectedPartnerDetailsById: {},
-            isOpenPact: false,
+            // Preset by open-pact mode so the review it skips to is the open-only one.
+            isOpenPact: !existingHabit && props.route?.params?.mode === 'open',
             isOpenPactSupported: false,
             isBuddyPact: false,
             searchQuery: '',
@@ -381,6 +383,13 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      */
     isSoloMode = (): boolean => this.props.route?.params?.mode === 'solo';
 
+    /**
+     * Entered from a "start an open pact" affordance. Counted only once the server is known to
+     * honor open pacts; until then (or on an older server) the wizard is the ordinary one, and the
+     * partner step's open-pact row is still there.
+     */
+    isOpenPactMode = (): boolean => this.props.route?.params?.mode === 'open' && this.state.isOpenPactSupported;
+
     getExistingHabit = () => readExistingHabit(this.props.route);
 
     /**
@@ -398,6 +407,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         isSoloMode: this.isSoloMode(),
         canCreateSolo: this.getSoloProgress().isUnlocked,
         isExistingHabit: !!this.getExistingHabit(),
+        isOpenPactMode: this.isOpenPactMode(),
     });
 
     /**
@@ -720,7 +730,10 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // Leaving an open-only review undoes the choice that led to it. The partner step's
         // "post an open pact" row is the way back in; left on, a later Next with nobody
         // selected would land on a review the user did not choose.
-        if (this.state.step === 'review' && !this.state.selectedPartnerIds.length && (this.state.isOpenPact || this.state.isBuddyPact)) {
+        // Open-pact mode is the exception: Back goes to configure, and the next Next comes straight
+        // back here, so the choice the user entered with must still be set.
+        if (this.state.step === 'review' && !this.state.selectedPartnerIds.length && (this.state.isOpenPact || this.state.isBuddyPact)
+            && !isOpenPactShortcut(this.getWizardContext())) {
             this.setState({ isOpenPact: false, isBuddyPact: false });
         }
 
