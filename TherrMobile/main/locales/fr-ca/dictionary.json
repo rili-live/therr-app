@@ -2234,11 +2234,8 @@
             "soloUnlockBannerBody": "{invited} sur {required} invités. Les habitudes en solo te permettent de suivre quelque chose sans partenaire.",
             "yourHabits": "Vos habitudes",
             "todayProgress": "Aujourd'hui",
-            "leaderboardRankTitle": "#{rank} cette semaine",
             "leaderboardLeagueRankTitle": "#{rank} dans la {league}",
             "leaderboardRankSubtitle": "{points} XP · Voir le classement",
-            "leaderboardJoinTitle": "Classement de la semaine",
-            "leaderboardJoinSubtitle": "Enregistrez vos habitudes pour gagner des XP et prendre votre place",
             "rankUpToast": {
                 "title": "🏆 Nouveau rang : #{rank} cette semaine",
                 "leagueTitle": "🏆 Nouveau rang : #{rank} dans la {league}",

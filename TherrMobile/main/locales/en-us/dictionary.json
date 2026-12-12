@@ -2234,11 +2234,8 @@
             "soloUnlockBannerBody": "{invited} of {required} invited. Solo habits let you track something without a partner.",
             "yourHabits": "Your Habits",
             "todayProgress": "Today",
-            "leaderboardRankTitle": "#{rank} this week",
             "leaderboardLeagueRankTitle": "#{rank} in {league}",
             "leaderboardRankSubtitle": "{points} XP · See the leaderboard",
-            "leaderboardJoinTitle": "This week's leaderboard",
-            "leaderboardJoinSubtitle": "Check in to earn XP and claim your spot",
             "rankUpToast": {
                 "title": "🏆 You climbed to #{rank} this week",
                 "leagueTitle": "🏆 You climbed to #{rank} in {league}",

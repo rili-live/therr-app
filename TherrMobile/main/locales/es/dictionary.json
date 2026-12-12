@@ -2234,11 +2234,8 @@
             "soloUnlockBannerBody": "{invited} de {required} invitados. Los hábitos en solitario te permiten seguir algo sin compañero.",
             "yourHabits": "Tus hábitos",
             "todayProgress": "Hoy",
-            "leaderboardRankTitle": "#{rank} esta semana",
             "leaderboardLeagueRankTitle": "#{rank} en la {league}",
             "leaderboardRankSubtitle": "{points} XP · Ver la clasificación",
-            "leaderboardJoinTitle": "Clasificación de esta semana",
-            "leaderboardJoinSubtitle": "Registra tu progreso para ganar XP y conseguir tu lugar",
             "rankUpToast": {
                 "title": "🏆 Subiste al #{rank} esta semana",
                 "leagueTitle": "🏆 Subiste al #{rank} en la {league}",

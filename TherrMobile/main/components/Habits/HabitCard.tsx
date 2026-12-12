@@ -188,9 +188,9 @@ export const getRiskKey = (risk: HabitRisk, currentStreak: number, cadenceKind?:
 };
 /**
  * Which outline the card wears. Only the two risks that ask for a check-in *today* — a streak
- * that ends tonight, a week that needs today — earn one (#3446). "Running out of days" keeps its
- * line of text but not the outline: the week's segments already show how much is left, and an
- * outline on every card with a quota to meet stops meaning anything.
+ * that ends tonight, a week that needs today — earn one (#3446). "Running out of days" gets no
+ * outline, and on a card with week segments no risk line either: the segments already show how
+ * much is left, and an outline on every card with a quota to meet stops meaning anything.
  */
 export const getOutlineTone = (
     risk: HabitRisk | undefined,
