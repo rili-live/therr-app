@@ -10,7 +10,7 @@ import { it, describe, expect } from '@jest/globals';
  *
  * `Layout.tsx` resolves a habits notification to `{ targetRouteView: 'HabitsDashboard',
  * targetRouteParams: { initialTab } }`. `Dashboard.tsx` then runs that value through
- * `normalizeInitialTab`, which falls back to `'habits'` for anything it does not know.
+ * `normalizeInitialTab`, which falls back to To do for anything it does not know.
  *
  * That fallback is what makes a typo here invisible: the notification still opens the
  * dashboard, and the dashboard still renders a populated screen, so nothing looks
@@ -32,11 +32,13 @@ const layoutSource = fs.readFileSync(LAYOUT_PATH, 'utf8');
 // dependencies for what is a check on two string lists, and a literal list makes an
 // accidental deletion from `HabitsTab` visible rather than silently shrinking the
 // expectation set.
-const VALID_TABS = ['habits', 'pending', 'outgoing', 'all'];
+const VALID_TABS = ['todo', 'done', 'allHabits', 'pacts'];
 
-// `normalizeInitialTab` also accepts this legacy alias from in-flight notifications
-// sent before the pacts list was folded into the dashboard.
-const ACCEPTED_LEGACY_TABS = ['active'];
+// The segment names from before the filter redesign, which `normalizeInitialTab` still maps:
+// 'habits' and 'active' to To do, and the three pact segments to the Pacts view. The routing
+// still sends them, and in-flight notifications carry them across an upgrade. 'all' here means
+// every *pact*, never all habits — see the renew notification's comment in Layout.tsx.
+const ACCEPTED_LEGACY_TABS = ['habits', 'active', 'pending', 'outgoing', 'all'];
 
 const ACCEPTED = [...VALID_TABS, ...ACCEPTED_LEGACY_TABS];
 

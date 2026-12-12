@@ -2427,7 +2427,10 @@
                 "freezePipsAccessibility": "Quedan {remaining} de {total} congelamientos de racha"
             },
             "tabs": {
-                "habits": "Hábitos"
+                "habits": "Hábitos",
+                "todo": "Pendientes",
+                "done": "Hechos",
+                "all": "Todos"
             },
             "loadingList": "Cargando tus hábitos…",
             "notificationPrefs": {
@@ -2615,7 +2618,36 @@
             },
             "overallStreak": "Racha general",
             "overallStreakAccessibility": "Racha general: {count} días",
-            "overallStreakHint": "Abre tu calendario de racha y tus protectores de racha"
+            "overallStreakHint": "Abre tu calendario de racha y tus protectores de racha",
+            "dashboardAllDone": "¡Todo listo por hoy!",
+            "filterEmpty": {
+                "todoTitle": "Todo listo por hoy",
+                "todoSubtitle": "Registraste todos los hábitos de hoy. Nos vemos mañana.",
+                "todoAction": "Ver los registros de hoy",
+                "nothingDueTitle": "Nada pendiente hoy",
+                "nothingDueSubtitle": "Tus hábitos están en pausa, en descanso o ya cumplidos esta semana.",
+                "doneTitle": "Aún no registras nada",
+                "doneSubtitle": "Los hábitos que registres hoy aparecerán aquí.",
+                "doneAction": "Ver lo que falta"
+            },
+            "pactsButtonLabel": "Pactos",
+            "pactsButtonAccessibility": "Pactos",
+            "pactsButtonAccessibilityWithInvites": "Pactos, {count} invitaciones esperan tu respuesta",
+            "pactsView": {
+                "title": "Pactos",
+                "back": "Volver a hábitos",
+                "needsAnswer": "Esperan tu respuesta · {count}",
+                "waitingOnFriends": "Esperando a tus amigos · {count}",
+                "allPacts": "Todos los pactos"
+            },
+            "inviteBanner": {
+                "title": "{name} te invitó a un pacto",
+                "titleNoName": "Te invitaron a un pacto",
+                "detail": "{habitName} · {days} días",
+                "join": "Unirme al pacto",
+                "notNow": "Ahora no",
+                "seeAll": "Ver las {count} invitaciones"
+            }
         },
         "pactChat": {
             "headerTitle": "Chat de {habitName}",

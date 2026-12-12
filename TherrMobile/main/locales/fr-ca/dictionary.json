@@ -2427,7 +2427,10 @@
                 "freezePipsAccessibility": "Il reste {remaining} gels de série sur {total}"
             },
             "tabs": {
-                "habits": "Habitudes"
+                "habits": "Habitudes",
+                "todo": "À faire",
+                "done": "Faites",
+                "all": "Toutes"
             },
             "loadingList": "Chargement de tes habitudes…",
             "notificationPrefs": {
@@ -2615,7 +2618,36 @@
             },
             "overallStreak": "Série globale",
             "overallStreakAccessibility": "Série globale : {count} jours",
-            "overallStreakHint": "Ouvre ton calendrier de série et tes gels de série"
+            "overallStreakHint": "Ouvre ton calendrier de série et tes gels de série",
+            "dashboardAllDone": "Tout est fait aujourd'hui!",
+            "filterEmpty": {
+                "todoTitle": "Tout est fait pour aujourd'hui",
+                "todoSubtitle": "Chaque habitude prévue aujourd'hui est cochée. À demain!",
+                "todoAction": "Voir les suivis d'aujourd'hui",
+                "nothingDueTitle": "Rien de prévu aujourd'hui",
+                "nothingDueSubtitle": "Vos habitudes sont en pause, au repos ou déjà atteintes cette semaine.",
+                "doneTitle": "Rien de coché pour le moment",
+                "doneSubtitle": "Les habitudes cochées aujourd'hui apparaissent ici.",
+                "doneAction": "Voir ce qui reste"
+            },
+            "pactsButtonLabel": "Pactes",
+            "pactsButtonAccessibility": "Pactes",
+            "pactsButtonAccessibilityWithInvites": "Pactes, {count} invitations attendent votre réponse",
+            "pactsView": {
+                "title": "Pactes",
+                "back": "Retour aux habitudes",
+                "needsAnswer": "Attendent votre réponse · {count}",
+                "waitingOnFriends": "En attente de vos amis · {count}",
+                "allPacts": "Tous les pactes"
+            },
+            "inviteBanner": {
+                "title": "{name} vous a invité à un pacte",
+                "titleNoName": "Vous êtes invité à un pacte",
+                "detail": "{habitName} · {days} jours",
+                "join": "Rejoindre le pacte",
+                "notNow": "Plus tard",
+                "seeAll": "Voir les {count} invitations"
+            }
         },
         "pactChat": {
             "headerTitle": "Clavardage {habitName}",

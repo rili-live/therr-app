@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import { ITherrThemeColors } from '../../styles/themes';
 import { getCompanionGrowth } from '../../utilities/companionGrowth';
+import TherrIcon from '../TherrIcon';
 import PixelChameleon from '../HabitCompanion/PixelChameleon';
 import ProgressRing from '../Motion/ProgressRing';
 
@@ -26,6 +27,13 @@ interface IHabitsDashboardHeaderProps {
     /** Bump to make the companion dance: that check-in was the last one open today. */
     danceSignal: number;
     onPressCompanion: () => void;
+    /**
+     * Opens the Pacts view (invites to answer, invites sent, every pact). Absent where pacts are
+     * switched off, which leaves the button out.
+     */
+    onPressPacts?: () => void;
+    /** Invites waiting on this user's answer: the button's badge. */
+    pactInviteCount?: number;
     themeHabits: {
         colors: ITherrThemeColors;
         styles: any;
@@ -34,9 +42,16 @@ interface IHabitsDashboardHeaderProps {
 }
 
 /**
- * The Habits dashboard's header: the greeting, a ring of today's check-ins, and the user's
- * companion at the right edge. The companion's mood is derived from the day rather than set by the tap, so it is
- * still happy after a restart and goes back to neutral if the last check-in is refused.
+ * The Habits dashboard's header: the greeting, a ring of today's check-ins and, at the right
+ * edge, the entry to the Pacts view.
+ *
+ * The companion takes the ring's place once every habit due today is checked in: the ring has
+ * said all it can at "6/6", and the chameleon appearing is the reward for getting there. Until
+ * then it stays out of the row, so the header carries one status at a time. The day being done is
+ * derived from the counts rather than set by the tap, so the companion is still there after a
+ * restart and gives the ring its place back if the last check-in is refused.
+ *
+ * Where the companion is switched off, the ring stays, full, as before.
  */
 const HabitsDashboardHeader = ({
     greeting,
@@ -48,11 +63,14 @@ const HabitsDashboardHeader = ({
     hopSignal,
     danceSignal,
     onPressCompanion,
+    onPressPacts,
+    pactInviteCount = 0,
     themeHabits,
     translate,
 }: IHabitsDashboardHeaderProps) => {
     const { colors, styles } = themeHabits;
     const isDayDone = total > 0 && done >= total;
+    const isCompanionInRingPlace = isCompanionShown && isDayDone;
 
     const renderCompanion = () => {
         const { stage } = getCompanionGrowth({
@@ -85,7 +103,7 @@ const HabitsDashboardHeader = ({
                         stageId={stage.id}
                         themeColors={colors}
                         size={COMPANION_SIZE}
-                        expression={isDayDone ? 'happy' : 'neutral'}
+                        expression="happy"
                         hopSignal={hopSignal}
                         danceSignal={danceSignal}
                         accessibilityLabel={label}
@@ -105,7 +123,7 @@ const HabitsDashboardHeader = ({
                 {greeting}
             </Text>
             {/* Nothing to check in today (no habits, or all paused or resting): no "0 of 0". */}
-            {total > 0 && (
+            {total > 0 && !isCompanionInRingPlace && (
                 <View
                     accessible
                     accessibilityRole="progressbar"
@@ -125,7 +143,28 @@ const HabitsDashboardHeader = ({
                     </ProgressRing>
                 </View>
             )}
-            {isCompanionShown && renderCompanion()}
+            {isCompanionInRingPlace && renderCompanion()}
+            {!!onPressPacts && (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={pactInviteCount > 0
+                        ? translate('pages.habits.pactsButtonAccessibilityWithInvites', { count: pactInviteCount })
+                        : translate('pages.habits.pactsButtonAccessibility')}
+                    onPress={onPressPacts}
+                    hitSlop={8}
+                    testID="dashboard-pacts-button"
+                    style={({ pressed }) => [styles.dashboardPactsButton, pressed && styles.pressedOpacity]}
+                >
+                    <TherrIcon name="users" size={22} style={styles.dashboardPactsButtonIcon} />
+                    {pactInviteCount > 0 && (
+                        <View style={styles.dashboardPactsBadge} pointerEvents="none">
+                            <Text style={styles.dashboardPactsBadgeText} maxFontSizeMultiplier={1.2}>
+                                {pactInviteCount > 9 ? '9+' : String(pactInviteCount)}
+                            </Text>
+                        </View>
+                    )}
+                </Pressable>
+            )}
         </View>
     );
 };
