@@ -145,16 +145,20 @@ describe('HabitsDashboard pact action feedback', () => {
         jest.clearAllMocks();
     });
 
-    it('renders the pact segments off a stable Redux array', () => {
+    it('renders the Pacts view off a stable Redux array', () => {
         // The premise of the bug: nothing about `data` or its rows changes when a
-        // pending id is set, so `extraData` is the only thing that can.
+        // pending id is set, so `extraData` is the only thing that can. The Pacts
+        // view's rows are memoized on the Redux arrays for exactly that reason.
         const instance: any = buildInstance('pending');
         const first = getListProps(instance).data;
 
         instance.state = { ...instance.state, respondingPactId: 'pact-1' };
 
         expect(getListProps(instance).data).toBe(first);
-        expect(getListProps(instance).data[0]).toBe(PENDING_INVITE);
+        // A section title first ("Needs your answer"), then the invite itself.
+        expect(getListProps(instance).data[0].kind).toBe('sectionTitle');
+        expect(getListProps(instance).data[1].pact).toBe(PENDING_INVITE);
+        expect(getListProps(instance).data[1].variant).toBe('incoming');
     });
 
     it('changes extraData while an accept or decline is in flight', () => {

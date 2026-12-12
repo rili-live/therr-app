@@ -19,6 +19,10 @@ import { ROW_MOVE_MS } from '../../main/components/Motion/motion';
 
 describe('SlidingCell', () => {
     let offsetTop = 0;
+    // Unmounted after each test: a renderer left mounted lets React's scheduler render the cell
+    // again after Jest has torn the environment down, which fails the whole run with every test
+    // passing ("You are trying to `import` a file after the Jest environment has been torn down").
+    let mounted: renderer.ReactTestRenderer[] = [];
 
     beforeEach(() => {
         offsetTop = 0;
@@ -29,6 +33,10 @@ describe('SlidingCell', () => {
     });
 
     afterEach(() => {
+        act(() => {
+            mounted.forEach((component) => component.unmount());
+        });
+        mounted = [];
         jest.restoreAllMocks();
         delete (View as any).prototype.offsetTop;
     });
@@ -41,6 +49,7 @@ describe('SlidingCell', () => {
         act(() => {
             component = renderer.create(element('a', onLayout));
         });
+        mounted.push(component!);
         return component!;
     };
     const getCell = (component: renderer.ReactTestRenderer) => component.root.findByType(Animated.View as any);

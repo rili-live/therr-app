@@ -15,7 +15,10 @@ import ProgressRing from '../../main/components/Motion/ProgressRing';
 import { buildStyles } from '../../main/styles/habits';
 import translator from '../../main/utilities/translator';
 
-/** The Habits dashboard header (#3425): companion, greeting and today ring. */
+/**
+ * The Habits dashboard header (#3425): greeting, today ring, and the Pacts button. The companion
+ * takes the ring's place once every habit due today is checked in.
+ */
 
 const themeHabits = buildStyles('light') as any;
 const baseProps = {
@@ -63,24 +66,41 @@ describe('HabitsDashboardHeader', () => {
         expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 3, now: 1 });
     });
 
-    it('hides the ring when nothing is due, and the companion is not celebrating "0 of 0"', () => {
+    it('leaves the companion out while habits are still to do', () => {
+        // The ring is the status until the day is done; the companion is the reward for finishing.
+        expect(mount().findAllByType(PixelChameleon)).toHaveLength(0);
+    });
+
+    it('hides the ring when nothing is due, and the companion does not celebrate "0 of 0"', () => {
         const root = mount({ done: 0, total: 0 });
 
         expect(root.findAllByType(ProgressRing)).toHaveLength(0);
+        expect(root.findAllByType(PixelChameleon)).toHaveLength(0);
         expect(texts(root)).toEqual(['Good morning!']);
-        expect(root.findByType(PixelChameleon).props.expression).toBe('neutral');
     });
 
-    it('is happy for as long as the day is done, and not after a rollback', () => {
+    it('puts the happy companion in the ring\'s place once the day is done', () => {
         const root = mount({ done: 3 });
-        expect(root.findByType(PixelChameleon).props.expression).toBe('happy');
 
+        expect(root.findAllByType(ProgressRing)).toHaveLength(0);
+        expect(root.findByType(PixelChameleon).props.expression).toBe('happy');
+    });
+
+    it('gives the ring its place back if the last check-in is rolled back', () => {
+        mount({ done: 3 });
         act(() => component.update(<HabitsDashboardHeader {...baseProps} done={2} />));
-        expect(component.root.findByType(PixelChameleon).props.expression).toBe('neutral');
+
+        expect(component.root.findAllByType(PixelChameleon)).toHaveLength(0);
+        expect(component.root.findByType(ProgressRing).props.progress).toBeCloseTo(2 / 3);
+    });
+
+    it('dances in on the last check-in', () => {
+        // Mounted by the check-in that finished the day, with that check-in's signals.
+        expect(mount({ done: 3, danceSignal: 1 }).findByType(PixelChameleon).props.danceSignal).toBe(1);
     });
 
     it('opens Achievements instead of recolouring the sprite', () => {
-        const root = mount();
+        const root = mount({ done: 3 });
         const outer = root.findAll((node: any) => node.props.accessibilityHint === 'Opens your achievements' && node.props.onPress)[0];
 
         outer.props.onPress();
@@ -92,24 +112,48 @@ describe('HabitsDashboardHeader', () => {
     });
 
     it('shows the companion at its current growth stage', () => {
-        expect(mount().findByType(PixelChameleon).props.stageId).toBe('egg');
+        expect(mount({ done: 3 }).findByType(PixelChameleon).props.stageId).toBe('egg');
     });
 
-    it('puts the companion at the right edge, after the ring', () => {
-        const order = mount().findAll((node: any) => node.type === ProgressRing || node.type === PixelChameleon);
+    it('keeps the full ring where the companion is switched off', () => {
+        const root = mount({ done: 3, isCompanionShown: false });
 
-        expect(order.map((node: any) => node.type)).toEqual([ProgressRing, PixelChameleon]);
+        expect(root.findAllByType(PixelChameleon)).toHaveLength(0);
+        expect(root.findByType(ProgressRing).props.progress).toBe(1);
     });
 
-    it('leaves the companion out where Achievements is not available', () => {
-        expect(mount({ isCompanionShown: false }).findAllByType(PixelChameleon)).toHaveLength(0);
+    it('offers the Pacts view, badged with invites waiting on the user', () => {
+        const onPressPacts = jest.fn();
+        const root = mount({ onPressPacts, pactInviteCount: 2 } as any);
+        const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
+
+        expect(button.props.accessibilityLabel).toBe('Pacts, 2 invites need your answer');
+        const badge = root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)[0];
+        expect(texts(badge)).toEqual(['2']);
+        button.props.onPress();
+        expect(onPressPacts).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the Pacts button out where pacts are off, and unbadged with nothing to answer', () => {
+        expect(mount().findAll((node: any) => node.props.testID === 'dashboard-pacts-button')).toHaveLength(0);
+
+        act(() => component.unmount());
+        const root = mount({ onPressPacts: jest.fn() } as any);
+        const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
+        expect(button.props.accessibilityLabel).toBe('Pacts');
+        expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
     });
 
     it('has every string in all three locales, and never calls the companion a buddy (#3289)', () => {
         ['en-us', 'es', 'fr-ca'].forEach((locale) => {
-            ['dashboardCompanionLabel', 'dashboardCompanionHint', 'dashboardTodayLabel', 'widget.nothingDue'].forEach((key) => {
+            [
+                'dashboardCompanionLabel', 'dashboardCompanionHint', 'dashboardTodayLabel', 'widget.nothingDue',
+                'pactsButtonAccessibility', 'pactsButtonAccessibilityWithInvites', 'dashboardAllDone',
+            ].forEach((key) => {
                 const fullKey = `pages.habits.${key}`;
-                const value = translator(locale, fullKey, { stageName: 'X', done: 1, total: 2 });
+                const value = translator(locale, fullKey, {
+                    stageName: 'X', done: 1, total: 2, count: 2,
+                });
                 expect(value).not.toContain(fullKey);
                 expect(value).not.toMatch(/buddy|compañero|\{/i);
             });

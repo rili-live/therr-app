@@ -1958,6 +1958,135 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             fontWeight: fontWeights.semibold,
         },
 
+        // The header's entry to the Pacts view: invites to answer, invites sent, every pact.
+        // 44dp square so it is a real touch target beside the 48dp ring.
+        dashboardPactsButton: {
+            width: 44,
+            height: 44,
+            borderRadius: radius.pill,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: therrTheme.colors.backgroundNeutral,
+        },
+        dashboardPactsButtonIcon: {
+            color: therrTheme.colors.brand,
+        },
+        // Only invites waiting on this user's answer are counted, as on the tab bar badge.
+        dashboardPactsBadge: {
+            position: 'absolute',
+            top: -2,
+            right: -2,
+            minWidth: 18,
+            height: 18,
+            paddingHorizontal: 4,
+            borderRadius: 9,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: therrTheme.colors.alertError,
+            borderWidth: 2,
+            borderColor: therrTheme.colors.surface,
+        },
+        dashboardPactsBadgeText: {
+            fontFamily: therrFontFamily,
+            fontSize: 10,
+            fontWeight: fontWeights.bold,
+            color: BRAND_WHITE,
+        },
+
+        // The Pacts view's title row, which takes the segmented control's place.
+        pactsViewHeader: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.xs,
+            marginHorizontal: space.md,
+            marginTop: space.sm,
+            marginBottom: space.xs,
+        },
+        pactsViewBackButton: {
+            minWidth: 44,
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        pactsViewBackIcon: {
+            color: therrTheme.colors.brand,
+        },
+        pactsViewTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.lg,
+            fontWeight: fontWeights.bold,
+            color: therrTheme.colors.onSurface,
+        },
+
+        // An invite waiting on this user, at the top of the habit list. Shown as an action card
+        // rather than a segment: it needs an answer, the rest of the screen does not.
+        inviteBanner: {
+            marginHorizontal: space.lg,
+            marginTop: space.md,
+            padding: space.md,
+            borderRadius: radius.lg,
+            borderWidth: 1,
+            borderColor: tint(therrTheme.colors.brand, 0.3),
+            backgroundColor: therrTheme.colors.surface,
+            gap: space.sm,
+            ...shadowSm,
+        },
+        inviteBannerTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onSurface,
+        },
+        inviteBannerDetail: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            color: therrTheme.colors.onSurfaceMuted,
+        },
+        inviteBannerActions: {
+            flexDirection: 'row',
+            gap: space.sm,
+        },
+        inviteBannerSecondary: {
+            flex: 1,
+            minHeight: 44,
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: tint(therrTheme.colors.onSurface, 0.2),
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        inviteBannerSecondaryText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
+        inviteBannerPrimary: {
+            flex: 1,
+            minHeight: 44,
+            borderRadius: radius.md,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: therrTheme.colors.brand,
+        },
+        inviteBannerPrimaryText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onBrand,
+        },
+        inviteBannerMore: {
+            alignSelf: 'flex-start',
+            minHeight: 32,
+            justifyContent: 'center',
+        },
+        inviteBannerMoreText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
+
         // ------------------------------------------------------------------
         // My Habits
         // ------------------------------------------------------------------
