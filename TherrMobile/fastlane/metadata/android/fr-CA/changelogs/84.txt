@@ -1,0 +1,7 @@
+Nouveautés :
+• Trouve des pactes ouverts sur ton tableau de bord : joins-en un ou publie le tien
+• Créer un pacte ouvert t'y mène directement, sans partenaire à choisir
+• Ta montée au classement défile à l'écran pour que tu la voies
+• Monter au classement attend maintenant la célébration de ta série
+• Quand toi et ton partenaire avez fini aujourd'hui, ça s'affiche en haut du pacte
+• Les liens d'invitation ouverts à l'inscription fonctionnent une fois ton profil enregistré

@@ -1,0 +1,7 @@
+What's new:
+• Find open pacts from your dashboard: join one, or post your own for anyone to ask to join
+• Starting an open pact takes you straight there, no partner to pick
+• Your leaderboard climb scrolls into view so you see it happen
+• Moving up the leaderboard now waits for your streak celebration instead of being skipped
+• When you and your partner both finish today, it shows at the top of your pact
+• Pact invite links opened mid-signup now work once your profile is saved
