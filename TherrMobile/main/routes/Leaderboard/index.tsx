@@ -349,6 +349,20 @@ export const Leaderboard = ({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [climbAwaitingRow]);
 
+    // A tab tap moves to another board, so a climb planned on this one must not play there (#3454):
+    // its row key and slot count belong to the board it was planned on. This runs from the tab
+    // handlers only, not from an effect on [period, scope]: the initial league probe sets the scope
+    // in the same batch as the waiting climb, and an effect would cancel the climb it was meant to play.
+    const selectBoard = (nextPeriod: ILeaderboardPeriod, nextScope: ILeaderboardScope) => {
+        if (nextPeriod === period && nextScope === scope) {
+            return;
+        }
+        setClimbAwaitingRow(null);
+        setClimb(null);
+        setPeriod(nextPeriod);
+        setScope(nextScope);
+    };
+
     // Rows have no fixed height, so a row past the rendered window cannot be scrolled to directly:
     // jump to its estimated offset, which renders it, then centre it.
     const handleScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
@@ -626,8 +640,8 @@ export const Leaderboard = ({
         }
         return (
             <View style={themeLeaderboard.styles.tabsContainer}>
-                {renderTab('pages.leaderboard.tabs.thisWeek', period === 'week', () => setPeriod('week'))}
-                {renderTab('pages.leaderboard.tabs.allTime', period === 'allTime', () => setPeriod('allTime'))}
+                {renderTab('pages.leaderboard.tabs.thisWeek', period === 'week', () => selectBoard('week', scope))}
+                {renderTab('pages.leaderboard.tabs.allTime', period === 'allTime', () => selectBoard('allTime', scope))}
             </View>
         );
     };
@@ -708,12 +722,11 @@ export const Leaderboard = ({
                             !!league
                             && renderTab('pages.leaderboard.tabs.myLeague', scope === 'league', () => {
                                 // A league is a weekly competition: it has no all-time board.
-                                setPeriod('week');
-                                setScope('league');
+                                selectBoard('week', 'league');
                             })
                         }
-                        {renderTab('pages.leaderboard.tabs.everyone', scope === 'global', () => setScope('global'))}
-                        {renderTab('pages.leaderboard.tabs.friends', scope === 'connections', () => setScope('connections'))}
+                        {renderTab('pages.leaderboard.tabs.everyone', scope === 'global', () => selectBoard(period, 'global'))}
+                        {renderTab('pages.leaderboard.tabs.friends', scope === 'connections', () => selectBoard(period, 'connections'))}
                     </View>
                     {renderLeagueHeaderOrPeriodTabs()}
                     {
