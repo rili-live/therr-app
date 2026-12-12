@@ -2630,7 +2630,6 @@
                 "doneSubtitle": "Habits you check in today show up here.",
                 "doneAction": "See what's left"
             },
-            "pactsButtonLabel": "Pacts",
             "pactsButtonAccessibility": "Pacts",
             "pactsButtonAccessibilityWithInvites": "Pacts, {count} invites need your answer",
             "pactsView": {

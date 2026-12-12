@@ -2630,7 +2630,6 @@
                 "doneSubtitle": "Les habitudes cochées aujourd'hui apparaissent ici.",
                 "doneAction": "Voir ce qui reste"
             },
-            "pactsButtonLabel": "Pactes",
             "pactsButtonAccessibility": "Pactes",
             "pactsButtonAccessibilityWithInvites": "Pactes, {count} invitations attendent votre réponse",
             "pactsView": {

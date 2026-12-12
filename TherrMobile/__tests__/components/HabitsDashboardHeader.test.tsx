@@ -134,14 +134,21 @@ describe('HabitsDashboardHeader', () => {
         expect(onPressPacts).toHaveBeenCalledTimes(1);
     });
 
-    it('reads "Habits" in the Pacts view and goes back from there, without the invite badge', () => {
+    it('shows a handshake on the habit list, for the Pacts view', () => {
+        const root = mount({ onPressPacts: jest.fn() } as any);
+
+        expect(root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button-pacts-icon')[0].props.name)
+            .toBe('handshake');
+    });
+
+    it('shows the Habits icon in the Pacts view and goes back from there, without the invite badge', () => {
         const onPressPacts = jest.fn();
         const root = mount({ onPressPacts, pactInviteCount: 2, isPactsViewShown: true } as any);
         const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
 
         expect(button.props.accessibilityLabel).toBe('Back to habits');
-        expect(texts(button)).toContain('Habits');
-        expect(texts(button)).not.toContain('Pacts');
+        expect(root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button-habits-icon')[0].props.name)
+            .toBe('check-circle');
         expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
         button.props.onPress();
         expect(onPressPacts).toHaveBeenCalledTimes(1);

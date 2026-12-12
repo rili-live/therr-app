@@ -4,7 +4,6 @@ import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import { ITherrThemeColors } from '../../styles/themes';
 import { getCompanionGrowth } from '../../utilities/companionGrowth';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
-import TherrIcon from '../TherrIcon';
 import PixelChameleon from '../HabitCompanion/PixelChameleon';
 import ProgressRing from '../Motion/ProgressRing';
 
@@ -34,8 +33,8 @@ interface IHabitsDashboardHeaderProps {
      */
     onPressPacts?: () => void;
     /**
-     * The Pacts view is showing. The button then reads "Habits", with the tab bar's Habits icon,
-     * and takes the user back: one button that names where it goes, never where they already are.
+     * The Pacts view is showing. The button then shows the tab bar's Habits icon and takes the
+     * user back: one button that points where it goes, never where they already are.
      */
     isPactsViewShown?: boolean;
     /** Invites waiting on this user's answer: the button's badge. */
@@ -140,12 +139,13 @@ const HabitsDashboardHeader = ({
                 testID="dashboard-pacts-button"
                 style={({ pressed }) => [styles.dashboardPactsButton, pressed && styles.pressedOpacity]}
             >
-                {isPactsViewShown
-                    ? <MaterialIcon name="check-circle" size={20} style={styles.dashboardPactsButtonIcon} />
-                    : <TherrIcon name="group" size={20} style={styles.dashboardPactsButtonIcon} />}
-                <Text style={styles.dashboardPactsButtonLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-                    {translate(isPactsViewShown ? 'pages.habits.tabs.habits' : 'pages.habits.pactsButtonLabel')}
-                </Text>
+                {/* A handshake for pacts; the tab bar's Habits icon to go back. */}
+                <MaterialIcon
+                    name={isPactsViewShown ? 'check-circle' : 'handshake'}
+                    size={24}
+                    style={styles.dashboardPactsButtonIcon}
+                    testID={isPactsViewShown ? 'dashboard-pacts-button-habits-icon' : 'dashboard-pacts-button-pacts-icon'}
+                />
                 {isBadged && (
                     <View style={styles.dashboardPactsBadge} pointerEvents="none">
                         <Text style={styles.dashboardPactsBadgeText} maxFontSizeMultiplier={1.2}>

@@ -2630,7 +2630,6 @@
                 "doneSubtitle": "Los hábitos que registres hoy aparecerán aquí.",
                 "doneAction": "Ver lo que falta"
             },
-            "pactsButtonLabel": "Pactos",
             "pactsButtonAccessibility": "Pactos",
             "pactsButtonAccessibilityWithInvites": "Pactos, {count} invitaciones esperan tu respuesta",
             "pactsView": {

@@ -1958,27 +1958,17 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             fontWeight: fontWeights.semibold,
         },
 
-        // The header's entry to the Pacts view: invites to answer, invites sent, every pact.
-        // A labelled pill rather than a bare icon: a people glyph alone did not say where it
-        // led. 44dp tall so it is a real touch target beside the 48dp ring.
+        // The header's toggle between the habit list and the Pacts view: a handshake for pacts,
+        // the Habits check to go back. 44dp round so it is a real touch target beside the 48dp ring.
         dashboardPactsButton: {
-            flexDirection: 'row',
+            width: 44,
             height: 44,
-            paddingLeft: space.md,
-            paddingRight: space.lg,
-            gap: space.xs,
             borderRadius: radius.pill,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: therrTheme.colors.backgroundNeutral,
         },
         dashboardPactsButtonIcon: {
-            color: therrTheme.colors.brand,
-        },
-        dashboardPactsButtonLabel: {
-            fontFamily: therrFontFamily,
-            fontSize: fontSizes.md,
-            fontWeight: fontWeights.semibold,
             color: therrTheme.colors.brand,
         },
         // Only invites waiting on this user's answer are counted, as on the tab bar badge.
