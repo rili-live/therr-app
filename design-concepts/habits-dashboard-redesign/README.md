@@ -21,6 +21,27 @@ images. Habit names, people and counts are examples.
 | [`4-habits-all-done.png`](./4-habits-all-done.png) | Habits · all done | "All done today!"; the chameleon in the ring's place; every habit under Done |
 | [`all-screens.png`](./all-screens.png) | All four | Side by side, for an overview |
 
+![All four screens side by side: To do, Done, Pacts view, all done](./all-screens.png)
+
+<table>
+<tr>
+<td><img src="./1-habits-todo.png" width="240" alt="Habits, To do"></td>
+<td><img src="./2-habits-done.png" width="240" alt="Habits, Done"></td>
+</tr>
+<tr>
+<td align="center">1 · Habits · To do</td>
+<td align="center">2 · Habits · Done</td>
+</tr>
+<tr>
+<td><img src="./3-pact-invites.png" width="240" alt="Pacts view"></td>
+<td><img src="./4-habits-all-done.png" width="240" alt="Habits, all done"></td>
+</tr>
+<tr>
+<td align="center">3 · Pacts view</td>
+<td align="center">4 · Habits · all done</td>
+</tr>
+</table>
+
 The chameleon in screen 4 is a stand-in drawing. The app uses its own `PixelChameleon` sprite
 (`TherrMobile/main/components/HabitCompanion/`) at the user's growth stage.
 
