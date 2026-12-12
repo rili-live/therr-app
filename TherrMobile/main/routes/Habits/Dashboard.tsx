@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-    AppState, AppStateStatus, View, Text, Pressable,
+    AppState, AppStateStatus, BackHandler, View, Text, Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
@@ -64,6 +64,7 @@ import {
     IHabitWithPactState, isPactSuperseded, splitHabitsByPactState,
 } from './pactState';
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
+import PactInviteBanner from '../../components/Habits/PactInviteBanner';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
 import OpenPactsEntryCard from '../../components/Habits/OpenPactsEntryCard';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
@@ -88,57 +89,52 @@ import {
 
 /**
  * The habits dashboard and the pacts list used to be two screens showing two
- * views of the same data — a habit with a live pact appeared on both, once as a
- * check-in card and once as a pact card. They are one screen now, laid out the
- * way the pacts list was: a header, a segmented control, and a single list.
+ * views of the same data. They became one screen with four segments — Habits,
+ * Invites, Sent and All — which mixed two different things in one control: a
+ * filter over the user's habits, and three inboxes of pacts. "Habits" repeated
+ * the screen's title, "All" never said whether it meant habits or pacts, and the
+ * only count shown was on Sent, the one list the user could do nothing about.
  *
- * The old "Active" pact segment is what the Habits segment replaced; an active
- * pact is a habit you can check in on, and that is the more useful way to show
- * it. Every pact, active ones included, is still listed under "All".
+ * Now the segmented control asks one question — what is left today — and filters
+ * only the habit list: To do, Done and All, whose counts add up to the header
+ * ring. Pacts moved behind the header's Pacts button into a view of their own,
+ * with invites to answer first, invites sent second, and every pact after. An
+ * invite waiting on the user is also a card at the top of the habit list, since
+ * it is the one thing on the screen that needs an answer.
  */
-export type HabitsTab = 'habits' | 'pending' | 'outgoing' | 'all';
+export type HabitsTab = 'todo' | 'done' | 'allHabits' | 'pacts';
 
-const TABS: HabitsTab[] = ['habits', 'pending', 'outgoing', 'all'];
+/** The habit filters, in segment order. 'pacts' is a view of its own, not a segment. */
+export const HABIT_FILTERS: HabitsTab[] = ['todo', 'done', 'allHabits'];
 
-/**
- * Segments that show pacts rather than habits. Two things key off this set:
- * the onboarding guard is bypassed when the screen is opened directly onto one
- * of them (see `isOnboardingBypassed`), and they are the segments that
- * disappear when ENABLE_PACTS is off.
- */
-const PACT_TABS: HabitsTab[] = ['pending', 'outgoing', 'all'];
-
-/**
- * The 'pending' segment is labelled "Invites", not "Pending".
- *
- * It used to reuse `pages.pacts.status.pending` — the very same string the pact
- * status badge renders — so the word "Pending" meant two different things on one
- * screen: the segment meant "invites waiting on *you*", while the badge meant
- * "this pact has not started yet". A user with two sent invites therefore saw an
- * empty "Pending" segment next to an "All" segment listing two pacts badged
- * "Pending". The segment name and the badge vocabulary are kept disjoint here
- * and in `PactCard.getStatusText` so that can't recur.
- */
-export const TAB_LABEL_KEYS: Record<HabitsTab, string> = {
-    habits: 'pages.habits.tabs.habits',
-    pending: 'pages.pacts.invitesTabLabel',
-    outgoing: 'pages.pacts.outgoing.tabLabel',
-    all: 'pages.pacts.allTabLabel',
+export const TAB_LABEL_KEYS: Record<string, string> = {
+    todo: 'pages.habits.tabs.todo',
+    done: 'pages.habits.tabs.done',
+    allHabits: 'pages.habits.tabs.all',
 };
 
 /**
- * `initialTab` reaches this screen from push-notification routing, the pact
- * preview overlay and the tab bar. 'active' is the name the pacts list used for
- * the segment the Habits segment replaced, so it is still accepted — an
- * in-flight notification tapped after an upgrade must not land on nothing.
+ * `initialTab` values from before the redesign, still sent by push-notification
+ * routing (Layout.tsx), the tab bar's badge state, the pact preview overlay and
+ * any in-flight notification tapped after an upgrade. The three pact segments
+ * all land on the Pacts view, which lists all three; 'habits', and the pacts
+ * list's even older 'active', land on To do.
  */
+const LEGACY_PACT_TABS = ['pending', 'outgoing', 'all'];
+
 export const normalizeInitialTab = (initialTab?: string): HabitsTab => {
-    if (initialTab === 'active') {
-        return 'habits';
+    if (HABIT_FILTERS.includes(initialTab as HabitsTab) || initialTab === 'pacts') {
+        return initialTab as HabitsTab;
+    }
+    if (initialTab && LEGACY_PACT_TABS.includes(initialTab)) {
+        return 'pacts';
     }
 
-    return TABS.includes(initialTab as HabitsTab) ? (initialTab as HabitsTab) : 'habits';
+    return 'todo';
 };
+
+/** Risks that leave a live habit off To do: nothing more is asked of it today. */
+const NOT_OPEN_TODAY = new Set<HabitRisk | undefined>(['done', 'paused', 'restDay']);
 
 /**
  * Whether anything `countTodayProgress` reads has changed: today's check-ins (the "2") and the
@@ -159,6 +155,11 @@ export const didTodayProgressInputsChange = (prevHabits: any, nextHabits: any): 
 type IHabitsRow =
     | { key: string; kind: 'sectionTitle'; title: string }
     | { key: string; kind: 'habit'; entry: IHabitWithPactState; isAwaitingPartner: boolean; risk?: HabitRisk; isSettling?: boolean };
+
+/** A row of the Pacts view: a section title, or a pact shown as an invite to answer, a sent invite or a pact. */
+type IPactsRow =
+    | { key: string; kind: 'sectionTitle'; title: string }
+    | { key: string; kind: 'pact'; pact: IPact; variant: 'incoming' | 'outgoing' | 'other' };
 
 /** The live habits' order, frozen while a check-in's own animation plays. Replaced, never mutated. */
 interface IOrderHold {
@@ -243,6 +244,11 @@ interface IHabitsDashboardState {
     companionDanceSignal: number;
     /** Whether the open-pacts entry card may show; see utilities/openPactsSupport. */
     isOpenPactSupported: boolean;
+    /**
+     * Invites the user answered "Not now" on this visit: their banner stays hidden until the
+     * screen is next mounted. The invites themselves stay in the Pacts view and on the badge.
+     */
+    dismissedInviteIds: string[];
 }
 
 const mapStateToProps = (state: any) => ({
@@ -291,6 +297,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     private unsubscribeNavigationListener: any;
     private unsubscribeReconnect: (() => void) | null = null;
     private appStateListener: { remove: () => void } | null = null;
+    private backHandlerListener: { remove: () => void } | null = null;
     /** Set by a check-in on this screen until its row may move; see `holdOrderForCheckin`. */
     private orderHold: IOrderHold | null = null;
     private orderHoldTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -342,6 +349,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         rows: IHabitsRow[];
     } | null = null;
 
+    /** The Pacts view's rows, keyed on the two Redux lists they derive from; see `getPactsRows`. */
+    private pactsRowsMemo: { pendingInvites: any; pacts: any; userId?: string; rows: IPactsRow[] } | null = null;
+
+    /** The last filtered cut of `habitsRowsMemo.rows`; see `getHabitsRows`. */
+    private habitsFilterMemo: { tab: HabitsTab; rows: IHabitsRow[]; filtered: IHabitsRow[] } | null = null;
+
     constructor(props: IHabitsDashboardProps) {
         super(props);
 
@@ -362,6 +375,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             companionHopSignal: 0,
             companionDanceSignal: 0,
             isOpenPactSupported: false,
+            dismissedInviteIds: [],
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -391,6 +405,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.unsubscribeReconnect = onReconnect(this.syncQueuedCheckins);
         this.syncQueuedCheckins();
         this.appStateListener = AppState.addEventListener('change', this.handleAppStateChange);
+        this.backHandlerListener = BackHandler.addEventListener('hardwareBackPress', this.handleHardwareBack);
 
         this.handleRefresh();
         this.loadStreakRepairOffer();
@@ -445,7 +460,22 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         }
         this.appStateListener?.remove();
         this.appStateListener = null;
+        this.backHandlerListener?.remove();
+        this.backHandlerListener = null;
     }
+
+    /**
+     * The Pacts view is a view of this screen, not a screen of its own, so the system back
+     * gesture would otherwise leave the dashboard from it. Only while it is showing and this
+     * screen is in front; everywhere else back does what it always did.
+     */
+    handleHardwareBack = (): boolean => {
+        if (this.getEffectiveTab() !== 'pacts' || !this.props.navigation.isFocused?.()) {
+            return false;
+        }
+        this.setActiveTab('todo');
+        return true;
+    };
 
     /**
      * Coming back to the app is not a navigation, so the focus listener never hears of it. A
@@ -843,23 +873,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     arePactsEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_PACTS] === true;
 
     /**
-     * The segment actually being shown. With pacts switched off there is no
-     * segmented control to switch back with, so a pact segment carried in on
-     * `initialTab` would strand the user on a list that can only ever be empty.
+     * The view actually being shown. With pacts switched off there is no Pacts
+     * button to come back from, so a Pacts view carried in on `initialTab` would
+     * strand the user on a list that can only ever be empty.
      */
-    getEffectiveTab = (): HabitsTab => (this.arePactsEnabled() ? this.state.activeTab : 'habits');
+    getEffectiveTab = (): HabitsTab => (
+        this.state.activeTab === 'pacts' && !this.arePactsEnabled() ? 'todo' : this.state.activeTab
+    );
 
     /**
      * The onboarding overlay renders in place of this screen until the user has
      * started, which would otherwise swallow the two entry points that exist
      * precisely for users who have not: the "you have invites waiting"
-     * notification and the overlay's own link to them. Opening straight onto a
-     * pact segment therefore skips the guard. Reaching the screen from the tab
-     * bar (which asks for the Habits segment) still gets the full gate.
+     * notification and the overlay's own link to them. Opening straight onto the
+     * Pacts view therefore skips the guard. Reaching the screen from the tab bar
+     * (which asks for the habit list) still gets the full gate.
      */
-    isOnboardingBypassed = (): boolean => PACT_TABS.includes(
-        this.props.route?.params?.initialTab as HabitsTab,
-    );
+    isOnboardingBypassed = (): boolean => !!this.props.route?.params?.initialTab
+        && normalizeInitialTab(this.props.route.params.initialTab) === 'pacts';
 
     handleRefresh = () => {
         const {
@@ -1292,8 +1323,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 });
                 permissions.requestIfAppropriate('notifications', { trigger: 'pactAccept' });
                 // The pact is live now, which makes its habit checkin-able —
-                // send the user to the segment where that happens.
-                this.setState({ activeTab: 'habits' });
+                // send the user to the list where that happens.
+                this.setState({ activeTab: 'todo' });
                 this.handleRefresh();
             })
             .catch((err) => {
@@ -1595,6 +1626,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.setState({ activeTab: tab });
     };
 
+    openPactsView = () => {
+        this.setActiveTab('pacts');
+    };
+
     getTodayCheckinForHabit = (habitGoalId: string): IHabitCheckin | undefined => {
         const { habits } = this.props;
         return habits.todayCheckins.find((c: IHabitCheckin) => c.habitGoalId === habitGoalId);
@@ -1678,33 +1713,127 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             || isPactInviteAwaitingResponse(pact, user.details?.id);
     };
 
-    getPactsList = (): IPact[] => {
+    /** Every pact the Pacts view's last section lists: all but superseded cycles. */
+    getAllPacts = (): IPact[] => {
         const { habits } = this.props;
-
-        switch (this.getEffectiveTab()) {
-            case 'pending':
-                return habits.pendingInvites || [];
-            case 'outgoing':
-                return this.getOutgoingInvites();
-            case 'all':
-            default:
-                // Superseded cycles are already left out of the list read. They are
-                // filtered again here because `getPactDetails` upserts whatever it
-                // fetches into this same list — so opening an old cycle through a
-                // successor's "extended from" link would otherwise put it back on the
-                // dashboard, next to the cycle that replaced it, which is the exact
-                // duplicate this work removes.
-                return (habits.pacts || []).filter((pact) => !isPactSuperseded(pact));
-        }
+        // Superseded cycles are already left out of the list read. They are
+        // filtered again here because `getPactDetails` upserts whatever it
+        // fetches into this same list — so opening an old cycle through a
+        // successor's "extended from" link would otherwise put it back on the
+        // dashboard, next to the cycle that replaced it.
+        return (habits.pacts || []).filter((pact) => !isPactSuperseded(pact));
     };
 
     /**
-     * The habits segment is two titled groups in one virtualized list rather
-     * than two `.map()`ed sections in a ScrollView, so that it can share the
-     * FlatList the pact segments use instead of nesting one inside a scroll
-     * view.
+     * The Pacts view: what used to be the Invites, Sent and All segments, as three
+     * sections of one list. Invites to answer come first because they are the only
+     * ones the user can settle; a pact already shown in an earlier section is not
+     * repeated in "All pacts".
      */
-    getHabitsRows = (): IHabitsRow[] => this.getHabitsMemo().rows;
+    getPactsRows = (): IPactsRow[] => {
+        // Memoized on the Redux arrays for the same reason as the habit rows: a fresh row per
+        // render would defeat FlatList's cell memoization, and the pending flags rely on
+        // `extraData` alone moving while a pact action is in flight.
+        const pendingInvites = this.props.habits.pendingInvites || EMPTY_LIST;
+        const pacts = this.props.habits.pacts || EMPTY_LIST;
+        const userId = this.props.user.details?.id;
+        const memo = this.pactsRowsMemo;
+        if (memo && memo.pendingInvites === pendingInvites && memo.pacts === pacts && memo.userId === userId) {
+            return memo.rows;
+        }
+
+        const incoming = pendingInvites;
+        const outgoing = this.getOutgoingInvites();
+        const shownIds = new Set([...incoming, ...outgoing].map((pact) => pact.id));
+        const others = this.getAllPacts().filter((pact) => !shownIds.has(pact.id));
+        const rows: IPactsRow[] = [];
+
+        if (incoming.length > 0) {
+            rows.push({
+                key: 'section-incoming',
+                kind: 'sectionTitle',
+                title: this.translate('pages.habits.pactsView.needsAnswer', { count: incoming.length }),
+            });
+            incoming.forEach((pact) => rows.push({ key: `incoming-${pact.id}`, kind: 'pact', pact, variant: 'incoming' }));
+        }
+        if (outgoing.length > 0) {
+            rows.push({
+                key: 'section-outgoing',
+                kind: 'sectionTitle',
+                title: this.translate('pages.habits.pactsView.waitingOnFriends', { count: outgoing.length }),
+            });
+            outgoing.forEach((pact) => rows.push({ key: `outgoing-${pact.id}`, kind: 'pact', pact, variant: 'outgoing' }));
+        }
+        if (others.length > 0) {
+            rows.push({
+                key: 'section-other',
+                kind: 'sectionTitle',
+                title: this.translate('pages.habits.pactsView.allPacts'),
+            });
+            others.forEach((pact) => rows.push({ key: `pact-${pact.id}`, kind: 'pact', pact, variant: 'other' }));
+        }
+
+        this.pactsRowsMemo = { pendingInvites, pacts, userId, rows };
+        return rows;
+    };
+
+    /**
+     * The habits list is two titled groups in one virtualized list rather than two
+     * `.map()`ed sections in a ScrollView, so that it can share the FlatList the
+     * Pacts view uses instead of nesting one inside a scroll view.
+     *
+     * One filter's cut is taken from the memoized full list, so every row keeps its
+     * identity (FlatList's cells stay memoized) and the risk order is computed once.
+     *
+     * To do holds what `countTodayProgress` counts as open, plus a habit still settling from
+     * the check-in just made on it — it slides away once its button has finished, rather than
+     * vanishing under the user's thumb. Done holds the habits checked in today: the ring's
+     * numerator. All holds everything, as the old Habits segment did. Awaiting-partner habits
+     * show under To do and All, since continuing solo or archiving is still for the user to do.
+     */
+    getHabitsRows = (tab: HabitsTab = 'allHabits'): IHabitsRow[] => {
+        const memo = this.getHabitsMemo();
+        if (tab === 'allHabits' || tab === 'pacts') {
+            return memo.rows;
+        }
+        if (this.habitsFilterMemo && this.habitsFilterMemo.rows === memo.rows && this.habitsFilterMemo.tab === tab) {
+            return this.habitsFilterMemo.filtered;
+        }
+
+        const doneGoalIds = new Set((this.props.habits.todayCheckins || [])
+            .filter((checkin: IHabitCheckin) => checkin.status === 'completed')
+            .map((checkin: IHabitCheckin) => checkin.habitGoalId));
+        const keepsHabit = (row: Extract<IHabitsRow, { kind: 'habit' }>): boolean => {
+            if (tab === 'done') {
+                return !row.isAwaitingPartner && doneGoalIds.has(row.entry.goal.id);
+            }
+            return row.isAwaitingPartner || !!row.isSettling || !NOT_OPEN_TODAY.has(row.risk);
+        };
+
+        // Section titles are kept only above a section that still has rows, and the live one
+        // only where it has a neighbour to be told apart from: the segment already names it.
+        const filtered: IHabitsRow[] = [];
+        let pendingTitle: IHabitsRow | null = null;
+        memo.rows.forEach((row) => {
+            if (row.kind === 'sectionTitle') {
+                pendingTitle = row;
+                return;
+            }
+            if (!keepsHabit(row)) {
+                return;
+            }
+            if (pendingTitle) {
+                filtered.push(pendingTitle);
+                pendingTitle = null;
+            }
+            filtered.push(row);
+        });
+        const hasPendingSection = filtered.some((row) => row.key === 'section-pending');
+        const result = hasPendingSection ? filtered : filtered.filter((row) => row.key !== 'section-live');
+
+        this.habitsFilterMemo = { tab, rows: memo.rows, filtered: result };
+        return result;
+    };
 
     private buildHabitsRows = (
         { live, pending }: { live: IHabitWithPactState[]; pending: IHabitWithPactState[] },
@@ -2129,8 +2258,53 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         );
     };
 
+    /**
+     * The oldest invite still waiting on the user, unless they said "Not now" to it on this
+     * visit. Null with pacts off: the Pacts view it points to would not be reachable.
+     */
+    getBannerInvite = (): IPact | null => {
+        if (!this.arePactsEnabled()) {
+            return null;
+        }
+        const { dismissedInviteIds } = this.state;
+        const waiting = (this.props.habits.pendingInvites || [])
+            .filter((invite) => !dismissedInviteIds.includes(invite.id));
+        if (waiting.length === 0) {
+            return null;
+        }
+        return [...waiting].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')))[0];
+    };
+
+    dismissInviteBanner = (pactId: string) => {
+        this.setState((prev) => ({ dismissedInviteIds: [...prev.dismissedInviteIds, pactId] }));
+    };
+
+    renderInviteBanner = () => {
+        const invite = this.getBannerInvite();
+        if (!invite) {
+            return null;
+        }
+        const inviterNames = getOtherMemberNames(invite, this.props.user.details?.id);
+
+        return (
+            <PactInviteBanner
+                invite={invite}
+                inviterName={inviterNames?.[0]}
+                totalCount={(this.props.habits.pendingInvites || []).length}
+                isResponding={this.state.respondingPactId === invite.id}
+                onJoin={() => this.handleAcceptInvite(invite)}
+                onNotNow={() => this.dismissInviteBanner(invite.id)}
+                onOpen={() => this.handlePactPress(invite)}
+                onSeeAll={() => this.setActiveTab('pacts')}
+                themeHabits={this.themeHabits}
+                translate={this.translate}
+            />
+        );
+    };
+
     renderHabitsListHeader = () => (
         <>
+            {this.renderInviteBanner()}
             {this.renderStreakRepairOffer()}
             {this.renderUpgradeNudge()}
             {this.renderSoloGraceCountdownBanner()}
@@ -2218,15 +2392,19 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * directly would make it infer its element type from whichever branch it
      * saw, so the dispatch happens here instead.
      */
-    renderRow = ({ item }: { item: any }) => (this.getEffectiveTab() === 'habits'
-        ? this.renderHabitsRow({ item })
-        : this.renderPactItem({ item }));
+    renderRow = ({ item }: { item: any }) => {
+        if (item.kind === 'pact') {
+            return this.renderPactItem({ item: item.pact, variant: item.variant });
+        }
 
-    renderPactItem = ({ item }: { item: IPact }) => {
+        return this.renderHabitsRow({ item });
+    };
+
+    renderPactItem = ({ item, variant }: { item: IPact; variant: 'incoming' | 'outgoing' | 'other' }) => {
         const { user } = this.props;
         const { respondingPactId, nudgingPactId, renewingPactId } = this.state;
 
-        if (this.getEffectiveTab() === 'outgoing') {
+        if (variant === 'outgoing') {
             return (
                 <SentInviteCard
                     pact={item}
@@ -2289,31 +2467,23 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     renderEmptyState = () => {
         const activeTab = this.getEffectiveTab();
-        const isHabits = activeTab === 'habits';
-        const isOutgoing = activeTab === 'outgoing';
-        const isIncoming = activeTab === 'pending';
+        const hasHabits = this.getHabitsRows('allHabits').length > 0;
 
-        let titleKey = 'pages.pacts.noPactsTitle';
-        let subtitleKey = 'pages.pacts.noPactsSubtitle';
-        if (isHabits) {
-            titleKey = 'pages.habits.noHabitsTitle';
-            subtitleKey = 'pages.habits.noHabitsSubtitle';
-        } else if (isOutgoing) {
-            titleKey = 'pages.pacts.outgoing.emptyTitle';
-            subtitleKey = 'pages.pacts.outgoing.emptySubtitle';
-        } else if (isIncoming) {
-            // "No pacts yet" was actively wrong here for the common case: a user
-            // who has sent two invites has pacts, they just have none waiting on
-            // their own reply. Name what this segment holds instead.
-            titleKey = 'pages.pacts.incoming.emptyTitle';
-            subtitleKey = 'pages.pacts.incoming.emptySubtitle';
+        // A habit filter with habits behind it is not "no habits yet": say what the filter is
+        // waiting for, and point at the other one.
+        if (hasHabits && (activeTab === 'todo' || activeTab === 'done')) {
+            return this.renderFilterEmptyState(activeTab);
         }
+
+        const isPacts = activeTab === 'pacts';
+        const titleKey = isPacts ? 'pages.pacts.noPactsTitle' : 'pages.habits.noHabitsTitle';
+        const subtitleKey = isPacts ? 'pages.pacts.noPactsSubtitle' : 'pages.habits.noHabitsSubtitle';
 
         return (
             <View style={this.themeHabits.styles.emptyStateContainer}>
                 <View style={this.themeHabits.styles.emptyStateIconCircle}>
                     <Text style={this.themeHabits.styles.emptyStateEmoji}>
-                        {isHabits ? '🎯' : '🤝'}
+                        {isPacts ? '🤝' : '🎯'}
                     </Text>
                 </View>
                 <Text style={this.themeHabits.styles.emptyStateTitle}>
@@ -2340,27 +2510,72 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     /**
-     * How many items a segment would show, for the inline count. Only the two
-     * invite segments carry one — "Habits" is the default landing segment and
-     * "All" is a superset, so a number on either is noise rather than news.
+     * To do with nothing left, or Done with nothing yet. Three cases, because "All done for
+     * today" is only true when something was due: a day where every habit is paused, resting
+     * or already met for the week has nothing to be done *with*.
+     */
+    renderFilterEmptyState = (activeTab: 'todo' | 'done') => {
+        const { done, total } = this.getTodayProgress(this.getHabitsByPactState().live);
+        let copy = { title: 'doneTitle', subtitle: 'doneSubtitle', action: 'doneAction', target: 'todo' as HabitsTab };
+        if (activeTab === 'todo') {
+            copy = total > 0 && done >= total
+                ? { title: 'todoTitle', subtitle: 'todoSubtitle', action: 'todoAction', target: 'done' }
+                : { title: 'nothingDueTitle', subtitle: 'nothingDueSubtitle', action: '', target: 'allHabits' };
+        }
+
+        return (
+            <View style={this.themeHabits.styles.emptyStateContainer} testID={`dashboard-empty-${activeTab}`}>
+                <Text style={this.themeHabits.styles.emptyStateTitle}>
+                    {this.translate(`pages.habits.filterEmpty.${copy.title}`)}
+                </Text>
+                <Text style={this.themeHabits.styles.emptyStateSubtitle}>
+                    {this.translate(`pages.habits.filterEmpty.${copy.subtitle}`)}
+                </Text>
+                {!!copy.action && (
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={() => this.setActiveTab(copy.target)}
+                        style={({ pressed }) => [
+                            this.themeHabits.styles.emptyStateActionButton,
+                            pressed && this.themeHabits.styles.pressedOpacity,
+                        ]}
+                    >
+                        <Text style={this.themeHabits.styles.emptyStateActionLabel}>
+                            {this.translate(`pages.habits.filterEmpty.${copy.action}`)}
+                        </Text>
+                    </Pressable>
+                )}
+            </View>
+        );
+    };
+
+    /**
+     * How many habits a filter would show. To do and Done are the header ring's two numbers
+     * (still to go, and done), so the control and the ring can never disagree; All counts every
+     * habit on the list, awaiting-partner ones included.
      */
     getTabCount = (tab: HabitsTab): number => {
-        const { habits } = this.props;
-
-        if (tab === 'pending') {
-            return (habits.pendingInvites || []).length;
+        const { live, pending } = this.getHabitsByPactState();
+        if (tab === 'allHabits') {
+            return live.length + pending.length;
         }
-        if (tab === 'outgoing') {
-            return this.getOutgoingInvites().length;
+        const { done, total } = this.getTodayProgress(live);
+        if (tab === 'done') {
+            return done;
+        }
+        if (tab === 'todo') {
+            return total - done;
         }
 
         return 0;
     };
 
+    /** Invites waiting on the user's answer: the Pacts button's badge, as on the tab bar. */
+    getPactInviteCount = (): number => (this.props.habits.pendingInvites || []).length;
+
     /**
-     * Segmented control. Four segments is the ceiling the pill layout holds
-     * without truncating a label — which is why the Habits segment took the
-     * place of the old "Active" pacts segment rather than being added beside it.
+     * Segmented control over the habit list. Three segments, so each keeps its count without
+     * truncating its label at the pill layout's widths.
      */
     renderTabBar = () => {
         // `getEffectiveTab`, not `state.activeTab`, so the highlighted segment and the
@@ -2368,8 +2583,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const activeTab = this.getEffectiveTab();
 
         return (
-            <View style={this.themeHabits.styles.segmentedControl}>
-                {TABS.map((tab) => {
+            <View style={this.themeHabits.styles.segmentedControl} accessibilityRole="tablist">
+                {HABIT_FILTERS.map((tab) => {
                     const isActive = activeTab === tab;
                     const label = this.translate(TAB_LABEL_KEYS[tab]);
                     const count = this.getTabCount(tab);
@@ -2378,8 +2593,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                             key={tab}
                             accessibilityRole="tab"
                             accessibilityState={{ selected: isActive }}
-                            accessibilityLabel={count > 0 ? `${label}, ${count}` : label}
+                            accessibilityLabel={`${label}, ${count}`}
                             onPress={() => this.setActiveTab(tab)}
+                            testID={`dashboard-filter-${tab}`}
                             style={[
                                 this.themeHabits.styles.segmentedControlItem,
                                 isActive && this.themeHabits.styles.segmentedControlItemActive,
@@ -2393,11 +2609,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                                 ]}
                             >
                                 {label}
-                                {count > 0 && (
-                                    <Text style={this.themeHabits.styles.segmentedControlCount}>
-                                        {` \u00B7 ${count}`}
-                                    </Text>
-                                )}
+                                <Text style={this.themeHabits.styles.segmentedControlCount}>
+                                    {` \u00B7 ${count}`}
+                                </Text>
                             </Text>
                         </Pressable>
                     );
@@ -2405,6 +2619,25 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             </View>
         );
     };
+
+    /** The Pacts view's title row, in the segmented control's place. */
+    renderPactsViewHeader = () => (
+        <View style={this.themeHabits.styles.pactsViewHeader}>
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={this.translate('pages.habits.pactsView.back')}
+                onPress={() => this.setActiveTab('todo')}
+                hitSlop={8}
+                testID="dashboard-pacts-back"
+                style={({ pressed }) => [this.themeHabits.styles.pactsViewBackButton, pressed && this.themeHabits.styles.pressedOpacity]}
+            >
+                <TherrIcon name="go-back" size={20} style={this.themeHabits.styles.pactsViewBackIcon} />
+            </Pressable>
+            <Text style={this.themeHabits.styles.pactsViewTitle} accessibilityRole="header">
+                {this.translate('pages.habits.pactsView.title')}
+            </Text>
+        </View>
+    );
 
     render() {
         const { navigation, user } = this.props;
@@ -2415,8 +2648,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         } = this.state;
         const { done: doneToday, total: totalToday } = this.getTodayProgress(this.getHabitsByPactState().live);
         const arePactsEnabled = this.arePactsEnabled();
-        const isHabitsTab = this.getEffectiveTab() === 'habits';
-        const data: any[] = isHabitsTab ? this.getHabitsRows() : this.getPactsList();
+        const activeTab = this.getEffectiveTab();
+        const isHabitsTab = activeTab !== 'pacts';
+        const data: any[] = isHabitsTab ? this.getHabitsRows(activeTab) : this.getPactsRows();
+        const isDayDone = totalToday > 0 && doneToday >= totalToday;
         // Everything a row renders that does not live in `data`. Recomposed every render so
         // it is never `===` to the previous value once any of these moves.
         const extraData = [
@@ -2439,6 +2674,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.props.habits.userHabitEligibility?.soloGrace?.endsAt || '',
             this.props.habits.userHabitEligibility?.soloGrace?.hasSharedInvite ? 'shared' : '',
             this.props.habits.userHabitEligibility?.invitedCount ?? '',
+            // The invite banner sits in the list header and reads these, which no row carries.
+            this.state.dismissedInviteIds.join(','),
+            (this.props.habits.pendingInvites || []).length,
+            activeTab,
         ].join('|');
 
         return (
@@ -2451,7 +2690,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     style={[this.theme.styles.safeAreaView, this.themeHabits.styles.dashboardContainer]}
                 >
                     <HabitsDashboardHeader
-                        greeting={this.getGreeting()}
+                        greeting={isDayDone ? this.translate('pages.habits.dashboardAllDone') : this.getGreeting()}
                         done={doneToday}
                         total={totalToday}
                         isCompanionShown={this.isCompanionEnabled()}
@@ -2460,11 +2699,13 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         hopSignal={companionHopSignal}
                         danceSignal={companionDanceSignal}
                         onPressCompanion={this.goToAchievements}
+                        onPressPacts={arePactsEnabled ? this.openPactsView : undefined}
+                        pactInviteCount={this.getPactInviteCount()}
                         themeHabits={this.themeHabits}
                         translate={this.translate}
                     />
 
-                    {arePactsEnabled && this.renderTabBar()}
+                    {isHabitsTab ? this.renderTabBar() : this.renderPactsViewHeader()}
 
                     <FlatList
                         data={data}

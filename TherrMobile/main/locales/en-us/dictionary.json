@@ -2427,7 +2427,10 @@
                 "freezePipsAccessibility": "{remaining} of {total} streak freezes remaining"
             },
             "tabs": {
-                "habits": "Habits"
+                "habits": "Habits",
+                "todo": "To do",
+                "done": "Done",
+                "all": "All"
             },
             "loadingList": "Loading your habits…",
             "notificationPrefs": {
@@ -2615,7 +2618,36 @@
             },
             "overallStreak": "Overall Streak",
             "overallStreakAccessibility": "Overall streak: {count} days",
-            "overallStreakHint": "Opens your streak calendar and streak freezes"
+            "overallStreakHint": "Opens your streak calendar and streak freezes",
+            "dashboardAllDone": "All done today!",
+            "filterEmpty": {
+                "todoTitle": "All done for today",
+                "todoSubtitle": "Every habit due today is checked in. See you tomorrow.",
+                "todoAction": "See today's check-ins",
+                "nothingDueTitle": "Nothing due today",
+                "nothingDueSubtitle": "Your habits are paused, resting or already met for the week.",
+                "doneTitle": "Nothing checked in yet",
+                "doneSubtitle": "Habits you check in today show up here.",
+                "doneAction": "See what's left"
+            },
+            "pactsButtonLabel": "Pacts",
+            "pactsButtonAccessibility": "Pacts",
+            "pactsButtonAccessibilityWithInvites": "Pacts, {count} invites need your answer",
+            "pactsView": {
+                "title": "Pacts",
+                "back": "Back to habits",
+                "needsAnswer": "Needs your answer · {count}",
+                "waitingOnFriends": "Waiting on friends · {count}",
+                "allPacts": "All pacts"
+            },
+            "inviteBanner": {
+                "title": "{name} invited you to a pact",
+                "titleNoName": "You're invited to a pact",
+                "detail": "{habitName} · {days} days",
+                "join": "Join pact",
+                "notNow": "Not now",
+                "seeAll": "See all {count} invites"
+            }
         },
         "pactChat": {
             "headerTitle": "{habitName} chat",
