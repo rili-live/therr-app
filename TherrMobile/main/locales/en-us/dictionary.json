@@ -2300,7 +2300,8 @@
       "headerTitle": "Habit Buddy",
       "actions": {
         "giveTreat": "Give a treat",
-        "playJingle": "Play a jingle"
+        "playJingle": "Play a jingle",
+        "playQuest": "Play Buddy Quest"
       },
       "stats": {
         "achievements": "Achievements",
@@ -2327,6 +2328,81 @@
         "eggTreat": "The egg wiggles. Someone in there is hungry!",
         "eggJingle": "The egg rocks along to the beat."
       }
+    },
+    "buddyQuest": {
+      "headerTitle": "Buddy Quest",
+      "ready": {
+        "title": "Buddy Quest",
+        "body": "Three relics are hidden in chests around the map. Help your buddy find them all and carry them home to the Great Branch.",
+        "controls": "Move with the pad. Spit fire at bad habits and burn bushes. Jump over gaps, or open a chest you are facing.",
+        "bonus": "Win to earn 1 bonus XP, once a day.",
+        "best": "Best score: {score}",
+        "start": "Start quest"
+      },
+      "hud": {
+        "hearts": "{count} of {total} hearts left",
+        "relics": "{count} of {total} relics found",
+        "time": "Time {time}",
+        "pause": "Pause"
+      },
+      "controls": {
+        "dpad": "Direction pad",
+        "up": "Up",
+        "down": "Down",
+        "left": "Left",
+        "right": "Right",
+        "fire": "Fire",
+        "jump": "Jump",
+        "open": "Open"
+      },
+      "messages": {
+        "foundRelic": "Found the {relic}! ({count}/{total})",
+        "allRelics": "Found the {relic}! Now head for the Great Branch.",
+        "needRelics": "The Great Branch needs all the relics ({count}/{total}).",
+        "defeated": "Beat a {enemy}!",
+        "hurt": "Ouch! Watch out for bad habits.",
+        "lastHeart": "Last heart. Careful!"
+      },
+      "relics": {
+        "focusFeather": "Feather of Focus",
+        "gritStone": "Stone of Grit",
+        "sparkSeed": "Spark Seed",
+        "calmShell": "Calm Shell",
+        "dawnDew": "Dawn Dewdrop",
+        "braveBerry": "Brave Berry"
+      },
+      "enemies": {
+        "snooze": "Snooze Slime",
+        "doomscroll": "Doomscroll Bat",
+        "excuse": "Excuse Beetle"
+      },
+      "paused": {
+        "title": "Paused",
+        "resume": "Resume",
+        "newMap": "New map"
+      },
+      "won": {
+        "title": "Quest complete!",
+        "completion": "Relics delivered",
+        "speed": "Speed bonus ({time})",
+        "enemies": "Bad habits beaten: {count}",
+        "total": "Score",
+        "newBest": "New high score!",
+        "best": "Your best: {score}",
+        "bonusPending": "Saving your bonus XP...",
+        "bonusAwarded": "+1 bonus XP, added to this week's leaderboard",
+        "bonusAlready": "You already earned today's bonus XP. Come back tomorrow for another.",
+        "bonusFailed": "We couldn't save your bonus XP. Check your connection and win again to retry.",
+        "playAgain": "Play again",
+        "back": "Back to my buddy"
+      },
+      "lost": {
+        "title": "Out of hearts",
+        "body": "The bad habits won this round. Every map is new, so try again!",
+        "tryAgain": "Try again",
+        "back": "Back to my buddy"
+      },
+      "a11yBoard": "Quest map. {relics} of {total} relics found, {hearts} hearts left."
     }
   },
   "modals": {
