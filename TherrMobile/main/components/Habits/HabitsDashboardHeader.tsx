@@ -155,7 +155,10 @@ const HabitsDashboardHeader = ({
                     testID="dashboard-pacts-button"
                     style={({ pressed }) => [styles.dashboardPactsButton, pressed && styles.pressedOpacity]}
                 >
-                    <TherrIcon name="group" size={22} style={styles.dashboardPactsButtonIcon} />
+                    <TherrIcon name="group" size={20} style={styles.dashboardPactsButtonIcon} />
+                    <Text style={styles.dashboardPactsButtonLabel} numberOfLines={1} maxFontSizeMultiplier={1.3}>
+                        {translate('pages.habits.pactsButtonLabel')}
+                    </Text>
                     {pactInviteCount > 0 && (
                         <View style={styles.dashboardPactsBadge} pointerEvents="none">
                             <Text style={styles.dashboardPactsBadgeText} maxFontSizeMultiplier={1.2}>

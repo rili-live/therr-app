@@ -1959,16 +1959,26 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
 
         // The header's entry to the Pacts view: invites to answer, invites sent, every pact.
-        // 44dp square so it is a real touch target beside the 48dp ring.
+        // A labelled pill rather than a bare icon: a people glyph alone did not say where it
+        // led. 44dp tall so it is a real touch target beside the 48dp ring.
         dashboardPactsButton: {
-            width: 44,
+            flexDirection: 'row',
             height: 44,
+            paddingLeft: space.md,
+            paddingRight: space.lg,
+            gap: space.xs,
             borderRadius: radius.pill,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: therrTheme.colors.backgroundNeutral,
         },
         dashboardPactsButtonIcon: {
+            color: therrTheme.colors.brand,
+        },
+        dashboardPactsButtonLabel: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
             color: therrTheme.colors.brand,
         },
         // Only invites waiting on this user's answer are counted, as on the tab bar badge.
