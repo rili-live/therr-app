@@ -64,6 +64,14 @@ const config = {
             password: getStr('DB_PASSWORD_MAIN_WRITE'),
             port: getNum('DB_PORT_MAIN_WRITE', 5432),
         },
+        // Connection budget: docs/ARCHITECTURE.md → "Postgres connection budget". Every
+        // service, both automators and deploy-time migrations share one small Cloud SQL
+        // instance. Write pools are sized for bursts and, added up, exceed it on purpose;
+        // read that section before raising either number.
+        pool: {
+            readMax: getNum('DB_POOL_READ_MAX', 3),
+            writeMax: getNum('DB_POOL_WRITE_MAX', 4),
+        },
     },
 };
 

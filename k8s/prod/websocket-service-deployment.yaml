@@ -114,6 +114,12 @@ spec:
           value: "redis-cluster-ip-service"
         - name: REDIS_PUB_PORT
           value: "6379"
+        # Where the api-gateway keeps token revocations (logout, password change), which the
+        # socket auth reads (#3379). Same instance as REDIS_PUB_HOST; the key prefixes differ.
+        - name: REDIS_GENERIC_HOST
+          value: "redis-cluster-ip-service"
+        - name: REDIS_GENERIC_PORT
+          value: "6379"
         - name: SOCKET_PORT
           value: "7743"
         - name: JWT_SECRET

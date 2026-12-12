@@ -1,6 +1,7 @@
 jest.mock('therr-js-utilities/constants', () => ({
     SocketClientActionTypes: {
         UPDATE_USER: 'CLIENT:UPDATE_USER',
+        UPDATE_SESSION: 'CLIENT:UPDATE_SESSION',
     },
 }));
 
@@ -230,5 +231,69 @@ describe('UsersActions — adopting the tokens a password change answers with', 
 
         expect(nativeStorage.setItem).not.toHaveBeenCalled();
         expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    // The server refuses and disconnects a socket whose handshake still carries the revoked token
+    // (#3379). Without a reconnect, this device's live messages would stop after the change.
+    describe('re-opening the websocket with the new token', () => {
+        const buildSocket = () => {
+            const listeners: Record<string, () => void> = {};
+            return {
+                id: 'old-socket-id',
+                io: { opts: { query: { token: 'old-id-token', brandVariation: 'habits', platform: 'mobile' } } },
+                disconnect: jest.fn(),
+                connect: jest.fn(),
+                once: jest.fn((event: string, listener: () => void) => { listeners[event] = listener; }),
+                fireConnect: () => listeners.connect?.(),
+            };
+        };
+
+        it('changePassword: reconnects with the new token and re-registers the session once connected', async () => {
+            const socket = buildSocket();
+            nativeStorage.getItem.mockResolvedValue(JSON.stringify({ id: 'u1', userName: 'user1' }));
+            (UsersService.changePassword as jest.Mock).mockResolvedValue({
+                data: { idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+            });
+            const dispatch = jest.fn();
+            await new (UsersActions as any)(socket, nativeStorage).changePassword({
+                oldPassword: 'a', newPassword: 'b', email: 'u1@test.com', userName: 'user1',
+            })(dispatch);
+
+            expect(socket.io.opts.query).toEqual({ token: 'new-id-token', brandVariation: 'habits', platform: 'mobile' });
+            expect(socket.disconnect).toHaveBeenCalledTimes(1);
+            expect(socket.connect).toHaveBeenCalledTimes(1);
+            expect(socket.disconnect.mock.invocationCallOrder[0]).toBeLessThan(socket.connect.mock.invocationCallOrder[0]);
+            const sessionDispatches = () => dispatch.mock.calls.filter(([a]) => a.type === SocketClientActionTypes.UPDATE_SESSION);
+            expect(sessionDispatches()).toHaveLength(0);
+
+            socket.fireConnect();
+
+            expect(sessionDispatches()).toHaveLength(1);
+            expect(sessionDispatches()[0][0].data).toEqual({
+                details: { id: 'u1', userName: 'user1', idToken: 'new-id-token' },
+                socketDetails: { session: { id: 'old-socket-id' } },
+                isAuthenticated: true,
+            });
+        });
+
+        it('update: reconnects after a password change made through a profile save', async () => {
+            const socket = buildSocket();
+            (UsersService.update as jest.Mock).mockResolvedValue({
+                data: { ...serverUser, idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
+            });
+            await new (UsersActions as any)(socket, nativeStorage).update('u1', { oldPassword: 'a', password: 'b' })(jest.fn());
+
+            expect(socket.io.opts.query.token).toBe('new-id-token');
+            expect(socket.connect).toHaveBeenCalledTimes(1);
+        });
+
+        it('update: leaves the websocket alone for an ordinary profile save', async () => {
+            const socket = buildSocket();
+            (UsersService.update as jest.Mock).mockResolvedValue({ data: serverUser });
+            await new (UsersActions as any)(socket, nativeStorage).update('u1', { firstName: 'New' })(jest.fn());
+
+            expect(socket.disconnect).not.toHaveBeenCalled();
+            expect(socket.connect).not.toHaveBeenCalled();
+        });
     });
 });

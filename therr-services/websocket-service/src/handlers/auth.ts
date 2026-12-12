@@ -27,13 +27,29 @@ interface ILogoutArgs {
     data?: ILoginData;
 }
 
+/**
+ * The user a socket session belongs to: the id from the verified token, never from the client's
+ * payload. The session is what routes other users' direct messages and presence updates to a
+ * socket, so a payload id let any client receive another user's messages.
+ *
+ * The username falls back to the payload's because a token minted before the user picked one
+ * (SSO sign-up, then CreateProfile) carries none. The payload's names are display-only.
+ */
+export const getSessionUser = (data: Partial<ILoginData> | undefined, decodedAuthenticationToken: any) => ({
+    id: decodedAuthenticationToken.id as string,
+    userName: (decodedAuthenticationToken.userName || data?.userName) as string,
+    firstName: data?.firstName,
+    lastName: data?.lastName,
+});
+
 const login = (internalConfig: IInternalConfig, {
     appName,
     socket,
     data,
-}: ILoginArgs) => {
+}: ILoginArgs, decodedAuthenticationToken: any) => {
     // TODO: RFRONT-25 - localize dates
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT);
+    const user = getSessionUser(data, decodedAuthenticationToken);
 
     if (socket.handshake && (socket.handshake.headers as any) && (socket.handshake.headers as any).host) {
         redisSessions.createOrUpdate({
@@ -43,12 +59,9 @@ const login = (internalConfig: IInternalConfig, {
             // 30 minutes
             ttl: 1 * 60 * 30,
             data: {
-                id: data?.id,
+                ...user,
                 socketId: socket.id,
                 previousSocketId: null,
-                userName: data?.userName,
-                firstName: data?.firstName,
-                lastName: data?.lastName,
                 idToken: data?.idToken,
                 status: UserStatus.ACTIVE,
             },
@@ -56,10 +69,10 @@ const login = (internalConfig: IInternalConfig, {
             notifyConnections(
                 internalConfig,
                 socket,
-                { ...data, status: UserStatus.ACTIVE },
+                { ...user, status: UserStatus.ACTIVE },
                 SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_IN,
                 true,
-                {},
+                decodedAuthenticationToken,
             );
 
             socket.emit(SOCKET_MIDDLEWARE_ACTION, {
@@ -75,7 +88,7 @@ const login = (internalConfig: IInternalConfig, {
                     appName,
                     ip: (socket?.handshake.headers as any).host.split(':')[0],
                     'socket.id': socket?.id,
-                    'user.userName': data?.userName,
+                    'user.userName': user.userName,
                 },
             });
         });
@@ -84,12 +97,12 @@ const login = (internalConfig: IInternalConfig, {
     logSpan({
         level: 'info',
         messageOrigin: 'SOCKET_IO_LOGS',
-        messages: `User, ${data?.userName} with socketId ${socket.id}, has logged in.`,
+        messages: `User, ${user.userName} with socketId ${socket.id}, has logged in.`,
         traceArgs: {
             appName,
             ip: (socket.handshake.headers as any).host.split(':')[0],
             'socket.id': socket.id,
-            'user.userName': data?.userName,
+            'user.id': user.id,
         },
     });
 
@@ -102,27 +115,34 @@ const login = (internalConfig: IInternalConfig, {
                 time: now,
                 text: 'You have been logged in successfully.',
             },
-            userName: data?.userName,
+            userName: user.userName,
         },
     });
 };
 
+/**
+ * Closes this socket's own session. The user's connections are told only when the token says who
+ * the user is; a payload id is never trusted to announce someone else as logged out.
+ *
+ * The token may be revoked (a per-device logout revokes it over HTTP first) but must be genuine.
+ */
 const logout = (internalConfig: IInternalConfig, {
     socket,
     data,
-}: ILogoutArgs) => {
+}: ILogoutArgs, decodedAuthenticationToken?: any) => {
     // TODO: RFRONT-25 - localize dates
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT);
     const promises: any[] = [];
+    const user = decodedAuthenticationToken?.id ? getSessionUser(data, decodedAuthenticationToken) : undefined;
 
-    if (data && data.id) {
+    if (user) {
         const promise = notifyConnections(
             internalConfig,
             socket,
-            data,
+            user,
             SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT,
             false,
-            {},
+            decodedAuthenticationToken,
         );
 
         promises.push(promise);
@@ -138,8 +158,7 @@ const logout = (internalConfig: IInternalConfig, {
                     traceArgs: {
                         ip: (socket.handshake.headers as any).host.split(':')[0],
                         'socket.id': socket.id,
-                        'user.userId': data && data.id,
-                        'user.userName': data && data.userName,
+                        'user.userId': user?.id,
                     },
                 });
             }).finally(() => {
@@ -160,18 +179,18 @@ const logout = (internalConfig: IInternalConfig, {
                 time: now,
                 text: 'You have been logged out successfully.',
             },
-            userName: data && data.userName,
+            userName: user?.userName,
         },
     });
 
     logSpan({
         level: 'info',
         messageOrigin: 'SOCKET_IO_LOGS',
-        messages: `User, ${data?.userName || 'unknown'} with socketId ${socket.id}, has LOGGED OUT.`,
+        messages: `User, ${user?.userName || 'unknown'} with socketId ${socket.id}, has LOGGED OUT.`,
         traceArgs: {
             'socket.ip': (socket.handshake.headers as any).host.split(':')[0],
             'socket.id': socket.id,
-            'user.userName': data && data.userName,
+            'user.id': user?.id,
         },
     });
 };
