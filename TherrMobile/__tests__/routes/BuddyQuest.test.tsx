@@ -10,8 +10,13 @@ import { AppState } from 'react-native';
 import { BuddyQuest } from '../../main/routes/BuddyQuest';
 import BuddyQuestService from '../../main/utilities/BuddyQuestService';
 import { getQuestRecords } from '../../main/utilities/buddyQuestScores';
+import { logEvent } from '@react-native-firebase/analytics';
 
 jest.mock('../../main/components/BaseStatusBar', () => () => null);
+jest.mock('@react-native-firebase/analytics', () => ({
+    getAnalytics: jest.fn(() => ({})),
+    logEvent: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('../../main/config/brandConfig', () => ({ CURRENT_BRAND_VARIATION: 'habits' }));
 jest.mock('../../main/utilities/BuddyQuestService', () => ({
     __esModule: true,
@@ -59,6 +64,8 @@ jest.mock('../../main/routes/BuddyQuest/level', () => {
  */
 
 const completeQuest = BuddyQuestService.completeQuest as unknown as jest.Mock<any>;
+const logged = logEvent as unknown as jest.Mock<any>;
+const eventsNamed = (name: string) => logged.mock.calls.filter((call) => call[1] === name).map((call) => call[2] as any);
 
 const user = {
     achievements: {},
@@ -110,6 +117,7 @@ const advance = (ms: number) => {
 beforeEach(() => {
     jest.useFakeTimers();
     completeQuest.mockReset();
+    logged.mockClear();
     completeQuest.mockImplementation(() => Promise.resolve({ data: { awarded: true, bonusXp: 1, localDate: '2026-12-12' } }));
     (AsyncStorage as any).clear?.();
 });
@@ -133,6 +141,8 @@ describe('BuddyQuest screen', () => {
         advance(200);
         expect(allText(tree)).toContain('Start quest');
         expect(allText(tree)).toContain('0:00');
+        // Opening the screen is not a start.
+        expect(eventsNamed('buddy_quest_start')).toEqual([]);
     });
 
     it('plays to a win: three chests, the Great Branch, a score and the day\'s bonus point', async () => {
@@ -171,6 +181,21 @@ describe('BuddyQuest screen', () => {
         const records = await getQuestRecords('user-1');
         expect(records.wins).toBe(1);
         expect(records.top[0].score).toBe(report.score);
+
+        // One start, one win, logged for measuring whether players come back.
+        expect(eventsNamed('buddy_quest_start')).toEqual([{ source: 'ready', biome: 'meadow', buddy_stage: expect.any(String) }]);
+        expect(eventsNamed('buddy_quest_win')).toEqual([{
+            score: report.score,
+            duration_seconds: expect.any(Number),
+            enemies_defeated: 0,
+            hearts_left: 3,
+            biome: 'meadow',
+            buddy_stage: expect.any(String),
+        }]);
+
+        // A replay is a start of its own, and says where it came from.
+        pressButton(tree, 'Play again');
+        expect(eventsNamed('buddy_quest_start').map((event) => event.source)).toEqual(['ready', 'play_again']);
     });
 
     it('says so when today\'s bonus point was already earned', async () => {
@@ -197,6 +222,7 @@ describe('BuddyQuest screen', () => {
         expect(allText(tree)).toContain('The Great Branch needs all the relics (0/3).');
         expect(allText(tree)).not.toContain('Quest complete!');
         expect(completeQuest).not.toHaveBeenCalled();
+        expect(eventsNamed('buddy_quest_win')).toEqual([]);
     });
 
     it('pauses when the app goes to the background, and the clock stops with it', async () => {

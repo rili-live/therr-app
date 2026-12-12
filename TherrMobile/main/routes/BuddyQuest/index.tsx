@@ -17,6 +17,7 @@ import { COMPANION_SPRITES, getCompanionPalette, getCreatureRows } from '../../c
 import { buildStyles } from '../../styles/buddyQuest';
 import BuddyQuestService from '../../utilities/BuddyQuestService';
 import { getQuestRecords, IQuestRecords, recordQuestWin } from '../../utilities/buddyQuestScores';
+import { logQuestStarted, logQuestWon, QuestStartSource } from '../../utilities/buddyQuestAnalytics';
 import { getCompanionGrowth } from '../../utilities/companionGrowth';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import { triggerQuestFeedback } from '../../utilities/rewardFeedback';
@@ -218,6 +219,14 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
         });
         setPhase('won');
         releaseControls();
+        logQuestWon({
+            score: score.total,
+            durationMs: finished.elapsedMs,
+            enemiesDefeated: finished.enemiesDefeated,
+            heartsLeft: finished.player.hearts,
+            biome: finished.level.biome,
+            buddyStage: stageId,
+        });
         cancelCelebration.current?.();
         cancelCelebration.current = triggerQuestFeedback('won');
 
@@ -322,8 +331,15 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
         return () => clearInterval(intervalId);
     }, [phase]);
 
-    const startNewMap = () => {
-        stateRef.current = createQuestState(generateQuestLevel(newSeed()));
+    const startFirstRun = () => {
+        logQuestStarted({ source: 'ready', biome: state.level.biome, buddyStage: stageId });
+        setPhase('playing');
+    };
+
+    const startNewMap = (source: QuestStartSource) => {
+        const next = createQuestState(generateQuestLevel(newSeed()));
+        stateRef.current = next;
+        logQuestStarted({ source, biome: next.level.biome, buddyStage: stageId });
         cancelCelebration.current?.();
         setResult(null);
         setBonus('idle');
@@ -404,7 +420,7 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
                         <Text style={styles.cardHint}>{translate('pages.buddyQuest.ready.best', { score: bestScore })}</Text>
                     )}
                     <View style={styles.cardButtons}>
-                        {renderButton(translate('pages.buddyQuest.ready.start'), () => setPhase('playing'))}
+                        {renderButton(translate('pages.buddyQuest.ready.start'), startFirstRun)}
                     </View>
                 </>
             );
@@ -414,7 +430,7 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
                     <Text style={styles.cardTitle} accessibilityRole="header">{translate('pages.buddyQuest.paused.title')}</Text>
                     <View style={styles.cardButtons}>
                         {renderButton(translate('pages.buddyQuest.paused.resume'), () => setPhase('playing'))}
-                        {renderButton(translate('pages.buddyQuest.paused.newMap'), startNewMap, false)}
+                        {renderButton(translate('pages.buddyQuest.paused.newMap'), () => startNewMap('new_map'), false)}
                     </View>
                 </>
             );
@@ -455,7 +471,7 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
                         {translate(`pages.buddyQuest.won.${bonusKey}`)}
                     </Text>
                     <View style={styles.cardButtons}>
-                        {renderButton(translate('pages.buddyQuest.won.playAgain'), startNewMap)}
+                        {renderButton(translate('pages.buddyQuest.won.playAgain'), () => startNewMap('play_again'))}
                         {renderButton(translate('pages.buddyQuest.won.back'), backToBuddy, false)}
                     </View>
                 </>
@@ -466,7 +482,7 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
                     <Text style={styles.cardTitle} accessibilityRole="header">{translate('pages.buddyQuest.lost.title')}</Text>
                     <Text style={styles.cardBody}>{translate('pages.buddyQuest.lost.body')}</Text>
                     <View style={styles.cardButtons}>
-                        {renderButton(translate('pages.buddyQuest.lost.tryAgain'), startNewMap)}
+                        {renderButton(translate('pages.buddyQuest.lost.tryAgain'), () => startNewMap('try_again'))}
                         {renderButton(translate('pages.buddyQuest.lost.back'), backToBuddy, false)}
                     </View>
                 </>
