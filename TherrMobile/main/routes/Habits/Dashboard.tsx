@@ -141,16 +141,16 @@ export const normalizeInitialTab = (initialTab?: string): HabitsTab => {
 };
 
 /**
- * Whether anything `countTodayProgress` reads has changed: today's check-ins (the "2") and the
- * four lists `splitHabitsByPactState` derives the checkin-able habits from (the "3"). Reference
- * comparisons, like the habits memo — every reducer case that changes one replaces it.
- */
-/**
  * How long after a celebration closes the dashboard may take to regain focus and still show a
  * rank-up that was waiting on it. Past this the user went somewhere else, and it is dropped.
  */
 const RANK_UP_REFOCUS_MS = 2000;
 
+/**
+ * Whether anything `countTodayProgress` reads has changed: today's check-ins (the "2") and the
+ * four lists `splitHabitsByPactState` derives the checkin-able habits from (the "3"). Reference
+ * comparisons, like the habits memo — every reducer case that changes one replaces it.
+ */
 const TODAY_PROGRESS_INPUTS = ['todayCheckins', 'habitGoals', 'activePacts', 'pacts', 'userHabits'] as const;
 
 export const didTodayProgressInputsChange = (prevHabits: any, nextHabits: any): boolean => TODAY_PROGRESS_INPUTS
@@ -378,13 +378,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             title: this.translate('pages.habits.headerTitle'),
         });
 
-        this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', () => {
-            // Before the refresh, whose rank fetch would otherwise announce a stale rank-up.
-            this.handleRankUpRefocus();
-            this.handleRefresh();
-            // The paywall may have used or cleared the repair offer while it was on top.
-            this.loadStreakRepairOffer();
-        });
+        this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', this.handleFocus);
 
         // Check-ins tapped offline replay when the connection returns, and on every mount in
         // case it returned while the app was closed (#3282).
@@ -446,6 +440,20 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.appStateListener?.remove();
         this.appStateListener = null;
     }
+
+    handleFocus = () => {
+        // Before the refresh, whose rank fetch would otherwise announce a stale rank-up.
+        this.handleRankUpRefocus();
+        this.handleRefresh();
+        // The paywall may have used or cleared the repair offer while it was on top.
+        this.loadStreakRepairOffer();
+        // A mount that was offline could not settle open-pact support (an unanswered probe is not
+        // remembered), which kept the entry card hidden for as long as the dashboard stayed
+        // mounted. Ask again; once the server has answered, the verdict is cached for the session.
+        if (!this.state.isOpenPactSupported) {
+            this.loadOpenPactsSupport();
+        }
+    };
 
     /**
      * Coming back to the app is not a navigation, so the focus listener never hears of it. A
