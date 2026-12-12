@@ -146,6 +146,26 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         checkinButtonIcon: {
             color: therrTheme.colors.brandingWhite,
         },
+        // The habit card's pill (#3446): at the right of the card's first row. 44dp tall, the
+        // smallest target the card may offer for the one action it exists for.
+        // Never shrinks: at 200% on a 360dp phone the habit's name wraps instead (#3446).
+        checkinButtonContainerCompact: {
+            marginLeft: space.sm,
+            flexShrink: 0,
+        },
+        checkinButtonCompact: {
+            minHeight: 44,
+            paddingVertical: space.sm,
+            paddingHorizontal: space.md,
+            borderRadius: radius.lg,
+        },
+        checkinButtonTextCompact: {
+            fontSize: fontSizes.md,
+            marginLeft: space.xs + 2,
+        },
+        checkinButtonTextCompactNoIcon: {
+            marginLeft: 0,
+        },
         // Wraps the completed button and its "add a note or photo" link so the
         // link sits directly beneath the button rather than beside it.
         checkinButtonWithDetailContainer: {
@@ -691,12 +711,22 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             fontWeight: fontWeights.semibold,
             color: therrTheme.colors.onSurface,
         },
+        // The habit's icon on a tinted tile (#3446), so every glyph sits on the same square.
+        habitCardIconTile: {
+            width: 44,
+            height: 44,
+            borderRadius: radius.md,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: tint(therrTheme.colors.brand, 0.10),
+            marginRight: space.md,
+        },
+        habitCardIconTileEmoji: {
+            fontSize: 22,
+        },
         // Positions the "done today" badge on the emoji's corner.
         habitCardEmojiWrap: {
             marginRight: space.sm,
-        },
-        habitCardEmojiInWrap: {
-            marginRight: 0,
         },
         habitCardDoneBadge: {
             position: 'absolute',
@@ -759,28 +789,47 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
 
         /**
-         * "2 of 4 this week" on a habit card.
-         *
-         * Only rendered for a habit whose cadence asks for fewer than seven check-ins — a daily
-         * habit's progress is already the streak. Tinted rather than filled so it reads as a
-         * status, not an action, beside the check-in button it sits near.
+         * "2 of 4 this week" on a habit card, as segments (#3446): one per check-in the week asks
+         * for, filled in the streak bar's colours so "done" reads the same in both, and the tally
+         * beside them in words. Only for a cadence of fewer than seven check-ins.
          */
-        habitCardProgressChip: {
-            alignSelf: 'flex-start',
-            marginTop: space.xs,
-            paddingHorizontal: space.sm,
-            paddingVertical: 2,
-            borderRadius: radius.sm,
-            backgroundColor: tint(therrTheme.colors.brand, 0.14),
+        habitCardWeekRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.sm,
         },
-        habitCardProgressChipMet: {
-            backgroundColor: tint(therrTheme.colors.brand, 0.28),
+        habitCardWeekSegments: {
+            flexDirection: 'row',
+            gap: 3,
+            width: 96,
         },
-        habitCardProgressChipText: {
+        habitCardWeekSegment: {
+            flex: 1,
+            height: 6,
+            borderRadius: radius.circle,
+            backgroundColor: streakBar.track,
+        },
+        habitCardWeekSegmentFilled: {
+            backgroundColor: streakBar.fill,
+        },
+        habitCardWeekSegmentMet: {
+            backgroundColor: done.ink,
+        },
+        habitCardWeekTextAtRisk: {
+            color: warningTone.ink,
+        },
+        habitCardWeekText: {
+            flexShrink: 1,
             fontFamily: therrFontFamily,
             fontSize: fontSizes.xs,
             fontWeight: fontWeights.semibold,
-            color: therrTheme.colors.onSurface,
+            color: therrTheme.colors.onSurfaceMuted,
+        },
+        // The note/photo link once the day is done, under the check-in pill.
+        habitCardAddDetail: {
+            alignSelf: 'flex-end',
+            marginTop: space.xs,
+            marginBottom: 0,
         },
 
         // ── Cadence picker (components/Habits/CadencePicker) ─────────────────────────────
@@ -1030,15 +1079,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.brand,
         },
 
-        habitCardFooter: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginTop: space.md,
-            paddingTop: space.sm,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: tint(therrTheme.colors.onSurface, 0.16),
-        },
         habitCardPartnerText: {
             fontFamily: therrFontFamily,
             fontSize: 13,
@@ -1786,44 +1826,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginTop: 4,
         },
 
-        // Dashboard — weekly leaderboard row, top of the progress card
-        leaderboardTeaserRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.md,
-        },
-        leaderboardTeaserRowPressed: {
-            opacity: 0.6,
-        },
-        leaderboardTeaserIconContainer: {
-            width: 36,
-            height: 36,
-            borderRadius: radius.pill,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: therrTheme.colors.backgroundGray,
-        },
-        leaderboardTeaserIcon: {
-            color: therrTheme.colors.primary3,
-        },
-        leaderboardTeaserTextContainer: {
-            flex: 1,
-        },
-        leaderboardTeaserTitle: {
-            fontFamily: therrFontFamily,
-            fontSize: fontSizes.md,
-            fontWeight: fontWeights.bold,
-            color: therrTheme.colors.onSurface,
-        },
-        leaderboardTeaserSubtitle: {
-            fontFamily: therrFontFamily,
-            fontSize: fontSizes.sm,
-            color: therrTheme.colors.onSurfaceMuted,
-            marginTop: 2,
-        },
-        leaderboardTeaserChevron: {
-            color: therrTheme.colors.onSurfaceMuted,
-        },
 
         // Dashboard
         dashboardContainer: {
@@ -1842,8 +1844,54 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             alignItems: 'center',
             gap: space.md,
         },
+        // The greeting's column: the greeting, and the streak and league line under it (#3445).
         dashboardHeaderGreeting: {
             flex: 1,
+        },
+        // Wraps rather than truncating: at a large font scale the league half drops to a second line.
+        dashboardProgressLine: {
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            marginTop: space.xs,
+        },
+        dashboardProgressLinePart: {
+            flexDirection: 'row',
+            alignItems: 'center',
+        },
+        // The streak is the line's lead, in the amber the at-risk week uses: ink shifted for 4.5:1.
+        dashboardProgressLineStreak: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: warningTone.ink,
+        },
+        dashboardProgressLineFlame: {
+            color: warningTone.ink,
+            marginRight: 2,
+        },
+        dashboardProgressLineFlameIdle: {
+            color: therrTheme.colors.onSurfaceMuted,
+            marginRight: 2,
+        },
+        // "Check in today to start your streak": an invitation, so muted rather than amber.
+        dashboardProgressLineText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.medium,
+            color: therrTheme.colors.onSurfaceMuted,
+        },
+        dashboardProgressLineLeague: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.medium,
+            color: therrTheme.colors.primary3,
+        },
+        dashboardProgressLineSeparator: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            color: therrTheme.colors.onSurfaceMuted,
+            marginHorizontal: space.sm,
         },
         // Mirrored: the sprite is drawn facing right, which at the right edge is off the screen.
         dashboardHeaderCompanion: {
@@ -1956,6 +2004,135 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         segmentedControlCount: {
             color: therrTheme.colors.onSurfaceMuted,
             fontWeight: fontWeights.semibold,
+        },
+
+        // The header's toggle between the habit list and the Pacts view: a handshake for pacts,
+        // the Habits check to go back. 44dp round so it is a real touch target beside the 48dp ring.
+        dashboardPactsButton: {
+            width: 44,
+            height: 44,
+            borderRadius: radius.pill,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: therrTheme.colors.backgroundNeutral,
+        },
+        dashboardPactsButtonIcon: {
+            color: therrTheme.colors.brand,
+        },
+        // Only invites waiting on this user's answer are counted, as on the tab bar badge.
+        dashboardPactsBadge: {
+            position: 'absolute',
+            top: -2,
+            right: -2,
+            minWidth: 18,
+            height: 18,
+            paddingHorizontal: 4,
+            borderRadius: 9,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: therrTheme.colors.alertError,
+            borderWidth: 2,
+            borderColor: therrTheme.colors.surface,
+        },
+        dashboardPactsBadgeText: {
+            fontFamily: therrFontFamily,
+            fontSize: 10,
+            fontWeight: fontWeights.bold,
+            color: BRAND_WHITE,
+        },
+
+        // The Pacts view's title row, which takes the segmented control's place.
+        pactsViewHeader: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.xs,
+            marginHorizontal: space.md,
+            marginTop: space.sm,
+            marginBottom: space.xs,
+        },
+        pactsViewBackButton: {
+            minWidth: 44,
+            minHeight: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        pactsViewBackIcon: {
+            color: therrTheme.colors.brand,
+        },
+        pactsViewTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.lg,
+            fontWeight: fontWeights.bold,
+            color: therrTheme.colors.onSurface,
+        },
+
+        // An invite waiting on this user, at the top of the habit list. Shown as an action card
+        // rather than a segment: it needs an answer, the rest of the screen does not.
+        inviteBanner: {
+            marginHorizontal: space.lg,
+            marginTop: space.md,
+            padding: space.md,
+            borderRadius: radius.lg,
+            borderWidth: 1,
+            borderColor: tint(therrTheme.colors.brand, 0.3),
+            backgroundColor: therrTheme.colors.surface,
+            gap: space.sm,
+            ...shadowSm,
+        },
+        inviteBannerTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onSurface,
+        },
+        inviteBannerDetail: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            color: therrTheme.colors.onSurfaceMuted,
+        },
+        inviteBannerActions: {
+            flexDirection: 'row',
+            gap: space.sm,
+        },
+        inviteBannerSecondary: {
+            flex: 1,
+            minHeight: 44,
+            borderRadius: radius.md,
+            borderWidth: 1,
+            borderColor: tint(therrTheme.colors.onSurface, 0.2),
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        inviteBannerSecondaryText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
+        inviteBannerPrimary: {
+            flex: 1,
+            minHeight: 44,
+            borderRadius: radius.md,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: therrTheme.colors.brand,
+        },
+        inviteBannerPrimaryText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onBrand,
+        },
+        inviteBannerMore: {
+            alignSelf: 'flex-start',
+            minHeight: 32,
+            justifyContent: 'center',
+        },
+        inviteBannerMoreText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
         },
 
         // ------------------------------------------------------------------
@@ -2793,21 +2970,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.textGray,
             textAlign: 'center',
             marginTop: space.sm,
-        },
-        // The dashboard's "Overall streak" stat: the same stat cell as its
-        // neighbours, pressable, with a chevron as the only extra chrome so it
-        // stays low-profile.
-        overallStreakValueRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.xs,
-        },
-        overallStreakGlyph: {
-            fontSize: fontSizes.md,
-        },
-        overallStreakChevron: {
-            color: therrTheme.colors.textGray,
-            marginTop: 4,
         },
 
         // Upgrade paywall

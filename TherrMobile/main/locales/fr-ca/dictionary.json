@@ -2228,16 +2228,14 @@
             "dashboardCompanionLabel": "Votre caméléon : {stageName}",
             "dashboardCompanionHint": "Ouvre vos réalisations",
             "dashboardTodayLabel": "{done} habitude(s) sur {total} faite(s) aujourd'hui",
+            "dashboardStreakLine": "Série de {count} jours",
+            "dashboardLeagueLine": "#{rank} {league}",
             "soloUnlockBannerTitle": "Invite {remaining} ami(s) de plus pour débloquer les habitudes en solo",
             "soloUnlockBannerBody": "{invited} sur {required} invités. Les habitudes en solo te permettent de suivre quelque chose sans partenaire.",
             "yourHabits": "Vos habitudes",
             "todayProgress": "Aujourd'hui",
-            "bestStreak": "Meilleure série",
-            "leaderboardRankTitle": "#{rank} cette semaine",
             "leaderboardLeagueRankTitle": "#{rank} dans la {league}",
             "leaderboardRankSubtitle": "{points} XP · Voir le classement",
-            "leaderboardJoinTitle": "Classement de la semaine",
-            "leaderboardJoinSubtitle": "Enregistrez vos habitudes pour gagner des XP et prendre votre place",
             "rankUpToast": {
                 "title": "🏆 Nouveau rang : #{rank} cette semaine",
                 "leagueTitle": "🏆 Nouveau rang : #{rank} dans la {league}",
@@ -2251,6 +2249,7 @@
             "checkinError": "Nous n'avons pas pu enregistrer votre suivi. Réessayez dans un instant.",
             "completed": "Complété!",
             "checkedInToday": "Enregistré aujourd'hui",
+            "checkinDoneShort": "Fait",
             "risk": {
                 "streakAtRisk": "Fais ton check-in aujourd'hui pour garder ta série de {count} jours",
                 "streakAtRiskCheckin": "Fais ton check-in aujourd'hui pour garder ta série de {count} enregistrement",
@@ -2427,7 +2426,10 @@
                 "freezePipsAccessibility": "Il reste {remaining} gels de série sur {total}"
             },
             "tabs": {
-                "habits": "Habitudes"
+                "habits": "Habitudes",
+                "todo": "À faire",
+                "done": "Faites",
+                "all": "Toutes"
             },
             "loadingList": "Chargement de tes habitudes…",
             "notificationPrefs": {
@@ -2463,6 +2465,8 @@
                 "restDayHint": "Une journée que ton habitude ne demande pas ne coûte rien : ni la série, ni un gel de série.",
                 "weekProgress": "{done} sur {target} cette semaine",
                 "weekProgressMet": "Semaine terminée : {done} sur {target}",
+                "weekProgressDaysLeft": "{done} sur {target} · {count} jours restants cette semaine",
+                "weekProgressLastDay": "{done} sur {target} · dernier jour de la semaine",
                 "editTitle": "Changer la fréquence",
                 "editForwardOnly": "Ta série est conservée. Le nouvel horaire commence aujourd'hui; les jours précédents gardent l'ancien.",
                 "editSave": "Enregistrer l'horaire",
@@ -2613,9 +2617,36 @@
                 "title": "Garde {habitName} en marche",
                 "body": "Ta semaine gratuite à le suivre seul est terminée. Invite un ami pour continuer tes check-ins."
             },
-            "overallStreak": "Série globale",
             "overallStreakAccessibility": "Série globale : {count} jours",
-            "overallStreakHint": "Ouvre ton calendrier de série et tes gels de série"
+            "overallStreakHint": "Ouvre ton calendrier de série et tes gels de série",
+            "dashboardAllDone": "Tout est fait aujourd'hui!",
+            "filterEmpty": {
+                "todoTitle": "Tout est fait pour aujourd'hui",
+                "todoSubtitle": "Chaque habitude prévue aujourd'hui est cochée. À demain!",
+                "todoAction": "Voir les suivis d'aujourd'hui",
+                "nothingDueTitle": "Rien de prévu aujourd'hui",
+                "nothingDueSubtitle": "Vos habitudes sont en pause, au repos ou déjà atteintes cette semaine.",
+                "doneTitle": "Rien de coché pour le moment",
+                "doneSubtitle": "Les habitudes cochées aujourd'hui apparaissent ici.",
+                "doneAction": "Voir ce qui reste"
+            },
+            "pactsButtonAccessibility": "Pactes",
+            "pactsButtonAccessibilityWithInvites": "Pactes, {count} invitations attendent votre réponse",
+            "pactsView": {
+                "title": "Pactes",
+                "back": "Retour aux habitudes",
+                "needsAnswer": "Attendent votre réponse · {count}",
+                "waitingOnFriends": "En attente de vos amis · {count}",
+                "allPacts": "Tous les pactes"
+            },
+            "inviteBanner": {
+                "title": "{name} vous a invité à un pacte",
+                "titleNoName": "Vous êtes invité à un pacte",
+                "detail": "{habitName} · {days} jours",
+                "join": "Rejoindre le pacte",
+                "notNow": "Plus tard",
+                "seeAll": "Voir les {count} invitations"
+            }
         },
         "pactChat": {
             "headerTitle": "Clavardage {habitName}",
@@ -3193,6 +3224,12 @@
                 "requestError": "On n'a pas pu envoyer cette demande. Réessaie.",
                 "emptyTitle": "Aucun pacte ouvert pour cette habitude pour l'instant",
                 "emptyHint": "Ouvre ton propre pacte pour que d'autres le trouvent, ou reviens plus tard.",
+                "emptyTitleAll": "Aucun pacte ouvert pour l'instant",
+                "entryTitle": "Pactes ouverts",
+                "entryBody": "Fais équipe avec des gens qui travaillent sur la même habitude. Joins le pacte de quelqu'un, ou publie-en un auquel n'importe qui peut demander de se joindre.",
+                "entryCreate": "Créer un pacte ouvert",
+                "entryBrowse": "Explorer",
+                "createHint": "Tu n'en vois pas un qui te convient? Crée le tien et laisse les autres demander de se joindre.",
                 "startedBy": "Lancé par {name}",
                 "durationChip": "{days} jours",
                 "spotsLeft": "{count} places restantes",

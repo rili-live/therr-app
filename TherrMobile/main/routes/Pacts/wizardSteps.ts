@@ -49,6 +49,13 @@ export interface IWizardContext {
      * or configure, so the wizard starts on the partner step and choosing someone is the point.
      */
     isExistingHabit?: boolean;
+    /**
+     * Entered from a "start an open pact" affordance (the dashboard's open-pacts card, the open
+     * pacts list) and the server is known to support open pacts. The partner step is skipped: the
+     * pact is posted for strangers on the same habit to ask to join, so there is nobody to pick.
+     * Never applies to an existing habit, which opens on the partner step to invite someone to it.
+     */
+    isOpenPactMode?: boolean;
 }
 
 /** Where the wizard opens. */
@@ -62,6 +69,14 @@ export const getInitialStep = ({ isExistingHabit }: IWizardContext): WizardStep 
  */
 const isSoloShortcut = ({ isSoloMode, canCreateSolo }: IWizardContext): boolean => isSoloMode && canCreateSolo;
 
+/**
+ * Open-pact mode skips the partner step the same way solo mode does, but needs no unlock: an open
+ * pact is exempt from it (see `canAdvanceFromPartnerStep`).
+ */
+export const isOpenPactShortcut = ({ isOpenPactMode, isExistingHabit }: IWizardContext): boolean => (
+    !!isOpenPactMode && !isExistingHabit
+);
+
 export const getNextStep = (
     step: WizardStep,
     context: IWizardContext,
@@ -71,7 +86,7 @@ export const getNextStep = (
     }
 
     if (step === 'configure') {
-        return isSoloShortcut(context) ? 'review' : 'partners';
+        return isSoloShortcut(context) || isOpenPactShortcut(context) ? 'review' : 'partners';
     }
 
     return 'review';
@@ -93,7 +108,7 @@ export const getBackTarget = (
         default:
             // Solo mode never rendered the partner step, so walking back into it would
             // strand the user on a picker they deliberately bypassed.
-            return isSoloShortcut(context) ? 'configure' : 'partners';
+            return isSoloShortcut(context) || isOpenPactShortcut(context) ? 'configure' : 'partners';
     }
 };
 

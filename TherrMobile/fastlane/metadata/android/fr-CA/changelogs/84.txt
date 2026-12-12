@@ -1,0 +1,7 @@
+Nouveautés :
+• Un tableau de bord plus clair : filtre tes habitudes par À faire, Faites ou Toutes
+• Les pactes et invitations sont sous le bouton Pactes; une nouvelle invitation s'affiche en haut
+• Ton caméléon apparaît quand toutes tes habitudes du jour sont faites
+• Trouve ou crée des pactes ouverts depuis ton tableau de bord
+• Regarde ta montée au classement, même après la célébration de ta série
+• Les liens d'invitation ouverts à l'inscription fonctionnent une fois ton profil enregistré

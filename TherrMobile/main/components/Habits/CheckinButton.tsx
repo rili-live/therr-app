@@ -43,6 +43,13 @@ interface ICheckinButtonProps {
      */
     onAddDetail?: () => void;
     addDetailTitle?: string;
+    /**
+     * The habit card's size (#3446): a pill at the right of the card's first row rather than a
+     * full-width bar. Same states, same animation; only the box and the label shrink.
+     */
+    compact?: boolean;
+    /** Read out in place of `completedTitle`, where that is too short to stand alone ("Done"). */
+    completedAccessibilityLabel?: string;
     themeHabits: {
         colors: ITherrThemeColors;
         styles: any;
@@ -174,6 +181,8 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
     completedTitle = 'Completed!',
     onAddDetail,
     addDetailTitle = 'Add a note or photo',
+    compact = false,
+    completedAccessibilityLabel,
     themeHabits,
 }) => {
     const { styles, colors } = themeHabits;
@@ -292,7 +301,8 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
                         inkColor={doneInkColor}
                         cutoutColor={colors.surface || colors.brandingWhite}
                     />
-                ) : (
+                ) : !compact && (
+                    // The compact pill is words only ("Check in"), as the card's mockup draws it.
                     <MaterialIcon
                         name="add-circle"
                         size={ICON_SIZE}
@@ -300,11 +310,17 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
                     />
                 )}
                 <LabelEntrance key={isCompleted ? 'done' : 'action'} getIsAnimated={getIsFromPress}>
-                    <Animated.Text style={[
-                        styles.checkinButtonText,
-                        isCompleted && styles.checkinButtonTextCompleted,
-                        labelColorStyle,
-                    ]}>
+                    <Animated.Text
+                        style={[
+                            styles.checkinButtonText,
+                            compact && styles.checkinButtonTextCompact,
+                            compact && !isCompleted && styles.checkinButtonTextCompactNoIcon,
+                            isCompleted && styles.checkinButtonTextCompleted,
+                            labelColorStyle,
+                        ]}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={compact ? 1.3 : undefined}
+                    >
                         {isCompleted ? completedTitle : title}
                     </Animated.Text>
                 </LabelEntrance>
@@ -315,14 +331,14 @@ const CheckinButton: React.FC<ICheckinButtonProps> = ({
     const isInert = isDisabled || isLoading || isCompleted;
     const button = (
         <PressableScale
-            style={styles.checkinButtonContainer}
+            style={compact ? styles.checkinButtonContainerCompact : styles.checkinButtonContainer}
             onPress={handlePress}
             disabled={isInert}
             accessibilityRole="button"
-            accessibilityLabel={isCompleted ? completedTitle : title}
+            accessibilityLabel={isCompleted ? (completedAccessibilityLabel || completedTitle) : title}
             accessibilityState={{ disabled: isInert, busy: isLoading }}
         >
-            <Animated.View style={[getButtonStyle(), fillStyle]}>
+            <Animated.View style={[getButtonStyle(), compact && styles.checkinButtonCompact, fillStyle]}>
                 {renderContent()}
             </Animated.View>
         </PressableScale>

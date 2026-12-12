@@ -51,8 +51,9 @@ const mapStateToProps = (state: any) => ({
 });
 
 /**
- * Open pacts on one habit that the viewer could ask to join. Reached from a pact nobody has accepted
- * yet (PactDetail) and from the digest's "your invite went unanswered" push. Asking sends the pact's
+ * Open pacts the viewer could ask to join, on one habit or on any. Reached from the dashboard's
+ * open-pacts card, the feed's "see all", a pact nobody has accepted yet (PactDetail) and the
+ * digest's "your invite went unanswered" push. Also where to start one's own (`mode: 'open'`). Asking sends the pact's
  * creator a request; nothing is joined until they approve it, so the only commitment here is a tap.
  *
  * Screen-local state rather than redux: the list is a short, read-once suggestion that nothing else
@@ -187,6 +188,54 @@ export class OpenPacts extends React.Component<IOpenPactsProps, IOpenPactsState>
             });
     };
 
+    /**
+     * Posting one's own is the other half of this screen: someone who finds nothing that fits
+     * should be one tap from being the pact others find. Not offered on the per-habit list, which
+     * is reached from a pact the user already has on that habit.
+     */
+    canCreateOpenPact = (): boolean => !this.props.route?.params?.habitGoalId;
+
+    handleCreateOpenPact = () => {
+        logAppEvent('habit_open_pacts_entry_tap', {
+            userId: this.props.user?.details?.id,
+            action: 'create',
+            source: 'open_pacts_list',
+            listSize: this.state.pacts.length,
+        });
+        this.props.navigation.navigate('CreatePactInvite', { mode: 'open' });
+    };
+
+    renderCreateCta = (isEmptyState: boolean) => {
+        if (!this.canCreateOpenPact()) {
+            return null;
+        }
+
+        return (
+            <View style={isEmptyState ? undefined : { marginHorizontal: 20, marginTop: 16, alignItems: 'center' }}>
+                {!isEmptyState && (
+                    <Text style={[this.themeHabits.styles.emptyStateSubtitle, { textAlign: 'center' }]}>
+                        {this.translate('pages.pacts.openPact.createHint')}
+                    </Text>
+                )}
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={this.translate('pages.pacts.openPact.entryCreate')}
+                    testID="open-pacts-create"
+                    onPress={this.handleCreateOpenPact}
+                    style={({ pressed }) => [
+                        this.themeHabits.styles.emptyStateActionButton,
+                        pressed && this.themeHabits.styles.pactCardInviteButtonPressed,
+                    ]}
+                >
+                    <MaterialIcon name="add" size={20} color={this.themeHabits.colors.onBrand} />
+                    <Text style={[this.themeHabits.styles.emptyStateActionLabel, { marginLeft: 6 }]}>
+                        {this.translate('pages.pacts.openPact.entryCreate')}
+                    </Text>
+                </Pressable>
+            </View>
+        );
+    };
+
     renderPactCard = (pact: IOpenPact) => {
         const { pendingPactId, maxMembers } = this.state;
 
@@ -245,6 +294,7 @@ export class OpenPacts extends React.Component<IOpenPactsProps, IOpenPactsState>
                         {hasLoaded && pacts.length > 0 && (
                             <View>
                                 {pacts.map(this.renderPactCard)}
+                                {this.renderCreateCta(false)}
                             </View>
                         )}
 
@@ -282,11 +332,14 @@ export class OpenPacts extends React.Component<IOpenPactsProps, IOpenPactsState>
                                     <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
                                 </View>
                                 <Text style={this.themeHabits.styles.emptyStateTitle}>
-                                    {this.translate('pages.pacts.openPact.emptyTitle')}
+                                    {this.translate(route?.params?.habitGoalId
+                                        ? 'pages.pacts.openPact.emptyTitle'
+                                        : 'pages.pacts.openPact.emptyTitleAll')}
                                 </Text>
                                 <Text style={this.themeHabits.styles.emptyStateSubtitle}>
                                     {this.translate('pages.pacts.openPact.emptyHint')}
                                 </Text>
+                                {this.renderCreateCta(true)}
                             </View>
                         )}
                     </ScrollView>

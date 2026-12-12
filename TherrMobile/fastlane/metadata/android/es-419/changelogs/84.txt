@@ -1,0 +1,7 @@
+Novedades:
+• Un panel más claro: filtra tus hábitos por Pendientes, Hechos o Todos
+• Los pactos y las invitaciones están en el botón Pactos, y una invitación nueva aparece arriba para unirte con un toque
+• Tu camaleón aparece cuando terminas todos tus hábitos del día
+• Encuentra o crea pactos abiertos desde tu panel
+• Mira tu subida en la clasificación, incluso después de celebrar tu racha
+• Los enlaces de invitación abiertos al registrarte funcionan al guardar tu perfil

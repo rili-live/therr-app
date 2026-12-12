@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, View, ViewToken } from 'react-native';
 import { RefreshControl } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
@@ -12,6 +12,7 @@ import { Avatar } from '../../components/BaseAvatar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import LeagueBadge from '../../components/LeagueBadge';
 import BaseStatusBar from '../../components/BaseStatusBar';
+import useReduceMotion from '../../components/Motion/useReduceMotion';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
 import { getUserImageUri } from '../../utilities/content';
@@ -47,6 +48,12 @@ import {
 } from './ClimbMotion';
 
 const PAGE_SIZE = 50;
+/** How long a climb waits for the list to report which rows are on screen (#3436). */
+const VIEWABILITY_WAIT_MS = 150;
+/** Time for a scroll to the user's row to land before the climb starts. */
+const SCROLL_SETTLE_MS = 450;
+const SCROLL_SETTLE_REDUCED_MS = 100;
+const ROW_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 100 };
 
 type ILeaderboardPeriod = 'week' | 'allTime';
 // 'league' ranks the requester's own league; the server answers it with the global board (and says
@@ -148,6 +155,17 @@ export const Leaderboard = ({
     // The last climb played. Outlives `climb`, so the user's row keeps its identity when the climb
     // ends: a row that changed wrapper or key there remounted, and its avatar blinked.
     const [climbRowKey, setClimbRowKey] = useState(0);
+    // A climb whose row has to be brought on screen before it plays, so it is not spent below the
+    // fold (#3436). Only a climb with a row to slide waits; a rank-bar count plays in place.
+    const [climbAwaitingRow, setClimbAwaitingRow] = useState<ILeaderboardClimbPlan | null>(null);
+    const listRef = useRef<FlatList<ILeaderboardEntry>>(null);
+    const isReduceMotion = useReduceMotion();
+    // Which rows the list last reported fully on screen, by user id. Null until it has reported.
+    const visibleUserIdsRef = useRef<Set<string> | null>(null);
+    // FlatList requires this callback to keep its identity for the life of the list.
+    const handleViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+        visibleUserIdsRef.current = new Set(viewableItems.map((token) => token.item?.userId));
+    }).current;
 
     useEffect(() => () => {
         isMountedRef.current = false;
@@ -209,9 +227,13 @@ export const Leaderboard = ({
                     currentUser: response.data.currentUser || null,
                 });
                 pendingClimbRef.current = null;
-                setClimb(plan);
-                if (plan) {
-                    setClimbRowKey(plan.key);
+                if (plan && plan.slots > 0) {
+                    setClimbAwaitingRow(plan);
+                } else {
+                    setClimb(plan);
+                    if (plan) {
+                        setClimbRowKey(plan.key);
+                    }
                 }
             }
             hasPickedInitialScopeRef.current = true;
@@ -268,6 +290,7 @@ export const Leaderboard = ({
         takenClimbKeyRef.current = climbParam.key;
         pendingClimbRef.current = climbParam;
         setClimb(null);
+        setClimbAwaitingRow(null);
         const climbScope: ILeaderboardScope = climbParam.leagueId ? 'league' : 'global';
         if (period === 'week' && scope === climbScope) {
             fetchLeaderboard('week', climbScope);
@@ -287,6 +310,69 @@ export const Leaderboard = ({
         }
         fetchLeaderboard(period, scope);
     }, [fetchLeaderboard, period, scope]);
+
+    // Bring the user's row on screen, then play the climb (#3436). A row already in view does not
+    // scroll; under reduced motion the list jumps instead of scrolling, and the highlight still fades.
+    useEffect(() => {
+        if (!climbAwaitingRow) {
+            return undefined;
+        }
+        const plan = climbAwaitingRow;
+        let settleTimeout: ReturnType<typeof setTimeout> | null = null;
+        const start = () => {
+            if (isMountedRef.current) {
+                setClimbAwaitingRow(null);
+                setClimb(plan);
+                // A new key remounts the row's ClimbSlide, which slides only on its first layout.
+                setClimbRowKey(plan.key);
+            }
+        };
+        // Give the list a moment to lay the new board out and report what is on screen.
+        const decideTimeout = setTimeout(() => {
+            const index = entries.findIndex((entry) => entry.isRequestingUser);
+            const visibleUserIds = visibleUserIdsRef.current;
+            // No report from the list (nothing to go on) or the row is already in view: play here.
+            if (index < 0 || !visibleUserIds || visibleUserIds.has(entries[index].userId)) {
+                start();
+                return;
+            }
+            listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: !isReduceMotion });
+            settleTimeout = setTimeout(start, isReduceMotion ? SCROLL_SETTLE_REDUCED_MS : SCROLL_SETTLE_MS);
+        }, VIEWABILITY_WAIT_MS);
+        return () => {
+            clearTimeout(decideTimeout);
+            if (settleTimeout) {
+                clearTimeout(settleTimeout);
+            }
+        };
+        // Started by the plan alone; the entries it reads are the ones that plan was made from.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [climbAwaitingRow]);
+
+    // A tab tap moves to another board, so a climb planned on this one must not play there (#3454):
+    // its row key and slot count belong to the board it was planned on. This runs from the tab
+    // handlers only, not from an effect on [period, scope]: the initial league probe sets the scope
+    // in the same batch as the waiting climb, and an effect would cancel the climb it was meant to play.
+    const selectBoard = (nextPeriod: ILeaderboardPeriod, nextScope: ILeaderboardScope) => {
+        if (nextPeriod === period && nextScope === scope) {
+            return;
+        }
+        setClimbAwaitingRow(null);
+        setClimb(null);
+        setPeriod(nextPeriod);
+        setScope(nextScope);
+    };
+
+    // Rows have no fixed height, so a row past the rendered window cannot be scrolled to directly:
+    // jump to its estimated offset, which renders it, then centre it.
+    const handleScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+        listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: false });
+        setTimeout(() => {
+            if (isMountedRef.current) {
+                listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: false });
+            }
+        }, 50);
+    }, []);
 
     // Once the climb has played, the board renders settled, so a row scrolled out of view and back
     // (a FlatList remounts it) does not climb a second time.
@@ -554,8 +640,8 @@ export const Leaderboard = ({
         }
         return (
             <View style={themeLeaderboard.styles.tabsContainer}>
-                {renderTab('pages.leaderboard.tabs.thisWeek', period === 'week', () => setPeriod('week'))}
-                {renderTab('pages.leaderboard.tabs.allTime', period === 'allTime', () => setPeriod('allTime'))}
+                {renderTab('pages.leaderboard.tabs.thisWeek', period === 'week', () => selectBoard('week', scope))}
+                {renderTab('pages.leaderboard.tabs.allTime', period === 'allTime', () => selectBoard('allTime', scope))}
             </View>
         );
     };
@@ -636,12 +722,11 @@ export const Leaderboard = ({
                             !!league
                             && renderTab('pages.leaderboard.tabs.myLeague', scope === 'league', () => {
                                 // A league is a weekly competition: it has no all-time board.
-                                setPeriod('week');
-                                setScope('league');
+                                selectBoard('week', 'league');
                             })
                         }
-                        {renderTab('pages.leaderboard.tabs.everyone', scope === 'global', () => setScope('global'))}
-                        {renderTab('pages.leaderboard.tabs.friends', scope === 'connections', () => setScope('connections'))}
+                        {renderTab('pages.leaderboard.tabs.everyone', scope === 'global', () => selectBoard(period, 'global'))}
+                        {renderTab('pages.leaderboard.tabs.friends', scope === 'connections', () => selectBoard(period, 'connections'))}
                     </View>
                     {renderLeagueHeaderOrPeriodTabs()}
                     {
@@ -652,7 +737,11 @@ export const Leaderboard = ({
                     }
                     <ClimbingCellContext.Provider value={climbingIndex}>
                         <FlatList
+                            ref={listRef}
                             data={entries}
+                            onViewableItemsChanged={handleViewableItemsChanged}
+                            viewabilityConfig={ROW_VIEWABILITY_CONFIG}
+                            onScrollToIndexFailed={handleScrollToIndexFailed}
                             keyExtractor={(item) => item.userId}
                             renderItem={renderItem}
                             CellRendererComponent={ClimbCell}

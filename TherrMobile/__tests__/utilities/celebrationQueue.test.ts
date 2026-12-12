@@ -115,6 +115,50 @@ describe('celebrationQueue — blocking', () => {
     });
 });
 
+describe('celebrationQueue — whenIdle', () => {
+    beforeEach(() => {
+        navigate.mockClear();
+        celebrationQueue.reset();
+    });
+
+    it('runs at once when nothing holds the screen', () => {
+        const listener = jest.fn();
+        celebrationQueue.whenIdle(listener);
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits out every celebration in line, then runs once', () => {
+        const listener = jest.fn();
+        celebrationQueue.block();
+        celebrationQueue.enqueue(streak());
+        celebrationQueue.enqueue(placement());
+        celebrationQueue.whenIdle(listener);
+
+        celebrationQueue.unblock(); // the placement presents
+        celebrationQueue.onDismissed(); // the streak presents
+        expect(listener).not.toHaveBeenCalled();
+
+        celebrationQueue.onDismissed();
+        celebrationQueue.block();
+        celebrationQueue.unblock();
+        expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it('can be cancelled, and is forgotten on reset', () => {
+        const cancelled = jest.fn();
+        const forgotten = jest.fn();
+        celebrationQueue.block();
+        celebrationQueue.whenIdle(cancelled)();
+        celebrationQueue.whenIdle(forgotten);
+        celebrationQueue.reset();
+        celebrationQueue.block();
+        celebrationQueue.unblock();
+
+        expect(cancelled).not.toHaveBeenCalled();
+        expect(forgotten).not.toHaveBeenCalled();
+    });
+});
+
 describe('celebrationQueue — navigator readiness', () => {
     beforeEach(() => {
         navigate.mockClear();

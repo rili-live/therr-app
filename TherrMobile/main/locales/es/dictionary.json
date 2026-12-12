@@ -2228,16 +2228,14 @@
             "dashboardCompanionLabel": "Tu camaleón: {stageName}",
             "dashboardCompanionHint": "Abre tus logros",
             "dashboardTodayLabel": "{done} de {total} hábitos completados hoy",
+            "dashboardStreakLine": "Racha de {count} días",
+            "dashboardLeagueLine": "#{rank} {league}",
             "soloUnlockBannerTitle": "Invita a {remaining} amigo(s) más para desbloquear los hábitos en solitario",
             "soloUnlockBannerBody": "{invited} de {required} invitados. Los hábitos en solitario te permiten seguir algo sin compañero.",
             "yourHabits": "Tus hábitos",
             "todayProgress": "Hoy",
-            "bestStreak": "Mejor racha",
-            "leaderboardRankTitle": "#{rank} esta semana",
             "leaderboardLeagueRankTitle": "#{rank} en la {league}",
             "leaderboardRankSubtitle": "{points} XP · Ver la clasificación",
-            "leaderboardJoinTitle": "Clasificación de esta semana",
-            "leaderboardJoinSubtitle": "Registra tu progreso para ganar XP y conseguir tu lugar",
             "rankUpToast": {
                 "title": "🏆 Subiste al #{rank} esta semana",
                 "leagueTitle": "🏆 Subiste al #{rank} en la {league}",
@@ -2251,6 +2249,7 @@
             "checkinError": "No pudimos guardar tu registro. Inténtalo de nuevo en un momento.",
             "completed": "¡Completado!",
             "checkedInToday": "Registrado hoy",
+            "checkinDoneShort": "Hecho",
             "risk": {
                 "streakAtRisk": "Registra hoy para mantener tu racha de {count} días",
                 "streakAtRiskCheckin": "Registra hoy para mantener tu racha de {count} registro",
@@ -2427,7 +2426,10 @@
                 "freezePipsAccessibility": "Quedan {remaining} de {total} congelamientos de racha"
             },
             "tabs": {
-                "habits": "Hábitos"
+                "habits": "Hábitos",
+                "todo": "Pendientes",
+                "done": "Hechos",
+                "all": "Todos"
             },
             "loadingList": "Cargando tus hábitos…",
             "notificationPrefs": {
@@ -2463,6 +2465,8 @@
                 "restDayHint": "En un día que tu hábito no pide, no pierdes nada: ni la racha ni un congelamiento.",
                 "weekProgress": "{done} de {target} esta semana",
                 "weekProgressMet": "Semana completa: {done} de {target}",
+                "weekProgressDaysLeft": "{done} de {target} · quedan {count} días esta semana",
+                "weekProgressLastDay": "{done} de {target} · último día de la semana",
                 "editTitle": "Cambiar la frecuencia",
                 "editForwardOnly": "Tu racha se mantiene. El nuevo horario empieza hoy; los días anteriores conservan el anterior.",
                 "editSave": "Guardar horario",
@@ -2613,9 +2617,36 @@
                 "title": "Mantén {habitName} en marcha",
                 "body": "Tu semana gratis siguiéndolo por tu cuenta terminó. Invita a un amigo para seguir registrando check-ins."
             },
-            "overallStreak": "Racha general",
             "overallStreakAccessibility": "Racha general: {count} días",
-            "overallStreakHint": "Abre tu calendario de racha y tus protectores de racha"
+            "overallStreakHint": "Abre tu calendario de racha y tus protectores de racha",
+            "dashboardAllDone": "¡Todo listo por hoy!",
+            "filterEmpty": {
+                "todoTitle": "Todo listo por hoy",
+                "todoSubtitle": "Registraste todos los hábitos de hoy. Nos vemos mañana.",
+                "todoAction": "Ver los registros de hoy",
+                "nothingDueTitle": "Nada pendiente hoy",
+                "nothingDueSubtitle": "Tus hábitos están en pausa, en descanso o ya cumplidos esta semana.",
+                "doneTitle": "Aún no registras nada",
+                "doneSubtitle": "Los hábitos que registres hoy aparecerán aquí.",
+                "doneAction": "Ver lo que falta"
+            },
+            "pactsButtonAccessibility": "Pactos",
+            "pactsButtonAccessibilityWithInvites": "Pactos, {count} invitaciones esperan tu respuesta",
+            "pactsView": {
+                "title": "Pactos",
+                "back": "Volver a hábitos",
+                "needsAnswer": "Esperan tu respuesta · {count}",
+                "waitingOnFriends": "Esperando a tus amigos · {count}",
+                "allPacts": "Todos los pactos"
+            },
+            "inviteBanner": {
+                "title": "{name} te invitó a un pacto",
+                "titleNoName": "Te invitaron a un pacto",
+                "detail": "{habitName} · {days} días",
+                "join": "Unirme al pacto",
+                "notNow": "Ahora no",
+                "seeAll": "Ver las {count} invitaciones"
+            }
         },
         "pactChat": {
             "headerTitle": "Chat de {habitName}",
@@ -3193,6 +3224,12 @@
                 "requestError": "No pudimos enviar esa solicitud. Inténtalo de nuevo.",
                 "emptyTitle": "Todavía no hay pactos abiertos para este hábito",
                 "emptyHint": "Abre tu propio pacto para que otros lo encuentren, o vuelve más tarde.",
+                "emptyTitleAll": "No hay pactos abiertos por ahora",
+                "entryTitle": "Pactos abiertos",
+                "entryBody": "Únete a personas que trabajan en el mismo hábito. Entra al pacto de alguien o publica uno al que cualquiera pueda pedir unirse.",
+                "entryCreate": "Crear un pacto abierto",
+                "entryBrowse": "Explorar",
+                "createHint": "¿No ves uno que te convenga? Crea el tuyo y deja que otros pidan unirse.",
                 "startedBy": "Creado por {name}",
                 "durationChip": "{days} días",
                 "spotsLeft": "Quedan {count} lugares",

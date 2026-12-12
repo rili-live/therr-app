@@ -2228,16 +2228,14 @@
             "dashboardCompanionLabel": "Your chameleon: {stageName}",
             "dashboardCompanionHint": "Opens your achievements",
             "dashboardTodayLabel": "{done} of {total} habits done today",
+            "dashboardStreakLine": "{count}-day streak",
+            "dashboardLeagueLine": "#{rank} {league}",
             "soloUnlockBannerTitle": "Invite {remaining} more friend(s) to unlock solo habits",
             "soloUnlockBannerBody": "{invited} of {required} invited. Solo habits let you track something without a partner.",
             "yourHabits": "Your Habits",
             "todayProgress": "Today",
-            "bestStreak": "Best Streak",
-            "leaderboardRankTitle": "#{rank} this week",
             "leaderboardLeagueRankTitle": "#{rank} in {league}",
             "leaderboardRankSubtitle": "{points} XP · See the leaderboard",
-            "leaderboardJoinTitle": "This week's leaderboard",
-            "leaderboardJoinSubtitle": "Check in to earn XP and claim your spot",
             "rankUpToast": {
                 "title": "🏆 You climbed to #{rank} this week",
                 "leagueTitle": "🏆 You climbed to #{rank} in {league}",
@@ -2247,10 +2245,11 @@
             "longestStreak": "Longest Streak",
             "graceDays": "Streak Freezes Left",
             "stats": "Statistics",
-            "checkin": "Check In",
+            "checkin": "Check in",
             "checkinError": "We couldn't save your check-in. Try again in a moment.",
             "completed": "Completed!",
             "checkedInToday": "Checked in today",
+            "checkinDoneShort": "Done",
             "risk": {
                 "streakAtRisk": "Check in today to keep your {count}-day streak",
                 "streakAtRiskCheckin": "Check in today to keep your {count}-check-in streak",
@@ -2427,7 +2426,10 @@
                 "freezePipsAccessibility": "{remaining} of {total} streak freezes remaining"
             },
             "tabs": {
-                "habits": "Habits"
+                "habits": "Habits",
+                "todo": "To do",
+                "done": "Done",
+                "all": "All"
             },
             "loadingList": "Loading your habits…",
             "notificationPrefs": {
@@ -2463,6 +2465,8 @@
                 "restDayHint": "On a day your habit does not ask for, nothing is lost — no broken streak, and no streak freeze spent.",
                 "weekProgress": "{done} of {target} this week",
                 "weekProgressMet": "Done for the week — {done} of {target}",
+                "weekProgressDaysLeft": "{done} of {target} · {count} days left this week",
+                "weekProgressLastDay": "{done} of {target} · last day this week",
                 "editTitle": "Change how often",
                 "editForwardOnly": "Your streak carries over. The new schedule starts from today — days before it keep the old one.",
                 "editSave": "Save schedule",
@@ -2613,9 +2617,36 @@
                 "title": "Keep {habitName} going",
                 "body": "Your free week tracking it alone is up. Invite a friend to keep checking in."
             },
-            "overallStreak": "Overall Streak",
             "overallStreakAccessibility": "Overall streak: {count} days",
-            "overallStreakHint": "Opens your streak calendar and streak freezes"
+            "overallStreakHint": "Opens your streak calendar and streak freezes",
+            "dashboardAllDone": "All done today!",
+            "filterEmpty": {
+                "todoTitle": "All done for today",
+                "todoSubtitle": "Every habit due today is checked in. See you tomorrow.",
+                "todoAction": "See today's check-ins",
+                "nothingDueTitle": "Nothing due today",
+                "nothingDueSubtitle": "Your habits are paused, resting or already met for the week.",
+                "doneTitle": "Nothing checked in yet",
+                "doneSubtitle": "Habits you check in today show up here.",
+                "doneAction": "See what's left"
+            },
+            "pactsButtonAccessibility": "Pacts",
+            "pactsButtonAccessibilityWithInvites": "Pacts, {count} invites need your answer",
+            "pactsView": {
+                "title": "Pacts",
+                "back": "Back to habits",
+                "needsAnswer": "Needs your answer · {count}",
+                "waitingOnFriends": "Waiting on friends · {count}",
+                "allPacts": "All pacts"
+            },
+            "inviteBanner": {
+                "title": "{name} invited you to a pact",
+                "titleNoName": "You're invited to a pact",
+                "detail": "{habitName} · {days} days",
+                "join": "Join pact",
+                "notNow": "Not now",
+                "seeAll": "See all {count} invites"
+            }
         },
         "pactChat": {
             "headerTitle": "{habitName} chat",
@@ -3193,6 +3224,12 @@
                 "requestError": "We couldn't send that request. Try again.",
                 "emptyTitle": "No open pacts for this habit yet",
                 "emptyHint": "Open your own pact so others can find it, or check back later.",
+                "emptyTitleAll": "No open pacts right now",
+                "entryTitle": "Open pacts",
+                "entryBody": "Team up with people working on the same habit. Join someone's pact, or post one anyone can ask to join.",
+                "entryCreate": "Start an open pact",
+                "entryBrowse": "Browse",
+                "createHint": "Don't see one that fits? Start your own and let others ask to join.",
                 "startedBy": "Started by {name}",
                 "durationChip": "{days} days",
                 "spotsLeft": "{count} spots left",

@@ -1,16 +1,13 @@
 import 'react-native';
-import { Text } from 'react-native';
-// Note: test renderer must be required after react-native.
-import renderer, { act } from 'react-test-renderer';
 import {
     it, describe, expect, jest, beforeEach,
 } from '@jest/globals';
 
 /**
- * The weekly leaderboard row on the habits dashboard's progress card.
+ * The leaderboard half of the habits dashboard's progress line, under the greeting (#3445).
  *
  * The leaderboard is only reachable from Achievements otherwise, and the habits dashboard is the
- * screen users open every day. These lock in that the row loads the user's own weekly rank — in
+ * screen users open every day. These lock in that the line loads the user's own weekly rank — in
  * their league while leagues run, the same board the Leaderboard screen opens on — keeps
  * the last one when a refresh comes back empty offline, invites rather than reporting a rank the
  * user has not earned, and opens the board when tapped.
@@ -68,48 +65,47 @@ jest.mock('react-native-permissions', () => ({
     RESULTS: { GRANTED: 'granted', DENIED: 'denied', BLOCKED: 'blocked' },
 }));
 
+// The celebration queue presents through the root navigator; stand in for a ready one so a
+// streak celebration earned by a check-in actually takes the screen in these tests.
+const mockRootNavigate = jest.fn();
+jest.mock('../../main/components/RootNavigation', () => ({
+    __esModule: true,
+    navigationRef: { isReady: () => true },
+    RootNavigation: { navigate: (...args: any[]) => (mockRootNavigate as any)(...args) },
+}));
+
 // Imported after the mocks above deliberately — the screen pulls in a chain of
 // native modules at import time.
 import Toast from 'react-native-toast-message';
+import { logEvent } from '@react-native-firebase/analytics';
 import { HabitsDashboard } from '../../main/routes/Habits/Dashboard';
 import celebrationQueue from '../../main/utilities/celebrationQueue';
 import * as habitsWidget from '../../main/utilities/habitsWidget';
 
 const flushPromises = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
-const buildInstance = () => {
+const buildInstance = ({ isFocused = true }: { isFocused?: boolean } = {}) => {
+    const focus = { value: isFocused };
     const props: any = {
         user: { settings: { locale: 'en-us' }, details: { id: 'me' } },
         habits: {
             habitGoals: [], todayCheckins: [], streaks: [], pacts: [], activePacts: [], pendingInvites: [],
         },
-        navigation: { navigate: jest.fn(), addListener: jest.fn(), setOptions: jest.fn() },
+        navigation: {
+            navigate: jest.fn(), addListener: jest.fn(), setOptions: jest.fn(), isFocused: () => focus.value,
+        },
         route: { params: {} },
         createCheckin: jest.fn(() => Promise.resolve({ id: 'checkin-1' })),
         getActiveStreaks: jest.fn(() => Promise.resolve([])),
     };
 
     const instance = new HabitsDashboard(props);
+    (instance as any).setFocused = (value: boolean) => { focus.value = value; };
     instance.setState = jest.fn((partial: any) => {
         instance.state = { ...instance.state, ...partial };
     }) as any;
 
     return instance;
-};
-
-const renderRow = (instance: HabitsDashboard) => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-        component = renderer.create(instance.renderLeaderboardRow() as any);
-    });
-    // The icons render through `Text` too; the row's own lines are the single-line ones.
-    const texts = component!.root.findAllByType(Text)
-        .filter((node) => node.props.numberOfLines === 1)
-        .map((node) => node.props.children);
-    const button = component!.root.findAll(
-        (node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function',
-    )[0];
-    return { texts, button };
 };
 
 describe('habits dashboard leaderboard row', () => {
@@ -170,49 +166,50 @@ describe('habits dashboard leaderboard row', () => {
         expect(instance.state.weeklyRank).toBeNull();
     });
 
-    it('shows the rank and XP once the user has earned some this week', () => {
-        const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340, leagueId: null } };
-
-        const { texts } = renderRow(instance);
-
-        expect(texts).toEqual(['#12 this week', '340 XP · See the leaderboard']);
-    });
-
-    it('names the league when the rank is a league rank', () => {
+    it('names the league rank, "#5 Jade League", and reads the XP out to screen readers', () => {
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'sprout' } };
 
-        const { texts } = renderRow(instance);
-
-        expect(texts).toEqual(['#5 in Jade League', '61 XP · See the leaderboard']);
+        expect(instance.getLeaderboardLine()).toEqual({
+            label: '#5 Jade League',
+            accessibilityLabel: '#5 in Jade League. 61 XP · See the leaderboard',
+        });
     });
 
-    it('keeps the weekly wording for a league this build does not know', () => {
+    // #3445: with no league, the line under the greeting is the streak alone.
+    it('leaves the league half out for a global rank (leagues not running)', () => {
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340, leagueId: null } };
+
+        expect(instance.getLeaderboardLine()).toBeNull();
+    });
+
+    it('leaves it out for a league this build does not know, rather than naming the wrong one', () => {
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'from-a-newer-server' } };
 
-        const { texts } = renderRow(instance);
-
-        expect(texts[0]).toBe('#5 this week');
+        expect(instance.getLeaderboardLine()).toBeNull();
     });
 
-    it('invites instead of reporting a last place nobody has earned at 0 XP', () => {
+    it('never reports a last place nobody has earned at 0 XP, or a rank not loaded yet', () => {
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0, leagueId: null } };
+        expect(instance.getLeaderboardLine()).toBeNull();
 
-        const { texts } = renderRow(instance);
-
-        expect(texts).toEqual(['This week\'s leaderboard', 'Check in to earn XP and claim your spot']);
+        instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0, leagueId: 'sprout' } };
+        expect(instance.getLeaderboardLine()).toBeNull();
     });
 
-    it('opens the leaderboard when tapped', () => {
+    it('opens the leaderboard, and logs where from (#3445 measures the line by it)', () => {
         const instance = buildInstance();
 
-        const { button } = renderRow(instance);
-        button.props.onPress();
+        instance.goToLeaderboard();
 
         expect(instance.props.navigation.navigate).toHaveBeenCalledWith('Leaderboard');
+        expect(logEvent).toHaveBeenCalledWith(
+            expect.anything(),
+            'leaderboard_open',
+            expect.objectContaining({ source: 'habitsDashboard' }),
+        );
     });
 });
 
@@ -263,7 +260,7 @@ describe('habits dashboard rank-up toast', () => {
         });
     });
 
-    it('stands down when the note screen or a celebration holds the queue', async () => {
+    it('waits for the note screen to close, then announces', async () => {
         withRank(9, 150);
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
@@ -274,8 +271,91 @@ describe('habits dashboard rank-up toast', () => {
         // The user tapped through to the note screen, which holds the queue until it closes.
         celebrationQueue.block();
         (Toast.show as any).mock.calls[0][0].onHide();
-
         expect(shownTitles()).not.toContain(RANK_UP);
+
+        celebrationQueue.unblock();
+        expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+    });
+
+    // #3434: the day's first check-in earns both, and the rank-up used to be dropped.
+    describe('with a streak celebration earned by the same check-in', () => {
+        const withStreakCelebration = (instance: HabitsDashboard) => {
+            (instance.props as any).createCheckin = jest.fn(() => Promise.resolve({
+                id: 'checkin-1',
+                dailyStreak: {
+                    today: '2026-12-11',
+                    week: [],
+                    pendingCelebration: {
+                        streak: 3, kind: 'daily', isPerfectWeek: false, isNewLongest: false,
+                    },
+                },
+            }));
+        };
+
+        beforeEach(() => {
+            mockRootNavigate.mockClear();
+        });
+
+        const checkInAndCloseToast = async (instance: HabitsDashboard) => {
+            instance.state = { ...instance.state, weeklyRank: { rank: 14, points: 100, leagueId: null } };
+            withStreakCelebration(instance);
+            instance.submitCheckin({ id: 'goal-1', name: 'Read' } as any);
+            await flushPromises();
+            (Toast.show as any).mock.calls[0][0].onHide();
+        };
+
+        it('announces once the celebration closes, never on top of it', async () => {
+            withRank(9, 150);
+            const instance = buildInstance();
+
+            await checkInAndCloseToast(instance);
+
+            expect(mockRootNavigate).toHaveBeenCalledWith('Celebration', expect.objectContaining({ type: 'streak' }));
+            expect(shownTitles()).not.toContain(RANK_UP);
+
+            celebrationQueue.onDismissed();
+
+            expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+            const rankUpToast = (Toast.show as any).mock.calls.find((call: any[]) => call[0].text1 === RANK_UP)[0];
+            rankUpToast.onPress();
+            expect(instance.props.navigation.navigate).toHaveBeenCalledWith('Leaderboard', {
+                climb: expect.objectContaining({ fromRank: 14, fromPoints: 100 }),
+            });
+        });
+
+        it('waits for the dashboard to regain focus as the celebration closes', async () => {
+            withRank(9, 150);
+            const instance = buildInstance();
+            await checkInAndCloseToast(instance);
+
+            (instance as any).setFocused(false);
+            celebrationQueue.onDismissed();
+            expect(shownTitles()).not.toContain(RANK_UP);
+
+            (instance as any).setFocused(true);
+            instance.handleRankUpRefocus();
+            expect(shownTitles().filter((title: string) => title === RANK_UP)).toHaveLength(1);
+        });
+
+        it('shows nothing if the user has left the dashboard by then', async () => {
+            withRank(9, 150);
+            const instance = buildInstance();
+            await checkInAndCloseToast(instance);
+
+            (instance as any).setFocused(false);
+            const now = jest.spyOn(Date, 'now');
+            now.mockReturnValue(1_000_000);
+            celebrationQueue.onDismissed();
+
+            // They came back to the dashboard much later, from somewhere else.
+            now.mockReturnValue(1_000_000 + 60_000);
+            (instance as any).setFocused(true);
+            instance.handleRankUpRefocus();
+            instance.showPendingRankUp();
+            now.mockRestore();
+
+            expect(shownTitles()).not.toContain(RANK_UP);
+        });
     });
 
     it('stays quiet when the rank did not improve', async () => {

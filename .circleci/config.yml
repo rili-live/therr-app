@@ -377,16 +377,27 @@ jobs:
           # the `therr-internal` submit profile in eas.json. Requires the Google
           # Play service-account key to be configured on EAS (already done).
           #
-          # no_output_timeout: see the habits job below — EAS queues silently and
-          # CircleCI's 10m default kills the step on any non-trivial queue wait.
-          no_output_timeout: 40m
+          # --no-wait: the job proves only that EAS accepted the build and
+          # registered its auto-submission, then exits with the build and
+          # submission URLs in the log. eas-cli creates the submission before
+          # it decides whether to wait, and EAS fires it server-side when the
+          # build finishes. Waiting used to hold this executor silently through
+          # the EAS queue until CircleCI's no-output timeout (40m) killed it,
+          # so the job went red on builds that reached Play (#3440). A build
+          # that EAS rejects at creation (EXPO_TOKEN, quota, credentials) still
+          # fails the job, because eas-cli exits non-zero before printing a URL.
+          #
+          # Green here means "queued", not "on Play". The real outcome is on the
+          # build URL printed below (expo.dev → Builds), or from
+          # `eas build:list --platform android --limit 3` in TherrMobile/.
           command: |
             cd TherrMobile
             eas build \
               --platform android \
               --profile therr-internal \
               --non-interactive \
-              --auto-submit
+              --auto-submit \
+              --no-wait
   eas_build_habits_android:
     docker:
       - image: cimg/node:24.12.0
@@ -442,21 +453,26 @@ jobs:
           # releaseStatus: draft). Requires the Google Play service-account key to
           # be configured on EAS for the Friends with Habits project.
           #
-          # no_output_timeout: EAS builds queue before they run, and the CLI
-          # prints nothing while waiting in the queue. CircleCI's default
-          # no-output timeout is 10 minutes, which kills this step on any
-          # non-trivial queue wait even though the build itself succeeds. 40m
-          # covers a long queue plus the ~15-20m Android build. Note the
-          # submission is registered with EAS server-side at build-creation
-          # time, so a killed CLI does not cancel the Play upload.
-          no_output_timeout: 40m
+          # --no-wait: same as eas_build_therr_android (#3440). The job proves
+          # only that EAS accepted the build and registered its auto-submission,
+          # then exits with the build and submission URLs in the log. Waiting
+          # held the executor silently through the EAS queue until the 40m
+          # no-output timeout killed it, so the job went red on builds that
+          # reached Play (jobs 25611, 25750). A build EAS rejects at creation
+          # (EXPO_TOKEN, quota, credentials) still fails the job.
+          #
+          # Green here means "queued", not "on Play". The real outcome is on the
+          # build URL printed below (expo.dev → Builds), or run
+          # `node _bin/niche-android-release.js watch <merge-sha>`
+          # (/niche-android-release), which reads the EAS build's status.
           command: |
             cd TherrMobile
             eas build \
               --platform android \
               --profile habits-internal \
               --non-interactive \
-              --auto-submit
+              --auto-submit \
+              --no-wait
 
   deploy:
     docker:

@@ -3,19 +3,23 @@ import {
 } from '@jest/globals';
 
 /**
- * The habits dashboard absorbed the pacts list, so `initialTab` — which used to
- * select a segment on a screen of its own — now has to survive the merge.
+ * The habits dashboard's segmented control used to hold four segments — Habits,
+ * Invites, Sent and All — mixing a habit list with three pact inboxes. It now
+ * filters only the habit list (To do, Done, All), and pacts live in a view of
+ * their own behind the header's Pacts button.
  *
- * Two things are pinned here because breaking either is silent:
+ * What is pinned here, because breaking any of it is silent:
  *
- *   1. `initialTab: 'active'` still resolves. That was the pacts list's name for
- *      the segment the Habits segment replaced, and it is what an in-flight push
- *      notification or a warm navigation state carries across an upgrade. An
- *      unrecognised value must land on Habits, not on a blank list.
- *   2. Opening onto a pact segment bypasses `PactOnboardingGuard`. A user with a
+ *   1. Every `initialTab` value already in the wild still resolves. Push
+ *      routing, the tab bar badge and in-flight notifications send 'habits',
+ *      'active', 'pending', 'outgoing' and 'all'. An unrecognised value must
+ *      land on To do, not on a blank list, and the three pact values must land
+ *      on the Pacts view, which lists all three.
+ *   2. Opening onto the Pacts view bypasses `PactOnboardingGuard`. A user with a
  *      pact invite waiting has not "started" by the guard's tests, so a blanket
  *      gate answers the notification telling them they have an invite with the
  *      onboarding overlay — and swallows the invite entirely.
+ *   3. The filter counts are the header ring's numbers, so the two never disagree.
  */
 
 jest.mock('react-native-toast-message', () => ({
@@ -61,9 +65,21 @@ jest.mock('react-native-permissions', () => ({
     RESULTS: { GRANTED: 'granted', DENIED: 'denied', BLOCKED: 'blocked' },
 }));
 
+// Reaches the socket, which reads config the stub below leaves out.
+jest.mock('../../main/redux/actions/UsersActions', () => ({ __esModule: true, default: {} }));
+
+// Pacts on, so the Pacts view and the invite banner are reachable.
+jest.mock('../../main/utilities/getConfig', () => ({
+    __esModule: true,
+    default: () => ({ featureFlags: { ENABLE_PACTS: true } }),
+}));
+
 // Imported after the mocks above deliberately — the screen pulls in a chain of
 // native modules at import time.
-import { HabitsDashboard, normalizeInitialTab, TAB_LABEL_KEYS } from '../../main/routes/Habits/Dashboard';
+import {
+    HABIT_FILTERS, HabitsDashboard, normalizeInitialTab, TAB_LABEL_KEYS,
+} from '../../main/routes/Habits/Dashboard';
+import translator from '../../main/utilities/translator';
 
 const buildInstance = (initialTab?: string, habitsOverrides: any = {}) => {
     const props: any = {
@@ -96,20 +112,31 @@ const buildInstance = (initialTab?: string, habitsOverrides: any = {}) => {
 };
 
 describe('normalizeInitialTab', () => {
-    it('keeps the pacts list\'s old "active" tab working', () => {
-        expect(normalizeInitialTab('active')).toBe('habits');
+    it('passes through the views that exist', () => {
+        expect(normalizeInitialTab('todo')).toBe('todo');
+        expect(normalizeInitialTab('done')).toBe('done');
+        expect(normalizeInitialTab('allHabits')).toBe('allHabits');
+        expect(normalizeInitialTab('pacts')).toBe('pacts');
     });
 
-    it('passes through the segments that still exist', () => {
-        expect(normalizeInitialTab('pending')).toBe('pending');
-        expect(normalizeInitialTab('outgoing')).toBe('outgoing');
-        expect(normalizeInitialTab('all')).toBe('all');
-        expect(normalizeInitialTab('habits')).toBe('habits');
+    it('sends the old habit segments to To do', () => {
+        // 'habits' is what the tab bar and most push routing send; 'active' is the
+        // even older pacts-list name an in-flight notification can still carry.
+        expect(normalizeInitialTab('habits')).toBe('todo');
+        expect(normalizeInitialTab('active')).toBe('todo');
     });
 
-    it('falls back to habits for an absent or unrecognised value', () => {
-        expect(normalizeInitialTab()).toBe('habits');
-        expect(normalizeInitialTab('nonsense')).toBe('habits');
+    it('sends every old pact segment to the Pacts view, which lists all three', () => {
+        expect(normalizeInitialTab('pending')).toBe('pacts');
+        expect(normalizeInitialTab('outgoing')).toBe('pacts');
+        // 'all' meant every pact, finished ones included — the renew notification
+        // relies on it — never "all habits".
+        expect(normalizeInitialTab('all')).toBe('pacts');
+    });
+
+    it('falls back to To do for an absent or unrecognised value', () => {
+        expect(normalizeInitialTab()).toBe('todo');
+        expect(normalizeInitialTab('nonsense')).toBe('todo');
     });
 });
 
@@ -118,81 +145,208 @@ describe('HabitsDashboard onboarding guard bypass', () => {
         jest.clearAllMocks();
     });
 
-    it('bypasses the guard when opened onto a pact segment', () => {
-        ['pending', 'outgoing', 'all'].forEach((tab) => {
+    it('bypasses the guard when opened onto the Pacts view, by any of its names', () => {
+        ['pending', 'outgoing', 'all', 'pacts'].forEach((tab) => {
             expect(buildInstance(tab).isOnboardingBypassed()).toBe(true);
         });
     });
 
-    it('keeps the guard for the habits segment and for a plain visit', () => {
+    it('keeps the guard for the habit list and for a plain visit', () => {
         expect(buildInstance('habits').isOnboardingBypassed()).toBe(false);
+        expect(buildInstance('todo').isOnboardingBypassed()).toBe(false);
         expect(buildInstance().isOnboardingBypassed()).toBe(false);
-        // The tab bar's own default — a user with active pacts lands here.
         expect(buildInstance('active').isOnboardingBypassed()).toBe(false);
     });
 
-    it('opens on the segment it was asked for', () => {
-        expect(buildInstance('outgoing').state.activeTab).toBe('outgoing');
-        expect(buildInstance().state.activeTab).toBe('habits');
+    it('opens on the view it was asked for', () => {
+        expect(buildInstance('outgoing').state.activeTab).toBe('pacts');
+        expect(buildInstance().state.activeTab).toBe('todo');
     });
 });
 
 /**
- * The segment labelled "Pending" used to render `pages.pacts.status.pending` —
- * the exact string the pact status badge renders. One screen therefore used the
- * word twice with two meanings: the segment meant "waiting on you", the badge
- * meant "not started yet". A user holding two sent invites saw an empty
- * "Pending" segment beside an "All" segment listing two pacts badged "Pending",
- * which is the confusion these cases exist to prevent recurring.
+ * The invites segment once rendered `pages.pacts.status.pending` — the same
+ * string as the pact status badge — so one screen used "Pending" with two
+ * meanings. The filters are named for the habit list alone now; keep them
+ * distinct from each other and from any pact status.
  */
-describe('HabitsDashboard segment labels', () => {
-    it('does not name the invites segment after a pact status', () => {
-        const instance: any = buildInstance();
-        const labelKeys = Object.values(TAB_LABEL_KEYS);
+describe('HabitsDashboard filter labels', () => {
+    it('names the three habit filters, and nothing after a pact status', () => {
+        expect(HABIT_FILTERS).toEqual(['todo', 'done', 'allHabits']);
+        const labelKeys = HABIT_FILTERS.map((tab) => TAB_LABEL_KEYS[tab]);
 
-        expect(TAB_LABEL_KEYS.pending).toBe('pages.pacts.invitesTabLabel');
+        expect(labelKeys.every(Boolean)).toBe(true);
         expect(labelKeys).not.toContain('pages.pacts.status.pending');
-        expect(instance).toBeTruthy();
+        expect(new Set(labelKeys).size).toBe(labelKeys.length);
     });
 
-    it('gives every segment a distinct label key', () => {
-        const labelKeys = Object.values(TAB_LABEL_KEYS);
-
-        expect(new Set(labelKeys).size).toBe(labelKeys.length);
+    it('has every filter and Pacts string in all three locales', () => {
+        const keys = [
+            ...HABIT_FILTERS.map((tab) => TAB_LABEL_KEYS[tab]),
+            'pages.habits.dashboardAllDone',
+            'pages.habits.filterEmpty.todoTitle',
+            'pages.habits.filterEmpty.doneTitle',
+            'pages.habits.filterEmpty.nothingDueTitle',
+            'pages.habits.pactsView.title',
+            'pages.habits.pactsView.needsAnswer',
+            'pages.habits.pactsView.waitingOnFriends',
+            'pages.habits.pactsView.allPacts',
+            'pages.habits.inviteBanner.title',
+            'pages.habits.inviteBanner.join',
+            'pages.habits.inviteBanner.notNow',
+            'pages.habits.pactsButtonAccessibilityWithInvites',
+        ];
+        ['en-us', 'es', 'fr-ca'].forEach((locale) => {
+            keys.forEach((key) => {
+                const value = translator(locale, key, { count: 2, name: 'Sam', habitName: 'Read', days: 30 });
+                expect(value).not.toContain(key);
+                expect(value).not.toMatch(/\{/);
+            });
+        });
     });
 });
 
-describe('HabitsDashboard segment counts', () => {
+const DAY = { status: 'completed' };
+const habitsFixture = {
+    habitGoals: [
+        { id: 'done-today', name: 'Meditate' },
+        { id: 'open-1', name: 'Read' },
+        { id: 'open-2', name: 'Walk' },
+        // Its weekly target is already met, with no check-in today: neither to do nor done today.
+        { id: 'met-early', name: 'Swim' },
+    ],
+    userHabits: [
+        { habitGoalId: 'met-early', status: 'active', weekProgress: { urgency: 'met', target: 3, completed: 3 } },
+    ],
+    todayCheckins: [{ habitGoalId: 'done-today', ...DAY }],
+};
+
+const habitIds = (rows: any[]) => rows.filter((row) => row.kind === 'habit').map((row) => row.entry.goal.id);
+
+describe('HabitsDashboard habit filters', () => {
+    it('counts To do and Done as the header ring does', () => {
+        const instance: any = buildInstance(undefined, habitsFixture);
+        const { done, total } = instance.getTodayProgress(instance.getHabitsByPactState().live);
+
+        expect(instance.getTabCount('done')).toBe(done);
+        expect(instance.getTabCount('todo')).toBe(total - done);
+        expect(instance.getTabCount('todo')).toBe(2);
+        expect(instance.getTabCount('done')).toBe(1);
+        expect(instance.getTabCount('allHabits')).toBe(4);
+    });
+
+    it('lists only what is still open under To do', () => {
+        const instance: any = buildInstance(undefined, habitsFixture);
+
+        expect(habitIds(instance.getHabitsRows('todo')).sort()).toEqual(['open-1', 'open-2']);
+    });
+
+    it('lists only today\'s check-ins under Done', () => {
+        const instance: any = buildInstance(undefined, habitsFixture);
+
+        expect(habitIds(instance.getHabitsRows('done'))).toEqual(['done-today']);
+    });
+
+    it('keeps every habit under All', () => {
+        const instance: any = buildInstance(undefined, habitsFixture);
+
+        expect(habitIds(instance.getHabitsRows('allHabits')).sort()).toEqual(['done-today', 'met-early', 'open-1', 'open-2']);
+    });
+
+    it('keeps a just-checked-in habit on To do while it settles', () => {
+        const instance: any = buildInstance(undefined, habitsFixture);
+        instance.orderHold = { goalIds: ['open-1', 'done-today'], settlingGoalIds: ['done-today'] };
+
+        expect(habitIds(instance.getHabitsRows('todo'))).toContain('done-today');
+    });
+
+    it('hands back the same filtered list while nothing it reads has moved', () => {
+        const instance: any = buildInstance(undefined, habitsFixture);
+
+        expect(instance.getHabitsRows('todo')).toBe(instance.getHabitsRows('todo'));
+    });
+});
+
+describe('HabitsDashboard Pacts view', () => {
     const pact = (overrides: any = {}) => ({
-        id: 'p1', status: 'pending', creatorUserId: 'me', ...overrides,
+        id: 'p1', status: 'pending', creatorUserId: 'me', createdAt: '2026-12-01T00:00:00Z', ...overrides,
     });
 
-    it('counts received invites on the invites segment', () => {
+    it('lists invites to answer, then invites sent, then the rest, each once', () => {
+        const received = pact({ id: 'in1', creatorUserId: 'them' });
+        const instance: any = buildInstance('pacts', {
+            pendingInvites: [received],
+            pacts: [received, pact({ id: 'sent1' }), pact({ id: 'live1', status: 'active' })],
+        });
+        const rows = instance.getPactsRows();
+
+        expect(rows.map((row: any) => row.key)).toEqual([
+            'section-incoming', 'incoming-in1',
+            'section-outgoing', 'outgoing-sent1',
+            'section-other', 'pact-live1',
+        ]);
+    });
+
+    it('badges the Pacts button with invites waiting on the user only', () => {
         const instance: any = buildInstance(undefined, {
             pendingInvites: [pact({ id: 'in1', creatorUserId: 'them' })],
+            pacts: [pact({ id: 'sent1' }), pact({ id: 'sent2' })],
         });
 
-        expect(instance.getTabCount('pending')).toBe(1);
+        expect(instance.getPactInviteCount()).toBe(1);
     });
 
-    it('counts sent invites on the sent segment', () => {
-        const instance: any = buildInstance(undefined, {
-            pacts: [pact({ id: 'a' }), pact({ id: 'b' }), pact({ id: 'c', creatorUserId: 'them' })],
-        });
+    it('leaves the Pacts view on Android back instead of leaving the screen', () => {
+        const instance: any = buildInstance('pacts');
+        instance.props.navigation.isFocused = () => true;
+        instance.setState = jest.fn();
 
-        expect(instance.getTabCount('outgoing')).toBe(2);
+        expect(instance.handleHardwareBack()).toBe(true);
+        expect(instance.setState).toHaveBeenCalledWith({ activeTab: 'todo' });
     });
 
-    it('leaves Habits and All uncounted', () => {
-        // Habits is the default landing segment and All is a superset of the
-        // other two, so a number on either reports nothing new.
-        const instance: any = buildInstance(undefined, {
-            pacts: [pact()],
-            pendingInvites: [pact({ id: 'in1', creatorUserId: 'them' })],
-            habitGoals: [{ id: 'g1', name: 'Read' }],
+    it('toggles between the habit list and the Pacts view from the header button', () => {
+        const instance: any = buildInstance('todo');
+        instance.setState = jest.fn((partial: any) => {
+            instance.state = { ...instance.state, ...partial };
         });
 
-        expect(instance.getTabCount('habits')).toBe(0);
-        expect(instance.getTabCount('all')).toBe(0);
+        instance.togglePactsView();
+        expect(instance.state.activeTab).toBe('pacts');
+        instance.togglePactsView();
+        expect(instance.state.activeTab).toBe('todo');
+    });
+
+    it('lets back leave the screen from the habit list', () => {
+        const instance: any = buildInstance('todo');
+        instance.props.navigation.isFocused = () => true;
+
+        expect(instance.handleHardwareBack()).toBe(false);
+    });
+});
+
+describe('HabitsDashboard invite banner', () => {
+    const invite = (id: string, createdAt: string) => ({
+        id, status: 'pending', creatorUserId: 'them', createdAt, habitGoalName: 'Read', durationDays: 30,
+    });
+
+    it('offers the oldest invite first', () => {
+        const instance: any = buildInstance(undefined, {
+            pendingInvites: [invite('newer', '2026-12-10T00:00:00Z'), invite('older', '2026-12-01T00:00:00Z')],
+        });
+
+        expect(instance.getBannerInvite().id).toBe('older');
+    });
+
+    it('moves on to the next invite after "Not now", and shows none once all are put off', () => {
+        const instance: any = buildInstance(undefined, {
+            pendingInvites: [invite('a', '2026-12-01T00:00:00Z'), invite('b', '2026-12-02T00:00:00Z')],
+        });
+
+        instance.state = { ...instance.state, dismissedInviteIds: ['a'] };
+        expect(instance.getBannerInvite().id).toBe('b');
+
+        instance.state = { ...instance.state, dismissedInviteIds: ['a', 'b'] };
+        expect(instance.getBannerInvite()).toBeNull();
     });
 });

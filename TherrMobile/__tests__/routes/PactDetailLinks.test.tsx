@@ -63,6 +63,8 @@ jest.mock('react-native-permissions', () => ({
 import Toast from 'react-native-toast-message';
 import { PactsService } from 'therr-react/services';
 import { PactDetail } from '../../main/routes/Pacts/PactDetail';
+import PactTogetherBadge from '../../main/components/Habits/PactTogetherBadge';
+import { PactMomentsObserver } from '../../main/components/Habits/usePactMoments';
 
 const CURRENT_USER_ID = 'me';
 
@@ -431,5 +433,74 @@ describe('PactDetail for someone no longer in the pact', () => {
 
         expect(shown).not.toContain('You\'re no longer in this pact');
         expect(shown).toContain(instance.translate('pages.pacts.abandon'));
+    });
+});
+
+/**
+ * #3435: the once-a-day "you both checked in today" moment is claimed when it is first shown, so
+ * it must be on screen when the pact opens, and must not be claimed while the screen is still
+ * arriving.
+ */
+describe('PactDetail together moment', () => {
+    const together = {
+        arrivalIds: [], isTogether: true, playTogether: true, isTogetherJustCompleted: false,
+    };
+
+    it('shows the moment in the partners card, near the top, not in the comparison card', () => {
+        const { instance } = buildInstance();
+        instance.state = { ...instance.state, pactMoments: together, isTransitionDone: true };
+
+        const membersCard = flattenElements(instance.renderMembersCard(PACT, CURRENT_USER_ID));
+        expect(membersCard.filter((el) => el.type === PactTogetherBadge)).toHaveLength(1);
+
+        const screen = flattenElements(instance.render());
+        // Exactly once on the whole screen, so the comparison card no longer carries it.
+        expect(screen.filter((el) => el.type === PactTogetherBadge)).toHaveLength(1);
+        expect(screen.filter((el) => el.type === PactMomentsObserver)).toHaveLength(1);
+    });
+
+    it('claims the moments only once the screen has finished arriving', () => {
+        jest.useFakeTimers();
+        let onTransitionEnd: (event: any) => void = () => {};
+        const { instance, props } = buildInstance();
+        props.navigation.addListener = jest.fn((name: string, handler: any) => {
+            if (name === 'transitionEnd') {
+                onTransitionEnd = handler;
+            }
+            return jest.fn();
+        });
+        instance.setState = jest.fn((partial: any) => {
+            instance.state = { ...instance.state, ...partial };
+        }) as any;
+
+        instance.componentDidMount();
+        expect(flattenElements(instance.render()).filter((el) => el.type === PactMomentsObserver)).toHaveLength(0);
+
+        // The transition of the screen being left does not count.
+        onTransitionEnd({ data: { closing: true } });
+        expect(instance.state.isTransitionDone).toBe(false);
+
+        onTransitionEnd({ data: { closing: false } });
+        expect(instance.state.isTransitionDone).toBe(true);
+        expect(flattenElements(instance.render()).filter((el) => el.type === PactMomentsObserver)).toHaveLength(1);
+
+        instance.componentWillUnmount();
+        jest.useRealTimers();
+    });
+
+    it('starts anyway when no transition event arrives', () => {
+        jest.useFakeTimers();
+        const { instance } = buildInstance();
+        instance.setState = jest.fn((partial: any) => {
+            instance.state = { ...instance.state, ...partial };
+        }) as any;
+
+        instance.componentDidMount();
+        expect(instance.state.isTransitionDone).toBe(false);
+        jest.advanceTimersByTime(1000);
+        expect(instance.state.isTransitionDone).toBe(true);
+
+        instance.componentWillUnmount();
+        jest.useRealTimers();
     });
 });

@@ -78,6 +78,11 @@ export interface IPactDetailProps extends IStoreProps {
 interface IPactDetailState {
     /** Partner moments to play on this visit (#3423), from `PactMomentsObserver`. */
     pactMoments?: IPactMoments;
+    /**
+     * The screen has finished sliding in. The partner moments are claimed only after this, so a
+     * once-a-day moment is never spent while the screen is still arriving (#3435).
+     */
+    isTransitionDone: boolean;
     isRefreshing: boolean;
     isActionLoading: boolean;
     isPledgeSaving: boolean;
@@ -100,6 +105,12 @@ interface IPactDetailState {
     /** A former member's "ask to join again" request: in flight, or sent this visit. */
     rejoinRequest: 'idle' | 'sending' | 'sent';
 }
+
+/**
+ * Longest the partner moments wait for the screen's `transitionEnd` before starting anyway. The
+ * stack fades screens in (~350 ms); a screen shown without a transition may never send the event.
+ */
+const MOMENTS_TRANSITION_FALLBACK_MS = 800;
 
 const mapStateToProps = (state: any) => ({
     user: state.user,
@@ -129,6 +140,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     private themeMenu = buildMenuStyles();
     private themeModal = buildModalStyles();
     private themeChat = buildChatStyles();
+    private unsubscribeTransitionEnd: (() => void) | null = null;
+    private transitionFallbackTimeout: ReturnType<typeof setTimeout> | null = null;
 
     constructor(props: IPactDetailProps) {
         super(props);
@@ -147,6 +160,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             answeringRequestId: null,
             chatOpenedAt: null,
             rejoinRequest: 'idle',
+            isTransitionDone: false,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -164,7 +178,33 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             title: this.translate('pages.pacts.detailTitle'),
         });
 
+        this.unsubscribeTransitionEnd = this.props.navigation.addListener?.('transitionEnd', (event: any) => {
+            if (!event?.data?.closing) {
+                this.markTransitionDone();
+            }
+        }) || null;
+        this.transitionFallbackTimeout = setTimeout(this.markTransitionDone, MOMENTS_TRANSITION_FALLBACK_MS);
+
         this.handleRefresh();
+    };
+
+    componentWillUnmount() {
+        this.unsubscribeTransitionEnd?.();
+        this.unsubscribeTransitionEnd = null;
+        if (this.transitionFallbackTimeout) {
+            clearTimeout(this.transitionFallbackTimeout);
+            this.transitionFallbackTimeout = null;
+        }
+    }
+
+    markTransitionDone = () => {
+        if (this.transitionFallbackTimeout) {
+            clearTimeout(this.transitionFallbackTimeout);
+            this.transitionFallbackTimeout = null;
+        }
+        if (!this.state.isTransitionDone) {
+            this.setState({ isTransitionDone: true });
+        }
     };
 
     getPact = (): IPact | undefined => {
@@ -955,6 +995,18 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                 <Text style={this.themeHabits.styles.streakWidgetTitle}>
                     {this.translate('pages.pacts.partnersTitle')}
                 </Text>
+                {/* Here, high on the screen, and not in the comparison card further down: the
+                    moment plays once a day, so it has to be on screen when the pact opens (#3435). */}
+                {this.state.pactMoments?.isTogether && pact.status === 'active' && (
+                    <PactTogetherBadge
+                        members={(pact.members || []).filter((m) => m.status === 'active')}
+                        play={this.state.pactMoments.playTogether}
+                        isPending={this.state.pactMoments.isTogetherPending}
+                        afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
+                        colors={this.themeHabits.colors}
+                        translate={this.translate}
+                    />
+                )}
                 {otherMembers.map((member, index) => (
                     <PactMemberRow
                         key={member.id || member.userId}
@@ -1281,7 +1333,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             />
                         ) : null}
 
-                        {!formerMember && !!currentUserId && (
+                        {!formerMember && !!currentUserId && this.state.isTransitionDone && (
                             <PactMomentsObserver
                                 pact={pact}
                                 currentUserId={currentUserId}
@@ -1366,16 +1418,6 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                                         },
                                     )}
                                 </View>
-                                {this.state.pactMoments?.isTogether && (
-                                    <PactTogetherBadge
-                                        members={pact.members.filter((m) => m.status === 'active')}
-                                        play={this.state.pactMoments.playTogether}
-                                        isPending={this.state.pactMoments.isTogetherPending}
-                                        afterCheckin={this.state.pactMoments.isTogetherJustCompleted}
-                                        colors={this.themeHabits.colors}
-                                        translate={this.translate}
-                                    />
-                                )}
                             </View>
                         )}
 
