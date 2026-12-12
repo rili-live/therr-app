@@ -365,4 +365,63 @@ describe('Leaderboard screen — bringing the climbing row on screen', () => {
         expect(playingClimb()).toMatchObject({ toRank: 30, slots: 5 });
         await act(async () => { component.unmount(); });
     });
+
+    // A tab tapped while the climb waits for its row moves to a board the climb was not planned on (#3454).
+    const tapTab = (component: renderer.ReactTestRenderer, labelKey: string) => {
+        const label = translator('en-us', labelKey);
+        let node: any = component.root.findAll((n) => n.type === Text && n.props.children === label)[0];
+        while (node && !node.props.onPress) {
+            node = node.parent;
+        }
+        return act(async () => { node.props.onPress(); await Promise.resolve(); });
+    };
+
+    it.each([
+        'pages.leaderboard.tabs.allTime',
+        'pages.leaderboard.tabs.friends',
+    ])('plays no climb when %s is tapped while it waits for its row', async (labelKey) => {
+        const {
+            component, scrollToIndex, reportVisible, playingClimb,
+        } = await renderBoard({ climb: climbFromBelow });
+        reportVisible(0, 8);
+
+        await act(async () => { jest.advanceTimersByTime(50); });
+        await tapTab(component, labelKey);
+        await act(async () => { await Promise.resolve(); });
+        await act(async () => { jest.advanceTimersByTime(2000); });
+
+        expect(scrollToIndex).not.toHaveBeenCalled();
+        expect(playingClimb()).toBeNull();
+        await act(async () => { component.unmount(); });
+    });
+
+    it('plays no climb when a tab is tapped after the scroll began', async () => {
+        const {
+            component, scrollToIndex, reportVisible, playingClimb,
+        } = await renderBoard({ climb: climbFromBelow });
+        reportVisible(0, 8);
+
+        await act(async () => { jest.advanceTimersByTime(200); });
+        expect(scrollToIndex).toHaveBeenCalledTimes(1);
+        await tapTab(component, 'pages.leaderboard.tabs.allTime');
+        await act(async () => { await Promise.resolve(); });
+        await act(async () => { jest.advanceTimersByTime(2000); });
+
+        expect(playingClimb()).toBeNull();
+        await act(async () => { component.unmount(); });
+    });
+
+    it('still plays the climb when the tab tapped is the board already showing', async () => {
+        const {
+            component, reportVisible, playingClimb,
+        } = await renderBoard({ climb: climbFromBelow });
+        reportVisible(0, 8);
+
+        await act(async () => { jest.advanceTimersByTime(50); });
+        await tapTab(component, 'pages.leaderboard.tabs.everyone');
+        await act(async () => { jest.advanceTimersByTime(700); });
+
+        expect(playingClimb()).toMatchObject({ toRank: 30, slots: 5 });
+        await act(async () => { component.unmount(); });
+    });
 });
