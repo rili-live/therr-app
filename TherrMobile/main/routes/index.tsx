@@ -26,6 +26,7 @@ import HabitsFeed from './HabitsFeed';
 import ApiAccess from './ApiAccess';
 import AchievementClaim from './Achievements/AchievementClaim';
 import HabitBuddy from './HabitBuddy';
+import BuddyQuest from './BuddyQuest';
 import Leaderboard from './Leaderboard';
 import Drops from './Drops';
 import CreateDrop from './Drops/CreateDrop';
@@ -172,6 +173,17 @@ const routes: RouteConfig<
         component: HabitBuddy,
         options: () => ({
             title: 'Habit Buddy',
+            requiredFeatures: [FeatureFlags.ENABLE_ACHIEVEMENTS],
+            access: AccessPresets.EMAIL_VERIFIED,
+        }),
+    },
+    {
+        // The habit buddy's mini game, opened only from the Habit Buddy screen (Friends with
+        // Habits). The hero is the buddy at its growth stage, so it shares that screen's gate.
+        name: 'BuddyQuest',
+        component: BuddyQuest,
+        options: () => ({
+            title: 'Buddy Quest',
             requiredFeatures: [FeatureFlags.ENABLE_ACHIEVEMENTS],
             access: AccessPresets.EMAIL_VERIFIED,
         }),
