@@ -65,6 +65,8 @@ import {
 } from './pactState';
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
+import OpenPactsEntryCard from '../../components/Habits/OpenPactsEntryCard';
+import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
 import { CHECKIN_SETTLE_MS } from '../../components/Motion/motion';
 import SlidingCell from '../../components/Motion/SlidingCell';
 import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
@@ -239,6 +241,8 @@ interface IHabitsDashboardState {
     /** Bumped by a check-in made on this screen; the header's companion hops, or dances on the last. */
     companionHopSignal: number;
     companionDanceSignal: number;
+    /** Whether the open-pacts entry card may show; see utilities/openPactsSupport. */
+    isOpenPactSupported: boolean;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -357,6 +361,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             isRepairingStreak: false,
             companionHopSignal: 0,
             companionDanceSignal: 0,
+            isOpenPactSupported: false,
         };
 
         this.theme = buildStyles(props.user.settings?.mobileThemeName);
@@ -389,6 +394,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         this.handleRefresh();
         this.loadStreakRepairOffer();
+        this.loadOpenPactsSupport();
 
         // The companion's growth needs the account's age, which older sessions never stored. Without
         // it every account reads as brand new and the header shows too young a chameleon.
@@ -1199,6 +1205,50 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     handleCreatePact = () => {
         const { navigation } = this.props;
         navigation.navigate('CreatePactInvite');
+    };
+
+    /**
+     * Shows the open-pacts entry card only once the server is known to honor open pacts — a build
+     * that reaches users before the API does would otherwise link to a list that is always empty.
+     */
+    loadOpenPactsSupport = () => {
+        const { pacts, activePacts, pendingInvites } = this.props.habits || ({} as any);
+        checkOpenPactsSupported([...(pacts || []), ...(activePacts || []), ...(pendingInvites || [])])
+            .then((isOpenPactSupported) => {
+                if (!this.isUnmounted && isOpenPactSupported) {
+                    this.setState({ isOpenPactSupported });
+                }
+            })
+            .catch(() => {});
+    };
+
+    handleBrowseOpenPacts = () => {
+        logAppEvent('habit_open_pacts_entry_tap', { userId: this.props.user?.details?.id, action: 'browse', source: 'dashboard' });
+        this.props.navigation.navigate('OpenPacts');
+    };
+
+    handleCreateOpenPact = () => {
+        logAppEvent('habit_open_pacts_entry_tap', { userId: this.props.user?.details?.id, action: 'create', source: 'dashboard' });
+        this.props.navigation.navigate('CreatePactInvite', { mode: 'open' });
+    };
+
+    /** Below every segment's list (or its empty state), so it never pushes today's habits down. */
+    renderListFooter = () => {
+        if (!this.state.isOpenPactSupported || !this.arePactsEnabled() || !this.state.hasFetched) {
+            return null;
+        }
+
+        return (
+            <View style={this.themeHabits.styles.dashboardSection}>
+                <OpenPactsEntryCard
+                    onBrowse={this.handleBrowseOpenPacts}
+                    onCreate={this.handleCreateOpenPact}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
+                    testID="dashboard-open-pacts-entry"
+                />
+            </View>
+        );
     };
 
     // The Sent-tab card's "invite someone else" recovery path adds people to the
@@ -2436,6 +2486,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         extraData={extraData}
                         ListHeaderComponent={isHabitsTab ? this.renderHabitsListHeader : undefined}
                         ListEmptyComponent={this.renderEmptyStateOrLoader}
+                        ListFooterComponent={this.renderListFooter}
                         refreshControl={
                             <RefreshControl
                                 refreshing={isRefreshing}
