@@ -993,6 +993,13 @@ usersServiceRouter.post('/habits/daily-streak/me/celebrated', handleServiceReque
     method: 'post',
 }));
 
+// HABITS — Buddy Quest, the habit buddy's mini game. A won game pays one bonus point, at most
+// once per local day (the server picks the day); the game itself runs on the device.
+usersServiceRouter.post('/habits/buddy-quest/me/completed', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+
 // HABITS — Weekly recap. Read-only view over the daily-streak ledger for one
 // Monday–Sunday week; `weekStart` and `timeZone` ride along as query params.
 usersServiceRouter.get('/habits/weekly-recap/me', handleServiceRequest({
