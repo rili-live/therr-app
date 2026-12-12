@@ -1,7 +1,7 @@
 Nouveautés :
-• Trouve des pactes ouverts sur ton tableau de bord : joins-en un ou publie le tien
-• Créer un pacte ouvert t'y mène directement, sans partenaire à choisir
-• Ta montée au classement défile à l'écran pour que tu la voies
-• Monter au classement attend maintenant la célébration de ta série
-• Quand toi et ton partenaire avez fini aujourd'hui, ça s'affiche en haut du pacte
+• Un tableau de bord plus clair : filtre tes habitudes par À faire, Faites ou Toutes
+• Les pactes et invitations sont sous le bouton Pactes; une nouvelle invitation s'affiche en haut
+• Ton caméléon apparaît quand toutes tes habitudes du jour sont faites
+• Trouve ou crée des pactes ouverts depuis ton tableau de bord
+• Regarde ta montée au classement, même après la célébration de ta série
 • Les liens d'invitation ouverts à l'inscription fonctionnent une fois ton profil enregistré

@@ -1,7 +1,7 @@
 What's new:
-• Find open pacts from your dashboard: join one, or post your own for anyone to ask to join
-• Starting an open pact takes you straight there, no partner to pick
-• Your leaderboard climb scrolls into view so you see it happen
-• Moving up the leaderboard now waits for your streak celebration instead of being skipped
-• When you and your partner both finish today, it shows at the top of your pact
-• Pact invite links opened mid-signup now work once your profile is saved
+• A cleaner dashboard: filter your habits by To do, Done or All
+• Pacts and invites now live behind the Pacts button, and a new invite shows at the top so you can join in one tap
+• Your chameleon shows up when every habit for today is done
+• Find or start open pacts right from your dashboard
+• Watch your leaderboard climb, even right after a streak celebration
+• Pact invite links opened during signup now work once your profile is saved

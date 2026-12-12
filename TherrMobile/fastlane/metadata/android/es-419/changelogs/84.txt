@@ -1,7 +1,7 @@
 Novedades:
-• Encuentra pactos abiertos en tu panel: únete a uno o publica el tuyo
-• Crear un pacto abierto te lleva directo, sin elegir compañero
-• Tu subida en la clasificación se desplaza a la vista para que la veas
-• Subir en la clasificación ahora espera a la celebración de tu racha
-• Cuando tú y tu compañero cumplen hoy, se ve arriba en tu pacto
+• Un panel más claro: filtra tus hábitos por Pendientes, Hechos o Todos
+• Los pactos y las invitaciones están en el botón Pactos, y una invitación nueva aparece arriba para unirte con un toque
+• Tu camaleón aparece cuando terminas todos tus hábitos del día
+• Encuentra o crea pactos abiertos desde tu panel
+• Mira tu subida en la clasificación, incluso después de celebrar tu racha
 • Los enlaces de invitación abiertos al registrarte funcionan al guardar tu perfil
