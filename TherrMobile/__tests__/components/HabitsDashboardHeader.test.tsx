@@ -17,7 +17,8 @@ import translator from '../../main/utilities/translator';
 
 /**
  * The Habits dashboard header (#3425): greeting, today ring, and the Pacts button. The companion
- * takes the ring's place once every habit due today is checked in.
+ * takes the ring's place once every habit due today is checked in. Under the greeting, the streak
+ * and league line that replaced the progress card (#3445).
  */
 
 const themeHabits = buildStyles('light') as any;
@@ -164,15 +165,126 @@ describe('HabitsDashboardHeader', () => {
         expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
     });
 
+    describe('progress line under the greeting (#3445)', () => {
+        const part = (root: any, testID: string) => root.findAll(
+            (node: any) => node.props.testID === testID && typeof node.props.onPress === 'function',
+        )[0];
+        const line = (root: any) => root.findAll(
+            (node: any) => node.props.testID === 'dashboard-progress-line' && typeof node.type === 'string',
+        );
+        // The flame is a font icon, drawn through `Text` too; the words are the string children.
+        const words = (node: any) => texts(node).filter((child: any) => typeof child === 'string' && child.length > 1);
+        const leagueProps = {
+            leaderboardLabel: '#2 Jade League',
+            leaderboardAccessibilityLabel: '#2 in Jade League. 340 XP · See the leaderboard',
+            onPressLeaderboard: jest.fn(),
+        };
+
+        it('shows the streak and the league rank, each opening its own screen', () => {
+            const onPressStreak = jest.fn();
+            const onPressLeaderboard = jest.fn();
+            const root = mount({
+                streakDays: 63, onPressStreak, ...leagueProps, onPressLeaderboard,
+            } as any);
+
+            const streak = part(root, 'dashboard-progress-line-streak');
+            const league = part(root, 'dashboard-progress-line-leaderboard');
+            expect(words(streak)).toEqual(['63-day streak']);
+            expect(words(league)).toEqual(['#2 Jade League']);
+            expect(streak.props.accessibilityRole).toBe('button');
+            expect(streak.props.accessibilityLabel).toBe('Overall streak: 63 days');
+            expect(streak.props.accessibilityHint).toBe('Opens your streak calendar and streak freezes');
+            expect(league.props.accessibilityLabel).toBe('#2 in Jade League. 340 XP · See the leaderboard');
+
+            streak.props.onPress();
+            league.props.onPress();
+            expect(onPressStreak).toHaveBeenCalledTimes(1);
+            expect(onPressLeaderboard).toHaveBeenCalledTimes(1);
+        });
+
+        it('gives each half a touch target of at least 44dp', () => {
+            const root = mount({ streakDays: 3, onPressStreak: jest.fn(), ...leagueProps } as any);
+            const lineHeight = themeHabits.styles.dashboardProgressLineStreak.fontSize * 1.2;
+
+            ['dashboard-progress-line-streak', 'dashboard-progress-line-leaderboard'].forEach((testID) => {
+                const { hitSlop } = part(root, testID).props;
+                expect(lineHeight + hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(44);
+            });
+        });
+
+        it('no league: shows the streak alone', () => {
+            const root = mount({ streakDays: 5, onPressStreak: jest.fn() } as any);
+
+            expect(words(part(root, 'dashboard-progress-line-streak'))).toEqual(['5-day streak']);
+            expect(root.findAll((node: any) => node.props.testID === 'dashboard-progress-line-leaderboard')).toHaveLength(0);
+            expect(texts(line(root)[0])).not.toContain('·');
+        });
+
+        it('zero streak: invites to start one instead of reporting "0-day streak"', () => {
+            const root = mount({ streakDays: 0, onPressStreak: jest.fn() } as any);
+            const streak = part(root, 'dashboard-progress-line-streak');
+
+            expect(words(streak)).toEqual(['Check in today to start your streak']);
+            expect(streak.props.accessibilityLabel).toBe('Check in today to start your streak');
+            expect(JSON.stringify(texts(root))).not.toContain('0-day');
+        });
+
+        it('loading: renders nothing rather than a "0" that changes a moment later', () => {
+            // The dashboard passes null until the daily streak summary has loaded, and with no habits.
+            expect(line(mount({ streakDays: null, ...leagueProps } as any))).toHaveLength(0);
+            act(() => component.unmount());
+            expect(line(mount({ ...leagueProps } as any))).toHaveLength(0);
+        });
+
+        it('200% font scale: wraps instead of truncating, and leaves the system scale uncapped', () => {
+            const root = mount({ streakDays: 63, onPressStreak: jest.fn(), ...leagueProps } as any);
+            const [row] = line(root);
+
+            expect(row.props.style.flexWrap).toBe('wrap');
+            row.findAllByType(Text).forEach((node: any) => {
+                expect(node.props.numberOfLines).toBeUndefined();
+                expect(node.props.adjustsFontSizeToFit).toBeUndefined();
+                expect(node.props.maxFontSizeMultiplier).toBeUndefined();
+            });
+            // The separator travels with the league half, so a wrapped line never starts with "·".
+            const league = part(root, 'dashboard-progress-line-leaderboard');
+            const leagueGroup = row.findAll((node: any) => node.props.style === themeHabits.styles.dashboardProgressLinePart
+                && node.findAll((child: any) => child === league).length > 0)[0];
+            expect(texts(leagueGroup)).toContain('·');
+        });
+
+        it('stays under "All done today!" when the companion takes the ring\'s place', () => {
+            const root = mount({
+                greeting: 'All done today!', done: 3, streakDays: 64, onPressStreak: jest.fn(), ...leagueProps,
+            } as any);
+
+            expect(root.findAllByType(PixelChameleon)).toHaveLength(1);
+            const column = root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardHeaderGreeting)[0];
+            expect(texts(column)[0]).toBe('All done today!');
+            expect(line(column)).toHaveLength(1);
+        });
+
+        it.each(['dark', 'retro'])('draws every part of the line in the %s theme', (themeName) => {
+            const themed = buildStyles(themeName as any) as any;
+            [
+                'dashboardProgressLine', 'dashboardProgressLineStreak', 'dashboardProgressLineFlame',
+                'dashboardProgressLineLeague', 'dashboardProgressLineSeparator', 'dashboardProgressLineText',
+            ].forEach((key) => expect(themed.styles[key]).toBeDefined());
+            expect(themed.styles.dashboardProgressLineStreak.color).not.toBe(themed.styles.dashboardProgressLineText.color);
+        });
+    });
+
     it('has every string in all three locales, and never calls the companion a buddy (#3289)', () => {
         ['en-us', 'es', 'fr-ca'].forEach((locale) => {
             [
                 'dashboardCompanionLabel', 'dashboardCompanionHint', 'dashboardTodayLabel', 'widget.nothingDue',
                 'pactsButtonAccessibility', 'pactsButtonAccessibilityWithInvites', 'dashboardAllDone',
+                'dashboardStreakLine', 'dashboardLeagueLine', 'overallStreakAccessibility', 'overallStreakHint',
+                'widget.streakStart',
             ].forEach((key) => {
                 const fullKey = `pages.habits.${key}`;
                 const value = translator(locale, fullKey, {
-                    stageName: 'X', done: 1, total: 2, count: 2,
+                    stageName: 'X', done: 1, total: 2, count: 2, rank: 2, league: 'X',
                 });
                 expect(value).not.toContain(fullKey);
                 expect(value).not.toMatch(/buddy|compañero|\{/i);

@@ -152,9 +152,20 @@ export const getDisplayedWeekProgress = (
 const getWeekProgressText = (
     weekProgress: IWeekProgress | undefined,
     translate: (key: string, params?: any) => string,
+    isWeekAtRisk = false,
 ): string | null => {
     if (!weekProgress || weekProgress.target >= 7 || weekProgress.target < 1) {
         return null;
+    }
+
+    // "1 of 3 · 2 days left this week" (#3446): the days left are what make the week urgent, so
+    // they join the tally only while it is. Otherwise "1 of 3 with 6 days left" would read as
+    // loudly as "1 of 3 with 2".
+    if (isWeekAtRisk && !weekProgress.isMet) {
+        const params = { done: weekProgress.done, target: weekProgress.target, count: weekProgress.daysLeft };
+        return weekProgress.daysLeft > 1
+            ? translate('pages.habits.cadence.weekProgressDaysLeft', params)
+            : translate('pages.habits.cadence.weekProgressLastDay', params);
     }
 
     const key = weekProgress.isMet
@@ -175,6 +186,61 @@ export const getRiskKey = (risk: HabitRisk, currentStreak: number, cadenceKind?:
     }
     return `pages.habits.risk.${risk}`;
 };
+/**
+ * Which outline the card wears. Only the two risks that ask for a check-in *today* — a streak
+ * that ends tonight, a week that needs today — earn one (#3446). "Running out of days" keeps its
+ * line of text but not the outline: the week's segments already show how much is left, and an
+ * outline on every card with a quota to meet stops meaning anything.
+ */
+export const getOutlineTone = (
+    risk: HabitRisk | undefined,
+    riskTone: 'danger' | 'warning' | null,
+): 'danger' | 'warning' | null => (risk === 'dueSoon' ? null : riskTone);
+
+/**
+ * The week as segments, one per check-in the cadence asks for, with the tally beside them so the
+ * state is never carried by fill alone (WCAG 1.4.1). Only for a target under seven: a daily
+ * habit's progress is its streak. Check-ins past the target fill every segment, no more.
+ */
+const renderWeekSegments = (
+    weekProgress: IWeekProgress,
+    text: string,
+    isAtRisk: boolean,
+    themeHabits: IHabitCardProps['themeHabits'],
+) => {
+    const { styles } = themeHabits;
+    const filled = Math.min(weekProgress.done, weekProgress.target);
+
+    return (
+        <View
+            style={styles.habitCardWeekRow}
+            accessible
+            accessibilityRole="progressbar"
+            accessibilityLabel={text}
+            accessibilityValue={{ min: 0, max: weekProgress.target, now: filled }}
+            testID="habit-card-week-segments"
+        >
+            <View style={styles.habitCardWeekSegments}>
+                {Array.from({ length: weekProgress.target }, (_, index) => (
+                    <View
+                        key={index}
+                        testID={index < filled ? 'habit-card-week-segment-filled' : 'habit-card-week-segment'}
+                        style={[
+                            styles.habitCardWeekSegment,
+                            index < filled && (weekProgress.isMet
+                                ? styles.habitCardWeekSegmentMet
+                                : styles.habitCardWeekSegmentFilled),
+                        ]}
+                    />
+                ))}
+            </View>
+            <Text style={[styles.habitCardWeekText, isAtRisk && styles.habitCardWeekTextAtRisk]}>
+                {text}
+            </Text>
+        </View>
+    );
+};
+
 const HabitCard: React.FC<IHabitCardProps> = ({
     habitGoal,
     todayCheckin,
@@ -201,7 +267,6 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     const isPaused = pausedStreakCount !== undefined && pausedStreakCount !== null && !isCompleted;
     const showSoloOrArchive = isAwaitingPartner && !!onContinueSolo && !!onArchive;
     const displayedWeekProgress = getDisplayedWeekProgress(weekProgress, isCompleted);
-    const weekProgressText = getWeekProgressText(displayedWeekProgress, translate);
     // Done wins: an optimistic check-in lands before the list re-sorts, and the card must stop
     // warning the moment it does.
     // A streak the freezes can no longer save is gone, not "at risk" (#3285). The server already
@@ -211,14 +276,22 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     const riskText = riskTone && risk
         ? translate(getRiskKey(risk, streak?.currentStreak ?? 0, fromGoal(habitGoal).kind), { count: streak?.currentStreak ?? 0 })
         : null;
+    const outlineTone = getOutlineTone(risk, riskTone);
+    const isWeekAtRisk = risk === 'dueToday' && !!riskTone;
+    const weekProgressText = getWeekProgressText(displayedWeekProgress, translate, isWeekAtRisk);
+    // A week to report on means segments, and the segments stand in for the streak (#3446).
+    const hasWeekSegments = !!weekProgressText && !!displayedWeekProgress;
+    // The week's own risks are said by the segment row, in amber while today is needed; a
+    // separate line would say it twice. A streak at risk keeps its line: that is about the streak.
+    const isRiskInWeekRow = hasWeekSegments && (risk === 'dueToday' || risk === 'dueSoon');
 
     return (
         <Pressable
             style={[
                 themeHabits.styles.habitCardContainer,
                 isCompleted && themeHabits.styles.habitCardContainerDone,
-                riskTone === 'warning' && themeHabits.styles.habitCardContainerWarning,
-                riskTone === 'danger' && themeHabits.styles.habitCardContainerDanger,
+                outlineTone === 'warning' && themeHabits.styles.habitCardContainerWarning,
+                outlineTone === 'danger' && themeHabits.styles.habitCardContainerDanger,
                 isPaused && themeHabits.styles.habitCardContainerPaused,
             ]}
             onPress={onPress}
@@ -226,10 +299,10 @@ const HabitCard: React.FC<IHabitCardProps> = ({
             <View style={themeHabits.styles.habitCardHeader}>
                 {/*
                   * The badge marks a habit done today where the eye lands first when scanning
-                  * the list \u2014 the emoji \u2014 rather than only in the footer button.
+                  * the list \u2014 the emoji \u2014 rather than only in the check-in pill.
                   */}
-                <View style={themeHabits.styles.habitCardEmojiWrap}>
-                    <Text style={[themeHabits.styles.habitCardEmoji, themeHabits.styles.habitCardEmojiInWrap]}>
+                <View style={[themeHabits.styles.habitCardEmojiWrap, themeHabits.styles.habitCardIconTile]}>
+                    <Text style={themeHabits.styles.habitCardIconTileEmoji}>
                         {habitGoal.emoji || '\uD83C\uDFAF'}
                     </Text>
                     {isCompleted && (
@@ -255,23 +328,26 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                     </Text>
                 </View>
                 {/*
-                  * Sits in the header rather than beside the streak, because it answers a
-                  * different question: the streak says how long you have kept the habit, this
-                  * says whether this week is still owed anything. Rendered only when there is
-                  * a week to report on — see `getWeekProgressText`.
+                  * Check in at the right of the first row (#3446): the card's one action, where
+                  * the thumb meets it without a second row. Offered while a partner has yet to
+                  * accept, too. The server always took that check-in and HabitDetail always
+                  * offered it; hiding it here left a creator unsure whether day 1 counted (#3010).
+                  * It does count: the habit is tracked, and the streak is shared once they join.
                   */}
-                {!!weekProgressText && (
-                    <View style={[
-                        themeHabits.styles.habitCardProgressChip,
-                        displayedWeekProgress?.isMet && themeHabits.styles.habitCardProgressChipMet,
-                    ]}>
-                        <Text style={themeHabits.styles.habitCardProgressChipText}>
-                            {weekProgressText}
-                        </Text>
-                    </View>
+                {onCheckin && (
+                    <CheckinButton
+                        compact
+                        isCompleted={isCompleted}
+                        isLoading={isCheckinLoading}
+                        onPress={onCheckin}
+                        title={translate('pages.habits.checkin')}
+                        completedTitle={translate('pages.habits.checkinDoneShort')}
+                        completedAccessibilityLabel={translate('pages.habits.checkedInToday')}
+                        themeHabits={themeHabits}
+                    />
                 )}
             </View>
-
+            {hasWeekSegments && renderWeekSegments(displayedWeekProgress!, weekProgressText!, isWeekAtRisk, themeHabits)}
             {isPaused && (
                 <View style={themeHabits.styles.habitCardPausedRow}>
                     <MaterialIcon
@@ -287,7 +363,7 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                 </View>
             )}
 
-            {!!riskText && (
+            {!!riskText && !isRiskInWeekRow && (
                 <View style={themeHabits.styles.habitCardRiskRow}>
                     <MaterialIcon
                         name={riskTone === 'danger' ? 'local-fire-department' : 'schedule'}
@@ -333,7 +409,7 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                 </Text>
             )}
 
-            {showStreak && streak && streak.currentStreak > 0 && !isStreakBroken && (
+            {showStreak && !hasWeekSegments && streak && streak.currentStreak > 0 && !isStreakBroken && (
                 /*
                  * Compact and embedded, always. This card is a list row: the full widget stacks
                  * four rows and draws its own surface, shadow and 16dp side margins *inside* a
@@ -406,25 +482,33 @@ const HabitCard: React.FC<IHabitCardProps> = ({
             )}
 
             {/*
-              * Offered while a partner has yet to accept, too. The server always took that
-              * check-in and HabitDetail always offered it; hiding it here left a creator unsure
-              * whether day 1 counted, and the first check-in waiting on someone else installing
-              * the app (#3010). It does count: the habit is tracked, and the streak is shared
-              * once they join.
+              * A standing way back into the note/photo sheet once the day is done, since the
+              * success toast that offers it is transient. Its own row, under the pill, so the
+              * first row stays one line. The dashboard withholds it until the check-in has
+              * settled, so the card does not grow under the finger.
               */}
-            {onCheckin && (
-                <View style={themeHabits.styles.habitCardFooter}>
-                    <CheckinButton
-                        isCompleted={isCompleted}
-                        isLoading={isCheckinLoading}
-                        onPress={onCheckin}
-                        onAddDetail={onAddCheckinDetail}
-                        addDetailTitle={translate('pages.habits.checkinProof.addDetailButton')}
-                        title={translate('pages.habits.checkin')}
-                        completedTitle={translate('pages.habits.checkedInToday')}
-                        themeHabits={themeHabits}
+            {isCompleted && !!onAddCheckinDetail && (
+                <Pressable
+                    style={({ pressed }) => [
+                        themeHabits.styles.checkinAddDetailButton,
+                        themeHabits.styles.habitCardAddDetail,
+                        pressed && themeHabits.styles.pressedOpacity,
+                    ]}
+                    onPress={onAddCheckinDetail}
+                    disabled={isCheckinLoading}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={translate('pages.habits.checkinProof.addDetailButton')}
+                >
+                    <MaterialIcon
+                        name="add-a-photo"
+                        size={16}
+                        style={themeHabits.styles.checkinAddDetailIcon}
                     />
-                </View>
+                    <Text style={themeHabits.styles.checkinAddDetailText}>
+                        {translate('pages.habits.checkinProof.addDetailButton')}
+                    </Text>
+                </Pressable>
             )}
         </Pressable>
     );

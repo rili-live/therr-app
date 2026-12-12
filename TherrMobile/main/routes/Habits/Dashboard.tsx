@@ -852,6 +852,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     goToLeaderboard = () => {
+        // The progress line's league half is the only way here from this screen; the event is
+        // what tells #3445 whether that half earns its place next to the streak.
+        logAppEvent('leaderboard_open', {
+            userId: this.props.user?.details?.id,
+            source: 'habitsDashboard',
+        });
         this.props.navigation.navigate('Leaderboard');
     };
 
@@ -1996,63 +2002,33 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     /**
-     * The leaderboard's entry point on the screen users open every day. It sits above the
-     * progress card's divider, in the band that used to be empty, so it reads as part of
-     * "how am I doing" rather than as another destination competing with the habit list.
-     *
-     * With no XP yet this week (or before the rank has loaded) it invites rather than
-     * reporting a rank — "#48 this week" at 0 XP is a last place nobody has earned.
+     * The league half of the line under the greeting (#3445): "#2 Jade League". Only for a rank
+     * in a league with XP behind it. With no league (leagues not running, a league this build
+     * does not know, not ranked yet, 0 XP, or the leaderboard off) the line is the streak alone,
+     * and the leaderboard stays reachable from the drawer and Achievements. The XP the old card
+     * showed as a subtitle is still read out to screen readers.
      */
-    renderLeaderboardRow = () => {
+    getLeaderboardLine = (): { label: string; accessibilityLabel: string } | null => {
         if (!this.isLeaderboardEnabled()) {
             return null;
         }
 
         const { weeklyRank } = this.state;
-        const rankToShow = weeklyRank && weeklyRank.points > 0 ? weeklyRank : null;
-        const league = rankToShow ? this.getLeagueLabel(rankToShow.leagueId) : null;
-        let title = this.translate('pages.habits.leaderboardJoinTitle');
-        if (rankToShow) {
-            title = league
-                ? this.translate('pages.habits.leaderboardLeagueRankTitle', { rank: rankToShow.rank, league })
-                : this.translate('pages.habits.leaderboardRankTitle', { rank: rankToShow.rank });
+        if (!weeklyRank || weeklyRank.points <= 0) {
+            return null;
         }
-        const subtitle = rankToShow
-            ? this.translate('pages.habits.leaderboardRankSubtitle', { points: rankToShow.points })
-            : this.translate('pages.habits.leaderboardJoinSubtitle');
+        const league = this.getLeagueLabel(weeklyRank.leagueId);
+        if (!league) {
+            return null;
+        }
 
-        return (
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${title}. ${subtitle}`}
-                onPress={this.goToLeaderboard}
-                style={({ pressed }) => [
-                    this.themeHabits.styles.leaderboardTeaserRow,
-                    pressed && this.themeHabits.styles.leaderboardTeaserRowPressed,
-                ]}
-            >
-                <View style={this.themeHabits.styles.leaderboardTeaserIconContainer}>
-                    <TherrIcon
-                        name="trophy"
-                        size={20}
-                        style={this.themeHabits.styles.leaderboardTeaserIcon}
-                    />
-                </View>
-                <View style={this.themeHabits.styles.leaderboardTeaserTextContainer}>
-                    <Text style={this.themeHabits.styles.leaderboardTeaserTitle} numberOfLines={1}>
-                        {title}
-                    </Text>
-                    <Text style={this.themeHabits.styles.leaderboardTeaserSubtitle} numberOfLines={1}>
-                        {subtitle}
-                    </Text>
-                </View>
-                <TherrIcon
-                    name="chevron-right"
-                    size={16}
-                    style={this.themeHabits.styles.leaderboardTeaserChevron}
-                />
-            </Pressable>
-        );
+        const label = this.translate('pages.habits.dashboardLeagueLine', { rank: weeklyRank.rank, league });
+        const subtitle = this.translate('pages.habits.leaderboardRankSubtitle', { points: weeklyRank.points });
+
+        return {
+            label,
+            accessibilityLabel: `${this.translate('pages.habits.leaderboardLeagueRankTitle', { rank: weeklyRank.rank, league })}. ${subtitle}`,
+        };
     };
 
     goToDailyStreak = () => {
@@ -2061,80 +2037,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             source: 'habitsDashboard',
         });
         this.props.navigation.navigate('DailyStreak');
-    };
-
-    /**
-     * The app-level daily streak — one streak across every habit, the number freezes protect —
-     * as a stat beside today's progress, and the entry to its detail screen (calendar and
-     * freezes). Deliberately the same size as its neighbours, marked only by a chevron: the
-     * habit list is what this screen is for, and the streak is a glance, not a destination
-     * competing with it. Before the summary has loaded it reads 0 rather than hiding, so the
-     * card's layout does not jump when it arrives.
-     */
-    renderOverallStreakStat = () => {
-        const currentStreak = this.props.habits?.dailyStreak?.currentStreak || 0;
-        const label = this.translate('pages.habits.overallStreak');
-
-        return (
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={this.translate('pages.habits.overallStreakAccessibility', { count: currentStreak })}
-                accessibilityHint={this.translate('pages.habits.overallStreakHint')}
-                onPress={this.goToDailyStreak}
-                hitSlop={8}
-                style={({ pressed }) => [
-                    this.themeHabits.styles.pactComparisonItem,
-                    pressed && this.themeHabits.styles.pactComparisonItemPressed,
-                ]}
-            >
-                <View style={this.themeHabits.styles.overallStreakValueRow}>
-                    <Text style={this.themeHabits.styles.pactComparisonValue}>
-                        {currentStreak}
-                    </Text>
-                    <Text style={this.themeHabits.styles.overallStreakGlyph}>{'🔥'}</Text>{/* fire */}
-                </View>
-                <View style={this.themeHabits.styles.overallStreakValueRow}>
-                    <Text style={this.themeHabits.styles.pactComparisonLabel}>{label}</Text>
-                    <TherrIcon
-                        name="chevron-right"
-                        size={10}
-                        style={this.themeHabits.styles.overallStreakChevron}
-                    />
-                </View>
-            </Pressable>
-        );
-    };
-
-    /** The leaderboard row and the streaks. Today's count is the header ring's (#3425). */
-    renderOverallProgress = (liveHabits: IHabitWithPactState[]) => {
-        const { habits } = this.props;
-        const { activeStreaks } = habits;
-
-        if (liveHabits.length === 0) {
-            return null;
-        }
-
-        const longestStreak = activeStreaks.reduce(
-            (max: number, s: IStreak) => Math.max(max, s.currentStreak),
-            0,
-        );
-
-        return (
-            <View style={this.themeHabits.styles.streakWidgetContainer}>
-                {this.renderLeaderboardRow()}
-                <View style={this.themeHabits.styles.pactComparisonContainer}>
-                    {this.renderOverallStreakStat()}
-                    <View style={this.themeHabits.styles.pactComparisonItem}>
-                        <Text style={this.themeHabits.styles.pactComparisonValue}>
-                            {longestStreak}
-                        </Text>
-                        <Text style={this.themeHabits.styles.pactComparisonLabel}>
-                            {this.translate('pages.habits.bestStreak')}
-                        </Text>
-                    </View>
-                </View>
-            </View>
-        );
     };
 
     /**
@@ -2318,7 +2220,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             {this.renderUpgradeNudge()}
             {this.renderSoloGraceCountdownBanner()}
             {this.renderSoloUnlockBanner()}
-            {this.renderOverallProgress(this.getHabitsByPactState().live)}
         </>
     );
 
@@ -2688,6 +2589,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             (this.props.habits.pendingInvites || []).length,
             activeTab,
         ].join('|');
+        // The streak and league line under the greeting (#3445). Nothing to report before the
+        // first habit, where "0-day streak" would be the whole message.
+        const hasLiveHabits = this.getHabitsByPactState().live.length > 0;
+        const leaderboardLine = hasLiveHabits ? this.getLeaderboardLine() : null;
 
         return (
             <PactOnboardingGuard navigation={navigation} isBypassed={this.isOnboardingBypassed()}>
@@ -2711,6 +2616,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         onPressPacts={arePactsEnabled ? this.togglePactsView : undefined}
                         isPactsViewShown={activeTab === 'pacts'}
                         pactInviteCount={this.getPactInviteCount()}
+                        // Null until the summary has loaded, so the line never flashes "0".
+                        streakDays={hasLiveHabits && this.props.habits?.dailyStreak
+                            ? (this.props.habits.dailyStreak.currentStreak || 0)
+                            : null}
+                        onPressStreak={this.goToDailyStreak}
+                        leaderboardLabel={leaderboardLine?.label}
+                        leaderboardAccessibilityLabel={leaderboardLine?.accessibilityLabel}
+                        onPressLeaderboard={this.goToLeaderboard}
                         themeHabits={this.themeHabits}
                         translate={this.translate}
                     />

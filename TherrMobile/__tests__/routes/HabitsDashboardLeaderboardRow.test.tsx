@@ -1,16 +1,13 @@
 import 'react-native';
-import { Text } from 'react-native';
-// Note: test renderer must be required after react-native.
-import renderer, { act } from 'react-test-renderer';
 import {
     it, describe, expect, jest, beforeEach,
 } from '@jest/globals';
 
 /**
- * The weekly leaderboard row on the habits dashboard's progress card.
+ * The leaderboard half of the habits dashboard's progress line, under the greeting (#3445).
  *
  * The leaderboard is only reachable from Achievements otherwise, and the habits dashboard is the
- * screen users open every day. These lock in that the row loads the user's own weekly rank — in
+ * screen users open every day. These lock in that the line loads the user's own weekly rank — in
  * their league while leagues run, the same board the Leaderboard screen opens on — keeps
  * the last one when a refresh comes back empty offline, invites rather than reporting a rank the
  * user has not earned, and opens the board when tapped.
@@ -80,6 +77,7 @@ jest.mock('../../main/components/RootNavigation', () => ({
 // Imported after the mocks above deliberately — the screen pulls in a chain of
 // native modules at import time.
 import Toast from 'react-native-toast-message';
+import { logEvent } from '@react-native-firebase/analytics';
 import { HabitsDashboard } from '../../main/routes/Habits/Dashboard';
 import celebrationQueue from '../../main/utilities/celebrationQueue';
 import * as habitsWidget from '../../main/utilities/habitsWidget';
@@ -108,21 +106,6 @@ const buildInstance = ({ isFocused = true }: { isFocused?: boolean } = {}) => {
     }) as any;
 
     return instance;
-};
-
-const renderRow = (instance: HabitsDashboard) => {
-    let component: renderer.ReactTestRenderer;
-    act(() => {
-        component = renderer.create(instance.renderLeaderboardRow() as any);
-    });
-    // The icons render through `Text` too; the row's own lines are the single-line ones.
-    const texts = component!.root.findAllByType(Text)
-        .filter((node) => node.props.numberOfLines === 1)
-        .map((node) => node.props.children);
-    const button = component!.root.findAll(
-        (node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function',
-    )[0];
-    return { texts, button };
 };
 
 describe('habits dashboard leaderboard row', () => {
@@ -183,49 +166,50 @@ describe('habits dashboard leaderboard row', () => {
         expect(instance.state.weeklyRank).toBeNull();
     });
 
-    it('shows the rank and XP once the user has earned some this week', () => {
-        const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340, leagueId: null } };
-
-        const { texts } = renderRow(instance);
-
-        expect(texts).toEqual(['#12 this week', '340 XP · See the leaderboard']);
-    });
-
-    it('names the league when the rank is a league rank', () => {
+    it('names the league rank, "#5 Jade League", and reads the XP out to screen readers', () => {
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'sprout' } };
 
-        const { texts } = renderRow(instance);
-
-        expect(texts).toEqual(['#5 in Jade League', '61 XP · See the leaderboard']);
+        expect(instance.getLeaderboardLine()).toEqual({
+            label: '#5 Jade League',
+            accessibilityLabel: '#5 in Jade League. 61 XP · See the leaderboard',
+        });
     });
 
-    it('keeps the weekly wording for a league this build does not know', () => {
+    // #3445: with no league, the line under the greeting is the streak alone.
+    it('leaves the league half out for a global rank (leagues not running)', () => {
+        const instance = buildInstance();
+        instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340, leagueId: null } };
+
+        expect(instance.getLeaderboardLine()).toBeNull();
+    });
+
+    it('leaves it out for a league this build does not know, rather than naming the wrong one', () => {
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'from-a-newer-server' } };
 
-        const { texts } = renderRow(instance);
-
-        expect(texts[0]).toBe('#5 this week');
+        expect(instance.getLeaderboardLine()).toBeNull();
     });
 
-    it('invites instead of reporting a last place nobody has earned at 0 XP', () => {
+    it('never reports a last place nobody has earned at 0 XP, or a rank not loaded yet', () => {
         const instance = buildInstance();
-        instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0, leagueId: null } };
+        expect(instance.getLeaderboardLine()).toBeNull();
 
-        const { texts } = renderRow(instance);
-
-        expect(texts).toEqual(['This week\'s leaderboard', 'Check in to earn XP and claim your spot']);
+        instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0, leagueId: 'sprout' } };
+        expect(instance.getLeaderboardLine()).toBeNull();
     });
 
-    it('opens the leaderboard when tapped', () => {
+    it('opens the leaderboard, and logs where from (#3445 measures the line by it)', () => {
         const instance = buildInstance();
 
-        const { button } = renderRow(instance);
-        button.props.onPress();
+        instance.goToLeaderboard();
 
         expect(instance.props.navigation.navigate).toHaveBeenCalledWith('Leaderboard');
+        expect(logEvent).toHaveBeenCalledWith(
+            expect.anything(),
+            'leaderboard_open',
+            expect.objectContaining({ source: 'habitsDashboard' }),
+        );
     });
 });
 
