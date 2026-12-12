@@ -110,6 +110,7 @@ import background1 from '../assets/landing-jungle.webp';
 import background2 from '../assets/landing-tree.webp';
 import background3 from '../assets/landing-chameleon.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
+import { drainPendingPactClaim, PENDING_PACT_CLAIM_TOKEN_KEY, shouldDrainPendingPactClaim } from '../utilities/pendingPactClaim';
 import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilities/brandLandingRoute';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
@@ -424,31 +425,29 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             this.checkCompanionCelebration();
         }
 
+        // One-shot drain: if the user opened a /claim-pact/<token> link before they could use it
+        // (signed out, or signed in mid-profile), redeem it now so the inviter's gate
+        // (PactOnboardingGuard) can lift on their first refresh. Runs on sign-in and again when a
+        // signed-in user finishes their profile; the token is removed on the first attempt.
+        if (shouldDrainPendingPactClaim(prevProps.user, user)) {
+            drainPendingPactClaim(
+                AsyncStorage,
+                (token) => axios.post('/users-service/habits/pacts/claim', { token }),
+            ).then((isClaimed) => {
+                if (isClaimed) {
+                    // Refresh active pacts so PactOnboardingGuard lifts immediately. Without
+                    // this the invitee's first screen is an empty gate until a manual refresh.
+                    this.props.getActivePacts();
+                }
+            });
+        }
+
         if (user?.isAuthenticated !== prevProps.user?.isAuthenticated) {
             this.identifyAnalyticsUser();
             if (user.isAuthenticated) { // Happens after login
-                // One-shot drain: if the user opened a /claim-pact/<token> link
-                // before authenticating, redeem it now so the inviter's gate
-                // (PactOnboardingGuard) can lift on their first refresh.
                 // The invite this sign-in carried (link or typed code) has been sent with it, and
                 // the server has connected the two; forget it so a later account does not reuse it.
                 clearPendingInvite(AsyncStorage);
-                AsyncStorage.getItem('pendingPactClaimToken')
-                    .then((pendingToken) => {
-                        if (!pendingToken) return undefined;
-                        return axios.post('/users-service/habits/pacts/claim', { token: pendingToken })
-                            .then(() => {
-                                // Refresh active pacts so PactOnboardingGuard lifts
-                                // immediately — without this the invitee's first
-                                // screen is an empty gate until manual refresh.
-                                this.props.getActivePacts();
-                            })
-                            .finally(() => AsyncStorage.removeItem('pendingPactClaimToken'));
-                    })
-                    .catch((err) => {
-                        console.log('PACT_CLAIM_DRAIN_ERROR', err?.message);
-                        AsyncStorage.removeItem('pendingPactClaimToken').catch(() => undefined);
-                    });
 
                 if (user.details?.id) {
                     setCrashlyticsUserId(getCrashlytics(), user.details?.id?.toString());
@@ -2501,7 +2500,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                             RootNavigation.navigate('Notifications');
                         });
                 } else {
-                    AsyncStorage.setItem('pendingPactClaimToken', claimToken).catch((err) => {
+                    AsyncStorage.setItem(PENDING_PACT_CLAIM_TOKEN_KEY, claimToken).catch((err) => {
                         console.log('PACT_CLAIM_STORE_ERROR', err?.message);
                     });
                     this.setState({
