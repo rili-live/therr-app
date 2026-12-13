@@ -2635,6 +2635,18 @@
                 "doneSubtitle": "Habits you check in today show up here.",
                 "doneAction": "See what's left"
             },
+            "whatsLeft": {
+                "title": "{count} more to go today",
+                "titleOne": "1 more to go today",
+                "reason": {
+                    "streakDays": "{habitName} is closest to slipping: check in today to keep your {count}-day streak",
+                    "streakCheckins": "{habitName} is closest to slipping: check in today to keep your {count}-check-in streak",
+                    "oneSessionDaysLeft": "{habitName} is closest to slipping: 1 session left with {days} days in the week",
+                    "sessionsDaysLeft": "{habitName} is closest to slipping: {count} sessions left with {days} days in the week",
+                    "oneSessionLastDay": "{habitName} is closest to slipping: 1 session left, and today is the week's last day",
+                    "sessionsLastDay": "{habitName} is closest to slipping: {count} sessions left, and today is the week's last day"
+                }
+            },
             "pactsButtonAccessibility": "Pacts",
             "pactsButtonAccessibilityWithInvites": "Pacts, {count} invites need your answer",
             "pactsView": {

@@ -70,7 +70,11 @@ import OpenPactsEntryCard from '../../components/Habits/OpenPactsEntryCard';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
 import { CHECKIN_SETTLE_MS } from '../../components/Motion/motion';
 import SlidingCell from '../../components/Motion/SlidingCell';
-import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
+import {
+    getHabitRisk, getSlippingReason, HabitRisk, sortByHabitRisk,
+} from './habitRisk';
+import { fromGoal } from '../Pacts/cadenceOptions';
+import { isCheckinStreakUnit } from '../../components/Habits/StreakWidget';
 import { getOpenPause } from './habitPause';
 import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcome';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
@@ -1279,10 +1283,77 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     /** Below every segment's list (or its empty state), so it never pushes today's habits down. */
     renderListFooter = () => {
+        const whatsLeft = this.renderWhatsLeftCard();
         if (!this.state.isOpenPactSupported || !this.arePactsEnabled() || !this.state.hasFetched) {
+            return whatsLeft;
+        }
+
+        return (
+            <>
+                {whatsLeft}
+                {this.renderOpenPactsEntry()}
+            </>
+        );
+    };
+
+    /**
+     * Done with habits still open (#3459): a dashed card under the done rows saying how many are
+     * left, naming the one closest to slipping, and switching back to To do. Done with nothing
+     * checked in yet is the filter's empty state instead, which already points at To do.
+     */
+    renderWhatsLeftCard = () => {
+        if (!this.state.hasFetched || this.getEffectiveTab() !== 'done') {
+            return null;
+        }
+        const leftCount = this.getTabCount('todo');
+        if (leftCount < 1 || this.getTabCount('done') < 1) {
             return null;
         }
 
+        // To do is already ordered most pressing first, so its first habit is the one to name.
+        const closest = this.getHabitsRows('todo').find((row) => row.kind === 'habit' && !row.isAwaitingPartner && !row.isSettling);
+        let reasonText = '';
+        if (closest && closest.kind === 'habit') {
+            const { goal, userHabit } = closest.entry;
+            const streak = this.getStreakForHabit(goal.id);
+            const reason = getSlippingReason({
+                habitName: goal.name,
+                risk: closest.risk,
+                streakCount: streak?.isActive ? Number(streak.currentStreak) || 0 : 0,
+                weekProgress: userHabit?.weekProgress,
+                isCheckinStreak: isCheckinStreakUnit(fromGoal(goal).kind),
+            });
+            reasonText = reason ? this.translate(reason.key, reason.params) : '';
+        }
+        const title = leftCount === 1
+            ? this.translate('pages.habits.whatsLeft.titleOne')
+            : this.translate('pages.habits.whatsLeft.title', { count: leftCount });
+        const action = this.translate('pages.habits.filterEmpty.doneAction');
+
+        return (
+            <View style={this.themeHabits.styles.whatsLeftCard} testID="dashboard-whats-left">
+                <Text style={this.themeHabits.styles.whatsLeftTitle} accessibilityRole="header">{title}</Text>
+                {!!reasonText && (
+                    <Text style={this.themeHabits.styles.whatsLeftBody}>{reasonText}</Text>
+                )}
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={action}
+                    onPress={() => this.setActiveTab('todo')}
+                    style={({ pressed }) => [
+                        this.themeHabits.styles.emptyStateActionButton,
+                        this.themeHabits.styles.whatsLeftAction,
+                        pressed && this.themeHabits.styles.pressedOpacity,
+                    ]}
+                    testID="dashboard-whats-left-action"
+                >
+                    <Text style={this.themeHabits.styles.emptyStateActionLabel}>{action}</Text>
+                </Pressable>
+            </View>
+        );
+    };
+
+    renderOpenPactsEntry = () => {
         return (
             <View style={this.themeHabits.styles.dashboardSection}>
                 <OpenPactsEntryCard

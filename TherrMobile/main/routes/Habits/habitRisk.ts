@@ -112,3 +112,46 @@ export const sortByHabitRisk = <T>(
         || (b.streakCount - a.streakCount)
         || (a.index - b.index))
         .map(({ item }) => item);
+
+/** A translation key and its params, so the caller renders it with its own `translate`. */
+export interface IHabitRiskReason {
+    key: string;
+    params: Record<string, string | number>;
+}
+
+export interface ISlippingReasonInput {
+    habitName: string;
+    risk?: HabitRisk;
+    streakCount: number;
+    weekProgress?: IWeekProgress;
+    /** The streak counts check-ins rather than days (a weekly or fixed-weekday cadence). */
+    isCheckinStreak?: boolean;
+}
+
+/**
+ * The Done filter's "closest to slipping" line (#3459): why the most pressing open habit needs
+ * today. Only the three risks that are about today get a line. An `onTrack` habit is not slipping,
+ * and naming it as if it were would be the warning-we-cannot-back-up noise `getHabitRisk` avoids.
+ */
+export const getSlippingReason = ({
+    habitName, risk, streakCount, weekProgress, isCheckinStreak,
+}: ISlippingReasonInput): IHabitRiskReason | null => {
+    const base = 'pages.habits.whatsLeft.reason';
+    if (risk === 'streakAtRisk' && streakCount > 0) {
+        return {
+            key: `${base}.${isCheckinStreak ? 'streakCheckins' : 'streakDays'}`,
+            params: { habitName, count: streakCount },
+        };
+    }
+    if ((risk === 'dueToday' || risk === 'dueSoon')
+        && weekProgress && !weekProgress.isMet && weekProgress.target < 7) {
+        const left = Math.max(1, weekProgress.target - weekProgress.done);
+        const sessions = left === 1 ? 'oneSession' : 'sessions';
+        const days = weekProgress.daysLeft > 1 ? 'DaysLeft' : 'LastDay';
+        return {
+            key: `${base}.${sessions}${days}`,
+            params: { habitName, count: left, days: weekProgress.daysLeft },
+        };
+    }
+    return null;
+};

@@ -2635,6 +2635,18 @@
                 "doneSubtitle": "Los hábitos que registres hoy aparecerán aquí.",
                 "doneAction": "Ver lo que falta"
             },
+            "whatsLeft": {
+                "title": "Te quedan {count} por hoy",
+                "titleOne": "Te queda 1 por hoy",
+                "reason": {
+                    "streakDays": "{habitName} es el que más riesgo corre: regístralo hoy para mantener tu racha de {count} días",
+                    "streakCheckins": "{habitName} es el que más riesgo corre: regístralo hoy para mantener tu racha de {count} registros",
+                    "oneSessionDaysLeft": "{habitName} es el que más riesgo corre: te falta 1 sesión y quedan {days} días de la semana",
+                    "sessionsDaysLeft": "{habitName} es el que más riesgo corre: te faltan {count} sesiones y quedan {days} días de la semana",
+                    "oneSessionLastDay": "{habitName} es el que más riesgo corre: te falta 1 sesión y hoy es el último día de la semana",
+                    "sessionsLastDay": "{habitName} es el que más riesgo corre: te faltan {count} sesiones y hoy es el último día de la semana"
+                }
+            },
             "pactsButtonAccessibility": "Pactos",
             "pactsButtonAccessibilityWithInvites": "Pactos, {count} invitaciones esperan tu respuesta",
             "pactsView": {
