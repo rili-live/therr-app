@@ -114,6 +114,13 @@ describe('HabitBuddy screen', () => {
         act(() => tree.unmount());
     });
 
+    it('opens Buddy Quest from the button under the toys', () => {
+        const { tree, navigation } = render(buildUser(5, 10));
+        pressButton(tree, 'Play Buddy Quest');
+        expect(navigation.navigate).toHaveBeenCalledWith('BuddyQuest');
+        act(() => tree.unmount());
+    });
+
     it('gives the egg its own reactions', () => {
         const { tree, getMe } = render({ achievements: {}, details: { id: 'user-1' }, settings: { locale: 'en-us' } });
         // No createdAt yet → it backfills it.

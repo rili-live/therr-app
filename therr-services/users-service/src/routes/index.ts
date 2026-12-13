@@ -35,6 +35,7 @@ import habitsPremiumRouter from './habitsPremiumRouter';
 import habitsBillingRouter from './habitsBillingRouter';
 import journalRouter from './journalRouter';
 import dropsRouter from './dropsRouter';
+import buddyQuestRouter from './buddyQuestRouter';
 import dailyStreakRouter from './dailyStreakRouter';
 import weeklyRecapRouter from './weeklyRecapRouter';
 
@@ -79,5 +80,6 @@ router.use('/habits/journal', journalRouter);
 router.use('/drops', dropsRouter);
 router.use('/habits/daily-streak', dailyStreakRouter);
 router.use('/habits/weekly-recap', weeklyRecapRouter);
+router.use('/habits/buddy-quest', buddyQuestRouter);
 
 export default router;
