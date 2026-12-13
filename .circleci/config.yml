@@ -33,6 +33,16 @@ commands:
           keys:
             - js-mobile-v1-{{ checksum ".nvmrc" }}-{{ checksum "TherrMobile/package.json" }}-{{ checksum "TherrMobile/package-lock.json" }}
 
+  halt_if_inert_change:
+    description: "End the job green when everything this branch would promote is docs or agent memory"
+    # See _bin/cicd/halt-if-inert.sh for why the range is "not yet on the next branch down"
+    # rather than [skip ci] or "since the last pipeline". It fails open, and a halted job reports
+    # success, so stage's required status checks are met rather than left pending.
+    steps:
+      - run:
+          name: Skip if only docs/memory would be promoted
+          command: ./_bin/cicd/halt-if-inert.sh
+
 jobs:
   docker_build_base_image:
     docker:
@@ -42,6 +52,7 @@ jobs:
           password: $DOCKERHUB_PASSWORD
     steps:
       - checkout
+      - halt_if_inert_change
       - setup_remote_docker:
           # Pinned rather than left implicit: the daemon version is an input to every
           # image these jobs build, and an unpinned default moves under us on
@@ -78,6 +89,8 @@ jobs:
     docker:
       - image: cimg/go:1.24.4
     steps:
+      - checkout
+      - halt_if_inert_change
       - setup_remote_docker:
           # Pinned — see docker_build_base_image above.
           version: default
@@ -106,6 +119,7 @@ jobs:
       GIT_SHA: << pipeline.git.revision >>
     steps:
       - checkout
+      - halt_if_inert_change
       - setup_remote_docker:
           # Pinned — see docker_build_base_image above.
           version: default
@@ -130,6 +144,7 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - halt_if_inert_change
       - restore_js_dependencies
       - run:
           name: Install dependencies and build shared libraries
@@ -154,6 +169,7 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - halt_if_inert_change
       - attach_workspace:
           at: ~/
       - restore_js_dependencies
@@ -165,6 +181,7 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - halt_if_inert_change
       - attach_workspace:
           at: ~/
       - restore_js_dependencies
@@ -177,6 +194,7 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - halt_if_inert_change
       - attach_workspace:
           at: ~/
       - restore_js_dependencies
@@ -200,6 +218,7 @@ jobs:
       - image: cimg/node:24.12.0
     steps:
       - checkout
+      - halt_if_inert_change
       - run:
           name: Service registry vs k8s/prod
           command: npm run k8s:check-services
@@ -228,6 +247,7 @@ jobs:
       - image: cimg/python:3.12
     steps:
       - checkout
+      - halt_if_inert_change
       - run:
           name: Install the one pure-Python test dependency
           command: pip install --quiet "PyYAML>=6.0,<7.0"
@@ -246,6 +266,7 @@ jobs:
       GIT_SHA: << pipeline.git.revision >>
     steps:
       - checkout
+      - halt_if_inert_change
       - setup_remote_docker:
           # Pinned — see docker_build_base_image above.
           version: default
@@ -283,6 +304,7 @@ jobs:
       GIT_SHA: << pipeline.git.revision >>
     steps:
       - checkout
+      - halt_if_inert_change
       - setup_remote_docker:
           docker_layer_caching: true
       - attach_workspace:
