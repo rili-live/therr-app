@@ -1085,16 +1085,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurfaceMuted,
             marginTop: space.xs + 2,
         },
-        habitCardAwaitingText: {
-            fontFamily: therrFontFamily,
-            fontSize: 13,
-            fontStyle: 'italic',
-            color: therrTheme.colors.onSurfaceMuted,
-            marginTop: space.md,
-            paddingTop: space.sm,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: tint(therrTheme.colors.onSurface, 0.16),
-        },
 
         // "Continue solo / archive?" prompt on an awaiting-partner card — the
         // escape hatch from reminders for a habit nobody has joined.
@@ -1988,7 +1978,14 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             backgroundColor: therrTheme.colors.surface,
             ...shadowSm,
         },
+        segmentedControlItemContent: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            maxWidth: '100%',
+        },
         segmentedControlLabel: {
+            flexShrink: 1,
             fontFamily: therrFontFamily,
             fontSize: fontSizes.sm,
             fontWeight: fontWeights.medium,
@@ -1998,12 +1995,58 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurface,
             fontWeight: fontWeights.semibold,
         },
-        // Nested inside the label so the count wraps and truncates with it.
-        // Deliberately not a pill: four flex:1 segments leave roughly 80dp of
-        // usable width each, which a badge plus a label does not survive.
+        // A sibling of the label that never shrinks, so at large font scales the label
+        // truncates and the count stays whole (#3456). Three segments leave room for the pill.
+        segmentedControlCountPill: {
+            flexShrink: 0,
+            marginLeft: space.xs,
+            minWidth: 20,
+            paddingHorizontal: 6,
+            alignItems: 'center',
+        },
+        // The selected segment's count: the same fill and ink as the check-in button,
+        // the brand's primary action pair.
+        segmentedControlCountPillActive: {
+            flexShrink: 0,
+            marginLeft: space.xs,
+            minWidth: 20,
+            paddingHorizontal: 6,
+            paddingVertical: 1,
+            alignItems: 'center',
+            borderRadius: radius.pill,
+            backgroundColor: therrTheme.colors.primary3,
+        },
         segmentedControlCount: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
             color: therrTheme.colors.onSurfaceMuted,
             fontWeight: fontWeights.semibold,
+        },
+        segmentedControlCountActive: {
+            color: therrTheme.colors.brandingWhite,
+        },
+        // "TODAY · Fri, Dec 11" above the filter (#3457).
+        todayRow: {
+            flexDirection: 'row',
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            marginHorizontal: space.lg,
+            marginTop: space.md,
+        },
+        todayRowLabel: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.semibold,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: therrTheme.colors.onSurfaceMuted,
+        },
+        todayRowDate: {
+            flexShrink: 1,
+            marginLeft: space.sm,
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            color: therrTheme.colors.onSurfaceMuted,
         },
 
         // The header's toggle between the habit list and the Pacts view: a handshake for pacts,

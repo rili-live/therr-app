@@ -79,6 +79,38 @@ interface IHabitCardProps {
 
 const DAY_SHORT_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
+/** Up to two names, then "+N" for the rest, so a big pact never wraps the subtitle (#3462). */
+export const formatSubtitleNames = (names: string[]): string => {
+    const shown = names.slice(0, 2).join(', ');
+    const rest = names.length - 2;
+
+    return rest > 0 ? `${shown} +${rest}` : shown;
+};
+
+/**
+ * The card's subtitle: the cadence, then who the habit is shared with (#3462) — "Daily · with Sam"
+ * for a live pact, "Daily · Chris invited" while an invite is out. The social state reads at a
+ * glance in the list instead of costing a line under each card.
+ */
+export const getSubtitleText = (
+    cadence: string,
+    translate: (key: string, params?: any) => string,
+    isAwaitingPartner: boolean,
+    awaitingPartnerNames?: string[],
+    partnerNames?: string[],
+): string => {
+    if (isAwaitingPartner) {
+        return awaitingPartnerNames?.length
+            ? translate('pages.habits.cardSubtitle.invited', { cadence, names: formatSubtitleNames(awaitingPartnerNames) })
+            : translate('pages.habits.cardSubtitle.invitePending', { cadence });
+    }
+    if (partnerNames?.length) {
+        return translate('pages.habits.cardSubtitle.withPartners', { cadence, names: formatSubtitleNames(partnerNames) });
+    }
+
+    return cadence;
+};
+
 /**
  * The cadence in words.
  *
@@ -323,8 +355,8 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                     <Text style={themeHabits.styles.habitCardTitle}>
                         {habitGoal.name}
                     </Text>
-                    <Text style={themeHabits.styles.habitCardSubtitle}>
-                        {getFrequencyText(habitGoal, translate)}
+                    <Text style={themeHabits.styles.habitCardSubtitle} testID="habit-card-subtitle">
+                        {getSubtitleText(getFrequencyText(habitGoal, translate), translate, isAwaitingPartner, awaitingPartnerNames, partnerNames)}
                     </Text>
                 </View>
                 {/*
@@ -401,14 +433,6 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                 </View>
             )}
 
-            {!!partnerNames?.length && (
-                <Text style={themeHabits.styles.habitCardPartnerText}>
-                    {translate('pages.habits.pactWithPartners', {
-                        partners: partnerNames.join(', '),
-                    })}
-                </Text>
-            )}
-
             {showStreak && !hasWeekSegments && streak && streak.currentStreak > 0 && !isStreakBroken && (
                 /*
                  * Compact and embedded, always. This card is a list row: the full widget stacks
@@ -428,13 +452,13 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                 />
             )}
 
-            {isAwaitingPartner && (
-                <Text style={themeHabits.styles.habitCardAwaitingText}>
-                    {awaitingPartnerNames?.length
-                        ? translate('pages.habits.awaitingPartnerAcceptance', {
-                            partners: awaitingPartnerNames.join(', '),
-                        })
-                        : translate('pages.habits.awaitingAnyPartnerAcceptance')}
+            {/*
+              * Who it is waiting on is in the subtitle now (#3462). What stays is the reassurance
+              * #3010 added, until today's check-in makes it moot: day 1 counts without them.
+              */}
+            {isAwaitingPartner && !isCompleted && (
+                <Text style={themeHabits.styles.habitCardPartnerText}>
+                    {translate('pages.habits.awaitingAnyPartnerAcceptance')}
                 </Text>
             )}
 

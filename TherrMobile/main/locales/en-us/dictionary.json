@@ -2261,8 +2261,12 @@
             "noHabitsSubtitle": "Create a habit to start tracking your progress",
             "pendingHabits": "Waiting on Partners",
             "pactWithPartners": "Pact with {partners}",
+            "cardSubtitle": {
+                "withPartners": "{cadence} · with {names}",
+                "invited": "{cadence} · {names} invited",
+                "invitePending": "{cadence} · invite sent"
+            },
             "viewPact": "View pact",
-            "awaitingPartnerAcceptance": "Day 1 counts — check in now. Your streak is shared once {partners} joins.",
             "awaitingAnyPartnerAcceptance": "Day 1 counts — check in now. Your streak is shared once your friend joins.",
             "soloOrArchivePrompt": "No one has joined yet. Keep going on your own, or pause the reminders?",
             "continueSolo": "Continue solo",
@@ -2620,6 +2624,7 @@
             "overallStreakAccessibility": "Overall streak: {count} days",
             "overallStreakHint": "Opens your streak calendar and streak freezes",
             "dashboardAllDone": "All done today!",
+            "todayLabel": "Today",
             "filterEmpty": {
                 "todoTitle": "All done for today",
                 "todoSubtitle": "Every habit due today is checked in. See you tomorrow.",
