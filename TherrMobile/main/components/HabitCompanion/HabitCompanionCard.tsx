@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { getCompanionGrowth } from '../../utilities/companionGrowth';
+import { getCompanionGrowth, ICompanionBrandMembership } from '../../utilities/companionGrowth';
 import PixelChameleon from './PixelChameleon';
 
 // 5 dp per sprite pixel: big enough that the pixels read as deliberate 8-bit art, small
@@ -10,6 +10,8 @@ const SPRITE_RENDER_SIZE = 120;
 interface IHabitCompanionCardProps {
     achievements: { [key: string]: any } | undefined | null;
     accountCreatedAt: string | undefined | null;
+    // `user.details.brandVariations` — dates the buddy from this app's start, not the account's.
+    brandMemberships?: ICompanionBrandMembership[] | null;
     brandVariation: string;
     themeAchievements: any;
     translate: (key: string, params?: any) => string;
@@ -23,11 +25,12 @@ interface IHabitCompanionCardProps {
 const HabitCompanionCard = ({
     achievements,
     accountCreatedAt,
+    brandMemberships,
     brandVariation,
     themeAchievements,
     translate,
 }: IHabitCompanionCardProps) => {
-    const growth = getCompanionGrowth({ achievements, accountCreatedAt, brandVariation });
+    const growth = getCompanionGrowth({ achievements, accountCreatedAt, brandMemberships, brandVariation });
     const { stage, stageIndex, stageCount, nextStage, nextAchievements, nextAccountAge, progressToNext } = growth;
     const { styles } = themeAchievements;
 

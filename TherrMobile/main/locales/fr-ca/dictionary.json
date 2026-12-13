@@ -2303,6 +2303,10 @@
         "playJingle": "Jouer un air",
         "playQuest": "Jouer à la Quête du compagnon"
       },
+      "quest": {
+        "record": "Record : {score} · Victoires : {wins}",
+        "noWins": "Gagne une partie pour établir ton record"
+      },
       "stats": {
         "achievements": "Réalisations",
         "daysTogether": "Jours ensemble",

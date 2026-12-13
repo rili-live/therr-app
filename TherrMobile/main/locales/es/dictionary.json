@@ -2303,6 +2303,10 @@
         "playJingle": "Tocar una melodía",
         "playQuest": "Jugar Aventura del Compañero"
       },
+      "quest": {
+        "record": "Récord: {score} · Victorias: {wins}",
+        "noWins": "Gana una partida para fijar tu récord"
+      },
       "stats": {
         "achievements": "Logros",
         "daysTogether": "Días juntos",

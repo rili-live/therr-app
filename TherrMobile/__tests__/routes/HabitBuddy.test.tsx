@@ -35,12 +35,29 @@ const completed = (count: number) => Object.fromEntries(Array.from({ length: cou
 
 const buildUser = (achievementCount: number, ageDays: number) => ({
     achievements: completed(achievementCount),
-    details: { id: 'user-1', createdAt: daysAgo(ageDays) },
+    details: {
+        id: 'user-1',
+        createdAt: daysAgo(ageDays),
+        brandVariations: [{ brand: 'habits', firstSeenAt: daysAgo(ageDays), lastSeenAt: daysAgo(0), isActive: true }],
+    },
     settings: { locale: 'en-us' },
 }) as any;
 
+const buildNavigation = () => {
+    const focusListeners: Array<() => void> = [];
+    return {
+        setOptions: jest.fn(),
+        navigate: jest.fn(),
+        addListener: jest.fn((event: string, listener: () => void) => {
+            if (event === 'focus') focusListeners.push(listener);
+            return () => { focusListeners.splice(focusListeners.indexOf(listener), 1); };
+        }),
+        focus: () => focusListeners.forEach((listener) => listener()),
+    };
+};
+
 const render = (user: any) => {
-    const navigation = { setOptions: jest.fn(), navigate: jest.fn() };
+    const navigation = buildNavigation();
     const getMyAchievements = jest.fn(() => Promise.resolve());
     const getMe = jest.fn(() => Promise.resolve());
     let tree: renderer.ReactTestRenderer;
@@ -76,7 +93,7 @@ describe('HabitBuddy screen', () => {
         const text = allText(tree);
         expect(navigation.setOptions).toHaveBeenCalledWith({ title: 'Habit Buddy' });
         expect(getMyAchievements).toHaveBeenCalled();
-        // createdAt is present, so no backfill fetch.
+        // createdAt and this app's first-seen date are present, so no backfill fetch.
         expect(getMe).not.toHaveBeenCalled();
         expect(text).toContain('Little Climber');
         expect(text).toContain(`Stage 3 of ${COMPANION_STAGES.length}`);
@@ -118,6 +135,30 @@ describe('HabitBuddy screen', () => {
         const { tree, navigation } = render(buildUser(5, 10));
         pressButton(tree, 'Play Buddy Quest');
         expect(navigation.navigate).toHaveBeenCalledWith('BuddyQuest');
+        act(() => tree.unmount());
+    });
+
+    // Regression: "days together" counted from the account's creation, so a Therr account from
+    // years back that joined Friends with Habits weeks ago showed 2,000+ days together.
+    it('counts days together from joining this app, not from the account\'s creation', () => {
+        const user = buildUser(5, 10);
+        user.details.createdAt = daysAgo(2275);
+        user.details.brandVariations = [
+            { brand: 'therr', firstSeenAt: daysAgo(2275), lastSeenAt: daysAgo(3), isActive: true },
+            { brand: 'habits', firstSeenAt: daysAgo(10), lastSeenAt: daysAgo(0), isActive: true },
+        ];
+        const { tree, getMe } = render(user);
+        expect(getMe).not.toHaveBeenCalled();
+        expect(tree.root.findAll((node) => node.props.accessibilityLabel === '10 Days together').length).toBeGreaterThan(0);
+        expect(allText(tree)).toContain('Days together: 10 / 30');
+        act(() => tree.unmount());
+    });
+
+    it('fetches the account again when this app\'s first-seen date is missing', () => {
+        const user = buildUser(5, 10);
+        delete user.details.brandVariations;
+        const { tree, getMe } = render(user);
+        expect(getMe).toHaveBeenCalled();
         act(() => tree.unmount());
     });
 
@@ -241,6 +282,55 @@ describe('habit buddy jingles', () => {
             const dictionary = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'main', 'locales', locale, 'dictionary.json'), 'utf8'));
             expect(Object.keys(dictionary.pages.habitBuddy.reactions).sort()).toEqual(Object.keys(en.pages.habitBuddy.reactions).sort());
             expect(dictionary.components.headerMenuRight.menuItems.habitBuddy).toEqual(expect.any(String));
+        });
+    });
+});
+
+describe('HabitBuddy quest high score', () => {
+    const recordsKey = 'therr:habitBuddy:questRecords:user-1';
+    const flush = async () => {
+        for (let i = 0; i < 5; i += 1) {
+            await act(async () => { await Promise.resolve(); });
+        }
+    };
+    const record = (score: number) => ({ score, durationMs: 60000, enemiesDefeated: 2, at: daysAgo(1) });
+
+    beforeEach(async () => {
+        await AsyncStorage.clear();
+    });
+
+    it('invites a first win when there is no high score yet', async () => {
+        const { tree } = render(buildUser(5, 10));
+        await flush();
+        expect(allText(tree)).toContain('Win a run to set your high score');
+        act(() => tree.unmount());
+    });
+
+    it('shows the best score and the win count under the game button', async () => {
+        await AsyncStorage.setItem(recordsKey, JSON.stringify({ top: [record(800), record(1240)], wins: 3 }));
+        const { tree } = render(buildUser(5, 10));
+        await flush();
+        expect(allText(tree)).toContain('High score: 1240 · Wins: 3');
+        act(() => tree.unmount());
+    });
+
+    it('picks up a high score set in the game when the page regains focus', async () => {
+        const { tree, navigation } = render(buildUser(5, 10));
+        await flush();
+        await AsyncStorage.setItem(recordsKey, JSON.stringify({ top: [record(950)], wins: 1 }));
+        act(() => { (navigation as any).focus(); });
+        await flush();
+        expect(allText(tree)).toContain('High score: 950 · Wins: 1');
+        act(() => tree.unmount());
+        expect(navigation.addListener).toHaveBeenCalledWith('focus', expect.any(Function));
+    });
+
+    it('has the high score strings in every locale', () => {
+        ['en-us', 'es', 'fr-ca'].forEach((locale) => {
+            const dictionary = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'main', 'locales', locale, 'dictionary.json'), 'utf8'));
+            expect(dictionary.pages.habitBuddy.quest.record).toContain('{score}');
+            expect(dictionary.pages.habitBuddy.quest.record).toContain('{wins}');
+            expect(dictionary.pages.habitBuddy.quest.noWins).toEqual(expect.any(String));
         });
     });
 });

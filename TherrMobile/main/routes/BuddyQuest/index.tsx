@@ -99,6 +99,7 @@ export const BuddyQuest = ({ navigation, user }: IBuddyQuestProps) => {
     const growth = getCompanionGrowth({
         achievements: user.achievements,
         accountCreatedAt: user.details?.createdAt,
+        brandMemberships: user.details?.brandVariations,
         brandVariation: CURRENT_BRAND_VARIATION,
     });
     const stageId = growth.stage.id;
