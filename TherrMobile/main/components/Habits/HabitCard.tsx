@@ -7,7 +7,9 @@ import {
     IHabitGoal, IHabitCheckin, IStreak,
 } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
-import { CadenceKind, fromGoal, IWeekProgress } from '../../routes/Pacts/cadenceOptions';
+import {
+    CadenceKind, fromGoal, getCadenceLabel, IWeekProgress,
+} from '../../routes/Pacts/cadenceOptions';
 import { getHabitRiskTone, HabitRisk } from '../../routes/Habits/habitRisk';
 import CheckinButton from './CheckinButton';
 import StreakWidget, { isCheckinStreakUnit } from './StreakWidget';
@@ -77,7 +79,6 @@ interface IHabitCardProps {
     translate: (key: string, params?: any) => string;
 }
 
-const DAY_SHORT_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Up to two names, then "+N" for the rest, so a big pact never wraps the subtitle (#3462). */
 export const formatSubtitleNames = (names: string[]): string => {
@@ -109,43 +110,6 @@ export const getSubtitleText = (
     }
 
     return cadence;
-};
-
-/**
- * The cadence in words.
- *
- * Precedence comes from `cadenceOptions.fromGoal`, which mirrors the server's `getCadence`.
- * This used to decide it inline, and got it wrong in exactly the way the old backend did: it
- * required `frequencyType === 'weekly'` before honouring a weekday schedule, so a `custom` goal
- * with fixed days rendered "3x per custom" and a `daily` goal with fixed days rendered "Every
- * day" — while the server scheduled, reminded and scored it on those weekdays. The label and
- * the rules now agree by construction.
- *
- * `monthly` has no backend support (`getCadence` reads it as a weekly count), but the copy
- * exists in all three locales and a goal could carry it, so it keeps its branch rather than
- * silently rendering as weekly.
- */
-const getFrequencyText = (
-    habitGoal: IHabitGoal,
-    translate: (key: string, params?: any) => string,
-): string => {
-    const cadence = fromGoal(habitGoal);
-
-    if (cadence.kind === 'weekdays') {
-        return cadence.days
-            .map((d) => translate(`pages.habits.daysOfWeekShort.${DAY_SHORT_KEYS[d]}`))
-            .join(', ');
-    }
-
-    if (cadence.kind === 'daily') {
-        return translate('pages.habits.frequency.daily');
-    }
-
-    if (habitGoal.frequencyType === 'monthly') {
-        return translate('pages.habits.frequency.monthly', { count: habitGoal.frequencyCount });
-    }
-
-    return translate('pages.habits.frequency.weekly', { count: cadence.count });
 };
 
 /**
@@ -356,7 +320,7 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                         {habitGoal.name}
                     </Text>
                     <Text style={themeHabits.styles.habitCardSubtitle} testID="habit-card-subtitle">
-                        {getSubtitleText(getFrequencyText(habitGoal, translate), translate, isAwaitingPartner, awaitingPartnerNames, partnerNames)}
+                        {getSubtitleText(getCadenceLabel(habitGoal, translate), translate, isAwaitingPartner, awaitingPartnerNames, partnerNames)}
                     </Text>
                 </View>
                 {/*

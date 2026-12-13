@@ -207,3 +207,42 @@ export const canEditCadence = (
     goal?: { createdByUserId?: string | null; isTemplate?: boolean | null } | null,
     userId?: string | null,
 ): boolean => !!goal && !!userId && !goal.isTemplate && goal.createdByUserId === userId;
+
+const DAY_SHORT_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/**
+ * The cadence in words.
+ *
+ * Shared by HabitCard and the pact invite card (#3461). Precedence comes from `fromGoal`, which mirrors the server's `getCadence`.
+ * This used to decide it inline, and got it wrong in exactly the way the old backend did: it
+ * required `frequencyType === 'weekly'` before honouring a weekday schedule, so a `custom` goal
+ * with fixed days rendered "3x per custom" and a `daily` goal with fixed days rendered "Every
+ * day" — while the server scheduled, reminded and scored it on those weekdays. The label and
+ * the rules now agree by construction.
+ *
+ * `monthly` has no backend support (`getCadence` reads it as a weekly count), but the copy
+ * exists in all three locales and a goal could carry it, so it keeps its branch rather than
+ * silently rendering as weekly.
+ */
+export const getCadenceLabel = (
+    habitGoal: ICadenceGoalFields,
+    translate: (key: string, params?: any) => string,
+): string => {
+    const cadence = fromGoal(habitGoal);
+
+    if (cadence.kind === 'weekdays') {
+        return cadence.days
+            .map((d) => translate(`pages.habits.daysOfWeekShort.${DAY_SHORT_KEYS[d]}`))
+            .join(', ');
+    }
+
+    if (cadence.kind === 'daily') {
+        return translate('pages.habits.frequency.daily');
+    }
+
+    if (habitGoal.frequencyType === 'monthly') {
+        return translate('pages.habits.frequency.monthly', { count: habitGoal.frequencyCount });
+    }
+
+    return translate('pages.habits.frequency.weekly', { count: cadence.count });
+};

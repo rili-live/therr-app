@@ -2718,6 +2718,13 @@
             "acceptShort": "Aceptar",
             "decline": "Rechazar",
             "inviteePrompt": "Te han invitado a este pacto: responde abajo.",
+            "inviteDetails": {
+                "howOften": "Frecuencia",
+                "starts": "Empieza",
+                "members": "Miembros",
+                "joined": "{count} se unieron",
+                "joinedOne": "1 se unió"
+            },
             "abandon": "Abandonar pacto",
             "noPactsTitle": "Aún no hay pactos",
             "noPactsSubtitle": "Crea un pacto con un amigo para mantenerte responsable",

@@ -2718,6 +2718,13 @@
             "acceptShort": "Accept",
             "decline": "Decline",
             "inviteePrompt": "You've been invited to this pact — respond below.",
+            "inviteDetails": {
+                "howOften": "How often",
+                "starts": "Starts",
+                "members": "Members",
+                "joined": "{count} joined",
+                "joinedOne": "1 joined"
+            },
             "abandon": "Abandon Pact",
             "noPactsTitle": "No pacts yet",
             "noPactsSubtitle": "Create a pact with a friend to stay accountable",
