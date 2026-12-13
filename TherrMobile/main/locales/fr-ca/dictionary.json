@@ -2666,6 +2666,17 @@
                 "join": "Rejoindre le pacte",
                 "notNow": "Plus tard",
                 "seeAll": "Voir les {count} invitations"
+            },
+            "doneRow": {
+                "checkedInAt": "Fait à {time}",
+                "streak": "{count} de suite",
+                "undo": "Annuler",
+                "undoA11y": "Annuler le suivi d'aujourd'hui pour {habitName}",
+                "undoNeedsConnection": "Il faut une connexion pour annuler",
+                "undoneTitle": "Suivi annulé : {habitName}",
+                "undoFailedTitle": "Impossible d'annuler ce suivi",
+                "undoFailedBody": "Vérifie ta connexion et réessaie.",
+                "undoWindowClosed": "Un suivi ne peut être annulé que dans ses 5 premières minutes."
             }
         },
         "pactChat": {

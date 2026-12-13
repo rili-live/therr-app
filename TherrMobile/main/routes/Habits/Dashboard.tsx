@@ -7,7 +7,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { BrandVariations, FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
-import { UsersService } from 'therr-react/services';
+import { HabitCheckinsService, UsersService } from 'therr-react/services';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
 import {
     HabitsActionTypes, IUserState, IHabitsState, IHabitGoal, IHabitCheckin, IStreak, IPact, IPactNudgeResult, IUserHabit,
@@ -30,7 +30,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
-    HabitCard, HabitsListLoader, NewPactButton, PactCard, PactRow, SentInviteCard, UpgradeNudgeCard, UpsellGate,
+    DoneHabitRow, HabitCard, HabitsListLoader, NewPactButton, PactCard, PactRow, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
 import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
@@ -183,6 +183,7 @@ interface IHabitsDashboardDispatchProps {
     getPendingInvites: Function;
     getUserHabitEligibility: Function;
     getUserHabits: Function;
+    getDailyStreak?: Function;
     getLifetimeOffer?: Function;
     getPremiumOffer?: Function;
     verifyLifetimePurchase?: Function;
@@ -205,6 +206,7 @@ interface IHabitsDashboardDispatchProps {
 interface IStoreProps extends IHabitsDashboardDispatchProps {
     user: IUserState;
     habits: IHabitsState;
+    isConnected?: boolean;
 }
 
 export interface IHabitsDashboardProps extends IStoreProps {
@@ -222,6 +224,8 @@ interface IHabitsDashboardState {
     hasFetched: boolean;
     activeTab: HabitsTab;
     checkinLoadingIds: Set<string>;
+    /** Check-ins whose undo request is in flight (#3458), keyed by check-in id. */
+    undoingCheckinIds: Set<string>;
     respondingPactId: string | null;
     renewingPactId: string | null;
     nudgingPactId: string | null;
@@ -259,6 +263,9 @@ interface IHabitsDashboardState {
 const mapStateToProps = (state: any) => ({
     user: state.user,
     habits: state.habits,
+    // Undo on a done row is disabled offline (#3458). Unknown counts as online: the request then
+    // fails and rolls back, which is still honest.
+    isConnected: state.network?.isConnected !== false,
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
@@ -270,6 +277,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     getPendingInvites: HabitActions.getPendingInvites,
     getUserHabitEligibility: HabitActions.getUserHabitEligibility,
     getUserHabits: HabitActions.getUserHabits,
+    getDailyStreak: HabitActions.getDailyStreak,
     getLifetimeOffer: HabitActions.getLifetimeOffer,
     getPremiumOffer: HabitActions.getPremiumOffer,
     verifyLifetimePurchase: HabitActions.verifyLifetimePurchase,
@@ -379,6 +387,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             hasFetched: false,
             activeTab: normalizeInitialTab(props.route?.params?.initialTab),
             checkinLoadingIds: new Set(),
+            undoingCheckinIds: new Set(),
             respondingPactId: null,
             renewingPactId: null,
             nudgingPactId: null,
@@ -988,6 +997,67 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      */
     handleCheckin = (habitGoal: IHabitGoal) => {
         this.submitCheckin(habitGoal);
+    };
+
+    /**
+     * Undo on a done row (#3458). Optimistic like the check-in: the row leaves today's check-ins
+     * at once, so the habit is back under To do and the ring drops, and the check-in is put back
+     * if the server refuses. The server only allows it within a few minutes of the check-in,
+     * because the XP the check-in earned is not taken back; the row hides Undo after that, and is
+     * disabled offline, so a refusal here is the rare race. Pact partners are not told: the
+     * check-in just leaves the pact feed.
+     */
+    handleUndoCheckin = (habitGoal: IHabitGoal, checkin: IHabitCheckin) => {
+        if (this.state.undoingCheckinIds.has(checkin.id)) {
+            return;
+        }
+        const { replaceTodayCheckins, markCheckinOptimistic } = this.props;
+        this.setState((prev) => ({ undoingCheckinIds: new Set(prev.undoingCheckinIds).add(checkin.id) }));
+        replaceTodayCheckins?.((this.props.habits?.todayCheckins || []).filter((c: IHabitCheckin) => c.id !== checkin.id));
+
+        const settle = () => {
+            if (this.isUnmounted) {
+                return;
+            }
+            this.setState((prev) => {
+                const undoingCheckinIds = new Set(prev.undoingCheckinIds);
+                undoingCheckinIds.delete(checkin.id);
+                return { undoingCheckinIds };
+            });
+        };
+
+        HabitCheckinsService.delete(checkin.id)
+            .then(() => {
+                settle();
+                logAppEvent('habit_checkin_undone', {
+                    userId: this.props.user?.details?.id,
+                    source: 'dashboard',
+                });
+                showToast.success({
+                    text1: this.translate('pages.habits.doneRow.undoneTitle', { habitName: habitGoal.name }),
+                });
+                // The server re-opened the day: streaks, the week's progress, the pact's "done
+                // today" and the rank all move back. Nothing here is optimistic, so refetch.
+                this.props.getActiveStreaks().catch(() => {});
+                this.props.getUserHabits().catch(() => {});
+                this.props.getDailyStreak?.(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
+                if ((this.props.habits?.pacts || []).some((pact: IPact) => pact.habitGoalId === habitGoal.id && pact.status === 'active')) {
+                    this.props.getUserPacts().catch(() => {});
+                }
+                this.fetchWeeklyRank();
+            })
+            .catch((err: any) => {
+                settle();
+                // CREATE_CHECKIN upserts by (habit, day), so this restores the row as it was.
+                markCheckinOptimistic?.(checkin);
+                const reason = err?.response?.data?.reason;
+                showToast.error({
+                    text1: this.translate('pages.habits.doneRow.undoFailedTitle'),
+                    text2: this.translate(reason === 'undoWindowClosed'
+                        ? 'pages.habits.doneRow.undoWindowClosed'
+                        : 'pages.habits.doneRow.undoFailedBody'),
+                });
+            });
     };
 
     /**
@@ -1738,6 +1808,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         return (habits.activeStreaks || []).find((s: IStreak) => s.habitGoalId === habitGoalId);
     };
 
+    /** Where a done row sits among the Done filter's consecutive habit rows, so they read as one card. */
+    getDoneRowPosition = (habitGoalId: string): PactGroupRowPosition => {
+        const rows = this.getHabitsRows('done');
+        const index = rows.findIndex((row) => row.kind === 'habit' && row.entry.goal.id === habitGoalId);
+        if (index < 0) {
+            return 'only';
+        }
+        let start = index;
+        while (start > 0 && rows[start - 1].kind === 'habit') {
+            start -= 1;
+        }
+        let end = index;
+        while (end < rows.length - 1 && rows[end + 1].kind === 'habit') {
+            end += 1;
+        }
+        return getGroupPosition(index - start, end - start + 1);
+    };
+
     /**
      * Recomputes the split and the rows together, or returns the memo when none of the
      * four inputs has moved. Both derivations share one entry because both are pure
@@ -2338,6 +2426,27 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             goal, partnerNames, awaitingPartnerNames, userHabit,
         } = item.entry;
 
+        // Done is a review list (#3458): compact rows with the check-in time and, for a few
+        // minutes, Undo — not the full card a second time.
+        const todayCheckin = this.getTodayCheckinForHabit(goal.id);
+        if (this.getEffectiveTab() === 'done' && !item.isAwaitingPartner && todayCheckin?.status === 'completed') {
+            return (
+                <DoneHabitRow
+                    habitGoal={goal}
+                    checkin={todayCheckin}
+                    streakCount={this.getStreakForHabit(goal.id)?.currentStreak}
+                    locale={this.props.user.settings?.locale || 'en-us'}
+                    isConnected={this.props.isConnected !== false}
+                    isUndoing={this.state.undoingCheckinIds.has(todayCheckin.id)}
+                    groupPosition={this.getDoneRowPosition(goal.id)}
+                    onPress={() => this.handleHabitPress(goal)}
+                    onUndo={() => this.handleUndoCheckin(goal, todayCheckin)}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
+                />
+            );
+        }
+
         // The two decision buttons only make sense on an awaiting-partner habit
         // whose tracking row has loaded — that is the row the actions address.
         const canDecideSoloOrArchive = item.isAwaitingPartner && !!userHabit;
@@ -2348,7 +2457,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const card = (
             <HabitCard
                 habitGoal={goal}
-                todayCheckin={this.getTodayCheckinForHabit(goal.id)}
+                todayCheckin={todayCheckin}
                 streak={this.getStreakForHabit(goal.id)}
                 weekProgress={userHabit?.weekProgress}
                 risk={item.risk}

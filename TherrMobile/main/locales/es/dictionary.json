@@ -2666,6 +2666,17 @@
                 "join": "Unirme al pacto",
                 "notNow": "Ahora no",
                 "seeAll": "Ver las {count} invitaciones"
+            },
+            "doneRow": {
+                "checkedInAt": "Registrado a las {time}",
+                "streak": "{count} seguidos",
+                "undo": "Deshacer",
+                "undoA11y": "Deshacer el registro de hoy de {habitName}",
+                "undoNeedsConnection": "Para deshacer necesitas conexión",
+                "undoneTitle": "Registro deshecho: {habitName}",
+                "undoFailedTitle": "No pudimos deshacer ese registro",
+                "undoFailedBody": "Revisa tu conexión e inténtalo de nuevo.",
+                "undoWindowClosed": "Un registro solo se puede deshacer en sus primeros 5 minutos."
             }
         },
         "pactChat": {

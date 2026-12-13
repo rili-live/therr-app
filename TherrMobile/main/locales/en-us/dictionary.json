@@ -2666,6 +2666,17 @@
                 "join": "Join pact",
                 "notNow": "Not now",
                 "seeAll": "See all {count} invites"
+            },
+            "doneRow": {
+                "checkedInAt": "Checked in {time}",
+                "streak": "{count} in a row",
+                "undo": "Undo",
+                "undoA11y": "Undo today's check-in for {habitName}",
+                "undoNeedsConnection": "Undo needs a connection",
+                "undoneTitle": "Check-in undone: {habitName}",
+                "undoFailedTitle": "Couldn't undo that check-in",
+                "undoFailedBody": "Check your connection and try again.",
+                "undoWindowClosed": "A check-in can only be undone in its first 5 minutes."
             }
         },
         "pactChat": {

@@ -1464,6 +1464,27 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginLeft: 6,
             flexShrink: 1,
         },
+        // Done filter — Undo on a compact done row (#3458). Outlined, because it is the secondary
+        // action of a finished item. Visually 36dp tall; `hitSlop` makes up the 44dp touch target.
+        doneRowUndoButton: {
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: 36,
+            minWidth: 64,
+            paddingHorizontal: space.md,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            borderColor: therrTheme.colors.brand,
+        },
+        doneRowUndoButtonDisabled: {
+            opacity: 0.45,
+        },
+        doneRowUndoText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
         pactGroupRowIconButton: {
             width: 44,
             height: 44,
