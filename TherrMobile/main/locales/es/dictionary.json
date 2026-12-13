@@ -2300,7 +2300,8 @@
       "headerTitle": "Compañero de hábitos",
       "actions": {
         "giveTreat": "Dar un premio",
-        "playJingle": "Tocar una melodía"
+        "playJingle": "Tocar una melodía",
+        "playQuest": "Jugar Aventura del Compañero"
       },
       "stats": {
         "achievements": "Logros",
@@ -2327,6 +2328,81 @@
         "eggTreat": "El huevo se mueve. ¡Alguien ahí dentro tiene hambre!",
         "eggJingle": "El huevo se mece al ritmo."
       }
+    },
+    "buddyQuest": {
+      "headerTitle": "Aventura del Compañero",
+      "ready": {
+        "title": "Aventura del Compañero",
+        "body": "Hay tres reliquias escondidas en cofres por el mapa. Ayuda a tu compañero a encontrarlas y llevarlas a casa, a la Gran Rama.",
+        "controls": "Muévete con la cruceta. Escupe fuego a los malos hábitos y quema arbustos. Salta los huecos o abre el cofre que tengas enfrente.",
+        "bonus": "Gana para obtener 1 XP extra, una vez al día.",
+        "best": "Mejor puntuación: {score}",
+        "start": "Empezar aventura"
+      },
+      "hud": {
+        "hearts": "Te quedan {count} de {total} corazones",
+        "relics": "{count} de {total} reliquias encontradas",
+        "time": "Tiempo {time}",
+        "pause": "Pausa"
+      },
+      "controls": {
+        "dpad": "Cruceta de dirección",
+        "up": "Arriba",
+        "down": "Abajo",
+        "left": "Izquierda",
+        "right": "Derecha",
+        "fire": "Fuego",
+        "jump": "Saltar",
+        "open": "Abrir"
+      },
+      "messages": {
+        "foundRelic": "¡Encontraste {relic}! ({count}/{total})",
+        "allRelics": "¡Encontraste {relic}! Ahora ve a la Gran Rama.",
+        "needRelics": "La Gran Rama necesita todas las reliquias ({count}/{total}).",
+        "defeated": "¡Venciste a {enemy}!",
+        "hurt": "¡Ay! Cuidado con los malos hábitos.",
+        "lastHeart": "Último corazón. ¡Cuidado!"
+      },
+      "relics": {
+        "focusFeather": "la Pluma del Enfoque",
+        "gritStone": "la Piedra de la Constancia",
+        "sparkSeed": "la Semilla Chispa",
+        "calmShell": "la Concha de la Calma",
+        "dawnDew": "la Gota del Alba",
+        "braveBerry": "la Baya Valiente"
+      },
+      "enemies": {
+        "snooze": "un Moco Dormilón",
+        "doomscroll": "un Murciélago Scroll",
+        "excuse": "un Escarabajo Excusa"
+      },
+      "paused": {
+        "title": "En pausa",
+        "resume": "Continuar",
+        "newMap": "Mapa nuevo"
+      },
+      "won": {
+        "title": "¡Aventura completada!",
+        "completion": "Reliquias entregadas",
+        "speed": "Bono de velocidad ({time})",
+        "enemies": "Malos hábitos vencidos: {count}",
+        "total": "Puntuación",
+        "newBest": "¡Nuevo récord!",
+        "best": "Tu mejor: {score}",
+        "bonusPending": "Guardando tu XP extra...",
+        "bonusAwarded": "+1 XP extra, sumado a la clasificación de esta semana",
+        "bonusAlready": "Ya ganaste el XP extra de hoy. Vuelve mañana por otro.",
+        "bonusFailed": "No pudimos guardar tu XP extra. Revisa tu conexión y vuelve a ganar para reintentarlo.",
+        "playAgain": "Jugar otra vez",
+        "back": "Volver con mi compañero"
+      },
+      "lost": {
+        "title": "Sin corazones",
+        "body": "Los malos hábitos ganaron esta ronda. Cada mapa es nuevo, ¡inténtalo otra vez!",
+        "tryAgain": "Intentar otra vez",
+        "back": "Volver con mi compañero"
+      },
+      "a11yBoard": "Mapa de la aventura. {relics} de {total} reliquias encontradas, {hearts} corazones restantes."
     }
   },
   "modals": {

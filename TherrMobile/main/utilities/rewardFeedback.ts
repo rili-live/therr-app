@@ -474,6 +474,93 @@ export const triggerRewardCelebration = (): (() => void) => {
     return runHapticSequence(CELEBRATION_HAPTIC_STEPS);
 };
 
+/**
+ * Buddy Quest (the habit buddy's mini game) cues. Each is short and quiet, because some — fire,
+ * jump — repeat every second or so in play; the bigger moments borrow the coin and fanfare cues.
+ */
+export type QuestCue = 'fire' | 'jump' | 'relic' | 'defeat' | 'hurt' | 'won' | 'lost';
+
+const QUEST_TONES: Record<'fire' | 'jump' | 'defeat' | 'hurt' | 'lost', IToneOptions[]> = {
+    // A breathy "fwoosh": a falling square sweep.
+    fire: [
+        {
+            startAt: 0, frequency: 700, endFrequency: 180, durationSeconds: 0.12, peakGain: 0.3, shape: 'square',
+        },
+    ],
+    // A springy "boing" up.
+    jump: [
+        {
+            startAt: 0, frequency: 280, endFrequency: 760, durationSeconds: 0.14, peakGain: 0.35, shape: 'triangle',
+        },
+    ],
+    // A "poof" down, with a bright pop on top.
+    defeat: [
+        {
+            startAt: 0, frequency: 520, endFrequency: 90, durationSeconds: 0.2, peakGain: 0.4, shape: 'square',
+        },
+        {
+            startAt: 0.02, frequency: NOTE_E6, durationSeconds: 0.08, peakGain: 0.2, shape: 'sine',
+        },
+    ],
+    // A low buzz.
+    hurt: [
+        {
+            startAt: 0, frequency: 220, endFrequency: 110, durationSeconds: 0.26, peakGain: 0.4, shape: 'sawtooth',
+        },
+    ],
+    // Three falling notes: G, E, C.
+    lost: [NOTE_G5, NOTE_E5, NOTE_C5].map((frequency, index) => ({
+        startAt: index * 0.16, frequency, durationSeconds: 0.2, peakGain: 0.35, shape: 'triangle' as OscillatorShape,
+    })),
+};
+
+const playQuestTones = (tones: IToneOptions[]) => {
+    const cue = beginCue(0.28);
+
+    if (!cue) {
+        return;
+    }
+
+    const { context, output, startAt } = cue;
+
+    try {
+        tones.forEach((tone) => scheduleTone(context, output, { ...tone, startAt: startAt + tone.startAt }));
+        const endSeconds = Math.max(...tones.map((tone) => tone.startAt + tone.durationSeconds));
+        scheduleAudioRelease(endSeconds);
+    } catch {
+        dropAudioContext();
+    }
+};
+
+/**
+ * Sound and haptics for a Buddy Quest moment. Returns a canceller for the win's haptic ramp
+ * (a no-op for the rest), so the screen can stop it if it unmounts mid-celebration.
+ */
+export const triggerQuestFeedback = (cue: QuestCue): (() => void) => {
+    switch (cue) {
+        case 'relic':
+            triggerHaptic(HapticFeedbackTypes.notificationSuccess);
+            playCoinCollectSound();
+            return () => {};
+        case 'won':
+            playAchievementFanfareSound();
+            return runHapticSequence(CELEBRATION_HAPTIC_STEPS);
+        case 'hurt':
+            triggerHaptic(HapticFeedbackTypes.notificationError);
+            break;
+        case 'lost':
+            triggerHaptic(HapticFeedbackTypes.notificationWarning);
+            break;
+        case 'defeat':
+            triggerHaptic(HapticFeedbackTypes.impactMedium);
+            break;
+        default:
+            triggerHaptic(HapticFeedbackTypes.selection);
+    }
+    playQuestTones(QUEST_TONES[cue]);
+    return () => {};
+};
+
 /** Test seam — drops the cached context so each case starts from a clean slate. */
 export const resetRewardFeedbackForTesting = () => {
     if (releaseTimeoutId) {

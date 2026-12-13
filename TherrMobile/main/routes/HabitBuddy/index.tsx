@@ -149,7 +149,8 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
  * Shows the buddy big, how far it has grown and what the next stage needs, and the whole
  * growth path ahead (stages not yet reached are silhouettes). The toys — a treat that makes
  * it smile, a jingle it dances to — are just for fun: nothing here changes growth, which is
- * derived from achievements and account age in utilities/companionGrowth.ts.
+ * derived from achievements and account age in utilities/companionGrowth.ts. Below them,
+ * Buddy Quest (routes/BuddyQuest) is a mini game starring the buddy.
  */
 export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabitBuddyProps) => {
     const themeName = user.settings?.mobileThemeName;
@@ -306,7 +307,8 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
     const branchPalette = useMemo(() => getCompanionPalette(colors), [colors]);
     const silhouettePalette = useMemo(() => getSilhouettePalette(colors, silhouetteTone), [colors, silhouetteTone]);
 
-    const renderAction = (label: string, icon: string, onPress: () => void, isSecondary = false) => (
+    // `isOutlined` is the quieter third style, for the game below the two toys.
+    const renderAction = (label: string, icon: string, onPress: () => void, isSecondary = false, isOutlined = false) => (
         <Pressable
             accessibilityRole="button"
             accessibilityLabel={label}
@@ -314,17 +316,22 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
             style={({ pressed }) => [
                 styles.actionButton,
                 isSecondary && styles.actionButtonSecondary,
+                isOutlined && styles.actionButtonOutlined,
                 pressed && styles.actionButtonPressed,
             ]}
         >
             <FontAwesome5Icon
                 name={icon}
                 size={16}
-                color={isSecondary ? colors.onAccent : colors.onBrand}
+                color={(isSecondary && colors.onAccent) || (isOutlined && colors.brand) || colors.onBrand}
                 solid
             />
             <Text
-                style={[styles.actionButtonText, isSecondary && styles.actionButtonTextSecondary]}
+                style={[
+                    styles.actionButtonText,
+                    isSecondary && styles.actionButtonTextSecondary,
+                    isOutlined && styles.actionButtonTextOutlined,
+                ]}
                 numberOfLines={1}
                 adjustsFontSizeToFit
             >
@@ -399,6 +406,9 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
                     <View style={styles.actionsRow}>
                         {renderAction(translate('pages.habitBuddy.actions.giveTreat'), 'cookie-bite', giveTreat)}
                         {renderAction(translate('pages.habitBuddy.actions.playJingle'), 'music', playJingle, true)}
+                    </View>
+                    <View style={styles.actionsRow}>
+                        {renderAction(translate('pages.habitBuddy.actions.playQuest'), 'gamepad', () => navigation.navigate('BuddyQuest'), false, true)}
                     </View>
 
                     <View style={styles.statsRow}>
