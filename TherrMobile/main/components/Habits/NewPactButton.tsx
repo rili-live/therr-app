@@ -4,13 +4,19 @@ import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { ITherrThemeColors } from '../../styles/themes';
 
 interface INewPactButtonProps {
+    /**
+     * Which thing the button starts. A habit is what you track and a pact is a habit shared with
+     * friends (HABITS_PROJECT_BRIEF.md § Naming), so the habits list says "New habit" and only
+     * the Pacts view says "New Pact". Both open the same wizard.
+     */
+    kind?: 'habit' | 'pact';
     onPress: () => void;
     themeHabits: { colors: ITherrThemeColors; styles: any };
     translate: (key: string, params?: any) => string;
 }
 
 /**
- * Floating "New Pact" action shared by the habits dashboard and the pacts list.
+ * Floating "New habit" / "New Pact" action on the habits dashboard (see `kind`).
  *
  * Both screens previously had no create affordance of their own: the only ways
  * into the invite wizard were `PactPreviewOverlay` (which stops rendering as
@@ -19,6 +25,7 @@ interface INewPactButtonProps {
  * user whose first pact went active therefore had no route back to the wizard.
  */
 const NewPactButton: React.FC<INewPactButtonProps> = ({
+    kind = 'pact',
     onPress,
     themeHabits,
     translate,
@@ -28,7 +35,7 @@ const NewPactButton: React.FC<INewPactButtonProps> = ({
     <View style={themeHabits.styles.newPactFabContainer} pointerEvents="box-none">
         <Pressable
             accessibilityRole="button"
-            accessibilityLabel={translate('pages.pacts.createPactAccessibility')}
+            accessibilityLabel={translate(kind === 'habit' ? 'pages.habits.newHabitAccessibility' : 'pages.pacts.createPactAccessibility')}
             onPress={onPress}
             style={({ pressed }) => [
                 themeHabits.styles.newPactFab,
@@ -41,7 +48,7 @@ const NewPactButton: React.FC<INewPactButtonProps> = ({
                 style={themeHabits.styles.newPactFabIcon}
             />
             <Text style={themeHabits.styles.newPactFabLabel}>
-                {translate('pages.pacts.createPact')}
+                {translate(kind === 'habit' ? 'pages.habits.newHabit' : 'pages.pacts.createPact')}
             </Text>
         </Pressable>
     </View>

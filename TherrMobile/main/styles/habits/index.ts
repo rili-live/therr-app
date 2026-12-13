@@ -1378,6 +1378,99 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         pactCardInviteButtonPressed: {
             opacity: 0.75,
         },
+        // Pacts view — compact grouped rows (#3460). Consecutive rows read as one card: only the
+        // first and last carry the rounded corners and the outer margin, and the rows in between
+        // are separated by a hairline. No shadow, because a per-row shadow draws a seam at every join.
+        pactGroupRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            minHeight: 64,
+            backgroundColor: therrTheme.colors.surface,
+            marginHorizontal: space.lg,
+            paddingHorizontal: space.md,
+            paddingVertical: space.sm,
+        },
+        pactGroupRowFirst: {
+            borderTopLeftRadius: radius.xl,
+            borderTopRightRadius: radius.xl,
+            marginTop: space.sm,
+            paddingTop: space.md,
+        },
+        pactGroupRowLast: {
+            borderBottomLeftRadius: radius.xl,
+            borderBottomRightRadius: radius.xl,
+            marginBottom: space.sm,
+            paddingBottom: space.md,
+        },
+        pactGroupRowDivider: {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: therrTheme.colors.accentDivider,
+        },
+        pactGroupRowPressed: {
+            opacity: 0.9,
+        },
+        pactGroupRowAvatar: {
+            width: 36,
+            height: 36,
+            borderRadius: radius.circle,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: tint(therrTheme.colors.brand, 0.14),
+        },
+        pactGroupRowAvatarText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
+        pactGroupRowBody: {
+            flex: 1,
+            marginHorizontal: space.md,
+        },
+        pactGroupRowTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onSurface,
+        },
+        pactGroupRowSubtitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            color: therrTheme.colors.onSurfaceMuted,
+            marginTop: 2,
+        },
+        pactGroupRowNudgedText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.medium,
+            color: therrTheme.colors.alertSuccess,
+            marginTop: 2,
+        },
+        // Visually 36dp tall; `hitSlop` on the Pressable makes up the 44dp touch target.
+        pactGroupRowAction: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            minHeight: 36,
+            maxWidth: 140,
+            paddingHorizontal: space.md,
+            borderRadius: radius.pill,
+            backgroundColor: therrTheme.colors.brand,
+        },
+        pactGroupRowActionText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onBrand,
+            marginLeft: 6,
+            flexShrink: 1,
+        },
+        pactGroupRowIconButton: {
+            width: 44,
+            height: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: -space.sm,
+        },
         pactCardInviteButtonPrimaryText: {
             fontFamily: therrFontFamily,
             fontSize: fontSizes.sm,

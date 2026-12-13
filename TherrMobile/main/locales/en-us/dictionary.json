@@ -2259,6 +2259,9 @@
             },
             "noHabitsTitle": "No habits yet",
             "noHabitsSubtitle": "Create a habit to start tracking your progress",
+            "newHabit": "New habit",
+            "newHabitAccessibility": "Create a new habit",
+            "newHabitCta": "Create a habit",
             "pendingHabits": "Waiting on Partners",
             "pactWithPartners": "Pact with {partners}",
             "cardSubtitle": {
@@ -2827,7 +2830,7 @@
             },
             "wizard": {
                 "step1Title": "Pick a habit",
-                "step1Subtitle": "Choose what you'd like to build with your friend",
+                "step1Subtitle": "Choose a habit to build",
                 "nextInviteHint": "Next: invite a friend to keep you accountable.",
                 "step2Title": "Choose your friends",
                 "step2Subtitle": "Invite up to 5 people — anyone who accepts joins your pact",
