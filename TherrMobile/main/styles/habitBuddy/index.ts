@@ -134,6 +134,11 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         actionButtonSecondary: {
             backgroundColor: colors.accent,
         },
+        actionButtonOutlined: {
+            backgroundColor: colors.surface,
+            borderWidth: 2,
+            borderColor: colors.brand,
+        },
         actionButtonPressed: {
             opacity: 0.85,
             transform: [{ scale: 0.97 }],
@@ -148,6 +153,9 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
         actionButtonTextSecondary: {
             color: colors.onAccent,
+        },
+        actionButtonTextOutlined: {
+            color: colors.brand,
         },
 
         // Stats.

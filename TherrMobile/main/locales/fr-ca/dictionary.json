@@ -3861,7 +3861,8 @@
             "headerTitle": "Compagnon d'habitudes",
             "actions": {
                 "giveTreat": "Donner une gâterie",
-                "playJingle": "Jouer un air"
+                "playJingle": "Jouer un air",
+                "playQuest": "Jouer à la Quête du compagnon"
             },
             "stats": {
                 "achievements": "Réalisations",
@@ -3888,6 +3889,81 @@
                 "eggTreat": "L'œuf se tortille. Quelqu'un là-dedans a faim!",
                 "eggJingle": "L'œuf se balance au rythme."
             }
+        },
+        "buddyQuest": {
+            "headerTitle": "Quête du compagnon",
+            "ready": {
+                "title": "Quête du compagnon",
+                "body": "Trois reliques sont cachées dans des coffres sur la carte. Aide ton compagnon à toutes les trouver et à les rapporter à la Grande Branche.",
+                "controls": "Déplace-toi avec la croix. Crache du feu sur les mauvaises habitudes et brûle les buissons. Saute par-dessus les trous, ou ouvre le coffre devant toi.",
+                "bonus": "Gagne pour obtenir 1 XP bonus, une fois par jour.",
+                "best": "Meilleur pointage : {score}",
+                "start": "Commencer la quête"
+            },
+            "hud": {
+                "hearts": "Il te reste {count} cœurs sur {total}",
+                "relics": "{count} reliques trouvées sur {total}",
+                "time": "Temps {time}",
+                "pause": "Pause"
+            },
+            "controls": {
+                "dpad": "Croix directionnelle",
+                "up": "Haut",
+                "down": "Bas",
+                "left": "Gauche",
+                "right": "Droite",
+                "fire": "Feu",
+                "jump": "Sauter",
+                "open": "Ouvrir"
+            },
+            "messages": {
+                "foundRelic": "Tu as trouvé {relic}! ({count}/{total})",
+                "allRelics": "Tu as trouvé {relic}! Va maintenant à la Grande Branche.",
+                "needRelics": "La Grande Branche a besoin de toutes les reliques ({count}/{total}).",
+                "defeated": "Tu as vaincu {enemy}!",
+                "hurt": "Aïe! Attention aux mauvaises habitudes.",
+                "lastHeart": "Dernier cœur. Prudence!"
+            },
+            "relics": {
+                "focusFeather": "la Plume de la Concentration",
+                "gritStone": "la Pierre de la Persévérance",
+                "sparkSeed": "la Graine Étincelle",
+                "calmShell": "le Coquillage du Calme",
+                "dawnDew": "la Goutte de l'Aube",
+                "braveBerry": "la Baie Brave"
+            },
+            "enemies": {
+                "snooze": "une Gelée Roupillon",
+                "doomscroll": "une Chauve-souris Défilement",
+                "excuse": "un Scarabée Excuse"
+            },
+            "paused": {
+                "title": "En pause",
+                "resume": "Reprendre",
+                "newMap": "Nouvelle carte"
+            },
+            "won": {
+                "title": "Quête accomplie!",
+                "completion": "Reliques livrées",
+                "speed": "Bonus de vitesse ({time})",
+                "enemies": "Mauvaises habitudes vaincues : {count}",
+                "total": "Pointage",
+                "newBest": "Nouveau record!",
+                "best": "Ton meilleur : {score}",
+                "bonusPending": "Enregistrement de ton XP bonus...",
+                "bonusAwarded": "+1 XP bonus, ajouté au classement de la semaine",
+                "bonusAlready": "Tu as déjà gagné l'XP bonus d'aujourd'hui. Reviens demain pour un autre.",
+                "bonusFailed": "Impossible d'enregistrer ton XP bonus. Vérifie ta connexion et gagne de nouveau pour réessayer.",
+                "playAgain": "Rejouer",
+                "back": "Retour à mon compagnon"
+            },
+            "lost": {
+                "title": "Plus de cœurs",
+                "body": "Les mauvaises habitudes ont gagné cette manche. Chaque carte est nouvelle, alors réessaie!",
+                "tryAgain": "Réessayer",
+                "back": "Retour à mon compagnon"
+            },
+            "a11yBoard": "Carte de la quête. {relics} reliques trouvées sur {total}, {hearts} cœurs restants."
         }
     },
     "modals": {

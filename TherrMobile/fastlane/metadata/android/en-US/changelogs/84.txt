@@ -1,7 +1,7 @@
 What's new:
-• A cleaner dashboard: filter your habits by To do, Done or All
-• Pacts and invites now live behind the Pacts button, and a new invite shows at the top so you can join in one tap
+• A cleaner dashboard: To do, Done and All filters, your streak up top, and habit cards that show this week's progress
+• Pacts and invites live behind the Pacts button, and a new invite shows at the top so you can join in one tap
 • Your chameleon shows up when every habit for today is done
 • Find or start open pacts right from your dashboard
-• Watch your leaderboard climb, even right after a streak celebration
+• Watch your leaderboard climb, even after a streak celebration
 • Pact invite links opened during signup now work once your profile is saved
