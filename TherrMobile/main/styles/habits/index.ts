@@ -2358,6 +2358,36 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             textAlign: 'center',
             marginTop: space.sm,
         },
+        // Done with habits still open (#3459): an empty slot, not another habit card, so it
+        // reads as "what is left" rather than as one more thing already done.
+        whatsLeftCard: {
+            marginHorizontal: space.lg,
+            marginTop: space.md,
+            padding: space.lg,
+            borderRadius: radius.lg,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: tint(therrTheme.colors.onSurface, 0.22),
+            alignItems: 'center',
+        },
+        whatsLeftTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onSurface,
+            textAlign: 'center',
+        },
+        whatsLeftBody: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            lineHeight: fontSizes.sm * lineHeights.normal,
+            color: therrTheme.colors.onSurfaceMuted,
+            textAlign: 'center',
+            marginTop: space.xs,
+        },
+        whatsLeftAction: {
+            marginTop: space.md,
+        },
         // Empty states used to be copy only, which left "how do I start one?"
         // unanswered on the exact screen where the user is asking it.
         emptyStateActionButton: {

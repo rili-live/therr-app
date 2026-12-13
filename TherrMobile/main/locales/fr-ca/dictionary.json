@@ -2635,6 +2635,18 @@
                 "doneSubtitle": "Les habitudes cochées aujourd'hui apparaissent ici.",
                 "doneAction": "Voir ce qui reste"
             },
+            "whatsLeft": {
+                "title": "Encore {count} à faire aujourd'hui",
+                "titleOne": "Encore 1 à faire aujourd'hui",
+                "reason": {
+                    "streakDays": "{habitName} est le plus près de glisser : fais ton suivi aujourd'hui pour garder ta série de {count} jours",
+                    "streakCheckins": "{habitName} est le plus près de glisser : fais ton suivi aujourd'hui pour garder ta série de {count} suivis",
+                    "oneSessionDaysLeft": "{habitName} est le plus près de glisser : il reste 1 séance et {days} jours dans la semaine",
+                    "sessionsDaysLeft": "{habitName} est le plus près de glisser : il reste {count} séances et {days} jours dans la semaine",
+                    "oneSessionLastDay": "{habitName} est le plus près de glisser : il reste 1 séance, et c'est le dernier jour de la semaine",
+                    "sessionsLastDay": "{habitName} est le plus près de glisser : il reste {count} séances, et c'est le dernier jour de la semaine"
+                }
+            },
             "pactsButtonAccessibility": "Pactes",
             "pactsButtonAccessibilityWithInvites": "Pactes, {count} invitations attendent votre réponse",
             "pactsView": {
