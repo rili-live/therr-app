@@ -3175,7 +3175,8 @@
                 "error": "No se pudo renovar el pacto. Inténtalo de nuevo.",
                 "cycleLabel": "Ciclo {number}",
                 "extendedFrom": "Continuación del pacto anterior",
-                "continuedAs": "Continuado en un pacto más reciente"
+                "continuedAs": "Continuado en un pacto más reciente",
+                "ctaShort": "Renovar"
             },
             "pledge": {
                 "title": "Compromiso solidario",
@@ -3295,7 +3296,8 @@
             "inviteShare": {
                 "message": "¿Le entras conmigo a {habitName}? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}",
                 "messageNoHabit": "¿Le entras conmigo a un hábito? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}"
-            }
+            },
+            "rowWithNames": "con {names}"
         },
         "pushOptIn": {
             "title": "Recibe una notificación cuando tu amigo se una",

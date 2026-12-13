@@ -3175,7 +3175,8 @@
                 "error": "Could not renew this pact. Please try again.",
                 "cycleLabel": "Cycle {number}",
                 "extendedFrom": "Extended from previous pact",
-                "continuedAs": "Continued in a newer pact"
+                "continuedAs": "Continued in a newer pact",
+                "ctaShort": "Re-commit"
             },
             "pledge": {
                 "title": "Charity pledge",
@@ -3295,7 +3296,8 @@
             "inviteShare": {
                 "message": "Want to do {habitName} with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}",
                 "messageNoHabit": "Want to build a habit with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}"
-            }
+            },
+            "rowWithNames": "with {names}"
         },
         "pushOptIn": {
             "title": "Get notified when your friend joins",

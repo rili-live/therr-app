@@ -3175,7 +3175,8 @@
                 "error": "Impossible de renouveler le pacte. Veuillez réessayer.",
                 "cycleLabel": "Cycle {number}",
                 "extendedFrom": "Prolongement du pacte précédent",
-                "continuedAs": "Poursuivi dans un pacte plus récent"
+                "continuedAs": "Poursuivi dans un pacte plus récent",
+                "ctaShort": "Se réengager"
             },
             "pledge": {
                 "title": "Engagement caritatif",
@@ -3295,7 +3296,8 @@
             "inviteShare": {
                 "message": "Tu embarques avec moi pour {habitName}? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}",
                 "messageNoHabit": "Tu embarques avec moi pour une habitude? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}"
-            }
+            },
+            "rowWithNames": "avec {names}"
         },
         "pushOptIn": {
             "title": "Reçois une notification quand ton ami se joint",
