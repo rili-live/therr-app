@@ -1684,9 +1684,53 @@ const skipCheckin: RequestHandler = async (req: any, res: any) => {
 };
 
 // DELETE
+
+/**
+ * How long after completing a check-in its owner may still undo it (#3458). XP, leaderboard
+ * points and the streak-credit claim are keyed to the check-in row and are not reversed on
+ * delete, so an unlimited undo lets check-in → undo → check-in collect them again. A short
+ * window keeps undo for what it is for — a mis-tap — and bounds that leak. A check-in that
+ * was never completed (pending, skipped, missed) earned nothing and stays deletable.
+ */
+export const CHECKIN_UNDO_WINDOW_MS = 5 * 60 * 1000;
+
+export const isPastUndoWindow = (checkin: any, now: number = Date.now()): boolean => {
+    if (checkin?.status !== 'completed') {
+        return false;
+    }
+    const doneAt = new Date(checkin.completedAt || checkin.createdAt).getTime();
+    // No usable timestamp on a completed check-in: refuse rather than allow an open-ended undo.
+    return !Number.isFinite(doneAt) || now - doneAt > CHECKIN_UNDO_WINDOW_MS;
+};
+
 const deleteCheckin: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
+
+    // Guarded: a malformed uuid rejects, and an unguarded await hangs.
+    let existingCheckin;
+    try {
+        existingCheckin = await Store.habitCheckins.getById(id);
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
+    }
+    if (!existingCheckin || existingCheckin.userId !== userId) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.habitCheckins.notFoundOrNotAuthorizedToDelete'),
+            statusCode: 404,
+            errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+    if (isPastUndoWindow(existingCheckin)) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.habitCheckins.undoWindowClosed'),
+            statusCode: 409,
+            errorCode: ErrorCodes.BAD_REQUEST,
+            resBody: { reason: 'undoWindowClosed' },
+        });
+    }
 
     return Store.habitCheckins.delete(id, userId)
         .then(async (deleted) => {
