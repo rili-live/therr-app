@@ -3,6 +3,7 @@ import AmountTrackingPicker from './AmountTrackingPicker';
 import CheckinButton from './CheckinButton';
 import CheckinDayDetailSheet from './CheckinDayDetailSheet';
 import CheckinDetailForm from './CheckinDetailForm';
+import DoneHabitRow from './DoneHabitRow';
 import HabitCalendar from './HabitCalendar';
 import HabitCard from './HabitCard';
 import HabitNotificationSettings from './HabitNotificationSettings';
@@ -33,6 +34,7 @@ export {
     CheckinButton,
     CheckinDayDetailSheet,
     CheckinDetailForm,
+    DoneHabitRow,
     HabitCalendar,
     HabitCard,
     HabitNotificationSettings,
