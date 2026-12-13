@@ -3,6 +3,7 @@ import sinon from 'sinon';
 import { BrandVariations } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { createCheckin } from '../../src/handlers/habitCheckins';
+import { LeaderboardXpValues } from '../../src/utilities/leaderboardHelpers';
 
 /**
  * `POST /habits/checkins` for a day *before* the per-habit streak's last completion.
@@ -74,6 +75,8 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
     let updatePactStreak: sinon.SinonStub;
     let createPactStreakDay: sinon.SinonStub;
     let setTimezoneIfUnset: sinon.SinonStub;
+    let claimCheckinXp: sinon.SinonStub;
+    let incrementPoints: sinon.SinonStub;
 
     const setup = ({
         checkinDate,
@@ -143,7 +146,8 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         // is best-effort and swallows its own failures. Failing them fast keeps this test on the
         // decisions it is about rather than modelling the daily-streak ledger.
         sinon.stub(Store.userDailyStreaks, 'getOrCreate').rejects(new Error('not under test'));
-        sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([] as any);
+        incrementPoints = sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([] as any);
+        claimCheckinXp = sinon.stub(Store.checkinXpAwards, 'claim').resolves(true);
     };
 
     afterEach(() => {
@@ -377,5 +381,56 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
 
         await callHandler(TODAY, { timeZone: 'Not/AZone' });
         expect(setTimezoneIfUnset.called, 'saved an invalid zone').to.equal(false);
+    });
+    // #3482: a backdated check-in never moves the streak's `lastCompletedDate`, so the streak guard
+    // does not recognise it being redone after an undo. The check-in XP ledger has to: the first
+    // completion claims the (habit, day) award, and the redo finds it taken and pays nothing.
+    it('pays base check-in XP once when a backdated check-in is undone and redone', async () => {
+        const streakAfterToday = {
+            currentStreak: 3, longestStreak: 3, lastCompletedDate: TODAY, gracePeriodDays: 1, graceDaysUsed: 0,
+        };
+        const flush = () => new Promise((resolve) => { setImmediate(resolve); });
+        const baseXpPaid = () => incrementPoints.getCalls()
+            .filter((call) => call.args[3] === LeaderboardXpValues.habitCheckin).length;
+
+        setup({ checkinDate: YESTERDAY, contributedToStreak: false, streak: streakAfterToday });
+        const first = await callHandler(YESTERDAY);
+        await flush();
+
+        expect(first.statusCode).to.equal(201);
+        expect(claimCheckinXp.calledOnce).to.equal(true);
+        expect(claimCheckinXp.firstCall.args[0]).to.include({
+            userId: USER_ID, habitGoalId: GOAL_ID, kind: 'checkin', periodKey: YESTERDAY,
+        });
+        expect(baseXpPaid(), 'the first completion should pay base XP').to.equal(1);
+
+        // Undo deleted the row, so the redo is a fresh, uncredited row that wins the streak claim
+        // again. Only the XP ledger remembers the day was paid.
+        sinon.restore();
+        setup({ checkinDate: YESTERDAY, contributedToStreak: false, streak: streakAfterToday });
+        claimCheckinXp.resolves(false);
+        const redone = await callHandler(YESTERDAY);
+        await flush();
+
+        expect(redone.statusCode).to.equal(201);
+        expect(claimCheckinXp.calledOnce).to.equal(true);
+        expect(baseXpPaid(), 'the redo paid base XP again').to.equal(0);
+    });
+
+    it('pays no base check-in XP when the ledger claim fails', async () => {
+        setup({
+            checkinDate: TODAY,
+            contributedToStreak: false,
+            streak: {
+                currentStreak: 2, longestStreak: 2, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+            },
+        });
+        claimCheckinXp.rejects(new Error('connection reset'));
+
+        const captured = await callHandler(TODAY);
+        await new Promise((resolve) => { setImmediate(resolve); });
+
+        expect(captured.statusCode, 'an XP ledger failure must not fail the check-in').to.equal(201);
+        expect(incrementPoints.getCalls().some((call) => call.args[3] === LeaderboardXpValues.habitCheckin)).to.equal(false);
     });
 });

@@ -48,6 +48,7 @@ import {
     headersForOtherUser,
 } from './helpers/awardHabitAchievements';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
+import { IClaimCheckinXpParams } from '../store/CheckinXpAwardsStore';
 import { endPauseOnCheckin, loadExcusedDatesForHabit } from './helpers/habitPause';
 import {
     checkinProofXp,
@@ -75,6 +76,42 @@ import {
 import { isValidTimeZone } from '../utilities/localReminderSchedule';
 
 // CREATE
+/**
+ * Pay check-in XP once per (user, habit, kind, period) (#3482).
+ *
+ * The award is claimed in `habits.checkin_xp_awards` before it is paid, and the claim outlives
+ * the check-in. So a check-in that is undone and redone pays nothing the second time. This
+ * matters for a day before the streak's last completion: the streak guard does not recognise
+ * that redo, because a backdated check-in never moves `lastCompletedDate`.
+ *
+ * Fire-and-forget, like the award it wraps: the check-in response never waits on XP. A failed
+ * claim pays nothing (the same choice `claimProofXp` makes), so a database blip can't reopen the
+ * replay.
+ */
+const claimAndAwardCheckinXp = (
+    headers: any,
+    params: Omit<IClaimCheckinXpParams, 'brandVariation'> & { brandVariation?: string },
+    label: string,
+): Promise<void> => Store.checkinXpAwards
+    .claim({ ...params, brandVariation: params.brandVariation || 'habits' })
+    .then((claimed) => {
+        if (claimed) {
+            awardLeaderboardPoints(headers, params.xp, label);
+        }
+    })
+    .catch((err) => {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to claim check-in XP'],
+            traceArgs: {
+                'error.message': err?.message,
+                'checkin.id': params.checkinId,
+                'checkinXp.kind': params.kind,
+            },
+        });
+    });
+
 const createCheckin: RequestHandler = async (req: any, res: any) => {
     const {
         locale,
@@ -513,13 +550,26 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // achievement ladder. Streak/consistency achievements below add their own
                     // XP on top when they progress (bonus stacking is intentional, and their
                     // milestone-rung gating means they don't fire on every check-in).
-                    awardLeaderboardPoints(req.headers, LeaderboardXpValues.habitCheckin, 'habit-checkin');
+                    //
+                    // Claimed per (habit, day) before it is paid, so a check-in that is undone and
+                    // redone pays once (#3482). See `claimAndAwardCheckinXp`.
+                    const xpAward = {
+                        userId,
+                        habitGoalId,
+                        brandVariation,
+                        checkinId: checkin.id,
+                    };
+                    claimAndAwardCheckinXp(req.headers, {
+                        ...xpAward, kind: 'checkin', periodKey: checkinDate, xp: LeaderboardXpValues.habitCheckin,
+                    }, 'habit-checkin');
 
                     // More for showing up in an open pact someone else has joined — once per day's
                     // first completion however many open pacts it counts toward.
                     const openPactBonus = openPactCheckinBonusXp(pacts);
                     if (openPactBonus > 0) {
-                        awardLeaderboardPoints(req.headers, openPactBonus, `open-pact-checkin:${checkin.id}`);
+                        claimAndAwardCheckinXp(req.headers, {
+                            ...xpAward, kind: 'open-pact', periodKey: checkinDate, xp: openPactBonus,
+                        }, `open-pact-checkin:${checkin.id}`);
                     }
 
                     // The check-in that discharges a week's quota earns the cadence bonus, which
@@ -546,12 +596,12 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
 
                         // Strictly equal, not >=: only the crossing check-in pays. A later
                         // check-in in the same week would otherwise collect the bonus again.
+                        // The ledger also stops a crossing check-in that is undone and redone from
+                        // paying the bonus a second time this week (#3482).
                         if (doneThisWeek === getWeeklyTarget(cadence)) {
-                            awardLeaderboardPoints(
-                                req.headers,
-                                quotaBonus,
-                                `habit-weekly-quota:${habitGoalId}:${weekStart}`,
-                            );
+                            claimAndAwardCheckinXp(req.headers, {
+                                ...xpAward, kind: 'weekly-quota', periodKey: weekStart, xp: quotaBonus,
+                            }, `habit-weekly-quota:${habitGoalId}:${weekStart}`);
                         }
                     }
                 }
