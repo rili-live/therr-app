@@ -195,6 +195,7 @@ describe('HabitsDashboard filter labels', () => {
             'pages.habits.inviteBanner.join',
             'pages.habits.inviteBanner.notNow',
             'pages.habits.pactsButtonAccessibilityWithInvites',
+            'pages.habits.todayLabel',
         ];
         ['en-us', 'es', 'fr-ca'].forEach((locale) => {
             keys.forEach((key) => {
@@ -222,6 +223,24 @@ const habitsFixture = {
 };
 
 const habitIds = (rows: any[]) => rows.filter((row) => row.kind === 'habit').map((row) => row.entry.goal.id);
+
+describe('HabitsDashboard TODAY row (#3457)', () => {
+    it('formats today in the app locale, not the device default', () => {
+        const instance: any = buildInstance();
+        instance.props.user.settings.locale = 'es';
+        const expected = new Date().toLocaleDateString('es', { weekday: 'short', month: 'short', day: 'numeric' });
+
+        expect(instance.formatTodayDate()).toBe(expected);
+    });
+
+    it('is one header whose label carries the date', () => {
+        const instance: any = buildInstance();
+        const row = instance.renderTodayRow();
+
+        expect(row.props.accessibilityRole).toBe('header');
+        expect(row.props.accessibilityLabel).toBe(`${instance.translate('pages.habits.todayLabel')}, ${instance.formatTodayDate()}`);
+    });
+});
 
 describe('HabitsDashboard habit filters', () => {
     it('counts To do and Done as the header ring does', () => {

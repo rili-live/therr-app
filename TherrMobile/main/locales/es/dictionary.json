@@ -2261,8 +2261,12 @@
             "noHabitsSubtitle": "Crea un hábito para comenzar a seguir tu progreso",
             "pendingHabits": "Esperando a los compañeros",
             "pactWithPartners": "Pacto con {partners}",
+            "cardSubtitle": {
+                "withPartners": "{cadence} · con {names}",
+                "invited": "{cadence} · invitaste a {names}",
+                "invitePending": "{cadence} · invitación enviada"
+            },
             "viewPact": "Ver pacto",
-            "awaitingPartnerAcceptance": "El día 1 cuenta: registra tu check-in ahora. Tu racha se comparte cuando {partners} se una.",
             "awaitingAnyPartnerAcceptance": "El día 1 cuenta: registra tu check-in ahora. Tu racha se comparte cuando tu amigo se una.",
             "soloOrArchivePrompt": "Nadie se ha unido todavía. ¿Sigues por tu cuenta o pausas los recordatorios?",
             "continueSolo": "Seguir en solitario",
@@ -2620,6 +2624,7 @@
             "overallStreakAccessibility": "Racha general: {count} días",
             "overallStreakHint": "Abre tu calendario de racha y tus protectores de racha",
             "dashboardAllDone": "¡Todo listo por hoy!",
+            "todayLabel": "Hoy",
             "filterEmpty": {
                 "todoTitle": "Todo listo por hoy",
                 "todoSubtitle": "Registraste todos los hábitos de hoy. Nos vemos mañana.",

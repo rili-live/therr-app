@@ -2484,8 +2484,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     getPactInviteCount = (): number => (this.props.habits.pendingInvites || []).length;
 
     /**
-     * Segmented control over the habit list. Three segments, so each keeps its count without
-     * truncating its label at the pill layout's widths.
+     * Segmented control over the habit list. Three segments, so each has room for its label and
+     * its count pill at the pill layout's widths.
      */
     renderTabBar = () => {
         // `getEffectiveTab`, not `state.activeTab`, so the highlighted segment and the
@@ -2511,21 +2511,71 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                                 isActive && this.themeHabits.styles.segmentedControlItemActive,
                             ]}
                         >
-                            <Text
-                                numberOfLines={1}
-                                style={[
-                                    this.themeHabits.styles.segmentedControlLabel,
-                                    isActive && this.themeHabits.styles.segmentedControlLabelActive,
-                                ]}
-                            >
-                                {label}
-                                <Text style={this.themeHabits.styles.segmentedControlCount}>
-                                    {` \u00B7 ${count}`}
+                            {/* Label and count are siblings so the label truncates first and the
+                                count is never clipped (#3456). The selected segment's count sits in
+                                a brand pill, the same number the header ring shows. */}
+                            <View style={this.themeHabits.styles.segmentedControlItemContent}>
+                                <Text
+                                    numberOfLines={1}
+                                    style={[
+                                        this.themeHabits.styles.segmentedControlLabel,
+                                        isActive && this.themeHabits.styles.segmentedControlLabelActive,
+                                    ]}
+                                >
+                                    {label}
                                 </Text>
-                            </Text>
+                                <View
+                                    style={isActive
+                                        ? this.themeHabits.styles.segmentedControlCountPillActive
+                                        : this.themeHabits.styles.segmentedControlCountPill}
+                                >
+                                    <Text
+                                        numberOfLines={1}
+                                        style={[
+                                            this.themeHabits.styles.segmentedControlCount,
+                                            isActive && this.themeHabits.styles.segmentedControlCountActive,
+                                        ]}
+                                    >
+                                        {count}
+                                    </Text>
+                                </View>
+                            </View>
                         </Pressable>
                     );
                 })}
+            </View>
+        );
+    };
+
+    /**
+     * Today's local date, as the check-ins count it, formatted in the app's locale rather than
+     * the device's. Read at render, so the foreground refresh (`handleAppStateChange`) that
+     * reloads today's list after midnight also rolls the date over.
+     */
+    formatTodayDate = (): string => new Date().toLocaleDateString(this.props.user.settings?.locale || 'en-us', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+    });
+
+    /**
+     * "TODAY · Fri, Dec 11" above the filter (#3457): To do and Done are about today, and nothing
+     * else on the screen says so. One header for screen readers, not a label on every segment.
+     */
+    renderTodayRow = () => {
+        const label = this.translate('pages.habits.todayLabel');
+        const date = this.formatTodayDate();
+
+        return (
+            <View
+                style={this.themeHabits.styles.todayRow}
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={`${label}, ${date}`}
+                testID="dashboard-today-row"
+            >
+                <Text style={this.themeHabits.styles.todayRowLabel} numberOfLines={1}>{label}</Text>
+                <Text style={this.themeHabits.styles.todayRowDate} numberOfLines={1}>{date}</Text>
             </View>
         );
     };
@@ -2628,6 +2678,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         translate={this.translate}
                     />
 
+                    {isHabitsTab && this.renderTodayRow()}
                     {isHabitsTab ? this.renderTabBar() : this.renderPactsViewHeader()}
 
                     <FlatList

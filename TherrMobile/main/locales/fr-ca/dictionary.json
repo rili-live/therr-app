@@ -2261,8 +2261,12 @@
             "noHabitsSubtitle": "Créez une habitude pour commencer à suivre vos progrès",
             "pendingHabits": "En attente des partenaires",
             "pactWithPartners": "Pacte avec {partners}",
+            "cardSubtitle": {
+                "withPartners": "{cadence} · avec {names}",
+                "invited": "{cadence} · invitation à {names}",
+                "invitePending": "{cadence} · invitation envoyée"
+            },
             "viewPact": "Voir le pacte",
-            "awaitingPartnerAcceptance": "Le jour 1 compte — fais ton check-in maintenant. Ta série sera partagée quand {partners} se joindra.",
             "awaitingAnyPartnerAcceptance": "Le jour 1 compte — fais ton check-in maintenant. Ta série sera partagée quand ton ami se joindra.",
             "soloOrArchivePrompt": "Personne ne s'est joint pour l'instant. Continuer seul ou suspendre les rappels?",
             "continueSolo": "Continuer en solo",
@@ -2620,6 +2624,7 @@
             "overallStreakAccessibility": "Série globale : {count} jours",
             "overallStreakHint": "Ouvre ton calendrier de série et tes gels de série",
             "dashboardAllDone": "Tout est fait aujourd'hui!",
+            "todayLabel": "Aujourd'hui",
             "filterEmpty": {
                 "todoTitle": "Tout est fait pour aujourd'hui",
                 "todoSubtitle": "Chaque habitude prévue aujourd'hui est cochée. À demain!",
