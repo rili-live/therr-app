@@ -30,7 +30,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
-    HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard, UpsellGate,
+    HabitCard, HabitsListLoader, NewPactButton, PactCard, PactRow, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
 import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
@@ -1875,7 +1875,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 kind: 'sectionTitle',
                 title: this.translate('pages.habits.pactsView.allPacts'),
             });
-            others.forEach((pact) => rows.push({ key: `pact-${pact.id}`, kind: 'pact', pact, variant: 'other' }));
+            // Compact rows grouped into one card, like "Waiting on friends" (#3460).
+            others.forEach((pact, index) => rows.push({
+                key: `pact-${pact.id}`,
+                kind: 'pact',
+                pact,
+                variant: 'other',
+                groupPosition: getGroupPosition(index, others.length),
+            }));
         }
 
         this.pactsRowsMemo = { pendingInvites, pacts, userId, rows };
@@ -2431,6 +2438,25 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // whichever tab surfaced it (a group pact can be active for others
         // while this user's own invite is still pending).
         const isAwaitingMyResponse = this.isPendingInviteForMe(item);
+
+        // "All pacts" is a review list, so its rows are compact (#3460). A pact still waiting on
+        // this user's answer keeps the full card below, which carries Accept and Decline.
+        if (variant === 'other' && !isAwaitingMyResponse) {
+            return (
+                <PactRow
+                    pact={item}
+                    currentUserId={user.details?.id}
+                    groupPosition={groupPosition}
+                    onPress={() => this.handlePactPress(item)}
+                    onRenew={() => this.handleRenewPact(item)}
+                    isRenewPending={renewingPactId === item.id}
+                    onViewSourcePact={this.handleViewLineagePact}
+                    onViewSuccessorPact={this.handleViewLineagePact}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
+                />
+            );
+        }
 
         return (
             <PactCard
