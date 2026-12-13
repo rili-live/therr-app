@@ -66,6 +66,7 @@ import {
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
 import PactInviteBanner from '../../components/Habits/PactInviteBanner';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
+import type { PactGroupRowPosition } from '../../components/Habits/SentInviteCard';
 import OpenPactsEntryCard from '../../components/Habits/OpenPactsEntryCard';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
 import { CHECKIN_SETTLE_MS } from '../../components/Motion/motion';
@@ -163,7 +164,7 @@ type IHabitsRow =
 /** A row of the Pacts view: a section title, or a pact shown as an invite to answer, a sent invite or a pact. */
 type IPactsRow =
     | { key: string; kind: 'sectionTitle'; title: string }
-    | { key: string; kind: 'pact'; pact: IPact; variant: 'incoming' | 'outgoing' | 'other' };
+    | { key: string; kind: 'pact'; pact: IPact; variant: 'incoming' | 'outgoing' | 'other'; groupPosition?: PactGroupRowPosition };
 
 /** The live habits' order, frozen while a check-in's own animation plays. Replaced, never mutated. */
 interface IOrderHold {
@@ -290,6 +291,17 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
 
 // Shared identity for every "not loaded yet" list read by the habits memo below.
 const EMPTY_LIST: any[] = [];
+
+/** A row's place in a run of `count` rows drawn as one card. */
+const getGroupPosition = (index: number, count: number): PactGroupRowPosition => {
+    if (count <= 1) {
+        return 'only';
+    }
+    if (index === 0) {
+        return 'first';
+    }
+    return index === count - 1 ? 'last' : 'middle';
+};
 
 export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHabitsDashboardState> {
     private translate: (key: string, params?: any) => string;
@@ -1848,7 +1860,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 kind: 'sectionTitle',
                 title: this.translate('pages.habits.pactsView.waitingOnFriends', { count: outgoing.length }),
             });
-            outgoing.forEach((pact) => rows.push({ key: `outgoing-${pact.id}`, kind: 'pact', pact, variant: 'outgoing' }));
+            // Sent invites are compact rows that read as one card (#3460), so each row knows its place.
+            outgoing.forEach((pact, index) => rows.push({
+                key: `outgoing-${pact.id}`,
+                kind: 'pact',
+                pact,
+                variant: 'outgoing',
+                groupPosition: getGroupPosition(index, outgoing.length),
+            }));
         }
         if (others.length > 0) {
             rows.push({
@@ -2375,13 +2394,17 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      */
     renderRow = ({ item }: { item: any }) => {
         if (item.kind === 'pact') {
-            return this.renderPactItem({ item: item.pact, variant: item.variant });
+            return this.renderPactItem({ item: item.pact, variant: item.variant, groupPosition: item.groupPosition });
         }
 
         return this.renderHabitsRow({ item });
     };
 
-    renderPactItem = ({ item, variant }: { item: IPact; variant: 'incoming' | 'outgoing' | 'other' }) => {
+    renderPactItem = ({ item, variant, groupPosition }: {
+        item: IPact;
+        variant: 'incoming' | 'outgoing' | 'other';
+        groupPosition?: PactGroupRowPosition;
+    }) => {
         const { user } = this.props;
         const { respondingPactId, nudgingPactId, renewingPactId } = this.state;
 
@@ -2392,6 +2415,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     locale={user.settings?.locale || 'en-us'}
                     currentUserId={user.details?.id}
                     userName={user.details?.userName || ''}
+                    groupPosition={groupPosition}
                     isNudging={nudgingPactId === item.id}
                     onNudge={this.handleNudge}
                     nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
@@ -2475,7 +2499,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 </Text>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={this.translate('pages.pacts.createPactAccessibility')}
+                    accessibilityLabel={this.translate(isPacts ? 'pages.pacts.createPactAccessibility' : 'pages.habits.newHabitAccessibility')}
                     onPress={this.handleCreatePact}
                     style={({ pressed }) => [
                         this.themeHabits.styles.emptyStateActionButton,
@@ -2483,7 +2507,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     ]}
                 >
                     <Text style={this.themeHabits.styles.emptyStateActionLabel}>
-                        {this.translate('pages.pacts.createPactCta')}
+                        {this.translate(isPacts ? 'pages.pacts.createPactCta' : 'pages.habits.newHabitCta')}
                     </Text>
                 </Pressable>
             </View>
@@ -2783,6 +2807,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     />
                 </SafeAreaView>
                 <NewPactButton
+                    kind={this.getEffectiveTab() === 'pacts' ? 'pact' : 'habit'}
                     onPress={this.handleCreatePact}
                     themeHabits={this.themeHabits}
                     translate={this.translate}

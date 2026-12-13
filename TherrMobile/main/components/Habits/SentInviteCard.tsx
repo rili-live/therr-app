@@ -13,11 +13,16 @@ import NudgePoke from './NudgePoke';
 /** A poke older than this is history, not a moment. */
 const NUDGE_POKE_FRESH_MS = 3000;
 
+/** Where a row sits in its group, so consecutive rows render as one card. */
+export type PactGroupRowPosition = 'only' | 'first' | 'middle' | 'last';
+
 interface ISentInviteCardProps {
     pact: IPact;
     locale: string;
     currentUserId?: string;
     userName: string;
+    /** Defaults to `only`: a self-contained card. The Pacts view passes each row's place in "Waiting on friends". */
+    groupPosition?: PactGroupRowPosition;
     isNudging?: boolean;
     onNudge?: (pact: IPact) => void;
     /**
@@ -31,11 +36,26 @@ interface ISentInviteCardProps {
     onPress?: () => void;
 }
 
+const ACTION_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 };
+
+const getInitials = (label: string): string => {
+    const words = label.trim().split(/\s+/).filter(Boolean);
+    const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] || '?').slice(0, 2);
+    return letters.toUpperCase();
+};
+
+/**
+ * One sent invite, as a compact row in the Pacts view's "Waiting on friends" group (#3460):
+ * initials, habit name, "Sam · invited 2 days ago", and one action — Nudge, or Invite someone else
+ * once a nudge has gone unanswered for a day — plus a share icon. Full-size cards made three sent
+ * invites fill the screen and pushed "All pacts" below the fold. Tapping the row opens PactDetail.
+ */
 const SentInviteCard: React.FC<ISentInviteCardProps> = ({
     pact,
     locale,
     currentUserId,
     userName,
+    groupPosition = 'only',
     isNudging,
     onNudge,
     nudgePokeKey,
@@ -55,6 +75,10 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
     const partnerLabel = partnerMember?.firstName
         || partnerMember?.userName
         || translate('pages.pacts.partnerFallback');
+    const habitName = pact.habitGoalName || translate('pages.pacts.defaultTitle');
+    const styles = themeHabits.styles;
+    const isFirst = groupPosition === 'first' || groupPosition === 'only';
+    const isLast = groupPosition === 'last' || groupPosition === 'only';
 
     const handleShareInvite = () => {
         const shareUrl = buildPactInviteShareUrl(locale, userName, pact.habitGoalName);
@@ -65,121 +89,108 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
         }).catch(() => {});
     };
 
-    return (
-        <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={pact.habitGoalName || translate('pages.pacts.defaultTitle')}
-            style={({ pressed }) => [
-                themeHabits.styles.pactCardContainer,
-                pressed && themeHabits.styles.pactCardContainerPressed,
-            ]}
-            onPress={onPress}
-        >
-            <View style={[themeHabits.styles.pactCardStatusBadge, themeHabits.styles.pactCardStatusPending]}>
-                <View style={[themeHabits.styles.pactCardStatusDot, { backgroundColor: themeHabits.colors.alertWarning }]} />
-                <Text style={[themeHabits.styles.pactCardStatusText, themeHabits.styles.pactCardStatusTextPending]}>
-                    {translate('pages.pacts.outgoing.cardSubtitle')}
-                </Text>
-            </View>
-            <View style={themeHabits.styles.habitCardHeader}>
-                <View style={themeHabits.styles.habitCardEmojiContainer}>
-                    <Text style={themeHabits.styles.habitCardEmojiContained}>
-                        {pact.habitGoalEmoji || '🤝'}
-                    </Text>
-                </View>
-                <View style={themeHabits.styles.habitCardTitleContainer}>
-                    <Text style={themeHabits.styles.habitCardTitle}>
-                        {pact.habitGoalName || translate('pages.pacts.defaultTitle')}
-                    </Text>
-                    <Text style={themeHabits.styles.habitCardSubtitle}>
-                        {partnerLabel}
-                        {' · '}
-                        {translate('pages.pacts.outgoing.invitedTimeAgo', {
-                            timeAgo: hoursDaysOrYearsSince(invitedAt, translate),
-                        })}
-                    </Text>
-                </View>
-                {!!nudgePokeKey && Date.now() - nudgePokeKey < NUDGE_POKE_FRESH_MS && (
-                    <NudgePoke key={nudgePokeKey} color={themeHabits.colors.brand} />
-                )}
-            </View>
-
-            {canNudge && !!onNudge && (
+    const renderAction = () => {
+        if (canNudge && !!onNudge) {
+            return (
                 <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={translate('pages.pacts.outgoing.sendNudge')}
+                    accessibilityState={{ busy: !!isNudging, disabled: !!isNudging }}
                     disabled={isNudging}
+                    hitSlop={ACTION_HIT_SLOP}
                     onPress={() => onNudge(pact)}
                     style={({ pressed }) => [
-                        themeHabits.styles.pactCardInviteButton,
-                        themeHabits.styles.pactCardInviteButtonPrimary,
-                        themeHabits.styles.pactCardInviteButtonStacked,
-                        pressed && themeHabits.styles.pactCardInviteButtonPressed,
+                        styles.pactGroupRowAction,
+                        pressed && styles.pactCardInviteButtonPressed,
                     ]}
                 >
                     {isNudging
                         ? <ActivityIndicator color={themeHabits.colors.onBrand} size="small" />
                         : (
                             <>
-                                <FontAwesome5Icon name="hand-point-right" size={13} color={themeHabits.colors.onBrand} />
-                                <Text style={themeHabits.styles.pactCardInviteButtonPrimaryText}>
+                                <FontAwesome5Icon name="hand-point-right" size={12} color={themeHabits.colors.onBrand} />
+                                <Text style={styles.pactGroupRowActionText} numberOfLines={1}>
                                     {translate('pages.pacts.outgoing.sendNudge')}
                                 </Text>
                             </>
                         )}
                 </Pressable>
-            )}
+            );
+        }
 
-            {nudgeSentRecently && (
-                <View style={themeHabits.styles.pactCardNudgeSent}>
-                    <FontAwesome5Icon name="check" size={11} color={themeHabits.colors.alertSuccess} />
-                    <Text style={themeHabits.styles.pactCardNudgeSentText}>
+        if (showRecoveryPath && !!onInviteSomeoneElse) {
+            return (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={translate('pages.pacts.outgoing.inviteSomeoneElse')}
+                    hitSlop={ACTION_HIT_SLOP}
+                    onPress={() => onInviteSomeoneElse(pact)}
+                    style={({ pressed }) => [
+                        styles.pactGroupRowAction,
+                        pressed && styles.pactCardInviteButtonPressed,
+                    ]}
+                >
+                    <FontAwesome5Icon name="user-plus" size={12} color={themeHabits.colors.onBrand} />
+                    <Text style={styles.pactGroupRowActionText} numberOfLines={1}>
+                        {translate('pages.pacts.outgoing.inviteSomeoneElse')}
+                    </Text>
+                </Pressable>
+            );
+        }
+
+        return null;
+    };
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${habitName}, ${partnerLabel}`}
+            style={({ pressed }) => [
+                styles.pactGroupRow,
+                isFirst ? styles.pactGroupRowFirst : styles.pactGroupRowDivider,
+                isLast && styles.pactGroupRowLast,
+                pressed && styles.pactGroupRowPressed,
+            ]}
+            onPress={onPress}
+        >
+            <View style={styles.pactGroupRowAvatar}>
+                <Text style={styles.pactGroupRowAvatarText}>{getInitials(partnerLabel)}</Text>
+            </View>
+            <View style={styles.pactGroupRowBody}>
+                <Text style={styles.pactGroupRowTitle} numberOfLines={1}>
+                    {habitName}
+                </Text>
+                <Text style={styles.pactGroupRowSubtitle} numberOfLines={1}>
+                    {partnerLabel}
+                    {' · '}
+                    {translate('pages.pacts.outgoing.invitedTimeAgo', {
+                        timeAgo: hoursDaysOrYearsSince(invitedAt, translate),
+                    })}
+                </Text>
+                {nudgeSentRecently && (
+                    <Text style={styles.pactGroupRowNudgedText} numberOfLines={1}>
+                        {'✓ '}
                         {translate('pages.pacts.outgoing.nudgeSentTimeAgo', {
                             timeAgo: hoursDaysOrYearsSince(nudgedAt as Date, translate),
                         })}
                     </Text>
-                </View>
+                )}
+            </View>
+            {!!nudgePokeKey && Date.now() - nudgePokeKey < NUDGE_POKE_FRESH_MS && (
+                <NudgePoke key={nudgePokeKey} color={themeHabits.colors.brand} />
             )}
-
-            {showRecoveryPath && !!onInviteSomeoneElse && (
-                <>
-                    <Text style={themeHabits.styles.pactCardInvitePrompt}>
-                        {translate('pages.pacts.outgoing.noResponseYet')}
-                    </Text>
-                    <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={translate('pages.pacts.outgoing.inviteSomeoneElse')}
-                        onPress={() => onInviteSomeoneElse(pact)}
-                        style={({ pressed }) => [
-                            themeHabits.styles.pactCardInviteButton,
-                            themeHabits.styles.pactCardInviteButtonPrimary,
-                            themeHabits.styles.pactCardInviteButtonStacked,
-                            pressed && themeHabits.styles.pactCardInviteButtonPressed,
-                        ]}
-                    >
-                        <FontAwesome5Icon name="user-plus" size={13} color={themeHabits.colors.onBrand} />
-                        <Text style={themeHabits.styles.pactCardInviteButtonPrimaryText}>
-                            {translate('pages.pacts.outgoing.inviteSomeoneElse')}
-                        </Text>
-                    </Pressable>
-                </>
-            )}
-
-            {/* Sharing is the fallback path, so it reads as a text action
-                rather than a second filled button competing with the nudge. */}
+            {renderAction()}
+            {/* Sharing is the fallback path, so it is an icon beside the row's one filled action. */}
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={translate('pages.pacts.outgoing.shareInviteButton')}
                 onPress={handleShareInvite}
                 style={({ pressed }) => [
-                    themeHabits.styles.pactCardTextAction,
-                    pressed && themeHabits.styles.pactCardInviteButtonPressed,
+                    styles.pactGroupRowIconButton,
+                    pressed && styles.pactCardInviteButtonPressed,
                 ]}
             >
-                <FontAwesome5Icon name="share-alt" size={13} color={themeHabits.colors.brand} />
-                <Text style={themeHabits.styles.pactCardTextActionLabel}>
-                    {translate('pages.pacts.outgoing.shareInviteButton')}
-                </Text>
+                <FontAwesome5Icon name="share-alt" size={15} color={themeHabits.colors.brand} />
             </Pressable>
         </Pressable>
     );

@@ -108,6 +108,17 @@ Unlike traditional habit trackers, where partners are an afterthought, Friends w
 ### Key Differentiator
 Making social accountability **MANDATORY, not optional**. This is uncomfortable but necessary for viral growth. Users can't skip it - the app doesn't work without partners.
 
+### Naming: habit vs pact (decided 2026-12-12, #3447)
+A **habit** is the thing you track. A **pact** is a habit shared with friends. Copy follows that
+rule everywhere a user starts something:
+
+- Entry points on a list of habits say **New habit** / **Create a habit** (es "Nuevo hábito", fr-CA
+  "Nouvelle habitude"), even though they open the pact invite wizard: the wizard creates the habit
+  first and invites second.
+- Only surfaces that are about pacts (the Pacts view, sent invites, pact status) say **pact**.
+- Add a new key for habit wording rather than rewording a shared `pages.pacts.*` key, and never
+  rename an analytics event to match copy.
+
 ---
 
 ## PRODUCT FEATURES
