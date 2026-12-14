@@ -59,8 +59,14 @@ Socket events follow Redux action pattern:
 
 ### Authentication Flow
 1. Client connects with JWT in handshake
-2. `utilities/authenticate.ts` validates token
-3. Session created in Redis
+2. `utilities/authenticate.ts` validates the token on every action, and refuses one the
+   api-gateway has revoked (logout, password change): `store/tokenRevocation.ts` reads the
+   gateway's `api-gateway:token-blacklist:<jti>` / `token-version:<userId>` keys. A revoked
+   token also disconnects the socket, and `utilities/revokedSocketSweep.ts` catches sockets
+   that only listen. Key names must stay in step with `therr-api-gateway/src/store/redisClient.ts`.
+3. Session created in Redis (`LOGIN` / `UPDATE_SESSION`), **always for the token's user id**.
+   Never take a user id from an action payload: the session is what routes other users'
+   direct messages and presence to a socket.
 4. User joins appropriate rooms
 
 ## Client Path

@@ -11,7 +11,7 @@
 const assert = require('assert');
 const {
     NICHE_ANDROID_APPS, ledgerTagName, LEDGER_TAG_RE,
-    parseGradleVersion, compareVersionNames, assessVersion, classifyCiFailure, decideReleasePath,
+    parseGradleVersion, compareVersionNames, assessVersion, classifyCiFailure, decideReleasePath, manifestProblems,
 } = require('../niche-android-release');
 
 let passed = 0;
@@ -190,6 +190,17 @@ test('an EAS build that errored → LOCAL_NEEDED, flagged as a possible code fai
     assert.strictEqual(d.reason, 'eas-build-errored');
 });
 
+test('CI green (--no-wait) but the EAS build errored afterwards → LOCAL_NEEDED (eas-build-errored), not ci-skipped', () => {
+    const d = decideReleasePath({ ciState: 'success', easBuilds: [{ status: 'ERRORED' }] });
+    assert.strictEqual(d.decision, 'LOCAL_NEEDED');
+    assert.strictEqual(d.reason, 'eas-build-errored');
+});
+
+test('a retried EAS build that is running beats an earlier errored one', () => {
+    const d = decideReleasePath({ ciState: 'success', easBuilds: [{ status: 'ERRORED' }, { status: 'IN_QUEUE' }] });
+    assert.strictEqual(d.decision, 'EAS_HANDLING');
+});
+
 test('CI green with no EAS build means the job skipped itself → LOCAL_NEEDED (ci-skipped)', () => {
     const d = decideReleasePath({ ciState: 'success', easBuilds: [] });
     assert.strictEqual(d.decision, 'LOCAL_NEEDED');
@@ -250,6 +261,30 @@ test('preferLocal: an errored EAS build still asks for a look first (eas-build-e
 test('without preferLocal a canceled build is not mistaken for a preference', () => {
     const d = decideReleasePath({ ciState: 'failure', easBuilds: [{ status: 'CANCELED' }] });
     assert.strictEqual(d.reason, 'eas-build-canceled');
+});
+
+// ------------------------------------------------------------------ built manifest
+//
+// Friends with Habits vc85 was built locally from a stale autolinking cache, so react-native-iap
+// was never linked: the AAB declared BILLING with no Billing library in it, and Play rejected it
+// as "Play Billing Library version AIDL" only after the upload.
+
+const BILLING_PERMISSION = '<uses-permission android:name="com.android.vending.BILLING" />';
+const BILLING_META = '<meta-data\n            android:name="com.google.android.play.billingclient.version"\n'
+    + '            android:value="8.3.0" />';
+
+test('a manifest declaring BILLING without the Billing library is a problem (vc85)', () => {
+    const problems = manifestProblems(`<manifest>${BILLING_PERMISSION}<application /></manifest>`);
+    assert.strictEqual(problems.length, 1);
+    assert.match(problems[0], /AIDL/);
+});
+
+test('a manifest declaring BILLING with the Billing library version passes', () => {
+    assert.deepStrictEqual(manifestProblems(`<manifest>${BILLING_PERMISSION}<application>${BILLING_META}</application></manifest>`), []);
+});
+
+test('a manifest without BILLING needs no Billing library', () => {
+    assert.deepStrictEqual(manifestProblems('<manifest><application /></manifest>'), []);
 });
 
 console.log(`niche-android-release: ${passed} passed`);

@@ -412,6 +412,8 @@
                 "moments": "Moments",
                 "myDrafts": "Mes brouillons",
                 "notifications": "Notifications",
+                "pacts": "Pactes d'habitudes",
+                "pactsWithInvites": "Pactes d'habitudes, {count} invitations attendent votre réponse",
                 "tour": "Faire le tour",
                 "wallet": "Portefeuille",
                 "manageSpaces": "Mes Commerces",
@@ -529,7 +531,8 @@
             "celebration": {
                 "title": "Votre compagnon d'habitudes a grandi!",
                 "titleHatched": "Votre œuf a éclos!"
-            }
+            },
+            "openHint": "Ouvre votre compagnon d'habitudes"
         }
     },
     "forms": {
@@ -2236,6 +2239,9 @@
             "todayProgress": "Aujourd'hui",
             "leaderboardLeagueRankTitle": "#{rank} dans la {league}",
             "leaderboardRankSubtitle": "{points} XP · Voir le classement",
+            "leaderboardRankTitle": "#{rank} cette semaine",
+            "leaderboardJoinTitle": "Classement de la semaine",
+            "leaderboardJoinSubtitle": "Enregistrez vos habitudes pour gagner des XP et prendre votre place",
             "rankUpToast": {
                 "title": "🏆 Nouveau rang : #{rank} cette semaine",
                 "leagueTitle": "🏆 Nouveau rang : #{rank} dans la {league}",
@@ -2259,10 +2265,17 @@
             },
             "noHabitsTitle": "Aucune habitude pour le moment",
             "noHabitsSubtitle": "Créez une habitude pour commencer à suivre vos progrès",
+            "newHabit": "Nouvelle habitude",
+            "newHabitAccessibility": "Créer une nouvelle habitude",
+            "newHabitCta": "Créer une habitude",
             "pendingHabits": "En attente des partenaires",
             "pactWithPartners": "Pacte avec {partners}",
+            "cardSubtitle": {
+                "withPartners": "{cadence} · avec {names}",
+                "invited": "{cadence} · invitation à {names}",
+                "invitePending": "{cadence} · invitation envoyée"
+            },
             "viewPact": "Voir le pacte",
-            "awaitingPartnerAcceptance": "Le jour 1 compte — fais ton check-in maintenant. Ta série sera partagée quand {partners} se joindra.",
             "awaitingAnyPartnerAcceptance": "Le jour 1 compte — fais ton check-in maintenant. Ta série sera partagée quand ton ami se joindra.",
             "soloOrArchivePrompt": "Personne ne s'est joint pour l'instant. Continuer seul ou suspendre les rappels?",
             "continueSolo": "Continuer en solo",
@@ -2620,6 +2633,7 @@
             "overallStreakAccessibility": "Série globale : {count} jours",
             "overallStreakHint": "Ouvre ton calendrier de série et tes gels de série",
             "dashboardAllDone": "Tout est fait aujourd'hui!",
+            "todayLabel": "Aujourd'hui",
             "filterEmpty": {
                 "todoTitle": "Tout est fait pour aujourd'hui",
                 "todoSubtitle": "Chaque habitude prévue aujourd'hui est cochée. À demain!",
@@ -2630,8 +2644,20 @@
                 "doneSubtitle": "Les habitudes cochées aujourd'hui apparaissent ici.",
                 "doneAction": "Voir ce qui reste"
             },
-            "pactsButtonAccessibility": "Pactes",
-            "pactsButtonAccessibilityWithInvites": "Pactes, {count} invitations attendent votre réponse",
+            "whatsLeft": {
+                "title": "Encore {count} à faire aujourd'hui",
+                "titleOne": "Encore 1 à faire aujourd'hui",
+                "reason": {
+                    "streakDays": "{habitName} est le plus près de glisser : fais ton suivi aujourd'hui pour garder ta série de {count} jours",
+                    "streakCheckins": "{habitName} est le plus près de glisser : fais ton suivi aujourd'hui pour garder ta série de {count} suivis",
+                    "oneSessionDaysLeft": "{habitName} est le plus près de glisser : il reste 1 séance et {days} jours dans la semaine",
+                    "sessionsDaysLeft": "{habitName} est le plus près de glisser : il reste {count} séances et {days} jours dans la semaine",
+                    "oneSessionLastDay": "{habitName} est le plus près de glisser : il reste 1 séance, et c'est le dernier jour de la semaine",
+                    "sessionsLastDay": "{habitName} est le plus près de glisser : il reste {count} séances, et c'est le dernier jour de la semaine"
+                }
+            },
+            "viewPactsLink": "Voir vos pactes d'habitudes",
+            "viewPactsLinkWithInvites": "Voir vos pactes d'habitudes, {count} invitations attendent votre réponse",
             "pactsView": {
                 "title": "Pactes",
                 "back": "Retour aux habitudes",
@@ -2646,6 +2672,17 @@
                 "join": "Rejoindre le pacte",
                 "notNow": "Plus tard",
                 "seeAll": "Voir les {count} invitations"
+            },
+            "doneRow": {
+                "checkedInAt": "Fait à {time}",
+                "streak": "{count} de suite",
+                "undo": "Annuler",
+                "undoA11y": "Annuler le suivi d'aujourd'hui pour {habitName}",
+                "undoNeedsConnection": "Il faut une connexion pour annuler",
+                "undoneTitle": "Suivi annulé : {habitName}",
+                "undoFailedTitle": "Impossible d'annuler ce suivi",
+                "undoFailedBody": "Vérifie ta connexion et réessaie.",
+                "undoWindowClosed": "Un suivi ne peut être annulé que dans ses 5 premières minutes."
             }
         },
         "pactChat": {
@@ -2698,6 +2735,13 @@
             "acceptShort": "Accepter",
             "decline": "Refuser",
             "inviteePrompt": "Vous avez été invité à ce pacte — répondez ci-dessous.",
+            "inviteDetails": {
+                "howOften": "Fréquence",
+                "starts": "Début",
+                "members": "Membres",
+                "joined": "{count} ont rejoint",
+                "joinedOne": "1 a rejoint"
+            },
             "abandon": "Abandonner le pacte",
             "noPactsTitle": "Aucun pacte pour le moment",
             "noPactsSubtitle": "Créez un pacte avec un ami pour rester responsable",
@@ -2810,7 +2854,7 @@
             },
             "wizard": {
                 "step1Title": "Choisis une habitude",
-                "step1Subtitle": "Choisis ce que tu aimerais bâtir avec ton ami",
+                "step1Subtitle": "Choisis une habitude à bâtir",
                 "nextInviteHint": "Prochaine étape : invite un ami pour t'aider à tenir le coup.",
                 "step2Title": "Choisis tes amis",
                 "step2Subtitle": "Invite jusqu'à 5 personnes — quiconque accepte rejoint ton pacte",
@@ -3155,7 +3199,8 @@
                 "error": "Impossible de renouveler le pacte. Veuillez réessayer.",
                 "cycleLabel": "Cycle {number}",
                 "extendedFrom": "Prolongement du pacte précédent",
-                "continuedAs": "Poursuivi dans un pacte plus récent"
+                "continuedAs": "Poursuivi dans un pacte plus récent",
+                "ctaShort": "Se réengager"
             },
             "pledge": {
                 "title": "Engagement caritatif",
@@ -3275,7 +3320,8 @@
             "inviteShare": {
                 "message": "Tu embarques avec moi pour {habitName}? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}",
                 "messageNoHabit": "Tu embarques avec moi pour une habitude? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}"
-            }
+            },
+            "rowWithNames": "avec {names}"
         },
         "pushOptIn": {
             "title": "Reçois une notification quand ton ami se joint",
@@ -3888,6 +3934,10 @@
                 "jingle3": "Encore! Encore!",
                 "eggTreat": "L'œuf se tortille. Quelqu'un là-dedans a faim!",
                 "eggJingle": "L'œuf se balance au rythme."
+            },
+            "quest": {
+                "record": "Record : {score} · Victoires : {wins}",
+                "noWins": "Gagne une partie pour établir ton record"
             }
         },
         "buddyQuest": {

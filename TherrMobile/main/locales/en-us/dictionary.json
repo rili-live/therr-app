@@ -412,6 +412,8 @@
                 "moments": "Moments",
                 "myDrafts": "My Drafts",
                 "notifications": "Notifications",
+                "pacts": "Habit Pacts",
+                "pactsWithInvites": "Habit Pacts, {count} invites need your answer",
                 "tour": "Take a Tour",
                 "wallet": "Wallet",
                 "manageSpaces": "My Business Spaces",
@@ -529,7 +531,8 @@
             "celebration": {
                 "title": "Your habit buddy grew!",
                 "titleHatched": "Your egg hatched!"
-            }
+            },
+            "openHint": "Opens your Habit Buddy"
         }
     },
     "forms": {
@@ -2236,6 +2239,9 @@
             "todayProgress": "Today",
             "leaderboardLeagueRankTitle": "#{rank} in {league}",
             "leaderboardRankSubtitle": "{points} XP · See the leaderboard",
+            "leaderboardRankTitle": "#{rank} this week",
+            "leaderboardJoinTitle": "This week's leaderboard",
+            "leaderboardJoinSubtitle": "Check in to earn XP and claim your spot",
             "rankUpToast": {
                 "title": "🏆 You climbed to #{rank} this week",
                 "leagueTitle": "🏆 You climbed to #{rank} in {league}",
@@ -2259,10 +2265,17 @@
             },
             "noHabitsTitle": "No habits yet",
             "noHabitsSubtitle": "Create a habit to start tracking your progress",
+            "newHabit": "New habit",
+            "newHabitAccessibility": "Create a new habit",
+            "newHabitCta": "Create a habit",
             "pendingHabits": "Waiting on Partners",
             "pactWithPartners": "Pact with {partners}",
+            "cardSubtitle": {
+                "withPartners": "{cadence} · with {names}",
+                "invited": "{cadence} · {names} invited",
+                "invitePending": "{cadence} · invite sent"
+            },
             "viewPact": "View pact",
-            "awaitingPartnerAcceptance": "Day 1 counts — check in now. Your streak is shared once {partners} joins.",
             "awaitingAnyPartnerAcceptance": "Day 1 counts — check in now. Your streak is shared once your friend joins.",
             "soloOrArchivePrompt": "No one has joined yet. Keep going on your own, or pause the reminders?",
             "continueSolo": "Continue solo",
@@ -2620,6 +2633,7 @@
             "overallStreakAccessibility": "Overall streak: {count} days",
             "overallStreakHint": "Opens your streak calendar and streak freezes",
             "dashboardAllDone": "All done today!",
+            "todayLabel": "Today",
             "filterEmpty": {
                 "todoTitle": "All done for today",
                 "todoSubtitle": "Every habit due today is checked in. See you tomorrow.",
@@ -2630,8 +2644,20 @@
                 "doneSubtitle": "Habits you check in today show up here.",
                 "doneAction": "See what's left"
             },
-            "pactsButtonAccessibility": "Pacts",
-            "pactsButtonAccessibilityWithInvites": "Pacts, {count} invites need your answer",
+            "whatsLeft": {
+                "title": "{count} more to go today",
+                "titleOne": "1 more to go today",
+                "reason": {
+                    "streakDays": "{habitName} is closest to slipping: check in today to keep your {count}-day streak",
+                    "streakCheckins": "{habitName} is closest to slipping: check in today to keep your {count}-check-in streak",
+                    "oneSessionDaysLeft": "{habitName} is closest to slipping: 1 session left with {days} days in the week",
+                    "sessionsDaysLeft": "{habitName} is closest to slipping: {count} sessions left with {days} days in the week",
+                    "oneSessionLastDay": "{habitName} is closest to slipping: 1 session left, and today is the week's last day",
+                    "sessionsLastDay": "{habitName} is closest to slipping: {count} sessions left, and today is the week's last day"
+                }
+            },
+            "viewPactsLink": "View Your Habit Pacts",
+            "viewPactsLinkWithInvites": "View Your Habit Pacts, {count} invites need your answer",
             "pactsView": {
                 "title": "Pacts",
                 "back": "Back to habits",
@@ -2646,6 +2672,17 @@
                 "join": "Join pact",
                 "notNow": "Not now",
                 "seeAll": "See all {count} invites"
+            },
+            "doneRow": {
+                "checkedInAt": "Checked in {time}",
+                "streak": "{count} in a row",
+                "undo": "Undo",
+                "undoA11y": "Undo today's check-in for {habitName}",
+                "undoNeedsConnection": "Undo needs a connection",
+                "undoneTitle": "Check-in undone: {habitName}",
+                "undoFailedTitle": "Couldn't undo that check-in",
+                "undoFailedBody": "Check your connection and try again.",
+                "undoWindowClosed": "A check-in can only be undone in its first 5 minutes."
             }
         },
         "pactChat": {
@@ -2698,6 +2735,13 @@
             "acceptShort": "Accept",
             "decline": "Decline",
             "inviteePrompt": "You've been invited to this pact — respond below.",
+            "inviteDetails": {
+                "howOften": "How often",
+                "starts": "Starts",
+                "members": "Members",
+                "joined": "{count} joined",
+                "joinedOne": "1 joined"
+            },
             "abandon": "Abandon Pact",
             "noPactsTitle": "No pacts yet",
             "noPactsSubtitle": "Create a pact with a friend to stay accountable",
@@ -2810,7 +2854,7 @@
             },
             "wizard": {
                 "step1Title": "Pick a habit",
-                "step1Subtitle": "Choose what you'd like to build with your friend",
+                "step1Subtitle": "Choose a habit to build",
                 "nextInviteHint": "Next: invite a friend to keep you accountable.",
                 "step2Title": "Choose your friends",
                 "step2Subtitle": "Invite up to 5 people — anyone who accepts joins your pact",
@@ -3155,7 +3199,8 @@
                 "error": "Could not renew this pact. Please try again.",
                 "cycleLabel": "Cycle {number}",
                 "extendedFrom": "Extended from previous pact",
-                "continuedAs": "Continued in a newer pact"
+                "continuedAs": "Continued in a newer pact",
+                "ctaShort": "Re-commit"
             },
             "pledge": {
                 "title": "Charity pledge",
@@ -3275,7 +3320,8 @@
             "inviteShare": {
                 "message": "Want to do {habitName} with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}",
                 "messageNoHabit": "Want to build a habit with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}"
-            }
+            },
+            "rowWithNames": "with {names}"
         },
         "pushOptIn": {
             "title": "Get notified when your friend joins",
@@ -3888,6 +3934,10 @@
                 "jingle3": "Again! Again!",
                 "eggTreat": "The egg wiggles. Someone in there is hungry!",
                 "eggJingle": "The egg rocks along to the beat."
+            },
+            "quest": {
+                "record": "High score: {score} · Wins: {wins}",
+                "noWins": "Win a run to set your high score"
             }
         },
         "buddyQuest": {

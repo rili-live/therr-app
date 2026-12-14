@@ -4,7 +4,10 @@ import { DAILY_BONUSES_TABLE_NAME } from './tableNames';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
-export type DailyBonusSource = 'daily-streak';
+// 'daily-streak': the random bonus at the first check-in of a local day (sourceKey = that day).
+// 'buddy-quest': the point for winning the habit buddy's mini game, once per local day
+//                (sourceKey = that day). See handlers/buddyQuest.ts.
+export type DailyBonusSource = 'daily-streak' | 'buddy-quest';
 
 export interface IDBDailyBonus {
     id: string;

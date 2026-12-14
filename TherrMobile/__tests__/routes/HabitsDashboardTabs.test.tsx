@@ -194,7 +194,11 @@ describe('HabitsDashboard filter labels', () => {
             'pages.habits.inviteBanner.title',
             'pages.habits.inviteBanner.join',
             'pages.habits.inviteBanner.notNow',
-            'pages.habits.pactsButtonAccessibilityWithInvites',
+            'pages.habits.viewPactsLink',
+            'pages.habits.viewPactsLinkWithInvites',
+            'components.headerMenuRight.menuItems.pacts',
+            'components.headerMenuRight.menuItems.pactsWithInvites',
+            'pages.habits.todayLabel',
         ];
         ['en-us', 'es', 'fr-ca'].forEach((locale) => {
             keys.forEach((key) => {
@@ -222,6 +226,24 @@ const habitsFixture = {
 };
 
 const habitIds = (rows: any[]) => rows.filter((row) => row.kind === 'habit').map((row) => row.entry.goal.id);
+
+describe('HabitsDashboard TODAY row (#3457)', () => {
+    it('formats today in the app locale, not the device default', () => {
+        const instance: any = buildInstance();
+        instance.props.user.settings.locale = 'es';
+        const expected = new Date().toLocaleDateString('es', { weekday: 'short', month: 'short', day: 'numeric' });
+
+        expect(instance.formatTodayDate()).toBe(expected);
+    });
+
+    it('is one header whose label carries the date', () => {
+        const instance: any = buildInstance();
+        const row = instance.renderTodayRow();
+
+        expect(row.props.accessibilityRole).toBe('header');
+        expect(row.props.accessibilityLabel).toBe(`${instance.translate('pages.habits.todayLabel')}, ${instance.formatTodayDate()}`);
+    });
+});
 
 describe('HabitsDashboard habit filters', () => {
     it('counts To do and Done as the header ring does', () => {
@@ -267,6 +289,64 @@ describe('HabitsDashboard habit filters', () => {
     });
 });
 
+describe('HabitsDashboard what-is-left card on Done (#3459)', () => {
+    const onDone = (overrides: any = {}) => {
+        const instance: any = buildInstance('done', { ...habitsFixture, ...overrides });
+        instance.state = { ...instance.state, hasFetched: true };
+        return instance;
+    };
+    const textOf = (node: any): string[] => {
+        if (node == null || typeof node === 'boolean') { return []; }
+        if (typeof node === 'string' || typeof node === 'number') { return [String(node)]; }
+        if (Array.isArray(node)) { return node.flatMap(textOf); }
+        return textOf(node.props?.children);
+    };
+
+    it('says how many are left and switches to To do', () => {
+        const instance = onDone();
+        const card = instance.renderWhatsLeftCard();
+        expect(card.props.testID).toBe('dashboard-whats-left');
+        expect(textOf(card)).toContain(instance.translate('pages.habits.whatsLeft.title', { count: 2 }));
+
+        instance.setActiveTab = jest.fn();
+        const action = card.props.children.find((child: any) => child?.props?.testID === 'dashboard-whats-left-action');
+        action.props.onPress();
+        expect(instance.setActiveTab).toHaveBeenCalledWith('todo');
+    });
+
+    it('names the habit closest to slipping', () => {
+        const instance = onDone({
+            userHabits: [
+                ...habitsFixture.userHabits,
+                {
+                    habitGoalId: 'open-2',
+                    status: 'active',
+                    weekProgress: {
+                        done: 1, target: 3, daysLeft: 2, isRequiredToday: true, isMet: false, urgency: 'required',
+                    },
+                },
+            ],
+        });
+        const text = textOf(instance.renderWhatsLeftCard()).join(' ');
+        expect(text).toContain('Walk');
+    });
+
+    it('is not shown on To do, or before anything is checked in today', () => {
+        const onTodo: any = buildInstance('todo', habitsFixture);
+        onTodo.state = { ...onTodo.state, hasFetched: true };
+        expect(onTodo.renderWhatsLeftCard()).toBeNull();
+        expect(onDone({ todayCheckins: [] }).renderWhatsLeftCard()).toBeNull();
+    });
+
+    it('has its copy in all three locales', () => {
+        ['en-us', 'es', 'fr-ca'].forEach((locale) => {
+            const key = 'pages.habits.whatsLeft.reason.sessionsDaysLeft';
+            expect(translator(locale, key)).not.toBe(key);
+            expect(translator(locale, 'pages.habits.whatsLeft.titleOne')).not.toBe('pages.habits.whatsLeft.titleOne');
+        });
+    });
+});
+
 describe('HabitsDashboard Pacts view', () => {
     const pact = (overrides: any = {}) => ({
         id: 'p1', status: 'pending', creatorUserId: 'me', createdAt: '2026-12-01T00:00:00Z', ...overrides,
@@ -303,18 +383,6 @@ describe('HabitsDashboard Pacts view', () => {
 
         expect(instance.handleHardwareBack()).toBe(true);
         expect(instance.setState).toHaveBeenCalledWith({ activeTab: 'todo' });
-    });
-
-    it('toggles between the habit list and the Pacts view from the header button', () => {
-        const instance: any = buildInstance('todo');
-        instance.setState = jest.fn((partial: any) => {
-            instance.state = { ...instance.state, ...partial };
-        });
-
-        instance.togglePactsView();
-        expect(instance.state.activeTab).toBe('pacts');
-        instance.togglePactsView();
-        expect(instance.state.activeTab).toBe('todo');
     });
 
     it('lets back leave the screen from the habit list', () => {

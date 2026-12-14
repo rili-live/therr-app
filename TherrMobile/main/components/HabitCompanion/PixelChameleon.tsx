@@ -41,6 +41,9 @@ interface IPixelChameleonProps {
     // Bump to make it dance, side to side with little hops, for `danceDurationMs`.
     danceSignal?: number;
     danceDurationMs?: number;
+    // False when a parent owns the tap (the Achievements card navigates to the Habit Buddy
+    // screen): the sprite then neither recolors nor exposes a button of its own.
+    isInteractive?: boolean;
 }
 
 // One dance step: a shuffle to one side with a small hop, in ms.
@@ -62,6 +65,7 @@ const PixelChameleon = ({
     hopSignal = 0,
     danceSignal = 0,
     danceDurationMs = 1600,
+    isInteractive = true,
 }: IPixelChameleonProps) => {
     const [skinIndex, setSkinIndex] = useState(0);
     const isReduceMotion = useReduceMotion();
@@ -168,6 +172,26 @@ const PixelChameleon = ({
             ) },
         ];
 
+    const sprite = (
+        <View style={{ width: renderSize, height: renderSize }}>
+            <SpriteLayer rows={BRANCH_ROWS} palette={branchPalette} renderSize={renderSize} style={styles.branchLayer} />
+            <Animated.View
+                style={{
+                    width: renderSize,
+                    height: renderSize,
+                    transform,
+                    ...(isEgg ? { transformOrigin: EGG_PIVOT } : {}),
+                }}
+            >
+                <SpriteLayer rows={creatureRows} palette={creaturePalette} renderSize={renderSize} />
+            </Animated.View>
+        </View>
+    );
+
+    if (!isInteractive) {
+        return sprite;
+    }
+
     return (
         <Pressable
             accessibilityRole="button"
@@ -176,19 +200,7 @@ const PixelChameleon = ({
             onPress={onPress}
             hitSlop={8}
         >
-            <View style={{ width: renderSize, height: renderSize }}>
-                <SpriteLayer rows={BRANCH_ROWS} palette={branchPalette} renderSize={renderSize} style={styles.branchLayer} />
-                <Animated.View
-                    style={{
-                        width: renderSize,
-                        height: renderSize,
-                        transform,
-                        ...(isEgg ? { transformOrigin: EGG_PIVOT } : {}),
-                    }}
-                >
-                    <SpriteLayer rows={creatureRows} palette={creaturePalette} renderSize={renderSize} />
-                </Animated.View>
-            </View>
+            {sprite}
         </Pressable>
     );
 };

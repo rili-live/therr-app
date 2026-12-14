@@ -13,6 +13,7 @@ import { BRAND_WHITE } from '../../styles/themes/brandConstants';
 import PopIn from '../Motion/PopIn';
 import PactTogetherBadge from './PactTogetherBadge';
 import usePactMoments from './usePactMoments';
+import { getPactInviteDetails } from './pactInviteDetails';
 
 const localStyles = StyleSheet.create({
     unreadBadge: {
@@ -26,6 +27,23 @@ const localStyles = StyleSheet.create({
         fontSize: 12,
         fontWeight: '700',
         color: BRAND_WHITE,
+    },
+    // How often / starts / members on an invite awaiting an answer (#3461).
+    inviteDetails: {
+        flexDirection: 'row',
+        marginTop: 12,
+    },
+    inviteDetail: {
+        flex: 1,
+        paddingRight: 8,
+    },
+    inviteDetailLabel: {
+        fontSize: 12,
+    },
+    inviteDetailValue: {
+        fontSize: 14,
+        fontWeight: '600',
+        marginTop: 2,
     },
 });
 
@@ -127,6 +145,7 @@ const PactCard: React.FC<IPactCardProps> = ({
     const showRenewAction = !!onRenew && !showInviteActions && isPactRenewable(pact);
     const cycleNumber = pact.renewalCycleNumber || 1;
     const unreadLabel = showInviteActions ? null : formatUnreadCount(pact.unreadMessageCount);
+    const inviteDetails = showInviteActions ? getPactInviteDetails(pact, translate) : [];
 
     // Badge surface, dot and label color move together — a tonal badge is only
     // legible when its foreground matches the tint it sits on.
@@ -353,6 +372,27 @@ const PactCard: React.FC<IPactCardProps> = ({
                     colors={themeHabits.colors}
                     translate={translate}
                 />
+            )}
+
+            {showInviteActions && inviteDetails.length > 0 && (
+                <View style={localStyles.inviteDetails} testID="pact-card-invite-details">
+                    {inviteDetails.map((detail) => (
+                        <View
+                            key={detail.key}
+                            accessible
+                            accessibilityLabel={`${detail.label}: ${detail.value}`}
+                            style={localStyles.inviteDetail}
+                            testID={`pact-card-invite-detail-${detail.key}`}
+                        >
+                            <Text style={[localStyles.inviteDetailLabel, { color: themeHabits.colors.onSurfaceMuted }]}>
+                                {detail.label}
+                            </Text>
+                            <Text style={[localStyles.inviteDetailValue, { color: themeHabits.colors.onSurface }]}>
+                                {detail.value}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
             )}
 
             {showInviteActions && (

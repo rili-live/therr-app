@@ -101,6 +101,10 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
 - `daily_bonuses` - Ledger of the random XP bonus paid at the first check-in of a local day. UNIQUE
   (userId, source, sourceKey) is the only thing stopping a retry or second device paying twice; see
   `utilities/dailyBonus.ts` for the odds
+- `checkin_xp_awards` - Ledger of the leaderboard XP a completed check-in pays (base, open-pact, weekly-quota).
+  UNIQUE (userId, habitGoalId, kind, periodKey) is claimed before paying, and the row outlives the check-in, so
+  check-in → undo → check-in pays once (#3482). Pay check-in XP through `claimAndAwardCheckinXp`, not
+  `awardLeaderboardPoints` directly
 
 ## Related Services
 

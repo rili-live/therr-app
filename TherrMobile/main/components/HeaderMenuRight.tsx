@@ -11,7 +11,7 @@ import { CommonActions } from '@react-navigation/native';
 import 'react-native-gesture-handler';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import FontAwesomeIcon from 'react-native-vector-icons/FontAwesome5';
-import { IHabitsLifetimeOffer, INotificationsState } from 'therr-react/types';
+import { IHabitsLifetimeOffer, INotificationsState, IPact } from 'therr-react/types';
 import { HabitActions } from 'therr-react/redux/actions';
 import { BrandVariations, FeatureFlags } from 'therr-js-utilities/constants';
 import {
@@ -32,6 +32,7 @@ import TherrIcon from './TherrIcon';
 import { CURRENT_BRAND_VARIATION } from '../config/brandConfig';
 import FeatureGate from './FeatureGate';
 import { shouldShowFounderCta } from './Habits/founderCtaState';
+import { getHabitsBadgeState } from './ButtonMenu/habitsBadgeState';
 import getConfig from '../utilities/getConfig';
 import { GROUPS_CAROUSEL_TABS, PEOPLE_CAROUSEL_TABS } from '../constants';
 import { Sheets } from 'react-native-actions-sheet';
@@ -202,6 +203,8 @@ interface IStoreProps extends IHeaderMenuRightDispatchProps {
      * the whole branch would re-render the header for changes it does not draw.
      */
     lifetimeOffer?: IHabitsLifetimeOffer | null;
+    /** Pact invites awaiting this user's answer: the Pacts item's badge. A slice, as above. */
+    pendingPactInvites?: IPact[];
 }
 
 // Regular component props
@@ -248,6 +251,7 @@ interface IHeaderMenuRightState {
 const mapStateToProps = (state: any) => ({
     user: state.user,
     lifetimeOffer: state.habits?.lifetimeOffer,
+    pendingPactInvites: state.habits?.pendingInvites,
 });
 
 const mapDispatchToProps = (dispatch: any) =>
@@ -532,6 +536,8 @@ class HeaderMenuRight extends React.PureComponent<
         const hasNotifications = unreadCount > 0;
         const unclaimedAchievementsCount: number = getUnclaimedAchievementsCount(user?.achievements);
         const hasUnclaimedAchievements = unclaimedAchievementsCount > 0;
+        // Counted as the tab bar's Habits badge counts them, so the two never disagree.
+        const { badgeCount: pactInviteCount } = getHabitsBadgeState(this.props.pendingPactInvites);
         // let imageStyle = themeMenu.styles.toggleIcon;
 
         // if (styleName === 'light') {
@@ -805,6 +811,39 @@ class HeaderMenuRight extends React.PureComponent<
                                         }
                                     </View>
                                 </FeatureGate>
+                                {/*
+                                    The Habits dashboard's Pacts view. Its entry used to be a button in
+                                    the top bar (#3463), which crowded the header; here it carries the
+                                    count of invites waiting on the user's answer instead.
+                                */}
+                                {isHabitBuddyEnabled && (
+                                    <FeatureGate feature={FeatureFlags.ENABLE_PACTS}>
+                                        <View style={themeMenu.styles.menuItemContainer}>
+                                            <Drawer.Item
+                                                label={this.translate('components.headerMenuRight.menuItems.pacts')}
+                                                accessibilityLabel={pactInviteCount > 0
+                                                    ? this.translate('components.headerMenuRight.menuItems.pactsWithInvites', { count: pactInviteCount })
+                                                    : undefined}
+                                                icon={() => (
+                                                    <Icon
+                                                        style={themeMenu.styles.iconStyle}
+                                                        name="handshake"
+                                                        size={24}
+                                                    />
+                                                )}
+                                                // A request id, so a second tap still opens Pacts after the
+                                                // user has gone back to the habit list on the same screen.
+                                                onPress={() => this.navTo('HabitsDashboard', { initialTab: 'pacts', tabRequestId: Date.now() })}
+                                                testID="drawer-pacts"
+                                            />
+                                            {pactInviteCount > 0 && (
+                                                <Badge style={themeMenu.styles.menuItemBadge} size={20}>
+                                                    {pactInviteCount}
+                                                </Badge>
+                                            )}
+                                        </View>
+                                    </FeatureGate>
+                                )}
                                 {/*
                                     Gated on achievements because the board ranks achievement XP —
                                     a build without achievements has nothing to rank. Listed above

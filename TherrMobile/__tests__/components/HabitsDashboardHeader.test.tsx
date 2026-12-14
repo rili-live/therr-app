@@ -16,7 +16,7 @@ import { buildStyles } from '../../main/styles/habits';
 import translator from '../../main/utilities/translator';
 
 /**
- * The Habits dashboard header (#3425): greeting, today ring, and the Pacts button. The companion
+ * The Habits dashboard header (#3425): greeting and today ring. The companion
  * takes the ring's place once every habit due today is checked in. Under the greeting, the streak
  * and league line that replaced the progress card (#3445).
  */
@@ -123,46 +123,10 @@ describe('HabitsDashboardHeader', () => {
         expect(root.findByType(ProgressRing).props.progress).toBe(1);
     });
 
-    it('offers the Pacts view, badged with invites waiting on the user', () => {
-        const onPressPacts = jest.fn();
-        const root = mount({ onPressPacts, pactInviteCount: 2 } as any);
-        const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
+    it('holds only the greeting and the ring: no Pacts button, which lives in the drawer and under the list', () => {
+        const root = mount({ onPressPacts: jest.fn(), pactInviteCount: 2 } as any);
 
-        expect(button.props.accessibilityLabel).toBe('Pacts, 2 invites need your answer');
-        const badge = root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)[0];
-        expect(texts(badge)).toEqual(['2']);
-        button.props.onPress();
-        expect(onPressPacts).toHaveBeenCalledTimes(1);
-    });
-
-    it('shows a handshake on the habit list, for the Pacts view', () => {
-        const root = mount({ onPressPacts: jest.fn() } as any);
-
-        expect(root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button-pacts-icon')[0].props.name)
-            .toBe('handshake');
-    });
-
-    it('shows the Habits icon in the Pacts view and goes back from there, without the invite badge', () => {
-        const onPressPacts = jest.fn();
-        const root = mount({ onPressPacts, pactInviteCount: 2, isPactsViewShown: true } as any);
-        const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
-
-        expect(button.props.accessibilityLabel).toBe('Back to habits');
-        expect(root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button-habits-icon')[0].props.name)
-            .toBe('check-circle');
-        expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
-        button.props.onPress();
-        expect(onPressPacts).toHaveBeenCalledTimes(1);
-    });
-
-    it('leaves the Pacts button out where pacts are off, and unbadged with nothing to answer', () => {
-        expect(mount().findAll((node: any) => node.props.testID === 'dashboard-pacts-button')).toHaveLength(0);
-
-        act(() => component.unmount());
-        const root = mount({ onPressPacts: jest.fn() } as any);
-        const button = root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button' && node.props.onPress)[0];
-        expect(button.props.accessibilityLabel).toBe('Pacts');
-        expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
+        expect(root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button')).toHaveLength(0);
     });
 
     describe('progress line under the greeting (#3445)', () => {
@@ -278,7 +242,7 @@ describe('HabitsDashboardHeader', () => {
         ['en-us', 'es', 'fr-ca'].forEach((locale) => {
             [
                 'dashboardCompanionLabel', 'dashboardCompanionHint', 'dashboardTodayLabel', 'widget.nothingDue',
-                'pactsButtonAccessibility', 'pactsButtonAccessibilityWithInvites', 'dashboardAllDone',
+                'dashboardAllDone',
                 'dashboardStreakLine', 'dashboardLeagueLine', 'overallStreakAccessibility', 'overallStreakHint',
                 'widget.streakStart',
             ].forEach((key) => {

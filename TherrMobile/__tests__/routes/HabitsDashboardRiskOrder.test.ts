@@ -1,6 +1,6 @@
 import { it, describe, expect } from '@jest/globals';
 import {
-    getHabitRisk, getHabitRiskTone, sortByHabitRisk, STREAK_DANGER_FROM_HOUR,
+    getHabitRisk, getHabitRiskTone, getSlippingReason, sortByHabitRisk, STREAK_DANGER_FROM_HOUR,
 } from '../../main/routes/Habits/habitRisk';
 
 /**
@@ -98,5 +98,32 @@ describe('sortByHabitRisk', () => {
             { id: 'b', risk: 'onTrack' as const, streakCount: 0 },
         ];
         expect(sortByHabitRisk(items, (item) => item).map((item) => item.id)).toEqual(['a', 'b']);
+    });
+});
+
+describe('getSlippingReason (#3459)', () => {
+    it('names a streak at risk by its length, in days or check-ins', () => {
+        expect(getSlippingReason({ habitName: 'Read', risk: 'streakAtRisk', streakCount: 12 }))
+            .toEqual({ key: 'pages.habits.whatsLeft.reason.streakDays', params: { habitName: 'Read', count: 12 } });
+        expect(getSlippingReason({
+            habitName: 'Gym', risk: 'streakAtRisk', streakCount: 4, isCheckinStreak: true,
+        })?.key).toBe('pages.habits.whatsLeft.reason.streakCheckins');
+    });
+
+    it('counts the sessions a weekly target still needs and the days left for them', () => {
+        expect(getSlippingReason({
+            habitName: 'Gym', risk: 'dueToday', streakCount: 0, weekProgress: week({ done: 1, target: 3, daysLeft: 2 }),
+        })).toEqual({ key: 'pages.habits.whatsLeft.reason.sessionsDaysLeft', params: { habitName: 'Gym', count: 2, days: 2 } });
+        expect(getSlippingReason({
+            habitName: 'Gym', risk: 'dueSoon', streakCount: 0, weekProgress: week({ done: 2, target: 3, daysLeft: 1 }),
+        })?.key).toBe('pages.habits.whatsLeft.reason.oneSessionLastDay');
+    });
+
+    it('names nothing for a habit that is not slipping', () => {
+        expect(getSlippingReason({ habitName: 'Walk', risk: 'onTrack', streakCount: 3 })).toBeNull();
+        expect(getSlippingReason({ habitName: 'Walk', risk: 'streakAtRisk', streakCount: 0 })).toBeNull();
+        expect(getSlippingReason({
+            habitName: 'Walk', risk: 'dueToday', streakCount: 0, weekProgress: week({ target: 7 }),
+        })).toBeNull();
     });
 });

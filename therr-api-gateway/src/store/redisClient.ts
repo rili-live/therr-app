@@ -144,6 +144,10 @@ redisEphemeralClient.on('connect', () => {
 });
 
 // Token blacklist helpers for server-side logout
+//
+// websocket-service reads this key and `token-version:` below, with this client's `api-gateway:`
+// prefix, to refuse revoked tokens over sockets (websocket-service/src/store/tokenRevocation.ts).
+// Renaming either key means changing it there too.
 const TOKEN_BLACKLIST_PREFIX = 'token-blacklist:';
 
 export const blacklistToken = async (jti: string, expiresInSeconds: number): Promise<void> => {

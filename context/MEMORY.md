@@ -11,7 +11,9 @@
 
 ## Environment Notes
 - Prod DB: use the prod-db skill (scripts/prod-query, read-only); never hand-roll pg scripts.
+- (2026-12-11) Local Mac bash is 3.2: Claude Code refuses long one-liners (loops, arrays, nested $(...)).
+  Put multi-step shell in a scratchpad script, or use python3/jq.
 
 ## Pending Decisions
-- (decided 2026-11-26) Open-pact handoff: prefer an active partner as host, else oldest requester; host must be
-  active in 7d (requesting counts); former creator + partners get a push. Open: sign-of-life misses app opens.
+- (2026-12-11) Open-pact handoff shipped (d3e861cd5). Open: its sign-of-life reads lastLoginAt
+  (PactJoinRequestsStore.ts:42), so it misses app opens; brand lastSeenAt (#3063) now records them.

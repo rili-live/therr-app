@@ -412,6 +412,8 @@
                 "moments": "Momentos",
                 "myDrafts": "Mis borradores",
                 "notifications": "Notificaciones",
+                "pacts": "Pactos de hábitos",
+                "pactsWithInvites": "Pactos de hábitos, {count} invitaciones esperan tu respuesta",
                 "tour": "Hacer un recorrido",
                 "wallet": "Billetera",
                 "manageSpaces": "Mis Negocios",
@@ -529,7 +531,8 @@
             "celebration": {
                 "title": "¡Tu compañero de hábitos creció!",
                 "titleHatched": "¡Tu huevo eclosionó!"
-            }
+            },
+            "openHint": "Abre tu compañero de hábitos"
         }
     },
     "forms": {
@@ -2236,6 +2239,9 @@
             "todayProgress": "Hoy",
             "leaderboardLeagueRankTitle": "#{rank} en la {league}",
             "leaderboardRankSubtitle": "{points} XP · Ver la clasificación",
+            "leaderboardRankTitle": "#{rank} esta semana",
+            "leaderboardJoinTitle": "Clasificación de esta semana",
+            "leaderboardJoinSubtitle": "Registra tu progreso para ganar XP y conseguir tu lugar",
             "rankUpToast": {
                 "title": "🏆 Subiste al #{rank} esta semana",
                 "leagueTitle": "🏆 Subiste al #{rank} en la {league}",
@@ -2259,10 +2265,17 @@
             },
             "noHabitsTitle": "Aún no hay hábitos",
             "noHabitsSubtitle": "Crea un hábito para comenzar a seguir tu progreso",
+            "newHabit": "Nuevo hábito",
+            "newHabitAccessibility": "Crear un hábito nuevo",
+            "newHabitCta": "Crear un hábito",
             "pendingHabits": "Esperando a los compañeros",
             "pactWithPartners": "Pacto con {partners}",
+            "cardSubtitle": {
+                "withPartners": "{cadence} · con {names}",
+                "invited": "{cadence} · invitaste a {names}",
+                "invitePending": "{cadence} · invitación enviada"
+            },
             "viewPact": "Ver pacto",
-            "awaitingPartnerAcceptance": "El día 1 cuenta: registra tu check-in ahora. Tu racha se comparte cuando {partners} se una.",
             "awaitingAnyPartnerAcceptance": "El día 1 cuenta: registra tu check-in ahora. Tu racha se comparte cuando tu amigo se una.",
             "soloOrArchivePrompt": "Nadie se ha unido todavía. ¿Sigues por tu cuenta o pausas los recordatorios?",
             "continueSolo": "Seguir en solitario",
@@ -2620,6 +2633,7 @@
             "overallStreakAccessibility": "Racha general: {count} días",
             "overallStreakHint": "Abre tu calendario de racha y tus protectores de racha",
             "dashboardAllDone": "¡Todo listo por hoy!",
+            "todayLabel": "Hoy",
             "filterEmpty": {
                 "todoTitle": "Todo listo por hoy",
                 "todoSubtitle": "Registraste todos los hábitos de hoy. Nos vemos mañana.",
@@ -2630,8 +2644,20 @@
                 "doneSubtitle": "Los hábitos que registres hoy aparecerán aquí.",
                 "doneAction": "Ver lo que falta"
             },
-            "pactsButtonAccessibility": "Pactos",
-            "pactsButtonAccessibilityWithInvites": "Pactos, {count} invitaciones esperan tu respuesta",
+            "whatsLeft": {
+                "title": "Te quedan {count} por hoy",
+                "titleOne": "Te queda 1 por hoy",
+                "reason": {
+                    "streakDays": "{habitName} es el que más riesgo corre: regístralo hoy para mantener tu racha de {count} días",
+                    "streakCheckins": "{habitName} es el que más riesgo corre: regístralo hoy para mantener tu racha de {count} registros",
+                    "oneSessionDaysLeft": "{habitName} es el que más riesgo corre: te falta 1 sesión y quedan {days} días de la semana",
+                    "sessionsDaysLeft": "{habitName} es el que más riesgo corre: te faltan {count} sesiones y quedan {days} días de la semana",
+                    "oneSessionLastDay": "{habitName} es el que más riesgo corre: te falta 1 sesión y hoy es el último día de la semana",
+                    "sessionsLastDay": "{habitName} es el que más riesgo corre: te faltan {count} sesiones y hoy es el último día de la semana"
+                }
+            },
+            "viewPactsLink": "Ver tus pactos de hábitos",
+            "viewPactsLinkWithInvites": "Ver tus pactos de hábitos, {count} invitaciones esperan tu respuesta",
             "pactsView": {
                 "title": "Pactos",
                 "back": "Volver a hábitos",
@@ -2646,6 +2672,17 @@
                 "join": "Unirme al pacto",
                 "notNow": "Ahora no",
                 "seeAll": "Ver las {count} invitaciones"
+            },
+            "doneRow": {
+                "checkedInAt": "Registrado a las {time}",
+                "streak": "{count} seguidos",
+                "undo": "Deshacer",
+                "undoA11y": "Deshacer el registro de hoy de {habitName}",
+                "undoNeedsConnection": "Para deshacer necesitas conexión",
+                "undoneTitle": "Registro deshecho: {habitName}",
+                "undoFailedTitle": "No pudimos deshacer ese registro",
+                "undoFailedBody": "Revisa tu conexión e inténtalo de nuevo.",
+                "undoWindowClosed": "Un registro solo se puede deshacer en sus primeros 5 minutos."
             }
         },
         "pactChat": {
@@ -2698,6 +2735,13 @@
             "acceptShort": "Aceptar",
             "decline": "Rechazar",
             "inviteePrompt": "Te han invitado a este pacto: responde abajo.",
+            "inviteDetails": {
+                "howOften": "Frecuencia",
+                "starts": "Empieza",
+                "members": "Miembros",
+                "joined": "{count} se unieron",
+                "joinedOne": "1 se unió"
+            },
             "abandon": "Abandonar pacto",
             "noPactsTitle": "Aún no hay pactos",
             "noPactsSubtitle": "Crea un pacto con un amigo para mantenerte responsable",
@@ -2810,7 +2854,7 @@
             },
             "wizard": {
                 "step1Title": "Elige un hábito",
-                "step1Subtitle": "Elige lo que te gustaría construir con tu amigo",
+                "step1Subtitle": "Elige un hábito para construir",
                 "nextInviteHint": "Siguiente: invita a un amigo para que te ayude a cumplir.",
                 "step2Title": "Elige a tus amigos",
                 "step2Subtitle": "Invita hasta 5 personas — cualquiera que acepte se une a tu pacto",
@@ -3155,7 +3199,8 @@
                 "error": "No se pudo renovar el pacto. Inténtalo de nuevo.",
                 "cycleLabel": "Ciclo {number}",
                 "extendedFrom": "Continuación del pacto anterior",
-                "continuedAs": "Continuado en un pacto más reciente"
+                "continuedAs": "Continuado en un pacto más reciente",
+                "ctaShort": "Renovar"
             },
             "pledge": {
                 "title": "Compromiso solidario",
@@ -3275,7 +3320,8 @@
             "inviteShare": {
                 "message": "¿Le entras conmigo a {habitName}? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}",
                 "messageNoHabit": "¿Le entras conmigo a un hábito? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}"
-            }
+            },
+            "rowWithNames": "con {names}"
         },
         "pushOptIn": {
             "title": "Recibe una notificación cuando tu amigo se una",
@@ -3888,6 +3934,10 @@
                 "jingle3": "¡Otra vez! ¡Otra vez!",
                 "eggTreat": "El huevo se mueve. ¡Alguien ahí dentro tiene hambre!",
                 "eggJingle": "El huevo se mece al ritmo."
+            },
+            "quest": {
+                "record": "Récord: {score} · Victorias: {wins}",
+                "noWins": "Gana una partida para fijar tu récord"
             }
         },
         "buddyQuest": {

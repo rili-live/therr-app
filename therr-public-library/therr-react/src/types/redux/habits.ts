@@ -156,7 +156,8 @@ export interface IPact {
     /**
      * Derived server-side. How many members are actively participating right now (the majority
      * denominator, and what gates add/remove), and whether the sole remaining member should be
-     * shown the continue-solo offer.
+     * shown the continue-solo offer. The pending-invite response sends it too, as how many have
+     * joined so far, for the invite card's "3 joined".
      */
     activeMemberCount?: number;
     canContinueSolo?: boolean;
@@ -164,6 +165,14 @@ export interface IPact {
     habitGoalName?: string;
     habitGoalEmoji?: string;
     habitGoalCategory?: string;
+    /**
+     * The goal's cadence ('daily' | 'weekly' | 'custom', and times per period). Sent on the
+     * detail and pending-invite responses; absent from a users-service that predates them.
+     */
+    habitGoalFrequencyType?: string | null;
+    habitGoalFrequencyCount?: number | null;
+    /** The goal's fixed weekdays (0 = Sunday), which outrank `habitGoalFrequencyType`. Pending-invite response only. */
+    habitGoalTargetDaysOfWeek?: number[] | null;
     /** The goal's amount unit, on the detail response only. See `IHabitGoal.amountUnit`. */
     habitGoalAmountUnit?: HabitAmountUnit | null;
     members?: IPactMember[];

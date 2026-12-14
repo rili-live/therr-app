@@ -1,5 +1,5 @@
 {
-  "lastRun": "2026-12-08",
+  "lastRun": "2026-12-11",
   "runs": [
     {
       "date": "2026-10-28",
@@ -27,9 +27,9 @@
       "lessons": 1
     },
     {
-      "date": "2026-12-08",
-      "repeats": 0,
-      "lessons": 2
+      "date": "2026-12-11",
+      "repeats": 3,
+      "lessons": 5
     }
   ]
 }

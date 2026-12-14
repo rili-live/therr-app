@@ -7,7 +7,7 @@ import renderer, { act } from 'react-test-renderer';
 // Note: import explicitly to use the types shipped with jest.
 import { it, describe, expect } from '@jest/globals';
 
-import HabitCard from '../../main/components/Habits/HabitCard';
+import HabitCard, { formatSubtitleNames } from '../../main/components/Habits/HabitCard';
 import { buildStyles as buildHabitsStyles } from '../../main/styles/habits';
 
 const themeHabits = buildHabitsStyles('light') as any;
@@ -202,7 +202,52 @@ describe('HabitCard — a partner has not accepted yet', () => {
         }));
 
         expect(lines).toContain('pages.habits.checkin');
-        expect(lines).toContain('pages.habits.awaitingPartnerAcceptance(Sam)');
+        expect(lines).toContain('pages.habits.awaitingAnyPartnerAcceptance');
+    });
+
+    it('names who it is waiting on in the subtitle, not a line of its own (#3462)', () => {
+        const lines = getTextLines(renderCard({
+            isAwaitingPartner: true,
+            awaitingPartnerNames: ['Chris'],
+            onCheckin: () => undefined,
+        }));
+
+        expect(lines).toContain('pages.habits.cardSubtitle.invited(pages.habits.frequency.daily,Chris)');
+    });
+
+    it('drops the day-1 reassurance once today is checked in', () => {
+        const lines = getTextLines(renderCard({
+            isAwaitingPartner: true,
+            awaitingPartnerNames: ['Chris'],
+            todayCheckin: { status: 'completed' },
+            onCheckin: () => undefined,
+        }));
+
+        expect(lines).not.toContain('pages.habits.awaitingAnyPartnerAcceptance');
+    });
+});
+
+describe('HabitCard — subtitle names who the habit is shared with (#3462)', () => {
+    it('reads "<cadence> · with <names>" for a live pact', () => {
+        const lines = getTextLines(renderCard({ partnerNames: ['Sam'] }));
+
+        expect(lines).toContain('pages.habits.cardSubtitle.withPartners(pages.habits.frequency.daily,Sam)');
+        expect(lines.some((line) => line.startsWith('pages.habits.pactWithPartners'))).toBe(false);
+    });
+
+    it('says an invite is out when the invitee is unnamed', () => {
+        expect(getTextLines(renderCard({ isAwaitingPartner: true, awaitingPartnerNames: [] })))
+            .toContain('pages.habits.cardSubtitle.invitePending(pages.habits.frequency.daily)');
+    });
+
+    it('is only the cadence for a solo habit', () => {
+        expect(getTextLines(renderCard())).toContain('pages.habits.frequency.daily');
+    });
+
+    it('collapses more than two names to "+N"', () => {
+        expect(formatSubtitleNames(['Sam'])).toBe('Sam');
+        expect(formatSubtitleNames(['Sam', 'Chris'])).toBe('Sam, Chris');
+        expect(formatSubtitleNames(['Sam', 'Chris', 'Ana', 'Lu'])).toBe('Sam, Chris +2');
     });
 });
 
