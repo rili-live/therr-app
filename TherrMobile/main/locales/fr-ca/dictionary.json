@@ -2237,6 +2237,9 @@
             "todayProgress": "Aujourd'hui",
             "leaderboardLeagueRankTitle": "#{rank} dans la {league}",
             "leaderboardRankSubtitle": "{points} XP · Voir le classement",
+            "leaderboardRankTitle": "#{rank} cette semaine",
+            "leaderboardJoinTitle": "Classement de la semaine",
+            "leaderboardJoinSubtitle": "Enregistrez vos habitudes pour gagner des XP et prendre votre place",
             "rankUpToast": {
                 "title": "🏆 Nouveau rang : #{rank} cette semaine",
                 "leagueTitle": "🏆 Nouveau rang : #{rank} dans la {league}",

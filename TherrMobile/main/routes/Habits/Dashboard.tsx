@@ -2223,11 +2223,12 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     /**
-     * The league half of the line under the greeting (#3445): "#2 Jade League". Only for a rank
-     * in a league with XP behind it. With no league (leagues not running, a league this build
-     * does not know, not ranked yet, 0 XP, or the leaderboard off) the line is the streak alone,
-     * and the leaderboard stays reachable from the drawer and Achievements. The XP the old card
-     * showed as a subtitle is still read out to screen readers.
+     * The leaderboard half of the line under the greeting (#3445), the dashboard's only way in to
+     * the leaderboard, so it is always there while the leaderboard is on: "#2 Jade League" for a
+     * league rank, "#12 this week" on the global board (leagues not running, or a league this
+     * build does not know), and "This week's leaderboard" before the user has any XP this week or
+     * a rank has loaded. That last one is an invitation, never "#48" at 0 XP, a last place nobody
+     * has earned. The XP the old card showed as a subtitle is still read out to screen readers.
      */
     getLeaderboardLine = (): { label: string; accessibilityLabel: string } | null => {
         if (!this.isLeaderboardEnabled()) {
@@ -2236,18 +2237,22 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         const { weeklyRank } = this.state;
         if (!weeklyRank || weeklyRank.points <= 0) {
-            return null;
+            const label = this.translate('pages.habits.leaderboardJoinTitle');
+            return {
+                label,
+                accessibilityLabel: `${label}. ${this.translate('pages.habits.leaderboardJoinSubtitle')}`,
+            };
         }
+
+        const subtitle = this.translate('pages.habits.leaderboardRankSubtitle', { points: weeklyRank.points });
         const league = this.getLeagueLabel(weeklyRank.leagueId);
         if (!league) {
-            return null;
+            const label = this.translate('pages.habits.leaderboardRankTitle', { rank: weeklyRank.rank });
+            return { label, accessibilityLabel: `${label}. ${subtitle}` };
         }
 
-        const label = this.translate('pages.habits.dashboardLeagueLine', { rank: weeklyRank.rank, league });
-        const subtitle = this.translate('pages.habits.leaderboardRankSubtitle', { points: weeklyRank.points });
-
         return {
-            label,
+            label: this.translate('pages.habits.dashboardLeagueLine', { rank: weeklyRank.rank, league }),
             accessibilityLabel: `${this.translate('pages.habits.leaderboardLeagueRankTitle', { rank: weeklyRank.rank, league })}. ${subtitle}`,
         };
     };

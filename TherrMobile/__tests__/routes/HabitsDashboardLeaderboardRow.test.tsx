@@ -176,27 +176,36 @@ describe('habits dashboard leaderboard row', () => {
         });
     });
 
-    // #3445: with no league, the line under the greeting is the streak alone.
-    it('leaves the league half out for a global rank (leagues not running)', () => {
+    // Regression: the line under the greeting dropped the leaderboard whenever there was no league
+    // rank with XP behind it, so on a Monday, and for every new user, the dashboard had no way in
+    // to the leaderboard at all. It is now always there while the leaderboard is on.
+    it('shows the weekly rank on the global board (leagues not running)', () => {
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 12, points: 340, leagueId: null } };
 
-        expect(instance.getLeaderboardLine()).toBeNull();
+        expect(instance.getLeaderboardLine()).toEqual({
+            label: '#12 this week',
+            accessibilityLabel: '#12 this week. 340 XP · See the leaderboard',
+        });
     });
 
-    it('leaves it out for a league this build does not know, rather than naming the wrong one', () => {
+    it('shows the weekly rank for a league this build does not know, rather than naming the wrong one', () => {
         const instance = buildInstance();
         instance.state = { ...instance.state, weeklyRank: { rank: 5, points: 61, leagueId: 'from-a-newer-server' } };
 
-        expect(instance.getLeaderboardLine()).toBeNull();
+        expect(instance.getLeaderboardLine()?.label).toBe('#5 this week');
     });
 
-    it('never reports a last place nobody has earned at 0 XP, or a rank not loaded yet', () => {
+    it('invites to the leaderboard at 0 XP or before a rank loads, never reporting an unearned last place', () => {
         const instance = buildInstance();
-        expect(instance.getLeaderboardLine()).toBeNull();
+        const invitation = {
+            label: 'This week\'s leaderboard',
+            accessibilityLabel: 'This week\'s leaderboard. Check in to earn XP and claim your spot',
+        };
+        expect(instance.getLeaderboardLine()).toEqual(invitation);
 
         instance.state = { ...instance.state, weeklyRank: { rank: 48, points: 0, leagueId: 'sprout' } };
-        expect(instance.getLeaderboardLine()).toBeNull();
+        expect(instance.getLeaderboardLine()).toEqual(invitation);
     });
 
     it('opens the leaderboard, and logs where from (#3445 measures the line by it)', () => {

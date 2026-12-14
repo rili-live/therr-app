@@ -1988,7 +1988,14 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         dashboardProgressLineLeague: {
             fontFamily: therrFontFamily,
             fontSize: fontSizes.sm,
-            fontWeight: fontWeights.medium,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.primary3,
+        },
+        dashboardProgressLineTrophy: {
+            color: therrTheme.colors.primary3,
+            marginRight: 2,
+        },
+        dashboardProgressLineChevron: {
             color: therrTheme.colors.primary3,
         },
         dashboardProgressLineSeparator: {

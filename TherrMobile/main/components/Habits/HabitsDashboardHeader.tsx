@@ -180,11 +180,14 @@ const HabitsDashboardHeader = ({
                             onPress={onPressLeaderboard}
                             hitSlop={PROGRESS_LINE_HIT_SLOP}
                             testID="dashboard-progress-line-leaderboard"
-                            style={({ pressed }) => pressed && styles.pressedOpacity}
+                            style={({ pressed }) => [styles.dashboardProgressLinePart, pressed && styles.pressedOpacity]}
                         >
+                            {/* A trophy and a chevron, so it reads as the way in to the leaderboard. */}
+                            <MaterialIcon name="emoji-events" size={16} style={styles.dashboardProgressLineTrophy} />
                             <Text style={styles.dashboardProgressLineLeague}>
                                 {leaderboardLabel}
                             </Text>
+                            <MaterialIcon name="chevron-right" size={16} style={styles.dashboardProgressLineChevron} />
                         </Pressable>
                     </View>
                 )}
