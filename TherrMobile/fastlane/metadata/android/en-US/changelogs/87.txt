@@ -2,5 +2,6 @@ What's new:
 • Checked in by mistake? Tap Undo on the Done list within 5 minutes
 • Done shows when you checked in and how many habits are left today
 • Pact invites show how often, when it starts and who has joined
+• Your spot on this week's leaderboard is back on the Habits page, one tap away
 • Pacts moved to the top bar, with a tidier list of your pacts
 • Your buddy's screen shows your Buddy Quest high score, and days together now count from when you joined
