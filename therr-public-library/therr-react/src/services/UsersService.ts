@@ -51,6 +51,9 @@ interface IRegisterCredentials {
     // telemetry only: a malformed or absent value must never fail a
     // registration, and nothing here may grant access.
     userAcquisition?: IUserAcquisition;
+    // Sent `true` by the mobile app from a Firebase Test Lab device (Google Play's pre-launch
+    // report). Labels the account for reports (`main.users."isTestUser"`); grants nothing.
+    isTestDevice?: boolean;
 }
 
 export interface ISearchUsersArgs {
