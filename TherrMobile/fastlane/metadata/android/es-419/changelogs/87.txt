@@ -1,0 +1,6 @@
+Novedades:
+• ¿Registraste por error? Toca Deshacer en la lista de Hechos en los primeros 5 minutos
+• Hechos muestra a qué hora registraste y cuántos hábitos te quedan hoy
+• Las invitaciones a pactos muestran la frecuencia, cuándo empiezan y quién se unió
+• Pactos ahora está en la barra superior, con una lista más ordenada
+• La pantalla de tu compañero muestra tu récord de Aventura del Compañero, y los días juntos cuentan desde que te uniste
