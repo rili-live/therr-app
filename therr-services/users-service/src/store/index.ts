@@ -51,6 +51,7 @@ import UserDailyStreaksStore from './UserDailyStreaksStore';
 import DailyStreakDaysStore from './DailyStreakDaysStore';
 import DropsStore from './DropsStore';
 import DailyBonusesStore from './DailyBonusesStore';
+import CheckinXpAwardsStore from './CheckinXpAwardsStore';
 import LeaderboardPeriodResultsStore from './LeaderboardPeriodResultsStore';
 import UserLeaderboardLeaguesStore from './UserLeaderboardLeaguesStore';
 
@@ -160,6 +161,8 @@ class Store {
 
     dailyBonuses: DailyBonusesStore;
 
+    checkinXpAwards: CheckinXpAwardsStore;
+
     leaderboardPeriodResults: LeaderboardPeriodResultsStore;
 
     userLeaderboardLeagues: UserLeaderboardLeaguesStore;
@@ -223,6 +226,7 @@ class Store {
         this.dailyStreakDays = new DailyStreakDaysStore(this.db);
         this.drops = new DropsStore(this.db);
         this.dailyBonuses = new DailyBonusesStore(this.db);
+        this.checkinXpAwards = new CheckinXpAwardsStore(this.db);
         this.leaderboardPeriodResults = new LeaderboardPeriodResultsStore(this.db);
         this.userLeaderboardLeagues = new UserLeaderboardLeaguesStore(this.db);
     }

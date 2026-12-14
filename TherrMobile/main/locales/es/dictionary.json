@@ -457,6 +457,7 @@
       "overline": "Tu compañero de hábitos",
       "stageOf": "Etapa {stage} de {total}",
       "tapHint": "Toca para cambiar su color",
+      "openHint": "Abre tu compañero de hábitos",
       "a11yLabel": "Tu compañero de hábitos: {stageName}. Etapa {stage} de {total}.",
       "nextStage": "Siguiente: {stageName}",
       "achievementsProgress": "Logros: {count} / {total}",
@@ -2302,6 +2303,10 @@
         "giveTreat": "Dar un premio",
         "playJingle": "Tocar una melodía",
         "playQuest": "Jugar Aventura del Compañero"
+      },
+      "quest": {
+        "record": "Récord: {score} · Victorias: {wins}",
+        "noWins": "Gana una partida para fijar tu récord"
       },
       "stats": {
         "achievements": "Logros",

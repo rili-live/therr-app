@@ -35,4 +35,27 @@ describe('UsersActions.extractUserData', () => {
         // A present-but-undefined key would wipe the stored value when the details are merged.
         expect('hasAgreedToTerms' in userData).toBe(false);
     });
+
+    // Regression: the habits companion counts "days together" from this app's firstSeenAt. The whitelist
+    // dropped brandVariations, so it fell back to the account's age and a years-old Therr account that had
+    // just joined Friends with Habits showed 2,000+ days together.
+    it('keeps the per-app brandVariations memberships on user details', () => {
+        const brandVariations = [
+            {
+                brand: 'therr', firstSeenAt: '2020-09-01T00:00:00.000Z', lastSeenAt: '2026-12-01T00:00:00.000Z', isActive: true,
+            },
+            {
+                brand: 'habits', firstSeenAt: '2026-08-01T00:00:00.000Z', lastSeenAt: '2026-12-13T00:00:00.000Z', isActive: true,
+            },
+        ];
+        const { userData } = createActions().extractUserData({ id: 'u1', userName: 'user1', brandVariations });
+
+        expect(userData.brandVariations).toEqual(brandVariations);
+    });
+
+    it('leaves brandVariations out when the response does not carry it', () => {
+        const { userData } = createActions().extractUserData({ id: 'u1', userName: 'user1' });
+
+        expect('brandVariations' in userData).toBe(false);
+    });
 });

@@ -66,6 +66,7 @@ class UsersActions {
     extractUserData = (userResponseData): { userData: IUser, userSettingsData: IUserSettings } => {
         const {
             accessLevels,
+            brandVariations,
             createdAt,
             id,
             idToken,
@@ -138,6 +139,12 @@ class UsersActions {
             // Read by the mobile map (iOS) to decide whether to show the EULA. Dropping it showed the EULA again
             // after every sign-in. Not every response carries it, so never overwrite a stored value with undefined.
             mutableUserData.hasAgreedToTerms = hasAgreedToTerms;
+        }
+        if (Array.isArray(brandVariations)) {
+            // Which apps of the family this account uses, and since when. The habits companion's "days together"
+            // counts from this app's firstSeenAt; without it, a Therr account from years back shows years together.
+            // Not every response carries it, so never overwrite a stored value with undefined.
+            mutableUserData.brandVariations = brandVariations;
         }
         if (idToken) {
             // Note: CAREFUL! - if this is undefined it could overwrite stored value an trigger user logout in interceptors.ts
