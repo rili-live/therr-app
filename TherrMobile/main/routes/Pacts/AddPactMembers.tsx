@@ -233,8 +233,10 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
         return (
             <>
                 <BaseStatusBar therrThemeName={user.settings?.mobileThemeName} />
+                {/* No tab bar under this screen, so the Invite button sits at the bottom edge itself and
+                    must clear the gesture bar. */}
                 <SafeAreaView
-                    edges={[]}
+                    edges={['bottom']}
                     style={[this.theme.styles.safeAreaView, this.themeHabits.styles.dashboardContainer]}
                 >
                     <ScrollView contentContainerStyle={{ paddingBottom: buttonMenuHeight + 96 }}>
