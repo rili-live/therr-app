@@ -137,6 +137,7 @@
             "notAuthorizedToView": "You can only view your own check-ins",
             "notFound": "We couldn't find that check-in",
             "notFoundOrNotAuthorizedToDelete": "We couldn't find that check-in, or it isn't yours to delete",
+            "undoWindowClosed": "A check-in can only be undone in the first 5 minutes",
             "shareRequiresImage": "Add a photo to this check-in before sharing it",
             "shareModerationFailed": "We couldn't share this check-in right now. Please try a different photo."
         },
