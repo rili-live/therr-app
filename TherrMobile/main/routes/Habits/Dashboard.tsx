@@ -16,6 +16,7 @@ import { FlatList, RefreshControl } from 'react-native-gesture-handler';
 import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
+import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import TherrIcon from '../../components/TherrIcon';
 import UsersActions from '../../redux/actions/UsersActions';
 import translator from '../../utilities/translator';
@@ -64,7 +65,6 @@ import {
     IHabitWithPactState, isPactSuperseded, splitHabitsByPactState,
 } from './pactState';
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
-import HabitsHeaderPactsButton from '../../components/Habits/HabitsHeaderPactsButton';
 import PactInviteBanner from '../../components/Habits/PactInviteBanner';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
 import type { PactGroupRowPosition } from '../../components/Habits/SentInviteCard';
@@ -212,7 +212,7 @@ interface IStoreProps extends IHabitsDashboardDispatchProps {
 
 export interface IHabitsDashboardProps extends IStoreProps {
     navigation: any;
-    route?: { params?: { initialTab?: string } };
+    route?: { params?: { initialTab?: string; tabRequestId?: number } };
 }
 
 interface IHabitsDashboardState {
@@ -329,9 +329,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     /** The app has been in the background since it was last active; see `handleAppStateChange`. */
     private wasBackgrounded = false;
     private isUnmounted = false;
-
-    /** What the top bar's Pacts button last showed, so its options are set only on a change. */
-    private headerPactsButtonKey: string | null = null;
+    private listRef = React.createRef<FlatList>();
     /**
      * Check-in toasts shown and not yet hidden; the rank-up toast waits behind them. Counted
      * for the same reason the celebration queue counts its blockers: two quick check-ins
@@ -421,7 +419,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             title: this.translate('pages.habits.headerTitle'),
         });
 
-        this.syncHeaderPactsButton();
         this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', this.handleFocus);
 
         // Check-ins tapped offline replay when the connection returns, and on every mount in
@@ -460,13 +457,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             this.publishWidgetSnapshot();
         }
 
-        const nextInitialTab = this.props.route?.params?.initialTab;
-        const prevInitialTab = prevProps.route?.params?.initialTab;
-        if (nextInitialTab && nextInitialTab !== prevInitialTab) {
-            this.setState({ activeTab: normalizeInitialTab(nextInitialTab) });
+        // `tabRequestId` changes on every request (the drawer's Habit Pacts item sends one), so
+        // asking for the same tab again still switches to it after the user has left it.
+        const nextParams = this.props.route?.params;
+        const prevParams = prevProps.route?.params;
+        if (nextParams?.initialTab
+            && (nextParams.initialTab !== prevParams?.initialTab || nextParams.tabRequestId !== prevParams?.tabRequestId)) {
+            this.setState({ activeTab: normalizeInitialTab(nextParams.initialTab) });
         }
-
-        this.syncHeaderPactsButton();
     }
 
     componentWillUnmount() {
@@ -1373,16 +1371,67 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     /** Below every segment's list (or its empty state), so it never pushes today's habits down. */
     renderListFooter = () => {
         const whatsLeft = this.renderWhatsLeftCard();
-        if (!this.state.isOpenPactSupported || !this.arePactsEnabled() || !this.state.hasFetched) {
+        const isReady = this.arePactsEnabled() && this.state.hasFetched;
+        const showsOpenPacts = isReady && this.state.isOpenPactSupported;
+        const showsPactsLink = isReady && this.getEffectiveTab() !== 'pacts';
+        if (!showsOpenPacts && !showsPactsLink) {
             return whatsLeft;
         }
 
         return (
             <>
                 {whatsLeft}
-                {this.renderOpenPactsEntry()}
+                {showsOpenPacts && this.renderOpenPactsEntry()}
+                {showsPactsLink && this.renderViewPactsLink()}
             </>
         );
+    };
+
+    /**
+     * "View Your Habit Pacts" at the foot of the habit list, the way in to the Pacts view from the
+     * list itself (the drawer's Habit Pacts item is the other). Badged, like that item and the tab
+     * bar, with the invites waiting on the user's answer.
+     */
+    renderViewPactsLink = () => {
+        const inviteCount = this.getPactInviteCount();
+        const label = this.translate('pages.habits.viewPactsLink');
+        const styles = this.themeHabits.styles;
+
+        return (
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={inviteCount > 0
+                    ? this.translate('pages.habits.viewPactsLinkWithInvites', { count: inviteCount })
+                    : label}
+                onPress={this.openPactsViewFromList}
+                hitSlop={8}
+                testID="dashboard-view-pacts-link"
+                style={({ pressed }) => [styles.viewPactsLink, pressed && styles.pressedOpacity]}
+            >
+                <MaterialIcon name="handshake" size={20} style={styles.viewPactsLinkIcon} />
+                <Text style={styles.viewPactsLinkText}>{label}</Text>
+                {inviteCount > 0 && (
+                    <View style={styles.viewPactsLinkBadge}>
+                        <Text style={styles.viewPactsLinkBadgeText} maxFontSizeMultiplier={1.2}>
+                            {inviteCount > 9 ? '9+' : String(inviteCount)}
+                        </Text>
+                    </View>
+                )}
+                <MaterialIcon name="chevron-right" size={20} style={styles.viewPactsLinkIcon} />
+            </Pressable>
+        );
+    };
+
+    openPactsViewFromList = () => {
+        logAppEvent('habits_pacts_view_open', {
+            userId: this.props.user?.details?.id,
+            source: 'habitsListFooter',
+        });
+        // The link is the last thing in the list, so open the Pacts view at its top, not at the
+        // offset the habit list was scrolled to.
+        this.setState({ activeTab: 'pacts' }, () => {
+            this.listRef.current?.scrollToOffset({ offset: 0, animated: false });
+        });
     };
 
     /**
@@ -1798,40 +1847,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     setActiveTab = (tab: HabitsTab) => {
         this.setState({ activeTab: tab });
-    };
-
-    /** The top bar's Pacts / Habits button: into the Pacts view, or back to the habit list. */
-    togglePactsView = () => {
-        this.setActiveTab(this.getEffectiveTab() === 'pacts' ? 'todo' : 'pacts');
-    };
-
-    /**
-     * Puts the Pacts button in the app's top bar, beside the right-hand menu (#3463), through
-     * Layout's `headerRightAccessory` option. Options are set only when what the button shows
-     * changes, so a dashboard re-render does not re-render the header.
-     */
-    syncHeaderPactsButton = () => {
-        const arePactsEnabled = this.arePactsEnabled();
-        const isPactsViewShown = this.getEffectiveTab() === 'pacts';
-        const pactInviteCount = this.getPactInviteCount();
-        const key = arePactsEnabled ? `${isPactsViewShown}|${pactInviteCount}` : 'off';
-        if (key === this.headerPactsButtonKey) {
-            return;
-        }
-        this.headerPactsButtonKey = key;
-        this.props.navigation.setOptions({
-            headerRightAccessory: arePactsEnabled
-                ? () => (
-                    <HabitsHeaderPactsButton
-                        onPress={this.togglePactsView}
-                        isPactsViewShown={isPactsViewShown}
-                        pactInviteCount={pactInviteCount}
-                        themeHabits={this.themeHabits}
-                        translate={this.translate}
-                    />
-                )
-                : undefined,
-        });
     };
 
     getTodayCheckinForHabit = (habitGoalId: string): IHabitCheckin | undefined => {
@@ -2949,6 +2964,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     {isHabitsTab ? this.renderTabBar() : this.renderPactsViewHeader()}
 
                     <FlatList
+                        ref={this.listRef}
                         data={data}
                         // Habit rows carry a composed `key`; pacts are keyed by id.
                         keyExtractor={(item: any) => item.key || item.id}

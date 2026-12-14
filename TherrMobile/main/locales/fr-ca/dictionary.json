@@ -412,6 +412,8 @@
                 "moments": "Moments",
                 "myDrafts": "Mes brouillons",
                 "notifications": "Notifications",
+                "pacts": "Pactes d'habitudes",
+                "pactsWithInvites": "Pactes d'habitudes, {count} invitations attendent votre réponse",
                 "tour": "Faire le tour",
                 "wallet": "Portefeuille",
                 "manageSpaces": "Mes Commerces",
@@ -2654,8 +2656,8 @@
                     "sessionsLastDay": "{habitName} est le plus près de glisser : il reste {count} séances, et c'est le dernier jour de la semaine"
                 }
             },
-            "pactsButtonAccessibility": "Pactes",
-            "pactsButtonAccessibilityWithInvites": "Pactes, {count} invitations attendent votre réponse",
+            "viewPactsLink": "Voir vos pactes d'habitudes",
+            "viewPactsLinkWithInvites": "Voir vos pactes d'habitudes, {count} invitations attendent votre réponse",
             "pactsView": {
                 "title": "Pactes",
                 "back": "Retour aux habitudes",

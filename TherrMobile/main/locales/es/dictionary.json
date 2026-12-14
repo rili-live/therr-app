@@ -412,6 +412,8 @@
                 "moments": "Momentos",
                 "myDrafts": "Mis borradores",
                 "notifications": "Notificaciones",
+                "pacts": "Pactos de hábitos",
+                "pactsWithInvites": "Pactos de hábitos, {count} invitaciones esperan tu respuesta",
                 "tour": "Hacer un recorrido",
                 "wallet": "Billetera",
                 "manageSpaces": "Mis Negocios",
@@ -2654,8 +2656,8 @@
                     "sessionsLastDay": "{habitName} es el que más riesgo corre: te faltan {count} sesiones y hoy es el último día de la semana"
                 }
             },
-            "pactsButtonAccessibility": "Pactos",
-            "pactsButtonAccessibilityWithInvites": "Pactos, {count} invitaciones esperan tu respuesta",
+            "viewPactsLink": "Ver tus pactos de hábitos",
+            "viewPactsLinkWithInvites": "Ver tus pactos de hábitos, {count} invitaciones esperan tu respuesta",
             "pactsView": {
                 "title": "Pactos",
                 "back": "Volver a hábitos",

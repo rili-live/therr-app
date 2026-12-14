@@ -123,11 +123,10 @@ describe('HabitsDashboardHeader', () => {
         expect(root.findByType(ProgressRing).props.progress).toBe(1);
     });
 
-    it('leaves the Pacts button to the top bar, so the row holds only the greeting and the ring (#3463)', () => {
+    it('holds only the greeting and the ring: no Pacts button, which lives in the drawer and under the list', () => {
         const root = mount({ onPressPacts: jest.fn(), pactInviteCount: 2 } as any);
 
         expect(root.findAll((node: any) => node.props.testID === 'dashboard-pacts-button')).toHaveLength(0);
-        expect(root.findAll((node: any) => node.props.style === themeHabits.styles.dashboardPactsBadge)).toHaveLength(0);
     });
 
     describe('progress line under the greeting (#3445)', () => {

@@ -2170,36 +2170,42 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurfaceMuted,
         },
 
-        // The top bar's toggle between the habit list and the Pacts view (#3463): a handshake for
-        // pacts, the Habits check to go back. A bare icon like the bell beside it, on a 44dp target.
-        headerPactsButton: {
-            width: 44,
-            height: 44,
+        // "View Your Habit Pacts" at the foot of the habit list: a centered text link with a
+        // handshake and a chevron, badged with invites waiting on the user's answer. Bottom margin
+        // keeps it clear of the floating New habit button and the tab bar.
+        viewPactsLink: {
+            flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
+            alignSelf: 'center',
+            minHeight: 44,
+            paddingHorizontal: space.md,
+            marginTop: space.sm,
+            marginBottom: space.xxxl,
+            gap: space.xs,
         },
-        dashboardPactsButtonIcon: {
-            color: therrTheme.colors.brand,
+        viewPactsLinkIcon: {
+            color: therrTheme.colors.primary3,
+        },
+        viewPactsLinkText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.primary3,
         },
         // Only invites waiting on this user's answer are counted, as on the tab bar badge.
-        // Pinned to the icon's top-right corner inside the 44dp target.
-        dashboardPactsBadge: {
-            position: 'absolute',
-            top: 4,
-            right: 2,
-            minWidth: 18,
-            height: 18,
-            paddingHorizontal: 4,
-            borderRadius: 9,
+        viewPactsLinkBadge: {
+            minWidth: 20,
+            height: 20,
+            paddingHorizontal: 5,
+            borderRadius: 10,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: therrTheme.colors.alertError,
-            borderWidth: 2,
-            borderColor: therrTheme.colors.surface,
         },
-        dashboardPactsBadgeText: {
+        viewPactsLinkBadgeText: {
             fontFamily: therrFontFamily,
-            fontSize: 10,
+            fontSize: 11,
             fontWeight: fontWeights.bold,
             color: BRAND_WHITE,
         },

@@ -194,7 +194,10 @@ describe('HabitsDashboard filter labels', () => {
             'pages.habits.inviteBanner.title',
             'pages.habits.inviteBanner.join',
             'pages.habits.inviteBanner.notNow',
-            'pages.habits.pactsButtonAccessibilityWithInvites',
+            'pages.habits.viewPactsLink',
+            'pages.habits.viewPactsLinkWithInvites',
+            'components.headerMenuRight.menuItems.pacts',
+            'components.headerMenuRight.menuItems.pactsWithInvites',
             'pages.habits.todayLabel',
         ];
         ['en-us', 'es', 'fr-ca'].forEach((locale) => {
@@ -380,18 +383,6 @@ describe('HabitsDashboard Pacts view', () => {
 
         expect(instance.handleHardwareBack()).toBe(true);
         expect(instance.setState).toHaveBeenCalledWith({ activeTab: 'todo' });
-    });
-
-    it('toggles between the habit list and the Pacts view from the header button', () => {
-        const instance: any = buildInstance('todo');
-        instance.setState = jest.fn((partial: any) => {
-            instance.state = { ...instance.state, ...partial };
-        });
-
-        instance.togglePactsView();
-        expect(instance.state.activeTab).toBe('pacts');
-        instance.togglePactsView();
-        expect(instance.state.activeTab).toBe('todo');
     });
 
     it('lets back leave the screen from the habit list', () => {

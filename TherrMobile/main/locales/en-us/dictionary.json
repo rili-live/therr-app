@@ -412,6 +412,8 @@
                 "moments": "Moments",
                 "myDrafts": "My Drafts",
                 "notifications": "Notifications",
+                "pacts": "Habit Pacts",
+                "pactsWithInvites": "Habit Pacts, {count} invites need your answer",
                 "tour": "Take a Tour",
                 "wallet": "Wallet",
                 "manageSpaces": "My Business Spaces",
@@ -2654,8 +2656,8 @@
                     "sessionsLastDay": "{habitName} is closest to slipping: {count} sessions left, and today is the week's last day"
                 }
             },
-            "pactsButtonAccessibility": "Pacts",
-            "pactsButtonAccessibilityWithInvites": "Pacts, {count} invites need your answer",
+            "viewPactsLink": "View Your Habit Pacts",
+            "viewPactsLinkWithInvites": "View Your Habit Pacts, {count} invites need your answer",
             "pactsView": {
                 "title": "Pacts",
                 "back": "Back to habits",
