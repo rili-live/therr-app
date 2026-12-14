@@ -529,7 +529,8 @@
             "celebration": {
                 "title": "Votre compagnon d'habitudes a grandi!",
                 "titleHatched": "Votre œuf a éclos!"
-            }
+            },
+            "openHint": "Ouvre votre compagnon d'habitudes"
         }
     },
     "forms": {
@@ -3928,6 +3929,10 @@
                 "jingle3": "Encore! Encore!",
                 "eggTreat": "L'œuf se tortille. Quelqu'un là-dedans a faim!",
                 "eggJingle": "L'œuf se balance au rythme."
+            },
+            "quest": {
+                "record": "Record : {score} · Victoires : {wins}",
+                "noWins": "Gagne une partie pour établir ton record"
             }
         },
         "buddyQuest": {

@@ -137,6 +137,7 @@
             "notAuthorizedToView": "Tu ne peux voir que tes propres suivis",
             "notFound": "Nous n'avons pas trouvé ce suivi",
             "notFoundOrNotAuthorizedToDelete": "Nous n'avons pas trouvé ce suivi, ou il ne t'appartient pas",
+            "undoWindowClosed": "Un suivi ne peut être annulé que dans les 5 premières minutes",
             "shareRequiresImage": "Ajoute une photo à ce suivi avant de le partager",
             "shareModerationFailed": "Nous n'avons pas pu partager ce suivi pour le moment. Essaie une autre photo."
         },

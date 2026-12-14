@@ -4,8 +4,8 @@ import { isAchievementClassEnabledForBrand } from 'therr-js-utilities/config';
  * Habit companion — a pixel-art chameleon that grows as the account does.
  *
  * Growth is derived, never stored: the stage is a pure function of two things the client
- * already holds, the user's completed achievements (`user.achievements`) and the account's
- * age (`user.details.createdAt`). Nothing new is persisted or sent to the backend, so the
+ * already holds, the user's completed achievements (`user.achievements`) and how long the
+ * user has been in THIS app — "days together" (see getCompanionStartedAt). Nothing new is persisted or sent to the backend, so the
  * stage ladder below can be re-tuned freely and every user is re-evaluated on next render.
  *
  * Each stage past the first requires BOTH a number of completed achievements AND a minimum
@@ -52,6 +52,47 @@ export const COMPANION_STAGES: ReadonlyArray<ICompanionStage> = [
 
 const MS_PER_DAY = 1000 * 60 * 60 * 24;
 
+/** One entry of `user.details.brandVariations`, as the users-service writes it on login. */
+export interface ICompanionBrandMembership {
+    brand?: string;
+    firstSeenAt?: string | null;
+}
+
+const toMs = (value: string | number | Date | undefined | null): number => (value ? new Date(value).getTime() : NaN);
+
+/**
+ * When the buddy's clock starts: the day the user first used THIS app, not the day their
+ * Therr account was made. One account spans every app in the family, so a Therr account
+ * from years back that joins Friends with Habits today would otherwise show thousands of
+ * "days together" and skip the age floor on every stage.
+ *
+ * The app's first-seen date lives in `user.details.brandVariations` (written by the
+ * users-service on signup and login). It falls back to the account's creation date when
+ * that entry is missing or unparseable — an older persisted session, or the first login
+ * response, which is read before the login records the app — and it is never earlier
+ * than the account's creation date.
+ */
+export const getCompanionStartedAt = (
+    accountCreatedAt: string | number | Date | undefined | null,
+    brandMemberships: ReadonlyArray<ICompanionBrandMembership | null | undefined> | undefined | null,
+    brandVariation: string,
+): string | number | Date | undefined | null => {
+    const membership = Array.isArray(brandMemberships)
+        ? brandMemberships.find((entry) => entry?.brand === brandVariation)
+        : undefined;
+    const firstSeenMs = toMs(membership?.firstSeenAt);
+    if (!Number.isFinite(firstSeenMs)) return accountCreatedAt;
+    const createdMs = toMs(accountCreatedAt);
+    return Number.isFinite(createdMs) ? Math.max(firstSeenMs, createdMs) : firstSeenMs;
+};
+
+/** True when the app's own first-seen date is known, so "days together" is not a fallback. */
+export const hasCompanionStartDate = (
+    brandMemberships: ReadonlyArray<ICompanionBrandMembership | null | undefined> | undefined | null,
+    brandVariation: string,
+): boolean => Array.isArray(brandMemberships)
+    && brandMemberships.some((entry) => entry?.brand === brandVariation && Number.isFinite(toMs(entry?.firstSeenAt)));
+
 export interface ICompanionRequirementProgress {
     current: number;
     required: number;
@@ -63,6 +104,7 @@ export interface ICompanionGrowth {
     stageIndex: number;
     stageCount: number;
     completedAchievements: number;
+    // Days since the user started THIS app ("days together"), not the account's age.
     accountAgeDays: number;
     nextStage: ICompanionStage | null;
     // Absent at the final stage.
@@ -107,16 +149,20 @@ const ratioBetween = (value: number, from: number, to: number): number => {
 export const getCompanionGrowth = ({
     achievements,
     accountCreatedAt,
+    brandMemberships,
     brandVariation,
     now = Date.now(),
 }: {
     achievements: { [key: string]: any } | undefined | null;
     accountCreatedAt: string | number | Date | undefined | null;
+    // `user.details.brandVariations`. Pass it everywhere: without it the clock falls back
+    // to the account's age, which for an account older than this app is far too high.
+    brandMemberships?: ReadonlyArray<ICompanionBrandMembership | null | undefined> | null;
     brandVariation: string;
     now?: number;
 }): ICompanionGrowth => {
     const completedAchievements = countCompletedAchievements(achievements, brandVariation);
-    const accountAgeDays = getAccountAgeDays(accountCreatedAt, now);
+    const accountAgeDays = getAccountAgeDays(getCompanionStartedAt(accountCreatedAt, brandMemberships, brandVariation), now);
 
     // Stages are climbed in order, so a user who somehow meets a later stage's bar but not
     // an earlier one's stays at the earlier one. Thresholds are non-decreasing, so in

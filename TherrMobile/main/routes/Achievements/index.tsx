@@ -205,15 +205,23 @@ export class Achievements extends React.Component<IAchievementsProps, IAchieveme
         navigation.navigate('Leaderboard');
     };
 
+    goToHabitBuddy = () => {
+        const { navigation } = this.props;
+
+        navigation.navigate('HabitBuddy');
+    };
+
     renderListHeader = () => (
         <>
             {isHabitCompanionEnabled && (
                 <HabitCompanionCard
                     achievements={this.props.user.achievements}
                     accountCreatedAt={this.props.user.details?.createdAt}
+                    brandMemberships={this.props.user.details?.brandVariations}
                     brandVariation={CURRENT_BRAND_VARIATION}
                     themeAchievements={this.themeAchievements}
                     translate={this.translate as (key: string, params?: any) => string}
+                    onPress={this.goToHabitBuddy}
                 />
             )}
             {this.renderLeaderboardLink()}

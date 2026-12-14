@@ -26,7 +26,7 @@ const path = require('path');
 const { execFileSync, spawnSync, spawn } = require('child_process');
 const {
     NICHE_ANDROID_APPS, EAS_ACTIVE, LEDGER_TAG_RE, ledgerTagName,
-    parseGradleVersion, assessVersion, decideReleasePath,
+    parseGradleVersion, assessVersion, decideReleasePath, manifestProblems,
 } = require('./lib/niche-android-release');
 
 const REPO = path.resolve(__dirname, '..');
@@ -405,6 +405,8 @@ const verifyAab = (app, expected, builtAfter = 0) => {
     if (got.applicationId !== app.applicationId || got.versionCode !== expected.versionCode || got.versionName !== expected.versionName) {
         throw new Blocked(`built ${JSON.stringify(got)}, expected ${app.applicationId} ${expected.versionName} (${expected.versionCode})`);
     }
+    const problems = manifestProblems(manifest);
+    if (problems.length) throw new Blocked(`the built AAB ${problems.join('; ')}`);
     // Not `jarsigner -verbose -certs`: it prints every entry (~1.5 MB for this AAB), which
     // overflows spawnSync's 1 MB buffer and reads as "unsigned".
     const signed = spawnSync('jarsigner', ['-verify', AAB_PATH], { encoding: 'utf8' });
@@ -499,9 +501,21 @@ const runBuild = async (app, shaArg) => {
     // into build/generated/{assets,res}/react but never deletes what an earlier build put there,
     // and Gradle packs the whole directory. Habits vc80 shipped 15.8 MB of images no code
     // referenced any more (left by a build three weeks earlier) and Play flagged the install size.
-    // EAS builds from a clean checkout and never sees this. Clear both so the AAB holds only
-    // what this commit bundles.
-    for (const generated of ['android/app/build/generated/res/react', 'android/app/build/generated/assets/react']) {
+    // EAS builds from a clean checkout and never sees this or the next problem. Clear both so
+    // the AAB holds only what this commit bundles.
+    //
+    // The same goes for React Native's autolinking cache (android/build/generated/autolinking),
+    // the list of native modules Gradle links. It is regenerated only when package.json,
+    // package-lock.json or react-native.config.js change, never when node_modules does. So when
+    // the npm install above adds a package the last install lacked (react-native-iap after a
+    // Therr install), Gradle still links the old list and silently leaves the module out. Habits
+    // vc85 shipped without the Play Billing Library that way, and Play rejected it as "AIDL".
+    // Deleting it costs a few seconds of regeneration.
+    for (const generated of [
+        'android/app/build/generated/res/react',
+        'android/app/build/generated/assets/react',
+        'android/build/generated/autolinking',
+    ]) {
         fs.rmSync(path.join(MOBILE, generated), { recursive: true, force: true });
     }
     await runStep('gradle :app:bundleRelease', './gradlew', [':app:bundleRelease'], path.join(MOBILE, 'android'), env, logFile);

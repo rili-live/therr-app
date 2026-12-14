@@ -2,209 +2,181 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import jwt from 'jsonwebtoken';
 import { SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
+import tokenRevocation, { isRevokedBy } from '../../../src/store/tokenRevocation';
+import authenticate from '../../../src/utilities/authenticate';
+import { startRevokedSocketSweep, sweepRevokedSockets } from '../../../src/utilities/revokedSocketSweep';
 
-// Test the authentication logic without importing the actual module
-// (to avoid Redis connection issues in unit tests)
-describe('Socket Authentication', () => {
-    let sandbox: sinon.SinonSandbox;
-    const originalEnv = process.env.JWT_SECRET;
+const TEST_JWT_SECRET = 'test-websocket-jwt-secret';
+
+const signToken = (payload: any, options: jwt.SignOptions = {}, secret = TEST_JWT_SECRET) => jwt.sign(payload, secret, options);
+
+const buildSocket = (token?: string) => ({
+    id: 'socket-1',
+    connected: true,
+    handshake: { query: token ? { token } : {} },
+    data: {} as any,
+    emit: sinon.spy(),
+    disconnect: sinon.spy(),
+});
+
+const emittedTypes = (socket) => socket.emit.args
+    .filter(([event]) => event === SOCKET_MIDDLEWARE_ACTION)
+    .map(([, action]) => action.type);
+
+describe('Socket authentication', () => {
+    let originalJwtSecret: string | undefined;
+    let isRevoked: sinon.SinonStub;
 
     beforeEach(() => {
-        sandbox = sinon.createSandbox();
-        process.env.JWT_SECRET = 'test-secret-key';
+        originalJwtSecret = process.env.JWT_SECRET;
+        process.env.JWT_SECRET = TEST_JWT_SECRET;
+        isRevoked = sinon.stub(tokenRevocation, 'isRevoked').resolves(false);
     });
 
     afterEach(() => {
-        sandbox.restore();
-        process.env.JWT_SECRET = originalEnv;
+        if (originalJwtSecret === undefined) {
+            delete process.env.JWT_SECRET;
+        } else {
+            process.env.JWT_SECRET = originalJwtSecret;
+        }
+        sinon.restore();
     });
 
-    describe('Token Validation', () => {
-        it('should return false when socket has no handshake', async () => {
-            const socket: any = {};
-            const hasHandshake = !!socket.handshake;
-            expect(hasHandshake).to.be.eq(false);
+    describe('verification', () => {
+        it('resolves false, without emitting, when the handshake has no token', async () => {
+            const socket = buildSocket();
+
+            expect(await authenticate(socket)).to.be.eq(false);
+            expect(socket.emit.called).to.be.eq(false);
         });
 
-        it('should return false when handshake has no query', async () => {
-            const socket: any = {
-                handshake: {},
-            };
-            const hasQuery = !!(socket.handshake && socket.handshake.query);
-            expect(hasQuery).to.be.eq(false);
+        it('resolves the decoded token and caches it on the socket', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1', jti: 'jti-1', tv: 1 }));
+
+            const decoded = await authenticate(socket);
+
+            expect(decoded.id).to.equal('user-1');
+            expect(socket.data.decodedToken.id).to.equal('user-1');
         });
 
-        it('should return false when query has no token', async () => {
-            const socket: any = {
-                handshake: {
-                    query: {},
-                },
-            };
-            const hasToken = !!(socket.handshake?.query?.token);
-            expect(hasToken).to.be.eq(false);
+        it('refuses a token signed with another secret and emits UNAUTHORIZED', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1' }, {}, 'some-other-secret'));
+
+            expect(await authenticate(socket)).to.be.eq(false);
+            expect(emittedTypes(socket)).to.deep.equal([SocketServerActionTypes.UNAUTHORIZED]);
+            expect(socket.disconnect.called).to.be.eq(false);
         });
 
-        it('should verify a valid JWT token', () => {
-            const secret = 'test-secret-key';
-            const payload = {
-                id: 'user-123',
-                userName: 'testuser',
-                email: 'test@example.com',
-            };
+        it('refuses an expired token', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1', exp: Math.floor(Date.now() / 1000) - 10 }));
 
-            const token = jwt.sign(payload, secret);
-            const decoded = jwt.verify(token, secret) as any;
-
-            expect(decoded.id).to.equal('user-123');
-            expect(decoded.userName).to.equal('testuser');
-            expect(decoded.email).to.equal('test@example.com');
-        });
-
-        it('should throw error for invalid token', () => {
-            const secret = 'test-secret-key';
-            const invalidToken = 'invalid.token.here';
-
-            expect(() => jwt.verify(invalidToken, secret)).to.throw();
-        });
-
-        it('should throw error for expired token', () => {
-            const secret = 'test-secret-key';
-            const payload = { id: 'user-123' };
-
-            // Create token that expired 1 hour ago
-            const token = jwt.sign(payload, secret, { expiresIn: '-1h' });
-
-            expect(() => jwt.verify(token, secret)).to.throw(/expired/i);
-        });
-
-        it('should throw error for token signed with wrong secret', () => {
-            const wrongSecret = 'wrong-secret';
-            const correctSecret = 'correct-secret';
-            const payload = { id: 'user-123' };
-
-            const token = jwt.sign(payload, wrongSecret);
-
-            expect(() => jwt.verify(token, correctSecret)).to.throw(/signature/i);
+            expect(await authenticate(socket)).to.be.eq(false);
+            expect(socket.data.decodedToken).to.be.eq(undefined);
         });
     });
 
-    describe('Socket Event Emission', () => {
-        it('should emit UNAUTHORIZED action when token is invalid', () => {
-            const emitSpy = sandbox.spy();
-            const socket: any = {
-                id: 'socket-123',
-                handshake: {
-                    query: { token: 'invalid-token' },
-                },
-                emit: emitSpy,
-            };
+    // #3379: a token revoked at the gateway (logout, password change, log out everywhere) used to
+    // keep working over a socket until it expired.
+    describe('revocation', () => {
+        it('refuses a revoked token, emits UNAUTHORIZED and disconnects the socket', async () => {
+            isRevoked.resolves(true);
+            const socket = buildSocket(signToken({ id: 'user-1', jti: 'jti-1', tv: 1 }));
 
-            // Simulate what authenticate.ts does on error
-            socket.emit(SOCKET_MIDDLEWARE_ACTION, {
-                type: SocketServerActionTypes.UNAUTHORIZED,
-                data: {
-                    message: 'Unable to autheticate websocket request',
-                },
-            });
+            expect(await authenticate(socket)).to.be.eq(false);
+            expect(emittedTypes(socket)).to.deep.equal([SocketServerActionTypes.UNAUTHORIZED]);
+            expect(socket.disconnect.calledOnceWith(true)).to.be.eq(true);
+            expect(socket.data.decodedToken).to.be.eq(undefined);
+        });
 
-            expect(emitSpy.calledOnce).to.be.eq(true);
-            expect(emitSpy.firstCall.args[0]).to.equal(SOCKET_MIDDLEWARE_ACTION);
-            expect(emitSpy.firstCall.args[1].type).to.equal(SocketServerActionTypes.UNAUTHORIZED);
+        it('checks revocation for a cached token too, since revocation happens after verification', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1', jti: 'jti-1', tv: 1 }));
+            expect(await authenticate(socket)).to.not.be.eq(false);
+
+            isRevoked.resolves(true);
+            expect(await authenticate(socket)).to.be.eq(false);
+            expect(socket.disconnect.calledOnce).to.be.eq(true);
+        });
+
+        it('accepts a revoked token when allowRevoked is set (LOGOUT after an HTTP logout)', async () => {
+            isRevoked.resolves(true);
+            const socket = buildSocket(signToken({ id: 'user-1', jti: 'jti-1' }));
+
+            const decoded = await authenticate(socket, { allowRevoked: true });
+
+            expect(decoded.id).to.equal('user-1');
+            expect(isRevoked.called).to.be.eq(false);
+            expect(socket.disconnect.called).to.be.eq(false);
+        });
+
+        it('still refuses a forged token when allowRevoked is set', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1' }, {}, 'some-other-secret'));
+
+            expect(await authenticate(socket, { allowRevoked: true })).to.be.eq(false);
         });
     });
 
-    describe('Token Payload Extraction', () => {
-        it('should extract user information from decoded token', () => {
-            const secret = 'test-secret-key';
-            const payload = {
-                id: 'user-456',
-                userName: 'johndoe',
-                firstName: 'John',
-                lastName: 'Doe',
-                email: 'john@example.com',
-                iat: Math.floor(Date.now() / 1000),
-            };
-
-            const token = jwt.sign(payload, secret);
-            const decoded = jwt.verify(token, secret) as any;
-
-            expect(decoded).to.include({
-                id: 'user-456',
-                userName: 'johndoe',
-                firstName: 'John',
-                lastName: 'Doe',
-                email: 'john@example.com',
-            });
+    describe('isRevokedBy (same rule as the gateway\'s isTokenRevoked)', () => {
+        it('is revoked when the jti is blacklisted', () => {
+            expect(isRevokedBy({ id: 'u', jti: 'j', tv: 2 }, '1', null)).to.be.eq(true);
         });
 
-        it('should handle tokens with minimal payload', () => {
-            const secret = 'test-secret-key';
-            const payload = { id: 'user-minimal' };
-
-            const token = jwt.sign(payload, secret);
-            const decoded = jwt.verify(token, secret) as any;
-
-            expect(decoded.id).to.equal('user-minimal');
+        it('is revoked when the token version is below the recorded minimum', () => {
+            expect(isRevokedBy({ id: 'u', jti: 'j', tv: 1 }, null, '2')).to.be.eq(true);
         });
 
-        it('should preserve custom claims in token', () => {
-            const secret = 'test-secret-key';
-            const payload = {
-                id: 'user-123',
-                customClaim: 'customValue',
-                roles: ['user', 'admin'],
-            };
+        it('treats a token with no version claim as version 0', () => {
+            expect(isRevokedBy({ id: 'u', jti: 'j' }, null, '1')).to.be.eq(true);
+        });
 
-            const token = jwt.sign(payload, secret);
-            const decoded = jwt.verify(token, secret) as any;
+        it('is valid at the recorded minimum version, so the device that changed the password keeps working', () => {
+            expect(isRevokedBy({ id: 'u', jti: 'j', tv: 2 }, null, '2')).to.be.eq(false);
+        });
 
-            expect(decoded.customClaim).to.equal('customValue');
-            expect(decoded.roles).to.deep.equal(['user', 'admin']);
+        it('is valid when neither key exists', () => {
+            expect(isRevokedBy({ id: 'u', jti: 'j', tv: 1 }, null, null)).to.be.eq(false);
+        });
+
+        it('ignores a blacklist hit for a token with no jti', () => {
+            expect(isRevokedBy({ id: 'u', tv: 1 }, '1', null)).to.be.eq(false);
         });
     });
 
-    describe('Socket Handshake Query Parameters', () => {
-        it('should extract all required query parameters', () => {
-            const socket: any = {
-                handshake: {
-                    query: {
-                        token: 'jwt-token-here',
-                        userId: 'user-123',
-                        userName: 'testuser',
-                        locale: 'en-us',
-                        brandVariation: 'therr',
-                        platform: 'mobile',
-                    },
-                },
-            };
+    // A socket that only listens never sends an action, so `authenticate` never sees its token.
+    describe('sweepRevokedSockets', () => {
+        it('disconnects only the connected, authenticated sockets whose tokens are revoked', async () => {
+            const revokedSocket = { ...buildSocket('t'), id: 'revoked', data: { decodedToken: { id: 'a', jti: 'ja' } } };
+            const validSocket = { ...buildSocket('t'), id: 'valid', data: { decodedToken: { id: 'b', jti: 'jb' } } };
+            const anonymousSocket = { ...buildSocket(), id: 'anonymous', data: {} };
+            const findRevoked = sinon.stub(tokenRevocation, 'findRevoked').resolves([true, false]);
 
-            const {
-                token, userId, userName, locale, brandVariation, platform,
-            } = socket.handshake.query;
+            const disconnected = await sweepRevokedSockets([revokedSocket, anonymousSocket, validSocket]);
 
-            expect(token).to.equal('jwt-token-here');
-            expect(userId).to.equal('user-123');
-            expect(userName).to.equal('testuser');
-            expect(locale).to.equal('en-us');
-            expect(brandVariation).to.equal('therr');
-            expect(platform).to.equal('mobile');
+            expect(disconnected).to.equal(1);
+            expect(findRevoked.args[0][0]).to.deep.equal([{ id: 'a', jti: 'ja' }, { id: 'b', jti: 'jb' }]);
+            expect(revokedSocket.disconnect.calledOnceWith(true)).to.be.eq(true);
+            expect(emittedTypes(revokedSocket)).to.deep.equal([SocketServerActionTypes.UNAUTHORIZED]);
+            expect(validSocket.disconnect.called).to.be.eq(false);
+            expect(anonymousSocket.disconnect.called).to.be.eq(false);
         });
 
-        it('should handle optional query parameters', () => {
-            const socket: any = {
-                handshake: {
-                    query: {
-                        token: 'jwt-token',
-                        // Optional parameters may not be present
-                    },
-                },
-            };
+        it('makes no lookup when no socket has authenticated', async () => {
+            const findRevoked = sinon.stub(tokenRevocation, 'findRevoked').resolves([]);
 
-            const locale = socket.handshake.query.locale || 'en-us';
-            const brandVariation = socket.handshake.query.brandVariation || 'therr';
+            expect(await sweepRevokedSockets([buildSocket()])).to.equal(0);
+            expect(findRevoked.called).to.be.eq(false);
+        });
 
-            expect(locale).to.equal('en-us');
-            expect(brandVariation).to.equal('therr');
+        // The client queues no commands while it connects. Created by the first lookup, it failed
+        // that lookup, so the first action on every new pod went unchecked.
+        it('opens the revocation connection at startup, before any socket action', () => {
+            const connect = sinon.stub(tokenRevocation, 'connect');
+            const findRevoked = sinon.stub(tokenRevocation, 'findRevoked').resolves([]);
+
+            const timer = startRevokedSocketSweep({ of: () => ({ sockets: new Map() }) }, 60 * 60 * 1000);
+            clearInterval(timer);
+
+            expect(connect.calledOnce).to.be.eq(true);
+            expect(findRevoked.called).to.be.eq(false);
         });
     });
 });

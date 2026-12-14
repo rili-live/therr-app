@@ -529,7 +529,8 @@
             "celebration": {
                 "title": "Your habit buddy grew!",
                 "titleHatched": "Your egg hatched!"
-            }
+            },
+            "openHint": "Opens your Habit Buddy"
         }
     },
     "forms": {
@@ -3928,6 +3929,10 @@
                 "jingle3": "Again! Again!",
                 "eggTreat": "The egg wiggles. Someone in there is hungry!",
                 "eggJingle": "The egg rocks along to the beat."
+            },
+            "quest": {
+                "record": "High score: {score} · Wins: {wins}",
+                "noWins": "Win a run to set your high score"
             }
         },
         "buddyQuest": {

@@ -529,7 +529,8 @@
             "celebration": {
                 "title": "¡Tu compañero de hábitos creció!",
                 "titleHatched": "¡Tu huevo eclosionó!"
-            }
+            },
+            "openHint": "Abre tu compañero de hábitos"
         }
     },
     "forms": {
@@ -3928,6 +3929,10 @@
                 "jingle3": "¡Otra vez! ¡Otra vez!",
                 "eggTreat": "El huevo se mueve. ¡Alguien ahí dentro tiene hambre!",
                 "eggJingle": "El huevo se mece al ritmo."
+            },
+            "quest": {
+                "record": "Récord: {score} · Victorias: {wins}",
+                "noWins": "Gana una partida para fijar tu récord"
             }
         },
         "buddyQuest": {

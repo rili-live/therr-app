@@ -96,11 +96,35 @@ const failsafeBlackListRequest = (email) => Promise.all([
     return [];
 });
 
+/**
+ * Admin notifications build their recipient list from two env lists (AWS_FEEDBACK_EMAIL_ADDRESS and
+ * AWS_NOTIFY_ADMIN_EMAIL_ADDRESSES) on top of the handler's own toAddresses, which is usually
+ * AWS_FEEDBACK_EMAIL_ADDRESS again. Collapse repeats (case-insensitive, trimmed) and blanks so one
+ * inbox listed in several places gets one copy. Order is kept: the first address is the one
+ * screened against the blacklist below.
+ */
+export const dedupeEmailAddresses = (addresses: Array<string | undefined | null> = []): string[] => {
+    const seen = new Set<string>();
+    return addresses.reduce<string[]>((acc, address) => {
+        const trimmed = (address || '').trim();
+        const key = trimmed.toLowerCase();
+        if (trimmed && !seen.has(key)) {
+            seen.add(key);
+            acc.push(trimmed);
+        }
+        return acc;
+    }, []);
+};
+
 export default (
-    emailConfig: ISendEmailConfig,
+    emailConfigInput: ISendEmailConfig,
     htmlConfig: ISendEmailHtmlConfig,
     template: Handlebars.TemplateDelegate = defaultTherrEmailTemplate,
 ) => new Promise((resolve, reject) => {
+    const emailConfig: ISendEmailConfig = {
+        ...emailConfigInput,
+        toAddresses: dedupeEmailAddresses(emailConfigInput.toAddresses),
+    };
     const contextConfig = getHostContext(emailConfig.agencyDomainName, emailConfig.brandVariation);
     const lang = htmlConfig.lang || (emailConfig.locale ? emailConfig.locale.split('-')[0] : 'en');
     let unsubscribeUrl = htmlConfig.unsubscribeUrl || contextConfig.emailTemplates.unsubscribeUrl;

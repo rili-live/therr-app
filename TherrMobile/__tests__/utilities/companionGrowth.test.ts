@@ -9,6 +9,8 @@ import {
     countCompletedAchievements,
     getAccountAgeDays,
     getCompanionGrowth,
+    getCompanionStartedAt,
+    hasCompanionStartDate,
 } from '../../main/utilities/companionGrowth';
 import {
     BRANCH_ROWS,
@@ -152,6 +154,53 @@ describe('getCompanionGrowth', () => {
         });
         expect(growth.stage.id).toBe('egg');
         expect(growth.accountAgeDays).toBe(0);
+    });
+});
+
+describe('days together (getCompanionStartedAt)', () => {
+    const habits = BrandVariations.HABITS;
+    const memberships = [
+        { brand: BrandVariations.THERR, firstSeenAt: daysAgo(2275) },
+        { brand: BrandVariations.HABITS, firstSeenAt: daysAgo(40) },
+    ];
+
+    // Regression: one account spans every app, so the account's own age made a years-old Therr
+    // account that had just joined Friends with Habits show 2,000+ days together.
+    it("counts from this app's first-seen date, not the account's creation", () => {
+        const growth = getCompanionGrowth({
+            achievements: completed(30),
+            accountCreatedAt: daysAgo(2275),
+            brandMemberships: memberships,
+            brandVariation: habits,
+            now: NOW,
+        });
+        expect(growth.accountAgeDays).toBe(40);
+        // 30 achievements but 40 days: the age floor holds the buddy at the adult stage (30 days).
+        expect(growth.stage.id).toBe('adult');
+    });
+
+    it("falls back to the account's creation when this app has no first-seen date", () => {
+        expect(getCompanionStartedAt(daysAgo(100), undefined, habits)).toBe(daysAgo(100));
+        expect(getCompanionStartedAt(daysAgo(100), [{ brand: BrandVariations.THERR, firstSeenAt: daysAgo(90) }], habits)).toBe(daysAgo(100));
+        expect(getCompanionStartedAt(daysAgo(100), [{ brand: habits, firstSeenAt: 'not a date' }], habits)).toBe(daysAgo(100));
+        expect(getCompanionStartedAt(daysAgo(100), [{ brand: habits }], habits)).toBe(daysAgo(100));
+    });
+
+    it("never starts before the account's creation", () => {
+        const startedAt = getCompanionStartedAt(daysAgo(5), [{ brand: habits, firstSeenAt: daysAgo(50) }], habits);
+        expect(getAccountAgeDays(startedAt, NOW)).toBe(5);
+    });
+
+    it('tolerates junk membership entries', () => {
+        expect(getCompanionStartedAt(daysAgo(100), [null, undefined, { brand: habits, firstSeenAt: daysAgo(7) }], habits))
+            .toBe(Date.parse(daysAgo(7)));
+    });
+
+    it("knows whether this app's own first-seen date is present", () => {
+        expect(hasCompanionStartDate(memberships, habits)).toBe(true);
+        expect(hasCompanionStartDate([{ brand: BrandVariations.THERR, firstSeenAt: daysAgo(1) }], habits)).toBe(false);
+        expect(hasCompanionStartDate([{ brand: habits, firstSeenAt: null }], habits)).toBe(false);
+        expect(hasCompanionStartDate(undefined, habits)).toBe(false);
     });
 });
 
