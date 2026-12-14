@@ -119,7 +119,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Waits on the renewal: a free personal team cannot sign the Debug entitlements |
-| IOS-09 | #3218 | G | ☐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end: simulator payloads first, then real APNs once IOS-17 lands |
+| IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-14: taps route from background and killed states, and foreground pushes are kept in Notification Center. Real APNs waits on IOS-17 |
 
 ### Phase 1c: keep it from rotting
 
@@ -233,6 +233,9 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-10 | Google sign-in 16.1.2 | None printed | Without `iosClientId` the library uses the client in `GoogleService-Info.plist`, so dev was signing in with the prod client all along. `env-config.js` now names both: `googleOAuth2IosClientId` signs in, `googleOAuth2WebClientId` is the token's audience. A brand with its own iOS client changes only the first, plus its URL scheme in `Info.plist` | IOS-07 |
 | 2026-12-14 | Google sign-in on the simulator | None printed; after scanning Google's QR code and choosing a passkey, the phone hangs | Not an app fault: a cross-device passkey needs Bluetooth, which the simulator lacks. On Google's page choose **Try another way** → password. Apple sign-in needs an Apple Account signed in under the simulator's Settings | IOS-07 |
 | 2026-12-14 | Release configuration, simulator | None; recorded because it was in doubt | `run-ios --mode Release` builds and launches on a simulator although Release is pinned to manual distribution profiles: simulator builds need no profile. It talks to prod (`__DEV__` is false) and keeps the Debug build's Keychain session, so sign out first | IOS-07 |
+| 2026-12-14 | Push in the foreground (RNFB 21.14) | None printed; SpringBoard logged `shouldPresentAlert: NO` and did not keep the push | With no `firebase.json`, RNFB's foreground presentation options default to none, so a push that arrives while the app is open is never shown and never reaches Notification Center. `TherrMobile/firebase.json` now sets `["badge", "list"]`: no banner, kept in Notification Center. RNFB writes it into Info.plist at build time, so rebuild after changing it | IOS-09 |
+| 2026-12-14 | `xcrun simctl push` | None printed; a tap opened the app and routed nowhere | A payload without `gcm.message_id` is not FCM's to RNFB, so `onNotificationOpenedApp` and `getInitialNotification` never see it. `TherrMobile/ios/push-payloads/` copies what FCM delivers. The simulator also gets a real APNs token (80 bytes) and an FCM token with no Apple account | IOS-09 |
+| 2026-12-14 | Driving the Simulator from computer use | None; background clicks and drags did not reach the simulated screen | Use accessibility presses (the banner, the Simulator's Home button), and `Device > Lock` to see Notification Center without a swipe | IOS-09 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -270,6 +273,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
 | iOS CI compile gate | (recommended macOS simulator job) | | IOS-10 |
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
+| iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
 | Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |

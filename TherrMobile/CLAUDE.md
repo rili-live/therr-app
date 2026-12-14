@@ -161,6 +161,33 @@ Three themes: light (default), dark, retro. Selected via `user.settings.mobileTh
 
 Firebase Cloud Messaging + Notifee. Android channels defined in `main/constants/index.tsx` (default, contentDiscovery, rewardUpdates, reminders). FCM setup in `main/utilities/pushNotifications.ts`.
 
+**iOS taps go through Firebase messaging, not Notifee.** On iOS every push from
+push-notifications-service is an APNs alert (`createDataOnlyMessage` adds an `aps.alert` too),
+so iOS draws it and JS never runs `setBackgroundMessageHandler` to show it. Notifee only handles
+notifications that Notifee itself posted: for any other, its `UNUserNotificationCenter` delegate
+passes the tap to React Native Firebase's. The routing in `Layout.tsx` `componentDidMount`:
+
+| App state when tapped | Path |
+|---|---|
+| Background, or the tap on a push received in the foreground | `onNotificationOpenedApp` → `handleRemoteMessageTap` |
+| Killed (the tap starts the app) | `getInitialNotification(getMessaging())` → `handleRemoteMessageTap` |
+
+`handleRemoteMessageTap` reshapes the FCM message into a Notifee `PRESS` event for
+`handleNotifeeNotificationEvent`. That event carries no `notification.id`, and every press-action
+branch requires one, so iOS taps always route through `getRouteFromNotificationType` on
+`data.type`. **A new notification type needs a case there, or its iOS tap opens nothing.**
+`NativeModules.InitialIntent` is Android-only.
+
+In the foreground iOS shows no banner and keeps the push in Notification Center
+(`firebase.json` → `messaging_ios_foreground_presentation_options: ["badge", "list"]`, decided
+in IOS-09). RNFB reads that file at **build** time, so a change needs a native rebuild.
+`onMessage` still runs and updates in-app state. Android displays nothing in the foreground.
+
+Test on the simulator with no Apple account, against a signed-in Debug build:
+`xcrun simctl push booted com.therr.mobile.Therr ios/push-payloads/data-dm.apns`. The files
+there copy what FCM delivers, including `gcm.message_id`: without that key RNFB treats the push
+as not its own and nothing routes.
+
 ### Sound Effects & Haptics
 
 Celebratory feedback lives in `main/utilities/rewardFeedback.ts` (used by the
