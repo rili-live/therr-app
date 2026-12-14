@@ -112,6 +112,16 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginTop: space.sm,
         },
 
+        // The Buddy Quest high score, under the button that starts the game.
+        questRecord: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            color: colors.onSurfaceMuted,
+            textAlign: 'center',
+            marginHorizontal: space.lg,
+            marginTop: space.sm,
+        },
+
         // The toy buttons.
         actionsRow: {
             flexDirection: 'row',

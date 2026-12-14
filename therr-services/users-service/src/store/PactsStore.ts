@@ -155,6 +155,11 @@ export interface IStalePendingPactRow {
 const seatCountSql = () => `(SELECT COUNT(*) FROM ${PACT_MEMBERS_TABLE_NAME} AS seat`
     + ` WHERE seat."pactId" = ${PACTS_TABLE_NAME}."id" AND seat."status" IN ('pending', 'active'))`;
 
+// Members who have joined (accepted) the pact, so an invite can say "3 joined". Pending invitees,
+// including the viewer, are not counted.
+const activeMemberCountSql = () => `(SELECT COUNT(*) FROM ${PACT_MEMBERS_TABLE_NAME} AS joined`
+    + ` WHERE joined."pactId" = ${PACTS_TABLE_NAME}."id" AND joined."status" = 'active')::int`;
+
 // Must stay the SQL twin of `normalizeHabitName` in utilities/openPacts.ts.
 const normalizedGoalNameSql = (table: string = HABIT_GOALS_TABLE_NAME) => `LOWER(REGEXP_REPLACE(TRIM(${table}."name"), '\\s+', ' ', 'g'))`;
 
@@ -431,6 +436,12 @@ export default class PactsStore {
                 `${PACTS_TABLE_NAME}.*`,
                 `${HABIT_GOALS_TABLE_NAME}.name as habitGoalName`,
                 `${HABIT_GOALS_TABLE_NAME}.emoji as habitGoalEmoji`,
+                // What the invitee is agreeing to, shown on the invite card before they answer (#3461).
+                `${HABIT_GOALS_TABLE_NAME}.frequencyType as habitGoalFrequencyType`,
+                `${HABIT_GOALS_TABLE_NAME}.frequencyCount as habitGoalFrequencyCount`,
+                // A weekday schedule outranks frequencyType (utilities/habitCadence.ts), so the label needs it too.
+                `${HABIT_GOALS_TABLE_NAME}.targetDaysOfWeek as habitGoalTargetDaysOfWeek`,
+                knexBuilder.raw(`${activeMemberCountSql()} as "activeMemberCount"`),
             ])
             .from(PACTS_TABLE_NAME)
             .leftJoin(HABIT_GOALS_TABLE_NAME, `${PACTS_TABLE_NAME}.habitGoalId`, `${HABIT_GOALS_TABLE_NAME}.id`)

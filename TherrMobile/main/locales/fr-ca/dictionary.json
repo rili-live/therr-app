@@ -457,6 +457,7 @@
       "overline": "Votre compagnon d'habitudes",
       "stageOf": "Étape {stage} sur {total}",
       "tapHint": "Touchez pour changer sa couleur",
+      "openHint": "Ouvre votre compagnon d'habitudes",
       "a11yLabel": "Votre compagnon d'habitudes : {stageName}. Étape {stage} sur {total}.",
       "nextStage": "Prochaine étape : {stageName}",
       "achievementsProgress": "Réalisations : {count} / {total}",
@@ -2302,6 +2303,10 @@
         "giveTreat": "Donner une gâterie",
         "playJingle": "Jouer un air",
         "playQuest": "Jouer à la Quête du compagnon"
+      },
+      "quest": {
+        "record": "Record : {score} · Victoires : {wins}",
+        "noWins": "Gagne une partie pour établir ton record"
       },
       "stats": {
         "achievements": "Réalisations",
