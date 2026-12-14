@@ -23,7 +23,8 @@ import UsersActions from '../../redux/actions/UsersActions';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMenu';
 import { buildStyles as buildHabitBuddyStyles } from '../../styles/habitBuddy';
-import { COMPANION_STAGES, getCompanionGrowth } from '../../utilities/companionGrowth';
+import { COMPANION_STAGES, getCompanionGrowth, hasCompanionStartDate } from '../../utilities/companionGrowth';
+import { getQuestRecords, IQuestRecords } from '../../utilities/buddyQuestScores';
 import { getTreatsGiven, saveTreatsGiven } from '../../utilities/companionTreats';
 import {
     COMPANION_JINGLE_COUNT,
@@ -170,6 +171,7 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
     const [reaction, setReaction] = useState<string | null>(null);
     const [particles, setParticles] = useState<IParticle[]>([]);
     const [treatsGiven, setTreatsGiven] = useState(0);
+    const [questRecords, setQuestRecords] = useState<IQuestRecords>({ top: [], wins: 0 });
     const [isReduceMotion, setIsReduceMotion] = useState(false);
     const happyTimeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
     const reactionTimeoutId = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -179,6 +181,7 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
     const growth = getCompanionGrowth({
         achievements: user.achievements,
         accountCreatedAt: user.details?.createdAt,
+        brandMemberships: user.details?.brandVariations,
         brandVariation: CURRENT_BRAND_VARIATION,
     });
     const { stage, stageIndex, stageCount, nextStage, nextAchievements, nextAccountAge, progressToNext } = growth;
@@ -191,8 +194,9 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
 
     useEffect(() => {
         getMyAchievements()?.catch?.((err) => console.log(`Failed to fetch achievements: ${err?.message}`));
-        // The "days together" gate reads user.details.createdAt, which older sessions lack.
-        if (!user.details?.createdAt) {
+        // "Days together" counts from this app's first-seen date in user.details.brandVariations.
+        // Older sessions lack it, and the login response is read before the login records it.
+        if (!user.details?.createdAt || !hasCompanionStartDate(user.details?.brandVariations, CURRENT_BRAND_VARIATION)) {
             getMe()?.catch?.((err) => console.log(`Failed to fetch me: ${err?.message}`));
         }
         // Fetch once on open; the store updates re-render the page.
@@ -215,6 +219,22 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
         });
         return () => { isMounted = false; };
     }, [userId]);
+
+    // Buddy Quest keeps its records on this device (utilities/buddyQuestScores.ts). Read them again
+    // each time the page regains focus, so a high score set in the game shows on the way back.
+    useEffect(() => {
+        let isMounted = true;
+        const loadQuestRecords = () => {
+            getQuestRecords(userId).then((stored) => { if (isMounted) setQuestRecords(stored); });
+        };
+        setQuestRecords({ top: [], wins: 0 });
+        loadQuestRecords();
+        const unsubscribeFocus = navigation.addListener?.('focus', loadQuestRecords);
+        return () => {
+            isMounted = false;
+            unsubscribeFocus?.();
+        };
+    }, [navigation, userId]);
 
     useEffect(() => {
         let isMounted = true;
@@ -410,6 +430,11 @@ export const HabitBuddy = ({ getMe, getMyAchievements, navigation, user }: IHabi
                     <View style={styles.actionsRow}>
                         {renderAction(translate('pages.habitBuddy.actions.playQuest'), 'gamepad', () => navigation.navigate('BuddyQuest'), false, true)}
                     </View>
+                    <Text style={styles.questRecord}>
+                        {questRecords.top[0]
+                            ? translate('pages.habitBuddy.quest.record', { score: questRecords.top[0].score, wins: questRecords.wins })
+                            : translate('pages.habitBuddy.quest.noWins')}
+                    </Text>
 
                     <View style={styles.statsRow}>
                         {renderStat(growth.completedAchievements, translate('pages.habitBuddy.stats.achievements'))}

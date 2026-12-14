@@ -2304,6 +2304,10 @@
         "playJingle": "Play a jingle",
         "playQuest": "Play Buddy Quest"
       },
+      "quest": {
+        "record": "High score: {score} · Wins: {wins}",
+        "noWins": "Win a run to set your high score"
+      },
       "stats": {
         "achievements": "Achievements",
         "daysTogether": "Days together",
