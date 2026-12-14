@@ -247,6 +247,31 @@ const decideReleasePath = ({
     return { decision: 'WAIT', reason: ciState ? `ci-${ciState}` : 'ci-not-reported' };
 };
 
+/**
+ * Problems with a merged release AndroidManifest.xml that Play only reports after the upload.
+ *
+ * Play reads the Billing library version from the `com.google.android.play.billingclient.version`
+ * meta-data that the Billing AAR merges into the manifest. With the BILLING permission declared
+ * (TherrMobile declares it explicitly) and that meta-data missing, Play calls the app's billing
+ * "AIDL" and blocks the release. That is what a build without react-native-iap linked looks
+ * like: Friends with Habits vc85 was built locally from a stale autolinking cache that predated
+ * react-native-iap reaching node_modules, so the Billing library never made it into the AAB.
+ *
+ * Returns a list of human-readable problems; empty means the manifest is fine.
+ */
+const manifestProblems = (manifest) => {
+    const problems = [];
+    const declaresBilling = /android:name="com\.android\.vending\.BILLING"/.test(manifest);
+    const billingVersion = /android:name="com\.google\.android\.play\.billingclient\.version"\s+android:value="([^"]+)"/
+        .exec(manifest)?.[1];
+    if (declaresBilling && !billingVersion) {
+        problems.push('declares com.android.vending.BILLING but has no Play Billing Library in it (no '
+            + 'com.google.android.play.billingclient.version meta-data) — Play reads that as AIDL billing and rejects the release. '
+            + 'react-native-iap was not linked into the build');
+    }
+    return problems;
+};
+
 module.exports = {
     NICHE_ANDROID_APPS,
     EAS_ACTIVE,
@@ -259,4 +284,5 @@ module.exports = {
     assessVersion,
     classifyCiFailure,
     decideReleasePath,
+    manifestProblems,
 };
