@@ -3,5 +3,5 @@ What's new:
 • Done shows when you checked in and how many habits are left today
 • Pact invites show how often, when it starts and who has joined
 • Your spot on this week's leaderboard is back on the Habits page, one tap away
-• Pacts moved to the top bar, with a tidier list of your pacts
+• Find your Habit Pacts in the menu or at the end of your habit list
 • Your buddy's screen shows your Buddy Quest high score, and days together now count from when you joined

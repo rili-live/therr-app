@@ -1,7 +1,7 @@
 Nouveautés :
 • Un suivi par erreur ? Touche Annuler dans la liste Faites dans les 5 premières minutes
-• Faites montre l'heure de ton suivi et combien d'habitudes il te reste aujourd'hui
+• Faites montre l'heure de ton suivi et combien d'habitudes il te reste
 • Les invitations montrent la fréquence, le début et qui s'est joint
 • Ta place au classement de la semaine revient sur l'écran des habitudes
-• Pactes est maintenant dans la barre du haut
+• Tes pactes sont dans le menu et au bas de ta liste
 • L'écran de ton compagnon montre ton record à la Quête du compagnon, et les jours ensemble comptent depuis ton arrivée
