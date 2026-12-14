@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { COMPANION_STAGES, CompanionStageId, getCompanionGrowth } from './companionGrowth';
+import { COMPANION_STAGES, CompanionStageId, getCompanionGrowth, ICompanionBrandMembership } from './companionGrowth';
 
 /**
  * Decides when the habit companion's stage-up celebration is owed.
@@ -41,7 +41,8 @@ export const getOwedStageUp = (seenStageIndex: number | null, currentStageIndex:
     if (seenStageIndex === null || !Number.isInteger(seenStageIndex)) {
         return null;
     }
-    // Stages only go down if achievements are removed; that is not a moment to mark either way.
+    // Stages only go down if achievements are removed, or when "days together" switched from the
+    // account's age to the app's own start date; neither is a moment to mark.
     if (currentStageIndex <= seenStageIndex) {
         return null;
     }
@@ -88,17 +89,19 @@ export const checkCompanionStageUp = async ({
     userId,
     achievements,
     accountCreatedAt,
+    brandMemberships,
     brandVariation,
     now = Date.now(),
 }: {
     userId: string | undefined | null;
     achievements: { [key: string]: any } | undefined | null;
     accountCreatedAt: string | number | Date | undefined | null;
+    brandMemberships?: ReadonlyArray<ICompanionBrandMembership | null | undefined> | null;
     brandVariation: string;
     now?: number;
 }): Promise<ICompanionStageUp | null> => {
     if (!userId) return null;
-    const { stageIndex } = getCompanionGrowth({ achievements, accountCreatedAt, brandVariation, now });
+    const { stageIndex } = getCompanionGrowth({ achievements, accountCreatedAt, brandMemberships, brandVariation, now });
     const seen = await loadSeenStageIndex(userId);
     if (seen === null) {
         await markStageSeen(userId, stageIndex);

@@ -62,6 +62,12 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             backgroundColor: therrTheme.colors.surface,
             ...shadowSm,
         },
+        companionCardPressed: {
+            opacity: 0.9,
+        },
+        companionChevron: {
+            marginLeft: space.sm,
+        },
         companionSpriteWell: {
             alignItems: 'center',
             justifyContent: 'center',

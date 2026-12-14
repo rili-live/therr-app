@@ -25,7 +25,7 @@ const completed = (count: number) => Object.fromEntries(Array.from({ length: cou
     { id: `a${i}`, achievementClass: 'habitBuilder', completedAt: daysAgo(1) },
 ]));
 
-const render = (achievementCount: number, ageDays: number) => {
+const render = (achievementCount: number, ageDays: number, onPress?: () => void) => {
     let tree: renderer.ReactTestRenderer;
     act(() => {
         tree = renderer.create(
@@ -35,11 +35,15 @@ const render = (achievementCount: number, ageDays: number) => {
                 brandVariation={BrandVariations.HABITS}
                 themeAchievements={themeAchievements}
                 translate={translate}
+                onPress={onPress}
             />,
         );
     });
     return tree!;
 };
+
+const findButtons = (tree: renderer.ReactTestRenderer) => tree.root
+    .findAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function');
 
 const allText = (tree: renderer.ReactTestRenderer) => tree.root
     .findAll((node) => typeof node.props.children === 'string')
@@ -103,10 +107,27 @@ describe('HabitCompanionCard', () => {
         const before = bodyColors();
         act(() => {
             // The sprite is the card's only button.
-            tree.root.findAll((node) => node.props.accessibilityRole === 'button' && typeof node.props.onPress === 'function')[0]
-                .props.onPress();
+            findButtons(tree)[0].props.onPress();
         });
         expect(bodyColors()).not.toBe(before);
+        act(() => tree.unmount());
+    });
+
+    it('makes the whole card one button that calls onPress when given one', () => {
+        const onPress = jest.fn();
+        const tree = render(1, 1, onPress);
+        const bodyColors = () => tree.root.findAllByType(Path).map((p) => p.props.fill).sort().join(',');
+        const before = bodyColors();
+        // The sprite gives up its own button so screen readers meet a single control.
+        const buttons = findButtons(tree).filter((node, i, all) => all.findIndex((n) => n.props.onPress === node.props.onPress) === i);
+        expect(buttons).toHaveLength(1);
+        expect(buttons[0].props.accessibilityHint).toBe(translate('components.habitCompanion.openHint'));
+        act(() => {
+            buttons[0].props.onPress();
+        });
+        expect(onPress).toHaveBeenCalledTimes(1);
+        // Navigating, not recoloring.
+        expect(bodyColors()).toBe(before);
         act(() => tree.unmount());
     });
 });
