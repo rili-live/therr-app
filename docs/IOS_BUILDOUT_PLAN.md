@@ -18,8 +18,9 @@ before touching `TherrMobile/ios/**`. Update it as tickets land:
    so every native fix made for Therr reaches Habits on the next merge down.
 2. **Then Friends with Habits, on `niche/HABITS-general`.** Habits needs its own bundle
    identity, plus the `general`-side server and web changes that point at it.
-3. **Developer account, signing and App Store last.** The one exception is Apple Developer
-   membership (IOS-17). Pull it forward only when push or on-device testing is the bottleneck.
+3. **Developer account, signing and App Store last.** The membership has lapsed and will be
+   renewed once both apps are ready to ship (§ Decisions, 2026-12-14). Everything that needs it
+   waits until then: IOS-08, the real-APNs half of IOS-09, IOS-15, IOS-16, IOS-18 and IOS-20.
    The simulator covers almost all of Phases 1 and 2 without it.
 
 ## Where iOS stands (audit, 2026-11-17)
@@ -117,7 +118,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-08 | #3217 | G | ☐ | device | IOS-05, IOS-07 | Physical iPhone against the local stack (host override, signing per developer, hardware checks) |
+| IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Waits on the renewal: a free personal team cannot sign the Debug entitlements |
 | IOS-09 | #3218 | G | ☐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end: simulator payloads first, then real APNs once IOS-17 lands |
 
 ### Phase 1c: keep it from rotting
@@ -160,7 +161,7 @@ IOS-02 ─┘           ├─> IOS-05 ─┬─> IOS-06
                                 ├─> IOS-10
                                 └─> merge general → niche ─> IOS-11 ─> IOS-13 ─> IOS-14
                                                               └─ IOS-12 (ships with IOS-11)
-IOS-17 ─> IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
+IOS-17 ─> IOS-08, IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
 ```
 
 ## Branch rules that bite here
@@ -271,6 +272,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
+| Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |
 
 ## Related
 
