@@ -3200,10 +3200,16 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                                     paddingHorizontal: 8,
                                                 }}>
                                                     {headerLeftNode}
+                                                    {/* Balances the accessory below, so the title stays centered on the
+                                                        screen rather than in what is left of the row. */}
+                                                    {typeof hOpts?.headerRightAccessory === 'function' && (
+                                                        <View style={{ width: hOpts.headerRightAccessoryWidth ?? 44 }} />
+                                                    )}
                                                     {middleNode}
                                                     {/* A screen's own button beside the right menu, set with
-                                                        `navigation.setOptions({ headerRightAccessory })`. Only the
-                                                        Habits dashboard sets one (its Pacts button, #3463). */}
+                                                        `navigation.setOptions({ headerRightAccessory })` and, when it is
+                                                        not 44dp wide, `headerRightAccessoryWidth`. Only the Habits
+                                                        dashboard sets one (its Pacts button, #3463). */}
                                                     {typeof hOpts?.headerRightAccessory === 'function'
                                                         && hOpts.headerRightAccessory()}
                                                     {headerRightNode}
