@@ -98,6 +98,19 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
+
+- [ ] **Create the `play-closed-tester-emails` secret** (key `PLAYCLOSEDTESTEREMAILS`, comma-separated
+  emails copied from the Play Console closed-testing tester list) in the prod cluster. Until it exists,
+  `PLAY_CLOSED_TESTER_EMAILS` is unset and closed testers are not labelled; Test Lab devices and
+  `@cloudtestlabaccounts.com` still are. Keep it in step when testers are added.
+- [ ] **After the users-service deploy, confirm the `20261214000001_main.users.isTestUser` migration ran**
+  (`/prod-db`: `SELECT count(*) FILTER (WHERE "isTestUser") FROM main.users`). A labelled signup between
+  rollout and migration fails, since the INSERT names the column; real users' INSERTs do not.
+- [ ] **After the first Play pre-launch report on a build carrying `isTestDevice`**, check the "New User
+  Registration (test account)" admin emails arrived and that the new rows read `"isTestUser" = true`.
+  Then filter reports on `NOT "isTestUser"`. Accounts from before this change are not backfilled.
+
 ## Instant check-in, live streaks, email deep links (added 2026-12-01, #3282 #3285 #3286, PRs #3317 #3318)
 
 - [ ] Deploy order: users-service (#3317) before the Friends with Habits build carrying #3318. The app's offline queue replays check-ins, and only a server with the atomic first-completion claim (#3284) makes a replay that races the original credit once.
