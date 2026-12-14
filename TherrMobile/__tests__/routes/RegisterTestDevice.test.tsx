@@ -16,6 +16,16 @@ jest.mock('../../main/utilities/analyticsCollection', () => ({
     isRunningInFirebaseTestLab: () => mockIsTestLab,
 }));
 
+// Niche builds of this screen log sign-up events through @react-native-firebase/analytics, whose
+// native module is absent under Jest. Mocked at the package so the test runs on general and on
+// every niche branch that merges it down.
+jest.mock('@react-native-firebase/analytics', () => ({
+    getAnalytics: jest.fn(() => ({})),
+    logEvent: jest.fn(() => Promise.resolve()),
+    setUserId: jest.fn(() => Promise.resolve()),
+    setUserProperties: jest.fn(() => Promise.resolve()),
+}));
+
 jest.mock('therr-react/services', () => ({
     ApiService: {},
     UsersService: { getInviteByToken: jest.fn() },
