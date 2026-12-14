@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import { getCompanionGrowth } from '../../utilities/companionGrowth';
 import PixelChameleon from './PixelChameleon';
 
@@ -13,6 +14,10 @@ interface IHabitCompanionCardProps {
     brandVariation: string;
     themeAchievements: any;
     translate: (key: string, params?: any) => string;
+    // When set, the whole card (sprite included) is one button that calls it — the
+    // Achievements screen opens the Habit Buddy screen. Unset, only the sprite is tappable
+    // and a tap recolors it.
+    onPress?: () => void;
 }
 
 /**
@@ -26,6 +31,7 @@ const HabitCompanionCard = ({
     brandVariation,
     themeAchievements,
     translate,
+    onPress,
 }: IHabitCompanionCardProps) => {
     const growth = getCompanionGrowth({ achievements, accountCreatedAt, brandVariation });
     const { stage, stageIndex, stageCount, nextStage, nextAchievements, nextAccountAge, progressToNext } = growth;
@@ -36,20 +42,23 @@ const HabitCompanionCard = ({
     const caption = nextStage
         ? translate(`components.habitCompanion.stages.${stage.id}.caption`)
         : translate('components.habitCompanion.fullyGrown');
+    const a11yLabel = translate('components.habitCompanion.a11yLabel', {
+        stageName,
+        stage: stageIndex + 1,
+        total: stageCount,
+    });
+    const isNavigable = typeof onPress === 'function';
 
-    return (
-        <View style={styles.companionCard}>
+    const content = (
+        <>
             <View style={styles.companionSpriteWell}>
                 <PixelChameleon
                     stageId={stage.id}
                     themeColors={themeAchievements.colors}
                     size={SPRITE_RENDER_SIZE}
-                    accessibilityLabel={translate('components.habitCompanion.a11yLabel', {
-                        stageName,
-                        stage: stageIndex + 1,
-                        total: stageCount,
-                    })}
+                    accessibilityLabel={a11yLabel}
                     accessibilityHint={translate('components.habitCompanion.tapHint')}
+                    isInteractive={!isNavigable}
                 />
             </View>
             <View style={styles.companionTextContainer}>
@@ -88,7 +97,31 @@ const HabitCompanionCard = ({
                     </>
                 )}
             </View>
-        </View>
+            {isNavigable && (
+                <FontAwesome5Icon
+                    name="chevron-right"
+                    size={14}
+                    color={themeAchievements.colors.onSurfaceMuted}
+                    style={styles.companionChevron}
+                />
+            )}
+        </>
+    );
+
+    if (!isNavigable) {
+        return <View style={styles.companionCard}>{content}</View>;
+    }
+
+    return (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={a11yLabel}
+            accessibilityHint={translate('components.habitCompanion.openHint')}
+            onPress={onPress}
+            style={({ pressed }) => [styles.companionCard, pressed && styles.companionCardPressed]}
+        >
+            {content}
+        </Pressable>
     );
 };
 

@@ -457,6 +457,7 @@
       "overline": "Your habit buddy",
       "stageOf": "Stage {stage} of {total}",
       "tapHint": "Tap to change its color",
+      "openHint": "Opens your Habit Buddy",
       "a11yLabel": "Your habit buddy: {stageName}. Stage {stage} of {total}.",
       "nextStage": "Next: {stageName}",
       "achievementsProgress": "Achievements: {count} / {total}",
