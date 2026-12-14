@@ -3,6 +3,7 @@ import AmountTrackingPicker from './AmountTrackingPicker';
 import CheckinButton from './CheckinButton';
 import CheckinDayDetailSheet from './CheckinDayDetailSheet';
 import CheckinDetailForm from './CheckinDetailForm';
+import DoneHabitRow from './DoneHabitRow';
 import HabitCalendar from './HabitCalendar';
 import HabitCard from './HabitCard';
 import HabitNotificationSettings from './HabitNotificationSettings';
@@ -12,6 +13,7 @@ import NewPactButton from './NewPactButton';
 import OpenPactCard from './OpenPactCard';
 import PactBuddySearchCard from './PactBuddySearchCard';
 import PactCard from './PactCard';
+import PactRow from './PactRow';
 import PactMemberRow from './PactMemberRow';
 import PactOnboardingGuard from './PactOnboardingGuard';
 import PactPreviewOverlay, { HABITS_PRESTAGED_TEMPLATE_ID } from './PactPreviewOverlay';
@@ -32,6 +34,7 @@ export {
     CheckinButton,
     CheckinDayDetailSheet,
     CheckinDetailForm,
+    DoneHabitRow,
     HabitCalendar,
     HabitCard,
     HabitNotificationSettings,
@@ -41,6 +44,7 @@ export {
     OpenPactCard,
     PactBuddySearchCard,
     PactCard,
+    PactRow,
     PactMemberRow,
     PactOnboardingGuard,
     PactPreviewOverlay,

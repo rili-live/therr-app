@@ -1085,16 +1085,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurfaceMuted,
             marginTop: space.xs + 2,
         },
-        habitCardAwaitingText: {
-            fontFamily: therrFontFamily,
-            fontSize: 13,
-            fontStyle: 'italic',
-            color: therrTheme.colors.onSurfaceMuted,
-            marginTop: space.md,
-            paddingTop: space.sm,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            borderTopColor: tint(therrTheme.colors.onSurface, 0.16),
-        },
 
         // "Continue solo / archive?" prompt on an awaiting-partner card — the
         // escape hatch from reminders for a habit nobody has joined.
@@ -1387,6 +1377,120 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
         pactCardInviteButtonPressed: {
             opacity: 0.75,
+        },
+        // Pacts view — compact grouped rows (#3460). Consecutive rows read as one card: only the
+        // first and last carry the rounded corners and the outer margin, and the rows in between
+        // are separated by a hairline. No shadow, because a per-row shadow draws a seam at every join.
+        pactGroupRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            minHeight: 64,
+            backgroundColor: therrTheme.colors.surface,
+            marginHorizontal: space.lg,
+            paddingHorizontal: space.md,
+            paddingVertical: space.sm,
+        },
+        pactGroupRowFirst: {
+            borderTopLeftRadius: radius.xl,
+            borderTopRightRadius: radius.xl,
+            marginTop: space.sm,
+            paddingTop: space.md,
+        },
+        pactGroupRowLast: {
+            borderBottomLeftRadius: radius.xl,
+            borderBottomRightRadius: radius.xl,
+            marginBottom: space.sm,
+            paddingBottom: space.md,
+        },
+        pactGroupRowDivider: {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: therrTheme.colors.accentDivider,
+        },
+        pactGroupRowPressed: {
+            opacity: 0.9,
+        },
+        pactGroupRowAvatar: {
+            width: 36,
+            height: 36,
+            borderRadius: radius.circle,
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: tint(therrTheme.colors.brand, 0.14),
+        },
+        pactGroupRowAvatarText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
+        pactGroupRowBody: {
+            flex: 1,
+            marginHorizontal: space.md,
+        },
+        pactGroupRowTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onSurface,
+        },
+        pactGroupRowSubtitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            color: therrTheme.colors.onSurfaceMuted,
+            marginTop: 2,
+        },
+        pactGroupRowNudgedText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.medium,
+            color: therrTheme.colors.alertSuccess,
+            marginTop: 2,
+        },
+        // Visually 36dp tall; `hitSlop` on the Pressable makes up the 44dp touch target.
+        pactGroupRowAction: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            minHeight: 36,
+            maxWidth: 140,
+            paddingHorizontal: space.md,
+            borderRadius: radius.pill,
+            backgroundColor: therrTheme.colors.brand,
+        },
+        pactGroupRowActionText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onBrand,
+            marginLeft: 6,
+            flexShrink: 1,
+        },
+        // Done filter — Undo on a compact done row (#3458). Outlined, because it is the secondary
+        // action of a finished item. Visually 36dp tall; `hitSlop` makes up the 44dp touch target.
+        doneRowUndoButton: {
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: 36,
+            minWidth: 64,
+            paddingHorizontal: space.md,
+            borderRadius: radius.pill,
+            borderWidth: 1,
+            borderColor: therrTheme.colors.brand,
+        },
+        doneRowUndoButtonDisabled: {
+            opacity: 0.45,
+        },
+        doneRowUndoText: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.brand,
+        },
+        pactGroupRowIconButton: {
+            width: 44,
+            height: 44,
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginRight: -space.sm,
         },
         pactCardInviteButtonPrimaryText: {
             fontFamily: therrFontFamily,
@@ -1988,7 +2092,14 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             backgroundColor: therrTheme.colors.surface,
             ...shadowSm,
         },
+        segmentedControlItemContent: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            maxWidth: '100%',
+        },
         segmentedControlLabel: {
+            flexShrink: 1,
             fontFamily: therrFontFamily,
             fontSize: fontSizes.sm,
             fontWeight: fontWeights.medium,
@@ -1998,32 +2109,77 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurface,
             fontWeight: fontWeights.semibold,
         },
-        // Nested inside the label so the count wraps and truncates with it.
-        // Deliberately not a pill: four flex:1 segments leave roughly 80dp of
-        // usable width each, which a badge plus a label does not survive.
+        // A sibling of the label that never shrinks, so at large font scales the label
+        // truncates and the count stays whole (#3456). Three segments leave room for the pill.
+        segmentedControlCountPill: {
+            flexShrink: 0,
+            marginLeft: space.xs,
+            minWidth: 20,
+            paddingHorizontal: 6,
+            alignItems: 'center',
+        },
+        // The selected segment's count: the same fill and ink as the check-in button,
+        // the brand's primary action pair.
+        segmentedControlCountPillActive: {
+            flexShrink: 0,
+            marginLeft: space.xs,
+            minWidth: 20,
+            paddingHorizontal: 6,
+            paddingVertical: 1,
+            alignItems: 'center',
+            borderRadius: radius.pill,
+            backgroundColor: therrTheme.colors.primary3,
+        },
         segmentedControlCount: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
             color: therrTheme.colors.onSurfaceMuted,
             fontWeight: fontWeights.semibold,
         },
+        segmentedControlCountActive: {
+            color: therrTheme.colors.brandingWhite,
+        },
+        // "TODAY · Fri, Dec 11" above the filter (#3457).
+        todayRow: {
+            flexDirection: 'row',
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            marginHorizontal: space.lg,
+            marginTop: space.md,
+        },
+        todayRowLabel: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            fontWeight: fontWeights.semibold,
+            letterSpacing: 0.8,
+            textTransform: 'uppercase',
+            color: therrTheme.colors.onSurfaceMuted,
+        },
+        todayRowDate: {
+            flexShrink: 1,
+            marginLeft: space.sm,
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.xs,
+            color: therrTheme.colors.onSurfaceMuted,
+        },
 
-        // The header's toggle between the habit list and the Pacts view: a handshake for pacts,
-        // the Habits check to go back. 44dp round so it is a real touch target beside the 48dp ring.
-        dashboardPactsButton: {
+        // The top bar's toggle between the habit list and the Pacts view (#3463): a handshake for
+        // pacts, the Habits check to go back. A bare icon like the bell beside it, on a 44dp target.
+        headerPactsButton: {
             width: 44,
             height: 44,
-            borderRadius: radius.pill,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: therrTheme.colors.backgroundNeutral,
         },
         dashboardPactsButtonIcon: {
             color: therrTheme.colors.brand,
         },
         // Only invites waiting on this user's answer are counted, as on the tab bar badge.
+        // Pinned to the icon's top-right corner inside the 44dp target.
         dashboardPactsBadge: {
             position: 'absolute',
-            top: -2,
-            right: -2,
+            top: 4,
+            right: 2,
             minWidth: 18,
             height: 18,
             paddingHorizontal: 4,
@@ -2314,6 +2470,36 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurfaceMuted,
             textAlign: 'center',
             marginTop: space.sm,
+        },
+        // Done with habits still open (#3459): an empty slot, not another habit card, so it
+        // reads as "what is left" rather than as one more thing already done.
+        whatsLeftCard: {
+            marginHorizontal: space.lg,
+            marginTop: space.md,
+            padding: space.lg,
+            borderRadius: radius.lg,
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: tint(therrTheme.colors.onSurface, 0.22),
+            alignItems: 'center',
+        },
+        whatsLeftTitle: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            fontWeight: fontWeights.semibold,
+            color: therrTheme.colors.onSurface,
+            textAlign: 'center',
+        },
+        whatsLeftBody: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.sm,
+            lineHeight: fontSizes.sm * lineHeights.normal,
+            color: therrTheme.colors.onSurfaceMuted,
+            textAlign: 'center',
+            marginTop: space.xs,
+        },
+        whatsLeftAction: {
+            marginTop: space.md,
         },
         // Empty states used to be copy only, which left "how do I start one?"
         // unanswered on the exact screen where the user is asking it.

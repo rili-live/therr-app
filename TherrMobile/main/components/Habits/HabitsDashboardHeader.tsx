@@ -29,18 +29,6 @@ interface IHabitsDashboardHeaderProps {
     danceSignal: number;
     onPressCompanion: () => void;
     /**
-     * Toggles between the habit list and the Pacts view (invites to answer, invites sent, every
-     * pact). Absent where pacts are switched off, which leaves the button out.
-     */
-    onPressPacts?: () => void;
-    /**
-     * The Pacts view is showing. The button then shows the tab bar's Habits icon and takes the
-     * user back: one button that points where it goes, never where they already are.
-     */
-    isPactsViewShown?: boolean;
-    /** Invites waiting on this user's answer: the button's badge. */
-    pactInviteCount?: number;
-    /**
      * The app-level daily streak, shown as "63-day streak" with a flame under the greeting and
      * opening the Daily Streak screen; 0 reads "Check in today to start your streak". Null or
      * absent leaves the whole line out: no habits yet, or the streak has not loaded.
@@ -60,8 +48,8 @@ interface IHabitsDashboardHeaderProps {
 }
 
 /**
- * The Habits dashboard's header: the greeting, a ring of today's check-ins and, at the right
- * edge, the entry to the Pacts view.
+ * The Habits dashboard's header: the greeting and a ring of today's check-ins. The entry to the
+ * Pacts view is in the app's top bar (`HabitsHeaderPactsButton`, #3463), not in this row.
  *
  * Under the greeting, one line carries what the progress card under the header used to (#3445):
  * "63-day streak · #2 Jade League", after a flame. Each half is its own button, to Daily Streak and the
@@ -86,9 +74,6 @@ const HabitsDashboardHeader = ({
     hopSignal,
     danceSignal,
     onPressCompanion,
-    onPressPacts,
-    isPactsViewShown = false,
-    pactInviteCount = 0,
     streakDays,
     onPressStreak,
     leaderboardLabel,
@@ -138,44 +123,6 @@ const HabitsDashboardHeader = ({
                         accessibilityLabel={label}
                     />
                 </View>
-            </Pressable>
-        );
-    };
-
-    /** Pacts from the habit list, Habits from the Pacts view. */
-    const renderViewToggle = (onPress: () => void) => {
-        // The badge counts invites to answer; in the Pacts view they are listed right below.
-        const isBadged = !isPactsViewShown && pactInviteCount > 0;
-        let accessibilityLabel = translate('pages.habits.pactsButtonAccessibility');
-        if (isPactsViewShown) {
-            accessibilityLabel = translate('pages.habits.pactsView.back');
-        } else if (isBadged) {
-            accessibilityLabel = translate('pages.habits.pactsButtonAccessibilityWithInvites', { count: pactInviteCount });
-        }
-
-        return (
-            <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={accessibilityLabel}
-                onPress={onPress}
-                hitSlop={8}
-                testID="dashboard-pacts-button"
-                style={({ pressed }) => [styles.dashboardPactsButton, pressed && styles.pressedOpacity]}
-            >
-                {/* A handshake for pacts; the tab bar's Habits icon to go back. */}
-                <MaterialIcon
-                    name={isPactsViewShown ? 'check-circle' : 'handshake'}
-                    size={24}
-                    style={styles.dashboardPactsButtonIcon}
-                    testID={isPactsViewShown ? 'dashboard-pacts-button-habits-icon' : 'dashboard-pacts-button-pacts-icon'}
-                />
-                {isBadged && (
-                    <View style={styles.dashboardPactsBadge} pointerEvents="none">
-                        <Text style={styles.dashboardPactsBadgeText} maxFontSizeMultiplier={1.2}>
-                            {pactInviteCount > 9 ? '9+' : String(pactInviteCount)}
-                        </Text>
-                    </View>
-                )}
             </Pressable>
         );
     };
@@ -279,7 +226,6 @@ const HabitsDashboardHeader = ({
                 </View>
             )}
             {isCompanionInRingPlace && renderCompanion()}
-            {!!onPressPacts && renderViewToggle(onPressPacts)}
         </View>
     );
 };

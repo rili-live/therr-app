@@ -7,7 +7,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { BrandVariations, FeatureFlags, HABITS_FREE_HABIT_LIMIT, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
-import { UsersService } from 'therr-react/services';
+import { HabitCheckinsService, UsersService } from 'therr-react/services';
 import { getLeaderboardLeagues } from 'therr-js-utilities/config';
 import {
     HabitsActionTypes, IUserState, IHabitsState, IHabitGoal, IHabitCheckin, IStreak, IPact, IPactNudgeResult, IUserHabit,
@@ -30,7 +30,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
-    HabitCard, HabitsListLoader, NewPactButton, PactCard, SentInviteCard, UpgradeNudgeCard, UpsellGate,
+    DoneHabitRow, HabitCard, HabitsListLoader, NewPactButton, PactCard, PactRow, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
 import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
@@ -64,13 +64,19 @@ import {
     IHabitWithPactState, isPactSuperseded, splitHabitsByPactState,
 } from './pactState';
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
+import HabitsHeaderPactsButton from '../../components/Habits/HabitsHeaderPactsButton';
 import PactInviteBanner from '../../components/Habits/PactInviteBanner';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
+import type { PactGroupRowPosition } from '../../components/Habits/SentInviteCard';
 import OpenPactsEntryCard from '../../components/Habits/OpenPactsEntryCard';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
 import { CHECKIN_SETTLE_MS } from '../../components/Motion/motion';
 import SlidingCell from '../../components/Motion/SlidingCell';
-import { getHabitRisk, HabitRisk, sortByHabitRisk } from './habitRisk';
+import {
+    getHabitRisk, getSlippingReason, HabitRisk, sortByHabitRisk,
+} from './habitRisk';
+import { fromGoal } from '../Pacts/cadenceOptions';
+import { isCheckinStreakUnit } from '../../components/Habits/StreakWidget';
 import { getOpenPause } from './habitPause';
 import { getNudgeErrorMessage, getNudgeOutcomeToast } from '../Pacts/nudgeOutcome';
 import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
@@ -159,7 +165,7 @@ type IHabitsRow =
 /** A row of the Pacts view: a section title, or a pact shown as an invite to answer, a sent invite or a pact. */
 type IPactsRow =
     | { key: string; kind: 'sectionTitle'; title: string }
-    | { key: string; kind: 'pact'; pact: IPact; variant: 'incoming' | 'outgoing' | 'other' };
+    | { key: string; kind: 'pact'; pact: IPact; variant: 'incoming' | 'outgoing' | 'other'; groupPosition?: PactGroupRowPosition };
 
 /** The live habits' order, frozen while a check-in's own animation plays. Replaced, never mutated. */
 interface IOrderHold {
@@ -178,6 +184,7 @@ interface IHabitsDashboardDispatchProps {
     getPendingInvites: Function;
     getUserHabitEligibility: Function;
     getUserHabits: Function;
+    getDailyStreak?: Function;
     getLifetimeOffer?: Function;
     getPremiumOffer?: Function;
     verifyLifetimePurchase?: Function;
@@ -200,6 +207,7 @@ interface IHabitsDashboardDispatchProps {
 interface IStoreProps extends IHabitsDashboardDispatchProps {
     user: IUserState;
     habits: IHabitsState;
+    isConnected?: boolean;
 }
 
 export interface IHabitsDashboardProps extends IStoreProps {
@@ -217,6 +225,8 @@ interface IHabitsDashboardState {
     hasFetched: boolean;
     activeTab: HabitsTab;
     checkinLoadingIds: Set<string>;
+    /** Check-ins whose undo request is in flight (#3458), keyed by check-in id. */
+    undoingCheckinIds: Set<string>;
     respondingPactId: string | null;
     renewingPactId: string | null;
     nudgingPactId: string | null;
@@ -254,6 +264,9 @@ interface IHabitsDashboardState {
 const mapStateToProps = (state: any) => ({
     user: state.user,
     habits: state.habits,
+    // Undo on a done row is disabled offline (#3458). Unknown counts as online: the request then
+    // fails and rolls back, which is still honest.
+    isConnected: state.network?.isConnected !== false,
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
@@ -265,6 +278,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     getPendingInvites: HabitActions.getPendingInvites,
     getUserHabitEligibility: HabitActions.getUserHabitEligibility,
     getUserHabits: HabitActions.getUserHabits,
+    getDailyStreak: HabitActions.getDailyStreak,
     getLifetimeOffer: HabitActions.getLifetimeOffer,
     getPremiumOffer: HabitActions.getPremiumOffer,
     verifyLifetimePurchase: HabitActions.verifyLifetimePurchase,
@@ -287,6 +301,17 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
 // Shared identity for every "not loaded yet" list read by the habits memo below.
 const EMPTY_LIST: any[] = [];
 
+/** A row's place in a run of `count` rows drawn as one card. */
+const getGroupPosition = (index: number, count: number): PactGroupRowPosition => {
+    if (count <= 1) {
+        return 'only';
+    }
+    if (index === 0) {
+        return 'first';
+    }
+    return index === count - 1 ? 'last' : 'middle';
+};
+
 export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHabitsDashboardState> {
     private translate: (key: string, params?: any) => string;
     private theme = buildStyles();
@@ -304,6 +329,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     /** The app has been in the background since it was last active; see `handleAppStateChange`. */
     private wasBackgrounded = false;
     private isUnmounted = false;
+
+    /** What the top bar's Pacts button last showed, so its options are set only on a change. */
+    private headerPactsButtonKey: string | null = null;
     /**
      * Check-in toasts shown and not yet hidden; the rank-up toast waits behind them. Counted
      * for the same reason the celebration queue counts its blockers: two quick check-ins
@@ -363,6 +391,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             hasFetched: false,
             activeTab: normalizeInitialTab(props.route?.params?.initialTab),
             checkinLoadingIds: new Set(),
+            undoingCheckinIds: new Set(),
             respondingPactId: null,
             renewingPactId: null,
             nudgingPactId: null,
@@ -392,6 +421,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             title: this.translate('pages.habits.headerTitle'),
         });
 
+        this.syncHeaderPactsButton();
         this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', this.handleFocus);
 
         // Check-ins tapped offline replay when the connection returns, and on every mount in
@@ -435,6 +465,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         if (nextInitialTab && nextInitialTab !== prevInitialTab) {
             this.setState({ activeTab: normalizeInitialTab(nextInitialTab) });
         }
+
+        this.syncHeaderPactsButton();
     }
 
     componentWillUnmount() {
@@ -975,6 +1007,67 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     };
 
     /**
+     * Undo on a done row (#3458). Optimistic like the check-in: the row leaves today's check-ins
+     * at once, so the habit is back under To do and the ring drops, and the check-in is put back
+     * if the server refuses. The server only allows it within a few minutes of the check-in,
+     * because the XP the check-in earned is not taken back; the row hides Undo after that, and is
+     * disabled offline, so a refusal here is the rare race. Pact partners are not told: the
+     * check-in just leaves the pact feed.
+     */
+    handleUndoCheckin = (habitGoal: IHabitGoal, checkin: IHabitCheckin) => {
+        if (this.state.undoingCheckinIds.has(checkin.id)) {
+            return;
+        }
+        const { replaceTodayCheckins, markCheckinOptimistic } = this.props;
+        this.setState((prev) => ({ undoingCheckinIds: new Set(prev.undoingCheckinIds).add(checkin.id) }));
+        replaceTodayCheckins?.((this.props.habits?.todayCheckins || []).filter((c: IHabitCheckin) => c.id !== checkin.id));
+
+        const settle = () => {
+            if (this.isUnmounted) {
+                return;
+            }
+            this.setState((prev) => {
+                const undoingCheckinIds = new Set(prev.undoingCheckinIds);
+                undoingCheckinIds.delete(checkin.id);
+                return { undoingCheckinIds };
+            });
+        };
+
+        HabitCheckinsService.delete(checkin.id)
+            .then(() => {
+                settle();
+                logAppEvent('habit_checkin_undone', {
+                    userId: this.props.user?.details?.id,
+                    source: 'dashboard',
+                });
+                showToast.success({
+                    text1: this.translate('pages.habits.doneRow.undoneTitle', { habitName: habitGoal.name }),
+                });
+                // The server re-opened the day: streaks, the week's progress, the pact's "done
+                // today" and the rank all move back. Nothing here is optimistic, so refetch.
+                this.props.getActiveStreaks().catch(() => {});
+                this.props.getUserHabits().catch(() => {});
+                this.props.getDailyStreak?.(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => {});
+                if ((this.props.habits?.pacts || []).some((pact: IPact) => pact.habitGoalId === habitGoal.id && pact.status === 'active')) {
+                    this.props.getUserPacts().catch(() => {});
+                }
+                this.fetchWeeklyRank();
+            })
+            .catch((err: any) => {
+                settle();
+                // CREATE_CHECKIN upserts by (habit, day), so this restores the row as it was.
+                markCheckinOptimistic?.(checkin);
+                const reason = err?.response?.data?.reason;
+                showToast.error({
+                    text1: this.translate('pages.habits.doneRow.undoFailedTitle'),
+                    text2: this.translate(reason === 'undoWindowClosed'
+                        ? 'pages.habits.doneRow.undoWindowClosed'
+                        : 'pages.habits.doneRow.undoFailedBody'),
+                });
+            });
+    };
+
+    /**
      * Opens the note/photo screen against a check-in that already exists. Safe to save: the
      * users-service upsert merges onto the same (habitGoalId, date) row and its same-day branch
      * returns before crediting the streak again, awarding XP again or re-notifying partners.
@@ -1279,10 +1372,77 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
     /** Below every segment's list (or its empty state), so it never pushes today's habits down. */
     renderListFooter = () => {
+        const whatsLeft = this.renderWhatsLeftCard();
         if (!this.state.isOpenPactSupported || !this.arePactsEnabled() || !this.state.hasFetched) {
+            return whatsLeft;
+        }
+
+        return (
+            <>
+                {whatsLeft}
+                {this.renderOpenPactsEntry()}
+            </>
+        );
+    };
+
+    /**
+     * Done with habits still open (#3459): a dashed card under the done rows saying how many are
+     * left, naming the one closest to slipping, and switching back to To do. Done with nothing
+     * checked in yet is the filter's empty state instead, which already points at To do.
+     */
+    renderWhatsLeftCard = () => {
+        if (!this.state.hasFetched || this.getEffectiveTab() !== 'done') {
+            return null;
+        }
+        const leftCount = this.getTabCount('todo');
+        if (leftCount < 1 || this.getTabCount('done') < 1) {
             return null;
         }
 
+        // To do is already ordered most pressing first, so its first habit is the one to name.
+        const closest = this.getHabitsRows('todo').find((row) => row.kind === 'habit' && !row.isAwaitingPartner && !row.isSettling);
+        let reasonText = '';
+        if (closest && closest.kind === 'habit') {
+            const { goal, userHabit } = closest.entry;
+            const streak = this.getStreakForHabit(goal.id);
+            const reason = getSlippingReason({
+                habitName: goal.name,
+                risk: closest.risk,
+                streakCount: streak?.isActive ? Number(streak.currentStreak) || 0 : 0,
+                weekProgress: userHabit?.weekProgress,
+                isCheckinStreak: isCheckinStreakUnit(fromGoal(goal).kind),
+            });
+            reasonText = reason ? this.translate(reason.key, reason.params) : '';
+        }
+        const title = leftCount === 1
+            ? this.translate('pages.habits.whatsLeft.titleOne')
+            : this.translate('pages.habits.whatsLeft.title', { count: leftCount });
+        const action = this.translate('pages.habits.filterEmpty.doneAction');
+
+        return (
+            <View style={this.themeHabits.styles.whatsLeftCard} testID="dashboard-whats-left">
+                <Text style={this.themeHabits.styles.whatsLeftTitle} accessibilityRole="header">{title}</Text>
+                {!!reasonText && (
+                    <Text style={this.themeHabits.styles.whatsLeftBody}>{reasonText}</Text>
+                )}
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={action}
+                    onPress={() => this.setActiveTab('todo')}
+                    style={({ pressed }) => [
+                        this.themeHabits.styles.emptyStateActionButton,
+                        this.themeHabits.styles.whatsLeftAction,
+                        pressed && this.themeHabits.styles.pressedOpacity,
+                    ]}
+                    testID="dashboard-whats-left-action"
+                >
+                    <Text style={this.themeHabits.styles.emptyStateActionLabel}>{action}</Text>
+                </Pressable>
+            </View>
+        );
+    };
+
+    renderOpenPactsEntry = () => {
         return (
             <View style={this.themeHabits.styles.dashboardSection}>
                 <OpenPactsEntryCard
@@ -1640,9 +1800,38 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.setState({ activeTab: tab });
     };
 
-    /** The header's Pacts / Habits button: into the Pacts view, or back to the habit list. */
+    /** The top bar's Pacts / Habits button: into the Pacts view, or back to the habit list. */
     togglePactsView = () => {
         this.setActiveTab(this.getEffectiveTab() === 'pacts' ? 'todo' : 'pacts');
+    };
+
+    /**
+     * Puts the Pacts button in the app's top bar, beside the right-hand menu (#3463), through
+     * Layout's `headerRightAccessory` option. Options are set only when what the button shows
+     * changes, so a dashboard re-render does not re-render the header.
+     */
+    syncHeaderPactsButton = () => {
+        const arePactsEnabled = this.arePactsEnabled();
+        const isPactsViewShown = this.getEffectiveTab() === 'pacts';
+        const pactInviteCount = this.getPactInviteCount();
+        const key = arePactsEnabled ? `${isPactsViewShown}|${pactInviteCount}` : 'off';
+        if (key === this.headerPactsButtonKey) {
+            return;
+        }
+        this.headerPactsButtonKey = key;
+        this.props.navigation.setOptions({
+            headerRightAccessory: arePactsEnabled
+                ? () => (
+                    <HabitsHeaderPactsButton
+                        onPress={this.togglePactsView}
+                        isPactsViewShown={isPactsViewShown}
+                        pactInviteCount={pactInviteCount}
+                        themeHabits={this.themeHabits}
+                        translate={this.translate}
+                    />
+                )
+                : undefined,
+        });
     };
 
     getTodayCheckinForHabit = (habitGoalId: string): IHabitCheckin | undefined => {
@@ -1653,6 +1842,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     getStreakForHabit = (habitGoalId: string): IStreak | undefined => {
         const { habits } = this.props;
         return (habits.activeStreaks || []).find((s: IStreak) => s.habitGoalId === habitGoalId);
+    };
+
+    /** Where a done row sits among the Done filter's consecutive habit rows, so they read as one card. */
+    getDoneRowPosition = (habitGoalId: string): PactGroupRowPosition => {
+        const rows = this.getHabitsRows('done');
+        const index = rows.findIndex((row) => row.kind === 'habit' && row.entry.goal.id === habitGoalId);
+        if (index < 0) {
+            return 'only';
+        }
+        let start = index;
+        while (start > 0 && rows[start - 1].kind === 'habit') {
+            start -= 1;
+        }
+        let end = index;
+        while (end < rows.length - 1 && rows[end + 1].kind === 'habit') {
+            end += 1;
+        }
+        return getGroupPosition(index - start, end - start + 1);
     };
 
     /**
@@ -1777,7 +1984,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 kind: 'sectionTitle',
                 title: this.translate('pages.habits.pactsView.waitingOnFriends', { count: outgoing.length }),
             });
-            outgoing.forEach((pact) => rows.push({ key: `outgoing-${pact.id}`, kind: 'pact', pact, variant: 'outgoing' }));
+            // Sent invites are compact rows that read as one card (#3460), so each row knows its place.
+            outgoing.forEach((pact, index) => rows.push({
+                key: `outgoing-${pact.id}`,
+                kind: 'pact',
+                pact,
+                variant: 'outgoing',
+                groupPosition: getGroupPosition(index, outgoing.length),
+            }));
         }
         if (others.length > 0) {
             rows.push({
@@ -1785,7 +1999,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 kind: 'sectionTitle',
                 title: this.translate('pages.habits.pactsView.allPacts'),
             });
-            others.forEach((pact) => rows.push({ key: `pact-${pact.id}`, kind: 'pact', pact, variant: 'other' }));
+            // Compact rows grouped into one card, like "Waiting on friends" (#3460).
+            others.forEach((pact, index) => rows.push({
+                key: `pact-${pact.id}`,
+                kind: 'pact',
+                pact,
+                variant: 'other',
+                groupPosition: getGroupPosition(index, others.length),
+            }));
         }
 
         this.pactsRowsMemo = { pendingInvites, pacts, userId, rows };
@@ -2241,6 +2462,27 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             goal, partnerNames, awaitingPartnerNames, userHabit,
         } = item.entry;
 
+        // Done is a review list (#3458): compact rows with the check-in time and, for a few
+        // minutes, Undo — not the full card a second time.
+        const todayCheckin = this.getTodayCheckinForHabit(goal.id);
+        if (this.getEffectiveTab() === 'done' && !item.isAwaitingPartner && todayCheckin?.status === 'completed') {
+            return (
+                <DoneHabitRow
+                    habitGoal={goal}
+                    checkin={todayCheckin}
+                    streakCount={this.getStreakForHabit(goal.id)?.currentStreak}
+                    locale={this.props.user.settings?.locale || 'en-us'}
+                    isConnected={this.props.isConnected !== false}
+                    isUndoing={this.state.undoingCheckinIds.has(todayCheckin.id)}
+                    groupPosition={this.getDoneRowPosition(goal.id)}
+                    onPress={() => this.handleHabitPress(goal)}
+                    onUndo={() => this.handleUndoCheckin(goal, todayCheckin)}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
+                />
+            );
+        }
+
         // The two decision buttons only make sense on an awaiting-partner habit
         // whose tracking row has loaded — that is the row the actions address.
         const canDecideSoloOrArchive = item.isAwaitingPartner && !!userHabit;
@@ -2251,7 +2493,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const card = (
             <HabitCard
                 habitGoal={goal}
-                todayCheckin={this.getTodayCheckinForHabit(goal.id)}
+                todayCheckin={todayCheckin}
                 streak={this.getStreakForHabit(goal.id)}
                 weekProgress={userHabit?.weekProgress}
                 risk={item.risk}
@@ -2304,13 +2546,17 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      */
     renderRow = ({ item }: { item: any }) => {
         if (item.kind === 'pact') {
-            return this.renderPactItem({ item: item.pact, variant: item.variant });
+            return this.renderPactItem({ item: item.pact, variant: item.variant, groupPosition: item.groupPosition });
         }
 
         return this.renderHabitsRow({ item });
     };
 
-    renderPactItem = ({ item, variant }: { item: IPact; variant: 'incoming' | 'outgoing' | 'other' }) => {
+    renderPactItem = ({ item, variant, groupPosition }: {
+        item: IPact;
+        variant: 'incoming' | 'outgoing' | 'other';
+        groupPosition?: PactGroupRowPosition;
+    }) => {
         const { user } = this.props;
         const { respondingPactId, nudgingPactId, renewingPactId } = this.state;
 
@@ -2321,6 +2567,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     locale={user.settings?.locale || 'en-us'}
                     currentUserId={user.details?.id}
                     userName={user.details?.userName || ''}
+                    groupPosition={groupPosition}
                     isNudging={nudgingPactId === item.id}
                     onNudge={this.handleNudge}
                     nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
@@ -2336,6 +2583,25 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         // whichever tab surfaced it (a group pact can be active for others
         // while this user's own invite is still pending).
         const isAwaitingMyResponse = this.isPendingInviteForMe(item);
+
+        // "All pacts" is a review list, so its rows are compact (#3460). A pact still waiting on
+        // this user's answer keeps the full card below, which carries Accept and Decline.
+        if (variant === 'other' && !isAwaitingMyResponse) {
+            return (
+                <PactRow
+                    pact={item}
+                    currentUserId={user.details?.id}
+                    groupPosition={groupPosition}
+                    onPress={() => this.handlePactPress(item)}
+                    onRenew={() => this.handleRenewPact(item)}
+                    isRenewPending={renewingPactId === item.id}
+                    onViewSourcePact={this.handleViewLineagePact}
+                    onViewSuccessorPact={this.handleViewLineagePact}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
+                />
+            );
+        }
 
         return (
             <PactCard
@@ -2404,7 +2670,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 </Text>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={this.translate('pages.pacts.createPactAccessibility')}
+                    accessibilityLabel={this.translate(isPacts ? 'pages.pacts.createPactAccessibility' : 'pages.habits.newHabitAccessibility')}
                     onPress={this.handleCreatePact}
                     style={({ pressed }) => [
                         this.themeHabits.styles.emptyStateActionButton,
@@ -2412,7 +2678,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     ]}
                 >
                     <Text style={this.themeHabits.styles.emptyStateActionLabel}>
-                        {this.translate('pages.pacts.createPactCta')}
+                        {this.translate(isPacts ? 'pages.pacts.createPactCta' : 'pages.habits.newHabitCta')}
                     </Text>
                 </Pressable>
             </View>
@@ -2484,8 +2750,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     getPactInviteCount = (): number => (this.props.habits.pendingInvites || []).length;
 
     /**
-     * Segmented control over the habit list. Three segments, so each keeps its count without
-     * truncating its label at the pill layout's widths.
+     * Segmented control over the habit list. Three segments, so each has room for its label and
+     * its count pill at the pill layout's widths.
      */
     renderTabBar = () => {
         // `getEffectiveTab`, not `state.activeTab`, so the highlighted segment and the
@@ -2511,21 +2777,71 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                                 isActive && this.themeHabits.styles.segmentedControlItemActive,
                             ]}
                         >
-                            <Text
-                                numberOfLines={1}
-                                style={[
-                                    this.themeHabits.styles.segmentedControlLabel,
-                                    isActive && this.themeHabits.styles.segmentedControlLabelActive,
-                                ]}
-                            >
-                                {label}
-                                <Text style={this.themeHabits.styles.segmentedControlCount}>
-                                    {` \u00B7 ${count}`}
+                            {/* Label and count are siblings so the label truncates first and the
+                                count is never clipped (#3456). The selected segment's count sits in
+                                a brand pill, the same number the header ring shows. */}
+                            <View style={this.themeHabits.styles.segmentedControlItemContent}>
+                                <Text
+                                    numberOfLines={1}
+                                    style={[
+                                        this.themeHabits.styles.segmentedControlLabel,
+                                        isActive && this.themeHabits.styles.segmentedControlLabelActive,
+                                    ]}
+                                >
+                                    {label}
                                 </Text>
-                            </Text>
+                                <View
+                                    style={isActive
+                                        ? this.themeHabits.styles.segmentedControlCountPillActive
+                                        : this.themeHabits.styles.segmentedControlCountPill}
+                                >
+                                    <Text
+                                        numberOfLines={1}
+                                        style={[
+                                            this.themeHabits.styles.segmentedControlCount,
+                                            isActive && this.themeHabits.styles.segmentedControlCountActive,
+                                        ]}
+                                    >
+                                        {count}
+                                    </Text>
+                                </View>
+                            </View>
                         </Pressable>
                     );
                 })}
+            </View>
+        );
+    };
+
+    /**
+     * Today's local date, as the check-ins count it, formatted in the app's locale rather than
+     * the device's. Read at render, so the foreground refresh (`handleAppStateChange`) that
+     * reloads today's list after midnight also rolls the date over.
+     */
+    formatTodayDate = (): string => new Date().toLocaleDateString(this.props.user.settings?.locale || 'en-us', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+    });
+
+    /**
+     * "TODAY · Fri, Dec 11" above the filter (#3457): To do and Done are about today, and nothing
+     * else on the screen says so. One header for screen readers, not a label on every segment.
+     */
+    renderTodayRow = () => {
+        const label = this.translate('pages.habits.todayLabel');
+        const date = this.formatTodayDate();
+
+        return (
+            <View
+                style={this.themeHabits.styles.todayRow}
+                accessible
+                accessibilityRole="header"
+                accessibilityLabel={`${label}, ${date}`}
+                testID="dashboard-today-row"
+            >
+                <Text style={this.themeHabits.styles.todayRowLabel} numberOfLines={1}>{label}</Text>
+                <Text style={this.themeHabits.styles.todayRowDate} numberOfLines={1}>{date}</Text>
             </View>
         );
     };
@@ -2557,7 +2873,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             awaitingActionGoalId, habitPendingArchive, companionHopSignal, companionDanceSignal,
         } = this.state;
         const { done: doneToday, total: totalToday } = this.getTodayProgress(this.getHabitsByPactState().live);
-        const arePactsEnabled = this.arePactsEnabled();
         const activeTab = this.getEffectiveTab();
         const isHabitsTab = activeTab !== 'pacts';
         const data: any[] = isHabitsTab ? this.getHabitsRows(activeTab) : this.getPactsRows();
@@ -2613,9 +2928,6 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         hopSignal={companionHopSignal}
                         danceSignal={companionDanceSignal}
                         onPressCompanion={this.goToAchievements}
-                        onPressPacts={arePactsEnabled ? this.togglePactsView : undefined}
-                        isPactsViewShown={activeTab === 'pacts'}
-                        pactInviteCount={this.getPactInviteCount()}
                         // Null until the summary has loaded, so the line never flashes "0".
                         streakDays={hasLiveHabits && this.props.habits?.dailyStreak
                             ? (this.props.habits.dailyStreak.currentStreak || 0)
@@ -2628,6 +2940,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         translate={this.translate}
                     />
 
+                    {isHabitsTab && this.renderTodayRow()}
                     {isHabitsTab ? this.renderTabBar() : this.renderPactsViewHeader()}
 
                     <FlatList
@@ -2661,6 +2974,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     />
                 </SafeAreaView>
                 <NewPactButton
+                    kind={this.getEffectiveTab() === 'pacts' ? 'pact' : 'habit'}
                     onPress={this.handleCreatePact}
                     themeHabits={this.themeHabits}
                     translate={this.translate}
