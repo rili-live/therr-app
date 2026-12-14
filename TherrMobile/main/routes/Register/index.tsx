@@ -27,6 +27,7 @@ import ConfirmModal from '../../components/Modals/ConfirmModal';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
 import { buildSSOUserDetails, getSSOErrorCopy } from '../../utilities/ssoLogin';
+import { withTestDeviceFlag } from '../../utilities/registrationDeviceContext';
 import eula from '../Map/EULA';
 
 interface IRegisterDispatchProps {
@@ -156,6 +157,10 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
             userMessage: this.translate('pages.login.userAlerts.registerSuccess'),
         });
     };
+
+    // Both sign-up forms register through here, so a Firebase Test Lab device (Play's
+    // pre-launch report) is reported once for either path. See registrationDeviceContext.ts.
+    registerFromDevice = (registration: any) => this.props.register(withTestDeviceFlag(registration));
 
     /**
      * Phone-first signups land on the sign-in screen already able to get in — their number is
@@ -317,7 +322,7 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
                                 signupMethod === 'phone'
                                     ? (
                                         <PhoneSignupForm
-                                            register={this.props.register}
+                                            register={this.registerFromDevice}
                                             onSuccess={this.onPhoneSignupSuccess}
                                             onSwitchToEmailSignup={() => this.setSignupMethod('email')}
                                             onSwitchToSignIn={this.goToLogin}
@@ -333,7 +338,7 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
                                     : (
                                         <RegisterForm
                                             login={this.props.login}
-                                            register={this.props.register}
+                                            register={this.registerFromDevice}
                                             onSuccess={this.onSuccess}
                                             onSwitchToPhoneSignup={() => this.setSignupMethod('phone')}
                                             showSSOButtons={isInviteSignup}
