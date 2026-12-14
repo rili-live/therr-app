@@ -111,7 +111,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
 | IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
-| IOS-07 | #3216 | G | ◐ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Left: complete a Google and an Apple sign-in on the simulator, then Google against prod once users-service is deployed |
+| IOS-07 | #3216 | G | ☑ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Google and Apple sign-in completed on the simulator against the local API, and Google against prod with a Release build (2026-12-14) |
 
 ### Phase 1b: device and push
 
@@ -230,6 +230,8 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-09 | react-native-youtube-iframe 1.4.2 | `Error 153: Video player configuration error` | Upgraded to 2.4.1, which loads the player from an https page, so YouTube gets a referrer. JavaScript only, no pod change | IOS-06 |
 | 2026-12-10 | Debug entitlements | None printed; Debug was signed with no entitlements | Debug now signs `TherrDebug.entitlements`, and both files list `www.therr.com`. Without a team Xcode signs simulator builds as `FAKETEAMID`, which is not the team in the live association file. Links were confirmed with `DEVELOPMENT_TEAM=22AN4MZ6H5` added to the `xcodebuild` command; never commit it to Debug | IOS-07 |
 | 2026-12-10 | Google sign-in 16.1.2 | None printed | Without `iosClientId` the library uses the client in `GoogleService-Info.plist`, so dev was signing in with the prod client all along. `env-config.js` now names both: `googleOAuth2IosClientId` signs in, `googleOAuth2WebClientId` is the token's audience. A brand with its own iOS client changes only the first, plus its URL scheme in `Info.plist` | IOS-07 |
+| 2026-12-14 | Google sign-in on the simulator | None printed; after scanning Google's QR code and choosing a passkey, the phone hangs | Not an app fault: a cross-device passkey needs Bluetooth, which the simulator lacks. On Google's page choose **Try another way** → password. Apple sign-in needs an Apple Account signed in under the simulator's Settings | IOS-07 |
+| 2026-12-14 | Release configuration, simulator | None; recorded because it was in doubt | `run-ios --mode Release` builds and launches on a simulator although Release is pinned to manual distribution profiles: simulator builds need no profile. It talks to prod (`__DEV__` is false) and keeps the Debug build's Keychain session, so sign out first | IOS-07 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
