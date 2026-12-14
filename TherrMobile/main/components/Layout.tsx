@@ -3201,6 +3201,11 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                                 }}>
                                                     {headerLeftNode}
                                                     {middleNode}
+                                                    {/* A screen's own button beside the right menu, set with
+                                                        `navigation.setOptions({ headerRightAccessory })`. Only the
+                                                        Habits dashboard sets one (its Pacts button, #3463). */}
+                                                    {typeof hOpts?.headerRightAccessory === 'function'
+                                                        && hOpts.headerRightAccessory()}
                                                     {headerRightNode}
                                                 </View>
                                             </View>

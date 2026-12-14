@@ -2163,24 +2163,23 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.onSurfaceMuted,
         },
 
-        // The header's toggle between the habit list and the Pacts view: a handshake for pacts,
-        // the Habits check to go back. 44dp round so it is a real touch target beside the 48dp ring.
-        dashboardPactsButton: {
+        // The top bar's toggle between the habit list and the Pacts view (#3463): a handshake for
+        // pacts, the Habits check to go back. A bare icon like the bell beside it, on a 44dp target.
+        headerPactsButton: {
             width: 44,
             height: 44,
-            borderRadius: radius.pill,
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: therrTheme.colors.backgroundNeutral,
         },
         dashboardPactsButtonIcon: {
             color: therrTheme.colors.brand,
         },
         // Only invites waiting on this user's answer are counted, as on the tab bar badge.
+        // Pinned to the icon's top-right corner inside the 44dp target.
         dashboardPactsBadge: {
             position: 'absolute',
-            top: -2,
-            right: -2,
+            top: 4,
+            right: 2,
             minWidth: 18,
             height: 18,
             paddingHorizontal: 4,
