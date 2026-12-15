@@ -125,7 +125,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-10 | #3219 | G | ◐ | any + decision | IOS-05 | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
+| IOS-10 | #3219 | G | ☑ | any + decision | IOS-05 | GitHub Actions compiles the app for the simulator when its native inputs change (`.github/workflows/ios-compile.yml`). Shown to pass, and to fail on a deliberate compile error, on 2026-12-15. A run takes 20 to 30 minutes. When GitHub is short of Macs it cancels the job after 15 minutes in the queue with no steps run: re-run it |
 
 ### Phase 2: Friends with Habits on iOS
 
