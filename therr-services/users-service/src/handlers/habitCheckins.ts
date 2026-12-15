@@ -753,6 +753,23 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             await Store.streaks.recordMissed(streak.id, userId, checkinDate, streak.currentStreak);
                             await Store.streaks.resetStreak(streak.id);
                             if ((Number(streak.currentStreak) || 0) > 0) {
+                                // Measurement only (#3491): its failure must not fail the
+                                // check-in. Written after the reset, so a retry sees a streak of 0
+                                // and records no second break.
+                                await Store.streaks.recordBroken(
+                                    streak.id,
+                                    userId,
+                                    checkin.id,
+                                    checkinDate,
+                                    Number(streak.currentStreak),
+                                ).catch((err: any) => {
+                                    logSpan({
+                                        level: 'error',
+                                        messageOrigin: 'API_SERVER',
+                                        messages: ['Failed to record streak break'],
+                                        traceArgs: { 'error.message': err?.message, streakId: streak.id },
+                                    });
+                                });
                                 streakBroken = {
                                     streakId: streak.id,
                                     streakBefore: Number(streak.currentStreak),
@@ -879,16 +896,37 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // Plus holds up to PLUS_MAX_GRACE_PERIOD_DAYS (utilities/streakShield.ts).
                     const freezeCap = getMaxFreezes(await isPlus());
                     if (milestone >= 7 && (updatedStreak.gracePeriodDays || 0) < freezeCap) {
-                        await Store.streaks.update(streak.id, {
-                            gracePeriodDays: (updatedStreak.gracePeriodDays || 0) + 1,
-                        }).catch((err) => {
+                        const freezesAfter = (updatedStreak.gracePeriodDays || 0) + 1;
+                        const freezeGranted = await Store.streaks.update(streak.id, {
+                            gracePeriodDays: freezesAfter,
+                        }).then(() => true).catch((err) => {
                             logSpan({
                                 level: 'error',
                                 messageOrigin: 'API_SERVER',
                                 messages: ['Failed to award streak freeze at milestone'],
                                 traceArgs: { 'error.message': err?.message, streakId: streak.id },
                             });
+                            return false;
                         });
+                        if (freezeGranted) {
+                            // Measurement only (#3491), like the break above.
+                            await Store.streaks.recordFreezeEarned(
+                                streak.id,
+                                userId,
+                                checkin.id,
+                                checkinDate,
+                                updatedStreak.currentStreak,
+                                milestone,
+                                freezesAfter,
+                            ).catch((err: any) => {
+                                logSpan({
+                                    level: 'error',
+                                    messageOrigin: 'API_SERVER',
+                                    messages: ['Failed to record earned streak freeze'],
+                                    traceArgs: { 'error.message': err?.message, streakId: streak.id },
+                                });
+                            });
+                        }
                     }
 
                     await Store.streaks.recordMilestone(
