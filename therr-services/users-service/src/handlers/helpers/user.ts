@@ -33,6 +33,7 @@ import {
 } from './usernameReferral';
 import { awardLeaderboardPoints } from './leaderboards';
 import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
+import { isTestUserSignup } from '../../utilities/testUserDetection';
 import { oAuthFacebook } from '../../api/oauth2';
 import * as facebook from '../../api/facebook';
 
@@ -103,6 +104,12 @@ export interface ICreateUserOptions {
      * bad or absent value costs a row of telemetry, never a registration.
      */
     userAcquisition?: any;
+    /**
+     * The app reported a Firebase Test Lab device (Google Play's pre-launch report). One of the
+     * inputs to `main.users."isTestUser"`, a report label that grants and withholds nothing;
+     * see utilities/testUserDetection.ts.
+     */
+    isTestDevice?: boolean;
 }
 
 interface IGetUserHelperArgs {
@@ -416,7 +423,14 @@ const createUserHelper = (
         isPreVerified = false,
         isPhoneVerified = false,
         userAcquisition,
+        isTestDevice = false,
     } = options;
+    // Report label only. An invite placeholder is created from the *inviter's* device, so that
+    // device says nothing about the invitee; their email still counts.
+    const isTestUser = isTestUserSignup({
+        email: userDetails.email,
+        isTestDevice: !userByInviteDetails && isTestDevice,
+    });
     // TODO: Supply user agent to determine if web or mobile
     const codeDetails = generateCode({ email: userDetails.email, type: 'email' });
     const verificationCode = { type: codeDetails.type, code: codeDetails.code };
@@ -518,6 +532,12 @@ const createUserHelper = (
                 hasAgreedToTerms,
                 isBusinessAccount: userDetails.isBusinessAccount,
                 isCreatorAccount: userDetails.isCreatorAccount,
+                // Written only when true. Migrations run after the rollout
+                // (docs/DEPLOY_PIPELINE.md § Migrations), so for a few minutes the new code
+                // runs against a table without the column; naming it on every INSERT would
+                // fail every signup in that window, not just a test one. The column's default
+                // is false.
+                ...(isTestUser ? { isTestUser: true } : {}),
                 settingsEmailMarketing: userDetails.settingsEmailMarketing,
                 settingsEmailBusMarketing: userDetails.settingsEmailBusMarketing,
                 settingsBirthdate: userDetails.settingsBirthdate || undefined,
@@ -745,6 +765,7 @@ const createUserHelper = (
                         }, {
                             name: userDetails.firstName && userDetails.lastName ? `${userDetails.firstName} ${userDetails.lastName}` : userDetails.email,
                             inviterEmail: userByInviteDetails?.fromEmail || '',
+                            isTestUser,
                         }, {
                             isBusinessAccount: userDetails.isBusinessAccount,
                             isCreatorAccount: userDetails.isCreatorAccount,
@@ -789,6 +810,7 @@ const createUserHelper = (
                 platform: headers['x-platform'],
             }, {
                 name: userDetails.firstName && userDetails.lastName ? `${userDetails.firstName} ${userDetails.lastName}` : userDetails.email,
+                isTestUser,
             }, {
                 isBusinessAccount: userDetails.isBusinessAccount,
                 isCreatorAccount: userDetails.isCreatorAccount,

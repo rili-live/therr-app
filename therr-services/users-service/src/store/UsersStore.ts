@@ -88,6 +88,8 @@ export interface ICreateUserParams {
     hasAgreedToTerms: boolean;
     isBusinessAccount?: boolean;
     isCreatorAccount?: boolean;
+    /** Report label for Test Lab / closed-tester signups; see utilities/testUserDetection.ts. */
+    isTestUser?: boolean;
     settingsEmailMarketing?: boolean;
     settingsEmailBusMarketing?: boolean;
     settingsBirthdate?: string;
