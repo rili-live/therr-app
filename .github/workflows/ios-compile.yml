@@ -78,10 +78,15 @@ jobs:
             - name: Install pods
               run: npm run ios:pod:install
 
+            # SPEC CHECKSUMS is left out: registry podspecs are edited in place (a "deprecated" flag on
+            # GoogleSignIn, for one), which changes a checksum with no change in this repo.
             - name: Check that Podfile.lock is up to date
               run: |
-                  if ! git diff --exit-code -- ios/Podfile.lock; then
-                      echo "::error file=TherrMobile/ios/Podfile.lock::Podfile.lock does not match package.json. Run 'npm install && npm run ios:pod:install' in TherrMobile on a Mac and commit the lockfile."
+                  without_checksums() { sed '/^SPEC CHECKSUMS:/,/^$/d'; }
+                  git show HEAD:./ios/Podfile.lock | without_checksums > "$RUNNER_TEMP/committed.lock"
+                  without_checksums < ios/Podfile.lock > "$RUNNER_TEMP/installed.lock"
+                  if ! diff -u "$RUNNER_TEMP/committed.lock" "$RUNNER_TEMP/installed.lock"; then
+                      echo "::error file=TherrMobile/ios/Podfile.lock::Podfile.lock is out of date. Run 'npm install && npm run ios:pod:install' in TherrMobile on a Mac and commit the lockfile."
                       exit 1
                   fi
 
