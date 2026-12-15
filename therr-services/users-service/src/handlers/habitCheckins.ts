@@ -85,7 +85,7 @@ import { isValidTimeZone } from '../utilities/localReminderSchedule';
  * that redo, because a backdated check-in never moves `lastCompletedDate`.
  *
  * Fire-and-forget, like the award it wraps: the check-in response never waits on XP. A failed
- * claim pays nothing (the same choice `claimProofXp` makes), so a database blip can't reopen the
+ * claim pays nothing (the same choice the proof XP claim makes), so a database blip can't reopen the
  * replay.
  */
 const claimAndAwardCheckinXp = (
@@ -412,12 +412,22 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
             // Bonus XP for proof — a note, a photo, or both. Decided before the streak work and
             // outside its first-completion gate, because proof usually arrives on a later save
             // of the same row (the "add a note or photo" screen), which takes the same-day
-            // branch below. `claimProofXp` pays only what the row has not been paid yet, so
-            // re-saves and remove-then-re-add earn nothing. Reported back so the client's toast
+            // branch below. Claimed per (habit, day) in the check-in XP ledger, which pays only
+            // what that day has not been paid yet. So re-saves, remove-then-re-add, and a check-in
+            // that is undone and redone earn nothing (#3514). The ledger row outlives the deleted
+            // check-in; `habit_checkins.proofXpAwarded` did not. Reported back so the client's toast
             // can say what the proof was worth.
             const proofXpTotal = checkinProofXp(checkin);
-            const proofXpEarned = proofXpTotal <= 0 ? 0 : await Store.habitCheckins
-                .claimProofXp(checkin.id, proofXpTotal)
+            const proofXpEarned = proofXpTotal <= 0 ? 0 : await Store.checkinXpAwards
+                .claimUpTo({
+                    userId,
+                    habitGoalId,
+                    brandVariation: brandVariation || 'habits',
+                    kind: 'proof',
+                    periodKey: checkinDate,
+                    checkinId: checkin.id,
+                    xp: proofXpTotal,
+                }, checkin.proofXpAwarded)
                 .catch((err) => {
                     logSpan({
                         level: 'warn',
