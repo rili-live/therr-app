@@ -142,4 +142,79 @@ describe('StreaksStore', () => {
             expect(mockConnection.write.query.lastCall.args[0]).to.match(/"currentStreakStartDate" = NULL/);
         });
     });
+    // #3491: the metadata column arrives with a migration that runs after the rollout.
+    describe('createHistoryEntry', () => {
+        const REPAIR_ROW = {
+            streakId: STREAK_ID,
+            userId: 'user-1',
+            eventType: 'repaired',
+            eventDate: '2026-12-15',
+            streakBefore: 1,
+            streakAfter: 13,
+            metadata: { source: 'plus' },
+        };
+
+        it('serializes metadata as JSON', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.createHistoryEntry(REPAIR_ROW);
+
+            const sql: string = mockConnection.write.query.firstCall.args[0];
+            expect(sql).to.contain('"metadata"');
+            expect(sql).to.contain('{"source":"plus"}');
+        });
+
+        it('writes the row again without metadata while the column does not exist yet', async () => {
+            const { store, mockConnection } = buildStore();
+            const missingColumn = Object.assign(new Error('column "metadata" does not exist'), { code: '42703' });
+            mockConnection.write.query.onFirstCall().rejects(missingColumn);
+
+            await store.createHistoryEntry(REPAIR_ROW);
+
+            expect(mockConnection.write.query.calledTwice).to.equal(true);
+            const retrySql: string = mockConnection.write.query.secondCall.args[0];
+            expect(retrySql).to.contain("'repaired'");
+            expect(retrySql).to.not.contain('"metadata"');
+        });
+
+        it('does not swallow any other write error', async () => {
+            const { store, mockConnection } = buildStore();
+            mockConnection.write.query.rejects(Object.assign(new Error('connection reset'), { code: 'ECONNRESET' }));
+
+            let caught: any;
+            await store.createHistoryEntry(REPAIR_ROW).catch((err) => { caught = err; });
+
+            expect(caught?.code).to.equal('ECONNRESET');
+            expect(mockConnection.write.query.calledOnce).to.equal(true);
+        });
+    });
+
+    describe('recordBroken / recordFreezeEarned', () => {
+        it('records a break with the old length and a streak of 0 after it', async () => {
+            const { store } = buildStore();
+            const create = sinon.stub(store, 'createHistoryEntry').resolves({});
+
+            await store.recordBroken(STREAK_ID, 'user-1', 'checkin-1', '2026-12-15', 9);
+
+            expect(create.firstCall.args[0]).to.deep.equal({
+                streakId: STREAK_ID,
+                userId: 'user-1',
+                checkinId: 'checkin-1',
+                eventType: 'broken',
+                eventDate: '2026-12-15',
+                streakBefore: 9,
+                streakAfter: 0,
+            });
+        });
+
+        it('records an earned freeze with its milestone and the pool after the grant', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.recordFreezeEarned(STREAK_ID, 'user-1', 'checkin-1', '2026-12-15', 7, 7, 2);
+
+            const sql: string = mockConnection.write.query.firstCall.args[0];
+            expect(sql).to.contain("'freeze_earned'");
+            expect(sql).to.contain('{"freezesAfter":2}');
+        });
+    });
 });
