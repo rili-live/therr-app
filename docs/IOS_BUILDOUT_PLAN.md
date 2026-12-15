@@ -119,7 +119,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Waits on the renewal: a free personal team cannot sign the Debug entitlements |
-| IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-14: taps route from background and killed states, and foreground pushes are kept in Notification Center. Real APNs waits on IOS-17 |
+| IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-15: taps route from background and killed states, and a push that arrives in the foreground is kept in Notification Center and routes from there. Only real APNs is left, and it waits on IOS-17 |
 
 ### Phase 1c: keep it from rotting
 
