@@ -125,7 +125,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-10 | #3219 | G | ☐ | any + decision | IOS-05 | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
+| IOS-10 | #3219 | G | ◐ | any + decision | IOS-05 | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
 
 ### Phase 2: Friends with Habits on iOS
 
@@ -271,7 +271,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | Habits iOS bundle id | (recommended `com.therr.habits`) | | IOS-11 |
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
-| iOS CI compile gate | (recommended macOS simulator job) | | IOS-10 |
+| iOS CI compile gate | GitHub Actions, unsigned simulator Debug build, only when native inputs change (`.github/workflows/ios-compile.yml`). Chosen over a CircleCI macOS job because the repo is public, so GitHub's macOS runners are free, and its path filters keep a Mac from starting on other changes | 2026-12-15 | IOS-10 |
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |

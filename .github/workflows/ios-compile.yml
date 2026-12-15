@@ -1,0 +1,110 @@
+# Compiles the iOS app for the simulator whenever something that can break the native build
+# changes. Nothing else does: CircleCI's mobile checks are all JavaScript, and EAS only builds
+# Android. See docs/IOS_BUILDOUT_PLAN.md (IOS-10, #3219).
+#
+# This runs on GitHub Actions and not CircleCI because the repo is public, which makes the macOS
+# runners free, and because path filters here keep a Mac from starting at all on other changes.
+#
+# It uses no secrets and signs nothing. A Debug simulator build also skips the JavaScript bundle,
+# so the root node_modules and the compiled shared libraries are not needed.
+name: iOS compile
+
+on:
+    pull_request:
+        paths: &native_inputs
+            - .github/workflows/ios-compile.yml
+            - .nvmrc
+            - TherrMobile/ios/**
+            - '!TherrMobile/ios/push-payloads/**'
+            - TherrMobile/patches/**
+            - TherrMobile/package.json
+            - TherrMobile/package-lock.json
+            - TherrMobile/react-native.config.js
+            - TherrMobile/firebase.json
+            - TherrMobile/Gemfile
+            - TherrMobile/Gemfile.lock
+            - TherrMobile/.ruby-version
+    # Work also reaches these branches without a pull request.
+    push:
+        branches:
+            - general
+            - niche/**
+        paths: *native_inputs
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ios-compile-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    ios_simulator_build:
+        runs-on: macos-26
+        timeout-minutes: 90
+        env:
+            # The version the app is developed with (docs/IOS_BUILDOUT_PLAN.md § Build log). Pinned
+            # because the image's default moves, and a new Xcode has broken this build before.
+            DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+        defaults:
+            run:
+                working-directory: TherrMobile
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version-file: .nvmrc
+                  cache: npm
+                  cache-dependency-path: TherrMobile/package-lock.json
+
+            # Reads TherrMobile/.ruby-version, and installs CocoaPods from Gemfile.lock.
+            - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+              with:
+                  bundler-cache: true
+                  working-directory: TherrMobile
+
+            - name: Install mobile dependencies and apply patches
+              run: npm ci
+
+            # Xcode copies this file into the app, so it has to exist. Nothing reads its values
+            # until the app runs.
+            - name: Use the example Firebase plist
+              run: cp ../_bin/firebase/therr/GoogleService-Info.example.plist ios/GoogleService-Info.plist
+
+            - name: Install pods
+              run: npm run ios:pod:install
+
+            - name: Check that Podfile.lock is up to date
+              run: |
+                  if ! git diff --exit-code -- ios/Podfile.lock; then
+                      echo "::error file=TherrMobile/ios/Podfile.lock::Podfile.lock does not match package.json. Run 'npm install && npm run ios:pod:install' in TherrMobile on a Mac and commit the lockfile."
+                      exit 1
+                  fi
+
+            - name: Build for the simulator
+              run: |
+                  set -o pipefail
+                  xcodebuild build \
+                      -workspace ios/Therr.xcworkspace \
+                      -scheme Therr_Debug \
+                      -configuration Debug \
+                      -destination 'generic/platform=iOS Simulator' \
+                      -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+                      ARCHS=arm64 \
+                      CODE_SIGNING_ALLOWED=NO \
+                      COMPILER_INDEX_STORE_ENABLE=NO \
+                      | tee "$RUNNER_TEMP/xcodebuild.log" \
+                      | xcbeautify --quiet --renderer github-actions
+
+            - name: Keep the full build log
+              if: failure()
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              with:
+                  name: xcodebuild-log
+                  path: ${{ runner.temp }}/xcodebuild.log
+                  if-no-files-found: ignore
+                  retention-days: 7
