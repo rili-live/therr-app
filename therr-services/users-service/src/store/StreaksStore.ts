@@ -35,7 +35,24 @@ export interface ICreateStreakHistoryParams {
     streakBefore: number;
     streakAfter: number;
     milestoneReached?: number;
+    /** Event detail with no column of its own, e.g. a repair's `source` (#3491). */
+    metadata?: Record<string, unknown>;
 }
+
+/**
+ * Streak history event types written by the streak economy's measurement (#3491). The older
+ * types (`completed`, `missed`, `grace_used`, `milestone_reached`, `repaired`) are written as
+ * literals at their call sites. Every reader filters on the types it knows, so a new type is
+ * inert for them.
+ */
+export const STREAK_BROKEN_EVENT = 'broken';
+export const STREAK_FREEZE_EARNED_EVENT = 'freeze_earned';
+
+/** Where a repaired streak's restore came from. Only `plus` exists today. */
+export type StreakRepairSource = 'plus' | 'earn-back' | 'consumable';
+
+/** Postgres `undefined_column`. */
+const PG_UNDEFINED_COLUMN = '42703';
 
 export default class StreaksStore {
     db: IConnection;
@@ -369,14 +386,34 @@ export default class StreaksStore {
             .then((response) => response.rows);
     }
 
+    /**
+     * `metadata` arrived with migration 20261215000001, and migrations run after the rollout.
+     * Until that one has run, a row carrying metadata is written again without it rather than
+     * failing: the `repaired` row is what makes a repair once-per-break, so losing it would let
+     * the same break be repaired twice.
+     */
     createHistoryEntry(params: ICreateStreakHistoryParams) {
-        const queryString = knexBuilder
-            .insert(params)
-            .into(STREAK_HISTORY_TABLE_NAME)
-            .returning('*')
-            .toString();
+        const insert = (row: ICreateStreakHistoryParams) => {
+            const queryString = knexBuilder
+                .insert(row.metadata ? { ...row, metadata: JSON.stringify(row.metadata) } : row)
+                .into(STREAK_HISTORY_TABLE_NAME)
+                .returning('*')
+                .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows[0]);
+            return this.db.write.query(queryString).then((response) => response.rows[0]);
+        };
+
+        if (!params.metadata) {
+            return insert(params);
+        }
+
+        return insert(params).catch((err: any) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
+            const { metadata, ...withoutMetadata } = params;
+            return insert(withoutMetadata);
+        });
     }
 
     recordCompletion(streakId: string, userId: string, checkinId: string, eventDate: string, streakBefore: number, streakAfter: number) {
@@ -399,6 +436,49 @@ export default class StreaksStore {
             eventDate,
             streakBefore,
             streakAfter: 0,
+        });
+    }
+
+    /**
+     * One row per streak that ends: a check-in after a gap the freezes could not cover reset a
+     * non-zero streak. Written beside the `missed` row, which the repair and pledge rules read;
+     * this one exists so the streak survival curve (#3492) can count breaks by length.
+     *
+     * A streak that lapses with no later check-in is never reset, so it writes nothing here;
+     * the survival query infers those from `lastCompletedDate` and the cadence instead.
+     */
+    recordBroken(streakId: string, userId: string, checkinId: string, eventDate: string, streakBefore: number) {
+        return this.createHistoryEntry({
+            streakId,
+            userId,
+            checkinId,
+            eventType: STREAK_BROKEN_EVENT,
+            eventDate,
+            streakBefore,
+            streakAfter: 0,
+        });
+    }
+
+    /** A freeze granted at a 7+ day milestone. `milestoneReached` carries the milestone. */
+    recordFreezeEarned(
+        streakId: string,
+        userId: string,
+        checkinId: string,
+        eventDate: string,
+        currentStreak: number,
+        milestoneReached: number,
+        freezesAfter: number,
+    ) {
+        return this.createHistoryEntry({
+            streakId,
+            userId,
+            checkinId,
+            eventType: STREAK_FREEZE_EARNED_EVENT,
+            eventDate,
+            streakBefore: currentStreak,
+            streakAfter: currentStreak,
+            milestoneReached,
+            metadata: { freezesAfter },
         });
     }
 

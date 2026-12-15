@@ -221,6 +221,18 @@ spec:
         # "Test account content cleaned up" logs show nothing worth keeping.
         - name: TEST_ACCOUNT_CLEANUP_ENABLED
           value: "false"
+        # Google Play closed-testing testers (src/utilities/testUserDetection.ts).
+        # A signup from one of these emails gets main.users."isTestUser" = true,
+        # a label for reports that changes no behaviour (unlike
+        # TEST_ACCOUNT_EMAILS above). Comma-separated. Held in a Secret because
+        # these are real people's personal emails; optional so pods start, with
+        # no testers labelled, until the secret exists.
+        - name: PLAY_CLOSED_TESTER_EMAILS
+          valueFrom:
+            secretKeyRef:
+              name: play-closed-tester-emails
+              key: PLAYCLOSEDTESTEREMAILS
+              optional: true
         - name: REDIS_PUB_HOST
           value: "redis-cluster-ip-service"
         - name: REDIS_PUB_PORT

@@ -94,6 +94,8 @@ describe('POST /habits/streaks/:id/repair', () => {
         expect(res.statusCode).to.equal(200);
         expect(repairStub.firstCall.args).to.deep.equal(['streak-1', 1, 13, 13]);
         expect(historyEntryStub.firstCall.args[0].eventType).to.equal('repaired');
+        // #3491: a repair names where it came from, so the readiness report can tell Plus from later sources.
+        expect(historyEntryStub.firstCall.args[0].metadata).to.deep.equal({ source: 'plus' });
     });
 
     it('answers 409 when a concurrent repair already won', async () => {

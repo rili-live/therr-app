@@ -417,6 +417,61 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         expect(baseXpPaid(), 'the redo paid base XP again').to.equal(0);
     });
 
+    // #3514: proof XP used to be keyed to the check-in row, so an undo (which deletes the row) and
+    // a redo with the same note paid it again. It is keyed to the habit day in the ledger now.
+    it('pays proof XP once per habit and day when a check-in with a note is undone and redone', async () => {
+        const streak = {
+            currentStreak: 2, longestStreak: 2, lastCompletedDate: YESTERDAY, gracePeriodDays: 1, graceDaysUsed: 0,
+        };
+        const note = 'Ran 5k before work';
+        const flush = () => new Promise((resolve) => { setImmediate(resolve); });
+        // The ledger as Postgres keeps it: one total per (user, habit, kind, period), outliving the check-in.
+        const ledger = new Map<string, number>();
+        const fakeClaimUpTo = async (params: any) => {
+            const key = [params.userId, params.habitGoalId, params.kind, params.periodKey].join('|');
+            const paid = ledger.get(key) || 0;
+            if (params.xp <= paid) {
+                return 0;
+            }
+            ledger.set(key, params.xp);
+            return params.xp - paid;
+        };
+        const proofXpPaid = () => incrementPoints.getCalls()
+            .filter((call) => call.args[3] === LeaderboardXpValues.proofNote).length;
+        const checkInWithNote = async (checkinId: string) => {
+            setup({ checkinDate: TODAY, contributedToStreak: false, streak });
+            (Store.habitCheckins.createOrUpdate as sinon.SinonStub).resolves({
+                id: checkinId,
+                userId: USER_ID,
+                habitGoalId: GOAL_ID,
+                scheduledDate: TODAY,
+                localDate: TODAY,
+                status: 'completed',
+                notes: note,
+                contributedToStreak: false,
+                proofXpAwarded: 0,
+            } as any);
+            const claimUpTo = sinon.stub(Store.checkinXpAwards, 'claimUpTo').callsFake(fakeClaimUpTo);
+            const captured = await callHandler(TODAY, { notes: note });
+            await flush();
+            return { captured, claimUpTo };
+        };
+
+        const first = await checkInWithNote('checkin-1');
+        expect(first.captured.statusCode).to.equal(201);
+        expect(first.claimUpTo.firstCall.args[0]).to.include({
+            userId: USER_ID, habitGoalId: GOAL_ID, kind: 'proof', periodKey: TODAY, xp: LeaderboardXpValues.proofNote,
+        });
+        expect(proofXpPaid(), 'the first check-in should pay proof XP').to.equal(1);
+
+        // Undo deleted checkin-1; the redo is a new row that was never paid for its proof.
+        sinon.restore();
+        const redone = await checkInWithNote('checkin-2');
+        expect(redone.captured.statusCode).to.equal(201);
+        expect(redone.claimUpTo.calledOnce).to.equal(true);
+        expect(proofXpPaid(), 'the redo paid proof XP again').to.equal(0);
+    });
+
     it('pays no base check-in XP when the ledger claim fails', async () => {
         setup({
             checkinDate: TODAY,
