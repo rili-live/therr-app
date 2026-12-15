@@ -2364,17 +2364,33 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             ? this.translate('pages.habits.streakRepair.title', { count: streakBefore, habitName })
             : this.translate('pages.habits.streakRepair.titleNoHabit', { count: streakBefore });
         const hours = getRepairHoursLeft(pendingStreakRepair);
+        const isPlus = this.isHabitsPlusEntitled();
+        // The repair-card funnel (#3494): view → tap → paywall → purchase → repair, readable
+        // by streak length, which is what a broken streak is worth to the person who lost it.
+        const eventParams = {
+            userId: this.props.user?.details?.id,
+            streakLength: streakBefore,
+            isPlus,
+        };
+        // One impression per broken streak, however often the dashboard remounts.
+        const impressionKey = String(pendingStreakRepair.streakId);
 
-        if (this.isHabitsPlusEntitled()) {
+        if (isPlus) {
             return (
                 <UpgradeNudgeCard
                     source="streak-repair"
                     nudgeVariant="repair"
+                    eventParams={eventParams}
+                    impressionKey={impressionKey}
                     isStatus
                     title={title}
                     body={this.translate('pages.habits.streakRepair.plusBody', { hours })}
                     onPress={this.handleRepairStreak}
-                    onDismiss={this.dismissStreakRepairOffer}
+                    onDismiss={() => {
+                        // No UpsellGate on this path (it is not an ask), so nothing else records it.
+                        logAppEvent('habits_upgrade_nudge_dismiss', { ...eventParams, source: 'streak-repair' });
+                        this.dismissStreakRepairOffer();
+                    }}
                     dismissLabel={this.translate('pages.habits.upgradeNudge.dismiss')}
                     themeHabits={this.themeHabits}
                 />
@@ -2391,6 +2407,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     <UpgradeNudgeCard
                         source="streak-repair"
                         nudgeVariant="repair"
+                        eventParams={eventParams}
+                        impressionKey={impressionKey}
                         title={title}
                         body={this.translate('pages.habits.streakRepair.freeBody', { hours })}
                         onPress={() => navigation.navigate('UpgradePaywall', {

@@ -216,6 +216,8 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
             userId: this.props.user?.details?.id,
             source: this.getSource(),
             reason: this.props.route?.params?.reason,
+            // Set only when the streak-repair card sent them (#3494); dropped otherwise.
+            streakLength: this.props.route?.params?.repairStreakBefore,
         });
 
         Promise.all([
