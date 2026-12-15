@@ -28,6 +28,10 @@ const texts = (component: renderer.ReactTestRenderer) => component.root
     .findAll((node: any) => typeof node.props?.children === 'string')
     .map((node: any) => node.props.children);
 
+// Each row schedules a real undo-window timer of up to ~5 minutes. Unmount every row after its
+// test so that timer is cleared, rather than firing after this suite's environment is torn down.
+const mounted: renderer.ReactTestRenderer[] = [];
+
 const render = (props: Partial<React.ComponentProps<typeof DoneHabitRow>> = {}) => {
     let component: renderer.ReactTestRenderer;
     act(() => {
@@ -47,6 +51,7 @@ const render = (props: Partial<React.ComponentProps<typeof DoneHabitRow>> = {}) 
             />,
         );
     });
+    mounted.push(component!);
     return component!;
 };
 
@@ -56,6 +61,8 @@ const render = (props: Partial<React.ComponentProps<typeof DoneHabitRow>> = {}) 
  */
 describe('DoneHabitRow', () => {
     afterEach(() => {
+        act(() => { mounted.forEach((component) => component.unmount()); });
+        mounted.length = 0;
         jest.useRealTimers();
     });
 
