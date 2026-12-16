@@ -26,7 +26,7 @@ const path = require('path');
 const { execFileSync, spawnSync, spawn } = require('child_process');
 const {
     NICHE_ANDROID_APPS, EAS_ACTIVE, LEDGER_TAG_RE, ledgerTagName,
-    parseGradleVersion, assessVersion, decideReleasePath, manifestProblems,
+    parseGradleVersion, assessVersion, decideReleasePath, manifestProblems, ledgerTagPreflight, ledgerTagAfterSubmit,
 } = require('./lib/niche-android-release');
 
 const REPO = path.resolve(__dirname, '..');
@@ -142,6 +142,12 @@ const easBuildsForRelease = (app, sha, versionCode) => {
     easBuilds(app, ['--git-commit-hash', sha]).forEach((b) => byId.set(b.id, b));
     easBuilds(app, ['--app-build-version', String(versionCode)]).forEach((b) => byId.set(b.id, b));
     return [...byId.values()];
+};
+
+// The commit a local tag points at, or null when there is no such local tag.
+const localTagCommit = (tag) => {
+    const r = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`], { cwd: REPO, encoding: 'utf8' });
+    return r.status === 0 ? r.stdout.trim() : null;
 };
 
 const ledgerTags = (app) => {
@@ -388,14 +394,20 @@ const readProps = (file) => {
 const assertNobodyElseUploads = (app, sha, versionCode) => {
     const live = easBuildsForRelease(app, sha, versionCode).find((b) => EAS_ACTIVE.includes(b.status) || b.status === 'FINISHED');
     if (live) throw new Blocked(`EAS build ${live.id} for versionCode ${versionCode} is ${live.status} — EAS is uploading it; don't build locally`);
-    if (ledgerTags(app).includes(versionCode)) {
-        throw new Blocked(`tag ${ledgerTagName(app, versionCode)} exists — versionCode ${versionCode} was already uploaded locally`);
-    }
+    const tag = ledgerTagName(app, versionCode);
+    const verdict = ledgerTagPreflight({ tag, onOrigin: ledgerTags(app).includes(versionCode), localCommit: localTagCommit(tag) });
+    if (!verdict.ok) throw new Blocked(verdict.message);
 };
 
 const verifyAab = (app, expected, builtAfter = 0) => {
     if (!fs.existsSync(AAB_PATH)) throw new Blocked(`no AAB at ${AAB_PATH} — run build first`);
     if (fs.statSync(AAB_PATH).mtimeMs < builtAfter) throw new Blocked('the AAB on disk predates this build — Gradle did not write it');
+    // `submit` can run on an AAB built earlier, and a `./gradlew clean`, an AGP upgrade that
+    // moves the intermediate, or an AAB copied from another machine leaves no manifest (#2995).
+    if (!fs.existsSync(MERGED_MANIFEST)) {
+        throw new Blocked(`no merged manifest at ${MERGED_MANIFEST}, so the AAB's package and version can't be checked — `
+            + 're-run build to produce both together');
+    }
     const manifest = fs.readFileSync(MERGED_MANIFEST, 'utf8');
     const got = {
         applicationId: /package="([^"]+)"/.exec(manifest)?.[1],
@@ -550,15 +562,37 @@ const runSubmit = (app, shaArg) => {
     // Ledger tag: the record that this versionCode was uploaded from a machine, not EAS.
     // A tag push carries no code and CircleCI has no tag filters, so the pre-push test gate
     // has nothing to check — skipping it is the legitimate exception.
+    // Play already has the build from here on, so nothing below may throw (#2994): every
+    // failure is a WARN that says the upload succeeded.
     const tag = ledgerTagName(app, expected.versionCode);
-    git('tag', '-a', tag, sha, '-m', `${app.displayName} ${expected.versionName} (${expected.versionCode}) — built locally, `
-        + `uploaded to the Play internal track as a draft${submissionUrl ? `\n\nEAS submission: ${submissionUrl}` : ''}`);
-    const pushed = spawnSync('git', ['push', '--no-verify', 'origin', `refs/tags/${tag}`], { cwd: REPO, encoding: 'utf8' });
-    if (pushed.status !== 0) note(`  WARN: submitted, but pushing ledger tag ${tag} failed — push it by hand:\n${pushed.stderr}`);
+    let tagPushed = false;
+    try {
+        const existing = localTagCommit(tag);
+        const action = ledgerTagAfterSubmit({ localCommit: existing, sha });
+        if (action === 'conflict') {
+            note(`  WARN: submitted (versionCode ${expected.versionCode} is on Play), but local tag ${tag} points at `
+                + `${existing.slice(0, 9)}, not ${sha.slice(0, 9)}. Check which commit was uploaded, then fix the tag `
+                + 'and push it by hand.');
+        } else {
+            if (action === 'create') {
+                git('tag', '-a', tag, sha, '-m', `${app.displayName} ${expected.versionName} (${expected.versionCode}) — built locally, `
+                    + `uploaded to the Play internal track as a draft${submissionUrl ? `\n\nEAS submission: ${submissionUrl}` : ''}`);
+            }
+            const pushed = spawnSync('git', ['push', '--no-verify', 'origin', `refs/tags/${tag}`], { cwd: REPO, encoding: 'utf8' });
+            tagPushed = pushed.status === 0;
+            if (!tagPushed) {
+                note(`  WARN: submitted (versionCode ${expected.versionCode} is on Play), but pushing ledger tag ${tag} failed — `
+                    + `push it by hand: git push --no-verify origin refs/tags/${tag}\n${pushed.stderr}`);
+            }
+        }
+    } catch (e) {
+        note(`  WARN: submitted (versionCode ${expected.versionCode} is on Play), but recording ledger tag ${tag} failed: `
+            + `${e.message}\n  Create and push it by hand, or a later run can't tell that this versionCode was uploaded.`);
+    }
 
     log(`  Submitted. ${submissionUrl || ''}\n  Ledger tag: ${tag}`);
     return {
-        mergeSha: sha, versionCode: expected.versionCode, versionName: expected.versionName, submissionUrl, tag, tagPushed: pushed.status === 0,
+        mergeSha: sha, versionCode: expected.versionCode, versionName: expected.versionName, submissionUrl, tag, tagPushed,
     };
 };
 
