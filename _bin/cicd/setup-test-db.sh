@@ -102,7 +102,7 @@ until docker run --rm --network therr-ci-network redis:7-alpine redis-cli -h red
 done
 
 RETRY_COUNT=0
-until docker run --rm --network therr-ci-network postgres:15-alpine pg_isready -h postgres-ci -p 5432 -U therr > /dev/null 2>&1; do
+until docker run --rm --network therr-ci-network postgres:17-alpine pg_isready -h postgres-ci -p 5432 -U therr > /dev/null 2>&1; do
   RETRY_COUNT=$((RETRY_COUNT + 1))
   if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
     printMessageError "Network connectivity to postgres-ci failed"
