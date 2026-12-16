@@ -30,6 +30,13 @@ import {
     lastChanceNudgeDedupeKey,
 } from '../utilities/checkinNudgeRollup';
 import { resolveReminderSchedule } from '../utilities/localReminderSchedule';
+import {
+    countLearnedReminderTimeUse,
+    emptyLearnedReminderTimeCounters,
+    ILearnedReminderTimeCounters,
+    loadLearnedReminderTimes,
+    withLearnedReminderTimes,
+} from './helpers/learnedReminderTimes';
 import { isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
 import { liveStreakCountForNudge } from './helpers/liveStreakRead';
 import { createNameResolvers } from '../utilities/notificationNames';
@@ -322,6 +329,10 @@ interface IDigestCountersWithRecap extends IDigestCounters {
     // Nested for the same reason. The lapsed-user back-off, the comeback ladder and the
     // first-checkin / day-two messages — see helpers/retentionMessaging.ts.
     retention: IRetentionCounters;
+    // Nested for the same reason. Learned reminder times (#3155 Phase 1a): how many check-in
+    // nudges used a time learned from the user's check-in history, and whether the history read
+    // failed. See helpers/learnedReminderTimes.ts. All zero while the flag is off.
+    learnedReminderTime: ILearnedReminderTimeCounters;
     // Nested for the same reason. Play subscription expiry/refund reconcile — see
     // helpers/subscriptionReconcile.ts (#3274). Null when Play billing is not configured.
     billingReconcile: IBillingReconcileCounters | null;
@@ -443,6 +454,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         podiumWithinReach: { ...EMPTY_PODIUM_WITHIN_REACH_COUNTERS },
         demotionRisk: { ...EMPTY_DEMOTION_RISK_COUNTERS },
         retention: emptyRetentionCounters(),
+        learnedReminderTime: emptyLearnedReminderTimeCounters(),
         billingReconcile: null,
         pactsEvaluated: 0,
         pactsExpired: 0,
@@ -1631,6 +1643,16 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // disagree by a minute for no reason.
         const decidedAt = new Date();
 
+        // Learned reminder times (#3155 Phase 1a), for the treatment bucket only. Off by flag, this
+        // reads nothing and returns {}; on, a failed read also returns {} and everyone keeps the
+        // default times.
+        const learnedTimes = await loadLearnedReminderTimes(
+            nudgeRows.map((row) => row.userId),
+            reminderPreferences,
+            decidedAt,
+            counters.learnedReminderTime,
+        );
+
         // With the hourly morning pass on (#3155), the check-in nudge keys carry the user's *local*
         // date, the same keys that pass writes. A user it already reached in their own 04:00 hour
         // then collides on the queue's UNIQUE constraint and gets no second row; a user it missed
@@ -1687,7 +1709,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             }
             const variant = retentionDecision.action === 'push' ? retentionDecision.variant : undefined;
 
-            const schedule = resolveReminderSchedule(preferences, decidedAt, { jitterSeed: row.userId });
+            const schedule = resolveReminderSchedule(
+                withLearnedReminderTimes(preferences, learnedTimes[row.userId]),
+                decidedAt,
+                { jitterSeed: row.userId },
+            );
+            countLearnedReminderTimeUse(schedule, learnedTimes[row.userId], counters.learnedReminderTime);
             if (schedule.usedFallbackTimeZone) {
                 counters.usersWithoutTimezone += 1;
             }
@@ -2006,6 +2033,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 podiumWithinReach: JSON.stringify(counters.podiumWithinReach),
                 demotionRisk: JSON.stringify(counters.demotionRisk),
                 retention: JSON.stringify(counters.retention),
+                learnedReminderTime: JSON.stringify(counters.learnedReminderTime),
                 'pushNotification.brandVariation': String(brand),
             },
         });

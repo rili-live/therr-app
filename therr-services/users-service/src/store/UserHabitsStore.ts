@@ -24,6 +24,15 @@ const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
  */
 export type UserHabitStatus = 'active' | 'archived';
 
+/** One row of `getCheckinDaySamples`. */
+export interface ICheckinDaySampleRow {
+    userId: string;
+    /** YYYY-MM-DD. */
+    localDate: string;
+    firstCompletedAt: Date;
+    lastCompletedAt: Date;
+}
+
 /** Narrows `getActiveForReminders` to users whose saved zone is at `localHour` on its `today`. */
 export interface IReminderLocalHourWindow {
     at: Date;
@@ -878,6 +887,34 @@ export default class UserHabitsStore {
             };
             return acc;
         }, {} as Record<string, IUserHabitNotificationPreferences>));
+    }
+
+    /**
+     * Per-(user, local day) first and last completed check-in since `sinceLocalDate`, for the
+     * learned reminder time (`utilities/checkinTimeProfile.ts`, #3155). At most ~29 rows a user,
+     * served by the ("userId", "localDate") index. `localDate` comes back as text so node-pg's
+     * `date` parsing cannot shift it by the server's own zone.
+     */
+    getCheckinDaySamples(userIds: string[], sinceLocalDate: string): Promise<ICheckinDaySampleRow[]> {
+        if (!userIds.length) {
+            return Promise.resolve([]);
+        }
+        const queryString = knexBuilder
+            .select(
+                'userId',
+                knexBuilder.raw('"localDate"::text AS "localDate"'),
+                knexBuilder.raw('MIN("completedAt") AS "firstCompletedAt"'),
+                knexBuilder.raw('MAX("completedAt") AS "lastCompletedAt"'),
+            )
+            .from(HABIT_CHECKINS_TABLE_NAME)
+            .whereIn('userId', userIds)
+            .where('localDate', '>=', sinceLocalDate)
+            .where('status', '=', 'completed')
+            .whereNotNull('completedAt')
+            .groupBy('userId', 'localDate')
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
     }
 
     delete(id: string, userId: string) {
