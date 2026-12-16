@@ -134,6 +134,12 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 - [ ] Email returns by campaign (#3286): once the build with `email_open_app` is live, read the event in GA4 by `utm_campaign` (comeback, first-checkin, day-two, fresh-start, first-habit-nudge) for the first two weeks, against the `emailed` counters in the digest log. Also confirm on a phone without the app that a retention email's button lands on the Play listing, and on a desktop that it opens the habit in the web app.
 - [ ] Live streaks (#3285): after the users-service deploy, open a lapsed test account's dashboard and confirm a streak past its freezes reads 0 (no "12-day streak" card), and that the next digest log shows no `streak-at-risk` row for it.
 
+## Learned reminder times (added 2026-12-16, docs/FEATURES.md → Local-time reminders, #3155)
+
+- [ ] After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
+- [ ] The day after: the `Habits digest complete` and `Hourly morning pass complete` log lines carry `learnedReminderTime` counters. `remindersEveningLearned` should be non-zero, and `learnedProfileReadFailed` should stay 0. A non-zero `learnedProfileReadFailed` means everyone fell back to the defaults.
+- [ ] **3–4 week read-out (design doc §8).** Treatment vs control: share of nudged user-days with ≥1 check-in that local day; freshness-gate suppression of the morning slot; last chance → check-in within 2 h; and the guardrail, users turning off `settingsPushHabitReminders`. Record on #3155. Any rise in turn-offs in treatment is a stop signal.
+
 ## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
 
 - [x] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). _(On 2026-12-01 via PR #3335, in `k8s/prod/users-service-deployment.yaml`.)_ It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
@@ -2631,9 +2637,10 @@ have checked in and well before night owls do. Learn each user's typical first a
 time and place the nudges relative to them. Precedence: explicit setting > learned > default.
 Decided: every user keeps a morning nudge (D1), and check-in history never moves quiet hours (D2).
 
-- [ ] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
-      `localReminderSchedule.ts`, digest wiring behind `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters.
-      The evening half works on the current once-daily digest.
+- [x] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
+      `localReminderSchedule.ts`, wiring into both the daily digest and the hourly morning pass behind
+      `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters. Shipped dark 2026-12-16; flag flip and read-out
+      in § Learned reminder times.
 - [x] Phase 1b — hourly morning pass. Built in-process instead of as a scheduler slot, so no
       cross-repo change: `handlers/helpers/hourlyMorningPass.ts`, an hourly tick in users-service under
       `pg_try_advisory_lock`, behind `HABIT_HOURLY_MORNING_PASS_ENABLED`. It decides the check-in nudge
