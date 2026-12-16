@@ -14,6 +14,8 @@
  *   7. Weekly engaged      the north-star metric: distinct users with a completed check-in per ISO
  *                          week, last 12 weeks, split new / retained / resurrected and paired / solo
  *   8. Revenue             lifetime and subscription purchases by cohort accounts
+ *   9. Streak survival     share of daily-habit streak runs reaching day 1..60, solo vs pact, and the
+ *                          days where the most runs end (#3492, placing checkpoint rewards)
  *
  * USAGE (from the repo root)
  *
@@ -338,6 +340,87 @@ const SECTIONS = [
                    round(COALESCE(sum("priceAmountMicros"), 0) / 1000000.0, 2),
                    COALESCE(string_agg(DISTINCT "priceCurrencyCode", ','), '-')
             FROM sb
+        `,
+    },
+    {
+        // IAP-02 (#3492): on which day do habit streaks end? Places the checkpoint rewards
+        // (Phase 1 of the streak economy, #3490) just before the real drop-off days.
+        key: 'streakSurvival',
+        title: '9. Streak survival (daily habits: share of streak runs that reach day N)',
+        note: 'A run is one streak from its first check-in to the check-in that reset it (the `missed` '
+            + 'history row; a repair within 3 days undoes that end). `eligible` = runs that reached day N or '
+            + 'have ended, so a live 5-day run does not count against day 6. A run with no reset is ended '
+            + 'when its habit is archived or not completed for 3+ days (approximate: a freeze can still '
+            + 'cover that gap). `ended_after` = ended runs whose last day was N; `drop_pct` = those as a '
+            + 'share of runs that reached N, so the highest `drop_pct` rows are the drop-off days. `pact` = '
+            + 'a streak on a habit in a non-solo pact. Weekly and custom cadences are left out.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL}),
+            s AS (
+                SELECT st.id, st."lastCompletedDate", COALESCE(st."isActive", true) AS is_active,
+                       (st."pactId" IS NOT NULL AND NOT COALESCE(p."isSolo", false)) AS is_pact
+                FROM habits.streaks st
+                JOIN cohort ON cohort.id = st."userId"
+                JOIN habits.habit_goals g ON g.id = st."habitGoalId" AND g."frequencyType" = 'daily'
+                LEFT JOIN habits.pacts p ON p.id = st."pactId"
+            ),
+            ev AS (
+                SELECT h.id, h."streakId", h."eventType", h."eventDate", h."streakAfter", h."createdAt"
+                FROM habits.streak_history h
+                JOIN s ON s.id = h."streakId"
+                WHERE h."eventType" IN ('completed', 'missed', 'repaired')
+            ),
+            flagged AS (
+                SELECT e.*,
+                       (e."eventType" = 'missed' AND NOT EXISTS (
+                           SELECT 1 FROM ev r
+                           WHERE r."streakId" = e."streakId" AND r."eventType" = 'repaired'
+                             AND r."createdAt" > e."createdAt" AND r."eventDate" <= e."eventDate" + 3
+                       )) AS ends_run,
+                       -- The reset's missed row is written before the check-in's completed row;
+                       -- the rank keeps that order if both carry one transaction's timestamp.
+                       CASE e."eventType" WHEN 'missed' THEN 0 WHEN 'completed' THEN 1 ELSE 2 END AS type_rank
+                FROM ev e
+            ),
+            numbered AS (
+                SELECT "eventType", "streakId", "streakAfter",
+                       sum(CASE WHEN ends_run THEN 1 ELSE 0 END)
+                           OVER (PARTITION BY "streakId" ORDER BY "createdAt", type_rank, id) AS run_no
+                FROM flagged
+            ),
+            runs AS (
+                SELECT "streakId", run_no, max("streakAfter") AS len
+                FROM numbered
+                WHERE "eventType" IN ('completed', 'repaired')
+                GROUP BY "streakId", run_no
+            ),
+            last_run AS (SELECT "streakId", max(run_no) AS run_no FROM numbered GROUP BY "streakId"),
+            classified AS (
+                SELECT r.len, s.is_pact,
+                       (r.run_no < lr.run_no OR NOT s.is_active
+                           OR COALESCE(s."lastCompletedDate", CURRENT_DATE) < CURRENT_DATE - 2) AS ended
+                FROM runs r
+                JOIN last_run lr ON lr."streakId" = r."streakId"
+                JOIN s ON s.id = r."streakId"
+                WHERE r.len >= 1
+            ),
+            days AS (SELECT generate_series(1, 60) AS n)
+            SELECT d.n AS day,
+                   count(c.len) FILTER (WHERE c.len >= d.n OR c.ended) AS eligible,
+                   count(c.len) FILTER (WHERE c.len >= d.n) AS reached,
+                   round(100.0 * count(c.len) FILTER (WHERE c.len >= d.n)
+                       / NULLIF(count(c.len) FILTER (WHERE c.len >= d.n OR c.ended), 0), 1) AS reached_pct,
+                   round(100.0 * count(c.len) FILTER (WHERE c.len >= d.n AND NOT c.is_pact)
+                       / NULLIF(count(c.len) FILTER (WHERE (c.len >= d.n OR c.ended) AND NOT c.is_pact), 0), 1) AS solo_pct,
+                   round(100.0 * count(c.len) FILTER (WHERE c.len >= d.n AND c.is_pact)
+                       / NULLIF(count(c.len) FILTER (WHERE (c.len >= d.n OR c.ended) AND c.is_pact), 0), 1) AS pact_pct,
+                   count(c.len) FILTER (WHERE c.ended AND c.len = d.n) AS ended_after,
+                   round(100.0 * count(c.len) FILTER (WHERE c.ended AND c.len = d.n)
+                       / NULLIF(count(c.len) FILTER (WHERE c.len >= d.n), 0), 1) AS drop_pct
+            FROM days d
+            LEFT JOIN classified c ON true
+            GROUP BY d.n
+            ORDER BY d.n
         `,
     },
 ];

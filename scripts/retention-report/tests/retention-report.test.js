@@ -105,6 +105,26 @@ test('revenue reads both purchase tables through the cohort', () => {
     assert.match(section.sql, /JOIN cohort ON cohort\.id = s\."userId"/);
 });
 
+test('streak survival: daily-habit runs, split at a reset a repair did not undo, solo vs pact (#3492)', () => {
+    const section = SECTIONS.find((s) => s.key === 'streakSurvival');
+    assert.ok(section, 'streakSurvival section is missing');
+    assert.match(section.sql, /generate_series\(1, 60\)/);
+    assert.match(section.sql, /g\."frequencyType" = 'daily'/);
+    // A run ends at the reset's `missed` row, unless a repair restored it.
+    assert.match(section.sql, /e\."eventType" = 'missed' AND NOT EXISTS/);
+    assert.match(section.sql, /r\."eventType" = 'repaired'/);
+    // The missed row sorts before the completed row of the same check-in, even on a tied timestamp.
+    assert.match(section.sql, /ORDER BY "createdAt", type_rank, id/);
+    // A pact streak is one in a pact that is not solo.
+    assert.match(section.sql, /NOT COALESCE\(p\."isSolo", false\)/);
+    ['day', 'eligible', 'reached', 'reached_pct', 'solo_pct', 'pact_pct', 'ended_after', 'drop_pct'].forEach((column) => {
+        assert.match(section.sql, new RegExp(`AS ${column}\\b`), column);
+    });
+    assert.doesNotThrow(() => assertNoPii('streakSurvival', [{
+        day: 3, eligible: 40, reached: 31, reached_pct: '77.5', solo_pct: '70.0', pact_pct: '85.0', ended_after: 6, drop_pct: '19.4',
+    }]));
+});
+
 // --- no PII ----------------------------------------------------------------
 
 test('refuses identity-looking columns', () => {
