@@ -73,7 +73,7 @@ cd therr-services/users-service && npm run dev
 If you prefer running services natively:
 
 #### Database Setup
-First we need to setup Postgres and Redis to run locally. Mac users can install [postgres with brew](https://formulae.brew.sh/formula/postgresql@14). Make sure postgis is installed as it's required for maps services.
+First we need to setup Postgres and Redis to run locally. Mac users can install [postgres with brew](https://formulae.brew.sh/formula/postgresql@17). Make sure postgis is installed as it's required for maps services.
 
 **Using Docker for databases only:**
 ```bash

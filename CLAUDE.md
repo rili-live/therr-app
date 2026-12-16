@@ -100,6 +100,17 @@ cd TherrMobile && npm run android:habits   # terminal 2
 clears its caches. The `android:<brand>` scripts are thin aliases — brand selection
 comes from `brandConfig.ts`.
 
+### Worktrees and finished branches
+
+An async `SessionStart` hook runs `scripts/git-tidy` (fetch with prune, then remove). It deletes
+local branches whose work is already on origin: merged into `general`, `stage`, `main` or a
+`niche/*` branch, or squash-merged with a gone upstream. It also removes clean linked worktrees
+on such branches once they have been idle 12h. Anything holding work that is not on origin stays,
+and the briefing lists worktrees idle a week with unmerged work so a person can decide. Name new
+worktrees `../therr-app-<topic>`; there is no need to clean them up by hand.
+`node scripts/git-tidy/index.js` is a dry run. `--remote` lists merged `origin/claude/*` branches,
+and only `--remote --apply` deletes them on origin, so ask first.
+
 ### Project brief for the current branch
 
 Read the brief matching your branch early in a session:
@@ -143,7 +154,9 @@ forked context (as do `/doc-drift` and `/seo-audit`), so only its report lands i
 
 ## Code Quality
 
-CI enforces lint, type-checking, and tests on every branch (`.circleci/config.yml`).
+CI enforces lint, type-checking, and tests on every branch (`.circleci/config.yml`). A separate
+GitHub Actions job compiles the iOS app when its native inputs change
+(`.github/workflows/ios-compile.yml`); nothing compiles Android before its release build.
 Run `/quality-check` before finishing a change rather than relying on CI to tell you.
 
 `test:changed`, `lint:changed` and the pre-push hook skip packages that already passed the

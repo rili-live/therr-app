@@ -5,6 +5,7 @@ import normalizeEmail from 'normalize-email';
 import Store from '../../src/store';
 import {
     computeAccessLevelsAfterProfileUpdate,
+    createUserHelper,
     isUserProfileIncomplete,
     redactUserCreds,
 } from '../../src/handlers/helpers/user';
@@ -1140,5 +1141,149 @@ describe('createUser — settingsBirthdate', () => {
         expect(res.statusCode).to.equal(400);
         expect(insertSql(userConnection), 'an under-age registration must not insert a row')
             .to.equal(undefined);
+    });
+});
+
+/**
+ * `main.users."isTestUser"`: the report label set at signup (utilities/testUserDetection.ts).
+ *
+ * Asserted against the emitted INSERT, like the birthdate suite above, because a field the
+ * handler's whitelist drops looks identical to one the client never sent. The column is named
+ * only when true: migrations run after the rollout, and naming it on a real user's INSERT
+ * before the column exists would fail every signup in that window.
+ */
+describe('createUser — isTestUser', () => {
+    const stubStores = () => {
+        const userConnection = {
+            read: { query: sinon.stub().resolves({ rows: [] }) },
+            write: { query: sinon.stub().resolves({ rows: [{ id: 'mock-id' }] }) },
+        };
+        sinon.stub(Store, 'users').value(new UsersStoreClass(userConnection));
+        sinon.stub(Store, 'verificationCodes')
+            .value(new VerificationCodesStore({ write: { query: sinon.stub().resolves({}) } }));
+        sinon.stub(Store, 'userAchievements')
+            .value(new UserAchievementsStore({
+                read: { query: sinon.stub().resolves({ rows: [] }) },
+                write: { query: sinon.stub().resolves({ rows: [] }) },
+            } as any));
+        sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([]);
+        const ses = sinon.stub(awsSES, 'sendEmail').resolves({});
+        return { userConnection, ses };
+    };
+
+    const makeReq = (body: any) => ({
+        headers: {
+            'x-platform': 'mobile',
+            'x-brand-variation': 'habits',
+            'x-localecode': 'en-us',
+        },
+        body: {
+            password: 'strinG123!',
+            hasAgreedToTerms: true,
+            ...body,
+        },
+    });
+
+    const insertSql = (userConnection: any): string => userConnection.write.query.args
+        .map((call: any[]) => call[0])
+        .find((sql: string) => sql.includes('insert into "main"."users"'));
+
+    const adminSubjects = (ses: sinon.SinonStub): string[] => ses.args
+        .map((call: any[]) => call[0]?.Content?.Simple?.Subject?.Data)
+        .filter((subject: string) => subject?.startsWith('[New User]'));
+
+    // The admin email is fire-and-forget; let it reach the SES stub.
+    const flush = () => new Promise((resolve) => { setTimeout(resolve, 20); });
+
+    // The admin email goes nowhere without a recipient, and closed testers come from the env.
+    const ENV = {
+        PLAY_CLOSED_TESTER_EMAILS: 'closed.tester@example.com',
+        AWS_FEEDBACK_EMAIL_ADDRESS: 'admin@example.com',
+    };
+    const previousEnv: { [key: string]: string | undefined } = {};
+    beforeEach(() => {
+        // The suite above leaves its stubs in place when this file runs on its own.
+        sinon.restore();
+        Object.entries(ENV).forEach(([key, value]) => {
+            previousEnv[key] = process.env[key];
+            process.env[key] = value;
+        });
+    });
+    afterEach(() => {
+        sinon.restore();
+        Object.keys(ENV).forEach((key) => {
+            if (previousEnv[key] === undefined) {
+                delete process.env[key];
+            } else {
+                process.env[key] = previousEnv[key];
+            }
+        });
+    });
+
+    [
+        { label: 'a Firebase Test Lab device', body: { email: 'someone@example.com', isTestDevice: true } },
+        { label: 'a Test Lab Google account', body: { email: 'robo-1@cloudtestlabaccounts.com' } },
+        { label: 'a configured closed tester', body: { email: 'Closed.Tester@example.com' } },
+    ].forEach(({ label, body }) => {
+        it(`labels ${label} and marks the admin email`, async () => {
+            const { userConnection, ses } = stubStores();
+            const res = makeRes();
+
+            await createUser(makeReq(body) as any, res as any, (() => undefined) as any);
+            await flush();
+
+            expect(res.statusCode).to.equal(201);
+            const sql = insertSql(userConnection);
+            expect(sql, 'no users INSERT was emitted').to.be.a('string');
+            expect(sql).to.contain('"isTestUser"');
+            expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration (test account)']);
+        });
+    });
+
+    it('leaves a real user\'s INSERT and admin email unchanged', async () => {
+        const { userConnection, ses } = stubStores();
+        const res = makeRes();
+
+        await createUser(makeReq({ email: 'real.person@example.com', isTestDevice: false }) as any, res as any, (() => undefined) as any);
+        await flush();
+
+        expect(res.statusCode).to.equal(201);
+        expect(insertSql(userConnection)).to.not.contain('isTestUser');
+        expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration']);
+    });
+
+    // An invite placeholder is created from the *inviter's* device, which says nothing about
+    // the invitee. Their own email still counts.
+    it('does not label an invite placeholder from the inviter\'s Test Lab device', async () => {
+        const { userConnection } = stubStores();
+        const inviteDetails = { fromName: 'Inviter', fromEmail: 'inviter@example.com', toEmail: 'friend@example.com' };
+
+        await createUserHelper(makeReq({}).headers as any, { email: 'friend@example.com' }, {
+            userByInviteDetails: inviteDetails,
+            isTestDevice: true,
+        });
+
+        expect(insertSql(userConnection)).to.not.contain('isTestUser');
+    });
+
+    it('still labels an invite placeholder whose own email is a closed tester', async () => {
+        const { userConnection } = stubStores();
+        const inviteDetails = { fromName: 'Inviter', fromEmail: 'inviter@example.com', toEmail: 'closed.tester@example.com' };
+
+        await createUserHelper(makeReq({}).headers as any, { email: 'closed.tester@example.com' }, {
+            userByInviteDetails: inviteDetails,
+        });
+
+        expect(insertSql(userConnection)).to.contain('"isTestUser"');
+    });
+
+    it('ignores a non-boolean isTestDevice that reached the service directly', async () => {
+        const { userConnection } = stubStores();
+        const res = makeRes();
+
+        await createUser(makeReq({ email: 'real.person2@example.com', isTestDevice: 'true' }) as any, res as any, (() => undefined) as any);
+
+        expect(res.statusCode).to.equal(201);
+        expect(insertSql(userConnection)).to.not.contain('isTestUser');
     });
 });

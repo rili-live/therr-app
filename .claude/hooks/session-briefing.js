@@ -214,6 +214,17 @@ const listOpenRuns = (commonDir, root) => {
     return runs.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 };
 
+const listStaleWorktrees = (commonDir, root) => {
+    if (!commonDir) return [];
+    try {
+        const state = JSON.parse(fs.readFileSync(path.join(path.resolve(root, commonDir), 'therr-git-tidy.json'), 'utf8'));
+        // A worktree removed by hand since the last tidy run is no longer stale.
+        return (Array.isArray(state.stale) ? state.stale : []).filter((w) => w && w.path && fs.existsSync(w.path));
+    } catch (e) {
+        return [];
+    }
+};
+
 const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
     const out = [];
     out.push('# Session briefing');
@@ -279,6 +290,16 @@ const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
         });
     }
 
+    // scripts/git-tidy (async SessionStart hook) removes finished worktrees and branches on
+    // its own. What it must leave, a worktree idle a week that still holds unmerged or
+    // uncommitted work, needs a person; this reads its last run, so it lags one session.
+    const staleWts = listStaleWorktrees(gitFn(['rev-parse', '--git-common-dir'], root), root);
+    if (staleWts.length) {
+        out.push('', `## Stale worktrees — ${staleWts.length} idle with unmerged work`);
+        out.push('Mention these to the user once; `git worktree remove` only with their OK (`node scripts/git-tidy/index.js` for detail).');
+        staleWts.slice(0, 5).forEach((w) => out.push(`- \`${w.path}\` (${w.branch || 'detached'}), idle ${w.idleDays}d: ${w.reason}`));
+    }
+
     // The promotion step of the memory loop only happens if someone runs it.
     let distillState = null;
     try {
@@ -306,7 +327,7 @@ const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
 };
 
 module.exports = {
-    buildBriefing, classifyBranch, parseFollowUps, statusPath, listOpenRuns, rankFollowUps, workKeywords, hasContent,
+    buildBriefing, classifyBranch, parseFollowUps, statusPath, listOpenRuns, listStaleWorktrees, rankFollowUps, workKeywords, hasContent,
 };
 
 if (require.main === module) {

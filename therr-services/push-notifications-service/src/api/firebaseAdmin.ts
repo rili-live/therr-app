@@ -777,9 +777,10 @@ const createDataOnlyMessage = (
     // With an alert payload, iOS renders the notification natively in any app
     // state (foreground, backgrounded, or killed). The data payload still
     // arrives, so tapping the notification can be routed the same way as
-    // before via the `notificationTitle` / `clickActionId` data fields. On
-    // iOS foreground, the OS suppresses alerts by default, so `onMessage` in
-    // Layout.tsx continues to fire and display via Notifee as it does today.
+    // before via the `notificationTitle` / `clickActionId` data fields. In the
+    // iOS foreground no banner shows: TherrMobile/firebase.json keeps the push
+    // in Notification Center only, and `onMessage` in Layout.tsx updates
+    // in-app state without displaying anything (IOS-09).
     //
     // Android is unaffected: it still receives a data-only payload (no `aps`
     // equivalent) and setBackgroundMessageHandler still converts it to a

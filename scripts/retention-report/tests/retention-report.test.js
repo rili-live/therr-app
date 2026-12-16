@@ -7,7 +7,12 @@
 const assert = require('assert');
 const {
     COHORT_SQL,
+    GATE_CONFIG,
     SECTIONS,
+    appendGateSection,
+    buildGateWeeks,
+    completeWeeksSince,
+    evaluateGates,
     assertNoPii,
     normalizeRow,
     parseArgs,
@@ -103,6 +108,154 @@ test('revenue reads both purchase tables through the cohort', () => {
     assert.match(section.sql, /habits\.subscription_purchases/);
     assert.match(section.sql, /JOIN cohort ON cohort\.id = l\."userId"/);
     assert.match(section.sql, /JOIN cohort ON cohort\.id = s\."userId"/);
+});
+
+test('streak survival: daily-habit runs, split at a reset a repair did not undo, solo vs pact (#3492)', () => {
+    const section = SECTIONS.find((s) => s.key === 'streakSurvival');
+    assert.ok(section, 'streakSurvival section is missing');
+    assert.match(section.sql, /generate_series\(1, 60\)/);
+    assert.match(section.sql, /g\."frequencyType" = 'daily'/);
+    // A run ends at the reset's `missed` row, unless a repair restored it.
+    assert.match(section.sql, /e\."eventType" = 'missed' AND NOT EXISTS/);
+    assert.match(section.sql, /r\."eventType" = 'repaired'/);
+    // The missed row sorts before the completed row of the same check-in, even on a tied timestamp.
+    assert.match(section.sql, /ORDER BY "createdAt", type_rank, id/);
+    // A pact streak is one in a pact that is not solo.
+    assert.match(section.sql, /NOT COALESCE\(p\."isSolo", false\)/);
+    ['day', 'eligible', 'reached', 'reached_pct', 'solo_pct', 'pact_pct', 'ended_after', 'drop_pct'].forEach((column) => {
+        assert.match(section.sql, new RegExp(`AS ${column}\\b`), column);
+    });
+    assert.doesNotThrow(() => assertNoPii('streakSurvival', [{
+        day: 3, eligible: 40, reached: 31, reached_pct: '77.5', solo_pct: '70.0', pact_pct: '85.0', ended_after: 6, drop_pct: '19.4',
+    }]));
+});
+
+// --- monetization gates (IAP-03, #3493) ------------------------------------
+
+test('gate inputs: breaks not undone by a repair, league sizes from the brand\'s closes (#3493)', () => {
+    const section = SECTIONS.find((s) => s.key === 'gateInputs');
+    assert.ok(section, 'gateInputs section is missing');
+    // Same 12 weeks as section 7, so the evaluator can join them on iso_week.
+    assert.match(section.sql, /date_trunc\('week', CURRENT_DATE\)::date - 77/);
+    assert.match(section.sql, /IYYY-"W"IW/);
+    assert.match(section.sql, /h\."eventType" = 'missed'/);
+    assert.match(section.sql, /r\."eventType" = 'repaired'/);
+    // Brand-scoped table: always read with its brand predicate, and quoted (camelCase in raw SQL).
+    assert.match(section.sql, /main\."leaderboardPeriodResults"/);
+    assert.match(section.sql, /r\."brandVariation" = \$1/);
+    assert.match(section.sql, /l\.members >= 5\b/);
+    assert.strictEqual(GATE_CONFIG.leagueMinMembers, 5, 'section 10 counts leagues_5plus at this size');
+    ['breaks', 'breaks_7plus', 'repairs', 'leagues_closed', 'leagues_5plus', 'smallest_league'].forEach((column) => {
+        assert.match(section.sql, new RegExp(`AS ${column}\\b`), column);
+    });
+});
+
+const engagedRow = (isoWeek, engaged, paired) => ({ iso_week: isoWeek, engaged_users: engaged, paired });
+const inputRow = (isoWeek, breaks7Plus, leagues5Plus, leaguesClosed = 6) => ({
+    iso_week: isoWeek, breaks_7plus: breaks7Plus, leagues_5plus: leagues5Plus, leagues_closed: leaguesClosed,
+});
+const fourWeeks = ['2027-W10', '2027-W11', '2027-W12', '2027-W13'];
+// Every gate's measurable criteria met, and every feature live long enough.
+const strongWeeks = fourWeeks.map((week) => ({
+    isoWeek: week, engaged: 2500, paired: 1000, breaks7Plus: 40, leaguesClosed: 6, leagues5Plus: 6,
+}));
+const allLive = {
+    ...GATE_CONFIG,
+    liveSince: {
+        survivalReport: '2026-12-16', checkpointRewards: '2027-01-04', earnBack: '2027-02-01', oneOffPurchases: '2027-03-01',
+    },
+};
+const statusOf = (rows, gate) => rows.find((row) => row.gate === gate).status;
+
+test('buildGateWeeks joins sections 7 and 10 by week and drops the current partial week', () => {
+    const weeks = buildGateWeeks(
+        [engagedRow('2027-W12', '150', '60'), engagedRow('2027-W13', 160, 70), engagedRow('2027-W14', 20, 5)],
+        [inputRow('2027-W13', 12, 6), inputRow('2027-W12', 9, 5)],
+    );
+    assert.deepStrictEqual(weeks.map((w) => w.isoWeek), ['2027-W12', '2027-W13']);
+    assert.deepStrictEqual(weeks[0], {
+        isoWeek: '2027-W12', engaged: 150, paired: 60, breaks7Plus: 9, leaguesClosed: 6, leagues5Plus: 5,
+    });
+});
+
+test('completeWeeksSince counts only whole ISO weeks after the start week', () => {
+    assert.strictEqual(completeWeeksSince(null, '2027-01-01'), null);
+    assert.strictEqual(completeWeeksSince('2026-12-16', '2026-12-20'), 0); // same week
+    assert.strictEqual(completeWeeksSince('2026-12-16', '2026-12-27'), 0); // next week, not yet over
+    assert.strictEqual(completeWeeksSince('2026-12-16', '2026-12-28'), 1);
+    assert.strictEqual(completeWeeksSince('2026-12-16', '2027-01-04'), 2);
+});
+
+test('G0 always passes; G1 passes after two complete weeks of the survival read', () => {
+    assert.strictEqual(statusOf(evaluateGates([], { today: '2026-12-16' }), 'G0'), 'PASS');
+    assert.strictEqual(statusOf(evaluateGates([], { today: '2026-12-28' }), 'G1'), 'not yet');
+    assert.strictEqual(statusOf(evaluateGates([], { today: '2027-01-04' }), 'G1'), 'PASS');
+});
+
+const criterion = (rows, gate, text) => {
+    const part = rows.find((row) => row.gate === gate).detail.split('; ').find((c) => c.includes(text));
+    assert.ok(part, `${gate} has no criterion mentioning "${text}"`);
+    return part[0]; // ✓ or ✗
+};
+
+test('with strong numbers, G0-G2 pass; G3-G5 wait on criteria this report cannot measure yet', () => {
+    const rows = evaluateGates(strongWeeks, { config: allLive, today: '2027-04-05' });
+    assert.deepStrictEqual(rows.map((r) => r.status), ['PASS', 'PASS', 'PASS', 'not yet', 'not yet', 'not yet']);
+    assert.strictEqual(criterion(rows, 'G3', 'WEU >= 150'), '✓');
+    assert.strictEqual(criterion(rows, 'G3', 'leagues'), '✓');
+    assert.strictEqual(criterion(rows, 'G3', 'Earn Back'), '✗');
+    assert.match(rows.find((r) => r.gate === 'G3').detail, /not measured by this report yet/);
+    assert.strictEqual(criterion(rows, 'G4', 'in a pact'), '✓');
+    assert.strictEqual(criterion(rows, 'G5', 'WEU >= 2000'), '✓');
+    rows.forEach((row) => assert.doesNotThrow(() => assertNoPii('gates', [row])));
+});
+
+test('a feature that is not live keeps its gate at not yet, and says why (today\'s state)', () => {
+    const rows = evaluateGates(strongWeeks, { today: '2027-04-05' });
+    ['G2', 'G3', 'G4', 'G5'].forEach((gate) => assert.strictEqual(statusOf(rows, gate), 'not yet', gate));
+    assert.match(rows.find((r) => r.gate === 'G2').detail, /checkpointRewards not live/);
+    assert.match(rows.find((r) => r.gate === 'G3').detail, /earnBack not live/);
+});
+
+test('each measurable criterion fails when one week of its window misses it', () => {
+    const today = '2027-04-05';
+    const dip = (field, value) => evaluateGates(
+        strongWeeks.map((w, i) => (i === 2 ? { ...w, [field]: value } : w)),
+        { config: allLive, today },
+    );
+
+    assert.strictEqual(statusOf(dip('breaks7Plus', 9), 'G2'), 'not yet');
+    assert.strictEqual(criterion(dip('engaged', 149), 'G3', 'WEU >= 150'), '✗');
+    assert.strictEqual(criterion(dip('leagues5Plus', 5), 'G3', 'leagues'), '✗');
+    assert.strictEqual(criterion(dip('engaged', 499), 'G4', 'WEU >= 500'), '✗');
+    // 749 of 2500 is 29.96%: under the 30% line even though it prints as 30%.
+    assert.strictEqual(criterion(dip('paired', 749), 'G4', 'in a pact'), '✗');
+    assert.strictEqual(criterion(dip('engaged', 1999), 'G5', 'WEU >= 2000'), '✗');
+    // The league rule looks at the last 3 closes only: a dip in the oldest week does not count.
+    const oldDip = evaluateGates(
+        strongWeeks.map((w, i) => (i === 0 ? { ...w, leagues5Plus: 2 } : w)),
+        { config: allLive, today },
+    );
+    assert.strictEqual(criterion(oldDip, 'G3', 'leagues'), '✓');
+});
+
+test('fewer complete weeks than the window never holds a 4-week criterion', () => {
+    const rows = evaluateGates(strongWeeks.slice(1), { config: allLive, today: '2027-04-05' });
+    assert.strictEqual(statusOf(rows, 'G2'), 'not yet');
+    assert.strictEqual(criterion(rows, 'G3', 'WEU >= 150'), '✗');
+    assert.strictEqual(criterion(rows, 'G3', 'leagues'), '✓'); // 3 closes are enough for this one
+});
+
+test('appendGateSection derives section 11 from sections 7 and 10, and skips when either is missing', () => {
+    const sections = [
+        { key: 'weeklyEngaged', rows: [engagedRow('2027-W13', 3, 1), engagedRow('2027-W14', 1, 0)] },
+        { key: 'gateInputs', rows: [inputRow('2027-W13', 0, 0, 0)] },
+    ];
+    const withGates = appendGateSection(sections, { today: '2027-04-05' });
+    assert.strictEqual(withGates.length, 3);
+    assert.strictEqual(withGates[2].key, 'gates');
+    assert.deepStrictEqual(withGates[2].rows.map((r) => r.gate), ['G0', 'G1', 'G2', 'G3', 'G4', 'G5']);
+    assert.strictEqual(appendGateSection(sections.slice(0, 1)).length, 1);
 });
 
 // --- no PII ----------------------------------------------------------------

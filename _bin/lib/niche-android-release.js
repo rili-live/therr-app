@@ -272,6 +272,49 @@ const manifestProblems = (manifest) => {
     return problems;
 };
 
+/**
+ * Before an upload: may this machine submit `versionCode`, given its ledger tag?
+ *
+ * The ledger tag is the only record that a versionCode went to Play from a machine rather
+ * than from EAS. A tag that exists only locally is what a submit leaves behind when its tag
+ * push failed (#2994): Play already has the build, so a second submit would upload the same
+ * versionCode again, and Play rejects it. The fix there is to push the tag, not re-submit.
+ *
+ * @param {object} p
+ * @param {string} p.tag - the ledger tag name
+ * @param {boolean} p.onOrigin - the tag is on origin
+ * @param {string|null} p.localCommit - the commit the local tag points at, or null
+ * @returns {{ ok: boolean, reason?: string, message?: string }}
+ */
+const ledgerTagPreflight = ({ tag, onOrigin, localCommit }) => {
+    if (onOrigin) {
+        return { ok: false, reason: 'uploaded', message: `tag ${tag} exists — this versionCode was already uploaded locally` };
+    }
+    if (localCommit) {
+        return {
+            ok: false,
+            reason: 'local-only',
+            message: `tag ${tag} exists locally but not on origin — an earlier submit uploaded this versionCode and then failed `
+                + `to push its ledger tag. Don't submit again; push the tag: git push --no-verify origin refs/tags/${tag}`,
+        };
+    }
+    return { ok: true };
+};
+
+/**
+ * After a successful upload: create the ledger tag, reuse one already at this commit, or
+ * leave a conflicting tag alone and warn. Never throw: Play already has the build (#2994).
+ *
+ * @param {object} p
+ * @param {string|null} p.localCommit - the commit an existing local tag points at, or null
+ * @param {string} p.sha - the merge commit that was built and uploaded
+ * @returns {'create'|'reuse'|'conflict'}
+ */
+const ledgerTagAfterSubmit = ({ localCommit, sha }) => {
+    if (!localCommit) return 'create';
+    return localCommit === sha ? 'reuse' : 'conflict';
+};
+
 module.exports = {
     NICHE_ANDROID_APPS,
     EAS_ACTIVE,
@@ -285,4 +328,6 @@ module.exports = {
     classifyCiFailure,
     decideReleasePath,
     manifestProblems,
+    ledgerTagPreflight,
+    ledgerTagAfterSubmit,
 };

@@ -1,0 +1,21 @@
+{
+  "aps": {
+    "alert": {
+      "title": "💬 New message",
+      "body": "Simulator data-only push from aliceanderson"
+    },
+    "sound": "default",
+    "mutable-content": 1
+  },
+  "gcm.message_id": "ios09-data-1",
+  "google.c.a.e": "1",
+  "google.c.sender.id": "000000000000",
+  "type": "new-direct-message",
+  "timestamp": "1765746000000",
+  "fromUser": "{\"id\":\"a0000001-de00-4000-a000-d00000000001\",\"userName\":\"aliceanderson\"}",
+  "notificationTitle": "💬 New message",
+  "notificationBody": "Simulator data-only push from aliceanderson",
+  "notificationPressActionId": "view-dm",
+  "notificationLinkPressActions": "[{\"id\":\"view-dm\",\"title\":\"View\"},{\"id\":\"reply-to-dm-msg\",\"title\":\"Reply\"}]",
+  "clickActionId": "app.therrmobile.NEW_DIRECT_MESSAGE"
+}
