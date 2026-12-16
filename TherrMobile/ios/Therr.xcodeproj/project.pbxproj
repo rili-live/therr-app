@@ -831,7 +831,7 @@
 				);
 				IBC_MODULE = "$(PRODUCT_MODULE_NAME)";
 				INFOPLIST_FILE = Therr/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Friends with Habits";
+				INFOPLIST_KEY_CFBundleDisplayName = Habits;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -949,7 +949,7 @@
 				);
 				IBC_MODULE = "$(PRODUCT_MODULE_NAME)";
 				INFOPLIST_FILE = Therr/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Friends with Habits";
+				INFOPLIST_KEY_CFBundleDisplayName = Habits;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				IPHONEOS_DEPLOYMENT_TARGET = 15.1;
 				LD_RUNPATH_SEARCH_PATHS = (
