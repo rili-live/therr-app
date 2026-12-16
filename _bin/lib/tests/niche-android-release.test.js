@@ -12,6 +12,7 @@ const assert = require('assert');
 const {
     NICHE_ANDROID_APPS, ledgerTagName, LEDGER_TAG_RE,
     parseGradleVersion, compareVersionNames, assessVersion, classifyCiFailure, decideReleasePath, manifestProblems,
+    ledgerTagPreflight, ledgerTagAfterSubmit,
 } = require('../niche-android-release');
 
 let passed = 0;
@@ -285,6 +286,40 @@ test('a manifest declaring BILLING with the Billing library version passes', () 
 
 test('a manifest without BILLING needs no Billing library', () => {
     assert.deepStrictEqual(manifestProblems('<manifest><application /></manifest>'), []);
+});
+
+// ------------------------------------------------------------------ ledger tag (#2994)
+
+const SHA = 'a'.repeat(40);
+const TAG = 'habits-android-vc90';
+
+test('no ledger tag anywhere: submit may proceed', () => {
+    assert.deepStrictEqual(ledgerTagPreflight({ tag: TAG, onOrigin: false, localCommit: null }), { ok: true });
+});
+
+test('a ledger tag on origin blocks a second submit', () => {
+    const v = ledgerTagPreflight({ tag: TAG, onOrigin: true, localCommit: SHA });
+    assert.strictEqual(v.ok, false);
+    assert.strictEqual(v.reason, 'uploaded');
+});
+
+test('a local-only ledger tag blocks submit and says to push the tag instead', () => {
+    const v = ledgerTagPreflight({ tag: TAG, onOrigin: false, localCommit: SHA });
+    assert.strictEqual(v.ok, false);
+    assert.strictEqual(v.reason, 'local-only');
+    assert.match(v.message, /git push --no-verify origin refs\/tags\/habits-android-vc90/);
+});
+
+test('after a submit, a missing tag is created', () => {
+    assert.strictEqual(ledgerTagAfterSubmit({ localCommit: null, sha: SHA }), 'create');
+});
+
+test('after a submit, a local tag at the same commit is reused, not re-created', () => {
+    assert.strictEqual(ledgerTagAfterSubmit({ localCommit: SHA, sha: SHA }), 'reuse');
+});
+
+test('after a submit, a local tag at another commit is a conflict to warn about', () => {
+    assert.strictEqual(ledgerTagAfterSubmit({ localCommit: 'b'.repeat(40), sha: SHA }), 'conflict');
 });
 
 console.log(`niche-android-release: ${passed} passed`);

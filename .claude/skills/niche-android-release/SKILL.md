@@ -65,8 +65,13 @@ not where you think you left off**:
   signature) and refuses a stale or wrong one, so a 4–10 minute rebuild isn't needed to
   find out.
 - A `submit` that died after Play accepted the upload but before the ledger tag was pushed
-  shows up as Play's "version code already used" on the retry. Stop and tell the user,
-  per Step 6. Don't retry or bump.
+  usually leaves the tag local-only. A retry then stops with `BLOCKED: tag … exists locally
+  but not on origin` and the `git push` line to run. Push the tag; don't submit again.
+  Without even a local tag, it shows up as Play's "version code already used" on the retry.
+  Stop and tell the user, per Step 6. Don't retry or bump.
+- Once Play has accepted the upload, `submit` never fails on the ledger tag. A tag it can't
+  create or push is a `WARN: submitted (versionCode N is on Play) …` line, and the JSON
+  carries `tagPushed: false`. Push the tag by hand before the next release.
 
 ---
 
