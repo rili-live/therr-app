@@ -131,8 +131,8 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-11 | #3220 | H | ◐ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | **Decision:** bundle id (recommendation: `com.therr.habits`). Identity, Firebase iOS app, OAuth client, entitlements, usage strings, new version sequence |
-| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA. Ships together with IOS-11 |
+| IOS-11 | #3220 | H | ☑ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | `com.therr.habits` 1.0.0 (1), installed beside Therr. Google sign-in works with its own client, and its push token is stored for `habits`/`ios` (simulator, 2026-12-16) |
+| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA (habits.therr.com returns 404 today). Accept `com.therr.habits` in users-service's Apple sign-in check, or Habits sign-in with Apple is refused. Ships together with IOS-11 |
 | IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
 
 ### Phase 2b: iOS parity features
@@ -238,6 +238,7 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-14 | Driving the Simulator from computer use | None; background clicks and drags did not reach the simulated screen | Use accessibility presses (the banner, the Simulator's Home button), and `Device > Lock` to see Notification Center without a swipe | IOS-09 |
 | 2026-12-15 | `Podfile.lock`: AppAuth, GoogleSignIn, GTMAppAuth | None printed; `pod install` on a clean machine changed three checksums with no version change | Their maintainers marked them deprecated on CocoaPods, which edits the published podspec. A Mac that cached the old one keeps writing the old checksum. Refreshed with `npm run ios:pod:update`; do that when a checksum flips back and forth between machines. The newest versions are deprecated too, so later releases of Google sign-in may not come through CocoaPods | IOS-10 |
 | 2026-12-16 | CocoaPods registry | None | It became read-only on 2026-12-02, so pods are frozen at the versions published by then. Existing versions still install. Google sign-in and Firebase now release through Swift Package Manager only: #3526 | IOS-10 |
+| 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -271,6 +272,8 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | Decision | Choice | Date | Ticket |
 |---|---|---|---|
 | Habits iOS bundle id | `com.therr.habits`, the same as the Android `applicationId`. Not `com.therr.mobile.habits`, the wrong APNs topic from the 2026-08-07 bug. Its Firebase iOS app is in the shared `therr-app` project, next to the Android one | 2026-12-16 | IOS-11 |
+| Habits name under the icon | `Habits`. iOS cuts off "Friends with Habits"; the store listing keeps the full name | 2026-12-16 | IOS-11 |
+| Google's sign-in page for Habits | Open. It says "Therr" with Therr's logo, because Google shows one name per Cloud project and both apps share `therr-app`. Rename it to cover both, or give Habits its own project | | IOS-20 |
 | Google Maps in the Habits iOS app | Removed separately, not in IOS-11: it touches shared map screens and the live Android app. The backlog item stays | 2026-12-16 | IOS-11 |
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
