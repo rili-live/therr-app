@@ -119,13 +119,13 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Waits on the renewal: a free personal team cannot sign the Debug entitlements |
-| IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-14: taps route from background and killed states, and foreground pushes are kept in Notification Center. Real APNs waits on IOS-17 |
+| IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-15: taps route from background and killed states, and a push that arrives in the foreground is kept in Notification Center and routes from there. Only real APNs is left, and it waits on IOS-17 |
 
 ### Phase 1c: keep it from rotting
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-10 | #3219 | G | ☐ | any + decision | IOS-05 | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
+| IOS-10 | #3219 | G | ☑ | any + decision | IOS-05 | GitHub Actions compiles the app for the simulator when its native inputs change (`.github/workflows/ios-compile.yml`). Shown to pass, and to fail on a deliberate compile error, on 2026-12-15. A run takes 20 to 30 minutes. When GitHub is short of Macs it cancels the job after 15 minutes in the queue with no steps run: re-run it |
 
 ### Phase 2: Friends with Habits on iOS
 
@@ -236,6 +236,7 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-14 | Push in the foreground (RNFB 21.14) | None printed; SpringBoard logged `shouldPresentAlert: NO` and did not keep the push | With no `firebase.json`, RNFB's foreground presentation options default to none, so a push that arrives while the app is open is never shown and never reaches Notification Center. `TherrMobile/firebase.json` now sets `["badge", "list"]`: no banner, kept in Notification Center. RNFB writes it into Info.plist at build time, so rebuild after changing it | IOS-09 |
 | 2026-12-14 | `xcrun simctl push` | None printed; a tap opened the app and routed nowhere | A payload without `gcm.message_id` is not FCM's to RNFB, so `onNotificationOpenedApp` and `getInitialNotification` never see it. `TherrMobile/ios/push-payloads/` copies what FCM delivers. The simulator also gets a real APNs token (80 bytes) and an FCM token with no Apple account | IOS-09 |
 | 2026-12-14 | Driving the Simulator from computer use | None; background clicks and drags did not reach the simulated screen | Use accessibility presses (the banner, the Simulator's Home button), and `Device > Lock` to see Notification Center without a swipe | IOS-09 |
+| 2026-12-15 | `Podfile.lock`: AppAuth, GoogleSignIn, GTMAppAuth | None printed; `pod install` on a clean machine changed three checksums with no version change | Their maintainers marked them deprecated on CocoaPods, which edits the published podspec. A Mac that cached the old one keeps writing the old checksum. Refreshed with `npm run ios:pod:update`; do that when a checksum flips back and forth between machines. The newest versions are deprecated too, so later releases of Google sign-in may not come through CocoaPods | IOS-10 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -271,7 +272,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | Habits iOS bundle id | (recommended `com.therr.habits`) | | IOS-11 |
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
-| iOS CI compile gate | (recommended macOS simulator job) | | IOS-10 |
+| iOS CI compile gate | GitHub Actions, unsigned simulator Debug build, only when native inputs change (`.github/workflows/ios-compile.yml`). Chosen over a CircleCI macOS job because the repo is public, so GitHub's macOS runners are free, and its path filters keep a Mac from starting on other changes | 2026-12-15 | IOS-10 |
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |

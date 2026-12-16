@@ -154,7 +154,9 @@ forked context (as do `/doc-drift` and `/seo-audit`), so only its report lands i
 
 ## Code Quality
 
-CI enforces lint, type-checking, and tests on every branch (`.circleci/config.yml`).
+CI enforces lint, type-checking, and tests on every branch (`.circleci/config.yml`). A separate
+GitHub Actions job compiles the iOS app when its native inputs change
+(`.github/workflows/ios-compile.yml`); nothing compiles Android before its release build.
 Run `/quality-check` before finishing a change rather than relying on CI to tell you.
 
 `test:changed`, `lint:changed` and the pre-push hook skip packages that already passed the
