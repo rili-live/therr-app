@@ -190,7 +190,7 @@ test('buildBriefing lists stale worktrees from the last git-tidy run, skipping o
     }));
     const gitFn = stubGit({ 'rev-parse --git-common-dir': '.git' });
     const text = buildBriefing({ root, gitFn });
-    assert.ok(text.includes('Stale worktrees — 1 idle with unmerged work'));
+    assert.ok(text.includes('Stale worktrees — 1 idle, with work or files only they hold'));
     assert.ok(text.includes(`\`${live}\` (feat/open), idle 9d`));
     assert.ok(!text.includes('feat/gone'));
     assert.ok(!buildBriefing({ root: fixture({}), gitFn }).includes('Stale worktrees'), 'no tidy run, no section');

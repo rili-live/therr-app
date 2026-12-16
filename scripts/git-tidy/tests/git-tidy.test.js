@@ -158,6 +158,67 @@ test('a worktree with untracked files, or an unmerged branch, stays', () => {
     assert.ok(fs.existsSync(dirty) && fs.existsSync(open));
 });
 
+// A merged, idle worktree in a repo whose .gitignore covers the given patterns.
+const setupIgnored = () => {
+    const r = setup();
+    fs.writeFileSync(path.join(r.repo, '.gitignore'), '.env\nnode_modules\nbuild/\n*google-services.json\nprivate/\n');
+    sh(r.repo, 'add', '.gitignore');
+    sh(r.repo, 'commit', '-q', '-m', 'ignore');
+    sh(r.repo, 'push', '-q', 'origin', 'general');
+    const wt = path.join(r.dir, 'wt-ignored');
+    sh(r.repo, 'worktree', 'add', '-q', '-b', 'claude/ignored', wt, 'general');
+    const write = (base, rel, content) => {
+        fs.mkdirSync(path.dirname(path.join(base, rel)), { recursive: true });
+        fs.writeFileSync(path.join(base, rel), content);
+    };
+    return {
+        ...r, wt, write, planned: () => byName(plan({ root: r.repo, git: r.git, now: LATER }).worktrees, 'path', wt),
+    };
+};
+
+// Regression: `git status` does not list gitignored files and `git worktree remove` deletes them
+// without --force, so a merged worktree took the only copy of its .env with it.
+test('a worktree holding the only copy of a gitignored file stays, and so does the file', () => {
+    const r = setupIgnored();
+    r.write(r.repo, '.env', 'KEY=main\n');
+    r.write(r.wt, '.env', 'KEY=edited-here\n');
+    r.write(r.wt, 'private/deep/key.pem', 'pem\n');
+    const p = plan({ root: r.repo, git: r.git, now: new Date(Date.now() + 10 * 86400000) });
+    const w = byName(p.worktrees, 'path', r.wt);
+    assert.strictEqual(w.action, 'keep');
+    assert.match(w.reason, /gitignored files that exist only here/);
+    assert.ok(w.reason.includes('.env') && w.reason.includes('private/deep/key.pem'), w.reason);
+    assert.strictEqual(staleWorktrees(p).length, 1, 'surfaced for a person to decide');
+    apply(p, r.git);
+    assert.strictEqual(fs.readFileSync(path.join(r.wt, '.env'), 'utf8'), 'KEY=edited-here\n');
+    assert.ok(sh(r.repo, 'branch', '--list', 'claude/ignored'), 'its branch stays with it');
+});
+
+test('copies of the main worktree\'s files, build output and symlinks do not hold a worktree back', () => {
+    const r = setupIgnored();
+    r.write(r.repo, '.env', 'KEY=main\n');
+    r.write(r.wt, '.env', 'KEY=main\n');
+    // Same content at another path: switch-brand.sh copies a brand's config into the app.
+    r.write(r.repo, 'firebase/habits/google-services.json', '{"habits":1}');
+    r.write(r.repo, 'app/google-services.json', '{"therr":1}');
+    r.write(r.wt, 'app/google-services.json', '{"habits":1}');
+    r.write(r.wt, 'build/out.js', 'built here\n');
+    fs.mkdirSync(path.join(r.repo, 'node_modules'));
+    fs.symlinkSync(path.join(r.repo, 'node_modules'), path.join(r.wt, 'node_modules'));
+    assert.strictEqual(r.planned().action, 'remove', r.planned().reason);
+    apply(plan({ root: r.repo, git: r.git, now: LATER }), r.git);
+    assert.ok(!fs.existsSync(r.wt));
+    assert.ok(fs.existsSync(path.join(r.repo, 'node_modules')), 'the symlink target survives');
+});
+
+test('a worktree whose gitignored files cannot be listed stays', () => {
+    const r = setupIgnored();
+    const git = (args, opts) => (args[0] === 'ls-files' ? null : r.git(args, opts));
+    const w = byName(plan({ root: r.repo, git, now: LATER }).worktrees, 'path', r.wt);
+    assert.strictEqual(w.action, 'keep');
+    assert.match(w.reason, /could not check/);
+});
+
 test('the worktree a session runs from is never removed', () => {
     const r = setup();
     const wt = path.join(r.dir, 'wt-here');
