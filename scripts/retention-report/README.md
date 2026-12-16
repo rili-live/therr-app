@@ -21,6 +21,8 @@ npm run report:retention -- --include-internal                    # reconcile wi
 | 7. Weekly engaged | Distinct users with a completed check-in per ISO week, last 12 weeks: new / retained / resurrected, paired / solo |
 | 8. Revenue | Lifetime and subscription purchases by cohort accounts |
 | 9. Streak survival | On which day do daily-habit streaks end? Share of streak runs reaching day 1–60, solo vs pact, and `drop_pct` per day (#3492) |
+| 10. Gate inputs | Per ISO week: streak breaks not undone by a repair (and those ending a 7+ day streak), repairs, and leagues with 5+ members at the weekly league close |
+| 11. Monetization gates | PASS / not yet for each gate G0–G5 of the streak economy roadmap (#3490, #3493), judged on sections 7 and 10 over the last 4 complete weeks. Thresholds and feature launch dates live in `GATE_CONFIG` in `index.js` |
 
 **Who is counted:** accounts enrolled in the habits brand, minus superusers, bots and `test.local`
 accounts (`COHORT_SQL` in `index.js`). Section 1 prints how many were excluded. `--include-internal`
