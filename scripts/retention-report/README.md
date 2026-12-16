@@ -18,6 +18,9 @@ npm run report:retention -- --include-internal                    # reconcile wi
 | 4. Pact outcomes | Pacts by status; renewals per expired pact |
 | 5. Invite → join | Median minutes to join, share within 24h, invites still pending |
 | 6. Push by state | Habits pushes queued/sent/failed/skipped/opened by the recipient's state at send time |
+| 7. Weekly engaged | Distinct users with a completed check-in per ISO week, last 12 weeks: new / retained / resurrected, paired / solo |
+| 8. Revenue | Lifetime and subscription purchases by cohort accounts |
+| 9. Streak survival | On which day do daily-habit streaks end? Share of streak runs reaching day 1–60, solo vs pact, and `drop_pct` per day (#3492) |
 
 **Who is counted:** accounts enrolled in the habits brand, minus superusers, bots and `test.local`
 accounts (`COHORT_SQL` in `index.js`). Section 1 prints how many were excluded. `--include-internal`
