@@ -353,6 +353,25 @@ export default class NotificationQueueStore extends BrandScopedStore {
     }
 
     /**
+     * When each of these users was actually sent one of `types` since `since`. Feeds the
+     * "prompted check-in" down-weighting of the learned reminder time (#3155): a check-in within
+     * the hour after a nudge is partly the nudge's doing. Brand-scoped like every read here.
+     */
+    getSentTimesByType(brand: BrandValue, userIds: string[], types: string[], since: Date): Promise<{ userId: string; sentAt: Date }[]> {
+        if (!userIds.length || !types.length) {
+            return Promise.resolve([]);
+        }
+        const queryString = this.scopedQuery(brand)
+            .select('userId', 'sentAt')
+            .whereIn('userId', userIds)
+            .whereIn('type', types)
+            .where('status', '=', 'sent')
+            .where('sentAt', '>=', since.toISOString())
+            .toString();
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
      * Drops every queued notification for a user, across all brands and every status.
      *
      * Called from account deletion. Pending rows matter most: the worker claims by
