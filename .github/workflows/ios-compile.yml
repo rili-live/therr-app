@@ -10,7 +10,12 @@
 name: iOS compile
 
 on:
+    # Not for promotion PRs (general -> stage -> main): `general` was compiled when it was pushed, and
+    # those PRs stay open and would start a second Mac for every push to it.
     pull_request:
+        branches:
+            - general
+            - niche/**
         paths: &native_inputs
             - .github/workflows/ios-compile.yml
             - .nvmrc
