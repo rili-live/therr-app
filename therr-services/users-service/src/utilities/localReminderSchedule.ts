@@ -176,7 +176,17 @@ export interface IReminderPreferences {
     settingsPreferredEveningReminderTime?: string | null;
     settingsQuietHoursStart?: string | null;
     settingsQuietHoursEnd?: string | null;
+    /**
+     * Learned from the user's check-in history (`checkinTimeProfile.ts`, #3155), in minutes past
+     * midnight. Null/undefined means no inference. Replaces only the *default*: an explicit
+     * preference above always wins, and a learned time gets no quiet-hours exemption.
+     */
+    learnedMorningMinutes?: MinutesOfDay | null;
+    learnedEveningMinutes?: MinutesOfDay | null;
 }
+
+/** Where a slot's target came from. Counted by the digest. */
+export type ReminderTimeSource = 'explicit' | 'learned' | 'default';
 
 export interface IReminderScheduleOptions {
     /**
@@ -197,6 +207,9 @@ export interface IReminderSchedule {
     usedPreferredMorningTime: boolean;
     /** True when the evening slot targeted the user's own chosen time rather than the default. */
     usedPreferredEveningTime: boolean;
+    /** What the morning target was: the user's choice, their learned time, or the default. */
+    morningSource: ReminderTimeSource;
+    eveningSource: ReminderTimeSource;
     /** The user's calendar date at `at`, YYYY-MM-DD — the day the digest is deciding about. */
     localDate: string;
     /** When to deliver the streak-status nudge. Never null — everyone gets one. */
@@ -418,6 +431,30 @@ export type PreferredReminderTimeInput =
     | { isValid: false };
 
 /**
+ * A learned target for one slot, or null when absent or outside the slot's window. The profile
+ * already clamps into the window; this is the same defence `readPreferredReminderTime` gives a
+ * stored value, so a bad inference degrades to the default instead of a 03:00 push.
+ */
+export const readLearnedReminderTime = (value: unknown, slot: ReminderSlot): MinutesOfDay | null => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return null;
+    }
+    const minutes = Math.round(value);
+    const window = REMINDER_WINDOWS[slot];
+    if (minutes < window.earliest || minutes > window.latest) {
+        return null;
+    }
+    return minutes;
+};
+
+const toReminderTimeSource = (explicit: MinutesOfDay | null, learned: MinutesOfDay | null): ReminderTimeSource => {
+    if (explicit !== null) {
+        return 'explicit';
+    }
+    return learned !== null ? 'learned' : 'default';
+};
+
+/**
  * Validate a preferred reminder time from a settings update and normalise it to
  * what is stored. `null` and `''` clear the preference (back to the default);
  * anything else must be 'HH:MM' or 'HH:MM:SS' inside the slot's window.
@@ -481,6 +518,14 @@ export const resolveReminderSchedule = (
 
     const explicitMorning = readPreferredReminderTime(preferences.settingsPreferredReminderTime, 'morning');
     const explicitEvening = readPreferredReminderTime(preferences.settingsPreferredEveningReminderTime, 'evening');
+    // Precedence: explicit > learned > default (design §3). Learned is read only when there is no
+    // explicit choice, and it is deliberately absent from the quiet-hours shrinking below.
+    const learnedMorning = explicitMorning === null
+        ? readLearnedReminderTime(preferences.learnedMorningMinutes, 'morning')
+        : null;
+    const learnedEvening = explicitEvening === null
+        ? readLearnedReminderTime(preferences.learnedEveningMinutes, 'evening')
+        : null;
 
     const ownQuietStart = parseTimeOfDay(preferences.settingsQuietHoursStart);
     const ownQuietEnd = parseTimeOfDay(preferences.settingsQuietHoursEnd);
@@ -506,8 +551,16 @@ export const resolveReminderSchedule = (
     }
 
     // ---- Morning slot -------------------------------------------------------
-    const morningTarget = explicitMorning ?? parseTimeOfDay(DEFAULT_MORNING_LOCAL_TIME) as MinutesOfDay;
+    const morningTarget = explicitMorning ?? learnedMorning ?? parseTimeOfDay(DEFAULT_MORNING_LOCAL_TIME) as MinutesOfDay;
     let jitteredMorning = morningTarget + morningJitter;
+    // A learned time is an inference, not consent to be woken: one that lands inside quiet hours
+    // (an early riser learned at 05:40 against the default 21:30–08:00 window) moves to the end
+    // of them, exactly as the default would. Only the user's own settings can open that window.
+    if (learnedMorning !== null
+        && jitteredMorning < quietEnd
+        && isWithinQuietHours(jitteredMorning, quietStart, quietEnd)) {
+        jitteredMorning = quietEnd + Math.abs(morningJitter);
+    }
     // The default target sits exactly on the default quiet-hours end, so a
     // negative offset would jitter it *into* quiet hours. Mirror it forward.
     if (explicitMorning === null
@@ -577,7 +630,7 @@ export const resolveReminderSchedule = (
     const latestUsable = quietStart > quietEnd
         ? quietStart - LAST_CHANCE_QUIET_BUFFER_MINUTES
         : MINUTES_PER_DAY - 1;
-    const eveningTarget = explicitEvening ?? parseTimeOfDay(DEFAULT_LAST_CHANCE_LOCAL_TIME) as MinutesOfDay;
+    const eveningTarget = explicitEvening ?? learnedEvening ?? parseTimeOfDay(DEFAULT_LAST_CHANCE_LOCAL_TIME) as MinutesOfDay;
     const jitteredEvening = eveningTarget + eveningJitter;
     const lastChanceMinutes = Math.min(
         jitteredEvening >= local.minutesOfDay
@@ -605,6 +658,8 @@ export const resolveReminderSchedule = (
         usedFallbackTimeZone,
         usedPreferredMorningTime: explicitMorning !== null,
         usedPreferredEveningTime: explicitEvening !== null,
+        morningSource: toReminderTimeSource(explicitMorning, learnedMorning),
+        eveningSource: toReminderTimeSource(explicitEvening, learnedEvening),
         localDate: local.date,
         morningAt,
         morningLocalDate: getLocalParts(resolvedZone, morningAt)?.date || local.date,

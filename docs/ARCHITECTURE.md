@@ -504,7 +504,7 @@ This pattern allows niche features to be deployed without affecting core app fun
 | Shared constants | `therr-public-library/therr-js-utilities/src/constants/` |
 | Shared components | `therr-public-library/therr-react/src/components/` |
 | Environment config | `global-config.js`, `.env.template` |
-| CI/CD pipeline | `.circleci/config.yml` |
+| CI/CD pipeline | `.circleci/config.yml` (iOS compile check: `.github/workflows/ios-compile.yml`) |
 | K8s manifests | `k8s/prod/` |
 
 ### Adding a New Service

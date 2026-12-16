@@ -3,7 +3,7 @@ services:
   # INFRASTRUCTURE
   # ===========================================
   postgres:
-    image: postgis/postgis:15-3.4
+    image: postgis/postgis:17-3.5
     container_name: therr-postgres-dev
     environment:
       POSTGRES_USER: therr
@@ -285,7 +285,10 @@ services:
   #   cd therr-client-web-dashboard && npm run dev
 
 volumes:
+  # Renamed for the move to PostgreSQL 17 (#3522): a 17 server cannot open a data directory
+  # created by 15, so this starts a fresh volume. The old one, therr-postgres-dev-data, is left
+  # alone; dump it from a 15 container if you need its data, then `docker volume rm` it.
   postgres_dev_data:
-    name: therr-postgres-dev-data
+    name: therr-postgres17-dev-data
   node_modules_cache:
     name: therr-node-modules-cache

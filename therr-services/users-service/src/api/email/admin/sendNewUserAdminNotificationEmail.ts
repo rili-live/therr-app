@@ -14,7 +14,11 @@ export interface ISendNewUserAdminNotificationEmailConfig {
 export interface ITemplateParams {
     name: string;
     inviterEmail?: string;
+    /** `main.users."isTestUser"`: marks the subject and body so the inbox can tell it apart. */
+    isTestUser?: boolean;
 }
+
+export const TEST_ACCOUNT_MARKER = '(test account)';
 
 export interface IAccountTypeParams {
     isBusinessAccount: boolean | undefined;
@@ -31,14 +35,16 @@ export default (emailParams: ISendNewUserAdminNotificationEmailConfig, templateP
     const dearUser = templateParams.inviterEmail
         ? `Welcome the new user, ${templateParams.name}, invited by ${templateParams.inviterEmail}!`
         : `Welcome the new user, ${templateParams.name}!`;
+    const testMarker = templateParams.isTestUser ? ` ${TEST_ACCOUNT_MARKER}` : '';
     const htmlConfig = {
         header: `${contextConfig.brandName}: New User Registration 🎉`,
         dearUser,
-        body1: `A new user (${emailParams.platform}, brand: ${emailParams.brandVariation || 'therr'}) signed up for the app 🎉 (${JSON.stringify(accountTypeParams)})`,
+        body1: `A new user${testMarker} (${emailParams.platform}, brand: ${emailParams.brandVariation || 'therr'}) signed up for the app 🎉 (${JSON.stringify(accountTypeParams)})`,
     };
 
     return sendEmail({
         ...emailParams,
+        subject: `${emailParams.subject}${testMarker}`,
         toAddresses: [...emailParams.toAddresses, ...otherEmails, ...therrAdminEmails],
     }, htmlConfig);
 };

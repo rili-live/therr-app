@@ -177,6 +177,25 @@ test('buildBriefing lists open run-ledger runs and ignores finished ones', () =>
     assert.ok(!text.includes('feat/y'));
 });
 
+test('buildBriefing lists stale worktrees from the last git-tidy run, skipping ones already removed', () => {
+    const root = fixture({ 'wt-open/README': 'x' });
+    const live = path.join(root, 'wt-open');
+    fs.mkdirSync(path.join(root, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.git', 'therr-git-tidy.json'), JSON.stringify({
+        ranAt: '2026-12-14T00:00:00Z',
+        stale: [
+            { path: live, branch: 'feat/open', idleDays: 9, reason: 'branch not merged into origin/general' },
+            { path: path.join(root, 'wt-removed-by-hand'), branch: 'feat/gone', idleDays: 30, reason: 'uncommitted changes (2 paths)' },
+        ],
+    }));
+    const gitFn = stubGit({ 'rev-parse --git-common-dir': '.git' });
+    const text = buildBriefing({ root, gitFn });
+    assert.ok(text.includes('Stale worktrees — 1 idle, with work or files only they hold'));
+    assert.ok(text.includes(`\`${live}\` (feat/open), idle 9d`));
+    assert.ok(!text.includes('feat/gone'));
+    assert.ok(!buildBriefing({ root: fixture({}), gitFn }).includes('Stale worktrees'), 'no tidy run, no section');
+});
+
 test('the hook exits 0 and prints a briefing even with no stdin and no context files', () => {
     const root = fixture({});
     const out = execFileSync('node', [HOOK], {

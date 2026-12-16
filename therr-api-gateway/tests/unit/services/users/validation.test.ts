@@ -122,6 +122,27 @@ describe('createUserValidation', () => {
         expect(result.isEmpty()).to.be.eq(false);
         expect(result.array().some((e: any) => e.path === 'phoneNumber')).to.be.eq(true);
     });
+
+    // Sent by the mobile app from a Firebase Test Lab device; labels the account for reports.
+    it('accepts isTestDevice as a boolean, or omitted', async () => {
+        const withFlag = await runValidation(createUserValidation, buildReq({
+            body: { email: 'ada@example.com', password: 'stronGpass1', isTestDevice: true },
+        }));
+        const withoutFlag = await runValidation(createUserValidation, buildReq({
+            body: { email: 'ada@example.com', password: 'stronGpass1' },
+        }));
+
+        expect(withFlag.isEmpty(), JSON.stringify(withFlag.array())).to.be.eq(true);
+        expect(withoutFlag.isEmpty(), JSON.stringify(withoutFlag.array())).to.be.eq(true);
+    });
+
+    it('rejects a non-boolean isTestDevice', async () => {
+        const result = await runValidation(createUserValidation, buildReq({
+            body: { email: 'ada@example.com', password: 'stronGpass1', isTestDevice: 'yes' },
+        }));
+
+        expect(result.array().some((e: any) => e.path === 'isTestDevice')).to.be.eq(true);
+    });
 });
 
 describe('authenticateUserValidation (SSO branch)', () => {

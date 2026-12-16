@@ -80,7 +80,7 @@ import {
     getHabitsChallengeSitemapEntries,
     matchHabitsChallengePath,
 } from './utilities/habitsChallengePages';
-import { HABITS_HOSTS, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
+import { HABITS_HOSTS, resolveAppleAppSiteAssociation, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
 
 axios.defaults.baseURL = (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute;
 axios.defaults.headers['x-platform'] = 'desktop';
@@ -234,7 +234,14 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     return res.sendFile(resolveAssetLinksFileName(req.hostname), { root: WELL_KNOWN_DIR });
 });
 
-// Every other /.well-known file (apple-app-site-association, security.txt, …).
+// Apple's equivalent, which opens the iOS apps. Registered here for the same reasons: the Habits host
+// middleware further down answers 404 to any path it does not know, which is what it did to this one.
+app.get(['/.well-known/apple-app-site-association', '/apple-app-site-association'], (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.status(200).json(resolveAppleAppSiteAssociation(req.hostname));
+});
+
+// Every other /.well-known file (security.txt, …).
 // Mounted at the prefix so the dotfile segment is consumed by the mount path and
 // never reaches serve-static's dotfiles check — see (1) above.
 app.use('/.well-known', express.static(WELL_KNOWN_DIR, {
@@ -1428,22 +1435,6 @@ app.get(/^\/sitemap-groups-(\d+)\.xml$/, async (req, res) => {
 });
 
 app.get('/healthcheck', (req, res) => { res.status(200).json('OK'); }); // Healthcheck
-
-const appLinksJson = {
-    applinks: {
-        apps: [],
-        details: [
-            {
-                appID: '22AN4MZ6H5.com.therr.mobile.Therr',
-                paths: ['*'],
-            },
-        ],
-    },
-};
-
-// Apple universal link (Opens ios app when clicking therr URLs from mobile)
-app.get('/apple-app-site-association', (req, res) => res.status(200).json(appLinksJson));
-app.get('/.well-known/apple-app-site-association', (req, res) => res.status(200).json(appLinksJson));
 
 // Redirect bare domain to www (preserves path and query string)
 app.use((req, res, next) => {

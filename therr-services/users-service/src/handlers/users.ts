@@ -291,6 +291,8 @@ const createUser: RequestHandler = (req: any, res: any) => {
                         isPreVerified: isPreVerifiedByPactClaim,
                         isPhoneVerified: !!verifiedPhoneNumber,
                         userAcquisition: req.body.userAcquisition,
+                        // Firebase Test Lab device, reported by the mobile app. Report label only.
+                        isTestDevice: req.body.isTestDevice === true,
                     },
                 );
             }).then(async (user) => {
