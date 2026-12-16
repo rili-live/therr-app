@@ -24,7 +24,7 @@ const dashboardHostProd = 'https://dashboard.therr.com';
 const googleOAuth2WebClientId = '718962923226-k1ejo7drgp89h7b375ifkda4l1vapevr.apps.googleusercontent.com';
 // The iOS app's own OAuth client. It is the one in GoogleService-Info.plist, and its reversed id is the
 // URL scheme in Info.plist, so dev and prod share it. All three have to change together.
-const googleOAuth2IosClientId = '718962923226-1rhet8adgsvuviutj7ja2006bhcncr87.apps.googleusercontent.com';
+const googleOAuth2IosClientId = '718962923226-jrgslabr1bueavaeqv4lr52smgoqq9e5.apps.googleusercontent.com';
 
 // Base feature flag defaults (Therr / core app behavior)
 const baseFeatureFlags = {

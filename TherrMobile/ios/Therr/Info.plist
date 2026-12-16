@@ -9,7 +9,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Therr</string>
+	<string>Friends with Habits</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleGetInfoString</key>
@@ -19,7 +19,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Habits</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -33,17 +33,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>com.googleusercontent.apps.718962923226-1rhet8adgsvuviutj7ja2006bhcncr87</string>
-			</array>
-		</dict>
-		<dict>
-			<key></key>
-			<string></string>
-			<key>CFBundleTypeRole</key>
-			<string>Editor</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>therrapp</string>
+				<string>com.googleusercontent.apps.718962923226-jrgslabr1bueavaeqv4lr52smgoqq9e5</string>
 			</array>
 		</dict>
 	</array>
@@ -90,23 +80,23 @@
 		<true/>
 	</dict>
 	<key>NSAppleMusicUsageDescription</key>
-	<string>This permission allows the user to access and share audio files from their library to the social space of the app.</string>
+	<string>Friends with Habits does not use your media library.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera usage is needed for taking photos of various locations and sharing with social connections.</string>
+	<string>Take photos for your habit check-ins and your profile picture.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Contact permissions are need to fetch a list of contacts, allowing users to invite friends to the app.</string>
+	<string>Your contacts are used to find friends who already use the app and to help you invite others to keep a habit with you.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This allows querying the user's current location to find nearby content shared by a user's connections</string>
+	<string>Friends with Habits does not use your location.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>This allows querying the user's current location to find nearby content shared by a user's connections</string>
+	<string>Friends with Habits does not use your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Location is used to allow content sharing and activation while a user is traveling. Other users can discover content by proximity.</string>
+	<string>Friends with Habits does not use your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Microphone usage is needed for recording audio in various locations and sharing with social connections.</string>
+	<string>Friends with Habits does not use the microphone.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Motion updates help increase battery efficiency by toggling between location services when movement is detected</string>
+	<string>Friends with Habits does not use motion data.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This permission allows the user to access and share photos from their library to the social space of the app.</string>
+	<string>Choose photos for your habit check-ins and your profile picture.</string>
 	<key>NSPrivacyAccessedAPICategoryDiskSpace</key>
 	<string>DDA9.1: This permission allows the app to access disk space to prevent memory overuse.</string>
 	<key>NSPrivacyAccessedAPICategoryFileTimestamp</key>
