@@ -132,7 +132,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-11 | #3220 | H | ◐ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | **Decision:** bundle id (recommendation: `com.therr.habits`). Identity, Firebase iOS app, OAuth client, entitlements, usage strings, new version sequence |
-| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA. Ships together with IOS-11 |
+| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA (habits.therr.com returns 404 today). Accept `com.therr.habits` in users-service's Apple sign-in check, or Habits sign-in with Apple is refused. Ships together with IOS-11 |
 | IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
 
 ### Phase 2b: iOS parity features
@@ -238,6 +238,7 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-14 | Driving the Simulator from computer use | None; background clicks and drags did not reach the simulated screen | Use accessibility presses (the banner, the Simulator's Home button), and `Device > Lock` to see Notification Center without a swipe | IOS-09 |
 | 2026-12-15 | `Podfile.lock`: AppAuth, GoogleSignIn, GTMAppAuth | None printed; `pod install` on a clean machine changed three checksums with no version change | Their maintainers marked them deprecated on CocoaPods, which edits the published podspec. A Mac that cached the old one keeps writing the old checksum. Refreshed with `npm run ios:pod:update`; do that when a checksum flips back and forth between machines. The newest versions are deprecated too, so later releases of Google sign-in may not come through CocoaPods | IOS-10 |
 | 2026-12-16 | CocoaPods registry | None | It became read-only on 2026-12-02, so pods are frozen at the versions published by then. Existing versions still install. Google sign-in and Firebase now release through Swift Package Manager only: #3526 | IOS-10 |
+| 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
