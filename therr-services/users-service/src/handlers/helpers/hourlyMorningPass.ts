@@ -24,6 +24,13 @@ import {
     EMPTY_LIFECYCLE_CONTEXT,
 } from '../../utilities/habitLifecycleContext';
 import { markPauseOffers } from './habitPause';
+import {
+    countLearnedReminderTimeUse,
+    emptyLearnedReminderTimeCounters,
+    ILearnedReminderTimeCounters,
+    loadLearnedReminderTimes,
+    withLearnedReminderTimes,
+} from './learnedReminderTimes';
 import { isSoloGraceCheckinRefused } from './soloHabitAccess';
 import { liveStreakCountForNudge } from './liveStreakRead';
 import {
@@ -100,6 +107,8 @@ export interface IHourlyMorningPassCounters {
     leftToDailyRun: number;
     habitsCapped: boolean;
     errors: number;
+    /** Learned reminder times (#3155 Phase 1a). All zero while the flag is off. */
+    learnedReminderTime: ILearnedReminderTimeCounters;
 }
 
 export const emptyHourlyMorningPassCounters = (): IHourlyMorningPassCounters => ({
@@ -120,6 +129,7 @@ export const emptyHourlyMorningPassCounters = (): IHourlyMorningPassCounters => 
     leftToDailyRun: 0,
     habitsCapped: false,
     errors: 0,
+    learnedReminderTime: emptyLearnedReminderTimeCounters(),
 });
 
 /**
@@ -353,6 +363,17 @@ export const runHourlyMorningPass = async ({
         // eslint-disable-next-line no-await-in-loop
         await markPauseOffers(rows, localToday).catch(() => 0);
 
+        // Learned reminder times (#3155 Phase 1a) for this hour's cohort. Flag off or a failed read
+        // gives {}, which leaves every user on the default morning time.
+        // eslint-disable-next-line no-await-in-loop
+        const learnedTimes = await loadLearnedReminderTimes(
+            rows.map((row) => row.userId),
+            preferences,
+            now,
+            counters.learnedReminderTime,
+            brand,
+        );
+
         // One locale read per user, not one per queued row: the morning and last-chance rows
         // for the same user would otherwise each read it.
         const localeByUser = new Map<string, Promise<string>>();
@@ -398,7 +419,12 @@ export const runHourlyMorningPass = async ({
                 continue;
             }
 
-            const schedule = resolveReminderSchedule(userPreferences, now, { jitterSeed: row.userId });
+            const schedule = resolveReminderSchedule(
+                withLearnedReminderTimes(userPreferences, learnedTimes[row.userId]),
+                now,
+                { jitterSeed: row.userId },
+            );
+            countLearnedReminderTimeUse(schedule, learnedTimes[row.userId], counters.learnedReminderTime);
 
             // Stamped with the user's local date, never the UTC one. The daily run uses the same
             // key with the flag on, which is what keeps the two from both queuing a morning row.

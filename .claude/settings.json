@@ -13,6 +13,12 @@
             "command": "mkdir -p \"$CLAUDE_PROJECT_DIR/.memsearch\" && \"$CLAUDE_PROJECT_DIR/scripts/memsearch-index.sh\" >> \"$CLAUDE_PROJECT_DIR/.memsearch/index.log\" 2>&1 || true",
             "async": true,
             "statusMessage": "Refreshing memory index..."
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/git-tidy/index.js\" --apply --fetch --quiet",
+            "async": true,
+            "statusMessage": "Tidying finished worktrees and branches..."
           }
         ]
       }

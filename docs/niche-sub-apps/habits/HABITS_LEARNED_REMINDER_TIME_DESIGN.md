@@ -378,6 +378,13 @@ Compare the treatment and control buckets over 3–4 weeks:
 ## 9. Phases
 
 **Phase 1a — backend, `general`. Ships the evening half on the current cadence.**
+
+> Shipped 2026-12-16, behind the flag. The learned times feed the hourly morning pass as well as
+> the daily run, since both call `resolveReminderSchedule`. One consequence of §3 that §5.5 does not
+> show: with the default quiet hours (21:30–08:00), a learned morning earlier than 08:00 (the early
+> runner's 05:40) is delivered at 08:00 plus jitter. It lands earlier only for users who set their
+> own quiet hours. The learned morning therefore mainly moves later for night owls and lunch loggers.
+
 - `utilities/checkinTimeProfile.ts` + `__tests__` (wrap at the 04:00 anchor, DST weeks, the date
   line, backdated exclusion, prompted down-weighting, confidence ramp, clamping, bimodal).
 - `UserHabitsStore.getCheckinDaySamples`, `NotificationQueueStore.getSentCheckinNudgeTimes`.

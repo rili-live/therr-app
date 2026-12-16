@@ -16,7 +16,7 @@ import {
     detectAndCelebrateRankMilestones,
     notifyUsersDisplacedFromPodium,
 } from '../../src/handlers/helpers/leaderboardRankMilestones';
-import HabitCheckinsStore from '../../src/store/HabitCheckinsStore';
+import CheckinXpAwardsStore from '../../src/store/CheckinXpAwardsStore';
 import {
     LeaderboardXpValues,
     PROOF_NOTE_MIN_LENGTH,
@@ -707,29 +707,65 @@ describe('checkinProofXp', () => {
     });
 });
 
-describe('HabitCheckinsStore.claimProofXp', () => {
-    const buildStore = (rows: any[]) => {
-        const write = sinon.stub().resolves({ rows });
-        const store = new HabitCheckinsStore({ read: { query: sinon.stub() }, write: { query: write } } as any);
+describe('CheckinXpAwardsStore.claimUpTo (proof XP, #3514)', () => {
+    const params = {
+        userId: 'aaaaaaaa-0000-4000-8000-00000000000a',
+        habitGoalId: 'bbbbbbbb-0000-4000-8000-00000000000b',
+        brandVariation: 'habits',
+        kind: 'proof' as const,
+        periodKey: '2026-12-15',
+        checkinId: 'cccccccc-0000-4000-8000-00000000000c',
+        xp: 15,
+    };
+    // First call is the ledger insert, second (if any) the guarded raise.
+    const buildStore = (insertRows: any[], raiseRows: any[] = []) => {
+        const write = sinon.stub();
+        write.onFirstCall().resolves({ rows: insertRows });
+        write.onSecondCall().resolves({ rows: raiseRows });
+        const store = new CheckinXpAwardsStore({ read: { query: sinon.stub() }, write: { query: write } } as any);
         return { store, write };
     };
 
-    it('returns the difference over what the row was already paid', async () => {
-        const { store, write } = buildStore([{ earnedXp: 10 }]);
+    it('pays the whole amount to the caller whose ledger row is new', async () => {
+        const { store, write } = buildStore([{ id: 'award-1' }]);
 
-        expect(await store.claimProofXp('c1', 15)).to.equal(10);
-
+        expect(await store.claimUpTo(params)).to.equal(15);
+        expect(write.calledOnce).to.equal(true);
         const sql = write.firstCall.args[0];
-        expect(sql).to.contain('"proofXpAwarded" = 15');
-        // The high-water guard: never lowers the mark, never pays twice.
-        expect(sql).to.contain('"proofXpAwarded" < 15');
+        expect(sql).to.contain('ON CONFLICT ("userId", "habitGoalId", "kind", "periodKey") DO NOTHING');
+        expect(sql).to.contain("'proof'");
+        expect(sql).to.contain("'2026-12-15'");
+    });
+
+    it('pays only the rise over what the day was already paid', async () => {
+        const { store, write } = buildStore([], [{ earnedXp: 10 }]);
+
+        expect(await store.claimUpTo(params)).to.equal(10);
+        const sql = write.secondCall.args[0];
+        expect(sql).to.contain('"xp" = 15');
+        // The high-water guard: never lowers the total, never pays twice.
+        expect(sql).to.contain('a."xp" < 15');
         expect(sql).to.contain('FOR UPDATE');
     });
 
-    it('returns 0 when the row has already been paid as much or more', async () => {
+    it('pays nothing when the day was already paid as much or more (undo then redo)', async () => {
         // The guarded UPDATE matches no row, so nothing is returned.
-        const { store } = buildStore([]);
+        const { store } = buildStore([], []);
 
-        expect(await store.claimProofXp('c1', 5)).to.equal(0);
+        expect(await store.claimUpTo(params)).to.equal(0);
+    });
+
+    it('subtracts proof XP paid on the check-in row before the ledger existed, for a new row only', async () => {
+        expect(await buildStore([{ id: 'award-1' }]).store.claimUpTo(params, 5)).to.equal(10);
+        expect(await buildStore([{ id: 'award-1' }]).store.claimUpTo(params, 15)).to.equal(0);
+        // Once the ledger has a row, it alone decides.
+        expect(await buildStore([], [{ earnedXp: 10 }]).store.claimUpTo(params, 15)).to.equal(10);
+    });
+
+    it('touches nothing for a total of zero', async () => {
+        const { store, write } = buildStore([{ id: 'award-1' }]);
+
+        expect(await store.claimUpTo({ ...params, xp: 0 })).to.equal(0);
+        expect(write.called).to.equal(false);
     });
 });

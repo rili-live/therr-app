@@ -1,0 +1,14 @@
+{
+  "aps": {
+    "alert": {
+      "title": "🏆 Achievement completed",
+      "body": "Simulator display push: tap to open Achievements"
+    },
+    "sound": "default"
+  },
+  "gcm.message_id": "ios09-display-1",
+  "google.c.a.e": "1",
+  "google.c.sender.id": "000000000000",
+  "type": "achievement-completed",
+  "timestamp": "1765746000000"
+}

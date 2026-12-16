@@ -3,7 +3,7 @@
 <!--
   Sanitized template of the Friends with Habits iOS Firebase config. The real file sits next to this one as
   GoogleService-Info.plist (gitignored), and _bin/switch-brand.sh habits copies it to
-  TherrMobile/ios/. The Habits iOS app is not registered in Firebase yet. IOS-11 (#3220) chooses the bundle id and fills it in here.
+  TherrMobile/ios/. BUNDLE_ID must be com.therr.habits.
   See _bin/firebase/README.md.
 -->
 <plist version="1.0">
@@ -19,7 +19,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>REPLACE_WITH_HABITS_IOS_BUNDLE_ID</string>
+	<string>com.therr.habits</string>
 	<key>PROJECT_ID</key>
 	<string>therr-app</string>
 	<key>STORAGE_BUCKET</key>

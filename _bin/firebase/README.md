@@ -19,7 +19,7 @@ _bin/firebase/
 │   ├── google-services.example.json       <-- committed sanitized template
 │   ├── google-services.json               <-- Android, package_name=com.therr.habits (gitignored)
 │   ├── GoogleService-Info.example.plist   <-- committed sanitized template
-│   └── GoogleService-Info.plist           <-- iOS, once IOS-11 (#3220) registers the app (gitignored)
+│   └── GoogleService-Info.plist           <-- iOS, BUNDLE_ID=com.therr.habits (gitignored)
 └── teem/
     └── (future, when TEEM is registered in Firebase)
 ```

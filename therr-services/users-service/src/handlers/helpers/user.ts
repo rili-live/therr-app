@@ -33,6 +33,7 @@ import {
 } from './usernameReferral';
 import { awardLeaderboardPoints } from './leaderboards';
 import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
+import { isTestUserSignup } from '../../utilities/testUserDetection';
 import { oAuthFacebook } from '../../api/oauth2';
 import * as facebook from '../../api/facebook';
 
@@ -42,6 +43,9 @@ const googleOAuth2ClientIdAndroid = `${globalConfig[process.env.NODE_ENV].google
 const googleOAuth2ClientAndroid = new OAuth2Client(googleOAuth2ClientIdAndroid);
 const googleOAuth2ClientIdiOS = `${globalConfig[process.env.NODE_ENV].googleOAuth2IosClientId}`;
 const googleOAuth2ClientiOS = new OAuth2Client(googleOAuth2ClientIdiOS);
+// Apple issues an identity token to the bundle id of the app that asked for it, so every brand with
+// its own iOS app needs an entry here or its Sign in with Apple is refused (#3221).
+const APPLE_SIGN_IN_BUNDLE_IDS = ['com.therr.mobile.Therr', 'com.therr.habits'];
 
 interface IRequiredUserDetails {
     email: string;
@@ -103,6 +107,12 @@ export interface ICreateUserOptions {
      * bad or absent value costs a row of telemetry, never a registration.
      */
     userAcquisition?: any;
+    /**
+     * The app reported a Firebase Test Lab device (Google Play's pre-launch report). One of the
+     * inputs to `main.users."isTestUser"`, a report label that grants and withholds nothing;
+     * see utilities/testUserDetection.ts.
+     */
+    isTestDevice?: boolean;
 }
 
 interface IGetUserHelperArgs {
@@ -416,7 +426,14 @@ const createUserHelper = (
         isPreVerified = false,
         isPhoneVerified = false,
         userAcquisition,
+        isTestDevice = false,
     } = options;
+    // Report label only. An invite placeholder is created from the *inviter's* device, so that
+    // device says nothing about the invitee; their email still counts.
+    const isTestUser = isTestUserSignup({
+        email: userDetails.email,
+        isTestDevice: !userByInviteDetails && isTestDevice,
+    });
     // TODO: Supply user agent to determine if web or mobile
     const codeDetails = generateCode({ email: userDetails.email, type: 'email' });
     const verificationCode = { type: codeDetails.type, code: codeDetails.code };
@@ -518,6 +535,12 @@ const createUserHelper = (
                 hasAgreedToTerms,
                 isBusinessAccount: userDetails.isBusinessAccount,
                 isCreatorAccount: userDetails.isCreatorAccount,
+                // Written only when true. Migrations run after the rollout
+                // (docs/DEPLOY_PIPELINE.md § Migrations), so for a few minutes the new code
+                // runs against a table without the column; naming it on every INSERT would
+                // fail every signup in that window, not just a test one. The column's default
+                // is false.
+                ...(isTestUser ? { isTestUser: true } : {}),
                 settingsEmailMarketing: userDetails.settingsEmailMarketing,
                 settingsEmailBusMarketing: userDetails.settingsEmailBusMarketing,
                 settingsBirthdate: userDetails.settingsBirthdate || undefined,
@@ -745,6 +768,7 @@ const createUserHelper = (
                         }, {
                             name: userDetails.firstName && userDetails.lastName ? `${userDetails.firstName} ${userDetails.lastName}` : userDetails.email,
                             inviterEmail: userByInviteDetails?.fromEmail || '',
+                            isTestUser,
                         }, {
                             isBusinessAccount: userDetails.isBusinessAccount,
                             isCreatorAccount: userDetails.isCreatorAccount,
@@ -789,6 +813,7 @@ const createUserHelper = (
                 platform: headers['x-platform'],
             }, {
                 name: userDetails.firstName && userDetails.lastName ? `${userDetails.firstName} ${userDetails.lastName}` : userDetails.email,
+                isTestUser,
             }, {
                 isBusinessAccount: userDetails.isBusinessAccount,
                 isCreatorAccount: userDetails.isCreatorAccount,
@@ -887,7 +912,7 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
             verifyTokenPromise = appleSignin.verifyIdToken(reqBody.idToken, {
                 // Optional Options for further verification - Full list can be found
                 // here https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback
-                audience: 'com.therr.mobile.Therr', // client id - can also be an array
+                audience: APPLE_SIGN_IN_BUNDLE_IDS,
                 nonce: reqBody.nonce,
                 ignoreExpiration: false, // default is false
             });

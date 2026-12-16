@@ -18,8 +18,9 @@ before touching `TherrMobile/ios/**`. Update it as tickets land:
    so every native fix made for Therr reaches Habits on the next merge down.
 2. **Then Friends with Habits, on `niche/HABITS-general`.** Habits needs its own bundle
    identity, plus the `general`-side server and web changes that point at it.
-3. **Developer account, signing and App Store last.** The one exception is Apple Developer
-   membership (IOS-17). Pull it forward only when push or on-device testing is the bottleneck.
+3. **Developer account, signing and App Store last.** The membership has lapsed and will be
+   renewed once both apps are ready to ship (§ Decisions, 2026-12-14). Everything that needs it
+   waits until then: IOS-08, the real-APNs half of IOS-09, IOS-15, IOS-16, IOS-18 and IOS-20.
    The simulator covers almost all of Phases 1 and 2 without it.
 
 ## Where iOS stands (audit, 2026-11-17)
@@ -51,7 +52,7 @@ checksums were wrong. See § Build log.
 | App Check | `appCheck.ts` returns no token on iOS. iOS phone sign-in therefore always gets the gateway's strict SMS lane (US/CA, small budget) | IOS-15 |
 | Habits identity | The niche branch changes the Android `applicationId` but not `PRODUCT_BUNDLE_IDENTIFIER` (`com.therr.mobile.Therr`), the display name or the associated domains. An iOS Habits build today *is* the Therr app | IOS-11 |
 | Push routing | `iosApnsTopic` for HABITS is deliberately Therr's bundle id. The guard test reads `general`'s pbxproj, so it can never see a niche bundle id | IOS-12 |
-| Universal links | `apple-app-site-association` serves only Therr's app id, on every host including habits.therr.com | IOS-12 |
+| Universal links | Fixed 2026-12-16: Therr's hosts serve Therr's app id, and habits.therr.com (404 before) serves the Habits one, for only the links that app opens. A new Habits deep link in `Layout.tsx` also needs a rule in `therr-client-web/src/utilities/wellKnownAssets.ts` | IOS-12 |
 | Signing | Release is pinned to manual profiles "Therr App Distribution 5-3-22 / 4-5-24". `eas.json` has no iOS profiles | IOS-18 |
 | Versions | Therr iOS is `1.71.0 (213)`; Android is `3.18.0 (462)`. Habits iOS has never had a version | IOS-11, IOS-18 |
 | Info.plist hygiene | Privacy-manifest reason keys sit in Info.plist, where they do nothing. 26 `LSApplicationQueriesSchemes`. Background `location` is declared, and Habits has no background location | IOS-19 |
@@ -111,27 +112,27 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
 | IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
-| IOS-07 | #3216 | G | ◐ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Left: complete a Google and an Apple sign-in on the simulator, then Google against prod once users-service is deployed |
+| IOS-07 | #3216 | G | ☑ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Google and Apple sign-in completed on the simulator against the local API, and Google against prod with a Release build (2026-12-14) |
 
 ### Phase 1b: device and push
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-08 | #3217 | G | ☐ | device | IOS-05, IOS-07 | Physical iPhone against the local stack (host override, signing per developer, hardware checks) |
-| IOS-09 | #3218 | G | ☐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end: simulator payloads first, then real APNs once IOS-17 lands |
+| IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Waits on the renewal: a free personal team cannot sign the Debug entitlements |
+| IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-15: taps route from background and killed states, and a push that arrives in the foreground is kept in Notification Center and routes from there. Only real APNs is left, and it waits on IOS-17 |
 
 ### Phase 1c: keep it from rotting
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-10 | #3219 | G | ☐ | any + decision | IOS-05 | **Decision:** CI job that compiles iOS (recommendation: macOS simulator build, path-filtered) |
+| IOS-10 | #3219 | G | ☑ | any + decision | IOS-05 | GitHub Actions compiles the app for the simulator when its native inputs change (`.github/workflows/ios-compile.yml`). Shown to pass, and to fail on a deliberate compile error, on 2026-12-15. A run takes 20 to 30 minutes. When GitHub is short of Macs it cancels the job after 15 minutes in the queue with no steps run: re-run it |
 
 ### Phase 2: Friends with Habits on iOS
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-11 | #3220 | H | ☐ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | **Decision:** bundle id (recommendation: `com.therr.habits`). Identity, Firebase iOS app, OAuth client, entitlements, usage strings, new version sequence |
-| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA. Ships together with IOS-11 |
+| IOS-11 | #3220 | H | ☑ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | `com.therr.habits` 1.0.0 (1), installed beside Therr. Google sign-in works with its own client, and its push token is stored for `habits`/`ios` (simulator, 2026-12-16) |
+| IOS-12 | #3221 | G | ◐ | push half: any + decision; check: device | IOS-11; push half: a Habits iOS build with testers | Done 2026-12-16, safe to deploy at any time: users-service accepts Apple sign-in from `com.therr.habits`, and habits.therr.com serves its own association file. **On hold (user, 2026-12-16):** the Habits APNs topic, its brand → bundle-id manifest (**decision**) and the guard test |
 | IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
 
 ### Phase 2b: iOS parity features
@@ -160,7 +161,7 @@ IOS-02 ─┘           ├─> IOS-05 ─┬─> IOS-06
                                 ├─> IOS-10
                                 └─> merge general → niche ─> IOS-11 ─> IOS-13 ─> IOS-14
                                                               └─ IOS-12 (ships with IOS-11)
-IOS-17 ─> IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
+IOS-17 ─> IOS-08, IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
 ```
 
 ## Branch rules that bite here
@@ -175,9 +176,10 @@ IOS-17 ─> IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
 - **`Podfile.lock` conflicts between the branches are expected** (Habits drops background-geolocation and
   adds react-native-iap/Nitro). Resolve them by re-running `pod install` on the branch, never by
   picking a side.
-- The **push-service and web changes for Habits iOS (IOS-12) are backend/web and land on
-  `general`**, timed to ship when Habits iOS builds reach testers. Switching `iosApnsTopic`
-  early drops every data-only push to anyone still running Habits JS in the Therr binary.
+- The **push-service change for Habits iOS (IOS-12) is backend and lands on `general`**, timed to
+  ship when Habits iOS builds reach testers. Switching `iosApnsTopic` early drops every data-only
+  push to anyone still running Habits JS in the Therr binary. The Apple sign-in and link-file half
+  of IOS-12 does not have to wait.
 
 ## Local iOS quickstart (verified end to end from a clean clone, 2026-12-09)
 
@@ -230,6 +232,14 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-09 | react-native-youtube-iframe 1.4.2 | `Error 153: Video player configuration error` | Upgraded to 2.4.1, which loads the player from an https page, so YouTube gets a referrer. JavaScript only, no pod change | IOS-06 |
 | 2026-12-10 | Debug entitlements | None printed; Debug was signed with no entitlements | Debug now signs `TherrDebug.entitlements`, and both files list `www.therr.com`. Without a team Xcode signs simulator builds as `FAKETEAMID`, which is not the team in the live association file. Links were confirmed with `DEVELOPMENT_TEAM=22AN4MZ6H5` added to the `xcodebuild` command; never commit it to Debug | IOS-07 |
 | 2026-12-10 | Google sign-in 16.1.2 | None printed | Without `iosClientId` the library uses the client in `GoogleService-Info.plist`, so dev was signing in with the prod client all along. `env-config.js` now names both: `googleOAuth2IosClientId` signs in, `googleOAuth2WebClientId` is the token's audience. A brand with its own iOS client changes only the first, plus its URL scheme in `Info.plist` | IOS-07 |
+| 2026-12-14 | Google sign-in on the simulator | None printed; after scanning Google's QR code and choosing a passkey, the phone hangs | Not an app fault: a cross-device passkey needs Bluetooth, which the simulator lacks. On Google's page choose **Try another way** → password. Apple sign-in needs an Apple Account signed in under the simulator's Settings | IOS-07 |
+| 2026-12-14 | Release configuration, simulator | None; recorded because it was in doubt | `run-ios --mode Release` builds and launches on a simulator although Release is pinned to manual distribution profiles: simulator builds need no profile. It talks to prod (`__DEV__` is false) and keeps the Debug build's Keychain session, so sign out first | IOS-07 |
+| 2026-12-14 | Push in the foreground (RNFB 21.14) | None printed; SpringBoard logged `shouldPresentAlert: NO` and did not keep the push | With no `firebase.json`, RNFB's foreground presentation options default to none, so a push that arrives while the app is open is never shown and never reaches Notification Center. `TherrMobile/firebase.json` now sets `["badge", "list"]`: no banner, kept in Notification Center. RNFB writes it into Info.plist at build time, so rebuild after changing it | IOS-09 |
+| 2026-12-14 | `xcrun simctl push` | None printed; a tap opened the app and routed nowhere | A payload without `gcm.message_id` is not FCM's to RNFB, so `onNotificationOpenedApp` and `getInitialNotification` never see it. `TherrMobile/ios/push-payloads/` copies what FCM delivers. The simulator also gets a real APNs token (80 bytes) and an FCM token with no Apple account | IOS-09 |
+| 2026-12-14 | Driving the Simulator from computer use | None; background clicks and drags did not reach the simulated screen | Use accessibility presses (the banner, the Simulator's Home button), and `Device > Lock` to see Notification Center without a swipe | IOS-09 |
+| 2026-12-15 | `Podfile.lock`: AppAuth, GoogleSignIn, GTMAppAuth | None printed; `pod install` on a clean machine changed three checksums with no version change | Their maintainers marked them deprecated on CocoaPods, which edits the published podspec. A Mac that cached the old one keeps writing the old checksum. Refreshed with `npm run ios:pod:update`; do that when a checksum flips back and forth between machines. The newest versions are deprecated too, so later releases of Google sign-in may not come through CocoaPods | IOS-10 |
+| 2026-12-16 | CocoaPods registry | None | It became read-only on 2026-12-02, so pods are frozen at the versions published by then. Existing versions still install. Google sign-in and Firebase now release through Swift Package Manager only: #3526 | IOS-10 |
+| 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -262,13 +272,18 @@ Record each decision with its date and the reason, as the tickets resolve them.
 
 | Decision | Choice | Date | Ticket |
 |---|---|---|---|
-| Habits iOS bundle id | (recommended `com.therr.habits`) | | IOS-11 |
+| Habits iOS bundle id | `com.therr.habits`, the same as the Android `applicationId`. Not `com.therr.mobile.habits`, the wrong APNs topic from the 2026-08-07 bug. Its Firebase iOS app is in the shared `therr-app` project, next to the Android one | 2026-12-16 | IOS-11 |
+| Habits name under the icon | `Habits`. iOS cuts off "Friends with Habits"; the store listing keeps the full name | 2026-12-16 | IOS-11 |
+| Google's sign-in page for Habits | Open. It says "Therr" with Therr's logo, because Google shows one name per Cloud project and both apps share `therr-app`. Rename it to cover both, or give Habits its own project | | IOS-20 |
+| Google Maps in the Habits iOS app | Removed separately, not in IOS-11: it touches shared map screens and the live Android app. The backlog item stays | 2026-12-16 | IOS-11 |
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
-| iOS CI compile gate | (recommended macOS simulator job) | | IOS-10 |
+| iOS CI compile gate | GitHub Actions, unsigned simulator Debug build, only when native inputs change (`.github/workflows/ios-compile.yml`). Chosen over a CircleCI macOS job because the repo is public, so GitHub's macOS runners are free, and its path filters keep a Mac from starting on other changes | 2026-12-15 | IOS-10 |
 | Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
+| iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
+| Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |
 
 ## Related
 

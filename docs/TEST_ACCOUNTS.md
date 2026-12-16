@@ -41,6 +41,27 @@ The reviewer sees everything they post. Real users see none of it.
 
 Test accounts can still see and notify **each other**, so a two-device review works.
 
+## Test-user label (`main.users."isTestUser"`)
+
+A separate, lighter thing: a boolean set once at signup so reports can tell test signups from
+real users. It **changes no behaviour** and is not the access level above. A Play closed tester is
+a real person who should still post publicly and pair with real users.
+
+`createUserHelper` sets it (`users-service/src/utilities/testUserDetection.ts`) when any of these
+holds:
+
+| Source | How it is detected |
+|---|---|
+| Firebase Test Lab device (Google Play's pre-launch report) | The mobile app sends `isTestDevice: true` on `POST /users`, from `isRunningInFirebaseTestLab()` (Android setting `firebase.test.lab = "true"`) |
+| Test Lab's Google accounts | Email ends in `@cloudtestlabaccounts.com` (covers Google sign-in on a lab device) |
+| Play closed-testing testers | Email is in `PLAY_CLOSED_TESTER_EMAILS` (comma-separated, from the `play-closed-tester-emails` k8s secret), matched the way signup stores emails |
+
+`isTestDevice` is client-reported and unverified, which is acceptable only because the label grants
+and withholds nothing. An invite placeholder ignores the inviter's device and goes by its own email.
+The "New User Registration" admin email adds `(test account)` to its subject and body.
+
+Reports filter on `NOT "isTestUser"`. Accounts created before the column existed read `false`.
+
 ## Cleanup worker
 
 `users-service/src/utilities/testAccountCleanupWorker.ts` runs 2 minutes after boot and then

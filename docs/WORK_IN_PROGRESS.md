@@ -98,12 +98,47 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)
+
+Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522.
+
+- [ ] **Preflight (read-only, `/prod-db`, each of users/maps/messages/reactions):** list extensions behind their
+  default version and `pg_replication_slots`. Update the extensions on 14 and drop unused slots before upgrading.
+- [ ] **Rehearse on a clone (early January):** `gcloud sql instances clone therr-db-main-prod-14 therr-db-pg17-rehearsal`,
+  patch it to `POSTGRES_17`, time it, update extensions, `ANALYZE`, insert and update a space (exercises
+  `main.no_area_overlaps`), then delete the clone.
+- [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, clear of all three scheduler jobs):** on-demand backup,
+  `gcloud sql instances patch therr-db-main-prod-14 --database-version=POSTGRES_17 --project therr-app`, then
+  `ALTER EXTENSION … UPDATE` + `SELECT postgis_extensions_upgrade();` and `ANALYZE` on every database. Statistics do
+  not survive the upgrade, so skipping `ANALYZE` means bad query plans.
+- [ ] **Then, not before:** merge the `therr-infra-terraform` change (`POSTGRES_17`, `edition = "ENTERPRISE"`) once
+  `terraform plan` shows no diff. Merging that repo applies it.
+
+## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
+
+- [ ] **Create the `play-closed-tester-emails` secret** (key `PLAYCLOSEDTESTEREMAILS`, comma-separated
+  emails copied from the Play Console closed-testing tester list) in the prod cluster. Until it exists,
+  `PLAY_CLOSED_TESTER_EMAILS` is unset and closed testers are not labelled; Test Lab devices and
+  `@cloudtestlabaccounts.com` still are. Keep it in step when testers are added.
+- [ ] **After the users-service deploy, confirm the `20261214000001_main.users.isTestUser` migration ran**
+  (`/prod-db`: `SELECT count(*) FILTER (WHERE "isTestUser") FROM main.users`). A labelled signup between
+  rollout and migration fails, since the INSERT names the column; real users' INSERTs do not.
+- [ ] **After the first Play pre-launch report on a build carrying `isTestDevice`**, check the "New User
+  Registration (test account)" admin emails arrived and that the new rows read `"isTestUser" = true`.
+  Then filter reports on `NOT "isTestUser"`. Accounts from before this change are not backfilled.
+
 ## Instant check-in, live streaks, email deep links (added 2026-12-01, #3282 #3285 #3286, PRs #3317 #3318)
 
 - [ ] Deploy order: users-service (#3317) before the Friends with Habits build carrying #3318. The app's offline queue replays check-ins, and only a server with the atomic first-completion claim (#3284) makes a replay that races the original credit once.
 - [ ] Handset check on a debug build (#3282 acceptance): with the cache warm, tap-to-toast p50 under 200 ms. Then airplane mode → check in → the row shows done with the "Saved on this phone" note → back online → "Offline check-ins synced", and the server has exactly one row for that habit and day (`/prod-db` on a test account: `habits.habit_checkins`). Cold start in airplane mode should show every tracked habit with its check-in button, not "No habits yet".
 - [ ] Email returns by campaign (#3286): once the build with `email_open_app` is live, read the event in GA4 by `utm_campaign` (comeback, first-checkin, day-two, fresh-start, first-habit-nudge) for the first two weeks, against the `emailed` counters in the digest log. Also confirm on a phone without the app that a retention email's button lands on the Play listing, and on a desktop that it opens the habit in the web app.
 - [ ] Live streaks (#3285): after the users-service deploy, open a lapsed test account's dashboard and confirm a streak past its freezes reads 0 (no "12-day streak" card), and that the next digest log shows no `streak-at-risk` row for it.
+
+## Learned reminder times (added 2026-12-16, docs/FEATURES.md → Local-time reminders, #3155)
+
+- [ ] After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
+- [ ] The day after: the `Habits digest complete` and `Hourly morning pass complete` log lines carry `learnedReminderTime` counters. `remindersEveningLearned` should be non-zero, and `learnedProfileReadFailed` should stay 0. A non-zero `learnedProfileReadFailed` means everyone fell back to the defaults.
+- [ ] **3–4 week read-out (design doc §8).** Treatment vs control: share of nudged user-days with ≥1 check-in that local day; freshness-gate suppression of the morning slot; last chance → check-in within 2 h; and the guardrail, users turning off `settingsPushHabitReminders`. Record on #3155. Any rise in turn-offs in treatment is a stop signal.
 
 ## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
 
@@ -705,17 +740,14 @@ steps that need a person holding credentials are listed here. Five older iOS bul
 file now point at the ticket that closes them. Run `/ios-buildout` to continue the work;
 `/work-plan` treats #3209 as one candidate and defers to that skill.
 
-- [ ] **Check the Apple Developer Program membership for team `22AN4MZ6H5`** (active, lapsed,
-  renewal date) and whether App Store listing `id1569988763` still exists. Everything in Phase 3
-  of the plan, and real APNs delivery in Phase 1b, waits on the answer. → IOS-17 (#3226)
+- [ ] **Renew the Apple Developer Program membership for team `22AN4MZ6H5` once both apps are
+  ready to ship.** It lapsed; the team still exists (checked 2026-12-14). Friends with Habits is
+  the reason to renew. After renewing, check whether App Store listing `id1569988763` survived.
+  On-device testing, real push, App Attest, TestFlight and the store all wait on it. → IOS-17 (#3226)
 - [ ] **Back up the Therr iOS Firebase plist in the password manager**
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
   and the password manager once IOS-11 (#3220) registers the Habits iOS app.
-- [ ] **Deploy users-service before any iOS build that has the IOS-07 change reaches a tester.**
-  The app now asks Google for a token issued to the web client. The users-service in prod today
-  accepts only the iOS client from iOS, so Google sign-in fails there until it is deployed.
-  Android and web are not affected. → IOS-07 (#3216)
 
 ## iOS demand tracking (added 2026-09-14) (#3049)
 
@@ -2252,7 +2284,11 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-11, /work-plan) **After the deploy that shrinks the DB pools (#3392), watch for pool waits instead of refusals, then read `pg_stat_activity`.** The four services' pools dropped from 68 connections in total to 27: 11 read, which fit the database, and 16 write, sized for bursts and oversubscribed on purpose (`docs/ARCHITECTURE.md` → "Postgres connection budget"). A full pool now makes a query wait up to 5s rather than being refused. (a) In Honeycomb, the `remaining connection slots` fingerprints should become rare. If they persist, the write pools are bursting together: lower the busiest service's `DB_POOL_WRITE_MAX`. A new `timeout exceeded when trying to connect` error means that service's pool is too small: raise its `DB_POOL_READ_MAX`/`DB_POOL_WRITE_MAX` in `k8s/prod/<svc>-deployment.yaml` (no code change). (b) Once, at a busy hour, run `SELECT application_name, usename, state, count(*) FROM pg_stat_activity GROUP BY 1, 2, 3 ORDER BY 4 DESC;` through `/prod-db`. Connections with an empty `application_name` are the automators, a migration or a human. Their share says whether bounding the automators' pools is the next fix. Two clean weekly reviews close #3392's last acceptance box.
 - [ ] (2026-12-13, /quality-peer-review) **Deploy `general → stage → main` (users-service + api-gateway) before the Friends with Habits build carrying Buddy Quest leaves the internal track.** The game's win calls `POST /users-service/habits/buddy-quest/me/completed`. Until the gateway route and handler are live, every win answers 404 and the result card shows "We couldn't save your bonus XP". The game itself still plays. No migration: the point rides on `habits.daily_bonuses` with a new `source` value, `'buddy-quest'`, and its only reader filters by source. Neither automator reads that table. Kill switch: `HABIT_BUDDY_QUEST_BONUS_ENABLED=false` on users-service. Introduced by 164714a04.
 - [ ] (2026-12-13, /quality-peer-review) **Once the Buddy Quest build is live, register the `buddy_quest_start` / `buddy_quest_win` params in GA4 as custom dimensions (`source`, `biome`, `buddy_stage`) and metrics (`score`, `duration_seconds`, `enemies_defeated`, `hearts_left`).** Params only show in reports from the day they are registered, and not retroactively. Without them, the players-vs-non-players week-2 retention cohort described in `TherrMobile/main/utilities/buddyQuestAnalytics.ts` cannot be cut by start source. Introduced by 9465d7eab.
-- [ ] (2026-12-13, /work-plan) **After the users-service deploy carrying the check-in XP ledger (#3482), confirm migration `20261213000001_habits.checkin_xp_awards` ran and the ledger is filling.** Base check-in XP, the open-pact bonus and the weekly-quota bonus are now claimed in `habits.checkin_xp_awards` (UNIQUE userId, habitGoalId, kind, periodKey) before they are paid. A failed claim pays nothing, so until the table exists **no check-in pays base XP** (Honeycomb: `Failed to claim check-in XP`). Via `/prod-db`, `SELECT kind, count(*) FROM habits.checkin_xp_awards WHERE "awardedAt" > now() - interval '1 day' GROUP BY 1` should show `checkin` rows at about the day's completed check-ins. New table, read by neither automator.
+- [ ] (2026-12-15, /work-plan) **After the users-service deploy carrying the streak history events (#3491), confirm migration `20261215000001_habits.streak_history.metadata` ran and the new rows are arriving.** Check-ins now write a `broken` row (streakBefore = the run that ended) when a lapse the freezes cannot cover resets a streak, and a `freeze_earned` row when a 7+ day milestone grants a freeze; a Plus repair's `repaired` row carries `metadata.source = 'plus'`. Until the column exists, `freeze_earned` and `repaired` rows are written without metadata (fallback on pg 42703), so nothing fails. Via `/prod-db`: `SELECT "eventType", count(*), count(metadata) FROM habits.streak_history WHERE "createdAt" > now() - interval '3 days' GROUP BY 1`. Streaks that lapse with no later check-in write no `broken` row by design; the survival query (#3492) infers them from `lastCompletedDate` and the cadence. Expand-only nullable column; the automators do not read this table per `docs/CROSS_REPO_INTEGRATION.md` (not re-grepped from this session).
+- [ ] (2026-12-15, /work-plan) **Handset checks still owed on Habits fixes whose issues were closed as merged:** #3463 (Pacts button in the top bar: badge matches tab bar, Android back), #3458 (Done rows: Undo within 5 min, offline disabled), #3461 (invite strip: how often / starts / members), #3429 (killed-app tray check-in that breaks a 3+ day streak shows the repair card at next open), #3434/#3435/#3436 (rank-up toast after the streak celebration; together moment and leaderboard scroll seen). Reopen the issue if one fails.
+- [ ] (2026-12-16, /work-plan) **First streak survival read-out (#3492, IAP-02).** Once the report change is on `general` (no deploy needed; it is a local script), run `npm run report:retention -- --env-file <path>` and read section 9: time the run (acceptance: under 10 s), then name the 3–5 days with the highest `drop_pct` that have 20+ `reached`, with `eligible`, `reached` and solo vs pact. Post them on #3492 (closing it) and on #3490, where they set the checkpoint days for IAP-05/06 (#3495, #3496) and start gate G1's 2-week clock. Runs are split at the reset's `missed` row, which every check-in has written since January, so the curve covers all history, not only rows since #3491. **Re-run after Phase 1's checkpoint ladder ships** and compare the drop days (that comparison is IAP-10, #3500). The session that wrote it had no prod credentials and validated the SQL only on a local fixture.
+- [ ] (2026-12-16, /work-plan) **First monetization gate read-out (#3493, IAP-03), then weekly.** Once the report change is on `general` (a local script, no deploy), run `npm run report:retention -- --env-file <path>` after each Monday league close and read sections 10–11: the gate inputs per ISO week and a PASS / not yet line per gate G0–G5 of #3490. Post the first run's section 11 on #3493 (closing it) and on #3490; when a gate first shows PASS, post its numbers on #3490 and lift `blocked: gate` from that phase's tickets. Set `GATE_CONFIG.liveSince.checkpointRewards` / `earnBack` / `oneOffPurchases` in `scripts/retention-report/index.js` on the day each ships, or G2–G5 keep reading "not live". G3's Earn Back count, G4's refund rate and G5's items-selling count have no query yet (those features do not exist), so G3–G5 cannot pass until their tickets add one. Also check that section 10's `leagues_closed` / `leagues_5plus` for the last close agree with `SELECT league, count(*) FROM main."userLeaderboardLeagues" WHERE "brandVariation" = 'habits' AND "lastPeriodStart" = <the close before it> GROUP BY 1`. The session that wrote it had no prod credentials and validated the SQL only on a local fixture.
+- [ ] (2026-12-16, /quality-peer-review) **After the client-web deploy, check the Friends with Habits Apple association file (IOS-12, #3221).** `curl -si https://habits.therr.com/.well-known/apple-app-site-association` should return 200 with no redirect, JSON, and `22AN4MZ6H5.com.therr.habits`; it returned 404 before 528f5e064. The same path on `www.therr.com` must still name `com.therr.mobile.Therr`. The tap-a-link check on a phone stays with #3221.
 <!-- skill-followups:end -->
 
 ---
@@ -2602,9 +2638,10 @@ have checked in and well before night owls do. Learn each user's typical first a
 time and place the nudges relative to them. Precedence: explicit setting > learned > default.
 Decided: every user keeps a morning nudge (D1), and check-in history never moves quiet hours (D2).
 
-- [ ] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
-      `localReminderSchedule.ts`, digest wiring behind `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters.
-      The evening half works on the current once-daily digest.
+- [x] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
+      `localReminderSchedule.ts`, wiring into both the daily digest and the hourly morning pass behind
+      `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters. Shipped dark 2026-12-16; flag flip and read-out
+      in § Learned reminder times.
 - [x] Phase 1b — hourly morning pass. Built in-process instead of as a scheduler slot, so no
       cross-repo change: `handlers/helpers/hourlyMorningPass.ts`, an hourly tick in users-service under
       `pg_try_advisory_lock`, behind `HABIT_HOURLY_MORNING_PASS_ENABLED`. It decides the check-in nudge

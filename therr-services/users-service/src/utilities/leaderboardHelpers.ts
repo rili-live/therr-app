@@ -114,8 +114,9 @@ export const PROOF_NOTE_MIN_LENGTH = 10;
  *
  * This is the check-in's *total* proof value, not what to award now: proof is usually added
  * after the one-tap check-in, over one or more edits, so the caller pays only the difference
- * over what the row has already been paid (`habit_checkins.proofXpAwarded`). That makes
- * removing and re-adding a note or photo worth nothing.
+ * over what that habit day has already been paid (`CheckinXpAwardsStore.claimUpTo`, #3514). That
+ * makes removing and re-adding a note or photo worth nothing, and so is undoing the check-in and
+ * doing it again.
  */
 export const checkinProofXp = ({
     status,
