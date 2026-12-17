@@ -149,11 +149,11 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         const isCategory = !!activeCategoryKey;
         const pageNumberStr = pn || (!isCategory && categorySlug ? categorySlug : '1');
 
-        const categoryLabel = activeCategoryKey ? formatCategoryLabel(activeCategoryKey) : '';
+        const categoryName = this.getActiveCategoryName();
         if (searchQuery) {
             document.title = `${searchQuery} - ${this.props.translate('pages.spaces.pageTitle')} | Therr`;
-        } else if (categoryLabel) {
-            document.title = `${categoryLabel} near You | Therr`;
+        } else if (categoryName) {
+            document.title = `${this.props.translate('pages.spaces.categoryHeading', { category: categoryName })} | Therr`;
         } else {
             document.title = `Therr | ${this.props.translate('pages.spaces.pageTitle')}`;
         }
@@ -241,6 +241,12 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
             ? Categories.SlugToCategoryMap[routeParams.categorySlug]
             : undefined;
     };
+
+    getActiveCategoryName = (): string => (
+        this.getActiveCategoryKey()
+            ? this.props.translate(`pages.spaces.categoryNames.${this.props.routeParams.categorySlug}`)
+            : ''
+    );
 
     getActiveCityEntry = () => {
         const { routeParams } = this.props;
@@ -625,24 +631,23 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
     // Differentiates otherwise-identical body content on ~900 landing pages — a material thin-content
     // signal both to Google and to LLM crawlers that extract page summaries for citation.
     renderLandingIntro(): JSX.Element | null {
-        const categoryKey = this.getActiveCategoryKey();
+        const categoryName = this.getActiveCategoryName();
         const cityEntry = this.getActiveCityEntry();
-        if (!categoryKey && !cityEntry) return null;
+        if (!categoryName && !cityEntry) return null;
 
-        const categoryLabel = categoryKey ? formatCategoryLabel(categoryKey) : '';
         const cityDisplayName = cityEntry ? `${cityEntry.name}, ${cityEntry.stateAbbr}` : '';
 
         let key: string;
         let params: Record<string, string> = {};
-        if (cityDisplayName && categoryLabel) {
+        if (cityDisplayName && categoryName) {
             key = 'pages.spaces.introCityCategory';
-            params = { city: cityDisplayName, category: categoryLabel.toLowerCase() };
+            params = { city: cityDisplayName, category: categoryName.toLowerCase() };
         } else if (cityDisplayName) {
             key = 'pages.spaces.introCity';
             params = { city: cityDisplayName };
         } else {
             key = 'pages.spaces.introCategory';
-            params = { category: categoryLabel.toLowerCase() };
+            params = { category: categoryName.toLowerCase() };
         }
 
         return (
@@ -663,6 +668,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         } = this.state;
         const spacesArray = Object.values(map?.spaces || {}) as any[];
         const isAuthenticated = user?.isAuthenticated;
+        const categoryName = this.getActiveCategoryName();
 
         // Use geocoded search coordinates if available, otherwise user/default location
         const centerLat = searchLat ?? location?.user?.latitude ?? DEFAULT_LATITUDE;
@@ -678,10 +684,8 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                 <Stack gap="lg" p={{ base: 'sm', sm: 'xl' }} maw={800} mx="auto">
                     <div>
                         <Title order={1} mb="xs">
-                            {this.getActiveCategoryKey()
-                                ? this.props.translate('pages.spaces.categoryHeading', {
-                                    category: formatCategoryLabel(this.getActiveCategoryKey() || ''),
-                                })
+                            {categoryName
+                                ? this.props.translate('pages.spaces.categoryHeading', { category: categoryName })
                                 : this.props.translate('pages.spaces.header1')}
                         </Title>
                         {this.renderLandingIntro()}

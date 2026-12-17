@@ -13,16 +13,10 @@ interface ICategoriesHubProps {
 
 const localePrefixMap: Record<string, string> = { es: '/es', 'fr-ca': '/fr' };
 
-const formatCategoryLabel = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
-
 const CategoriesHub: React.FC<ICategoriesHubProps> = ({ locale, translate }) => {
     const lp = localePrefixMap[locale] || '';
-    const categoryEntries = Object.entries(Categories.CategorySlugMap)
-        .map(([key, slug]) => ({ key, slug, label: formatCategoryLabel(key) }))
+    const categoryEntries = Object.values(Categories.CategorySlugMap)
+        .map((slug) => ({ slug, label: translate(`pages.spaces.categoryNames.${slug}`) }))
         .sort((a, b) => a.label.localeCompare(b.label));
 
     return (

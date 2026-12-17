@@ -25,6 +25,7 @@ import { buildSpaceSlug } from 'therr-js-utilities/slugify';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
 import routeConfig from './routeConfig';
 import rootReducer from './redux/reducers';
+import translator from './services/translator';
 import socketIOMiddleWare from './socket-io-middleware';
 import getUserImageUri from './utilities/getUserImageUri';
 import * as globalConfig from '../../global-config';
@@ -2227,11 +2228,9 @@ const renderUserView = (req, res, config, {
     });
 };
 
-const formatCategoryLabel = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
+// Display name of a /locations/<slug> category. English only, like the rest of the head tags and JSON-LD
+// built here; the page body translates the same keys.
+const getCategoryName = (slug: string): string => translator('en-us', `pages.spaces.categoryNames.${slug}`);
 
 const renderLocationsView = (req, res, config, {
     markup,
@@ -2247,7 +2246,7 @@ const renderLocationsView = (req, res, config, {
     // Category slug support for dedicated landing pages (e.g. /locations/restaurants)
     const categorySlug = req.params?.categorySlug || '';
     const categoryKey = categorySlug ? Categories.SlugToCategoryMap[categorySlug] : '';
-    const categoryLabel = categoryKey ? formatCategoryLabel(categoryKey) : '';
+    const categoryLabel = categoryKey ? getCategoryName(categorySlug) : '';
 
     // City slug support for geo-targeted landing pages (e.g. /locations/city/denver-co)
     const citySlug = req.params?.citySlug || '';
@@ -2275,19 +2274,20 @@ const renderLocationsView = (req, res, config, {
         }
     }
 
-    // Dynamic title/description based on city, category, or search query
+    // Dynamic title/description based on city, category, or search query.
+    // locations.hbs already prefixes every title with "Therr | ".
     let title: string;
     let description: string;
     if (cityDisplayName && categoryLabel) {
-        title = `Best ${categoryLabel} in ${cityDisplayName} | Therr`;
+        title = `Best ${categoryLabel} in ${cityDisplayName}`;
         // eslint-disable-next-line max-len
         description = `Find the best ${categoryLabel.toLowerCase()} in ${cityDisplayName}. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (cityDisplayName) {
-        title = `Local Businesses in ${cityDisplayName} | Therr`;
+        title = `Local Businesses in ${cityDisplayName}`;
         // eslint-disable-next-line max-len
         description = `Find local businesses, restaurants, bars, shops, and more in ${cityDisplayName}. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (categoryLabel) {
-        title = `Best ${categoryLabel} Near You | Therr`;
+        title = `Best ${categoryLabel} Near You`;
         description = `Find the best ${categoryLabel.toLowerCase()} near you. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (searchQuery) {
         title = `Spaces near ${searchQuery} - ${config.head.title}`;
@@ -2947,12 +2947,6 @@ const renderGroupView = (req, res, config, {
     });
 };
 
-const formatCategoryLabelForHub = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
-
 const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) => {
     const lp = localeVars.localePrefix;
     const cityItems = [...Cities.CitiesList]
@@ -3000,8 +2994,8 @@ const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) =>
 
 const renderHubCategoriesView = (req, res, config, { markup, state }, localeVars) => {
     const lp = localeVars.localePrefix;
-    const categoryEntries = Object.entries(Categories.CategorySlugMap)
-        .map(([key, slug]) => ({ key, slug: slug as string, label: formatCategoryLabelForHub(key) }))
+    const categoryEntries = Object.values(Categories.CategorySlugMap)
+        .map((slug) => ({ slug, label: getCategoryName(slug) }))
         .sort((a, b) => a.label.localeCompare(b.label));
 
     const categoryItems = categoryEntries.map((cat, i) => ({
