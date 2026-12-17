@@ -3591,7 +3591,8 @@
                     "unlimitedHabits": "Suis autant d'habitudes que tu veux",
                     "unlimitedPacts": "Pactes illimités avec des amis illimités",
                     "cancelAnytime": "Annule à tout moment",
-                    "streakShield": "Jusqu'à 5 gels de série, avec un de retour chaque semaine"
+                    "streakShield": "Jusqu'à 5 gels de série, avec un de retour chaque semaine",
+                    "streakRepair": "Répare une série brisée dans les 48 heures"
                 },
                 "buyCta": "S'abonner · {price}",
                 "buyCtaNoPrice": "S'abonner",

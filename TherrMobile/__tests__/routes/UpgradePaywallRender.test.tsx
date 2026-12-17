@@ -186,6 +186,14 @@ describe('UpgradePaywall — redesigned layout', () => {
         expect(lines).toContain('Founder access costs less than 6 months of the monthly plan.');
     });
 
+    it('lists both halves of Streak Shield on the Plus card: the freezes and the 48-hour repair (#3312)', async () => {
+        const component = await renderPaywall(buildProps());
+        const lines = getTextLines(component);
+
+        expect(lines).toContain('Up to 5 streak freezes, with one back every week');
+        expect(lines).toContain('Repair a broken streak within 48 hours');
+    });
+
     it('renders "Not now" as a link, not as a second primary button', async () => {
         const props = buildProps();
         const component = await renderPaywall(props);

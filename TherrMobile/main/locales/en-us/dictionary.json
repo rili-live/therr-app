@@ -3591,7 +3591,8 @@
                     "unlimitedHabits": "Track as many habits as you want",
                     "unlimitedPacts": "Unlimited pacts with unlimited friends",
                     "cancelAnytime": "Cancel anytime",
-                    "streakShield": "Up to 5 streak freezes, with one back every week"
+                    "streakShield": "Up to 5 streak freezes, with one back every week",
+                    "streakRepair": "Repair a broken streak within 48 hours"
                 },
                 "buyCta": "Subscribe · {price}",
                 "buyCtaNoPrice": "Subscribe",
