@@ -226,6 +226,22 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
         });
 
         return Store.socialSyncs.createOrUpdateSyncs(dbRecords)
+            .then(({ failures }) => {
+                // A platform whose row failed is reported in `errors`; the others are still saved (#3520)
+                failures.forEach(({ platform, error }) => {
+                    errors[platform] = { message: 'Failed to save this social account' };
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Failed to save a social sync'],
+                        traceArgs: {
+                            'error.message': error?.message,
+                            'socialSync.platform': platform,
+                            'user.id': userId,
+                        },
+                    });
+                });
+            })
             .then(() => Store.socialSyncs.getSyncs(userId)) // fetch all for user
             .then((results) => {
                 const mappedResults = getMappedSocialSyncResults(true, results);
