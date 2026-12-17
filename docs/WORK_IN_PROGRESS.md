@@ -1222,6 +1222,17 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-17, /work-plan, #3529) **After the comparison pages deploy, submit them to Google
+  Search Console and re-check them.** Request indexing for `https://habits.therr.com/vs/habitshare`,
+  `/vs/habitica`, `/es/vs/habitshare`, `/es/vs/habitica`, `/fr/vs/habitshare` and `/fr/vs/habitica`
+  (URL Inspection → Request indexing), and resubmit `https://habits.therr.com/sitemap.xml`. Check one
+  page in the Rich Results Test (FAQ + breadcrumb should be valid). On or after 2027-01-28, compare the
+  HabitShare/Habitica queries (habitshare, habit share app, habitica alternative) against the
+  2026-12-16 baseline in #3529 (all page 3 or lower, 0 clicks). Every ~3 months, re-check each
+  competitor cell against that app's store listing; when you do, update the date in the
+  `ui.footnote` of `therr-client-web/src/habitsCompareLocales/*/dictionary.json` and
+  `HABITS_COMPARE_PAGES_UPDATED` together. The Founder Pass wording turns itself off after
+  2027-01-31 (`isFounderPassOnSale`), so nothing needs editing on Feb 1.
 - [ ] (2026-09-29, /work-plan) **Run the users-service migration
   `20260929000001_habits.pact_members.pledge`, then watch `pledgeVerdicts` in the digest
   log.** Adds the nullable `pledge` jsonb that charity pledges (§ 2.8 Phase A, #2990) live
