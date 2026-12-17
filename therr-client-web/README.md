@@ -18,8 +18,11 @@ The web app supports locale-prefixed URLs for multilingual SEO. English uses unp
 - React Router's `basename` prop handles client-side navigation with the correct prefix
 - The URL prefix is the source of truth for page locale (not cookies or storage)
 - The language switcher in `Header.tsx` navigates to the locale-specific URL (full page navigation)
-- HBS templates render locale-specific `canonical`, `hreflang`, and `og:url` meta tags
-- The sitemap includes both English and Spanish entries with cross-locale `hreflang` links
+- HBS templates render locale-specific `canonical`, `hreflang`, and `og:url` meta tags. Exceptions: a page whose
+  text is not translated for the URL's locale points `canonical` at the English URL, so Google consolidates on one page.
+  Guides do this per post (`renderGuideView`); space pages always do for now (`utilities/spaceLocaleCanonical.ts`)
+- The sitemap includes English, Spanish and French entries with cross-locale `hreflang` links. Space sub-sitemaps list
+  only the English URL, since that is the canonical one
 
 **Key files:**
 - `src/server-client.tsx` - Locale middleware, SSR rendering, sitemap
