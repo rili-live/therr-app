@@ -188,18 +188,14 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
     }
 
     componentDidUpdate(prevProps: Readonly<IListSpacesProps>): void {
-        const { categorySlug, pageNumber } = this.props.routeParams;
-        const { categorySlug: prevCategorySlug, pageNumber: prevPageNumber } = prevProps.routeParams;
+        // Every /locations route renders this component, so React keeps the instance across pages and
+        // only routeParams change. Compare what the URL means rather than the raw params: going back to
+        // page 1 drops :pageNumber, which used to leave page 2's places on screen (#3538).
+        const { basePath, pageNumber } = resolveLocationsPagination(this.props.routeParams);
+        const { basePath: prevBasePath, pageNumber: prevPageNumber } = resolveLocationsPagination(prevProps.routeParams);
 
-        const parsedPageNumber = parseInt(pageNumber, 10);
-        if (prevPageNumber !== pageNumber && !Number.isNaN(parsedPageNumber)) {
-            // Category + page navigation (/locations/:categorySlug/:pageNumber)
-            this.searchPaginatedSpaces(parsedPageNumber);
-        } else if (prevCategorySlug !== categorySlug) {
-            // Single-segment param changed — could be a category or page number change
-            const isCategory = !!this.getActiveCategoryKey();
-            const pageNum = isCategory ? 1 : parseInt(categorySlug || '1', 10);
-            this.searchPaginatedSpaces(pageNum);
+        if (basePath !== prevBasePath || pageNumber !== prevPageNumber) {
+            this.searchPaginatedSpaces(pageNumber);
         }
     }
 
