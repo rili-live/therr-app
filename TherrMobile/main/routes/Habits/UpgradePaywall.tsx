@@ -103,12 +103,15 @@ const FOUNDER_BENEFIT_KEYS = [
     'noSubscription',
 ];
 
-// Only perks that exist on ship day (#3275): unlimited habits and starts, and the
-// automatic half of Streak Shield. Nothing here promises a feature not yet built.
+// Only perks that exist (#3275): unlimited habits and starts, and both halves of
+// Streak Shield — the automatic freezes and the 48-hour repair of a broken streak
+// (`POST /habits/streaks/:id/repair`, offered from the dashboard's repair card, #3312).
+// Nothing here promises a feature not yet built.
 const PREMIUM_BENEFIT_KEYS = [
     'unlimitedHabits',
     'unlimitedPacts',
     'streakShield',
+    'streakRepair',
     'cancelAnytime',
 ];
 
