@@ -194,6 +194,7 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
     return Promise.all(socialPlatformPromises).then((responses) => {
         // TODO: Store response details in socialSyncs table
         const dbRecords: ICreateOrUpdateParams[] = [];
+        const deletes: Promise<void>[] = [];
         const errors: any = {};
         let instagramMedia = {};
         Object.keys(socialPlatformApis).forEach((platform, index) => {
@@ -217,7 +218,23 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
                     if (record.platformUsername) {
                         dbRecords.push(record);
                     } else if (platform) {
-                        Store.socialSyncs.deleteSync(userId, platform);
+                        // Awaited before getSyncs, so the response never lists an account being removed. A failed delete is
+                        // reported under its platform rather than left unhandled, which would exit the process (#3541)
+                        deletes.push(Store.socialSyncs.deleteSync(userId, platform)
+                            .then(() => undefined)
+                            .catch((error) => {
+                                errors[platform] = { message: 'Failed to remove this social account' };
+                                logSpan({
+                                    level: 'error',
+                                    messageOrigin: 'API_SERVER',
+                                    messages: ['Failed to delete a social sync'],
+                                    traceArgs: {
+                                        'error.message': error?.message,
+                                        'socialSync.platform': platform,
+                                        'user.id': userId,
+                                    },
+                                });
+                            }));
                     }
                 } else {
                     errors[platform] = responses[index].data?.errors;
@@ -225,7 +242,8 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
             }
         });
 
-        return Store.socialSyncs.createOrUpdateSyncs(dbRecords)
+        return Promise.all(deletes)
+            .then(() => Store.socialSyncs.createOrUpdateSyncs(dbRecords))
             .then(({ failures }) => {
                 // A platform whose row failed is reported in `errors`; the others are still saved (#3520)
                 failures.forEach(({ platform, error }) => {
