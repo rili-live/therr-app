@@ -1,0 +1,170 @@
+{
+  "ui": {
+    "brandSuffix": " | Friends with Habits",
+    "homeLabel": "Friends with Habits",
+    "eyebrow": "Comparison",
+    "sections": {
+      "atAGlance": "At a glance",
+      "whoFor": "Which one suits you",
+      "differences": "How they differ in practice",
+      "faq": "Questions",
+      "other": "Other comparisons"
+    },
+    "table": {
+      "caption": "Friends with Habits compared with {competitor}",
+      "feature": "Feature",
+      "fwh": "Friends with Habits"
+    },
+    "rows": {
+      "partner": "Partner",
+      "proof": "Check-in proof",
+      "streak": "Streak",
+      "price": "Price",
+      "platforms": "Platforms"
+    },
+    "fwhCells": {
+      "partner": "Built in: every pact is two people (your first habit can start solo while you invite someone)",
+      "proof": "A photo or note on every check-in",
+      "streak": "Shared: a missed day resets it for both of you",
+      "price": "Free with up to {freeHabitLimit} active habits; Plus is optional",
+      "priceFounder": "Free with up to {freeHabitLimit} active habits; optional one-time Founder Pass until January 31, 2027",
+      "platforms": "Android app; web check-ins in any browser, iPhone included"
+    },
+    "chooseUs": "Choose Friends with Habits if",
+    "chooseThem": "Choose {competitor} if",
+    "footnote": "{competitor} details are based on its public app store listings and website as of December 2026. Features change, so check before you choose. {competitor} is a trademark of its owner; Friends with Habits is not affiliated with it.",
+    "faqShared": {
+      "isFree": {
+        "question": "Is Friends with Habits free?",
+        "answer": "Yes. It is free to download and free to use, with no invite code and no card. A free account tracks up to {freeHabitLimit} active habits at a time, with no expiry, and can start a limited number of new habits each month. Plus, the optional paid tier, lifts both limits."
+      },
+      "founderNote": "Until January 31, 2027, Plus is also sold as the Founder Pass: one payment through Google Play, nothing to renew.",
+      "iphone": {
+        "question": "Can I use Friends with Habits on iPhone?",
+        "answer": "There is no iPhone app yet. You can still take part from an iPhone: sign in at habits.therr.com to see your habits and check in each day from the browser. The Android app is on Google Play, and the same account works on both."
+      }
+    },
+    "cta": {
+      "eyebrow": "Try it with a friend",
+      "heading": "Start a pact this week",
+      "body": "Pick one habit, invite one friend, and check in once a day. It takes a minute to set up.",
+      "primary": "Create a free account",
+      "secondary": "Get it on Google Play",
+      "note": "Free to start. No card."
+    },
+    "otherLink": "Friends with Habits vs. {competitor}",
+    "landingLink": "Full comparison with {competitor}"
+  },
+  "competitors": {
+    "habitshare": {
+      "name": "HabitShare",
+      "title": "Friends with Habits vs. HabitShare: a HabitShare alternative built for two",
+      "metaDescription": "HabitShare lets you share habits with friends you choose. Friends with Habits puts one friend inside the habit: one shared streak and a photo or note on every check-in. Here is how they compare.",
+      "summary": "Both apps are about doing habits with friends. HabitShare shares your tracker with them; Friends with Habits makes the friend part of the habit.",
+      "intro": [
+        "HabitShare is a free habit tracker for iPhone and Android with a social layer: you decide which habits to share, and with which friends or groups, and they can see your progress and send you a message or a high-five. Every streak is still your own.",
+        "Friends with Habits starts from the other end. A habit is a pact between you and one friend, with one streak that you both keep. When one of you misses a day, the streak resets for both of you. Each check-in carries a photo or a short note, so your partner sees what you did, not just a tick."
+      ],
+      "cells": {
+        "partner": "Optional: you choose which habits to share, and with whom",
+        "proof": "Tick it off, with an optional comment",
+        "streak": "Your own",
+        "price": "Free",
+        "platforms": "iPhone and Android"
+      },
+      "chooseUs": [
+        "you already have one person in mind and want to start the same habit together",
+        "a streak you could quietly drop has not worked for you before",
+        "you want your partner to see a photo or note of what you did, not just a tick"
+      ],
+      "chooseThem": [
+        "you want to track many habits and share only some of them",
+        "you want different friends or groups to see different habits",
+        "you want an iPhone app today"
+      ],
+      "differences": [
+        {
+          "title": "Watching versus sharing",
+          "body": "On HabitShare, friends follow the habits you share and can cheer you on. On Friends with Habits, your partner has the same habit and the same streak, so they are not watching your progress; they are doing it with you."
+        },
+        {
+          "title": "What a missed day costs",
+          "body": "A missed day on HabitShare breaks your own streak. On Friends with Habits it resets the streak you share, so your partner notices it the same day. Streak freezes cover the odd missed day, so one bad day does not end a long run."
+        },
+        {
+          "title": "What a check-in shows",
+          "body": "A HabitShare check-in is a tap, and you can add a comment. A Friends with Habits check-in is a tap plus a photo or a short note, which your partner sees in the pact."
+        },
+        {
+          "title": "How many people",
+          "body": "HabitShare is built for sharing with as many friends or groups as you like. A Friends with Habits pact is two people by default. That is a deliberate limit: one specific person who expects you is harder to let down than a list of followers."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Is Friends with Habits a good HabitShare alternative?",
+          "answer": "It is if what you want from sharing is accountability to one person. If you mainly want to track many habits privately and show a few to friends, HabitShare is closer to that."
+        },
+        {
+          "question": "Do both of us need the app?",
+          "answer": "Yes, your partner needs an account to join your pact, but they can check in from the Android app or from any browser at habits.therr.com."
+        }
+      ]
+    },
+    "habitica": {
+      "name": "Habitica",
+      "title": "Friends with Habits vs. Habitica: a simpler Habitica alternative for two",
+      "metaDescription": "Habitica turns your habits and to-dos into a role-playing game with optional parties. Friends with Habits is one habit, one friend and one shared streak. Here is how they compare.",
+      "summary": "Habitica makes habits into a game you can play with a party. Friends with Habits makes a habit into a pact with one friend.",
+      "intro": [
+        "Habitica is a free role-playing game built around your habits, daily tasks and to-dos, on iPhone, Android and the web. You earn experience and gold, buy gear, and can join a party to fight quest bosses together; during a party quest, Dailies you miss damage the whole party. An optional subscription adds extras.",
+        "Friends with Habits has no game around the habit. A pact is one habit between you and one friend, with one shared streak and a photo or note on every check-in. The pressure comes from a person you know seeing whether you showed up today."
+      ],
+      "cells": {
+        "partner": "Optional: join a party if you want one",
+        "proof": "Tick it off",
+        "streak": "Your own; during a party quest, missed Dailies damage the whole party",
+        "price": "Free, with an optional subscription",
+        "platforms": "iPhone, Android and web"
+      },
+      "chooseUs": [
+        "you want to build one habit with one friend, without managing a character or a task list",
+        "the game side of habit apps has worn off for you before",
+        "you want your partner to see a photo or note of what you did"
+      ],
+      "chooseThem": [
+        "you enjoy games and want rewards, gear and quests for your tasks",
+        "you want habits, dailies and to-dos in one place",
+        "you want to join a larger party or community, or need an iPhone app today"
+      ],
+      "differences": [
+        {
+          "title": "A game or a pact",
+          "body": "Habitica's motivation is the game: experience, gold, gear and a character that takes damage when you miss. Friends with Habits has streaks and a weekly XP leaderboard, but the main motivation is one person you know expecting you to check in."
+        },
+        {
+          "title": "Who you answer to",
+          "body": "In Habitica a party is optional, and it can be strangers from the community. In Friends with Habits the other person is built into every pact, and it is someone you invited."
+        },
+        {
+          "title": "How much there is to set up",
+          "body": "Habitica tracks habits, Dailies and to-dos together, which suits people who want one place for everything. A Friends with Habits pact is one habit and one schedule, set up in about a minute."
+        },
+        {
+          "title": "What a check-in shows",
+          "body": "Ticking a Daily in Habitica is private to you, apart from its effect in a quest. A Friends with Habits check-in carries a photo or a short note, which your partner sees."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Is Friends with Habits a good Habitica alternative?",
+          "answer": "It is if you want accountability to one friend more than a game. If the quests, gear and party are what keep you going, Habitica is built for that."
+        },
+        {
+          "question": "Can I use both?",
+          "answer": "Yes. Some people keep their to-dos in a task app and use a pact for the one habit they most want a friend to hold them to."
+        }
+      ]
+    }
+  }
+}

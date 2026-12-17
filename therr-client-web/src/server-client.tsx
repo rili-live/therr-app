@@ -80,6 +80,12 @@ import {
     getHabitsChallengeSitemapEntries,
     matchHabitsChallengePath,
 } from './utilities/habitsChallengePages';
+import {
+    buildHabitsComparePageViewContext,
+    getHabitsCompareLandingLinks,
+    getHabitsCompareSitemapEntries,
+    matchHabitsComparePath,
+} from './utilities/habitsComparePages';
 import { HABITS_HOSTS, resolveAppleAppSiteAssociation, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
 
 axios.defaults.baseURL = (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute;
@@ -682,6 +688,8 @@ const renderHabitsLandingView = (req, res, resolution: HabitsLandingResolution) 
             referralActiveDays: HABITS_REFERRAL_REWARD_ACTIVE_DAYS,
         }),
         popularChallengeLinks: getHabitsChallengeLinksByTemplate(resolution.locale),
+        // "Full comparison" links under the landing table, one per /vs/<app> page (#3529).
+        compareLinks: getHabitsCompareLandingLinks(resolution.locale),
         // The iOS waitlist dialog posts to /subscribers/signup. The value is build-time
         // config, identical for every visitor, so it does not make this page unsafe to
         // serve from the shared cache HABITS_DEFAULT_CACHE puts it in.
@@ -751,6 +759,9 @@ app.use(async (req, res, next) => {
             // Challenge guides and their hubs, from the same route table that serves them. Each
             // carries its real content date (not today) and its hreflang siblings.
             ...getHabitsChallengeSitemapEntries(),
+            // Comparison pages (/vs/habitshare, /vs/habitica and their /es, /fr siblings), also from
+            // the route table that serves them.
+            ...getHabitsCompareSitemapEntries(),
             { loc: 'https://habits.therr.com/privacy-policy', priority: '0.4', changefreq: 'yearly' },
             { loc: 'https://habits.therr.com/terms-of-service', priority: '0.4', changefreq: 'yearly' },
         ];
@@ -814,6 +825,17 @@ app.use(async (req, res, next) => {
             challengeGuideMatch.locale,
             challengeGuideMatch.template,
             challengeGuideMatch.days,
+        ));
+    }
+    // Comparison pages (/vs/<app>, /es/vs/<app>, /fr/vs/<app>). See utilities/habitsComparePages.ts.
+    // An unknown slug is not in the route table, so it falls through to the 404 below.
+    const compareMatch = matchHabitsComparePath(req.path);
+    if (compareMatch) {
+        res.setHeader('Cache-Control', HABITS_DEFAULT_CACHE);
+        return res.render('habits/compare', buildHabitsComparePageViewContext(
+            compareMatch.locale,
+            compareMatch.competitor,
+            { freeHabitLimit: HABITS_FREE_HABIT_LIMIT },
         ));
     }
     const challengeCardMatch = req.path.match(CHALLENGE_CARD_PATH_RE);
