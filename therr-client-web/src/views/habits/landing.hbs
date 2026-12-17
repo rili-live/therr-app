@@ -825,6 +825,8 @@
         .compare-table .is-us { background: var(--fwh-purple-tint); color: var(--fwh-text); }
         .compare-table thead .is-us { color: var(--fwh-purple); }
         .compare-table__note { margin-top: 1rem; }
+        .compare-links { list-style: none; padding: 0; margin: 0.75rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+        .compare-links a { font-weight: 600; color: var(--fwh-purple); }
         @media (max-width: 639px) {
             .compare-table-wrap { border: none; background: transparent; }
             .compare-table { min-width: 0; }
@@ -1616,6 +1618,13 @@
                     </table>
                 </div>
                 <p class="source-note compare-table__note">{{{t.compareTable.footnote}}}</p>
+                {{#if compareLinks.length}}
+                <ul class="compare-links">
+                    {{#each compareLinks}}
+                    <li><a href="{{href}}">{{label}} &rarr;</a></li>
+                    {{/each}}
+                </ul>
+                {{/if}}
             </div>
         </section>
 

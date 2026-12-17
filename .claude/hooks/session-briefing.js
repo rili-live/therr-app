@@ -292,10 +292,10 @@ const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
 
     // scripts/git-tidy (async SessionStart hook) removes finished worktrees and branches on
     // its own. What it must leave, a worktree idle a week that still holds unmerged or
-    // uncommitted work, needs a person; this reads its last run, so it lags one session.
+    // uncommitted work or the only copy of a gitignored file, needs a person; this reads its last run, so it lags one session.
     const staleWts = listStaleWorktrees(gitFn(['rev-parse', '--git-common-dir'], root), root);
     if (staleWts.length) {
-        out.push('', `## Stale worktrees — ${staleWts.length} idle with unmerged work`);
+        out.push('', `## Stale worktrees — ${staleWts.length} idle, with work or files only they hold`);
         out.push('Mention these to the user once; `git worktree remove` only with their OK (`node scripts/git-tidy/index.js` for detail).');
         staleWts.slice(0, 5).forEach((w) => out.push(`- \`${w.path}\` (${w.branch || 'detached'}), idle ${w.idleDays}d: ${w.reason}`));
     }

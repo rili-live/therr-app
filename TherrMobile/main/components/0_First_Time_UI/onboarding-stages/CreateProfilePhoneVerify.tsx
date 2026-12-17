@@ -103,7 +103,6 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 if (error?.errorCode === ErrorCodes.USER_EXISTS) {
                     logEvent(getAnalytics(),'phone_verify_error_already_exists', {
                         userId: user?.details?.id,
-                        phoneNumber,
                     }).catch((err) => console.log(err));
                     showToast.error({
                         text1: translate('alertTitles.phoneNumberAlreadyInUse'),
@@ -117,7 +116,6 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 } else {
                     logEvent(getAnalytics(),'phone_verify_error', {
                         userId: user?.details?.id,
-                        phoneNumber,
                     }).catch((err) => console.log(err));
                     showToast.error({
                         text1: translate('alertTitles.backendErrorMessage'),

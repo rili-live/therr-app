@@ -43,6 +43,9 @@ const googleOAuth2ClientIdAndroid = `${globalConfig[process.env.NODE_ENV].google
 const googleOAuth2ClientAndroid = new OAuth2Client(googleOAuth2ClientIdAndroid);
 const googleOAuth2ClientIdiOS = `${globalConfig[process.env.NODE_ENV].googleOAuth2IosClientId}`;
 const googleOAuth2ClientiOS = new OAuth2Client(googleOAuth2ClientIdiOS);
+// Apple issues an identity token to the bundle id of the app that asked for it, so every brand with
+// its own iOS app needs an entry here or its Sign in with Apple is refused (#3221).
+const APPLE_SIGN_IN_BUNDLE_IDS = ['com.therr.mobile.Therr', 'com.therr.habits'];
 
 interface IRequiredUserDetails {
     email: string;
@@ -909,7 +912,7 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
             verifyTokenPromise = appleSignin.verifyIdToken(reqBody.idToken, {
                 // Optional Options for further verification - Full list can be found
                 // here https://github.com/auth0/node-jsonwebtoken#jwtverifytoken-secretorpublickey-options-callback
-                audience: 'com.therr.mobile.Therr', // client id - can also be an array
+                audience: APPLE_SIGN_IN_BUNDLE_IDS,
                 nonce: reqBody.nonce,
                 ignoreExpiration: false, // default is false
             });

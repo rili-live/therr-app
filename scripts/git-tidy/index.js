@@ -14,8 +14,10 @@
 //     origin/niche/* branch, or whose upstream is gone and whose combined diff was
 //     squash-merged into one of them (same patch id);
 //   - a linked worktree that is clean (no modified or untracked files), whose branch is
-//     finished as above (a detached HEAD: its commit is in one of those branches), and
-//     that nobody has touched for IDLE_HOURS.
+//     finished as above (a detached HEAD: its commit is in one of those branches), that
+//     nobody has touched for IDLE_HOURS, and that holds no gitignored file worth keeping.
+//     `git worktree remove` deletes gitignored files without asking, so an .env or a
+//     keystore that the main worktree has no copy of keeps its worktree (onlyCopies).
 // Never touched: general, stage, main, deploy, niche/*, a branch checked out in a
 // worktree that stays, the main worktree, the worktree this runs from, a locked one.
 // Anything with work that is not on origin stays: this deletes only what origin holds.
@@ -32,7 +34,7 @@
 //   --json prints the plan as JSON. --idle-hours N overrides IDLE_HOURS.
 //
 // The last run's result is written to <git common dir>/therr-git-tidy.json, which the
-// session briefing reads to surface worktrees that are stale but hold unmerged work.
+// session briefing reads to surface worktrees that are stale but hold work or files to keep.
 // Stdlib only. Always exits 0 from the hook path; a tidy must never break a session.
 
 const fs = require('fs');
@@ -43,6 +45,15 @@ const IDLE_HOURS = 12;
 const REMOTE_IDLE_DAYS = 7;
 const STALE_WORKTREE_DAYS = 7;
 const LOCK_STALE_MS = 10 * 60 * 1000;
+// Gitignored paths that a build, an install or a session makes again. Anything else that is
+// ignored may be somebody's only copy. A new tool's output directory belongs here.
+const DISPOSABLE_NAMES = new Set([
+    'node_modules', 'build', 'coverage', 'Pods', 'DerivedData', 'xcuserdata', '__pycache__', '.venv', '.gradle', '.cxx',
+    '.kotlin', '.idea', '.next', '.nyc_output', '.npm', '.memsearch', '.DS_Store', '.eslintcache',
+]);
+const DISPOSABLE_PATHS = [
+    /^therr-public-library\/[^/]+\/lib$/, /^\.husky\/_$/, /^TherrMobile\/vendor$/, /^context\/transcripts$/, /\.(log|jsbundle)$/,
+];
 const PROTECTED = [/^(general|stage|main|deploy|HEAD)$/, /^niche\//];
 
 const makeGit = (cwd, timeout = 15000) => (args, opts = {}) => {
@@ -118,6 +129,47 @@ const worktreeLastUsed = (git, wtPath) => {
     return latest || null;
 };
 
+const isDisposable = (rel) => DISPOSABLE_NAMES.has(path.basename(rel)) || DISPOSABLE_PATHS.some((re) => re.test(rel));
+
+// Every gitignored file in a worktree that is not disposable, relative to it, or null when git
+// or the disk can't say. A symlink is skipped: removing the worktree leaves its target alone.
+const ignoredFiles = (git, wtPath) => {
+    const listed = git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], { cwd: wtPath });
+    if (listed === null) return null;
+    const files = [];
+    const walk = (rel) => {
+        if (isDisposable(rel)) return;
+        const abs = path.join(wtPath, rel);
+        const st = fs.lstatSync(abs);
+        if (st.isDirectory()) fs.readdirSync(abs).forEach((name) => walk(path.join(rel, name)));
+        else if (!st.isSymbolicLink()) files.push({ rel, abs, size: st.size });
+    };
+    try {
+        listed.split('\0').filter(Boolean).forEach((rel) => walk(rel.replace(/\/$/, '')));
+    } catch (e) {
+        return null;
+    }
+    return files;
+};
+
+// The gitignored files that would be lost with a worktree: those whose content no gitignored
+// file of the main worktree has. Compared by content, not path, because switch-brand.sh copies
+// a different brand's Firebase config to the same path. Null when it can't be determined.
+const onlyCopies = (git, wtPath, mainPath) => {
+    const files = ignoredFiles(git, wtPath);
+    if (!files || !files.length) return files;
+    const inMain = ignoredFiles(git, mainPath);
+    if (!inMain) return null;
+    try {
+        return files.filter((f) => {
+            const content = fs.readFileSync(f.abs);
+            return !inMain.some((m) => m.size === f.size && fs.readFileSync(m.abs).equals(content));
+        }).map((f) => f.rel);
+    } catch (e) {
+        return null;
+    }
+};
+
 const plan = ({ root, now = new Date(), git = makeGit(root), idleHours = IDLE_HOURS, remote = false }) => {
     const bases = listBases(git);
     const result = {
@@ -160,6 +212,12 @@ const plan = ({ root, now = new Date(), git = makeGit(root), idleHours = IDLE_HO
         const where = wt.branch ? merged(wt.branch) : findMerge(git, wt.head, { bases, upstreamGone: false });
         if (!where) return keep(wt.branch ? `branch not merged into ${bases.join(', ')}` : 'detached HEAD not merged');
         if (ageHours(now, lastUsed) < idleHours) return keep(`${where.how} into ${where.base}, but used in the last ${idleHours}h`);
+        const lost = onlyCopies(git, wt.path, worktrees[0].path);
+        if (!lost) return keep('could not check its gitignored files');
+        if (lost.length) {
+            const more = lost.length > 3 ? `, +${lost.length - 3} more` : '';
+            return keep(`gitignored files that exist only here (${lost.slice(0, 3).join(', ')}${more})`);
+        }
         return result.worktrees.push(Object.assign(entry, { action: 'remove', reason: `${where.how} into ${where.base}` }));
     });
 
@@ -227,10 +285,10 @@ const apply = (result, git) => {
     return done;
 };
 
-// Worktrees idle a week or more that hold unmerged or uncommitted work: the ones a person
-// has to decide about. The briefing surfaces these.
+// Worktrees idle a week or more that hold unmerged or uncommitted work, or the only copy of a
+// gitignored file: the ones a person has to decide about. The briefing surfaces these.
 const staleWorktrees = (result) => result.worktrees.filter((w) => w.action === 'keep' && w.idleDays >= STALE_WORKTREE_DAYS
-    && !/main worktree|this session|locked/.test(w.reason));
+    && !/^(main worktree|this session|locked)/.test(w.reason));
 
 const format = (result, done) => {
     const lines = [];
@@ -265,7 +323,7 @@ const withLock = (commonDir, fn) => {
 };
 
 module.exports = {
-    plan, apply, format, parseWorktrees, findMerge, listBases, staleWorktrees, isProtected, makeGit,
+    plan, apply, format, onlyCopies, parseWorktrees, findMerge, listBases, staleWorktrees, isProtected, makeGit,
 };
 
 if (require.main === module) {

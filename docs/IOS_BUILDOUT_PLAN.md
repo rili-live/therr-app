@@ -52,7 +52,7 @@ checksums were wrong. See § Build log.
 | App Check | `appCheck.ts` returns no token on iOS. iOS phone sign-in therefore always gets the gateway's strict SMS lane (US/CA, small budget) | IOS-15 |
 | Habits identity | The niche branch changes the Android `applicationId` but not `PRODUCT_BUNDLE_IDENTIFIER` (`com.therr.mobile.Therr`), the display name or the associated domains. An iOS Habits build today *is* the Therr app | IOS-11 |
 | Push routing | `iosApnsTopic` for HABITS is deliberately Therr's bundle id. The guard test reads `general`'s pbxproj, so it can never see a niche bundle id | IOS-12 |
-| Universal links | `apple-app-site-association` serves only Therr's app id, on every host including habits.therr.com | IOS-12 |
+| Universal links | Fixed 2026-12-16: Therr's hosts serve Therr's app id, and habits.therr.com (404 before) serves the Habits one, for only the links that app opens. A new Habits deep link in `Layout.tsx` also needs a rule in `therr-client-web/src/utilities/wellKnownAssets.ts` | IOS-12 |
 | Signing | Release is pinned to manual profiles "Therr App Distribution 5-3-22 / 4-5-24". `eas.json` has no iOS profiles | IOS-18 |
 | Versions | Therr iOS is `1.71.0 (213)`; Android is `3.18.0 (462)`. Habits iOS has never had a version | IOS-11, IOS-18 |
 | Info.plist hygiene | Privacy-manifest reason keys sit in Info.plist, where they do nothing. 26 `LSApplicationQueriesSchemes`. Background `location` is declared, and Habits has no background location | IOS-19 |
@@ -132,7 +132,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-11 | #3220 | H | ☑ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | `com.therr.habits` 1.0.0 (1), installed beside Therr. Google sign-in works with its own client, and its push token is stored for `habits`/`ios` (simulator, 2026-12-16) |
-| IOS-12 | #3221 | G | ☐ | any + decision | IOS-11 (ships with it) | **Decision:** how the APNs-topic guard test learns niche bundle ids (recommendation: a committed brand → bundle-id manifest). Per-host AASA (habits.therr.com returns 404 today). Accept `com.therr.habits` in users-service's Apple sign-in check, or Habits sign-in with Apple is refused. Ships together with IOS-11 |
+| IOS-12 | #3221 | G | ◐ | push half: any + decision; check: device | IOS-11; push half: a Habits iOS build with testers | Done 2026-12-16, safe to deploy at any time: users-service accepts Apple sign-in from `com.therr.habits`, and habits.therr.com serves its own association file. **On hold (user, 2026-12-16):** the Habits APNs topic, its brand → bundle-id manifest (**decision**) and the guard test |
 | IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
 
 ### Phase 2b: iOS parity features
@@ -176,9 +176,10 @@ IOS-17 ─> IOS-08, IOS-15, IOS-18 ─> IOS-19 ─> IOS-20
 - **`Podfile.lock` conflicts between the branches are expected** (Habits drops background-geolocation and
   adds react-native-iap/Nitro). Resolve them by re-running `pod install` on the branch, never by
   picking a side.
-- The **push-service and web changes for Habits iOS (IOS-12) are backend/web and land on
-  `general`**, timed to ship when Habits iOS builds reach testers. Switching `iosApnsTopic`
-  early drops every data-only push to anyone still running Habits JS in the Therr binary.
+- The **push-service change for Habits iOS (IOS-12) is backend and lands on `general`**, timed to
+  ship when Habits iOS builds reach testers. Switching `iosApnsTopic` early drops every data-only
+  push to anyone still running Habits JS in the Therr binary. The Apple sign-in and link-file half
+  of IOS-12 does not have to wait.
 
 ## Local iOS quickstart (verified end to end from a clean clone, 2026-12-09)
 

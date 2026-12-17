@@ -1,0 +1,170 @@
+{
+  "ui": {
+    "brandSuffix": " | Friends with Habits",
+    "homeLabel": "Friends with Habits",
+    "eyebrow": "Comparaison",
+    "sections": {
+      "atAGlance": "En un coup d'œil",
+      "whoFor": "Laquelle te convient",
+      "differences": "Ce qui change en pratique",
+      "faq": "Questions",
+      "other": "Autres comparaisons"
+    },
+    "table": {
+      "caption": "Friends with Habits comparée à {competitor}",
+      "feature": "Fonction",
+      "fwh": "Friends with Habits"
+    },
+    "rows": {
+      "partner": "Partenaire",
+      "proof": "Preuve du suivi",
+      "streak": "Série",
+      "price": "Prix",
+      "platforms": "Plateformes"
+    },
+    "fwhCells": {
+      "partner": "Intégré : chaque pacte réunit deux personnes (ta première habitude peut commencer en solo pendant que tu invites quelqu'un)",
+      "proof": "Une photo ou une note à chaque suivi",
+      "streak": "Partagée : une journée manquée la remet à zéro pour vous deux",
+      "price": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Plus est facultatif",
+      "priceFounder": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Passe Fondateur facultatif, un seul paiement, jusqu'au 31 janvier 2027",
+      "platforms": "Appli Android; suivi sur le Web dans tout navigateur, iPhone compris"
+    },
+    "chooseUs": "Choisis Friends with Habits si",
+    "chooseThem": "Choisis {competitor} si",
+    "footnote": "Les renseignements sur {competitor} viennent de ses fiches publiques dans les boutiques d'applis et de son site Web en décembre 2026. Les fonctions évoluent, alors vérifie avant de choisir. {competitor} est une marque de son propriétaire; Friends with Habits n'y est pas affiliée.",
+    "faqShared": {
+      "isFree": {
+        "question": "Friends with Habits est-elle gratuite?",
+        "answer": "Oui. Elle est gratuite à télécharger et à utiliser, sans code d'invitation et sans carte. Un compte gratuit suit jusqu'à {freeHabitLimit} habitudes actives à la fois, sans date d'expiration, et peut commencer un nombre limité de nouvelles habitudes chaque mois. Plus, le niveau payant facultatif, lève ces deux limites."
+      },
+      "founderNote": "Jusqu'au 31 janvier 2027, Plus est aussi vendu sous forme de Passe Fondateur : un seul paiement sur Google Play, rien à renouveler.",
+      "iphone": {
+        "question": "Puis-je utiliser Friends with Habits sur iPhone?",
+        "answer": "Il n'y a pas encore d'appli iPhone. Tu peux quand même participer depuis un iPhone : connecte-toi sur habits.therr.com pour voir tes habitudes et faire ton suivi chaque jour dans le navigateur. L'appli Android est sur Google Play, et le même compte fonctionne sur les deux."
+      }
+    },
+    "cta": {
+      "eyebrow": "Essaie-la avec un ami",
+      "heading": "Commence un pacte cette semaine",
+      "body": "Choisis une habitude, invite un ami et fais ton suivi une fois par jour. La configuration prend une minute.",
+      "primary": "Crée un compte gratuit",
+      "secondary": "Télécharge-la sur Google Play",
+      "note": "Gratuit pour commencer. Sans carte."
+    },
+    "otherLink": "Friends with Habits c. {competitor}",
+    "landingLink": "Comparaison complète avec {competitor}"
+  },
+  "competitors": {
+    "habitshare": {
+      "name": "HabitShare",
+      "title": "Friends with Habits c. HabitShare : une solution de rechange à HabitShare pensée pour deux",
+      "metaDescription": "HabitShare te permet de partager des habitudes avec les amis de ton choix. Friends with Habits met un ami dans l'habitude : une série partagée et une photo ou une note à chaque suivi. Voici comment elles se comparent.",
+      "summary": "Les deux applis parlent d'habitudes entre amis. HabitShare leur montre ton suivi; Friends with Habits fait de l'ami une partie de l'habitude.",
+      "intro": [
+        "HabitShare est un outil de suivi d'habitudes gratuit pour iPhone et Android, avec une couche sociale : tu choisis quelles habitudes partager, et avec quels amis ou groupes, et ils peuvent voir tes progrès et t'envoyer un message ou un tope-là. Chaque série reste la tienne.",
+        "Friends with Habits part de l'autre bout. Une habitude est un pacte entre toi et un ami, avec une seule série que vous gardez tous les deux. Quand l'un de vous manque une journée, la série repart à zéro pour les deux. Chaque suivi porte une photo ou une courte note, alors ton partenaire voit ce que tu as fait, pas seulement un crochet."
+      ],
+      "cells": {
+        "partner": "Facultatif : tu choisis quelles habitudes partager, et avec qui",
+        "proof": "Cocher, avec un commentaire facultatif",
+        "streak": "La tienne",
+        "price": "Gratuit",
+        "platforms": "iPhone et Android"
+      },
+      "chooseUs": [
+        "tu as déjà une personne en tête et vous voulez commencer la même habitude ensemble",
+        "une série que tu peux abandonner en silence n'a pas marché pour toi",
+        "tu veux que ton partenaire voie une photo ou une note de ce que tu as fait, pas seulement un crochet"
+      ],
+      "chooseThem": [
+        "tu veux suivre beaucoup d'habitudes et n'en partager que quelques-unes",
+        "tu veux que différents amis ou groupes voient différentes habitudes",
+        "il te faut une appli iPhone dès aujourd'hui"
+      ],
+      "differences": [
+        {
+          "title": "Regarder ou partager",
+          "body": "Sur HabitShare, tes amis suivent les habitudes que tu partages et peuvent t'encourager. Sur Friends with Habits, ton partenaire a la même habitude et la même série : il ne regarde pas tes progrès, il les fait avec toi."
+        },
+        {
+          "title": "Ce que coûte une journée manquée",
+          "body": "Sur HabitShare, une journée manquée brise ta propre série. Sur Friends with Habits, elle remet à zéro la série que vous partagez, alors ton partenaire le remarque le jour même. Les gels de série couvrent une journée manquée de temps en temps, pour qu'une mauvaise journée ne mette pas fin à une longue série."
+        },
+        {
+          "title": "Ce que montre un suivi",
+          "body": "Un suivi sur HabitShare, c'est un toucher, et tu peux ajouter un commentaire. Un suivi sur Friends with Habits, c'est un toucher plus une photo ou une courte note, que ton partenaire voit dans le pacte."
+        },
+        {
+          "title": "Combien de personnes",
+          "body": "HabitShare est faite pour partager avec autant d'amis ou de groupes que tu veux. Un pacte Friends with Habits réunit deux personnes par défaut. C'est une limite voulue : il est plus difficile de laisser tomber une personne précise qui compte sur toi qu'une liste d'abonnés."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Friends with Habits est-elle une bonne solution de rechange à HabitShare?",
+          "answer": "Oui, si ce que tu cherches en partageant, c'est rendre des comptes à une personne. Si tu veux surtout suivre beaucoup d'habitudes en privé et en montrer quelques-unes à tes amis, HabitShare s'en rapproche davantage."
+        },
+        {
+          "question": "Avons-nous besoin de l'appli tous les deux?",
+          "answer": "Oui, ton partenaire a besoin d'un compte pour se joindre à ton pacte, mais il peut faire son suivi dans l'appli Android ou dans n'importe quel navigateur sur habits.therr.com."
+        }
+      ]
+    },
+    "habitica": {
+      "name": "Habitica",
+      "title": "Friends with Habits c. Habitica : une solution de rechange à Habitica plus simple, pour deux",
+      "metaDescription": "Habitica transforme tes habitudes et tes tâches en jeu de rôle avec des groupes facultatifs. Friends with Habits, c'est une habitude, un ami et une série partagée. Voici comment elles se comparent.",
+      "summary": "Habitica fait des habitudes un jeu auquel on peut jouer en groupe. Friends with Habits fait d'une habitude un pacte avec un ami.",
+      "intro": [
+        "Habitica est un jeu de rôle gratuit construit autour de tes habitudes, de tes tâches quotidiennes et de tes choses à faire, sur iPhone, Android et le Web. Tu gagnes de l'expérience et de l'or, tu achètes de l'équipement et tu peux te joindre à un groupe pour combattre des boss de quête; pendant une quête de groupe, les tâches quotidiennes manquées blessent tout le groupe. Un abonnement facultatif ajoute des extras.",
+        "Friends with Habits n'a pas de jeu autour de l'habitude. Un pacte, c'est une habitude entre toi et un ami, avec une série partagée et une photo ou une note à chaque suivi. La pression vient d'une personne que tu connais qui voit si tu as été au rendez-vous aujourd'hui."
+      ],
+      "cells": {
+        "partner": "Facultatif : joins-toi à un groupe si tu veux",
+        "proof": "Cocher",
+        "streak": "La tienne; pendant une quête de groupe, les tâches quotidiennes manquées blessent tout le groupe",
+        "price": "Gratuit, avec abonnement facultatif",
+        "platforms": "iPhone, Android et Web"
+      },
+      "chooseUs": [
+        "tu veux bâtir une habitude avec un ami, sans gérer un personnage ni une liste de tâches",
+        "le côté jeu des applis d'habitudes s'est déjà essoufflé pour toi",
+        "tu veux que ton partenaire voie une photo ou une note de ce que tu as fait"
+      ],
+      "chooseThem": [
+        "tu aimes les jeux et tu veux des récompenses, de l'équipement et des quêtes pour tes tâches",
+        "tu veux tes habitudes, tâches quotidiennes et choses à faire au même endroit",
+        "tu veux te joindre à un groupe ou à une communauté plus large, ou il te faut une appli iPhone dès aujourd'hui"
+      ],
+      "differences": [
+        {
+          "title": "Un jeu ou un pacte",
+          "body": "La motivation de Habitica, c'est le jeu : expérience, or, équipement et un personnage qui subit des dégâts quand tu manques une tâche. Friends with Habits a des séries et un classement hebdomadaire d'XP, mais la motivation principale, c'est une personne que tu connais qui attend ton suivi."
+        },
+        {
+          "title": "À qui tu rends des comptes",
+          "body": "Dans Habitica, le groupe est facultatif et peut réunir des inconnus de la communauté. Dans Friends with Habits, l'autre personne fait partie de chaque pacte, et c'est quelqu'un que tu as invité."
+        },
+        {
+          "title": "Ce qu'il faut configurer",
+          "body": "Habitica suit ensemble habitudes, tâches quotidiennes et choses à faire, ce qui convient à qui veut tout au même endroit. Un pacte Friends with Habits, c'est une habitude et un horaire, prêts en une minute environ."
+        },
+        {
+          "title": "Ce que montre un suivi",
+          "body": "Cocher une tâche quotidienne dans Habitica reste privé, sauf pour son effet dans une quête. Un suivi dans Friends with Habits porte une photo ou une courte note, que ton partenaire voit."
+        }
+      ],
+      "faq": [
+        {
+          "question": "Friends with Habits est-elle une bonne solution de rechange à Habitica?",
+          "answer": "Oui, si tu veux rendre des comptes à un ami plus qu'un jeu. Si ce sont les quêtes, l'équipement et le groupe qui te motivent, Habitica est faite pour ça."
+        },
+        {
+          "question": "Puis-je utiliser les deux?",
+          "answer": "Oui. Certaines personnes gardent leurs tâches dans une appli de tâches et utilisent un pacte pour l'habitude où elles veulent le plus qu'un ami les tienne responsables."
+        }
+      ]
+    }
+  }
+}

@@ -25,6 +25,7 @@ import { buildSpaceSlug } from 'therr-js-utilities/slugify';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
 import routeConfig from './routeConfig';
 import rootReducer from './redux/reducers';
+import translator from './services/translator';
 import socketIOMiddleWare from './socket-io-middleware';
 import getUserImageUri from './utilities/getUserImageUri';
 import * as globalConfig from '../../global-config';
@@ -33,6 +34,9 @@ import {
     getGuide, getPublishedGuides, resolveGuideForLocale, getCategoryUrlSlug,
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
+import isShareableImageUri from './utilities/isShareableImageUri';
+import { buildLocationsPagePath, resolveLocationsPagination } from './utilities/locationsPagination';
+import { resolveSpaceCanonicalPath, spaceHasLocalizedContent } from './utilities/spaceLocaleCanonical';
 import {
     HabitsInviteLocaleCode,
     IHabitsInviteRouteMatch,
@@ -80,7 +84,13 @@ import {
     getHabitsChallengeSitemapEntries,
     matchHabitsChallengePath,
 } from './utilities/habitsChallengePages';
-import { HABITS_HOSTS, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
+import {
+    buildHabitsComparePageViewContext,
+    getHabitsCompareLandingLinks,
+    getHabitsCompareSitemapEntries,
+    matchHabitsComparePath,
+} from './utilities/habitsComparePages';
+import { HABITS_HOSTS, resolveAppleAppSiteAssociation, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
 
 axios.defaults.baseURL = (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute;
 axios.defaults.headers['x-platform'] = 'desktop';
@@ -103,6 +113,7 @@ if (!process.env.BROWSER) {
 }
 import Layout from './components/Layout'; // eslint-disable-line
 import getRoutes, { IRoute } from './routes'; // eslint-disable-line
+import { DEFAULT_ITEMS_PER_PAGE } from './routes/ListSpaces'; // eslint-disable-line
 import mantineTheme from './styles/mantine-theme'; // eslint-disable-line
 
 // Initialize the server and configure support for handlebars templates
@@ -234,7 +245,14 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     return res.sendFile(resolveAssetLinksFileName(req.hostname), { root: WELL_KNOWN_DIR });
 });
 
-// Every other /.well-known file (apple-app-site-association, security.txt, …).
+// Apple's equivalent, which opens the iOS apps. Registered here for the same reasons: the Habits host
+// middleware further down answers 404 to any path it does not know, which is what it did to this one.
+app.get(['/.well-known/apple-app-site-association', '/apple-app-site-association'], (req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.status(200).json(resolveAppleAppSiteAssociation(req.hostname));
+});
+
+// Every other /.well-known file (security.txt, …).
 // Mounted at the prefix so the dotfile segment is consumed by the mount path and
 // never reaches serve-static's dotfiles check — see (1) above.
 app.use('/.well-known', express.static(WELL_KNOWN_DIR, {
@@ -675,6 +693,8 @@ const renderHabitsLandingView = (req, res, resolution: HabitsLandingResolution) 
             referralActiveDays: HABITS_REFERRAL_REWARD_ACTIVE_DAYS,
         }),
         popularChallengeLinks: getHabitsChallengeLinksByTemplate(resolution.locale),
+        // "Full comparison" links under the landing table, one per /vs/<app> page (#3529).
+        compareLinks: getHabitsCompareLandingLinks(resolution.locale),
         // The iOS waitlist dialog posts to /subscribers/signup. The value is build-time
         // config, identical for every visitor, so it does not make this page unsafe to
         // serve from the shared cache HABITS_DEFAULT_CACHE puts it in.
@@ -744,6 +764,9 @@ app.use(async (req, res, next) => {
             // Challenge guides and their hubs, from the same route table that serves them. Each
             // carries its real content date (not today) and its hreflang siblings.
             ...getHabitsChallengeSitemapEntries(),
+            // Comparison pages (/vs/habitshare, /vs/habitica and their /es, /fr siblings), also from
+            // the route table that serves them.
+            ...getHabitsCompareSitemapEntries(),
             { loc: 'https://habits.therr.com/privacy-policy', priority: '0.4', changefreq: 'yearly' },
             { loc: 'https://habits.therr.com/terms-of-service', priority: '0.4', changefreq: 'yearly' },
         ];
@@ -807,6 +830,17 @@ app.use(async (req, res, next) => {
             challengeGuideMatch.locale,
             challengeGuideMatch.template,
             challengeGuideMatch.days,
+        ));
+    }
+    // Comparison pages (/vs/<app>, /es/vs/<app>, /fr/vs/<app>). See utilities/habitsComparePages.ts.
+    // An unknown slug is not in the route table, so it falls through to the 404 below.
+    const compareMatch = matchHabitsComparePath(req.path);
+    if (compareMatch) {
+        res.setHeader('Cache-Control', HABITS_DEFAULT_CACHE);
+        return res.render('habits/compare', buildHabitsComparePageViewContext(
+            compareMatch.locale,
+            compareMatch.competitor,
+            { freeHabitLimit: HABITS_FREE_HABIT_LIMIT },
         ));
     }
     const challengeCardMatch = req.path.match(CHALLENGE_CARD_PATH_RE);
@@ -984,14 +1018,20 @@ const setSitemapCache = (key: string, xml: string) => {
     sitemapCaches[key] = { xml, timestamp: Date.now() };
 };
 
-// Build URL entries for English (unprefixed), Spanish (/es), and French Canadian (/fr) versions
-const buildUrlSet = (loc: string, lastmod: string, priority: string) => {
+// Build URL entries for English (unprefixed), Spanish (/es), and French Canadian (/fr) versions.
+// `localeEntries: false` lists only the English URL, for pages whose /es and /fr variants
+// are canonicalized to it: a sitemap should list canonical URLs only. The hreflang links
+// stay on the entry either way.
+const buildUrlSet = (loc: string, lastmod: string, priority: string, { localeEntries = true }: { localeEntries?: boolean } = {}) => {
     const esLoc = loc === '/' ? '/es' : `/es${loc}`;
     const frLoc = loc === '/' ? '/fr' : `/fr${loc}`;
     // eslint-disable-next-line max-len
     const hreflangLinks = `    <xhtml:link rel="alternate" hreflang="en-US" href="https://www.therr.com${loc}" />\n    <xhtml:link rel="alternate" hreflang="es-MX" href="https://www.therr.com${esLoc}" />\n    <xhtml:link rel="alternate" hreflang="fr-CA" href="https://www.therr.com${frLoc}" />\n    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.therr.com${loc}" />`;
     // eslint-disable-next-line max-len
     const enEntry = `  <url>\n    <loc>https://www.therr.com${loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <priority>${priority}</priority>\n${hreflangLinks}\n  </url>`;
+    if (!localeEntries) {
+        return enEntry;
+    }
     // eslint-disable-next-line max-len
     const esEntry = `  <url>\n    <loc>https://www.therr.com${esLoc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <priority>${priority}</priority>\n${hreflangLinks}\n  </url>`;
     // eslint-disable-next-line max-len
@@ -1309,7 +1349,10 @@ app.get(/^\/sitemap-spaces-(\d+)\.xml$/, async (req, res) => {
         const lastmod = space.updatedAt ? new Date(space.updatedAt).toISOString().split('T')[0] : today;
         const slug = buildSpaceSlug(space.notificationMsg, space.addressLocality, space.addressRegion);
         const spacePath = slug ? `/spaces/${space.id}/${slug}` : `/spaces/${space.id}`;
-        const urlSet = buildUrlSet(spacePath, lastmod, '0.7');
+        // /es and /fr space pages canonicalize to the English URL (#3531), so only it is listed.
+        const urlSet = buildUrlSet(spacePath, lastmod, '0.7', {
+            localeEntries: spaceHasLocalizedContent('es') || spaceHasLocalizedContent('fr-ca'),
+        });
         const imageTags = getSpaceImageTags(space);
         if (!imageTags) return urlSet;
         // Inject <image:image> children into each <url> block (English variant only — Google
@@ -1428,22 +1471,6 @@ app.get(/^\/sitemap-groups-(\d+)\.xml$/, async (req, res) => {
 });
 
 app.get('/healthcheck', (req, res) => { res.status(200).json('OK'); }); // Healthcheck
-
-const appLinksJson = {
-    applinks: {
-        apps: [],
-        details: [
-            {
-                appID: '22AN4MZ6H5.com.therr.mobile.Therr',
-                paths: ['*'],
-            },
-        ],
-    },
-};
-
-// Apple universal link (Opens ios app when clicking therr URLs from mobile)
-app.get('/apple-app-site-association', (req, res) => res.status(200).json(appLinksJson));
-app.get('/.well-known/apple-app-site-association', (req, res) => res.status(200).json(appLinksJson));
 
 // Redirect bare domain to www (preserves path and query string)
 app.use((req, res, next) => {
@@ -1727,7 +1754,7 @@ const renderSpaceView = (req, res, config, {
         space.medias.forEach((media) => {
             if (media?.path && media?.type === Content.mediaTypes.USER_IMAGE_PUBLIC) {
                 const uri = getUserContentUri(media, 600, 600);
-                if (uri && (uri.includes('.jpg') || uri.includes('.jpeg') || uri.includes('.png'))) {
+                if (isShareableImageUri(uri)) {
                     schemaImages.push(uri);
                 }
             }
@@ -1741,10 +1768,8 @@ const renderSpaceView = (req, res, config, {
         ? getUserContentUri(space?.medias?.[0], 600, 600)
         : content?.media?.[mediaPath];
 
-    if (spaceMediaUri) {
-        if (spaceMediaUri.includes('.jpg') || spaceMediaUri.includes('.jpeg') || spaceMediaUri.includes('.png')) {
-            metaImgUrl = spaceMediaUri;
-        }
+    if (isShareableImageUri(spaceMediaUri)) {
+        metaImgUrl = spaceMediaUri;
     }
 
     // Map category to schema.org type
@@ -1940,6 +1965,8 @@ const renderSpaceView = (req, res, config, {
         routePath,
         state,
         ...localeVars,
+        // /es and /fr serve the same English text as the en page, so they consolidate on it.
+        canonicalPath: resolveSpaceCanonicalPath(req.localeFromUrl, localeVars),
     });
 };
 
@@ -2201,11 +2228,9 @@ const renderUserView = (req, res, config, {
     });
 };
 
-const formatCategoryLabel = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
+// Display name of a /locations/<slug> category. English only, like the rest of the head tags and JSON-LD
+// built here; the page body translates the same keys.
+const getCategoryName = (slug: string): string => translator('en-us', `pages.spaces.categoryNames.${slug}`);
 
 const renderLocationsView = (req, res, config, {
     markup,
@@ -2221,7 +2246,7 @@ const renderLocationsView = (req, res, config, {
     // Category slug support for dedicated landing pages (e.g. /locations/restaurants)
     const categorySlug = req.params?.categorySlug || '';
     const categoryKey = categorySlug ? Categories.SlugToCategoryMap[categorySlug] : '';
-    const categoryLabel = categoryKey ? formatCategoryLabel(categoryKey) : '';
+    const categoryLabel = categoryKey ? getCategoryName(categorySlug) : '';
 
     // City slug support for geo-targeted landing pages (e.g. /locations/city/denver-co)
     const citySlug = req.params?.citySlug || '';
@@ -2249,19 +2274,20 @@ const renderLocationsView = (req, res, config, {
         }
     }
 
-    // Dynamic title/description based on city, category, or search query
+    // Dynamic title/description based on city, category, or search query.
+    // locations.hbs already prefixes every title with "Therr | ".
     let title: string;
     let description: string;
     if (cityDisplayName && categoryLabel) {
-        title = `Best ${categoryLabel} in ${cityDisplayName} | Therr`;
+        title = `Best ${categoryLabel} in ${cityDisplayName}`;
         // eslint-disable-next-line max-len
         description = `Find the best ${categoryLabel.toLowerCase()} in ${cityDisplayName}. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (cityDisplayName) {
-        title = `Local Businesses in ${cityDisplayName} | Therr`;
+        title = `Local Businesses in ${cityDisplayName}`;
         // eslint-disable-next-line max-len
         description = `Find local businesses, restaurants, bars, shops, and more in ${cityDisplayName}. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (categoryLabel) {
-        title = `Best ${categoryLabel} Near You | Therr`;
+        title = `Best ${categoryLabel} Near You`;
         description = `Find the best ${categoryLabel.toLowerCase()} near you. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (searchQuery) {
         title = `Spaces near ${searchQuery} - ${config.head.title}`;
@@ -2271,27 +2297,13 @@ const renderLocationsView = (req, res, config, {
         description = config.head.description || defaultDescription;
     }
 
-    const spaces = initialState?.map?.searchResults || [];
+    // listSpaces stores its results in map.spaces, keyed by id (therr-react map reducer, LIST_SPACES).
+    // Ids are UUIDs, so Object.values keeps the order the API returned them in.
+    const spaces: any[] = Object.values(initialState?.map?.spaces || {});
 
-    // For city routes, :categorySlug is dual-purpose: may be a category slug or a page number.
-    // Detect which it is so pagination links and page number extraction are correct.
-    const categorySlugIsPageNumber = citySlug && categorySlug && !categoryLabel;
-    let pageNumber = parseInt(req.params?.pageNumber, 10) || 1;
-    if (categorySlugIsPageNumber) {
-        pageNumber = parseInt(categorySlug, 10) || 1;
-    }
-
-    // Build base path for pagination links (city + category aware)
-    let locationsBase: string;
-    if (citySlug && categorySlug && !categorySlugIsPageNumber) {
-        locationsBase = `/locations/city/${citySlug}/${categorySlug}`;
-    } else if (citySlug) {
-        locationsBase = `/locations/city/${citySlug}`;
-    } else if (categorySlug) {
-        locationsBase = `/locations/${categorySlug}`;
-    } else {
-        locationsBase = '/locations';
-    }
+    // :categorySlug doubles as a page number (/locations/18, /locations/city/<city>/2), so the base path
+    // and the page come from one helper the client's Next/Previous buttons share (#3538).
+    const { basePath: locationsBase, pageNumber } = resolveLocationsPagination(req.params);
 
     // Build query string for pagination links (preserve search params)
     const paginationQueryParts: string[] = [];
@@ -2508,9 +2520,12 @@ const renderLocationsView = (req, res, config, {
 
     // Pagination links (include locale prefix, category slug, and search params)
     const prevPage = pageNumber > 1
-        ? `${lp}${locationsBase}${pageNumber > 2 ? `/${pageNumber - 1}` : ''}${paginationQs}`
+        ? `${lp}${buildLocationsPagePath(locationsBase, pageNumber - 1)}${paginationQs}`
         : '';
-    const nextPage = spaces.length > 0 ? `${lp}${locationsBase}/${pageNumber + 1}${paginationQs}` : '';
+    // A short page is the last one, the same rule as the client's Next button.
+    const nextPage = spaces.length >= DEFAULT_ITEMS_PER_PAGE
+        ? `${lp}${buildLocationsPagePath(locationsBase, pageNumber + 1)}${paginationQs}`
+        : '';
 
     return res.render(routeView, {
         title,
@@ -2523,6 +2538,11 @@ const renderLocationsView = (req, res, config, {
         introParagraph,
         prevPage,
         nextPage,
+        // Page 2 onward repeats page 1's title and intro over a different slice of places, and
+        // collected impressions as near-identical results (#3531). Keep them out of the index but
+        // followable. Not canonicalized to page 1: they list different places, so they are not
+        // duplicates of it, and every place is in the space sub-sitemaps regardless.
+        robotsNoindex: pageNumber > 1,
         geoPosition,
         geoPlacename,
         geoRegion,
@@ -2927,12 +2947,6 @@ const renderGroupView = (req, res, config, {
     });
 };
 
-const formatCategoryLabelForHub = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
-
 const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) => {
     const lp = localeVars.localePrefix;
     const cityItems = [...Cities.CitiesList]
@@ -2980,8 +2994,8 @@ const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) =>
 
 const renderHubCategoriesView = (req, res, config, { markup, state }, localeVars) => {
     const lp = localeVars.localePrefix;
-    const categoryEntries = Object.entries(Categories.CategorySlugMap)
-        .map(([key, slug]) => ({ key, slug: slug as string, label: formatCategoryLabelForHub(key) }))
+    const categoryEntries = Object.values(Categories.CategorySlugMap)
+        .map((slug) => ({ slug, label: getCategoryName(slug) }))
         .sort((a, b) => a.label.localeCompare(b.label));
 
     const categoryItems = categoryEntries.map((cat, i) => ({

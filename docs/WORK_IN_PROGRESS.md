@@ -134,6 +134,12 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 - [ ] Email returns by campaign (#3286): once the build with `email_open_app` is live, read the event in GA4 by `utm_campaign` (comeback, first-checkin, day-two, fresh-start, first-habit-nudge) for the first two weeks, against the `emailed` counters in the digest log. Also confirm on a phone without the app that a retention email's button lands on the Play listing, and on a desktop that it opens the habit in the web app.
 - [ ] Live streaks (#3285): after the users-service deploy, open a lapsed test account's dashboard and confirm a streak past its freezes reads 0 (no "12-day streak" card), and that the next digest log shows no `streak-at-risk` row for it.
 
+## Learned reminder times (added 2026-12-16, docs/FEATURES.md → Local-time reminders, #3155)
+
+- [ ] After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
+- [ ] The day after: the `Habits digest complete` and `Hourly morning pass complete` log lines carry `learnedReminderTime` counters. `remindersEveningLearned` should be non-zero, and `learnedProfileReadFailed` should stay 0. A non-zero `learnedProfileReadFailed` means everyone fell back to the defaults.
+- [ ] **3–4 week read-out (design doc §8).** Treatment vs control: share of nudged user-days with ≥1 check-in that local day; freshness-gate suppression of the morning slot; last chance → check-in within 2 h; and the guardrail, users turning off `settingsPushHabitReminders`. Record on #3155. Any rise in turn-offs in treatment is a stop signal.
+
 ## Hourly morning pass (added 2026-11-29, docs/FEATURES.md → Local-time reminders, #3155)
 
 - [x] After the users-service deploy that carries `handlers/helpers/hourlyMorningPass.ts`, set `HABIT_HOURLY_MORNING_PASS_ENABLED=true` on the users-service deployment (k8s/prod). _(On 2026-12-01 via PR #3335, in `k8s/prod/users-service-deployment.yaml`.)_ It deploys dark. Every pod may run the tick: `pg_try_advisory_lock(8155001)` lets one do the work. It queues and never sends, so nothing is delivered unless `NOTIFICATION_QUEUE_WORKER_ENABLED=true` too.
@@ -710,12 +716,11 @@ The prod repair itself ran 2026-09-19 14:42 UTC (`repair-space-claims`: 25 consu
 
 ## Coach waitlist demand test (added 2026-09-30) (#3049, #3053)
 
-- [ ] **Mark `coach_waitlist_submit` as a key event in GA4 and import it into Google Ads.**
-  Property 549794383, Admin → Events → Mark as key event; then Ads → Goals → Conversions →
-  Import → Google Analytics 4. That property has no Ads link yet, so create it first.
+- [ ] **Import `coach_waitlist_submit` into Google Ads, or confirm it already is.** Ads → Goals →
+  Conversions → Import → Google Analytics 4, property 549794383.
   `campaigns/habits-coaches-web.yaml` bids toward this conversion and has nothing to optimise
-  without it. Also register `coaching_type`, `client_count` and `monthly_budget` as
-  event-scoped custom dimensions, or the answer breakdown shows as `(not set)`.
+  without it. The GA4 side is done (checked 2026-12-17): key event marked, property linked to Ads
+  account 7604290203, and `coaching_type`, `client_count` and `monthly_budget` registered.
 - [ ] **Resume `FwH-Coaches-US-Search-2026Q4` only after the conversion import.**
   `./therrads campaign apply campaigns/habits-coaches-web.yaml --confirm`, review in the Ads
   UI, then `campaign resume`. It is created PAUSED at $15/day.
@@ -743,15 +748,8 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
   and the password manager once IOS-11 (#3220) registers the Habits iOS app.
 
-## iOS demand tracking (added 2026-09-14) (#3049)
+## iOS demand tracking (added 2026-09-14) (#3049) (#3542)
 
-- [ ] **Mark `ios_interest_click` and `ios_waitlist_submit` as key events in GA4.** Both
-  landing pages now fire them (therr.com via `IosWaitlistModal.tsx`, habits.therr.com inline
-  in `views/habits/landing.hbs`), with `app` and `location` parameters. Until they are marked
-  in Admin → Events → Mark as key event they are collected but not reportable, and they cannot
-  be imported into Google Ads as a conversion action. Also register `app` and `location` as
-  event-scoped custom dimensions, or the per-app and per-placement breakdown — the whole point
-  of the two parameters — shows as `(not set)`.
 - [ ] **Read the waitlist before committing to an iOS build.** The addresses are in
   `main."emailMarketingSubscribers"` with `"isSubscribedToIosWaitlist" = true`;
   `"brandVariation"` says which landing page the person came from.
@@ -1131,13 +1129,13 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   Firebase `First open` action — but there is no `GOOGLE_PLAY_DOWNLOAD`
   conversion for `com.therr.habits` without it, so Play-reported installs are
   invisible to Ads.
-- [ ] **Mark the rest of the habits events as key events and import them.** Already
+- [ ] **Import the rest of the habits key events into Google Ads.** Already
   imported (HIDDEN, which is right for run 1): `habit_pact_create`,
   `habit_pact_accept`, `habit_checkin_complete`, `habits_founder_unlock_purchase`.
-  Still missing from the account's conversion actions: `habit_invite_sent`,
-  `habit_solo_start`, `habits_paywall_view` — GA4 admin on property `267810693`,
-  stream "Friends with Habits", mark as key events first, then import. Needed
-  before run 2 switches bidding to `OPTIMIZE_IN_APP_CONVERSIONS_*`.
+  Still to import from property `267810693`: `habit_invite_sent`, `habit_solo_start`,
+  `habits_premium_subscription_purchase`, all marked as key events in GA4 on
+  2026-12-17. `habits_paywall_view` is left out on purpose: it is a view, not an
+  outcome. Needed before run 2 switches bidding to `OPTIMIZE_IN_APP_CONVERSIONS_*`.
 - [ ] **Set `settings.yaml` -> `product_db.enabled: true`** against the READ
   replica once credentials are sourced. Ads and GA4 alone cannot answer whether
   paid users activate or pay; that join lives only in our own database.
@@ -1216,6 +1214,17 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-17, /work-plan, #3529) **After the comparison pages deploy, submit them to Google
+  Search Console and re-check them.** Request indexing for `https://habits.therr.com/vs/habitshare`,
+  `/vs/habitica`, `/es/vs/habitshare`, `/es/vs/habitica`, `/fr/vs/habitshare` and `/fr/vs/habitica`
+  (URL Inspection → Request indexing), and resubmit `https://habits.therr.com/sitemap.xml`. Check one
+  page in the Rich Results Test (FAQ + breadcrumb should be valid). On or after 2027-01-28, compare the
+  HabitShare/Habitica queries (habitshare, habit share app, habitica alternative) against the
+  2026-12-16 baseline in #3529 (all page 3 or lower, 0 clicks). Every ~3 months, re-check each
+  competitor cell against that app's store listing; when you do, update the date in the
+  `ui.footnote` of `therr-client-web/src/habitsCompareLocales/*/dictionary.json` and
+  `HABITS_COMPARE_PAGES_UPDATED` together. The Founder Pass wording turns itself off after
+  2027-01-31 (`isFounderPassOnSale`), so nothing needs editing on Feb 1.
 - [ ] (2026-09-29, /work-plan) **Run the users-service migration
   `20260929000001_habits.pact_members.pledge`, then watch `pledgeVerdicts` in the digest
   log.** Adds the nullable `pledge` jsonb that charity pledges (§ 2.8 Phase A, #2990) live
@@ -2282,6 +2291,8 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-15, /work-plan) **Handset checks still owed on Habits fixes whose issues were closed as merged:** #3463 (Pacts button in the top bar: badge matches tab bar, Android back), #3458 (Done rows: Undo within 5 min, offline disabled), #3461 (invite strip: how often / starts / members), #3429 (killed-app tray check-in that breaks a 3+ day streak shows the repair card at next open), #3434/#3435/#3436 (rank-up toast after the streak celebration; together moment and leaderboard scroll seen). Reopen the issue if one fails.
 - [ ] (2026-12-16, /work-plan) **First streak survival read-out (#3492, IAP-02).** Once the report change is on `general` (no deploy needed; it is a local script), run `npm run report:retention -- --env-file <path>` and read section 9: time the run (acceptance: under 10 s), then name the 3–5 days with the highest `drop_pct` that have 20+ `reached`, with `eligible`, `reached` and solo vs pact. Post them on #3492 (closing it) and on #3490, where they set the checkpoint days for IAP-05/06 (#3495, #3496) and start gate G1's 2-week clock. Runs are split at the reset's `missed` row, which every check-in has written since January, so the curve covers all history, not only rows since #3491. **Re-run after Phase 1's checkpoint ladder ships** and compare the drop days (that comparison is IAP-10, #3500). The session that wrote it had no prod credentials and validated the SQL only on a local fixture.
 - [ ] (2026-12-16, /work-plan) **First monetization gate read-out (#3493, IAP-03), then weekly.** Once the report change is on `general` (a local script, no deploy), run `npm run report:retention -- --env-file <path>` after each Monday league close and read sections 10–11: the gate inputs per ISO week and a PASS / not yet line per gate G0–G5 of #3490. Post the first run's section 11 on #3493 (closing it) and on #3490; when a gate first shows PASS, post its numbers on #3490 and lift `blocked: gate` from that phase's tickets. Set `GATE_CONFIG.liveSince.checkpointRewards` / `earnBack` / `oneOffPurchases` in `scripts/retention-report/index.js` on the day each ships, or G2–G5 keep reading "not live". G3's Earn Back count, G4's refund rate and G5's items-selling count have no query yet (those features do not exist), so G3–G5 cannot pass until their tickets add one. Also check that section 10's `leagues_closed` / `leagues_5plus` for the last close agree with `SELECT league, count(*) FROM main."userLeaderboardLeagues" WHERE "brandVariation" = 'habits' AND "lastPeriodStart" = <the close before it> GROUP BY 1`. The session that wrote it had no prod credentials and validated the SQL only on a local fixture.
+- [ ] (2026-12-16, /quality-peer-review) **After the client-web deploy, check the Friends with Habits Apple association file (IOS-12, #3221).** `curl -si https://habits.therr.com/.well-known/apple-app-site-association` should return 200 with no redirect, JSON, and `22AN4MZ6H5.com.therr.habits`; it returned 404 before 528f5e064. The same path on `www.therr.com` must still name `com.therr.mobile.Therr`. The tap-a-link check on a phone stays with #3221.
+- [ ] (2026-12-17, /work-plan) **After maps-service deploys migration `20261217000000_main.spaces.openingHours_drop_default` (#3537), count and then clear the placeholder opening hours.** The migration only drops the column default, so new spaces stop getting `Mo-Su 09:00-20:00`; the ~1,828 public spaces that already hold it still publish it. (a) Count via `/prod-db` (maps): `SELECT count(*), count(*) FILTER (WHERE "isPublic") FROM main.spaces WHERE "openingHours"->'schema' = '["Mo-Su 09:00-20:00"]'::jsonb AND ("openingHours"->>'isConfirmed')::boolean IS NOT TRUE`. Expect about 1,845 / 1,828 (the 2026-12-17 count). (b) Before the write, grep both automators' `src/store/` for `openingHours`. The session that wrote this could not read those repos and went ahead without the check, on Zack's say-so. (c) With a go-ahead (prod write), run the same `WHERE` as `UPDATE main.spaces SET "openingHours" = NULL WHERE …`. Do not match on `isConfirmed` alone: imported spaces with real hours carry `false` too. (d) Check that the Lemoyne Family Restaurant page shows no hours and has none in its JSON-LD or FAQ, then run `scripts/import-spaces/enrich-metadata.ts` with hours enabled to fill real ones. That closes #3537's first three boxes.
 <!-- skill-followups:end -->
 
 ---
@@ -2631,9 +2642,10 @@ have checked in and well before night owls do. Learn each user's typical first a
 time and place the nudges relative to them. Precedence: explicit setting > learned > default.
 Decided: every user keeps a morning nudge (D1), and check-in history never moves quiet hours (D2).
 
-- [ ] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
-      `localReminderSchedule.ts`, digest wiring behind `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters.
-      The evening half works on the current once-daily digest.
+- [x] Phase 1a — `utilities/checkinTimeProfile.ts` + tests, learned fields in
+      `localReminderSchedule.ts`, wiring into both the daily digest and the hourly morning pass behind
+      `HABIT_LEARNED_REMINDER_TIME_ENABLED`, counters. Shipped dark 2026-12-16; flag flip and read-out
+      in § Learned reminder times.
 - [x] Phase 1b — hourly morning pass. Built in-process instead of as a scheduler slot, so no
       cross-repo change: `handlers/helpers/hourlyMorningPass.ts`, an hourly tick in users-service under
       `pg_try_advisory_lock`, behind `HABIT_HOURLY_MORNING_PASS_ENABLED`. It decides the check-in nudge
