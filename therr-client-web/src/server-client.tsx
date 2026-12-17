@@ -33,6 +33,7 @@ import {
     getGuide, getPublishedGuides, resolveGuideForLocale, getCategoryUrlSlug,
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
+import { buildLocationsPagePath, resolveLocationsPagination } from './utilities/locationsPagination';
 import {
     HabitsInviteLocaleCode,
     IHabitsInviteRouteMatch,
@@ -109,6 +110,7 @@ if (!process.env.BROWSER) {
 }
 import Layout from './components/Layout'; // eslint-disable-line
 import getRoutes, { IRoute } from './routes'; // eslint-disable-line
+import { DEFAULT_ITEMS_PER_PAGE } from './routes/ListSpaces'; // eslint-disable-line
 import mantineTheme from './styles/mantine-theme'; // eslint-disable-line
 
 // Initialize the server and configure support for handlebars templates
@@ -2284,27 +2286,13 @@ const renderLocationsView = (req, res, config, {
         description = config.head.description || defaultDescription;
     }
 
-    const spaces = initialState?.map?.searchResults || [];
+    // listSpaces stores its results in map.spaces, keyed by id (therr-react map reducer, LIST_SPACES).
+    // Ids are UUIDs, so Object.values keeps the order the API returned them in.
+    const spaces: any[] = Object.values(initialState?.map?.spaces || {});
 
-    // For city routes, :categorySlug is dual-purpose: may be a category slug or a page number.
-    // Detect which it is so pagination links and page number extraction are correct.
-    const categorySlugIsPageNumber = citySlug && categorySlug && !categoryLabel;
-    let pageNumber = parseInt(req.params?.pageNumber, 10) || 1;
-    if (categorySlugIsPageNumber) {
-        pageNumber = parseInt(categorySlug, 10) || 1;
-    }
-
-    // Build base path for pagination links (city + category aware)
-    let locationsBase: string;
-    if (citySlug && categorySlug && !categorySlugIsPageNumber) {
-        locationsBase = `/locations/city/${citySlug}/${categorySlug}`;
-    } else if (citySlug) {
-        locationsBase = `/locations/city/${citySlug}`;
-    } else if (categorySlug) {
-        locationsBase = `/locations/${categorySlug}`;
-    } else {
-        locationsBase = '/locations';
-    }
+    // :categorySlug doubles as a page number (/locations/18, /locations/city/<city>/2), so the base path
+    // and the page come from one helper the client's Next/Previous buttons share (#3538).
+    const { basePath: locationsBase, pageNumber } = resolveLocationsPagination(req.params);
 
     // Build query string for pagination links (preserve search params)
     const paginationQueryParts: string[] = [];
@@ -2521,9 +2509,12 @@ const renderLocationsView = (req, res, config, {
 
     // Pagination links (include locale prefix, category slug, and search params)
     const prevPage = pageNumber > 1
-        ? `${lp}${locationsBase}${pageNumber > 2 ? `/${pageNumber - 1}` : ''}${paginationQs}`
+        ? `${lp}${buildLocationsPagePath(locationsBase, pageNumber - 1)}${paginationQs}`
         : '';
-    const nextPage = spaces.length > 0 ? `${lp}${locationsBase}/${pageNumber + 1}${paginationQs}` : '';
+    // A short page is the last one, the same rule as the client's Next button.
+    const nextPage = spaces.length >= DEFAULT_ITEMS_PER_PAGE
+        ? `${lp}${buildLocationsPagePath(locationsBase, pageNumber + 1)}${paginationQs}`
+        : '';
 
     return res.render(routeView, {
         title,

@@ -17,6 +17,7 @@ import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
 import getUserContentUri from '../utilities/getUserContentUri';
 import { estimateRadiusFromBounds } from '../utilities/geocode';
+import { buildLocationsPagePath, resolveLocationsPagination } from '../utilities/locationsPagination';
 
 // Only lazy-load on client (Leaflet requires window/document)
 const SpacesMap = typeof window !== 'undefined'
@@ -292,14 +293,14 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         },
     }) => {
         const { searchLat, searchLng, itemsPerPage } = this.state;
-        const { routeParams } = this.props;
-        const { pageNumber: pageNumberStr } = routeParams;
+        // routeParams.pageNumber is unset on /locations and /locations/18, which used to search page NaN.
+        const { pageNumber } = resolveLocationsPagination(this.props.routeParams);
 
         this.props.updateUserCoordinates({ latitude, longitude });
 
         // Only use browser location if no geocoded search is active
         if (searchLat == null && searchLng == null) {
-            this.searchPaginatedSpaces(parseInt(pageNumberStr, 10), itemsPerPage);
+            this.searchPaginatedSpaces(pageNumber, itemsPerPage);
         }
     };
 
@@ -335,15 +336,12 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         return str ? `?${str}` : '';
     };
 
+    // Shared with the server's rel="next"/"prev" so a page number in :categorySlug (/locations/18)
+    // and city pages (/locations/city/<city>/2) page correctly (#3538).
     getLocationsBasePath = (pageNumber?: number): string => {
-        const { routeParams } = this.props;
-        const { categorySlug } = routeParams;
-        const page = pageNumber ?? parseInt(routeParams.pageNumber || '1', 10);
+        const { basePath, pageNumber: currentPage } = resolveLocationsPagination(this.props.routeParams);
 
-        if (categorySlug) {
-            return page > 1 ? `/locations/${categorySlug}/${page}` : `/locations/${categorySlug}`;
-        }
-        return page > 1 ? `/locations/${page}` : '/locations';
+        return buildLocationsPagePath(basePath, pageNumber ?? currentPage);
     };
 
     updateSearchUrl = () => {
@@ -662,13 +660,12 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         const {
             locale, location, routeParams, map, user,
         } = this.props;
-        const { pageNumber: pageNumberStr } = routeParams;
+        const { pageNumber } = resolveLocationsPagination(routeParams);
         const {
             itemsPerPage, searchQuery, isSearching, isMapExpanded,
             searchLat, searchLng, searchLocationName, showSearchAreaButton, locationError,
         } = this.state;
         const spacesArray = Object.values(map?.spaces || {}) as any[];
-        const pageNumber = parseInt(pageNumberStr || '1', 10);
         const isAuthenticated = user?.isAuthenticated;
 
         // Use geocoded search coordinates if available, otherwise user/default location
