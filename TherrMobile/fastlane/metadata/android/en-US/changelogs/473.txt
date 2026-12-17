@@ -1,0 +1,4 @@
+What's new in this update:
+• Better privacy when you verify your phone number: the number is no longer included in app analytics
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.
