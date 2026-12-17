@@ -1,0 +1,3 @@
+Nouveautés :
+• Trouve un partenaire de pacte plus vite : au moment de choisir qui inviter, touche Trouve des amis dans tes contacts pour voir qui est déjà ici
+• Configuration plus courte : on ne demande plus tes contacts pendant la création de ton profil
