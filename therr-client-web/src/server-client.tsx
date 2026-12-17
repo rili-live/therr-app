@@ -33,6 +33,7 @@ import {
     getGuide, getPublishedGuides, resolveGuideForLocale, getCategoryUrlSlug,
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
+import isShareableImageUri from './utilities/isShareableImageUri';
 import { resolveSpaceCanonicalPath, spaceHasLocalizedContent } from './utilities/spaceLocaleCanonical';
 import {
     HabitsInviteLocaleCode,
@@ -1728,7 +1729,7 @@ const renderSpaceView = (req, res, config, {
         space.medias.forEach((media) => {
             if (media?.path && media?.type === Content.mediaTypes.USER_IMAGE_PUBLIC) {
                 const uri = getUserContentUri(media, 600, 600);
-                if (uri && (uri.includes('.jpg') || uri.includes('.jpeg') || uri.includes('.png'))) {
+                if (isShareableImageUri(uri)) {
                     schemaImages.push(uri);
                 }
             }
@@ -1742,10 +1743,8 @@ const renderSpaceView = (req, res, config, {
         ? getUserContentUri(space?.medias?.[0], 600, 600)
         : content?.media?.[mediaPath];
 
-    if (spaceMediaUri) {
-        if (spaceMediaUri.includes('.jpg') || spaceMediaUri.includes('.jpeg') || spaceMediaUri.includes('.png')) {
-            metaImgUrl = spaceMediaUri;
-        }
+    if (isShareableImageUri(spaceMediaUri)) {
+        metaImgUrl = spaceMediaUri;
     }
 
     // Map category to schema.org type
