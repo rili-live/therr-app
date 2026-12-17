@@ -2,7 +2,7 @@
 name: quality-peer-review-niche
 description: Peer review the work about to ship to Google Play on the current niche/* branch (vs origin/niche/<TAG>-main on a -general or -main branch — the merge that triggers the Android Play build — or vs origin/niche/<TAG>-general on a feature branch). Separately detects backend and shared-library leaks against origin/general and cherry-picks clean backend-only commits introduced on this branch over to general. Implements low-risk improvements, fixes bugs, adds regression tests for bugfixes where valuable, and resolves quality issues. Requires local Docker Compose infrastructure to be running.
 user-invocable: true
-allowed-tools: Bash(docker*), Bash(git*), Bash(npx*), Bash(npm*), Bash(node*), Bash(gh issue*), Bash(gh search*), mcp__github__list_issues, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Glob, Grep, Edit, Write, Agent
+allowed-tools: Bash(docker*), Bash(git*), Bash(npx*), Bash(npm*), Bash(node*), Bash(gh issue*), Bash(gh search*), Bash(gh api *), mcp__github__list_issues, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Glob, Grep, Edit, Write, Agent
 argument-hint: [--dry-run] [--no-defer]
 ---
 
