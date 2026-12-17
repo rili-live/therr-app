@@ -1,4 +1,5 @@
 Novedades de esta actualización:
+• Al agregar o editar un lugar, los horarios que empiezan o terminan a medianoche o al mediodía ahora se guardan con la hora correcta
 • Mejoras internas en el registro y la verificación del teléfono
 
 ¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.

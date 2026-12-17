@@ -1,4 +1,5 @@
 What's new in this update:
+• When you add or edit a place, opening hours that start or end at midnight or noon now save with the right time
 • Behind-the-scenes improvements to sign-up and phone verification
 
 Thanks for using Therr! Have feedback? Reach us from the in-app settings.
