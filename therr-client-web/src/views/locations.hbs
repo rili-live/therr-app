@@ -31,6 +31,7 @@
     <link rel="preload" as="style" href="/app.css" onload="this.onload=null;this.rel='stylesheet'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="{{description}}">
+    {{#if robotsNoindex}}<meta name="robots" content="noindex,follow">{{/if}}
     <meta name="author" content="Therr">
 
     {{#if geoPosition}}<meta name="geo.position" content="{{geoPosition}}">{{/if}}

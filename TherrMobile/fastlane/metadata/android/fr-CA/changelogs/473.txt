@@ -1,0 +1,5 @@
+Nouveautés de cette mise à jour :
+• Lorsque vous ajoutez ou modifiez un lieu, les heures d'ouverture qui commencent ou finissent à minuit ou à midi sont maintenant enregistrées correctement
+• Améliorations internes de l'inscription et de la vérification du téléphone
+
+Merci d'utiliser Therr! Des commentaires? Écrivez-nous dans les réglages.
