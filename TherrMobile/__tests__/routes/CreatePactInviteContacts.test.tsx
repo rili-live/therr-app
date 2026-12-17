@@ -172,4 +172,18 @@ describe('finding friends from contacts on the partner step', () => {
         expect(mockMarkContactsSynced).not.toHaveBeenCalled();
         expect(findContactsRow(instance)).toBeDefined();
     });
+
+    it('keeps the row for a retry when the lookup fails, instead of saying nobody is here', async () => {
+        mockSyncMobileContacts.mockResolvedValueOnce({ contacts: [], matchedUsers: [], isMatchingFailed: true });
+        const { instance } = buildWizard();
+
+        findContactsRow(instance).props.onPress();
+        await flushPromises();
+
+        expect(instance.state.contactMatches).toBeNull();
+        expect(instance.state.contactsErrorKey).toBe('pages.createProfile.syncContacts.errorMessage');
+        expect(instance.state.isSyncingContacts).toBe(false);
+        expect(mockMarkContactsSynced).not.toHaveBeenCalled();
+        expect(findContactsRow(instance)).toBeDefined();
+    });
 });

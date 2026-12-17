@@ -591,7 +591,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         this.setState({ isSyncingContacts: true, contactsErrorKey: '' });
         logAppEvent('pact_wizard_contacts_tap', { userId: user?.details?.id });
 
-        let syncContacts: (args: any) => Promise<{ matchedUsers: any[] }>;
+        let syncContacts: (args: any) => Promise<{ matchedUsers: any[]; isMatchingFailed?: boolean }>;
         let markContactsSynced: (userId?: string) => any;
         try {
             syncContacts = require('../../utilities/contacts').synceMobileContacts;
@@ -604,6 +604,11 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         Promise.resolve()
             .then(() => syncContacts({ storePermissions: () => {}, user }))
             .then((result) => {
+                // A failed lookup (offline, server error) resolves with no matches. Treat it as an
+                // error so the row stays for a retry, rather than saying no contact is here.
+                if (result?.isMatchingFailed) {
+                    throw new Error('contacts-matching-failed');
+                }
                 markContactsSynced(user?.details?.id);
                 if (this.isUnmounted) {
                     return;
