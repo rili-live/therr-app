@@ -88,7 +88,7 @@ import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
-import { buildPactConnectionsQuery, getPactConnectionPartners } from '../../utilities/pactConnections';
+import { buildPactConnectionsQuery, getContactMatchPartners, getPactConnectionPartners } from '../../utilities/pactConnections';
 
 /** Sunday-first, matching `targetDaysOfWeek` and the `daysOfWeekShort` dictionary. */
 const CADENCE_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
@@ -197,6 +197,13 @@ interface ICreatePactInviteState {
     isBuddyPact: boolean;
     searchQuery: string;
     isSearching: boolean;
+    /**
+     * Contacts matching, offered on the partner step rather than as an onboarding stage (#3014 C7).
+     * Null until the user asks; then the people from their contacts who are already on the app.
+     */
+    contactMatches: IConnectionDetails[] | null;
+    isSyncingContacts: boolean;
+    contactsErrorKey: string;
     isSending: boolean;
     isLoadingTemplates: boolean;
     isStartingSolo: boolean;
@@ -315,6 +322,9 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             isBuddyPact: false,
             searchQuery: '',
             isSearching: false,
+            contactMatches: null,
+            isSyncingContacts: false,
+            contactsErrorKey: '',
             isSending: false,
             isLoadingTemplates: false,
             isStartingSolo: false,
@@ -561,6 +571,124 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         this.searchDebounceTimer = setTimeout(() => {
             this.runUserSearch(query.trim());
         }, 300);
+    };
+
+    /**
+     * "Find friends from your contacts" on the partner step (#3014 C7). This is where the ask
+     * belongs: the user is picking a partner, so the reason to share contacts is in front of them.
+     * Habits onboarding no longer asks for contacts up front. The permissions orchestrator shows
+     * the Play prominent disclosure before the OS prompt and before anything is uploaded.
+     *
+     * Required lazily: `utilities/contacts` pulls in react-native-contacts and `profileCompletion`
+     * pulls in the notification constants (Notifee), both native modules, and nothing on this
+     * screen needs them until the tap.
+     */
+    onFindContacts = () => {
+        const { user } = this.props;
+        if (this.state.isSyncingContacts) {
+            return;
+        }
+        this.setState({ isSyncingContacts: true, contactsErrorKey: '' });
+        logAppEvent('pact_wizard_contacts_tap', { userId: user?.details?.id });
+
+        let syncContacts: (args: any) => Promise<{ matchedUsers: any[]; isMatchingFailed?: boolean }>;
+        let markContactsSynced: (userId?: string) => any;
+        try {
+            syncContacts = require('../../utilities/contacts').synceMobileContacts;
+            markContactsSynced = require('../../utilities/profileCompletion').markContactsSynced;
+        } catch {
+            this.setState({ isSyncingContacts: false, contactsErrorKey: 'pages.createProfile.syncContacts.errorMessage' });
+            return;
+        }
+
+        Promise.resolve()
+            .then(() => syncContacts({ storePermissions: () => {}, user }))
+            .then((result) => {
+                // A failed lookup (offline, server error) resolves with no matches. Treat it as an
+                // error so the row stays for a retry, rather than saying no contact is here.
+                if (result?.isMatchingFailed) {
+                    throw new Error('contacts-matching-failed');
+                }
+                markContactsSynced(user?.details?.id);
+                if (this.isUnmounted) {
+                    return;
+                }
+                const currentUserId = user?.details?.id || '';
+                const friendIds = new Set<string>(
+                    getPactConnectionPartners(this.props.userConnections, currentUserId).map((f) => String(f.id)),
+                );
+                const contactMatches = getContactMatchPartners(result?.matchedUsers, currentUserId, friendIds);
+                logAppEvent('pact_wizard_contacts_matched', { userId: currentUserId, count: contactMatches.length });
+                this.setState({ contactMatches });
+            })
+            .catch((err: any) => {
+                if (this.isUnmounted) {
+                    return;
+                }
+                this.setState({
+                    contactsErrorKey: err?.message === 'permissions-denied'
+                        ? 'pages.createProfile.syncContacts.permissionsDenied'
+                        : 'pages.createProfile.syncContacts.errorMessage',
+                });
+            })
+            .finally(() => {
+                if (!this.isUnmounted) {
+                    this.setState({ isSyncingContacts: false });
+                }
+            });
+    };
+
+    /**
+     * The partner step's contacts section: a row that asks, then the matches it found. Renders
+     * the matches under their own heading so the user can tell them from friends and search hits.
+     */
+    renderContactsSection = () => {
+        const { contactMatches, isSyncingContacts, contactsErrorKey } = this.state;
+
+        if (contactMatches === null) {
+            return (
+                <View style={{ paddingHorizontal: 20, marginTop: 16 }}>
+                    <Pressable
+                        onPress={this.onFindContacts}
+                        disabled={isSyncingContacts}
+                        accessibilityRole="button"
+                        accessibilityLabel={this.translate('pages.pacts.wizard.contactsFindTitle')}
+                        style={[this.themeHabits.styles.habitCardContainer, { flexDirection: 'row', alignItems: 'center', marginHorizontal: 0 }]}
+                    >
+                        <MaterialIcon name="contacts" size={24} color={this.theme.colors.primary3} />
+                        <View style={{ flex: 1, marginLeft: 12 }}>
+                            <Text style={this.themeHabits.styles.pactPartnerName}>
+                                {this.translate('pages.pacts.wizard.contactsFindTitle')}
+                            </Text>
+                            <Text style={this.themeHabits.styles.habitCardSubtitle}>
+                                {this.translate('pages.pacts.wizard.contactsFindSubtitle')}
+                            </Text>
+                        </View>
+                        {isSyncingContacts && <ActivityIndicator />}
+                    </Pressable>
+                    {!!contactsErrorKey && (
+                        <Text style={[this.themeHabits.styles.habitCardSubtitle, { marginTop: 8 }]}>
+                            {this.translate(contactsErrorKey)}
+                        </Text>
+                    )}
+                </View>
+            );
+        }
+
+        return (
+            <>
+                <Text style={[this.themeHabits.styles.habitCardSubtitle, { paddingHorizontal: 20, marginTop: 16, fontWeight: '600' }]}>
+                    {this.translate('pages.pacts.wizard.contactsSectionTitle')}
+                </Text>
+                {contactMatches.length
+                    ? contactMatches.map((p) => this.renderPartnerRow(p, false))
+                    : (
+                        <Text style={[this.themeHabits.styles.habitCardSubtitle, { paddingHorizontal: 20, marginTop: 8 }]}>
+                            {this.translate('pages.pacts.wizard.contactsNoMatches')}
+                        </Text>
+                    )}
+            </>
+        );
     };
 
     // A buddy / open-only choice never outlives a selection crossing to or from nobody (#3308).
@@ -2041,7 +2169,8 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             })
             : friends;
 
-        const hasAnyResults = visibleFriends.length > 0 || searchResults.length > 0;
+        const contactMatchCount = !q && this.state.contactMatches ? this.state.contactMatches.length : 0;
+        const hasAnyResults = visibleFriends.length > 0 || searchResults.length > 0 || contactMatchCount > 0;
 
         return (
             <View>
@@ -2081,6 +2210,8 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                         {visibleFriends.map((p) => this.renderPartnerRow(p, true))}
                     </>
                 )}
+
+                {!q && this.renderContactsSection()}
 
                 {(searchResults.length > 0 || isSearching) && (
                     <>

@@ -68,12 +68,37 @@ cd therr-services/users-service && npm run dev
 # ... etc for other services
 ```
 
+### Keeping local data across the PostgreSQL 15 → 17 move
+
+The compose files run PostgreSQL 17 on a new volume, because 17 can't open a data directory written
+by 15. `docker:dev:up` migrates and seeds the new volume; `docker:infra:up` leaves its databases
+empty. To bring your existing data over instead, dump it while the old 15 container still runs, then
+restore it once 17 is healthy:
+
+```bash
+# Before: the old container is still up
+for d in users messages maps reactions; do
+  docker exec therr-postgres-dev pg_dump -U therr -Fc therr_dev_$d > ~/therr_dev_$d.dump
+done
+
+# Recreate Postgres on 17
+npm run docker:infra:up
+
+# After: replace the new databases with the dumped ones
+for d in users messages maps reactions; do
+  docker exec -i therr-postgres-dev pg_restore -U therr --clean --if-exists --no-owner -d therr_dev_$d < ~/therr_dev_$d.dump
+done
+```
+
+The old volume, `therr-postgres-dev-data`, is left alone. Remove it with `docker volume rm` once the
+new one has what you need.
+
 ### Option 3: Manual Setup
 
 If you prefer running services natively:
 
 #### Database Setup
-First we need to setup Postgres and Redis to run locally. Mac users can install [postgres with brew](https://formulae.brew.sh/formula/postgresql@14). Make sure postgis is installed as it's required for maps services.
+First we need to setup Postgres and Redis to run locally. Mac users can install [postgres with brew](https://formulae.brew.sh/formula/postgresql@17). Make sure postgis is installed as it's required for maps services.
 
 **Using Docker for databases only:**
 ```bash

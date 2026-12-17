@@ -14,6 +14,12 @@
  *   7. Weekly engaged      the north-star metric: distinct users with a completed check-in per ISO
  *                          week, last 12 weeks, split new / retained / resurrected and paired / solo
  *   8. Revenue             lifetime and subscription purchases by cohort accounts
+ *   9. Streak survival     share of daily-habit streak runs reaching day 1..60, solo vs pact, and the
+ *                          days where the most runs end (#3492, placing checkpoint rewards)
+ *  10. Gate inputs         per ISO week: streak breaks (and of 7+ day streaks), repairs, and how many
+ *                          leagues held 5+ members at the weekly league close
+ *  11. Monetization gates  PASS / not yet per gate G0-G5 of the streak economy roadmap (#3490, #3493),
+ *                          from sections 7 and 10; thresholds in GATE_CONFIG
  *
  * USAGE (from the repo root)
  *
@@ -340,7 +346,333 @@ const SECTIONS = [
             FROM sb
         `,
     },
+    {
+        // IAP-02 (#3492): on which day do habit streaks end? Places the checkpoint rewards
+        // (Phase 1 of the streak economy, #3490) just before the real drop-off days.
+        key: 'streakSurvival',
+        title: '9. Streak survival (daily habits: share of streak runs that reach day N)',
+        note: 'A run is one streak from its first check-in to the check-in that reset it (the `missed` '
+            + 'history row; a repair within 3 days undoes that end). `eligible` = runs that reached day N or '
+            + 'have ended, so a live 5-day run does not count against day 6. A run with no reset is ended '
+            + 'when its habit is archived or not completed for 3+ days (approximate: a freeze can still '
+            + 'cover that gap). `ended_after` = ended runs whose last day was N; `drop_pct` = those as a '
+            + 'share of runs that reached N, so the highest `drop_pct` rows are the drop-off days. `pact` = '
+            + 'a streak on a habit in a non-solo pact. Weekly and custom cadences are left out.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL}),
+            s AS (
+                SELECT st.id, st."lastCompletedDate", COALESCE(st."isActive", true) AS is_active,
+                       (st."pactId" IS NOT NULL AND NOT COALESCE(p."isSolo", false)) AS is_pact
+                FROM habits.streaks st
+                JOIN cohort ON cohort.id = st."userId"
+                JOIN habits.habit_goals g ON g.id = st."habitGoalId" AND g."frequencyType" = 'daily'
+                LEFT JOIN habits.pacts p ON p.id = st."pactId"
+            ),
+            ev AS (
+                SELECT h.id, h."streakId", h."eventType", h."eventDate", h."streakAfter", h."createdAt"
+                FROM habits.streak_history h
+                JOIN s ON s.id = h."streakId"
+                WHERE h."eventType" IN ('completed', 'missed', 'repaired')
+            ),
+            flagged AS (
+                SELECT e.*,
+                       (e."eventType" = 'missed' AND NOT EXISTS (
+                           SELECT 1 FROM ev r
+                           WHERE r."streakId" = e."streakId" AND r."eventType" = 'repaired'
+                             AND r."createdAt" > e."createdAt" AND r."eventDate" <= e."eventDate" + 3
+                       )) AS ends_run,
+                       -- The reset's missed row is written before the check-in's completed row;
+                       -- the rank keeps that order if both carry one transaction's timestamp.
+                       CASE e."eventType" WHEN 'missed' THEN 0 WHEN 'completed' THEN 1 ELSE 2 END AS type_rank
+                FROM ev e
+            ),
+            numbered AS (
+                SELECT "eventType", "streakId", "streakAfter",
+                       sum(CASE WHEN ends_run THEN 1 ELSE 0 END)
+                           OVER (PARTITION BY "streakId" ORDER BY "createdAt", type_rank, id) AS run_no
+                FROM flagged
+            ),
+            runs AS (
+                SELECT "streakId", run_no, max("streakAfter") AS len
+                FROM numbered
+                WHERE "eventType" IN ('completed', 'repaired')
+                GROUP BY "streakId", run_no
+            ),
+            last_run AS (SELECT "streakId", max(run_no) AS run_no FROM numbered GROUP BY "streakId"),
+            classified AS (
+                SELECT r.len, s.is_pact,
+                       (r.run_no < lr.run_no OR NOT s.is_active
+                           OR COALESCE(s."lastCompletedDate", CURRENT_DATE) < CURRENT_DATE - 2) AS ended
+                FROM runs r
+                JOIN last_run lr ON lr."streakId" = r."streakId"
+                JOIN s ON s.id = r."streakId"
+                WHERE r.len >= 1
+            ),
+            days AS (SELECT generate_series(1, 60) AS n)
+            SELECT d.n AS day,
+                   count(c.len) FILTER (WHERE c.len >= d.n OR c.ended) AS eligible,
+                   count(c.len) FILTER (WHERE c.len >= d.n) AS reached,
+                   round(100.0 * count(c.len) FILTER (WHERE c.len >= d.n)
+                       / NULLIF(count(c.len) FILTER (WHERE c.len >= d.n OR c.ended), 0), 1) AS reached_pct,
+                   round(100.0 * count(c.len) FILTER (WHERE c.len >= d.n AND NOT c.is_pact)
+                       / NULLIF(count(c.len) FILTER (WHERE (c.len >= d.n OR c.ended) AND NOT c.is_pact), 0), 1) AS solo_pct,
+                   round(100.0 * count(c.len) FILTER (WHERE c.len >= d.n AND c.is_pact)
+                       / NULLIF(count(c.len) FILTER (WHERE (c.len >= d.n OR c.ended) AND c.is_pact), 0), 1) AS pact_pct,
+                   count(c.len) FILTER (WHERE c.ended AND c.len = d.n) AS ended_after,
+                   round(100.0 * count(c.len) FILTER (WHERE c.ended AND c.len = d.n)
+                       / NULLIF(count(c.len) FILTER (WHERE c.len >= d.n), 0), 1) AS drop_pct
+            FROM days d
+            LEFT JOIN classified c ON true
+            GROUP BY d.n
+            ORDER BY d.n
+        `,
+    },
+    {
+        // IAP-03 (#3493): the weekly inputs the monetization gates (section 11) are judged on that
+        // section 7 does not already give. Same 12 ISO weeks as section 7, so the two join on iso_week.
+        key: 'gateInputs',
+        title: '10. Monetization gate inputs (by ISO week)',
+        note: '`breaks` = streak resets (the `missed` history row, any cadence) not undone by a repair within 3 '
+            + 'days; `breaks_7plus` = those ending a streak of 7+ days. `repairs` = streak repairs that week. '
+            + '`leagues_closed` = leagues that held members at that week\'s league close (0 = the week closed '
+            + 'without leagues); `leagues_5plus` = leagues with 5+ members, the size at which a league moves '
+            + 'people (LEAGUE_MIN_SIZE_FOR_MOVEMENT); `smallest_league` = members in the smallest one. The '
+            + 'current week has no close yet.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL}),
+            series AS (
+                SELECT generate_series(
+                    date_trunc('week', CURRENT_DATE)::date - 77,
+                    date_trunc('week', CURRENT_DATE)::date,
+                    interval '7 days'
+                )::date AS wk
+            ),
+            breaks AS (
+                SELECT date_trunc('week', h."eventDate")::date AS wk, h."streakBefore"
+                FROM habits.streak_history h
+                JOIN cohort ON cohort.id = h."userId"
+                WHERE h."eventType" = 'missed' AND h."streakBefore" >= 1
+                  AND h."eventDate" >= date_trunc('week', CURRENT_DATE)::date - 77
+                  AND NOT EXISTS (
+                      SELECT 1 FROM habits.streak_history r
+                      WHERE r."streakId" = h."streakId" AND r."eventType" = 'repaired'
+                        AND r."createdAt" > h."createdAt" AND r."eventDate" <= h."eventDate" + 3
+                  )
+            ),
+            repairs AS (
+                SELECT date_trunc('week', h."eventDate")::date AS wk
+                FROM habits.streak_history h
+                JOIN cohort ON cohort.id = h."userId"
+                WHERE h."eventType" = 'repaired'
+                  AND h."eventDate" >= date_trunc('week', CURRENT_DATE)::date - 77
+            ),
+            league_sizes AS (
+                -- leagueFrom = the league a user competed in that week; NULL when the week
+                -- closed brand-wide, without leagues.
+                SELECT r."periodStart"::date AS wk, r."leagueFrom" AS league, count(*) AS members
+                FROM main."leaderboardPeriodResults" r
+                JOIN cohort ON cohort.id = r."userId"
+                WHERE r."brandVariation" = $1 AND r."leagueFrom" IS NOT NULL
+                  AND r."periodStart" >= date_trunc('week', CURRENT_DATE)::date - 77
+                GROUP BY 1, 2
+            )
+            SELECT to_char(s.wk, 'IYYY-"W"IW') AS iso_week,
+                   (SELECT count(*) FROM breaks b WHERE b.wk = s.wk) AS breaks,
+                   (SELECT count(*) FROM breaks b WHERE b.wk = s.wk AND b."streakBefore" >= 7) AS breaks_7plus,
+                   (SELECT count(*) FROM repairs rp WHERE rp.wk = s.wk) AS repairs,
+                   (SELECT count(*) FROM league_sizes l WHERE l.wk = s.wk) AS leagues_closed,
+                   (SELECT count(*) FROM league_sizes l WHERE l.wk = s.wk AND l.members >= 5) AS leagues_5plus,
+                   (SELECT min(l.members) FROM league_sizes l WHERE l.wk = s.wk) AS smallest_league
+            FROM series s
+            ORDER BY s.wk
+        `,
+    },
 ];
+
+// ---------------------------------------------------------------------------
+// Monetization gates (IAP-03, #3493)
+// ---------------------------------------------------------------------------
+
+/**
+ * The gates of the streak economy roadmap (#3490), in one object so the thresholds can be tuned
+ * without touching the evaluator. A gate passes when every criterion holds in each of the last
+ * `holdWeeks` complete ISO weeks; the current, partial week is never judged.
+ *
+ * `liveSince` dates mark features the gates depend on. Set one (YYYY-MM-DD) when that feature
+ * ships; until then its criteria read "not live" and the gate cannot pass.
+ */
+const GATE_CONFIG = {
+    holdWeeks: 4,
+    // Habits ladder length: therr-js-utilities/config LEADERBOARD_LEAGUES_BY_BRAND.habits.
+    leagueCount: 6,
+    // users-service utilities/leaderboardLeagues.ts LEAGUE_MIN_SIZE_FOR_MOVEMENT. Section 10's
+    // `leagues_5plus` column is computed at this size.
+    leagueMinMembers: 5,
+    leagueStraightCloses: 3,
+    liveSince: {
+        survivalReport: '2026-12-16', // IAP-02 (#3492), section 9
+        checkpointRewards: null, // IAP-05/06 (#3495, #3496)
+        earnBack: null, // IAP-11 (#3501)
+        oneOffPurchases: null, // IAP-14 (#3504)
+    },
+    g1: { survivalWeeks: 2 },
+    g2: { checkpointWeeks: 4, breaks7PlusPerWeek: 10 },
+    g3: { weeklyEngaged: 150, earnBackOffers: 100 },
+    g4: { weeklyEngaged: 500, pactSharePct: 30, maxRefundPct: 5 },
+    g5: { weeklyEngaged: 2000, itemsSellingPerWeek: 5 },
+};
+
+/** Monday (UTC) of the ISO week holding `isoDate`. */
+const weekStart = (isoDate) => {
+    const date = new Date(`${isoDate}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+    return date;
+};
+
+/** Complete ISO weeks from the week after `sinceDate` up to, not including, `today`'s week. */
+const completeWeeksSince = (sinceDate, today) => {
+    if (!sinceDate) {
+        return null;
+    }
+    const days = (weekStart(today) - weekStart(sinceDate)) / 86400000;
+    return Math.max(0, Math.floor(days / 7) - 1);
+};
+
+/**
+ * Join section 7 (weekly engaged) and section 10 (gate inputs) on iso_week, drop the current
+ * partial week, and return complete weeks oldest first.
+ */
+const buildGateWeeks = (weeklyEngagedRows, gateInputRows) => {
+    const inputsByWeek = new Map(gateInputRows.map((row) => [row.iso_week, row]));
+    return weeklyEngagedRows.slice(0, -1).map((row) => {
+        const inputs = inputsByWeek.get(row.iso_week) || {};
+        return {
+            isoWeek: row.iso_week,
+            engaged: Number(row.engaged_users) || 0,
+            paired: Number(row.paired) || 0,
+            breaks7Plus: Number(inputs.breaks_7plus) || 0,
+            leaguesClosed: Number(inputs.leagues_closed) || 0,
+            leagues5Plus: Number(inputs.leagues_5plus) || 0,
+        };
+    });
+};
+
+const PASS = 'PASS';
+const NOT_YET = 'not yet';
+
+/**
+ * Evaluate gates G0–G5 against complete weeks (oldest first, from `buildGateWeeks`). Returns one
+ * row per gate: { gate, opens, status, detail }. A criterion that depends on a feature that is
+ * not live yet is reported as such, and keeps its gate at "not yet".
+ */
+const evaluateGates = (weeks, { config = GATE_CONFIG, today = new Date().toISOString().slice(0, 10) } = {}) => {
+    const hold = config.holdWeeks;
+    const last = (n) => weeks.slice(-n);
+    const series = (n, pick) => last(n).map(pick).join('/');
+    const everyFor = (n, test) => last(n).length === n && last(n).every(test);
+    const pactPct = (w) => (w.engaged ? (100 * w.paired) / w.engaged : 0);
+
+    const weeklyEngaged = (min) => ({
+        held: everyFor(hold, (w) => w.engaged >= min),
+        detail: `WEU >= ${min} for ${hold} wk (${series(hold, (w) => w.engaged) || 'no data'})`,
+    });
+    // Criteria on features that have not shipped. Once one is live, this report still has no query
+    // for it: it reads "not measured" until its ticket adds one, so the gate cannot pass unseen.
+    const notLive = (feature, what) => ({
+        held: false,
+        detail: config.liveSince[feature] ? `${what}: not measured by this report yet` : `${what}: ${feature} not live`,
+    });
+    const liveFor = (key, weeksNeeded, what) => {
+        const live = completeWeeksSince(config.liveSince[key], today);
+        if (live === null) {
+            return notLive(key, what);
+        }
+        return { held: live >= weeksNeeded, detail: `${what} (${live}/${weeksNeeded} wk)` };
+    };
+
+    const gates = [
+        { gate: 'G0', opens: 'Phase 0 · Measure', criteria: [{ held: true, detail: 'none' }] },
+        {
+            gate: 'G1',
+            opens: 'Phase 1 · Checkpoint rewards',
+            criteria: [liveFor('survivalReport', config.g1.survivalWeeks, 'streak survival read')],
+        },
+        {
+            gate: 'G2',
+            opens: 'Phase 2 · Earn Back',
+            criteria: [
+                liveFor('checkpointRewards', config.g2.checkpointWeeks, 'checkpoint rewards live'),
+                {
+                    held: everyFor(hold, (w) => w.breaks7Plus >= config.g2.breaks7PlusPerWeek),
+                    detail: `breaks of 7+ day streaks >= ${config.g2.breaks7PlusPerWeek}/wk for ${hold} wk `
+                        + `(${series(hold, (w) => w.breaks7Plus) || 'no data'})`,
+                },
+            ],
+        },
+        {
+            gate: 'G3',
+            opens: 'Phase 3 · One-off purchases',
+            criteria: [
+                weeklyEngaged(config.g3.weeklyEngaged),
+                {
+                    held: everyFor(config.leagueStraightCloses, (w) => w.leagues5Plus >= config.leagueCount),
+                    detail: `all ${config.leagueCount} leagues >= ${config.leagueMinMembers} members at `
+                        + `${config.leagueStraightCloses} straight closes `
+                        + `(${series(config.leagueStraightCloses, (w) => `${w.leagues5Plus}/${w.leaguesClosed}`) || 'no data'})`,
+                },
+                notLive('earnBack', `Earn Back offered on ${config.g3.earnBackOffers}+ breaks`),
+            ],
+        },
+        {
+            gate: 'G4',
+            opens: 'Phase 4 · Social and cosmetic',
+            criteria: [
+                weeklyEngaged(config.g4.weeklyEngaged),
+                {
+                    held: everyFor(hold, (w) => pactPct(w) >= config.g4.pactSharePct),
+                    detail: `>= ${config.g4.pactSharePct}% of WEU in a pact for ${hold} wk `
+                        + `(${series(hold, (w) => `${Math.round(pactPct(w))}%`) || 'no data'})`,
+                },
+                notLive('oneOffPurchases', `one-off refund rate < ${config.g4.maxRefundPct}%`),
+            ],
+        },
+        {
+            gate: 'G5',
+            opens: 'Phase 5 · Gems',
+            criteria: [
+                weeklyEngaged(config.g5.weeklyEngaged),
+                notLive('oneOffPurchases', `${config.g5.itemsSellingPerWeek}+ items selling every week`),
+            ],
+        },
+    ];
+
+    return gates.map(({ gate, opens, criteria }) => ({
+        gate,
+        opens,
+        status: criteria.every((c) => c.held) ? PASS : NOT_YET,
+        detail: criteria.map((c) => `${c.held ? '✓' : '✗'} ${c.detail}`).join('; '),
+    }));
+};
+
+/**
+ * Section 11, derived from sections 7 and 10 rather than queried: the pass / not-yet line per gate.
+ * Returns the sections unchanged when either input section is missing.
+ */
+const appendGateSection = (sections, { config = GATE_CONFIG, today } = {}) => {
+    const engaged = sections.find((section) => section.key === 'weeklyEngaged');
+    const inputs = sections.find((section) => section.key === 'gateInputs');
+    if (!engaged || !inputs) {
+        return sections;
+    }
+    return [...sections, {
+        key: 'gates',
+        title: '11. Monetization gates (streak economy roadmap #3490)',
+        note: `A gate passes when every criterion held in each of the last ${config.holdWeeks} complete ISO weeks `
+            + '(leagues: the last 3 closes). Thresholds: GATE_CONFIG in scripts/retention-report/index.js. When a '
+            + 'gate passes, post these numbers on #3490.',
+        rows: evaluateGates(buildGateWeeks(engaged.rows, inputs.rows), { config, today }),
+    }];
+};
 
 // ---------------------------------------------------------------------------
 // Pure helpers (unit tested)
@@ -555,9 +887,13 @@ const main = async () => {
     const client = new Client(config);
     await client.connect();
     try {
-        const sections = await runSections(client, { days: args.days, includeInternal: args.includeInternal });
+        const generatedAt = new Date().toISOString().slice(0, 10);
+        const sections = appendGateSection(
+            await runSections(client, { days: args.days, includeInternal: args.includeInternal }),
+            { today: generatedAt },
+        );
         const report = {
-            generatedAt: new Date().toISOString().slice(0, 10),
+            generatedAt,
             days: args.days,
             includeInternal: args.includeInternal,
             sections,
@@ -579,7 +915,12 @@ if (require.main === module) {
 
 module.exports = {
     COHORT_SQL,
+    GATE_CONFIG,
     SECTIONS,
+    appendGateSection,
+    buildGateWeeks,
+    completeWeeksSince,
+    evaluateGates,
     assertNoPii,
     normalizeRow,
     parseArgs,

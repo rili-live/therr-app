@@ -2891,6 +2891,10 @@
                 "friendsSectionTitle": "Tus amigos",
                 "searchResultsTitle": "Resultados de búsqueda",
                 "suggestedTitle": "Personas sugeridas",
+                "contactsFindTitle": "Encuentra amigos entre tus contactos",
+                "contactsFindSubtitle": "Mira cuáles de tus contactos ya están en Friends with Habits.",
+                "contactsSectionTitle": "De tus contactos",
+                "contactsNoMatches": "Ninguno de tus contactos está aquí todavía. Comparte tu enlace para invitar a uno.",
                 "noPeopleFound": "No se encontraron personas",
                 "searchHelp": "Escribe un nombre para encontrar a alguien, o comparte un enlace de invitación.",
                 "friendBadge": "Amigo",
@@ -3587,7 +3591,8 @@
                     "unlimitedHabits": "Registra todos los hábitos que quieras",
                     "unlimitedPacts": "Pactos ilimitados con amigos ilimitados",
                     "cancelAnytime": "Cancela cuando quieras",
-                    "streakShield": "Hasta 5 congelamientos de racha, con uno nuevo cada semana"
+                    "streakShield": "Hasta 5 congelamientos de racha, con uno nuevo cada semana",
+                    "streakRepair": "Repara una racha rota dentro de las 48 horas"
                 },
                 "buyCta": "Suscribirse · {price}",
                 "buyCtaNoPrice": "Suscribirse",

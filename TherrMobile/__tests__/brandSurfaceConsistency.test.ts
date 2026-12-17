@@ -33,6 +33,11 @@ const EXPECTED_APPLICATION_ID: Partial<Record<BrandVariations, string>> = {
     [BrandVariations.HABITS]: 'com.therr.habits',
 };
 
+// A brand without an entry has no iOS app of its own yet and builds as Therr.
+const EXPECTED_IOS_BUNDLE_ID: Partial<Record<BrandVariations, string>> = {
+    [BrandVariations.HABITS]: 'com.therr.habits',
+};
+
 // The base palettes are always Therr's. A niche look comes from `brandColorOverrides`
 // in styles/themes/index.ts, never from editing these files — see the note at the top
 // of brandConfig.ts.
@@ -67,6 +72,14 @@ describe('brand surface consistency', () => {
         const applicationId = buildGradle.match(/applicationId "([^"]+)"/)?.[1];
 
         expect(applicationId).toBe(EXPECTED_APPLICATION_ID[CURRENT_BRAND_VARIATION]);
+    });
+
+    it('builds the iOS bundle id that belongs to the selected brand, in Debug and Release', () => {
+        const pbxproj = read('ios/Therr.xcodeproj/project.pbxproj');
+        const bundleIds = [...pbxproj.matchAll(/PRODUCT_BUNDLE_IDENTIFIER = ([\w.]+);/g)].map((match) => match[1]);
+        const expected = EXPECTED_IOS_BUNDLE_ID[CURRENT_BRAND_VARIATION] || 'com.therr.mobile.Therr';
+
+        expect(bundleIds).toEqual([expected, expected]);
     });
 
     it('declares CURRENT_BRAND_VARIATION as the widened enum type', () => {

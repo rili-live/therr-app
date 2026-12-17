@@ -33,6 +33,7 @@ import ConfirmModal from '../../components/Modals/ConfirmModal';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
 import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy } from '../../utilities/ssoLogin';
+import { withTestDeviceFlag } from '../../utilities/registrationDeviceContext';
 import eula from '../Map/EULA';
 
 interface IRegisterDispatchProps {
@@ -189,6 +190,10 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
 
         this.goToLoginAfterPhoneSignup(phoneNumber);
     };
+
+    // Both sign-up forms register through here, so a Firebase Test Lab device (Play's
+    // pre-launch report) is reported once for either path. See registrationDeviceContext.ts.
+    registerFromDevice = (registration: any) => this.props.register(withTestDeviceFlag(registration));
 
     /**
      * Phone-first signups without a password land on the sign-in screen already able to get
@@ -374,7 +379,7 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
                                 signupMethod === 'phone'
                                     ? (
                                         <PhoneSignupForm
-                                            register={this.props.register}
+                                            register={this.registerFromDevice}
                                             onSuccess={this.onPhoneSignupSuccess}
                                             onSwitchToEmailSignup={() => this.setSignupMethod('email')}
                                             onSwitchToSignIn={this.goToLogin}
@@ -391,7 +396,7 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
                                     : (
                                         <RegisterForm
                                             login={this.props.login}
-                                            register={this.props.register}
+                                            register={this.registerFromDevice}
                                             onSuccess={this.onSuccess}
                                             onSwitchToPhoneSignup={() => this.setSignupMethod('phone')}
                                             showSSOButtons={isInviteSignup}

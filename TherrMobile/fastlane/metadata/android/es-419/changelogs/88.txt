@@ -1,0 +1,3 @@
+Novedades:
+• Encuentra compañero de pacto más rápido: al elegir a quién invitar, toca Encuentra amigos entre tus contactos para ver quién ya está aquí
+• Configuración más corta: ya no pedimos tus contactos mientras creas tu perfil

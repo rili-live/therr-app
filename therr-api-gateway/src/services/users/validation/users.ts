@@ -60,6 +60,10 @@ export const createUserValidation = [
     // is the layer that actually has to be safe. Deliberately not stricter than this: a
     // 400 on telemetry would cost a real signup, which is the opposite of the trade we want.
     body('userAcquisition').optional().isObject(),
+    // The mobile app sends `true` from a Firebase Test Lab device (Google Play's pre-launch
+    // report). It only labels the account for reports (`main.users."isTestUser"`), so a
+    // client lying about it gains nothing.
+    body('isTestDevice').optional().isBoolean(),
 ];
 
 export const changePasswordValidation = [

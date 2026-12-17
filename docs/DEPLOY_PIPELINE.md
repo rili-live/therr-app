@@ -24,12 +24,15 @@ build could still be published and promoted.
 GitHub branch protection matches checks by job name (`ci/circleci: <job>`) and is not in
 this repo. **Renaming or removing a CircleCI job means updating the required checks too**:
 a required check that no job reports blocks every PR for anyone who can't bypass it.
-Two things limit what can be required:
+Three things limit what can be required:
 
 - `test-e2e-critical-path` does not run on `general`, so a `general` → `stage` PR never
   reports it. Require it on `general` only.
 - `main` cannot require any of them yet. The `stage` → `main` PR ends on the
   `[skip ci] Publish …` commit, which gets no checks, so every promotion would be blocked.
+- `ios_simulator_build` (GitHub Actions, `.github/workflows/ios-compile.yml`) must never be
+  required. It starts only when iOS build inputs change, so every other PR would wait for it
+  forever.
 
 ## VERSIONS.txt is a per-service ledger
 

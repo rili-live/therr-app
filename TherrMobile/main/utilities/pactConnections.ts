@@ -83,3 +83,34 @@ export const buildPactConnectionsQuery = (currentUserId: string) => ({
     shouldCheckReverse: true,
     withMedia: true,
 });
+
+/**
+ * The people from the user's phone contacts who are already on the app, as partner rows for the
+ * pact wizard (#3014 C7). Contacts used to be asked for as an onboarding stage, before the user
+ * had a reason to share them; the partner step is where that reason appears.
+ *
+ * Drops the current user, anyone in `excludeIds` (already listed as a friend), entries with no
+ * id, and duplicates: a contact saved with both a phone number and an email can match twice.
+ */
+export const getContactMatchPartners = (
+    matchedUsers: any[] | null | undefined,
+    currentUserId: string,
+    excludeIds: Set<string> = new Set(),
+): IPactConnectionPartner[] => {
+    const seen = new Set<string>();
+    const partners: IPactConnectionPartner[] = [];
+    (Array.isArray(matchedUsers) ? matchedUsers : []).forEach((match: any) => {
+        const id = match?.id ? String(match.id) : '';
+        if (!id || id === String(currentUserId) || seen.has(id) || excludeIds.has(id)) {
+            return;
+        }
+        seen.add(id);
+        partners.push({
+            id,
+            firstName: match.firstName,
+            lastName: match.lastName,
+            userName: match.userName,
+        });
+    });
+    return partners;
+};

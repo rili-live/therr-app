@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
@@ -27,7 +27,20 @@ interface IUpgradeNudgeCardProps {
     onDismiss?: () => void;
     /** Accessible label for the close control. */
     dismissLabel?: string;
+    /** Extra params for this surface's view and tap events, e.g. the streak length a repair card offers (#3494). */
+    eventParams?: Record<string, string | number | boolean | undefined>;
+    /**
+     * Counts the impression once per key for the life of the app process, not once per mount.
+     * For a card that stands for one thing (one broken streak) and remounts whenever its
+     * screen does: without it, every return to the dashboard is another view of the same offer.
+     */
+    impressionKey?: string;
 }
+
+const loggedImpressionKeys = new Set<string>();
+
+/** Tests only: forget which keyed impressions were counted. */
+export const resetLoggedNudgeImpressions = () => loggedImpressionKeys.clear();
 
 /**
  * The one component every path to the paywall renders, so the surfaces look
@@ -49,12 +62,29 @@ const UpgradeNudgeCard: React.FC<IUpgradeNudgeCardProps> = ({
     nudgeVariant,
     onDismiss,
     dismissLabel,
+    eventParams,
+    impressionKey,
 }) => {
     useEffect(() => {
-        logAppEvent('habits_upgrade_nudge_view', { source, variant: nudgeVariant });
-        // Once per mount: a re-render is not a second impression.
+        if (impressionKey) {
+            const key = `${source}:${impressionKey}`;
+            if (loggedImpressionKeys.has(key)) {
+                return;
+            }
+            loggedImpressionKeys.add(key);
+        }
+        logAppEvent('habits_upgrade_nudge_view', { ...eventParams, source, variant: nudgeVariant });
+        // Once per mount (or per key): a re-render is not a second impression.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    // The tap, counted here for the same reason as the impression. For a card that opens
+    // the paywall, `habits_paywall_view` with the same source also counts it; for a status
+    // card (a Plus member's repair) this is the only record that it was tapped.
+    const handlePress = useCallback(() => {
+        logAppEvent('habits_upgrade_nudge_tap', { ...eventParams, source, variant: nudgeVariant });
+        onPress();
+    }, [eventParams, source, nudgeVariant, onPress]);
 
     const { styles } = themeHabits;
 
@@ -64,7 +94,7 @@ const UpgradeNudgeCard: React.FC<IUpgradeNudgeCardProps> = ({
             // Both lines: an explicit label replaces what the children would
             // compose, and the body is what makes the ask concrete.
             accessibilityLabel={`${title}. ${body}`}
-            onPress={onPress}
+            onPress={handlePress}
             style={({ pressed }) => [
                 styles.upgradeNudge,
                 variant === 'card' && styles.upgradeNudgeCard,

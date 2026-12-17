@@ -16,6 +16,8 @@ interface IMatchedUser {
 interface ISyncResult {
     contacts: Contacts.Contact[];
     matchedUsers: IMatchedUser[];
+    /** The contacts were read but the server lookup failed, so an empty `matchedUsers` does not mean "nobody is here". */
+    isMatchingFailed?: boolean;
 }
 
 const synceMobileContacts = ({
@@ -76,6 +78,7 @@ const synceMobileContacts = ({
                 return {
                     contacts,
                     matchedUsers: [],
+                    isMatchingFailed: true,
                 };
             });
         });

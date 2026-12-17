@@ -2,6 +2,7 @@ import { RequestHandler } from 'express';
 import { ErrorCodes, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
+import type { StreakRepairSource } from '../store/StreaksStore';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import {
@@ -377,6 +378,8 @@ const repairStreak: RequestHandler = async (req: any, res: any) => {
             eventDate: today,
             streakBefore: streak.currentStreak,
             streakAfter: restored,
+            // Only Plus repairs exist today; Earn Back and a one-off SKU will add their own (#3491).
+            metadata: { source: 'plus' satisfies StreakRepairSource },
         });
 
         // Judged live like every other streak read (#3285). A repair only ever follows the

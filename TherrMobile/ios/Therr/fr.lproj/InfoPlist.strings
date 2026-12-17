@@ -1,0 +1,10 @@
+/* Permission prompts. Keep en, es and fr in step, and en in step with Info.plist. */
+"NSAppleMusicUsageDescription" = "Friends with Habits n’utilise pas votre bibliothèque multimédia.";
+"NSCameraUsageDescription" = "Prenez des photos pour vos suivis d’habitudes et votre photo de profil.";
+"NSContactsUsageDescription" = "Vos contacts servent à trouver des amis qui utilisent déjà l’application et à vous aider à en inviter d’autres à garder une habitude avec vous.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Friends with Habits n’utilise pas votre position.";
+"NSLocationAlwaysUsageDescription" = "Friends with Habits n’utilise pas votre position.";
+"NSLocationWhenInUseUsageDescription" = "Friends with Habits n’utilise pas votre position.";
+"NSMicrophoneUsageDescription" = "Friends with Habits n’utilise pas le micro.";
+"NSMotionUsageDescription" = "Friends with Habits n’utilise pas les données de mouvement.";
+"NSPhotoLibraryUsageDescription" = "Choisissez des photos pour vos suivis d’habitudes et votre photo de profil.";

@@ -12,7 +12,7 @@ jest.mock('@react-native-firebase/analytics', () => ({
 }));
 
 import { logEvent } from '@react-native-firebase/analytics';
-import UpgradeNudgeCard from '../../main/components/Habits/UpgradeNudgeCard';
+import UpgradeNudgeCard, { resetLoggedNudgeImpressions } from '../../main/components/Habits/UpgradeNudgeCard';
 import { buildStyles as buildHabitsStyles } from '../../main/styles/habits';
 
 const themeHabits = buildHabitsStyles('light') as any;
@@ -49,7 +49,11 @@ const findButton = (component: renderer.ReactTestRenderer) => component.root.fin
 describe('UpgradeNudgeCard', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        resetLoggedNudgeImpressions();
     });
+
+    const eventsNamed = (name: string) => (logEvent as jest.Mock).mock.calls
+        .filter((call: any[]) => call[1] === name);
 
     it('logs one impression per mount, tagged with the surface', () => {
         const component = renderCard({ source: 'weekly-recap' });
@@ -96,5 +100,46 @@ describe('UpgradeNudgeCard', () => {
         expect(strip).toContain(themeHabits.styles.upgradeNudge);
         expect(strip).not.toContain(themeHabits.styles.upgradeNudgeCard);
         expect(card).toContain(themeHabits.styles.upgradeNudgeCard);
+    });
+
+    it('logs the tap with the surface and its extra params, then fires onPress (#3494)', () => {
+        const onPress = jest.fn();
+        const component = renderCard({
+            source: 'streak-repair',
+            nudgeVariant: 'repair',
+            eventParams: { streakLength: 12, userId: 'u1' },
+            onPress,
+        });
+
+        expect(eventsNamed('habits_upgrade_nudge_view')[0][2])
+            .toEqual({ streakLength: 12, userId: 'u1', source: 'streak-repair', variant: 'repair' });
+
+        act(() => {
+            findButton(component).props.onPress();
+        });
+        const taps = eventsNamed('habits_upgrade_nudge_tap');
+        expect(taps).toHaveLength(1);
+        expect(taps[0][2]).toEqual({ streakLength: 12, userId: 'u1', source: 'streak-repair', variant: 'repair' });
+        expect(onPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('extra params never overwrite the surface name', () => {
+        renderCard({ source: 'streak-repair', eventParams: { source: 'other' } });
+        expect(eventsNamed('habits_upgrade_nudge_view')[0][2]).toEqual({ source: 'streak-repair' });
+    });
+
+    it('counts a keyed impression once across remounts, and a new key again', () => {
+        const first = renderCard({ source: 'streak-repair', impressionKey: 'streak-1' });
+        act(() => { first.unmount(); });
+        renderCard({ source: 'streak-repair', impressionKey: 'streak-1' });
+        expect(eventsNamed('habits_upgrade_nudge_view')).toHaveLength(1);
+
+        renderCard({ source: 'streak-repair', impressionKey: 'streak-2' });
+        expect(eventsNamed('habits_upgrade_nudge_view')).toHaveLength(2);
+
+        // Without a key, every mount is an impression, as before.
+        renderCard({ source: 'weekly-recap' });
+        renderCard({ source: 'weekly-recap' });
+        expect(eventsNamed('habits_upgrade_nudge_view')).toHaveLength(4);
     });
 });
