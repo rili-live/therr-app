@@ -716,12 +716,11 @@ The prod repair itself ran 2026-09-19 14:42 UTC (`repair-space-claims`: 25 consu
 
 ## Coach waitlist demand test (added 2026-09-30) (#3049, #3053)
 
-- [ ] **Mark `coach_waitlist_submit` as a key event in GA4 and import it into Google Ads.**
-  Property 549794383, Admin → Events → Mark as key event; then Ads → Goals → Conversions →
-  Import → Google Analytics 4. That property has no Ads link yet, so create it first.
+- [ ] **Import `coach_waitlist_submit` into Google Ads, or confirm it already is.** Ads → Goals →
+  Conversions → Import → Google Analytics 4, property 549794383.
   `campaigns/habits-coaches-web.yaml` bids toward this conversion and has nothing to optimise
-  without it. Also register `coaching_type`, `client_count` and `monthly_budget` as
-  event-scoped custom dimensions, or the answer breakdown shows as `(not set)`.
+  without it. The GA4 side is done (checked 2026-12-17): key event marked, property linked to Ads
+  account 7604290203, and `coaching_type`, `client_count` and `monthly_budget` registered.
 - [ ] **Resume `FwH-Coaches-US-Search-2026Q4` only after the conversion import.**
   `./therrads campaign apply campaigns/habits-coaches-web.yaml --confirm`, review in the Ads
   UI, then `campaign resume`. It is created PAUSED at $15/day.
@@ -751,13 +750,6 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
 
 ## iOS demand tracking (added 2026-09-14) (#3049)
 
-- [ ] **Mark `ios_interest_click` and `ios_waitlist_submit` as key events in GA4.** Both
-  landing pages now fire them (therr.com via `IosWaitlistModal.tsx`, habits.therr.com inline
-  in `views/habits/landing.hbs`), with `app` and `location` parameters. Until they are marked
-  in Admin → Events → Mark as key event they are collected but not reportable, and they cannot
-  be imported into Google Ads as a conversion action. Also register `app` and `location` as
-  event-scoped custom dimensions, or the per-app and per-placement breakdown — the whole point
-  of the two parameters — shows as `(not set)`.
 - [ ] **Read the waitlist before committing to an iOS build.** The addresses are in
   `main."emailMarketingSubscribers"` with `"isSubscribedToIosWaitlist" = true`;
   `"brandVariation"` says which landing page the person came from.
@@ -1137,13 +1129,13 @@ are the steps code cannot do. Strategy, thresholds and the decision log live in
   Firebase `First open` action — but there is no `GOOGLE_PLAY_DOWNLOAD`
   conversion for `com.therr.habits` without it, so Play-reported installs are
   invisible to Ads.
-- [ ] **Mark the rest of the habits events as key events and import them.** Already
+- [ ] **Import the rest of the habits key events into Google Ads.** Already
   imported (HIDDEN, which is right for run 1): `habit_pact_create`,
   `habit_pact_accept`, `habit_checkin_complete`, `habits_founder_unlock_purchase`.
-  Still missing from the account's conversion actions: `habit_invite_sent`,
-  `habit_solo_start`, `habits_paywall_view` — GA4 admin on property `267810693`,
-  stream "Friends with Habits", mark as key events first, then import. Needed
-  before run 2 switches bidding to `OPTIMIZE_IN_APP_CONVERSIONS_*`.
+  Still to import from property `267810693`: `habit_invite_sent`, `habit_solo_start`,
+  `habits_premium_subscription_purchase`, all marked as key events in GA4 on
+  2026-12-17. `habits_paywall_view` is left out on purpose: it is a view, not an
+  outcome. Needed before run 2 switches bidding to `OPTIMIZE_IN_APP_CONVERSIONS_*`.
 - [ ] **Set `settings.yaml` -> `product_db.enabled: true`** against the READ
   replica once credentials are sourced. Ads and GA4 alone cannot answer whether
   paid users activate or pay; that join lives only in our own database.
