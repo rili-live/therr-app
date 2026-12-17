@@ -33,7 +33,9 @@ import {
     getGuide, getPublishedGuides, resolveGuideForLocale, getCategoryUrlSlug,
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
+import isShareableImageUri from './utilities/isShareableImageUri';
 import { buildLocationsPagePath, resolveLocationsPagination } from './utilities/locationsPagination';
+import { resolveSpaceCanonicalPath, spaceHasLocalizedContent } from './utilities/spaceLocaleCanonical';
 import {
     HabitsInviteLocaleCode,
     IHabitsInviteRouteMatch,
@@ -1015,14 +1017,20 @@ const setSitemapCache = (key: string, xml: string) => {
     sitemapCaches[key] = { xml, timestamp: Date.now() };
 };
 
-// Build URL entries for English (unprefixed), Spanish (/es), and French Canadian (/fr) versions
-const buildUrlSet = (loc: string, lastmod: string, priority: string) => {
+// Build URL entries for English (unprefixed), Spanish (/es), and French Canadian (/fr) versions.
+// `localeEntries: false` lists only the English URL, for pages whose /es and /fr variants
+// are canonicalized to it: a sitemap should list canonical URLs only. The hreflang links
+// stay on the entry either way.
+const buildUrlSet = (loc: string, lastmod: string, priority: string, { localeEntries = true }: { localeEntries?: boolean } = {}) => {
     const esLoc = loc === '/' ? '/es' : `/es${loc}`;
     const frLoc = loc === '/' ? '/fr' : `/fr${loc}`;
     // eslint-disable-next-line max-len
     const hreflangLinks = `    <xhtml:link rel="alternate" hreflang="en-US" href="https://www.therr.com${loc}" />\n    <xhtml:link rel="alternate" hreflang="es-MX" href="https://www.therr.com${esLoc}" />\n    <xhtml:link rel="alternate" hreflang="fr-CA" href="https://www.therr.com${frLoc}" />\n    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.therr.com${loc}" />`;
     // eslint-disable-next-line max-len
     const enEntry = `  <url>\n    <loc>https://www.therr.com${loc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <priority>${priority}</priority>\n${hreflangLinks}\n  </url>`;
+    if (!localeEntries) {
+        return enEntry;
+    }
     // eslint-disable-next-line max-len
     const esEntry = `  <url>\n    <loc>https://www.therr.com${esLoc}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <priority>${priority}</priority>\n${hreflangLinks}\n  </url>`;
     // eslint-disable-next-line max-len
@@ -1340,7 +1348,10 @@ app.get(/^\/sitemap-spaces-(\d+)\.xml$/, async (req, res) => {
         const lastmod = space.updatedAt ? new Date(space.updatedAt).toISOString().split('T')[0] : today;
         const slug = buildSpaceSlug(space.notificationMsg, space.addressLocality, space.addressRegion);
         const spacePath = slug ? `/spaces/${space.id}/${slug}` : `/spaces/${space.id}`;
-        const urlSet = buildUrlSet(spacePath, lastmod, '0.7');
+        // /es and /fr space pages canonicalize to the English URL (#3531), so only it is listed.
+        const urlSet = buildUrlSet(spacePath, lastmod, '0.7', {
+            localeEntries: spaceHasLocalizedContent('es') || spaceHasLocalizedContent('fr-ca'),
+        });
         const imageTags = getSpaceImageTags(space);
         if (!imageTags) return urlSet;
         // Inject <image:image> children into each <url> block (English variant only — Google
@@ -1742,7 +1753,7 @@ const renderSpaceView = (req, res, config, {
         space.medias.forEach((media) => {
             if (media?.path && media?.type === Content.mediaTypes.USER_IMAGE_PUBLIC) {
                 const uri = getUserContentUri(media, 600, 600);
-                if (uri && (uri.includes('.jpg') || uri.includes('.jpeg') || uri.includes('.png'))) {
+                if (isShareableImageUri(uri)) {
                     schemaImages.push(uri);
                 }
             }
@@ -1756,10 +1767,8 @@ const renderSpaceView = (req, res, config, {
         ? getUserContentUri(space?.medias?.[0], 600, 600)
         : content?.media?.[mediaPath];
 
-    if (spaceMediaUri) {
-        if (spaceMediaUri.includes('.jpg') || spaceMediaUri.includes('.jpeg') || spaceMediaUri.includes('.png')) {
-            metaImgUrl = spaceMediaUri;
-        }
+    if (isShareableImageUri(spaceMediaUri)) {
+        metaImgUrl = spaceMediaUri;
     }
 
     // Map category to schema.org type
@@ -1955,6 +1964,8 @@ const renderSpaceView = (req, res, config, {
         routePath,
         state,
         ...localeVars,
+        // /es and /fr serve the same English text as the en page, so they consolidate on it.
+        canonicalPath: resolveSpaceCanonicalPath(req.localeFromUrl, localeVars),
     });
 };
 
@@ -2527,6 +2538,11 @@ const renderLocationsView = (req, res, config, {
         introParagraph,
         prevPage,
         nextPage,
+        // Page 2 onward repeats page 1's title and intro over a different slice of places, and
+        // collected impressions as near-identical results (#3531). Keep them out of the index but
+        // followable. Not canonicalized to page 1: they list different places, so they are not
+        // duplicates of it, and every place is in the space sub-sitemaps regardless.
+        robotsNoindex: pageNumber > 1,
         geoPosition,
         geoPlacename,
         geoRegion,
