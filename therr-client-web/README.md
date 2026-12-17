@@ -23,6 +23,7 @@ The web app supports locale-prefixed URLs for multilingual SEO. English uses unp
   Guides do this per post (`renderGuideView`); space pages always do for now (`utilities/spaceLocaleCanonical.ts`)
 - The sitemap includes English, Spanish and French entries with cross-locale `hreflang` links. Space sub-sitemaps list
   only the English URL, since that is the canonical one
+- Paginated `/locations/*` pages (page 2 onward) are `noindex,follow` and stay self-canonical
 
 **Key files:**
 - `src/server-client.tsx` - Locale middleware, SSR rendering, sitemap

@@ -2525,6 +2525,11 @@ const renderLocationsView = (req, res, config, {
         introParagraph,
         prevPage,
         nextPage,
+        // Page 2 onward repeats page 1's title and intro over a different slice of places, and
+        // collected impressions as near-identical results (#3531). Keep them out of the index but
+        // followable. Not canonicalized to page 1: they list different places, so they are not
+        // duplicates of it, and every place is in the space sub-sitemaps regardless.
+        robotsNoindex: pageNumber > 1,
         geoPosition,
         geoPlacename,
         geoRegion,
