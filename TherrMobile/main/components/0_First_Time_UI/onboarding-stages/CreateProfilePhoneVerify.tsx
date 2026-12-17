@@ -85,9 +85,10 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
         });
         ApiService.verifyPhone(phoneNumber)
             .then(() => {
+                // Fires when the code is *sent*; `phone_verify_code_success` is the verified
+                // step. Never attach the number itself — GA4 forbids PII in event params.
                 logEvent(getAnalytics(),'phone_verify_success', {
                     userId: user?.details?.id,
-                    phoneNumber,
                     platform: 'mobile',
                 }).catch((err) => console.log(err));
                 this.setState({
@@ -102,7 +103,6 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 if (error?.errorCode === ErrorCodes.USER_EXISTS) {
                     logEvent(getAnalytics(),'phone_verify_error_already_exists', {
                         userId: user?.details?.id,
-                        phoneNumber,
                     }).catch((err) => console.log(err));
                     showToast.error({
                         text1: translate('alertTitles.phoneNumberAlreadyInUse'),
@@ -116,7 +116,6 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 } else {
                     logEvent(getAnalytics(),'phone_verify_error', {
                         userId: user?.details?.id,
-                        phoneNumber,
                     }).catch((err) => console.log(err));
                     showToast.error({
                         text1: translate('alertTitles.backendErrorMessage'),

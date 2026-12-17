@@ -1,0 +1,170 @@
+{
+  "ui": {
+    "brandSuffix": " | Friends with Habits",
+    "homeLabel": "Friends with Habits",
+    "eyebrow": "Comparación",
+    "sections": {
+      "atAGlance": "De un vistazo",
+      "whoFor": "Cuál te conviene",
+      "differences": "En qué se diferencian en la práctica",
+      "faq": "Preguntas",
+      "other": "Otras comparaciones"
+    },
+    "table": {
+      "caption": "Friends with Habits comparada con {competitor}",
+      "feature": "Función",
+      "fwh": "Friends with Habits"
+    },
+    "rows": {
+      "partner": "Compañero",
+      "proof": "Prueba del registro",
+      "streak": "Racha",
+      "price": "Precio",
+      "platforms": "Plataformas"
+    },
+    "fwhCells": {
+      "partner": "Incluido: cada pacto es de dos personas (tu primer hábito puede empezar en solitario mientras invitas a alguien)",
+      "proof": "Una foto o una nota en cada registro",
+      "streak": "Compartida: un día sin registrar la reinicia para los dos",
+      "price": "Gratis con hasta {freeHabitLimit} hábitos activos; Plus es opcional",
+      "priceFounder": "Gratis con hasta {freeHabitLimit} hábitos activos; Pase de Fundador opcional, un solo pago, hasta el 31 de enero de 2027",
+      "platforms": "App de Android; registros en la web desde cualquier navegador, también en iPhone"
+    },
+    "chooseUs": "Elige Friends with Habits si",
+    "chooseThem": "Elige {competitor} si",
+    "footnote": "Los datos de {competitor} se basan en sus fichas públicas en las tiendas de apps y en su sitio web a diciembre de 2026. Las funciones cambian, así que revisa antes de elegir. {competitor} es una marca de su dueño; Friends with Habits no está afiliada a ella.",
+    "faqShared": {
+      "isFree": {
+        "question": "¿Friends with Habits es gratis?",
+        "answer": "Sí. Es gratis para descargar y gratis para usar, sin código de invitación y sin tarjeta. Una cuenta gratis puede tener hasta {freeHabitLimit} hábitos activos a la vez, sin fecha de vencimiento, y puede empezar un número limitado de hábitos nuevos cada mes. Plus, el nivel de pago opcional, quita ambos límites."
+      },
+      "founderNote": "Hasta el 31 de enero de 2027, Plus también se vende como Pase de Fundador: un solo pago en Google Play, nada que renovar.",
+      "iphone": {
+        "question": "¿Puedo usar Friends with Habits en iPhone?",
+        "answer": "Todavía no hay app para iPhone. Aun así puedes participar desde un iPhone: inicia sesión en habits.therr.com para ver tus hábitos y registrarte cada día desde el navegador. La app de Android está en Google Play, y la misma cuenta funciona en los dos."
+      }
+    },
+    "cta": {
+      "eyebrow": "Pruébala con un amigo",
+      "heading": "Empieza un pacto esta semana",
+      "body": "Elige un hábito, invita a un amigo y regístrate una vez al día. Configurarlo toma un minuto.",
+      "primary": "Crea una cuenta gratis",
+      "secondary": "Descárgala en Google Play",
+      "note": "Gratis para empezar. Sin tarjeta."
+    },
+    "otherLink": "Friends with Habits vs. {competitor}",
+    "landingLink": "Comparación completa con {competitor}"
+  },
+  "competitors": {
+    "habitshare": {
+      "name": "HabitShare",
+      "title": "Friends with Habits vs. HabitShare: una alternativa a HabitShare hecha para dos",
+      "metaDescription": "HabitShare te deja compartir hábitos con los amigos que elijas. Friends with Habits pone a un amigo dentro del hábito: una racha compartida y una foto o nota en cada registro. Así se comparan.",
+      "summary": "Las dos apps tratan de hacer hábitos con amigos. HabitShare les comparte tu registro; Friends with Habits convierte al amigo en parte del hábito.",
+      "intro": [
+        "HabitShare es un registro de hábitos gratis para iPhone y Android con una capa social: tú decides qué hábitos compartir y con qué amigos o grupos, y ellos pueden ver tu progreso y mandarte un mensaje o un choque de manos. Cada racha sigue siendo solo tuya.",
+        "Friends with Habits empieza por el otro lado. Un hábito es un pacto entre tú y un amigo, con una sola racha que mantienen los dos. Cuando uno no se registra un día, la racha se reinicia para ambos. Cada registro lleva una foto o una nota corta, así tu compañero ve lo que hiciste, no solo una palomita."
+      ],
+      "cells": {
+        "partner": "Opcional: tú eliges qué hábitos compartir y con quién",
+        "proof": "Marcar como hecho, con un comentario opcional",
+        "streak": "Personal",
+        "price": "Gratis",
+        "platforms": "iPhone y Android"
+      },
+      "chooseUs": [
+        "ya tienes a una persona en mente y quieren empezar el mismo hábito juntos",
+        "una racha que puedes dejar en silencio no te ha funcionado antes",
+        "quieres que tu compañero vea una foto o nota de lo que hiciste, no solo una palomita"
+      ],
+      "chooseThem": [
+        "quieres registrar muchos hábitos y compartir solo algunos",
+        "quieres que distintos amigos o grupos vean distintos hábitos",
+        "necesitas una app para iPhone hoy"
+      ],
+      "differences": [
+        {
+          "title": "Mirar o compartir",
+          "body": "En HabitShare, tus amigos siguen los hábitos que compartes y pueden animarte. En Friends with Habits, tu compañero tiene el mismo hábito y la misma racha: no mira tu progreso, lo hace contigo."
+        },
+        {
+          "title": "Lo que cuesta un día perdido",
+          "body": "En HabitShare, un día perdido rompe tu propia racha. En Friends with Habits reinicia la racha que comparten, así que tu compañero se entera ese mismo día. Los congeladores de racha cubren algún día suelto, para que un mal día no acabe con una racha larga."
+        },
+        {
+          "title": "Lo que muestra un registro",
+          "body": "Un registro en HabitShare es un toque, y puedes añadir un comentario. Un registro en Friends with Habits es un toque más una foto o una nota corta, que tu compañero ve en el pacto."
+        },
+        {
+          "title": "Cuántas personas",
+          "body": "HabitShare está hecha para compartir con todos los amigos o grupos que quieras. Un pacto de Friends with Habits es de dos personas por defecto. Es un límite a propósito: es más difícil quedarle mal a una persona concreta que te espera que a una lista de seguidores."
+        }
+      ],
+      "faq": [
+        {
+          "question": "¿Friends with Habits es una buena alternativa a HabitShare?",
+          "answer": "Sí, si lo que buscas al compartir es rendirle cuentas a una persona. Si sobre todo quieres registrar muchos hábitos en privado y mostrar algunos a tus amigos, HabitShare se acerca más a eso."
+        },
+        {
+          "question": "¿Los dos necesitamos la app?",
+          "answer": "Sí, tu compañero necesita una cuenta para unirse a tu pacto, pero puede registrarse desde la app de Android o desde cualquier navegador en habits.therr.com."
+        }
+      ]
+    },
+    "habitica": {
+      "name": "Habitica",
+      "title": "Friends with Habits vs. Habitica: una alternativa a Habitica más simple, para dos",
+      "metaDescription": "Habitica convierte tus hábitos y pendientes en un juego de rol con grupos opcionales. Friends with Habits es un hábito, un amigo y una racha compartida. Así se comparan.",
+      "summary": "Habitica convierte los hábitos en un juego que puedes jugar en grupo. Friends with Habits convierte un hábito en un pacto con un amigo.",
+      "intro": [
+        "Habitica es un juego de rol gratis construido alrededor de tus hábitos, tareas diarias y pendientes, en iPhone, Android y la web. Ganas experiencia y oro, compras equipo y puedes unirte a un grupo para pelear contra jefes de misión; durante una misión de grupo, las tareas diarias que no cumples dañan a todo el grupo. Una suscripción opcional añade extras.",
+        "Friends with Habits no tiene un juego alrededor del hábito. Un pacto es un hábito entre tú y un amigo, con una racha compartida y una foto o nota en cada registro. La presión viene de que alguien que conoces ve si cumpliste hoy."
+      ],
+      "cells": {
+        "partner": "Opcional: únete a un grupo si quieres",
+        "proof": "Marcar como hecho",
+        "streak": "Personal; durante una misión de grupo, las tareas diarias que no cumples dañan a todo el grupo",
+        "price": "Gratis, con suscripción opcional",
+        "platforms": "iPhone, Android y web"
+      },
+      "chooseUs": [
+        "quieres construir un hábito con un amigo, sin manejar un personaje ni una lista de tareas",
+        "el lado de juego de las apps de hábitos ya se te gastó antes",
+        "quieres que tu compañero vea una foto o nota de lo que hiciste"
+      ],
+      "chooseThem": [
+        "te gustan los juegos y quieres recompensas, equipo y misiones por tus tareas",
+        "quieres hábitos, tareas diarias y pendientes en un solo lugar",
+        "quieres unirte a un grupo o comunidad más grande, o necesitas una app para iPhone hoy"
+      ],
+      "differences": [
+        {
+          "title": "Un juego o un pacto",
+          "body": "La motivación de Habitica es el juego: experiencia, oro, equipo y un personaje que recibe daño cuando fallas. Friends with Habits tiene rachas y una tabla semanal de XP, pero la motivación principal es una persona que conoces y que espera tu registro."
+        },
+        {
+          "title": "A quién le rindes cuentas",
+          "body": "En Habitica el grupo es opcional y pueden ser desconocidos de la comunidad. En Friends with Habits la otra persona está en cada pacto, y es alguien que tú invitaste."
+        },
+        {
+          "title": "Cuánto hay que configurar",
+          "body": "Habitica lleva hábitos, tareas diarias y pendientes juntos, lo que le sirve a quien quiere un solo lugar para todo. Un pacto de Friends with Habits es un hábito y un horario, listo en un minuto más o menos."
+        },
+        {
+          "title": "Lo que muestra un registro",
+          "body": "Marcar una tarea diaria en Habitica es privado, salvo por su efecto en una misión. Un registro en Friends with Habits lleva una foto o una nota corta, que tu compañero ve."
+        }
+      ],
+      "faq": [
+        {
+          "question": "¿Friends with Habits es una buena alternativa a Habitica?",
+          "answer": "Sí, si quieres rendirle cuentas a un amigo más que un juego. Si lo que te mantiene son las misiones, el equipo y el grupo, Habitica está hecha para eso."
+        },
+        {
+          "question": "¿Puedo usar las dos?",
+          "answer": "Sí. Hay quien lleva sus pendientes en una app de tareas y usa un pacto para el único hábito en el que más quiere que un amigo le pida cuentas."
+        }
+      ]
+    }
+  }
+}

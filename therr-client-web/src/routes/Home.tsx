@@ -21,12 +21,6 @@ const FEATURED_CITY_SLUGS = [
     'nashville-tn', 'atlanta-ga', 'portland-or', 'tampa-fl',
 ];
 
-const formatCategoryLabelForHome = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
-
 interface IHomeRouterProps {
     navigation: {
         navigate: NavigateFunction;
@@ -116,8 +110,8 @@ export class HomeComponent extends React.Component<IHomeProps, IHomeState> {
         const featuredCities = FEATURED_CITY_SLUGS
             .map((slug) => Cities.CitySlugMap[slug])
             .filter(Boolean);
-        const categoryEntries = Object.entries(Categories.CategorySlugMap)
-            .map(([key, slug]) => ({ key, slug: slug as string, label: formatCategoryLabelForHome(key) }))
+        const categoryEntries = Object.values(Categories.CategorySlugMap)
+            .map((slug) => ({ slug, label: translate(`pages.spaces.categoryNames.${slug}`) }))
             .sort((a, b) => a.label.localeCompare(b.label));
 
         return (
