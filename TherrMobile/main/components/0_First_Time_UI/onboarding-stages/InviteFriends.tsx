@@ -9,7 +9,8 @@ import spacingStyles from '../../../styles/layouts/spacing';
 interface IInviteFriendsProps {
     onSkip: () => void;
     onShareLink: () => void;
-    onSyncContacts: () => void;
+    /** Omitted where contacts are asked for elsewhere (HABITS: the pact wizard, #3014 C7). */
+    onSyncContacts?: () => void;
     translate: Function;
     theme: {
         colors: ITherrThemeColors;
@@ -49,14 +50,16 @@ const InviteFriends: React.FC<IInviteFriendsProps> = ({
                     title={translate('pages.createProfile.inviteFriends.shareLink')}
                     onPress={onShareLink}
                 />
-                <Button
-                    containerStyle={localStyles.buttonSpacing}
-                    buttonStyle={themeForms.styles.buttonRoundAlt}
-                    titleStyle={themeForms.styles.buttonTitleAlt}
-                    title={translate('pages.createProfile.inviteFriends.syncContacts')}
-                    type="outline"
-                    onPress={onSyncContacts}
-                />
+                {!!onSyncContacts && (
+                    <Button
+                        containerStyle={localStyles.buttonSpacing}
+                        buttonStyle={themeForms.styles.buttonRoundAlt}
+                        titleStyle={themeForms.styles.buttonTitleAlt}
+                        title={translate('pages.createProfile.inviteFriends.syncContacts')}
+                        type="outline"
+                        onPress={onSyncContacts}
+                    />
+                )}
             </View>
             <View style={themeSettingsForm.styles.submitButtonContainer}>
                 <Button

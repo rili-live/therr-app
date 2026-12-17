@@ -109,10 +109,11 @@ Lever: **T** = time delay, **E** = effort/sacrifice, **L** = perceived likelihoo
 | C4 | **Dead end:** last stage's "Skip for Now" called `navigate('Map')`; Map is filtered out on Habits, so the tap did nothing and the user was stranded until restart | `CreateProfile/index.tsx` `onFinishOnboarding` | — | 🔴 | Resets to the Habits landing (push opt-in once, then dashboard) via shared `getHabitsLandingRouteName()` | P0 | ✅ |
 | C5 | Invite stage promised a "Socialite achievement… rewards" that Habits doesn't have | `inviteFriends.description` | L | 🟡 | Habits copy that says what inviting does | P0 | ✅ |
 | C6 | "Keep it secure / 2-Factor-Auth" framing on the phone step — it is not 2FA | `pageSubHeaderPhone` | L | 🟡 | Habits copy (C1) | P0 | ✅ |
-| C7 | Contacts permission asked during onboarding, before any value | `SyncContacts` stage | L | 🟡 | Move into the pact wizard's partner step ("find friends already here"), where the reason is obvious | P1 | 📋 |
+| C7 | Contacts permission asked during onboarding, before any value | `SyncContacts` stage | L | 🟡 | Removed from Habits onboarding (2026-12-17, #3014). The pact wizard's partner step offers "Find friends from your contacts" and lists the matches as pickable partners; the invite stage no longer offers a contacts sync either. The checklist can still open the stage | P1 | ✅ |
 
 Habits onboarding went from **5 tracked stages + invite + push opt-in** to
-**3 tracked stages (username, picture, contacts) + invite + push opt-in**, and from up
+**2 tracked stages (username, picture) + invite + push opt-in** (contacts moved to the
+pact wizard, C7), and from up
 to 3 SMS codes to 1 (0 with Google/Apple once B4 lands).
 
 ### 3d. The pact wall (the real activation problem)

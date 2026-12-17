@@ -169,8 +169,8 @@ const renderCreateProfile = (props: any) => {
 
 describe('CreateProfile (HABITS onboarding)', () => {
     describe('Stage order', () => {
-        it('drops the interests and phone stages that Habits does not use up front', () => {
-            expect(getStageOrder()).toEqual(['details', 'picture', 'contacts']);
+        it('drops the interests, phone and contacts stages that Habits does not use up front', () => {
+            expect(getStageOrder()).toEqual(['details', 'picture']);
         });
 
         it('keeps the full order for Therr', () => {
@@ -186,18 +186,32 @@ describe('CreateProfile (HABITS onboarding)', () => {
             expect(ref.current!.state.stage).toBe('picture');
         });
 
-        it('advances picture → contacts, skipping phone verification', () => {
+        it('advances picture → invite, skipping phone verification and the contacts ask (#3014 C7)', () => {
             const { ref } = renderCreateProfile(buildProps({ route: { params: { stage: 'picture' } } }));
             act(() => { ref.current!.onContinue(); });
-            expect(ref.current!.state.stage).toBe('contacts');
+            expect(ref.current!.state.stage).toBe('invite');
+            expect(mockSyncMobileContacts).not.toHaveBeenCalled();
+        });
+
+        it('finishes from picture when opened from the profile checklist', () => {
+            const props = buildProps({ route: { params: { stage: 'picture', isGuidedStep: true } } });
+            const { ref } = renderCreateProfile(props);
+            act(() => { ref.current!.onContinue(); });
+            expect(props.navigation.goBack).toHaveBeenCalled();
+            expect(ref.current!.state.stage).toBe('picture');
+        });
+
+        it('steps back from invite to picture', () => {
+            const { ref } = renderCreateProfile(buildProps({ route: { params: { stage: 'invite' } } }));
+            act(() => { ref.current!.onGoBackStage(); });
+            expect(ref.current!.state.stage).toBe('picture');
         });
 
         it('sizes the progress bar to the shorter flow', () => {
             const { ref } = renderCreateProfile(buildProps());
             expect(ref.current!.getStageStepNumber('details')).toBe(1);
             expect(ref.current!.getStageStepNumber('picture')).toBe(2);
-            expect(ref.current!.getStageStepNumber('contacts')).toBe(3);
-            expect(ref.current!.getStageStepNumber('invite')).toBe(3);
+            expect(ref.current!.getStageStepNumber('invite')).toBe(2);
         });
     });
 
