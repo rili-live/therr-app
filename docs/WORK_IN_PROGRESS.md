@@ -748,7 +748,7 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
   and the password manager once IOS-11 (#3220) registers the Habits iOS app.
 
-## iOS demand tracking (added 2026-09-14) (#3049)
+## iOS demand tracking (added 2026-09-14) (#3049) (#3542)
 
 - [ ] **Read the waitlist before committing to an iOS build.** The addresses are in
   `main."emailMarketingSubscribers"` with `"isSubscribedToIosWaitlist" = true`;
