@@ -1162,6 +1162,35 @@
         "bodyLoggedIn": "Abre Therr app para registrarte en {businessName} y ganar recompensas en ThrrCoins.",
         "orSignUp": "¿Aún no tienes la app?",
         "signUpLink": "Crea una cuenta gratis"
+      },
+      "metaDescription": {
+        "lead": {
+          "categoryAt": "{name} es {category} en {location}.",
+          "categoryIn": "{name} es {category} en {location}.",
+          "category": "{name} es {category}.",
+          "at": "{name} está en {location}.",
+          "in": "{name} está en {location}.",
+          "nameOnly": "{name}."
+        },
+        "tail": "Consulta fotos, reseñas y cómo llegar en Therr.",
+        "tailWithHours": "Consulta el horario, fotos y cómo llegar en Therr.",
+        "categoryNouns": {
+          "restaurant": "un restaurante",
+          "food": "un lugar para comer",
+          "bar": "un bar",
+          "drinks": "un lugar para tomar algo",
+          "nightLife": "un lugar de vida nocturna",
+          "hotel": "un hotel",
+          "fitness": "un lugar de deportes y fitness",
+          "shop": "una tienda",
+          "museum": "un museo",
+          "eventVenue": "un espacio para eventos",
+          "park": "un parque",
+          "marketplace": "un mercado",
+          "art": "un espacio de arte",
+          "music": "un lugar de música",
+          "travel": "un destino turístico"
+        }
       }
     },
     "viewMoment": {

@@ -1162,6 +1162,35 @@
         "bodyLoggedIn": "Open Therr app to check in at {businessName} and earn ThrrCoins rewards.",
         "orSignUp": "Don't have the app yet?",
         "signUpLink": "Create a free account"
+      },
+      "metaDescription": {
+        "lead": {
+          "categoryAt": "{name} is {category} at {location}.",
+          "categoryIn": "{name} is {category} in {location}.",
+          "category": "{name} is {category}.",
+          "at": "{name} is at {location}.",
+          "in": "{name} is in {location}.",
+          "nameOnly": "{name}."
+        },
+        "tail": "See photos, reviews and directions on Therr.",
+        "tailWithHours": "See hours, photos and directions on Therr.",
+        "categoryNouns": {
+          "restaurant": "a restaurant",
+          "food": "a place to eat",
+          "bar": "a bar",
+          "drinks": "a place for drinks",
+          "nightLife": "a nightlife spot",
+          "hotel": "a hotel",
+          "fitness": "a sports and fitness venue",
+          "shop": "a shop",
+          "museum": "a museum",
+          "eventVenue": "an event venue",
+          "park": "a park",
+          "marketplace": "a market",
+          "art": "an art venue",
+          "music": "a music venue",
+          "travel": "a travel destination"
+        }
       }
     },
     "viewMoment": {

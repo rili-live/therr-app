@@ -11,10 +11,8 @@ const Routes = ({ initMessaging, isAuthorized }) => (
     )
 );
 
-const AppRoutes = (props) => (
-    <React.Suspense fallback={<div className="view" />}>
-        <Routes {...props} />
-    </React.Suspense>
-);
+// No Suspense boundary here: lazy routes carry their own (see lazyLoad in routes/index.tsx),
+// so the server-rendered pages hydrate in one pass.
+const AppRoutes = (props) => <Routes {...props} />;
 
 export default AppRoutes;
