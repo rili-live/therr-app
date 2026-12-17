@@ -25,6 +25,7 @@ import { buildSpaceSlug } from 'therr-js-utilities/slugify';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
 import routeConfig from './routeConfig';
 import rootReducer from './redux/reducers';
+import translator from './services/translator';
 import socketIOMiddleWare from './socket-io-middleware';
 import getUserImageUri from './utilities/getUserImageUri';
 import * as globalConfig from '../../global-config';
@@ -34,6 +35,7 @@ import {
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
 import isShareableImageUri from './utilities/isShareableImageUri';
+import { buildLocationsPagePath, resolveLocationsPagination } from './utilities/locationsPagination';
 import { resolveSpaceCanonicalPath, spaceHasLocalizedContent } from './utilities/spaceLocaleCanonical';
 import {
     HabitsInviteLocaleCode,
@@ -111,6 +113,7 @@ if (!process.env.BROWSER) {
 }
 import Layout from './components/Layout'; // eslint-disable-line
 import getRoutes, { IRoute } from './routes'; // eslint-disable-line
+import { DEFAULT_ITEMS_PER_PAGE } from './routes/ListSpaces'; // eslint-disable-line
 import mantineTheme from './styles/mantine-theme'; // eslint-disable-line
 
 // Initialize the server and configure support for handlebars templates
@@ -2225,11 +2228,9 @@ const renderUserView = (req, res, config, {
     });
 };
 
-const formatCategoryLabel = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
+// Display name of a /locations/<slug> category. English only, like the rest of the head tags and JSON-LD
+// built here; the page body translates the same keys.
+const getCategoryName = (slug: string): string => translator('en-us', `pages.spaces.categoryNames.${slug}`);
 
 const renderLocationsView = (req, res, config, {
     markup,
@@ -2245,7 +2246,7 @@ const renderLocationsView = (req, res, config, {
     // Category slug support for dedicated landing pages (e.g. /locations/restaurants)
     const categorySlug = req.params?.categorySlug || '';
     const categoryKey = categorySlug ? Categories.SlugToCategoryMap[categorySlug] : '';
-    const categoryLabel = categoryKey ? formatCategoryLabel(categoryKey) : '';
+    const categoryLabel = categoryKey ? getCategoryName(categorySlug) : '';
 
     // City slug support for geo-targeted landing pages (e.g. /locations/city/denver-co)
     const citySlug = req.params?.citySlug || '';
@@ -2273,19 +2274,20 @@ const renderLocationsView = (req, res, config, {
         }
     }
 
-    // Dynamic title/description based on city, category, or search query
+    // Dynamic title/description based on city, category, or search query.
+    // locations.hbs already prefixes every title with "Therr | ".
     let title: string;
     let description: string;
     if (cityDisplayName && categoryLabel) {
-        title = `Best ${categoryLabel} in ${cityDisplayName} | Therr`;
+        title = `Best ${categoryLabel} in ${cityDisplayName}`;
         // eslint-disable-next-line max-len
         description = `Find the best ${categoryLabel.toLowerCase()} in ${cityDisplayName}. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (cityDisplayName) {
-        title = `Local Businesses in ${cityDisplayName} | Therr`;
+        title = `Local Businesses in ${cityDisplayName}`;
         // eslint-disable-next-line max-len
         description = `Find local businesses, restaurants, bars, shops, and more in ${cityDisplayName}. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (categoryLabel) {
-        title = `Best ${categoryLabel} Near You | Therr`;
+        title = `Best ${categoryLabel} Near You`;
         description = `Find the best ${categoryLabel.toLowerCase()} near you. Browse listings, read reviews, see hours, and get directions on Therr.`;
     } else if (searchQuery) {
         title = `Spaces near ${searchQuery} - ${config.head.title}`;
@@ -2295,27 +2297,13 @@ const renderLocationsView = (req, res, config, {
         description = config.head.description || defaultDescription;
     }
 
-    const spaces = initialState?.map?.searchResults || [];
+    // listSpaces stores its results in map.spaces, keyed by id (therr-react map reducer, LIST_SPACES).
+    // Ids are UUIDs, so Object.values keeps the order the API returned them in.
+    const spaces: any[] = Object.values(initialState?.map?.spaces || {});
 
-    // For city routes, :categorySlug is dual-purpose: may be a category slug or a page number.
-    // Detect which it is so pagination links and page number extraction are correct.
-    const categorySlugIsPageNumber = citySlug && categorySlug && !categoryLabel;
-    let pageNumber = parseInt(req.params?.pageNumber, 10) || 1;
-    if (categorySlugIsPageNumber) {
-        pageNumber = parseInt(categorySlug, 10) || 1;
-    }
-
-    // Build base path for pagination links (city + category aware)
-    let locationsBase: string;
-    if (citySlug && categorySlug && !categorySlugIsPageNumber) {
-        locationsBase = `/locations/city/${citySlug}/${categorySlug}`;
-    } else if (citySlug) {
-        locationsBase = `/locations/city/${citySlug}`;
-    } else if (categorySlug) {
-        locationsBase = `/locations/${categorySlug}`;
-    } else {
-        locationsBase = '/locations';
-    }
+    // :categorySlug doubles as a page number (/locations/18, /locations/city/<city>/2), so the base path
+    // and the page come from one helper the client's Next/Previous buttons share (#3538).
+    const { basePath: locationsBase, pageNumber } = resolveLocationsPagination(req.params);
 
     // Build query string for pagination links (preserve search params)
     const paginationQueryParts: string[] = [];
@@ -2532,9 +2520,12 @@ const renderLocationsView = (req, res, config, {
 
     // Pagination links (include locale prefix, category slug, and search params)
     const prevPage = pageNumber > 1
-        ? `${lp}${locationsBase}${pageNumber > 2 ? `/${pageNumber - 1}` : ''}${paginationQs}`
+        ? `${lp}${buildLocationsPagePath(locationsBase, pageNumber - 1)}${paginationQs}`
         : '';
-    const nextPage = spaces.length > 0 ? `${lp}${locationsBase}/${pageNumber + 1}${paginationQs}` : '';
+    // A short page is the last one, the same rule as the client's Next button.
+    const nextPage = spaces.length >= DEFAULT_ITEMS_PER_PAGE
+        ? `${lp}${buildLocationsPagePath(locationsBase, pageNumber + 1)}${paginationQs}`
+        : '';
 
     return res.render(routeView, {
         title,
@@ -2956,12 +2947,6 @@ const renderGroupView = (req, res, config, {
     });
 };
 
-const formatCategoryLabelForHub = (categoryKey: string): string => {
-    if (!categoryKey) return '';
-    const label = categoryKey.replace('categories.', '').replace('/', ' & ');
-    return label.charAt(0).toUpperCase() + label.slice(1);
-};
-
 const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) => {
     const lp = localeVars.localePrefix;
     const cityItems = [...Cities.CitiesList]
@@ -3009,8 +2994,8 @@ const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) =>
 
 const renderHubCategoriesView = (req, res, config, { markup, state }, localeVars) => {
     const lp = localeVars.localePrefix;
-    const categoryEntries = Object.entries(Categories.CategorySlugMap)
-        .map(([key, slug]) => ({ key, slug: slug as string, label: formatCategoryLabelForHub(key) }))
+    const categoryEntries = Object.values(Categories.CategorySlugMap)
+        .map((slug) => ({ slug, label: getCategoryName(slug) }))
         .sort((a, b) => a.label.localeCompare(b.label));
 
     const categoryItems = categoryEntries.map((cat, i) => ({

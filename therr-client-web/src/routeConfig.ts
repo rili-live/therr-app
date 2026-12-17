@@ -192,14 +192,6 @@ export default [
         view: 'index',
     },
     {
-        route: '/locations/:pageNumber',
-        head: {
-            title: 'Local Business Directory',
-            description: 'Browse local businesses, restaurants, bars, fitness studios, and events near you. Read reviews, see hours, and get directions.',
-        },
-        view: 'locations',
-    },
-    {
         route: '/locations/city/:citySlug',
         head: {
             title: 'City Guide: Local Businesses, Events & Places',
@@ -224,6 +216,9 @@ export default [
         view: 'locations',
     },
     {
+        // Also serves /locations/<page> and /locations/<city>, like the client route of the same name.
+        // Do not add '/locations/:pageNumber': Express takes the first match, so one of the two is
+        // shadowed, and it was every category page (#3538).
         route: '/locations/:categorySlug',
         head: {
             title: 'Local Business Directory',
