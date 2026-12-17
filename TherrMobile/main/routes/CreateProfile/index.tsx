@@ -67,11 +67,16 @@ type StageType = 'details' | 'picture' | 'phone' | 'interests' | 'contacts' | 'i
  * only thing it gates is texting invites to people not yet on the app — so it
  * is asked just-in-time there instead (PhoneContacts routes a 403 back to the
  * `phone` stage). Both stages stay reachable by `route.params.stage`.
+ *
+ * HABITS also drops `contacts` (#3014 C7). Asked here, the permission came before the user had
+ * any reason to share their address book. The pact wizard's partner step offers it instead,
+ * where the user is choosing who to invite. The stage stays reachable from the profile
+ * checklist through `route.params.stage`.
  * See docs/niche-sub-apps/habits/ONBOARDING_FRICTION_AUDIT.md.
  */
 export const getStageOrder = (brandVariation: BrandVariations = CURRENT_BRAND_VARIATION): StageType[] => (
     brandVariation === BrandVariations.HABITS
-        ? ['details', 'picture', 'contacts']
+        ? ['details', 'picture']
         : ['details', 'interests', 'picture', 'phone', 'contacts']
 );
 
@@ -80,8 +85,8 @@ const STAGE_ORDER: StageType[] = getStageOrder();
 /**
  * Order the back arrow walks, which is STAGE_ORDER plus `invite`. Kept separate because
  * STAGE_ORDER defines the progress *denominator* and must not count the invite prompt —
- * but back from `invite` should still return to `contacts` rather than falling through to
- * navigation.goBack() and leaving the flow entirely.
+ * but back from `invite` should still return to the last tracked stage rather than falling
+ * through to navigation.goBack() and leaving the flow entirely.
  */
 const STAGE_BACK_ORDER: StageType[] = [...STAGE_ORDER, 'invite'];
 
@@ -236,13 +241,19 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
     /**
      * Move to the stage after `stage` in this brand's STAGE_ORDER.
      *
-     * A stage outside the order (HABITS' `phone`, opened just-in-time from an SMS invite) or
-     * the last one has nowhere further to go, so hand back to whoever opened this screen.
-     * `contacts` never lands here — it advances through `advancePastContacts`.
+     * The last tracked stage goes on to the invite prompt, the same way `contacts` does
+     * through `advancePastLastStage` (HABITS' order now ends on `picture`, #3014 C7). A stage
+     * outside the order (HABITS' `phone`, opened just-in-time from an SMS invite) has nowhere
+     * further to go, so hand back to whoever opened this screen.
      */
     advanceFrom = (stage: StageType) => {
         const index = STAGE_ORDER.indexOf(stage);
         const nextStage = index === -1 ? undefined : STAGE_ORDER[index + 1];
+
+        if (index !== -1 && index === STAGE_ORDER.length - 1) {
+            this.advancePastLastStage();
+            return;
+        }
 
         if (nextStage) {
             this.setState({
@@ -485,15 +496,16 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
         const { user } = this.props;
 
         markContactsSkipped(user.details?.id);
-        this.advancePastContacts();
+        this.advancePastLastStage();
     };
 
     /**
-     * The invite stage is a bonus prompt during first-run onboarding. When the
-     * user arrived from the profile checklist, contact sync is the last tracked
-     * step, so finish instead of tacking on another ask.
+     * Leaves the last tracked stage (`contacts` for Therr, `picture` for HABITS) or the contacts
+     * stage opened from the checklist. The invite stage is a bonus prompt during first-run
+     * onboarding. When the user arrived from the profile checklist, finish instead of tacking
+     * on another ask.
      */
-    advancePastContacts = () => {
+    advancePastLastStage = () => {
         const { route } = this.props;
 
         if (route?.params?.isGuidedStep) {
@@ -768,7 +780,8 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                                 <InviteFriends
                                     onSkip={this.onFinishOnboarding}
                                     onShareLink={this.onShareInviteLink}
-                                    onSyncContacts={this.onSyncContacts}
+                                    // HABITS asks for contacts in the pact wizard instead (#3014 C7).
+                                    onSyncContacts={CURRENT_BRAND_VARIATION === BrandVariations.HABITS ? undefined : this.onSyncContacts}
                                     translate={this.translate}
                                     theme={this.theme}
                                     themeForms={this.themeForms}
