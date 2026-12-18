@@ -49,7 +49,9 @@ export const getHabitCapPaywallParams = (err: any, source?: PaywallSource): IHab
         limit: body?.limit,
         ...(typeof body?.startLimit === 'number' ? { startLimit: body.startLimit } : {}),
         ...(typeof body?.startWindowDays === 'number' ? { startWindowDays: body.startWindowDays } : {}),
-        ...(source ? { source } : {}),
+        // An open-pact approval held for their capacity (the server marks it) is its own door,
+        // whichever screen they accepted it from.
+        ...(body?.joinRequestHeld ? { source: 'open-pact-approved' as PaywallSource } : (source ? { source } : {})),
     };
 };
 

@@ -52,6 +52,16 @@ describe('getHabitCapPaywallParams', () => {
         expect(getHabitCapPaywallParams(CAP_REFUSAL)).not.toHaveProperty('startWindowDays');
     });
 
+    // Accepting an open-pact approval the server held for capacity: the paywall is attributed to
+    // that door whichever screen the invite was accepted from.
+    it('attributes a held open-pact approval to its own source', () => {
+        expect(getHabitCapPaywallParams({ ...CAP_REFUSAL, joinRequestHeld: true }, 'pact-accept')).toEqual({
+            reason: 'habit-limit-reached',
+            limit: 5,
+            source: 'open-pact-approved',
+        });
+    });
+
     it('defaults the reason when the body does not name one', () => {
         expect(getHabitCapPaywallParams({ statusCode: 402 })).toEqual({ reason: 'habit-limit-reached', limit: undefined });
     });

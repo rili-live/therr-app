@@ -33,6 +33,8 @@ export type PaywallSource =
     | 'create-pact'
     | 'create-pact-wizard'
     | 'pact-accept'
+    // Accepting an open-pact approval the server held because they had no free slot (joinRequestHeld).
+    | 'open-pact-approved'
     | 'open-pacts'
     | 'challenge-join'
     | 'referral-reward'

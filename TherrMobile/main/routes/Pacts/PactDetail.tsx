@@ -360,16 +360,24 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             : PactsService.declineJoinRequest(pactId, request.id);
 
         Promise.resolve(action)
-            .then(() => {
+            .then((result: any) => {
+                // The server holds an approval when the requester has spent their free habit slot
+                // since asking: they are invited and told, and join once they make room.
+                const isAwaitingCapacity = answer === 'approve' && !!result?.awaitingCapacity;
                 logAppEvent(answer === 'approve' ? 'habit_pact_join_approve' : 'habit_pact_join_decline', {
                     userId: this.props.user?.details?.id,
+                    ...(isAwaitingCapacity ? { awaitingCapacity: true } : {}),
                 });
                 if (answer === 'approve') {
-                    Toast.show({
+                    const name = request.requesterUserName || this.translate('pages.pacts.partnerFallback');
+                    Toast.show(isAwaitingCapacity ? {
+                        type: 'info',
+                        text1: this.translate('pages.pacts.openPact.approvedAwaitingCapacityTitle'),
+                        text2: this.translate('pages.pacts.openPact.approvedAwaitingCapacityToast', { name }),
+                        visibilityTime: 4000,
+                    } : {
                         type: 'success',
-                        text1: this.translate('pages.pacts.openPact.approvedToast', {
-                            name: request.requesterUserName || this.translate('pages.pacts.partnerFallback'),
-                        }),
+                        text1: this.translate('pages.pacts.openPact.approvedToast', { name }),
                         visibilityTime: 2500,
                     });
                 }

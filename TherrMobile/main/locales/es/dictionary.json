@@ -3256,6 +3256,8 @@
                 "closedToast": "Tu pacto ya no acepta nuevas solicitudes",
                 "toggleError": "No pudimos actualizar este pacto. Inténtalo de nuevo.",
                 "approvedToast": "{name} se unió a tu pacto",
+                "approvedAwaitingCapacityTitle": "Aprobado",
+                "approvedAwaitingCapacityToast": "Le avisamos a {name}. Se unirá cuando tenga espacio para un hábito más.",
                 "answerError": "No pudimos responder a esa solicitud. Inténtalo de nuevo.",
                 "listTitle": "Pactos abiertos",
                 "listSubtitle": "Pactos abiertos a nuevos compañeros. Pide unirte y su creador decide.",
