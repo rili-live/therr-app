@@ -231,16 +231,20 @@ const Habits = {
 
     // Approving changes the pact's membership — and may start it — but the endpoint answers with
     // the bare pact row, so the hydrated detail is re-read rather than patched.
+    //
+    // `awaitingCapacity` is carried onto the result when the server held the approval because the
+    // requester has no free habit slot (they are invited, not yet in), so the screen can say so.
     approvePactJoinRequest: (id: string, requestId: string) => (dispatch: any) => PactsService
         .approveJoinRequest(id, requestId)
-        .then(() => PactsService.get(id))
-        .then((response: any) => {
+        .then((approveResponse: any) => PactsService.get(id).then((response: any) => {
             dispatch({
                 type: HabitsActionTypes.GET_PACT_DETAILS,
                 data: response.data,
             });
-            return response.data;
-        }),
+            return approveResponse?.data?.awaitingCapacity
+                ? { ...response.data, awaitingCapacity: true }
+                : response.data;
+        })),
 
     // Checkins
     getTodayCheckins: (habitGoalId?: string, timeZone?: string) => (dispatch: any) => HabitCheckinsService
