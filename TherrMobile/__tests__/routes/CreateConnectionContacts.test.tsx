@@ -6,7 +6,7 @@ import { Provider } from 'react-redux';
 import renderer, { act } from 'react-test-renderer';
 
 // Note: import explicitly to use the types shipped with jest.
-import { it, describe, beforeEach, expect } from '@jest/globals';
+import { it, describe, beforeEach, afterEach, expect } from '@jest/globals';
 
 /**
  * The Invite screen's "invite phone contacts" button. `synceMobileContacts` resolves even when the
@@ -46,6 +46,8 @@ const mockStore = {
     dispatch: () => {},
 };
 
+const mounted: renderer.ReactTestRenderer[] = [];
+
 const render = async (navigation: any) => {
     let component: renderer.ReactTestRenderer;
     await act(async () => {
@@ -61,6 +63,7 @@ const render = async (navigation: any) => {
         );
         await Promise.resolve();
     });
+    mounted.push(component!);
     return component!;
 };
 
@@ -81,6 +84,14 @@ describe('CreateConnection: invite phone contacts', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+
+    // react-native-paper's TextInput sets a timer on mount. Left mounted, it fires after Jest tears the
+    // environment down, which fails the whole run even though every test passed.
+    afterEach(() => {
+        act(() => {
+            mounted.splice(0).forEach((component) => component.unmount());
+        });
     });
 
     it('opens PhoneContacts with the matches when the lookup worked', async () => {
