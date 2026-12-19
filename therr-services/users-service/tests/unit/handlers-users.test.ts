@@ -1072,6 +1072,10 @@ describe('Users Handler', () => {
 describe('createUser — settingsBirthdate', () => {
     const BIRTHDATE = '1990-01-01';
 
+    // Each test stubs the same stores and SES again, so the previous test's stubs must go first.
+    beforeEach(() => sinon.restore());
+    afterEach(() => sinon.restore());
+
     const stubStores = () => {
         const userConnection = {
             read: { query: sinon.stub().resolves({ rows: [] }) },
@@ -1188,9 +1192,13 @@ describe('createUser — isTestUser', () => {
         .map((call: any[]) => call[0])
         .find((sql: string) => sql.includes('insert into "main"."users"'));
 
-    const adminSubjects = (ses: sinon.SinonStub): string[] => ses.args
-        .map((call: any[]) => call[0]?.Content?.Simple?.Subject?.Data)
-        .filter((subject: string) => subject?.startsWith('[New User]'));
+    // Only the admin emails that name this test's signup. The email is fire-and-forget, so one
+    // started by an earlier test (or suite) can land on this test's SES stub (#3554).
+    const adminSubjects = (ses: sinon.SinonStub, email: string): string[] => ses.args
+        .map((call: any[]) => call[0]?.Content?.Simple)
+        .filter((content: any) => content?.Subject?.Data?.startsWith('[New User]')
+            && String(content?.Body?.Html?.Data || '').toLowerCase().includes(email.toLowerCase()))
+        .map((content: any) => content.Subject.Data);
 
     // The admin email is fire-and-forget; let it reach the SES stub.
     const flush = () => new Promise((resolve) => { setTimeout(resolve, 20); });
@@ -1236,7 +1244,7 @@ describe('createUser — isTestUser', () => {
             const sql = insertSql(userConnection);
             expect(sql, 'no users INSERT was emitted').to.be.a('string');
             expect(sql).to.contain('"isTestUser"');
-            expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration (test account)']);
+            expect(adminSubjects(ses, body.email)).to.deep.equal(['[New User] New User Registration (test account)']);
         });
     });
 
@@ -1249,7 +1257,7 @@ describe('createUser — isTestUser', () => {
 
         expect(res.statusCode).to.equal(201);
         expect(insertSql(userConnection)).to.not.contain('isTestUser');
-        expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration']);
+        expect(adminSubjects(ses, 'real.person@example.com')).to.deep.equal(['[New User] New User Registration']);
     });
 
     // An invite placeholder is created from the *inviter's* device, which says nothing about
