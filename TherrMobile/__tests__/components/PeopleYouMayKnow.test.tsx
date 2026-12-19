@@ -150,6 +150,23 @@ describe('PeopleYouMayKnow contact-sync prompt', () => {
             .resolves.toEqual(expect.objectContaining({ hasSyncedContacts: false }));
     });
 
+    it('reports a failed contacts lookup as a failed sync and does not record it', async () => {
+        mockSyncMobileContacts.mockResolvedValue({ contacts: [{}], matchedUsers: [], isMatchingFailed: true });
+
+        const component = await render(buildProps());
+        const [syncButton] = findSyncButton(component);
+
+        await act(async () => {
+            syncButton.props.onPress();
+            await Promise.resolve();
+        });
+
+        const [afterSync] = findSyncButton(component);
+        expect(afterSync.props.title).toBe('pages.contacts.buttons.syncFailed');
+        await expect(getProfileCompletionFlags('user-123'))
+            .resolves.toEqual(expect.objectContaining({ hasSyncedContacts: false }));
+    });
+
     it('does not prompt at all when there are already people to show', async () => {
         const component = await render(buildProps({
             mightKnowUsers: [{ id: 'other-user', userName: 'someone' }],

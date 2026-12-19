@@ -103,6 +103,38 @@ describe('open pact push copy', () => {
             });
         });
 
+        // An approval held because the recipient had no free habit slot (users-service
+        // pactJoinRequests.ts § holdApprovalForCapacity). They are invited, not in, so "You're in!"
+        // would be false, and what gets them in depends on which cap they hit.
+        ['en-us', 'es', 'fr-ca'].forEach((userLocale) => {
+            ['awaitingCapacity', 'awaitingCapacityStartLimit'].forEach((pactJoinApprovedReason) => {
+                it(`tells a held requester who approved them and what is left to do (${pactJoinApprovedReason}, ${userLocale})`, () => {
+                    const ordinary = build(PushNotifications.Types.pactJoinApproved, { userLocale });
+                    const message = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason });
+
+                    expect(message.notification.title).to.not.equal(ordinary.notification.title);
+                    expect(message.notification.title).to.not.match(/^notifications\./);
+                    expect(message.notification.body).to.contain('sam_runs');
+                    expect(message.notification.body).to.contain('Morning run');
+                    expect(message.notification.body).to.not.match(/\{\w+\}/);
+                    expect(message.data.pactId).to.equal(baseConfig.pactId);
+                });
+            });
+
+            // Archiving frees an active slot but does nothing for the starts-per-window cap.
+            it(`suggests archiving only when archiving would help (${userLocale})`, () => {
+                const atLimit = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason: 'awaitingCapacity' });
+                const outOfStarts = build(PushNotifications.Types.pactJoinApproved, {
+                    userLocale,
+                    pactJoinApprovedReason: 'awaitingCapacityStartLimit',
+                });
+                const archive = { 'en-us': /archive/i, es: /archiva/i, 'fr-ca': /archive/i }[userLocale] as RegExp;
+
+                expect(atLimit.notification.body).to.match(archive);
+                expect(outOfStarts.notification.body).to.not.match(archive);
+            });
+        });
+
         it('falls back to the ordinary copy on an unknown reason', () => {
             const ordinary = build(PushNotifications.Types.pactJoinApproved);
             const message = build(PushNotifications.Types.pactJoinApproved, { pactJoinApprovedReason: 'somethingElse' });

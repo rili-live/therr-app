@@ -241,7 +241,7 @@ Two consequences for the automator side:
 
 | Job | Schedule (America/Chicago) | Target |
 |---|---|---|
-| `ai-automator-scheduler` | `0 0 */5 * *` | ai-automator |
+| `ai-automator-scheduler` | `0 8 * * *` | ai-automator, `{"numHours":30}` (volume sized by its pacer) |
 | `messaging-automator-scheduler` | `25 18,20 * * *` | messaging-automator (default pass) |
 | `habits-daily-digest-scheduler` | `0 9 * * *` | messaging-automator, `{"task":"habits-daily-digest"}` |
 

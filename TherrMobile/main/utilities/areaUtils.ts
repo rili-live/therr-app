@@ -10,6 +10,27 @@ const getImagePreviewPath = (imageURI) => {
     return `${fullImagePath}?cachebust=${uuid.v4()}`;
 };
 
+const MERIDIEM_TIME_RE = /^(\d{1,2}):(\d{2})\s*([AP]M)?$/i;
+
+// Converts a Google Places time such as "9:30 PM" to "21:30". 12 AM is midnight (00:xx) and
+// 12 PM is noon (12:xx). Google puts a narrow no-break space (U+202F) before the meridiem, so
+// any whitespace is accepted. `fallbackMeridiem` covers ranges such as "5:00 – 10:00 PM", where
+// Google writes the meridiem only once. A time that doesn't parse is returned trimmed.
+const to24HourTime = (time: string, fallbackMeridiem?: string): string => {
+    const match = time.trim().match(MERIDIEM_TIME_RE);
+    const meridiem = (match?.[3] || fallbackMeridiem || '').toUpperCase();
+    if (!match || !meridiem) {
+        return time.trim();
+    }
+    const hour = Number(match[1]) % 12 + (meridiem === 'PM' ? 12 : 0);
+    return `${String(hour).padStart(2, '0')}:${match[2]}`;
+};
+
+const toOpeningHoursRange = (start: string, end: string): string => {
+    const endMeridiem = end.trim().match(MERIDIEM_TIME_RE)?.[3];
+    return `${to24HourTime(start, endMeridiem)}-${to24HourTime(end)}`;
+};
+
 const addAddressParams = (area, unsanitizedAddress) => {
     const modifiedArea = {
         ...area,
@@ -48,24 +69,12 @@ const addAddressParams = (area, unsanitizedAddress) => {
         });
         const schema: string[] = [];
         for (const [key, value] of Object.entries(mapped)) {
-            let keyLeft = key.split(' – ')[0];
-            let keyRight = key.split(' – ')[1];
+            const keyLeft = key.split(' – ')[0];
+            const keyRight = key.split(' – ')[1];
             if (keyLeft == null || keyRight == null) {
                 console.log(key);
             }
-            const isLeftPM = keyLeft.endsWith('PM');
-            const isRightPM = keyRight.endsWith('PM');
-            keyLeft = keyLeft.replace(' AM', '').replace(' PM', '');
-            keyRight = keyRight.replace(' AM', '').replace(' PM', '');
-            if (isLeftPM) {
-                const leftSplit = keyLeft.split(':');
-                keyLeft = `${Number(leftSplit[0]) + 12}:${leftSplit[1]}`;
-            }
-            if (isRightPM) {
-                const rightSplit = keyRight.split(':');
-                keyRight = `${Number(rightSplit[0]) + 12}:${rightSplit[1]}`;
-            }
-            schema.push(`${value} ${keyLeft}-${keyRight}`);
+            schema.push(`${value} ${toOpeningHoursRange(keyLeft, keyRight)}`);
         }
         modifiedArea.openingHours = {
             schema,
@@ -86,4 +95,6 @@ const addAddressParams = (area, unsanitizedAddress) => {
 export {
     getImagePreviewPath,
     addAddressParams,
+    to24HourTime,
+    toOpeningHoursRange,
 };

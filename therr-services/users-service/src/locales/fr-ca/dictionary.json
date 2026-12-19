@@ -84,8 +84,7 @@
             "buddyBusy": "Beaucoup de gens commencent cette habitude en ce moment. Réessaie dans un instant",
             "buddyUnavailable": "Personne n'est disponible pour faire équipe avec toi sur cette habitude en ce moment. Invite un ami ou rejoins un pacte ouvert",
             "buddyAlreadyInPact": "Tu es déjà dans un pacte pour cette habitude",
-            "joinRequestCreatorOnly": "Seule la personne qui a créé ce pacte peut répondre aux demandes",
-            "joinRequesterAtCapacity": "Cette personne ne peut pas ajouter une autre habitude pour l'instant, alors elle ne peut pas encore se joindre"
+            "joinRequestCreatorOnly": "Seule la personne qui a créé ce pacte peut répondre aux demandes"
         },
         "habits": {
             "freeTierHabitLimitReached": "Les comptes gratuits peuvent suivre {limit} habitudes à la fois. Archives-en une ou débloque tout à vie.",
