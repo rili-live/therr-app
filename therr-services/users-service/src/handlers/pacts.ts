@@ -144,6 +144,28 @@ const settleHeldJoinRequest = async (headers: any, pact: any, requestId: string)
     }
 };
 
+/**
+ * The creator withdrew the seat an approval was held for (pactJoinRequests.ts §
+ * holdApprovalForCapacity), so the hold ends with it. Left open, it would attach itself to any later
+ * invite for the same person: no guest seat on Accept, and the digest would withdraw that invite
+ * when this older hold ran out. Never throws: the member is already removed.
+ */
+const cancelHeldJoinRequest = async (pactId: string, requesterUserId: string) => {
+    try {
+        const held = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(pactId, requesterUserId);
+        if (held) {
+            await Store.pactJoinRequests.resolveAwaitingCapacity(held.id, 'cancelled');
+        }
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error cancelling held open pact join request for a removed member'],
+            traceArgs: { 'error.message': err?.message, pactId },
+        });
+    }
+};
+
 // CREATE
 const createPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -1729,6 +1751,9 @@ const removePactMember: RequestHandler = async (req: any, res: any) => {
 
     try {
         await Store.pactMembers.remove(id, targetUserId);
+        if (member.status === 'pending') {
+            await cancelHeldJoinRequest(id, targetUserId);
+        }
         const members = await Store.pactMembers.getByPactId(id);
         return res.status(200).send(await attachMemberStatsToPact({ ...pact, members }));
     } catch (err: any) {
