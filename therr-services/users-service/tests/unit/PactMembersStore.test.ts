@@ -99,6 +99,7 @@ describe('PactMembersStore', () => {
             expect(queryString).to.contain('"leftAt" = NULL');
             expect(queryString).to.contain('"claimToken" = NULL');
             expect(queryString).to.contain('"claimCode" = NULL');
+            expect(queryString).to.contain('"pledge" = NULL');
             expect(queryString).to.contain('where "pact_members"."status" not in (\'active\', \'pending\')');
         });
 

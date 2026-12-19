@@ -118,9 +118,15 @@ describe('userHelpers', () => {
 
         it('maps accepted org memberships into organizations claim', () => {
             const orgs = [
-                { organizationId: 'org-1', inviteStatus: 'accepted', isEnabled: true, accessLevels: ['admin'] },
-                { organizationId: 'org-2', inviteStatus: 'pending', isEnabled: true, accessLevels: ['member'] },
-                { organizationId: 'org-3', inviteStatus: 'accepted', isEnabled: false, accessLevels: ['admin'] },
+                {
+                    organizationId: 'org-1', inviteStatus: 'accepted', isEnabled: true, accessLevels: ['admin'],
+                },
+                {
+                    organizationId: 'org-2', inviteStatus: 'pending', isEnabled: true, accessLevels: ['member'],
+                },
+                {
+                    organizationId: 'org-3', inviteStatus: 'accepted', isEnabled: false, accessLevels: ['admin'],
+                },
             ];
             const token = createUserToken(mockUser, orgs, false);
             const decoded = jwt.decode(token) as any;

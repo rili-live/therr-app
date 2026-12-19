@@ -230,8 +230,10 @@ export default class PactMembersStore {
      * pact before (`left`, `removed`, declined, `completed`) still has their row, and UNIQUE
      * (pactId, userId) would reject a second one, so their row is returned to a fresh pending
      * invite instead: partner role, new invitedAt, and no leftover leave date, join date, nudge or
-     * claim token/code from the old invite (#3562). A row that is already `active` or `pending` is
-     * left untouched and is not returned, so callers get back only the invites this call made.
+     * claim token/code from the old invite (#3562). Their old charity pledge is cleared too: it would
+     * otherwise bind them again on accept, judged from its original `pledgedAt`. A row that is already
+     * `active` or `pending` is left untouched and is not returned, so callers get back only the
+     * invites this call made.
      */
     invitePartnersBulk(pactId: string, userIds: string[]) {
         if (!userIds.length) {
@@ -259,6 +261,7 @@ export default class PactMembersStore {
                 claimCode: null,
                 claimTokenExpiresAt: null,
                 invitedVia: null,
+                pledge: null,
                 updatedAt: now,
             })
             .whereNotIn('pact_members.status', ['active', 'pending'])
