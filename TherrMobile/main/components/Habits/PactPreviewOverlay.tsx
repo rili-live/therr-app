@@ -22,6 +22,7 @@ import getConfig from '../../utilities/getConfig';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import { localizeTemplate } from '../../routes/Pacts/habitTemplates';
 import BaseStatusBar from '../BaseStatusBar';
+import HabitGlyph from './HabitGlyph';
 import { getOnboardingTapAction, OnboardingStepNumber } from './onboardingTapAction';
 
 export const HABITS_PRESTAGED_TEMPLATE_ID = 'HABITS_PRESTAGED_TEMPLATE_ID';
@@ -428,7 +429,8 @@ const PactPreviewOverlay: React.FC<IPactPreviewOverlayProps> = ({
                             <Text style={themeHabits.styles.habitPickRowChevron}>{'›'}</Text>
                         </View>
                         <Text style={themeHabits.styles.onboardingCardFooter}>
-                            {'🔒 '}
+                            <HabitGlyph name="lock" size={10} color={themeHabits.colors.onSurfaceMuted} />
+                            {' '}
                             {translate('pages.pacts.preview.sampleStreakLabel')}
                         </Text>
                     </Pressable>
@@ -447,7 +449,7 @@ const PactPreviewOverlay: React.FC<IPactPreviewOverlayProps> = ({
                         />
                         <View style={themeHabits.styles.habitCardHeader}>
                             <View style={themeHabits.styles.onboardingCardLeading}>
-                                <Text style={themeHabits.styles.onboardingCardLeadingGlyph}>{'👤'}</Text>
+                                <HabitGlyph name="user" size={18} color={themeHabits.colors.brand} />
                             </View>
                             <View style={themeHabits.styles.habitCardTitleContainer}>
                                 <Text style={themeHabits.styles.onboardingCardTitle}>
@@ -476,7 +478,7 @@ const PactPreviewOverlay: React.FC<IPactPreviewOverlayProps> = ({
                         />
                         <View style={themeHabits.styles.habitCardHeader}>
                             <View style={themeHabits.styles.onboardingCardLeading}>
-                                <Text style={themeHabits.styles.onboardingCardLeadingGlyph}>{'⏳'}</Text>
+                                <HabitGlyph name="hourglass-half" size={18} color={themeHabits.colors.brand} />
                             </View>
                             <View style={themeHabits.styles.habitCardTitleContainer}>
                                 <Text style={themeHabits.styles.onboardingCardTitle}>

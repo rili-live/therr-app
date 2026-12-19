@@ -59,6 +59,7 @@ import TabViewLoadingOverlay from '../../components/TabViewLoadingOverlay';
 import CollapsibleHeaderTabView, { ICollapsibleSceneProps } from '../../components/CollapsibleHeaderTabView';
 import AreaCarousel from '../Areas/AreaCarousel';
 import { PactCard } from '../../components/Habits';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import AchievementShowcaseItem, { buildShowcaseItems, IShowcaseItem } from '../Achievements/AchievementShowcase';
 import { getBadgeGridCardWidth, getBadgeGridColumns } from '../Achievements/AchievementBadgeCell';
 import { IAchievementBadge } from '../../utilities/achievementCollection';
@@ -947,7 +948,7 @@ class ViewUser extends React.Component<
 
     renderEmptyPacts = () => (
         <View style={this.themeHabits.styles.emptyStateContainer}>
-            <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
+            <HabitGlyph name="handshake" size={32} color={this.themeHabits.colors.brand} />
             <Text style={this.themeHabits.styles.emptyStateSubtitle}>
                 {this.translate('user.profile.text.noMePacts')}
             </Text>
@@ -960,7 +961,7 @@ class ViewUser extends React.Component<
         const messageKey = isMe ? 'user.profile.text.noMeAchievements' : 'user.profile.text.noAchievements';
         return (
             <View style={this.themeHabits.styles.emptyStateContainer}>
-                <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🏆'}</Text>
+                <HabitGlyph name="trophy" size={32} color={this.themeHabits.colors.brand} />
                 <Text style={this.themeHabits.styles.emptyStateSubtitle}>
                     {this.translate(messageKey)}
                 </Text>

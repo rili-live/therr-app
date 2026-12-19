@@ -16,13 +16,11 @@ import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import { HabitsListLoader } from '../../components/Habits';
 import DailyStreakCalendar from '../../components/Habits/DailyStreakCalendar';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import translator from '../../utilities/translator';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import { getMonthIndex, MONTH_KEYS, shiftMonth } from './calendarGrid';
-
-const FREEZE_GLYPH = '❄️'; // snowflake
-const STREAK_GLYPH = '🔥'; // fire
 
 /** Beyond this the pips stop being countable at a glance; the rest collapse into "+N". */
 const MAX_RENDERED_FREEZE_PIPS = 6;
@@ -146,9 +144,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                     {translate('pages.dailyStreak.longest', { count: data.longestStreak })}
                 </Text>
             </View>
-            <Text style={styles.dailyStreakHeroGlyph} accessibilityElementsHidden importantForAccessibility="no">
-                {STREAK_GLYPH}
-            </Text>
+            <HabitGlyph name="fire" size={64} color={themeHabits.colors.brandingOrange} style={styles.dailyStreakHeroGlyph} />
         </View>
     );
 
@@ -169,7 +165,11 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                             index < remaining ? styles.streakFreezePipAvailable : styles.streakFreezePipSpent,
                         ]}
                     >
-                        <Text style={styles.streakFreezePipText}>{FREEZE_GLYPH}</Text>
+                        <HabitGlyph
+                            name="snowflake"
+                            size={10}
+                            color={index < remaining ? themeHabits.colors.brand : themeHabits.colors.onSurface}
+                        />
                     </View>
                 ))}
                 {overflow > 0 && (
@@ -193,9 +193,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
         return (
             <View style={styles.dailyStreakCard}>
                 <View style={styles.dailyStreakFreezeHeader}>
-                    <Text style={styles.dailyStreakFreezeGlyph} accessibilityElementsHidden importantForAccessibility="no">
-                        {FREEZE_GLYPH}
-                    </Text>
+                    <HabitGlyph name="snowflake" size={32} color={themeHabits.colors.brand} />
                     <View style={styles.dailyStreakFreezeHeaderText}>
                         <Text style={styles.dailyStreakFreezeTitle}>{title}</Text>
                         <Text style={styles.dailyStreakFreezeBody}>

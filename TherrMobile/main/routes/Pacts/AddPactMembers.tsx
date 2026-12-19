@@ -10,6 +10,7 @@ import Toast from 'react-native-toast-message';
 import { HabitActions, UserConnectionsActions } from 'therr-react/redux/actions';
 import { IUserState } from 'therr-react/types';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import translator from '../../utilities/translator';
 import { Button } from '../../components/BaseButton';
 import { Avatar } from '../../components/BaseAvatar';
@@ -255,7 +256,7 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
                         )}
                         {friends.length === 0 && !isLoadingConnections && (
                             <View style={[this.themeHabits.styles.emptyStateContainer, { paddingTop: 24 }]}>
-                                <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
+                                <HabitGlyph name="handshake" size={32} color={this.themeHabits.colors.brand} />
                                 <Text style={this.themeHabits.styles.emptyStateTitle}>
                                     {this.translate('pages.pacts.addMembersEmpty')}
                                 </Text>
