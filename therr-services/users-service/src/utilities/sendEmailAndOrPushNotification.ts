@@ -230,7 +230,8 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     // let in, 'handoffFormerCreator' for the creator it moved on from, 'handoffPartner' for partners
     // already in it (handlers/helpers/openPactHandoff.ts); 'buddyMatched' for someone waiting for a pact buddy
     // who has just been paired (handlers/pactBuddies.ts). Absent for an ordinary approval. Copy only.
-    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched'
+        | 'awaitingCapacity' | 'awaitingCapacityStartLimit';
     // Pact chat: the first line of the message a `pactMessage` push announces (capped by the
     // producer, handlers/pactChat.ts). Copy only.
     messagePreview?: string;

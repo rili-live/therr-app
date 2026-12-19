@@ -16,6 +16,8 @@ interface IMatchedUser {
 interface ISyncResult {
     contacts: Contacts.Contact[];
     matchedUsers: IMatchedUser[];
+    /** The contacts were read but the server lookup failed, so an empty `matchedUsers` does not mean "nobody is here". */
+    isMatchingFailed?: boolean;
 }
 
 const synceMobileContacts = ({
@@ -58,24 +60,24 @@ const synceMobileContacts = ({
                 pointer += 500;
             }
 
-            // Collect matched users from all batches
-            return Promise.all(promises).then((responses) => {
+            // Collect matched users from every batch that answered. One failed batch must not discard the
+            // others' matches, and a failure is flagged so callers do not read an empty list as "nobody is here".
+            return Promise.allSettled(promises).then((outcomes) => {
                 const allMatchedUsers: IMatchedUser[] = [];
-                responses.forEach((resp) => {
-                    if (resp?.data?.matchedUsers) {
-                        allMatchedUsers.push(...resp.data.matchedUsers);
+                let isMatchingFailed = false;
+                outcomes.forEach((outcome) => {
+                    if (outcome.status === 'rejected') {
+                        console.log(outcome.reason);
+                        isMatchingFailed = true;
+                    } else if (outcome.value?.data?.matchedUsers) {
+                        allMatchedUsers.push(...outcome.value.data.matchedUsers);
                     }
                 });
 
                 return {
                     contacts,
                     matchedUsers: allMatchedUsers,
-                };
-            }).catch((error) => {
-                console.log(error);
-                return {
-                    contacts,
-                    matchedUsers: [],
+                    ...(isMatchingFailed ? { isMatchingFailed: true } : {}),
                 };
             });
         });

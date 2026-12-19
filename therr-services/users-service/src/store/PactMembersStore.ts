@@ -326,6 +326,21 @@ export default class PactMembersStore {
         });
     }
 
+    /**
+     * Withdraws an invite nobody accepted, as `removed`. Conditional on it still being pending, so
+     * an invite accepted meanwhile is untouched. Returns the row, or undefined when nothing changed.
+     */
+    withdrawPendingInvite(pactId: string, userId: string) {
+        const queryString = knexBuilder
+            .where({ pactId, userId, status: 'pending' })
+            .update({ status: 'removed', leftAt: new Date(), updatedAt: new Date() })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
     incrementCheckinStats(id: string, completed: boolean, newStreak?: number) {
         let queryString = knexBuilder
             .into(PACT_MEMBERS_TABLE_NAME)
