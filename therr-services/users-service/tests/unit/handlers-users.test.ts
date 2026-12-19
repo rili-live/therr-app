@@ -1188,12 +1188,25 @@ describe('createUser — isTestUser', () => {
         .map((call: any[]) => call[0])
         .find((sql: string) => sql.includes('insert into "main"."users"'));
 
-    const adminSubjects = (ses: sinon.SinonStub): string[] => ses.args
+    // Only the admin emails about this test's own signup. The admin email is fire-and-forget, so
+    // one started by an earlier test's createUser (the birthdate suite above) can reach SES after
+    // that test has ended and be recorded by this test's stub (#3554). Its body names the new user
+    // by email, which is what tells the two apart.
+    const adminSubjectsFor = (ses: sinon.SinonStub, email: string): string[] => ses.args
+        .filter((call: any[]) => JSON.stringify(call[0] || {}).toLowerCase().includes(email.toLowerCase()))
         .map((call: any[]) => call[0]?.Content?.Simple?.Subject?.Data)
         .filter((subject: string) => subject?.startsWith('[New User]'));
 
-    // The admin email is fire-and-forget; let it reach the SES stub.
-    const flush = () => new Promise((resolve) => { setTimeout(resolve, 20); });
+    // Waits for this signup's admin email to reach the SES stub rather than for a fixed time, then
+    // one more macrotask so a second (duplicate) email for the same signup would be counted too.
+    const waitForAdminEmail = async (ses: sinon.SinonStub, email: string) => {
+        const deadline = Date.now() + 2000;
+        while (!adminSubjectsFor(ses, email).length && Date.now() < deadline) {
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((resolve) => { setTimeout(resolve, 5); });
+        }
+        await new Promise((resolve) => { setImmediate(resolve); });
+    };
 
     // The admin email goes nowhere without a recipient, and closed testers come from the env.
     const ENV = {
@@ -1230,13 +1243,13 @@ describe('createUser — isTestUser', () => {
             const res = makeRes();
 
             await createUser(makeReq(body) as any, res as any, (() => undefined) as any);
-            await flush();
+            await waitForAdminEmail(ses, body.email);
 
             expect(res.statusCode).to.equal(201);
             const sql = insertSql(userConnection);
             expect(sql, 'no users INSERT was emitted').to.be.a('string');
             expect(sql).to.contain('"isTestUser"');
-            expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration (test account)']);
+            expect(adminSubjectsFor(ses, body.email)).to.deep.equal(['[New User] New User Registration (test account)']);
         });
     });
 
@@ -1245,11 +1258,11 @@ describe('createUser — isTestUser', () => {
         const res = makeRes();
 
         await createUser(makeReq({ email: 'real.person@example.com', isTestDevice: false }) as any, res as any, (() => undefined) as any);
-        await flush();
+        await waitForAdminEmail(ses, 'real.person@example.com');
 
         expect(res.statusCode).to.equal(201);
         expect(insertSql(userConnection)).to.not.contain('isTestUser');
-        expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration']);
+        expect(adminSubjectsFor(ses, 'real.person@example.com')).to.deep.equal(['[New User] New User Registration']);
     });
 
     // An invite placeholder is created from the *inviter's* device, which says nothing about
