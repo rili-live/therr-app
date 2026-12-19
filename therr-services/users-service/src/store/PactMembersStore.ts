@@ -225,6 +225,49 @@ export default class PactMembersStore {
         return this.db.write.query(queryString).then((response) => response.rows);
     }
 
+    /**
+     * Invites partners to an existing pact as `pending`, in one statement. Someone who was on the
+     * pact before (`left`, `removed`, declined, `completed`) still has their row, and UNIQUE
+     * (pactId, userId) would reject a second one, so their row is returned to a fresh pending
+     * invite instead: partner role, new invitedAt, and no leftover leave date, join date, nudge or
+     * claim token/code from the old invite (#3562). A row that is already `active` or `pending` is
+     * left untouched and is not returned, so callers get back only the invites this call made.
+     */
+    invitePartnersBulk(pactId: string, userIds: string[]) {
+        if (!userIds.length) {
+            return Promise.resolve([]);
+        }
+
+        const now = new Date();
+        const queryString = knexBuilder
+            .insert(userIds.map((userId) => ({
+                pactId,
+                userId,
+                role: 'partner',
+                status: 'pending',
+            })))
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .onConflict(['pactId', 'userId'])
+            .merge({
+                role: 'partner',
+                status: 'pending',
+                invitedAt: now,
+                joinedAt: null,
+                leftAt: null,
+                nudgedAt: null,
+                claimToken: null,
+                claimCode: null,
+                claimTokenExpiresAt: null,
+                invitedVia: null,
+                updatedAt: now,
+            })
+            .whereNotIn('pact_members.status', ['active', 'pending'])
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
     update(id: string, params: IUpdatePactMemberParams) {
         const queryString = knexBuilder
             .where({ id })

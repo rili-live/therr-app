@@ -421,4 +421,91 @@ describe('Integration Tests - Pact resolution from a habit goal', () => {
         expect(ids).to.not.include(partnered.id);
         expect(ids).to.not.include(creator.id);
     });
+
+    // #3562: addPactMembers lets a past member be invited again, but their old row is still there
+    // and UNIQUE (pactId, userId) rejected a second insert, which failed the whole batch. A stubbed
+    // store cannot see that index, so the re-invite is pinned here against the real table.
+    describe('invitePartnersBulk', () => {
+        it('re-invites a member who left as one fresh pending row, alongside a new invitee', async () => {
+            if (skipTests) return;
+
+            const creator = await createTestUser('r1');
+            const pastMember = await createTestUser('r2');
+            const newcomer = await createTestUser('r3');
+            const goal = await createGoal(creator.id);
+            const pact = await createActivePact(creator.id, pastMember.id, goal.id);
+
+            await pactMembersStore.create({
+                pactId: pact.id, userId: creator.id, role: 'creator', status: 'active',
+            });
+            await pactMembersStore.create({
+                pactId: pact.id, userId: pastMember.id, role: 'partner', status: 'active', joinedAt: new Date(),
+            });
+            await pactMembersStore.update(
+                (await pactMembersStore.getByPactAndUser(pact.id, pastMember.id)).id,
+                { claimToken: 'old-token-3562', claimCode: 'OLD3562', claimTokenExpiresAt: new Date() },
+            );
+            await pactMembersStore.leave(pact.id, pastMember.id);
+
+            const invited = await pactMembersStore.invitePartnersBulk(pact.id, [pastMember.id, newcomer.id]);
+
+            expect(invited.map((m: any) => m.userId).sort()).to.deep.equal([pastMember.id, newcomer.id].sort());
+            const rows = (await pactMembersStore.getByPactId(pact.id)).filter((m: any) => m.userId === pastMember.id);
+            expect(rows).to.have.length(1);
+            expect(rows[0].status).to.equal('pending');
+            expect(rows[0].role).to.equal('partner');
+            expect(rows[0].leftAt).to.equal(null);
+            expect(rows[0].joinedAt).to.equal(null);
+            expect(rows[0].claimToken).to.equal(null);
+            expect(rows[0].claimCode).to.equal(null);
+            expect(rows[0].claimTokenExpiresAt).to.equal(null);
+            const newRow = await pactMembersStore.getByPactAndUser(pact.id, newcomer.id);
+            expect(newRow.status).to.equal('pending');
+        });
+
+        it('re-invites a removed member', async () => {
+            if (skipTests) return;
+
+            const creator = await createTestUser('s1');
+            const removed = await createTestUser('s2');
+            const goal = await createGoal(creator.id);
+            const pact = await createActivePact(creator.id, removed.id, goal.id);
+
+            await pactMembersStore.create({
+                pactId: pact.id, userId: removed.id, role: 'partner', status: 'active',
+            });
+            await pactMembersStore.remove(pact.id, removed.id);
+
+            const invited = await pactMembersStore.invitePartnersBulk(pact.id, [removed.id]);
+
+            expect(invited).to.have.length(1);
+            expect(invited[0].status).to.equal('pending');
+        });
+
+        it('leaves an active or pending member untouched and does not return them', async () => {
+            if (skipTests) return;
+
+            const creator = await createTestUser('t1');
+            const active = await createTestUser('t2');
+            const pending = await createTestUser('t3');
+            const goal = await createGoal(creator.id);
+            const pact = await createActivePact(creator.id, active.id, goal.id);
+
+            const activeRow = await pactMembersStore.create({
+                pactId: pact.id, userId: active.id, role: 'partner', status: 'active', joinedAt: new Date(),
+            });
+            const pendingRow = await pactMembersStore.create({
+                pactId: pact.id, userId: pending.id, role: 'partner', status: 'pending',
+            });
+
+            const invited = await pactMembersStore.invitePartnersBulk(pact.id, [active.id, pending.id]);
+
+            expect(invited).to.deep.equal([]);
+            const activeAfter = await pactMembersStore.getById(activeRow.id);
+            expect(activeAfter.status).to.equal('active');
+            expect(activeAfter.joinedAt).to.not.equal(null);
+            const pendingAfter = await pactMembersStore.getById(pendingRow.id);
+            expect(new Date(pendingAfter.invitedAt).getTime()).to.equal(new Date(pendingRow.invitedAt).getTime());
+        });
+    });
 });
