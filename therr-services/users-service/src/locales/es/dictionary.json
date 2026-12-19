@@ -84,8 +84,7 @@
             "buddyBusy": "Mucha gente está empezando este hábito ahora mismo. Inténtalo de nuevo en un momento",
             "buddyUnavailable": "Ahora mismo no hay nadie disponible con este hábito para emparejarte. Invita a un amigo o únete a un pacto abierto",
             "buddyAlreadyInPact": "Ya estás en un pacto con este hábito",
-            "joinRequestCreatorOnly": "Solo quien creó este pacto puede responder a las solicitudes",
-            "joinRequesterAtCapacity": "Esa persona no puede añadir otro hábito ahora mismo, así que todavía no puede unirse"
+            "joinRequestCreatorOnly": "Solo quien creó este pacto puede responder a las solicitudes"
         },
         "habits": {
             "freeTierHabitLimitReached": "Las cuentas gratuitas pueden seguir {limit} hábitos a la vez. Archiva uno o desbloquea todo de por vida.",

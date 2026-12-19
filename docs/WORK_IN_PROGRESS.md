@@ -98,6 +98,11 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Open-pact approval held for capacity (2026-12-18)
+
+- [ ] After users-service and push-notifications-service deploy: on a handset with Friends with Habits, approve a join request from a free account at its habit limit. Check the requester gets the "You're approved — one step left" push in the Habits app (not Therr), sees the pact under invites, gets the paywall on Accept, and joins with the same Accept after archiving a habit. Check the creator sees the requester as invited.
+- [ ] After the niche/HABITS-general mobile change ships: the creator sees the "We let {name} know" info toast instead of "{name} joined your pact", and `habits_paywall_view` arrives with `source=open-pact-approved`.
+
 ## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)
 
 Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522.

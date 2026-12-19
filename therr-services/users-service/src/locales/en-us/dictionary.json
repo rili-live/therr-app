@@ -84,8 +84,7 @@
             "buddyBusy": "Lots of people are starting this habit right now. Try again in a moment",
             "buddyUnavailable": "Nobody on this habit is free to pair with you right now. Invite a friend, or join an open pact instead",
             "buddyAlreadyInPact": "You're already in a pact on this habit",
-            "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests",
-            "joinRequesterAtCapacity": "They can't take on another habit right now, so they can't join yet"
+            "joinRequestCreatorOnly": "Only the person who created this pact can answer join requests"
         },
         "habits": {
             "freeTierHabitLimitReached": "Free accounts can track {limit} habits at a time. Archive one, or unlock everything for life.",
