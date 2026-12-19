@@ -40,10 +40,26 @@ import { getGuide, IPostSection } from '../utilities/guideContent';
 // These are never SSR-rendered (AuthRoute redirects unauthenticated users).
 // Server-side: returns a no-op component (renders null). Client-side: React.lazy.
 // Same typeof window guard pattern used by SpacesMap (see ListSpaces.tsx).
+//
+// Each lazy route gets its own Suspense boundary instead of one around every route. A
+// boundary around the server-rendered pages (#3530) is hydrated in a later pass, so
+// Layout's mount update reached it first and React discarded the server markup
+// (error #421). Without one, those pages hydrate in a single pass.
 const NoopComponent: React.FC = () => null;
-const lazyLoad = (importFn: () => Promise<{ default: React.ComponentType<any> }>): React.ComponentType<any> => (
-    typeof window !== 'undefined' ? React.lazy(importFn) : NoopComponent
-);
+const lazyLoad = (importFn: () => Promise<{ default: React.ComponentType<any> }>): React.ComponentType<any> => {
+    if (typeof window === 'undefined') {
+        return NoopComponent;
+    }
+
+    const LazyComponent = React.lazy(importFn);
+    const SuspendedComponent = (props: any) => (
+        <React.Suspense fallback={<div className="view" />}>
+            <LazyComponent {...props} />
+        </React.Suspense>
+    );
+
+    return SuspendedComponent;
+};
 
 const CreateForum = lazyLoad(() => import('./CreateForum'));
 const EditGroup = lazyLoad(() => import('./EditGroup'));

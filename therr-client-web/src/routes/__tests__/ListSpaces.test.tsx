@@ -46,15 +46,11 @@ describe('ListSpaces', () => {
     const mockUpdateUserCoordinates = jest.fn();
 
     const buildInstance = (overrides: Record<string, any> = {}, urlSearch = '') => {
-        // Set window.location.search before constructing
-        Object.defineProperty(window, 'location', {
-            value: { search: urlSearch, origin: 'https://www.example.com' },
-            writable: true,
-            configurable: true,
-        });
-
+        // The query string comes from the router location, not window, so the server and
+        // the client's first render parse the same params (#3530)
         const props = {
             navigation: { navigate: mockNavigate },
+            routeLocation: { search: urlSearch },
             routeParams: { categorySlug: '', citySlug: '', pageNumber: '1' },
             geocodeLocation: mockGeocodeLocation,
             listSpaces: mockListSpaces,
