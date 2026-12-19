@@ -75,6 +75,10 @@ const setEmail = (value: string) => {
     (document.getElementById('ios-waitlist-email') as HTMLInputElement).value = value;
 };
 
+const SIGNUP_URL = `${API_BASE}/users-service/subscribers/signup`;
+const INTEREST_URL = `${API_BASE}/users-service/subscribers/ios-interest`;
+const callsTo = (fetchMock: jest.Mock, url: string) => fetchMock.mock.calls.filter((call) => call[0] === url);
+
 const flushPromises = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 
 const trackedEvents = (gtagMock: jest.Mock) => gtagMock.mock.calls
@@ -104,7 +108,7 @@ describe('habits landing iOS waitlist', () => {
             expect(trackedEvents(gtagMock)).toEqual([
                 { name: 'ios_interest_click', params: { app: 'habits', location: 'hero' } },
             ]);
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(callsTo(fetchMock, SIGNUP_URL)).toHaveLength(0);
         });
 
         it.each([
@@ -140,6 +144,39 @@ describe('habits landing iOS waitlist', () => {
         });
     });
 
+    describe('the server-side click (#3542)', () => {
+        it('posts the click with brand and location, and no email, as soon as the dialog opens', () => {
+            const attribution = { utmSource: 'instagram', landingPath: '/', surface: 'habits' };
+            window.sessionStorage.setItem('therrUserAcquisition', JSON.stringify(attribution));
+            mountAndRun();
+            click('closer-ios-cta');
+
+            const calls = callsTo(fetchMock, INTEREST_URL);
+            expect(calls).toHaveLength(1);
+            const [, options] = calls[0];
+            expect(options.method).toBe('POST');
+            expect(options.headers['x-brand-variation']).toBe('habits');
+            expect(JSON.parse(options.body)).toEqual({ location: 'closer', userAcquisition: attribution });
+        });
+
+        it('still opens the dialog when the request fails', async () => {
+            fetchMock.mockImplementation(() => Promise.reject(new Error('blocked')));
+            mountAndRun();
+            click('hero-ios-cta');
+            await flushPromises();
+
+            expect((document.getElementById('ios-modal') as HTMLElement).hidden).toBe(false);
+        });
+
+        it('still opens the dialog when fetch throws synchronously', () => {
+            fetchMock.mockImplementation(() => { throw new Error('no fetch'); });
+            mountAndRun();
+            click('hero-ios-cta');
+
+            expect((document.getElementById('ios-modal') as HTMLElement).hidden).toBe(false);
+        });
+    });
+
     describe('request shape', () => {
         it('posts to the subscribers endpoint with the waitlist flag and brand header', async () => {
             mountAndRun();
@@ -148,9 +185,9 @@ describe('habits landing iOS waitlist', () => {
             submit();
             await flushPromises();
 
-            const [url, options] = fetchMock.mock.calls[0];
+            const [url, options] = callsTo(fetchMock, SIGNUP_URL)[0];
 
-            expect(url).toBe(`${API_BASE}/users-service/subscribers/signup`);
+            expect(url).toBe(SIGNUP_URL);
             expect(options.method).toBe('POST');
             // Without this the row is indistinguishable from a general newsletter signup and
             // the waitlist cannot be queried at all.
@@ -172,7 +209,7 @@ describe('habits landing iOS waitlist', () => {
             submit();
             await flushPromises();
 
-            expect(JSON.parse(fetchMock.mock.calls[0][1].body).userAcquisition).toEqual(attribution);
+            expect(JSON.parse(callsTo(fetchMock, SIGNUP_URL)[0][1].body).userAcquisition).toEqual(attribution);
         });
 
         it('trims the address before sending it', async () => {
@@ -182,7 +219,7 @@ describe('habits landing iOS waitlist', () => {
             submit();
             await flushPromises();
 
-            expect(JSON.parse(fetchMock.mock.calls[0][1].body).email).toBe('streakqueen@example.com');
+            expect(JSON.parse(callsTo(fetchMock, SIGNUP_URL)[0][1].body).email).toBe('streakqueen@example.com');
         });
     });
 
@@ -232,7 +269,7 @@ describe('habits landing iOS waitlist', () => {
             click('hero-ios-cta');
             submit();
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(callsTo(fetchMock, SIGNUP_URL)).toHaveLength(0);
             expect((document.getElementById('ios-waitlist-error') as HTMLElement).hidden).toBe(false);
         });
 
@@ -242,7 +279,7 @@ describe('habits landing iOS waitlist', () => {
             setEmail('streakqueen');
             submit();
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(callsTo(fetchMock, SIGNUP_URL)).toHaveLength(0);
             expect((document.getElementById('ios-waitlist-error') as HTMLElement).textContent)
                 .toContain('email address');
         });
@@ -276,7 +313,7 @@ describe('habits landing iOS waitlist', () => {
             submit();
             await flushPromises();
 
-            expect(fetchMock).not.toHaveBeenCalled();
+            expect(callsTo(fetchMock, SIGNUP_URL)).toHaveLength(0);
             expect(trackedEvents(gtagMock).map((e) => e.name)).not.toContain('ios_waitlist_submit');
             // The bot is shown the same success a person sees, so it learns nothing.
             expect((document.getElementById('ios-waitlist-done') as HTMLElement).hidden).toBe(false);

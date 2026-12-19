@@ -3,6 +3,7 @@ import {
     getSubscriptionSettings,
     createFeedback,
     createSubscriber,
+    createIosInterestClick,
     updateSubscriptions,
 } from '../handlers/subscribers';
 
@@ -13,6 +14,8 @@ router.get('/preferences', getSubscriptionSettings);
 
 // CREATE
 router.post('/signup', createSubscriber);
+
+router.post('/ios-interest', createIosInterestClick);
 
 router.post('/send-feedback', createFeedback);
 
