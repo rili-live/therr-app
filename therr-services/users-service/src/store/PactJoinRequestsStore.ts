@@ -16,8 +16,23 @@ const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
  * `expired`: nobody answered in time, or the pact stopped being able to take anyone. Written only by
  * the digest (`expireStale`), so a request stops counting against the requester's
  * MAX_PENDING_JOIN_REQUESTS_PER_USER once it can no longer be answered.
+ *
+ * `awaiting_capacity`: the creator approved, but the requester had no free habit slot by then (it
+ * was checked when they asked, and they spent it in between). The approval is held as an ordinary
+ * pending invite (a `pact_members` row, which keeps their seat) and the requester is told. Accepting
+ * that invite moves the request to `approved`; it charges a full slot, not the guest seat an invite
+ * normally gets, because the request itself was gated that way. Declining moves it to `cancelled`.
+ * Unaccepted, the digest expires it after AWAITING_CAPACITY_HOLD_DAYS and withdraws the invite.
+ * See handlers/pactJoinRequests.ts § approveJoinRequest.
  */
-export type PactJoinRequestStatus = 'pending' | 'approved' | 'declined' | 'cancelled' | 'expired';
+export type PactJoinRequestStatus = 'pending' | 'approved' | 'declined' | 'cancelled' | 'expired' | 'awaiting_capacity';
+
+/** A held approval the digest expired; the caller withdraws the invite it stood for. */
+export interface IExpiredAwaitingCapacityRow {
+    id: string;
+    pactId: string;
+    requesterUserId: string;
+}
 
 /**
  * An open pact whose creator has gone quiet while someone waits to join it. See
@@ -363,14 +378,70 @@ export default class PactJoinRequestsStore {
         return this.db.write.query(queryString).then((response) => response.rows.map((row: any) => row.id));
     }
 
+    /** The approval held for this requester on this pact, if any (see `awaiting_capacity`). */
+    getAwaitingCapacityByPactAndRequester(pactId: string, requesterUserId: string): Promise<IPactJoinRequestRow | undefined> {
+        const queryString = knexBuilder
+            .from(PACT_JOIN_REQUESTS_TABLE_NAME)
+            .where({ pactId, requesterUserId, status: 'awaiting_capacity' })
+            .orderBy('respondedAt', 'desc')
+            .limit(1)
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Ends a held approval: `approved` once the requester accepts, `cancelled` if they decline.
+     * Conditional on it still being held, so it resolves once. `respondedAt` keeps the creator's
+     * answer time.
+     */
+    resolveAwaitingCapacity(id: string, status: 'approved' | 'cancelled'): Promise<IPactJoinRequestRow | undefined> {
+        const queryString = knexBuilder
+            .where({ id, status: 'awaiting_capacity' })
+            .update({ status, updatedAt: new Date() })
+            .into(PACT_JOIN_REQUESTS_TABLE_NAME)
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Expires every held approval the creator gave at or before `respondedBefore`, or on a pact
+     * that has stopped running, and returns them so the caller can withdraw the invite each held.
+     */
+    expireAwaitingCapacity(
+        respondedBefore: Date,
+        joinableStatuses: string[],
+        now: Date = new Date(),
+    ): Promise<IExpiredAwaitingCapacityRow[]> {
+        const notRunningPactIds = knexBuilder
+            .select('id')
+            .from(PACTS_TABLE_NAME)
+            .whereNotIn('status', joinableStatuses)
+            .orWhere('endDate', '<=', now);
+        const queryString = knexBuilder
+            .where('status', 'awaiting_capacity')
+            .andWhere((builder) => {
+                builder.where('respondedAt', '<=', respondedBefore)
+                    .orWhereIn('pactId', notRunningPactIds);
+            })
+            .update({ status: 'expired', updatedAt: now })
+            .into(PACT_JOIN_REQUESTS_TABLE_NAME)
+            .returning(['id', 'pactId', 'requesterUserId'])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
     /**
      * Puts an approval back to pending when joining failed after the request was claimed, so the
      * creator can try again rather than leaving a request that says "approved" for someone who
-     * never became a member.
+     * never became a member. `from` is the status the claim moved it to.
      */
-    revertApproval(id: string): Promise<IPactJoinRequestRow | undefined> {
+    revertApproval(id: string, from: 'approved' | 'awaiting_capacity' = 'approved'): Promise<IPactJoinRequestRow | undefined> {
         const queryString = knexBuilder
-            .where({ id, status: 'approved' })
+            .where({ id, status: from })
             .update({ status: 'pending', respondedAt: null, updatedAt: new Date() })
             .into(PACT_JOIN_REQUESTS_TABLE_NAME)
             .returning('*')

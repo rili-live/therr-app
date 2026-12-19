@@ -275,7 +275,11 @@ interface ICreateMessageConfig {
     // quiet to its waiting requesters (users-service helpers/openPactHandoff.ts). Copy only.
     // 'buddyMatched': the recipient was waiting for a pact buddy and has just been paired (users-service
     // handlers/pactBuddies.ts) — nobody approved anyone, so it gets its own title and body.
-    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched';
+    // 'awaitingCapacity' / 'awaitingCapacityStartLimit': the creator approved, but the recipient has no
+    // free habit slot, so the approval waits as an invite (users-service pactJoinRequests.ts §
+    // holdApprovalForCapacity). Not "you're in": the copy says what gets them in, per cap hit.
+    pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched'
+        | 'awaitingCapacity' | 'awaitingCapacityStartLimit';
     // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
     // and capped by users-service. Copy only.
     messagePreview?: string;
@@ -1456,12 +1460,16 @@ const createMessage = (
                 handoffFormerCreator: 'bodyHandoffFormerCreator',
                 handoffPartner: 'bodyHandoffPartner',
                 buddyMatched: 'bodyBuddyMatched',
+                awaitingCapacity: 'bodyAwaitingCapacity',
+                awaitingCapacityStartLimit: 'bodyAwaitingCapacityStartLimit',
             }[reason] || 'body';
             let titleKey = 'title';
             if (reason === 'handoffFormerCreator' || reason === 'handoffPartner') {
                 titleKey = 'titleNewHost';
             } else if (reason === 'buddyMatched') {
                 titleKey = 'titleBuddyMatched';
+            } else if (reason === 'awaitingCapacity' || reason === 'awaitingCapacityStartLimit') {
+                titleKey = 'titleAwaitingCapacity';
             }
             baseMessage = createNotificationMessage({
                 data: modifiedData,

@@ -1,6 +1,8 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { BrandVariations, HABITS_FREE_HABIT_LIMIT, PushNotifications } from 'therr-js-utilities/constants';
+import {
+    BrandVariations, HABITS_FREE_HABIT_LIMIT, Notifications, PushNotifications,
+} from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { runOpenPactHandoffPass } from '../../src/handlers/helpers/openPactHandoff';
 import { MAX_OPEN_PACT_MEMBERS } from '../../src/utilities/openPacts';
@@ -48,6 +50,9 @@ describe('open pacts — the handoff pass', () => {
     let createMember: sinon.SinonStub;
     let activatePact: sinon.SinonStub;
     let expireStale: sinon.SinonStub;
+    let expireHeld: sinon.SinonStub;
+    let withdrawInvite: sinon.SinonStub;
+    let markInviteRead: sinon.SinonStub;
     let getPendingByPact: sinon.SinonStub;
     let getUserConnections: sinon.SinonStub;
     const PARTNER = 'a0000000-0000-4000-8000-0000000000aa';
@@ -60,6 +65,7 @@ describe('open pacts — the handoff pass', () => {
         members = { [CREATOR]: { status: 'active', role: 'creator' } } as Record<string, any>,
         atCapacity = [] as string[],
         transferred = true,
+        heldExpired = [] as any[],
         // Everyone has been active this week unless listed here.
         quiet = [] as string[],
     }: any = {}) => {
@@ -95,6 +101,9 @@ describe('open pacts — the handoff pass', () => {
             .callsFake(async (userId: string) => (atCapacity.includes(userId) ? HABITS_FREE_HABIT_LIMIT : 0));
         sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(0);
         expireStale = sinon.stub(Store.pactJoinRequests, 'expireStale').resolves(['old-1', 'old-2']);
+        expireHeld = sinon.stub(Store.pactJoinRequests, 'expireAwaitingCapacity').resolves(heldExpired);
+        withdrawInvite = sinon.stub(Store.pactMembers, 'withdrawPendingInvite').resolves({} as any);
+        markInviteRead = sinon.stub(Store.notifications, 'markReadByAssociation').resolves([] as any);
         queuePush = sinon.stub().resolves('queued');
     };
 
@@ -399,6 +408,39 @@ describe('open pacts — the handoff pass', () => {
         expect(createdBefore.toISOString()).to.equal('2026-11-09T14:00:00.000Z');
         expect(statuses).to.deep.equal(['pending', 'active']);
         expect(expireStale.calledAfter(transferCreator)).to.equal(true);
+    });
+
+    it('withdraws the invite behind each approval held 7 days for the requester\'s capacity', async () => {
+        stub({
+            heldExpired: [
+                { id: 'held-1', pactId: PACT_ID, requesterUserId: FIRST },
+                { id: 'held-2', pactId: 'pact-2', requesterUserId: SECOND },
+            ],
+        });
+        const counters = await runOpenPactHandoffPass(queuePush, context, NOW);
+
+        expect(counters.heldApprovalsExpired).to.equal(2);
+        const [respondedBefore, statuses] = expireHeld.firstCall.args;
+        expect(respondedBefore.toISOString()).to.equal('2026-11-16T14:00:00.000Z');
+        expect(statuses).to.deep.equal(['pending', 'active']);
+        expect(withdrawInvite.getCalls().map((c) => c.args)).to.deep.equal([[PACT_ID, FIRST], ['pact-2', SECOND]]);
+        expect(markInviteRead.firstCall.args[1]).to.deep.include({
+            userId: FIRST, type: Notifications.Types.PACT_INVITATION, associationId: PACT_ID,
+        });
+    });
+
+    it('withdraws the remaining invites when one withdrawal fails', async () => {
+        stub({
+            heldExpired: [
+                { id: 'held-1', pactId: PACT_ID, requesterUserId: FIRST },
+                { id: 'held-2', pactId: 'pact-2', requesterUserId: SECOND },
+            ],
+        });
+        withdrawInvite.onFirstCall().rejects(new Error('db blip'));
+        const counters = await runOpenPactHandoffPass(queuePush, context, NOW);
+
+        expect(withdrawInvite.callCount).to.equal(2);
+        expect(counters.handoffErrors).to.equal(1);
     });
 
     it('still expires stale requests with the handoff switched off', async () => {

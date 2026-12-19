@@ -18,7 +18,8 @@ import {
     MAX_OPEN_PACT_MEMBERS,
     MAX_PENDING_JOIN_REQUESTS_PER_USER,
 } from '../utilities/openPacts';
-import { checkHabitCapacity } from './helpers/habitCapacity';
+import { checkHabitCapacity, IHabitCapacityDenial } from './helpers/habitCapacity';
+import { IPactJoinRequestRow } from '../store/PactJoinRequestsStore';
 import { activatePactMembership } from './helpers/pactMembership';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
@@ -336,6 +337,144 @@ const getPactJoinRequests: RequestHandler = async (req: any, res: any) => {
     }
 };
 
+/**
+ * The creator approved, but the requester has no free habit slot any more: they had one when they
+ * asked (requestToJoinPact checks), and spent it before the creator answered. Refusing would leave
+ * the creator a request they can only decline and the requester never knowing they were let in, so
+ * the approval is held instead:
+ *
+ *   - the request moves to `awaiting_capacity`, out of the creator's queue;
+ *   - the requester gets an ordinary pending invite (a `pact_members` row), which keeps their seat
+ *     and puts the pact in their invites, where Accept already exists on every build;
+ *   - they are told, once — the claim on the request is what makes it once, however many times the
+ *     creator taps Approve.
+ *
+ * Accepting goes through acceptPact, which charges a full slot for this invite (not an invite's
+ * guest seat — see there), so the paywall meets an at-limit requester at Accept, and the same tap
+ * lets them in once they upgrade or archive a habit. The digest withdraws a hold nobody accepted
+ * after AWAITING_CAPACITY_HOLD_DAYS (helpers/openPactHandoff.ts).
+ */
+const holdApprovalForCapacity = async (req: any, res: any, {
+    pact,
+    request,
+    existingMember,
+    capacityDenial,
+}: {
+    pact: any;
+    request: IPactJoinRequestRow;
+    existingMember: any;
+    capacityDenial: IHabitCapacityDenial;
+}) => {
+    const {
+        locale,
+        userId,
+        userName,
+        authorization,
+        whiteLabelOrigin,
+        brandVariation,
+    } = parseHeaders(req.headers);
+    const requesterUserId = request.requesterUserId;
+
+    const claimed = await Store.pactJoinRequests.resolvePending(request.id, 'awaiting_capacity');
+    if (!claimed) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.joinRequestNotFound'),
+            statusCode: 404,
+            errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+
+    try {
+        if (!existingMember) {
+            await Store.pactMembers.create({
+                pactId: pact.id,
+                userId: requesterUserId,
+                role: 'partner',
+                status: 'pending',
+            });
+        } else if (existingMember.status !== 'pending') {
+            // A past member (left, removed, declined) asking back in: invite them again.
+            await Store.pactMembers.updateByPactAndUser(pact.id, requesterUserId, { status: 'pending' });
+        }
+    } catch (err: any) {
+        await Store.pactJoinRequests.revertApproval(request.id, 'awaiting_capacity').catch(() => undefined);
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
+
+    const habitGoal = await Store.habitGoals.getById(pact.habitGoalId).catch(() => undefined);
+    const habitName = habitGoal?.name || '';
+
+    // The in-app invitation is what routes the requester to Accept, push or no push. Deferred into
+    // the promise because `createNotification` can throw synchronously on a bad brand.
+    Promise.resolve().then(() => Store.notifications.createNotification(brandVariation, {
+        userId: requesterUserId,
+        type: Notifications.Types.PACT_INVITATION,
+        associationId: pact.id,
+        isUnread: true,
+        messageLocaleKey: Notifications.MessageKeys.PACT_INVITATION,
+        messageParams: {
+            pactId: pact.id,
+            userId,
+            fromUserName: userName,
+            habitName,
+        },
+    })).catch((err) => {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error creating held pact join approval notification'],
+            traceArgs: { 'error.message': err?.message, pactId: pact.id },
+        });
+    });
+
+    // Which wall they hit decides what will get them in: archiving frees an active slot, but does
+    // nothing for the starts-per-window cap, so that copy must not suggest it.
+    const reason = capacityDenial.error === 'habit-start-limit-reached' ? 'awaitingCapacityStartLimit' : 'awaitingCapacity';
+    sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
+        authorization,
+        fromUser: { id: userId, userName },
+        locale,
+        toUserId: requesterUserId,
+        type: PushNotifications.Types.pactJoinApproved,
+        whiteLabelOrigin,
+        brandVariation,
+        pactId: pact.id,
+        habitName,
+        pactJoinApprovedReason: reason,
+    }, {
+        shouldSendPushNotification: true,
+        shouldSendEmail: false,
+    }).catch((err) => {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error sending held pact join approval notification'],
+            traceArgs: { 'error.message': err?.message, pactId: pact.id },
+        });
+    });
+
+    logSpan({
+        level: 'info',
+        messageOrigin: 'API_SERVER',
+        messages: ['Open pact approval held for requester capacity'],
+        traceArgs: {
+            pactId: pact.id,
+            requestId: request.id,
+            'capacity.reason': capacityDenial.error,
+        },
+    });
+
+    // 200, not an error: the creator's part is done. `awaitingCapacity` lets a client say so; a
+    // build that predates it treats this as an ordinary approval and refetches the pact, where the
+    // requester now shows as invited.
+    return res.status(200).send({
+        ...pact,
+        awaitingCapacity: true,
+        joinRequestStatus: claimed.status,
+    });
+};
+
 // UPDATE — the creator lets the requester in. From here they are an ordinary active member.
 const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
     const {
@@ -375,16 +514,18 @@ const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
             });
         }
 
-        // Checked against the requester, not the caller: it is their slot the join spends.
+        // Checked against the requester, not the caller: it is their slot the join spends. They had
+        // one when they asked; if they have spent it since, the approval is held rather than refused.
         if (!existingMember || existingMember.status !== 'active') {
             const capacityDenial = await checkHabitCapacity({ userId: requesterUserId, brandVariation, locale });
             if (capacityDenial) {
-                return handleHttpError({
-                    res,
-                    message: translate(locale, 'errorMessages.pacts.joinRequesterAtCapacity'),
-                    statusCode: 409,
-                    errorCode: ErrorCodes.BAD_REQUEST,
-                });
+                // Its own catch: a returned promise's rejection would skip this handler's.
+                return holdApprovalForCapacity(req, res, {
+                    pact,
+                    request,
+                    existingMember,
+                    capacityDenial,
+                }).catch((err: any) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
             }
         }
 
