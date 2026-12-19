@@ -32,7 +32,11 @@ const fakeStore = () => {
             return Promise.resolve(1);
         },
         exists: (key: string) => Promise.resolve(values[key] !== undefined ? 1 : 0),
-        set: (key: string, value: string, _mode: 'EX', seconds: number) => {
+        // Mirrors Redis `SET key value EX seconds [NX]`: with NX, answers null when the key exists.
+        set: (key: string, value: string, _mode: 'EX', seconds: number, condition?: 'NX') => {
+            if (condition === 'NX' && values[key] !== undefined) {
+                return Promise.resolve(null);
+            }
             values[key] = value;
             expiries[key] = seconds;
             return Promise.resolve('OK');
@@ -75,16 +79,19 @@ describe('getSmsSenderKey', () => {
     });
 });
 
+/** A distinct US number per index. */
+const numberN = (i: number) => `+1317555${String(1000 + i).padStart(4, '0')}`;
+
 describe('SMS sender flagging', () => {
     it('allows up to the threshold of unverified sends, then flags the client', async () => {
         const store = fakeStore();
 
         for (let i = 0; i < SMS_SENDER_FLAG_THRESHOLD; i += 1) {
-            expect(await recordUnverifiedSmsSend(store, '1.2.3.4')).to.equal(false); // eslint-disable-line no-await-in-loop
+            expect(await recordUnverifiedSmsSend(store, '1.2.3.4', numberN(i))).to.equal(false); // eslint-disable-line no-await-in-loop
         }
 
         expect(await isSmsSenderFlagged(store, '1.2.3.4')).to.equal(false);
-        expect(await recordUnverifiedSmsSend(store, '1.2.3.4')).to.equal(true);
+        expect(await recordUnverifiedSmsSend(store, '1.2.3.4', numberN(SMS_SENDER_FLAG_THRESHOLD))).to.equal(true);
         expect(await isSmsSenderFlagged(store, '1.2.3.4')).to.equal(true);
         expect(store.expiries[blockedSenderKey('1.2.3.4')]).to.equal(SMS_SENDER_BLOCK_SECONDS);
     });
@@ -93,28 +100,52 @@ describe('SMS sender flagging', () => {
         const store = fakeStore();
 
         for (let i = 0; i < SMS_SENDER_FLAG_THRESHOLD; i += 1) {
-            await recordUnverifiedSmsSend(store, '1.2.3.4'); // eslint-disable-line no-await-in-loop
+            await recordUnverifiedSmsSend(store, '1.2.3.4', numberN(i)); // eslint-disable-line no-await-in-loop
         }
         await clearUnverifiedSmsSends(store, '1.2.3.4');
 
-        expect(await recordUnverifiedSmsSend(store, '1.2.3.4')).to.equal(false);
+        expect(await recordUnverifiedSmsSend(store, '1.2.3.4', numberN(SMS_SENDER_FLAG_THRESHOLD))).to.equal(false);
     });
 
     it('counts clients separately', async () => {
         const store = fakeStore();
 
         for (let i = 0; i <= SMS_SENDER_FLAG_THRESHOLD; i += 1) {
-            await recordUnverifiedSmsSend(store, '1.2.3.4'); // eslint-disable-line no-await-in-loop
+            await recordUnverifiedSmsSend(store, '1.2.3.4', numberN(i)); // eslint-disable-line no-await-in-loop
         }
 
+        expect(await isSmsSenderFlagged(store, '1.2.3.4')).to.equal(true);
         expect(await isSmsSenderFlagged(store, '5.6.7.8')).to.equal(false);
     });
 
     it('never flags or counts an unidentifiable client', async () => {
         const store = fakeStore();
 
-        expect(await recordUnverifiedSmsSend(store, '')).to.equal(false);
+        expect(await recordUnverifiedSmsSend(store, '', '+13175551234')).to.equal(false);
         expect(await isSmsSenderFlagged(store, '')).to.equal(false);
         expect(Object.keys(store.values)).to.deep.equal([]);
+    });
+
+    it('does not flag a shared IPv4 address for repeated requests to the same number (#3131)', async () => {
+        const store = fakeStore();
+
+        for (let i = 0; i < SMS_SENDER_FLAG_THRESHOLD * 3; i += 1) {
+            expect(await recordUnverifiedSmsSend(store, '100.64.0.1', '+13175551234')).to.equal(false); // eslint-disable-line no-await-in-loop
+        }
+
+        expect(await isSmsSenderFlagged(store, '100.64.0.1')).to.equal(false);
+    });
+
+    it('counts each number once, in any dialect, and still flags a client texting many numbers', async () => {
+        const store = fakeStore();
+
+        await recordUnverifiedSmsSend(store, '100.64.0.1', '+13175551234');
+        await recordUnverifiedSmsSend(store, '100.64.0.1', '+1 317-555-1234');
+
+        for (let i = 1; i < SMS_SENDER_FLAG_THRESHOLD; i += 1) {
+            expect(await recordUnverifiedSmsSend(store, '100.64.0.1', numberN(i))).to.equal(false); // eslint-disable-line no-await-in-loop
+        }
+
+        expect(await recordUnverifiedSmsSend(store, '100.64.0.1', numberN(SMS_SENDER_FLAG_THRESHOLD))).to.equal(true);
     });
 });
