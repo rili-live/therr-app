@@ -766,8 +766,17 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
    GROUP BY 1 ORDER BY 2 DESC;
   ```
 
-  Note the click count in GA4 is the larger and more honest number — the email is optional in
-  both dialogs on purpose, so signups are a subset of demand, not a measure of it.
+  Signups are a subset of demand, not a measure of it: the email is optional in both dialogs
+  on purpose. The demand number is the click. GA4's `ios_interest_click` is **not** it: from
+  2026-09-14 to 2026-12-17 GA4 had a click for only 1 of the 5 waitlist signups (#3542). Since
+  #3542 both dialogs also record every opening in `main."iosInterestClicks"` (users-service, no
+  personal data), so read clicks there and treat GA4 as the lower bound:
+
+  ```sql
+  SELECT "brandVariation", location, date_trunc('day', "createdAt")::date AS day, count(*)
+    FROM main."iosInterestClicks"
+   GROUP BY 1, 2, 3 ORDER BY 3 DESC, 1, 2;
+  ```
 - [ ] **Decide what to do about the App Store badges on the other ~12 web pages.** Only the
   two landing pages were changed. `Login`, `ViewSpace`, `ViewEvent`, `ListSpaces`, `Forum`,
   `ViewGroup`, `CityPulse`, `InviteLanding`, `InviteLinkLanding`, `UnderConstruction` and
@@ -1219,6 +1228,14 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-19, /work-plan, #3542) **After the iOS-click logging deploys, confirm it records.**
+  The users-service migration `20261219000001_main.iosInterestClicks.js` creates the table on deploy.
+  Then: (1) open the iOS dialog once on habits.therr.com and once on www.therr.com, one of them with
+  `googletagmanager.com` blocked, and check both rows appear (`SELECT * FROM main."iosInterestClicks"
+  ORDER BY "createdAt" DESC LIMIT 5;` via `/prod-db`); (2) in a browser with no blocker, confirm the
+  www.therr.com click reaches GA4 property `549794383` in DebugView (the code path reads correctly;
+  it has never recorded an event there). After four weeks, compare the table against GA4 by host and
+  note the gap on #3542.
 - [ ] (2026-12-17, /work-plan, #3529) **After the comparison pages deploy, submit them to Google
   Search Console and re-check them.** Request indexing for `https://habits.therr.com/vs/habitshare`,
   `/vs/habitica`, `/es/vs/habitshare`, `/es/vs/habitica`, `/fr/vs/habitshare` and `/fr/vs/habitica`

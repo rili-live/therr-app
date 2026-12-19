@@ -6,6 +6,7 @@ import CampaignAdGroupsStore from './CampaignAdGroupsStore';
 import CampaignAssetsStore from './CampaignAssetsStore';
 import ConfigStore from './ConfigStore';
 import InterestsStore from './InterestsStore';
+import IosInterestClicksStore from './IosInterestClicksStore';
 import InvitesStore from './InvitesStore';
 import InviteCodesStore from './InviteCodesStore';
 import NotificationsStore from './NotificationsStore';
@@ -71,6 +72,8 @@ class Store {
     config: ConfigStore;
 
     subscribers: SubscribersStore;
+
+    iosInterestClicks: IosInterestClicksStore;
 
     socialSyncs: SocialSyncsStore;
 
@@ -189,6 +192,7 @@ class Store {
         this.userOrganizations = new UserOrganizationsStore(this.db);
         this.userGroups = new UserGroupsStore(this.db);
         this.subscribers = new SubscribersStore(this.db);
+        this.iosInterestClicks = new IosInterestClicksStore(this.db);
         this.socialSyncs = new SocialSyncsStore(this.db);
         // userLocations is passed so `create` can check an author is near the city their post
         // names before tagging it (see ThoughtsStore.getAuthorLocation). Must stay constructed
