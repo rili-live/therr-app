@@ -3256,6 +3256,8 @@
                 "closedToast": "Ton pacte n'accepte plus de nouvelles demandes",
                 "toggleError": "On n'a pas pu mettre à jour ce pacte. Réessaie.",
                 "approvedToast": "{name} s'est joint à ton pacte",
+                "approvedAwaitingCapacityTitle": "Approuvé",
+                "approvedAwaitingCapacityToast": "On a prévenu {name}. Cette personne se joindra dès qu'elle aura de la place pour une autre habitude.",
                 "answerError": "On n'a pas pu répondre à cette demande. Réessaie.",
                 "listTitle": "Pactes ouverts",
                 "listSubtitle": "Des pactes ouverts à de nouveaux partenaires. Demande à t'y joindre et la personne qui l'a créé décide.",
