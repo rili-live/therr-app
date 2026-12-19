@@ -1072,6 +1072,10 @@ describe('Users Handler', () => {
 describe('createUser — settingsBirthdate', () => {
     const BIRTHDATE = '1990-01-01';
 
+    // Each test stubs the same stores and SES again, so the previous test's stubs must go first.
+    beforeEach(() => sinon.restore());
+    afterEach(() => sinon.restore());
+
     const stubStores = () => {
         const userConnection = {
             read: { query: sinon.stub().resolves({ rows: [] }) },
