@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { BrandVariations } from 'therr-js-utilities/constants';
 import { quoteTableName } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import {
@@ -48,8 +49,12 @@ export interface IPactAwaitingHandoffRow {
 }
 
 // A creator's latest sign of life. `lastLoginAt` alone is not enough: the app stays signed in
-// through refresh tokens, which write nothing, so a daily user's last *login* can be months old.
-// A check-in (on any habit) or a message in this pact's chat is the activity that matters here.
+// through refresh tokens, so a daily user's last *login* can be months old. A refresh does bump the
+// session's brand `lastSeenAt` (at most once per UTC day, #3063), so the Habits entry of
+// `brandVariations` is the app-open signal; it is read for the habits brand only, because a pact is
+// a Habits thing and opening Therr says nothing about this pact. A check-in (on any habit) or a
+// message in this pact's chat also counts. A malformed or non-array `brandVariations` counts as no
+// entry rather than failing the digest's query.
 // Falls back to the account's creation, so a user with no activity at all is measured from signup.
 // `userAlias` names a row of main.users in the enclosing query; `pactIdSql` is the pact whose chat
 // counts. The same measure decides who has gone quiet and who may take a pact over, so a host is
@@ -59,6 +64,9 @@ const userLastActiveSql = (userAlias: string, pactIdSql: string) => {
     return 'GREATEST('
         + `${user}."createdAt", `
         + `COALESCE(${user}."lastLoginAt", ${user}."createdAt"), `
+        + 'COALESCE((SELECT MAX((bv->>\'lastSeenAt\')::timestamptz) FROM jsonb_array_elements('
+        + `CASE WHEN jsonb_typeof(${user}."brandVariations") = 'array' THEN ${user}."brandVariations" ELSE '[]'::jsonb END) AS bv`
+        + ` WHERE bv->>'brand' = '${BrandVariations.HABITS}' AND bv->>'lastSeenAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'), ${user}."createdAt"), `
         + `COALESCE((SELECT MAX(hc."createdAt") FROM ${HABIT_CHECKINS_TABLE_NAME} AS hc WHERE hc."userId" = ${user}."id"), ${user}."createdAt"), `
         + `COALESCE((SELECT MAX(pm."createdAt") FROM ${PACT_MESSAGES_TABLE_NAME} AS pm`
         + ` WHERE pm."pactId" = ${pactIdSql} AND pm."userId" = ${user}."id"), ${user}."createdAt")`
