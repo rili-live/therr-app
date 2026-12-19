@@ -65,6 +65,10 @@ declare -a PACKAGES=(
   # so these are lintable at all — before it, eslint aborted on them with "couldn't
   # find a configuration file".
   "_bin"
+  # Plain Node operator scripts. Each has an .eslintrc.js that reuses the _bin config (#3162).
+  "scripts/memory-distill"
+  "scripts/retention-report"
+  "scripts/run-ledger"
   "therr-api-gateway"
   "therr-services/push-notifications-service"
   "therr-services/maps-service"
