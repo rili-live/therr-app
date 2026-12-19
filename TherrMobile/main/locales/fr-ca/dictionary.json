@@ -2354,7 +2354,8 @@
                 "shareFailed": "Impossible de partager ce suivi. Réessayez plus tard.",
                 "save": "Enregistrer",
                 "addDetailPromptSavings": "Inscris ce que tu as épargné, et ajoute une note ou une photo si tu veux.",
-                "xpHint": "XP bonus : +{notePoints} pour une note, +{photoPoints} pour une photo. Les deux pour +{bothPoints}."
+                "xpHint": "XP bonus : +{notePoints} pour une note, +{photoPoints} pour une photo. Les deux pour +{bothPoints}.",
+                "pactCanSeePhoto": "Tes partenaires de pacte verront cette photo."
             },
             "feed": {
                 "emptyMessage": "Aucun suivi partagé pour l'instant. Partagez l'un des vôtres pour lancer le fil.",
@@ -2698,6 +2699,7 @@
             "emptySubtitle": "Les suivis apparaissent ici aussi. Encouragez-vous.",
             "checkedIn": "{name} a fait son suivi",
             "withPhoto": "📷 Photo comme preuve",
+            "proofPhotoAccessibility": "Photo du suivi de {name}",
             "you": "Toi",
             "partnerFallback": "Ton partenaire",
             "loadError": "Impossible de charger le clavardage",

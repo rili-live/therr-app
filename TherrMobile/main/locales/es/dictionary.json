@@ -2354,7 +2354,8 @@
                 "shareFailed": "No pudimos compartir este registro. Inténtalo más tarde.",
                 "save": "Guardar",
                 "addDetailPromptSavings": "Anota lo que ahorraste y agrega una nota o foto si quieres.",
-                "xpHint": "XP extra: +{notePoints} por una nota, +{photoPoints} por una foto. Haz ambas para +{bothPoints}."
+                "xpHint": "XP extra: +{notePoints} por una nota, +{photoPoints} por una foto. Haz ambas para +{bothPoints}.",
+                "pactCanSeePhoto": "Tus compañeros de pacto verán esta foto."
             },
             "feed": {
                 "emptyMessage": "Aún no hay registros compartidos. Comparte uno de los tuyos para empezar el feed.",
@@ -2698,6 +2699,7 @@
             "emptySubtitle": "Los check-ins también aparecen aquí. Anímense mutuamente.",
             "checkedIn": "{name} hizo check-in",
             "withPhoto": "📷 Foto de prueba",
+            "proofPhotoAccessibility": "Foto del check-in de {name}",
             "you": "Tú",
             "partnerFallback": "Tu compañero",
             "loadError": "No se pudo cargar el chat",
