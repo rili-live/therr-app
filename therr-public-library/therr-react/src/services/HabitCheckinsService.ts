@@ -37,6 +37,11 @@ export interface ICreateCheckinBody {
     difficultyRating?: number;
     proofMedias?: ICheckinProofMedia[];
     /**
+     * Send true only when the screen told the user their pact partners will see the photo.
+     * Without it the proof stays visible to its owner alone (#3160).
+     */
+    proofsVisibleToPact?: boolean;
+    /**
      * How much this check-in recorded: money put away on a `savings_goal` habit (major
      * units), or an amount in the goal's `amountUnit` on a measured habit. Always optional.
      *
