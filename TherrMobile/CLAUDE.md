@@ -217,6 +217,12 @@ copies drift apart.
 
 Font changes are native assets: they need a rebuild, not a Metro reload.
 
+**Emoji vs icons on the Habits screens (#3449).** A habit's own emoji, chat reactions and
+celebration animations stay emoji. A glyph that labels a number, a state or an empty list
+(streak badge and ladder, freeze pips, unread badge, empty states) renders through
+`components/Habits/HabitGlyph.tsx` — a FontAwesome 5 icon in a theme colour, hidden from
+screen readers. The full rule is in that file's header.
+
 Do **not** run it against `SSOFont.ttf` — those glyphs are fragments of layered
 multi-color logos whose bearings are load-bearing.
 

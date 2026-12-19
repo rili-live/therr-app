@@ -66,6 +66,7 @@ import {
 } from './pactState';
 import HabitsDashboardHeader from '../../components/Habits/HabitsDashboardHeader';
 import PactInviteBanner from '../../components/Habits/PactInviteBanner';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import EndedPactRenewRow from '../../components/Habits/EndedPactRenewRow';
 import type { PactGroupRowPosition } from '../../components/Habits/SentInviteCard';
 import OpenPactsEntryCard from '../../components/Habits/OpenPactsEntryCard';
@@ -2696,9 +2697,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         return (
             <View style={this.themeHabits.styles.emptyStateContainer}>
                 <View style={this.themeHabits.styles.emptyStateIconCircle}>
-                    <Text style={this.themeHabits.styles.emptyStateEmoji}>
-                        {isPacts ? '🤝' : '🎯'}
-                    </Text>
+                    <HabitGlyph name={isPacts ? 'handshake' : 'bullseye'} size={32} color={this.themeHabits.colors.brand} />
                 </View>
                 <Text style={this.themeHabits.styles.emptyStateTitle}>
                     {this.translate(titleKey)}

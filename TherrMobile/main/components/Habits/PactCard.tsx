@@ -11,6 +11,7 @@ import { formatUnreadCount } from '../../routes/Pacts/pactChatState';
 import { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
 import { BRAND_WHITE } from '../../styles/themes/brandConstants';
 import PopIn from '../Motion/PopIn';
+import HabitGlyph from './HabitGlyph';
 import PactTogetherBadge from './PactTogetherBadge';
 import usePactMoments from './usePactMoments';
 import { getPactInviteDetails } from './pactInviteDetails';
@@ -22,11 +23,14 @@ const localStyles = StyleSheet.create({
         paddingHorizontal: 8,
         borderRadius: 11,
         marginLeft: 8,
+        flexDirection: 'row',
+        alignItems: 'center',
     },
     unreadBadgeText: {
         fontSize: 12,
         fontWeight: '700',
         color: BRAND_WHITE,
+        marginLeft: 4,
     },
     // How often / starts / members on an invite awaiting an answer (#3461).
     inviteDetails: {
@@ -328,7 +332,8 @@ const PactCard: React.FC<IPactCardProps> = ({
                         accessibilityLabel={translate('pages.pactChat.unreadAccessibility', { count: pact.unreadMessageCount })}
                         style={[localStyles.unreadBadge, { backgroundColor: themeHabits.colors.brand }]}
                     >
-                        <Text style={localStyles.unreadBadgeText}>{`💬 ${unreadLabel}`}</Text>
+                        <HabitGlyph name="comment" size={11} color={BRAND_WHITE} />
+                        <Text style={localStyles.unreadBadgeText}>{unreadLabel}</Text>
                     </View>
                 )}
             </View>
