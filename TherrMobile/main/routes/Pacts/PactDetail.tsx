@@ -32,6 +32,7 @@ import { Button } from '../../components/BaseButton';
 import {
     AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, SavingsProgressCard,
 } from '../../components/Habits';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import PactTogetherBadge from '../../components/Habits/PactTogetherBadge';
 import { IPactMoments, PactMomentsObserver } from '../../components/Habits/usePactMoments';
 import { buildStyles } from '../../styles';
@@ -1071,7 +1072,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                 <View style={this.themeHabits.styles.pactComparisonContainer}>
                     <View style={this.themeHabits.styles.pactComparisonItem}>
                         <Text style={this.themeHabits.styles.pactComparisonValue}>
-                            {'🔥 '}{pact.currentPactStreak}
+                            <HabitGlyph name="fire" size={20} color={this.themeHabits.colors.brandingOrange} />
+                            {` ${pact.currentPactStreak}`}
                         </Text>
                         <Text style={this.themeHabits.styles.pactComparisonLabel}>
                             {this.translate('pages.pacts.pactStreak.currentLabel')}

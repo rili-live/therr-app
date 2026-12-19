@@ -242,9 +242,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             color: therrTheme.colors.brandingWhite,
             marginLeft: 4,
         },
-        streakBadgeEmoji: {
-            fontSize: 16,
-        },
         streakProgressContainer: {
             marginTop: 8,
         },
@@ -547,10 +544,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             borderColor: tint(therrTheme.colors.onSurface, 0.3),
             opacity: 0.5,
         },
-        streakFreezePipText: {
-            fontSize: 11,
-            lineHeight: 14,
-        },
         streakFreezeOverflowText: {
             fontFamily: therrFontFamily,
             fontSize: 11,
@@ -603,9 +596,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         streakBadgeTextCompact: {
             fontSize: fontSizes.xs,
         },
-        streakBadgeEmojiCompact: {
-            fontSize: fontSizes.sm,
-        },
         streakProgressRowCompact: {
             flexDirection: 'row',
             alignItems: 'center',
@@ -657,10 +647,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             width: 14,
             height: 14,
             borderWidth: 1,
-        },
-        streakFreezePipTextCompact: {
-            fontSize: 8,
-            lineHeight: 10,
         },
 
         // Habit Card
@@ -2466,9 +2452,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             backgroundColor: tint(therrTheme.colors.brand, 0.10),
             marginBottom: space.lg,
         },
-        emptyStateEmoji: {
-            fontSize: 32,
-        },
         emptyStateTitle: {
             fontFamily: therrFontFamily,
             fontSize: fontSizes.lg,
@@ -2719,9 +2702,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             justifyContent: 'center',
             backgroundColor: tint(therrTheme.colors.brand, 0.10),
             marginRight: space.md,
-        },
-        onboardingCardLeadingGlyph: {
-            fontSize: 20,
         },
 
         // Sticky onboarding footer
@@ -3019,7 +2999,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginTop: space.xs,
         },
         dailyStreakHeroGlyph: {
-            fontSize: 72,
             marginLeft: space.md,
         },
         dailyStreakCard: {
@@ -3045,9 +3024,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             flexDirection: 'row',
             alignItems: 'center',
             gap: space.md,
-        },
-        dailyStreakFreezeGlyph: {
-            fontSize: 36,
         },
         dailyStreakFreezeHeaderText: {
             flex: 1,
@@ -3131,7 +3107,6 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             position: 'absolute',
             top: -6,
             right: -6,
-            fontSize: 12,
         },
         dailyStreakLegend: {
             flexDirection: 'row',

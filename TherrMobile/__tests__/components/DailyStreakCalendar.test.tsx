@@ -68,7 +68,7 @@ describe('DailyStreakCalendar', () => {
 
     it('marks only frozen days with the snowflake', () => {
         const tree = render().toJSON();
-        const snowflakes = collect(tree, (node) => (node.children || []).includes('❄️'));
+        const snowflakes = collect(tree, (node) => node.props?.testID === 'habit-glyph-snowflake');
         expect(snowflakes).toHaveLength(1);
     });
 

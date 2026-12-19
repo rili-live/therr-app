@@ -15,6 +15,7 @@ import {
 } from '../Motion/motion';
 import { ITherrThemeColors } from '../../styles/themes';
 import { CadenceKind } from '../../routes/Pacts/cadenceOptions';
+import HabitGlyph, { getStreakGlyph } from './HabitGlyph';
 
 interface IStreakWidgetProps {
     streak: IStreak;
@@ -64,23 +65,9 @@ const localStyles = StyleSheet.create({
 /** Beyond this the pips stop being countable at a glance; the rest collapse into "+N". */
 const MAX_RENDERED_FREEZE_PIPS = 5;
 
-const FREEZE_GLYPH = '❄️'; // snowflake
-
 const getNextMilestone = (currentStreak: number): number | null => {
     const next = MILESTONES.find((m) => m > currentStreak);
     return next || null;
-};
-
-const getStreakEmoji = (currentStreak: number): string => {
-    if (currentStreak >= 365) {return '🏆';} // trophy
-    if (currentStreak >= 180) {return '💎';} // gem
-    if (currentStreak >= 90) {return '⭐';} // star
-    if (currentStreak >= 60) {return '🔥';} // fire
-    if (currentStreak >= 30) {return '💪';} // muscle
-    if (currentStreak >= 14) {return '🌟';} // glowing star
-    if (currentStreak >= 7) {return '✨';} // sparkles
-    if (currentStreak >= 3) {return '🚀';} // rocket
-    return '🌱'; // seedling
 };
 
 /**
@@ -129,12 +116,11 @@ const FreezePips = ({
                             : themeHabits.styles.streakFreezePipSpent,
                     ]}
                 >
-                    <Text style={[
-                        themeHabits.styles.streakFreezePipText,
-                        compact && themeHabits.styles.streakFreezePipTextCompact,
-                    ]}>
-                        {FREEZE_GLYPH}
-                    </Text>
+                    <HabitGlyph
+                        name="snowflake"
+                        size={compact ? 8 : 10}
+                        color={index < remaining ? themeHabits.colors.brand : themeHabits.colors.onSurface}
+                    />
                 </View>
             ))}
             {overflow > 0 && (
@@ -179,7 +165,7 @@ const StreakWidget: React.FC<IStreakWidgetProps> = ({
     const progress = nextMilestone
         ? (streak.currentStreak / nextMilestone) * 100
         : 100;
-    const emoji = streak.emoji || getStreakEmoji(streak.currentStreak);
+    const streakGlyph = getStreakGlyph(streak.currentStreak);
     const graceDaysRemaining = Math.max(streak.gracePeriodDays - streak.graceDaysUsed, 0);
     // Rendered whether or not any are left. The count only means something
     // alongside the rule it belongs to, and the moment the user most needs to
@@ -231,10 +217,11 @@ const StreakWidget: React.FC<IStreakWidgetProps> = ({
             compact && themeHabits.styles.streakBadgeCompact,
             badgePopStyle,
         ]}>
-            <Text style={[
-                themeHabits.styles.streakBadgeEmoji,
-                compact && themeHabits.styles.streakBadgeEmojiCompact,
-            ]}>{emoji}</Text>
+            <HabitGlyph
+                name={streakGlyph}
+                size={compact ? 12 : 15}
+                color={themeHabits.colors.brandingWhite}
+            />
             <CountUpText
                 value={streakCount.value}
                 finalValue={streak.currentStreak}

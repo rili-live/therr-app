@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import type { IDailyStreakCalendarDay } from 'therr-react/services';
 import { ITherrThemeColors } from '../../styles/themes';
 import { buildCalendarRows } from '../../routes/DailyStreak/calendarGrid';
+import HabitGlyph from './HabitGlyph';
 
 interface IDailyStreakCalendarProps {
     days: IDailyStreakCalendarDay[];
@@ -15,7 +16,6 @@ interface IDailyStreakCalendarProps {
 
 const DAYS_OF_WEEK_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
-const FREEZE_GLYPH = '❄️'; // snowflake
 
 /**
  * One month of the app-level daily streak ledger, Sunday-first like the per-habit calendar.
@@ -82,7 +82,12 @@ const DailyStreakCalendar: React.FC<IDailyStreakCalendarProps> = ({ days, themeH
                                         {dayOfMonth}
                                     </Text>
                                     {status === 'frozen' && (
-                                        <Text style={styles.dailyStreakDayFreezeBadge}>{FREEZE_GLYPH}</Text>
+                                        <HabitGlyph
+                                            name="snowflake"
+                                            size={10}
+                                            color={themeHabits.colors.brand}
+                                            style={styles.dailyStreakDayFreezeBadge}
+                                        />
                                     )}
                                 </View>
                             </View>

@@ -2354,7 +2354,8 @@
                 "shareFailed": "We couldn't share this check-in. Try again later.",
                 "save": "Save",
                 "addDetailPromptSavings": "Record what you saved, and add a note or photo if you like.",
-                "xpHint": "Bonus XP: +{notePoints} for a note, +{photoPoints} for a photo. Do both for +{bothPoints}."
+                "xpHint": "Bonus XP: +{notePoints} for a note, +{photoPoints} for a photo. Do both for +{bothPoints}.",
+                "pactCanSeePhoto": "Your pact partners will see this photo."
             },
             "feed": {
                 "emptyMessage": "No shared check-ins yet. Share one of yours to get the feed started.",
@@ -2698,6 +2699,7 @@
             "emptySubtitle": "Check-ins show up here too. Cheer each other on.",
             "checkedIn": "{name} checked in",
             "withPhoto": "📷 Photo proof",
+            "proofPhotoAccessibility": "Photo from {name}'s check-in",
             "you": "You",
             "partnerFallback": "Your partner",
             "loadError": "Couldn't load the chat",

@@ -114,6 +114,10 @@ export const CheckinDetail = ({
             && String(c.scheduledDate || '').slice(0, 10) === toLocalDateKey(new Date())),
     );
 
+    // Same check as the form's "your pact partners will see this photo" line, so what is sent
+    // always matches what was shown.
+    const isPactCheckin = !!existingCheckin?.pactId;
+
     const theme = useMemo(() => buildStyles(user.settings?.mobileThemeName), [user.settings?.mobileThemeName]);
     const themeHabits = useMemo(() => buildHabitStyles(user.settings?.mobileThemeName), [user.settings?.mobileThemeName]);
     const translate = useCallback(
@@ -227,6 +231,9 @@ export const CheckinDetail = ({
                 status: 'completed',
                 ...(hasNotesChange ? { notes: trimmedNotes } : {}),
                 proofMedias,
+                // Only when the form told the user their pact will see the photo (#3160). The
+                // service ignores it on a check-in with no pact.
+                ...(proofMedias && isPactCheckin ? { proofsVisibleToPact: true } : {}),
                 // Spread so the key is genuinely absent unless the amount changed. The POST
                 // upserts today's row and an explicit null clears an amount already logged
                 // today, so null is only sent when the user emptied a prefilled amount.
@@ -329,6 +336,7 @@ export const CheckinDetail = ({
                             amountUnit={amountUnit}
                             initialNotes={existingCheckin?.notes}
                             initialSavedAmount={existingCheckin?.savedAmount}
+                            photoVisibleToPact={isPactCheckin}
                             onChange={handleDraftChange}
                             translate={translate}
                             colors={theme.colors}

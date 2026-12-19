@@ -35,6 +35,7 @@ import BaseInput from '../../components/Input';
 import { Button } from '../../components/BaseButton';
 import TherrIcon from '../../components/TherrIcon';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
+import PactChatProofPhoto from '../../components/Habits/PactChatProofPhoto';
 import {
     DEFAULT_REACTION_OPTIONS,
     IChatListItem,
@@ -443,6 +444,12 @@ export const PactChat: React.FC<IPactChatProps> = ({
         );
     };
 
+    // Check-ins whose photo is on screen, so their card drops the "Photo proof" marker (#3160).
+    const [shownProofPhotos, setShownProofPhotos] = useState<Record<string, boolean>>({});
+    const onProofPhotoLoaded = useCallback((checkinId: string, isShowing: boolean) => {
+        setShownProofPhotos((current) => (current[checkinId] === isShowing ? current : { ...current, [checkinId]: isShowing }));
+    }, []);
+
     const renderItem = ({ item, index }: { item: IChatListItem; index: number }) => {
         const isMine = item.userId === viewerUserId;
         const authorName = isMine
@@ -464,11 +471,18 @@ export const PactChat: React.FC<IPactChatProps> = ({
                             {translate('pages.pactChat.checkedIn', { name: authorName })}
                             {habitLabel ? ` · ${habitLabel}` : ''}
                         </Text>
+                        {!!item.checkin?.hasProof && (
+                            <PactChatProofPhoto
+                                checkinId={item.id}
+                                accessibilityLabel={translate('pages.pactChat.proofPhotoAccessibility', { name: authorName })}
+                                onLoaded={(isShowing) => onProofPhotoLoaded(item.id, isShowing)}
+                            />
+                        )}
                         {!!item.checkin?.notes && (
                             <Text style={chatStyles.checkinNotes}>{item.checkin.notes}</Text>
                         )}
                         <Text style={chatStyles.checkinMeta}>
-                            {item.checkin?.hasProof ? `${translate('pages.pactChat.withPhoto')} · ` : ''}
+                            {item.checkin?.hasProof && !shownProofPhotos[item.id] ? `${translate('pages.pactChat.withPhoto')} · ` : ''}
                             {formatChatTime(item.createdAt, locale)}
                         </Text>
                     </Pressable>

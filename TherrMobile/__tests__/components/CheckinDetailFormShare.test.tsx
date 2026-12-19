@@ -193,4 +193,12 @@ describe('CheckinDetailForm — proof XP hint', () => {
         expect(params.photoPoints).toBeGreaterThan(params.notePoints);
         expect(params.bothPoints).toBe(params.notePoints + params.photoPoints);
     });
+
+    it('tells the user their pact will see the photo only on a pact check-in (#3160)', async () => {
+        const { component: solo } = await renderForm();
+        expect(hasText(solo, 'pages.habits.checkinProof.pactCanSeePhoto')).toBe(false);
+
+        const { component: pact } = await renderForm({ photoVisibleToPact: true });
+        expect(hasText(pact, 'pages.habits.checkinProof.pactCanSeePhoto')).toBe(true);
+    });
 });
