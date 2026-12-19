@@ -418,6 +418,31 @@ describe('open pacts — endpoints', () => {
                 expect(update.firstCall.args).to.deep.equal([PACT_ID, REQUESTER, { status: 'pending' }]);
             });
 
+            it('lets a direct invite stand instead of holding the request (#3555)', async () => {
+                stubAtCapacity({ member: { status: 'pending' } });
+                const update = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+                await new Promise((resolve) => { setImmediate(resolve); });
+
+                expect(result.statusCode).to.equal(200);
+                expect(result.body).to.include({ id: PACT_ID, awaitingCapacity: true, joinRequestStatus: 'approved' });
+                // Closed, not held: no awaiting_capacity row for acceptPact's gate or the digest's expiry.
+                expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
+                expect(resolvePending.calledWith(REQUEST_ID, 'awaiting_capacity')).to.equal(false);
+                // The invite is left exactly as the creator sent it.
+                expect(createMember.called).to.equal(false);
+                expect(update.called).to.equal(false);
+                expect(activateMember.called).to.equal(false);
+                expect(createNotification.called).to.equal(false);
+            });
+
+            it('answers 404 when a racing answer closed the request before the invite could win', async () => {
+                stubAtCapacity({ member: { status: 'pending' }, claimed: false });
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+                expect(result.statusCode).to.equal(404);
+            });
+
             it('tells nobody twice: a second tap finds the request already answered', async () => {
                 stubAtCapacity({ claimed: false });
                 const result = await call(approveJoinRequest, { userId: CREATOR, params });

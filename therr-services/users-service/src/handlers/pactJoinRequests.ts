@@ -475,6 +475,52 @@ const holdApprovalForCapacity = async (req: any, res: any, {
     });
 };
 
+/**
+ * The creator approved a requester who is at their habit limit but already holds a direct invite to
+ * this pact. The invite is the stronger of the two: it was sent on purpose, Accept on it gets an
+ * invite's guest seat (acceptPact), and nothing expires it. So the request is closed as approved
+ * without becoming a held approval — no `awaiting_capacity` row for acceptPact or the digest to
+ * find — and the invite is left exactly as it was. No new notification: the requester already has
+ * the invitation in-app.
+ */
+const letDirectInviteStand = async (req: any, res: any, {
+    pact,
+    request,
+}: {
+    pact: any;
+    request: IPactJoinRequestRow;
+}) => {
+    const { locale } = parseHeaders(req.headers);
+
+    const claimed = await Store.pactJoinRequests.resolvePending(request.id, 'approved');
+    if (!claimed) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.joinRequestNotFound'),
+            statusCode: 404,
+            errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+
+    logSpan({
+        level: 'info',
+        messageOrigin: 'API_SERVER',
+        messages: ['Open pact approval closed in favour of an existing direct invite'],
+        traceArgs: {
+            pactId: pact.id,
+            requestId: request.id,
+        },
+    });
+
+    // `awaitingCapacity` so the creator's client says the requester still has a step to take (they
+    // show as invited), rather than that they joined.
+    return res.status(200).send({
+        ...pact,
+        awaitingCapacity: true,
+        joinRequestStatus: claimed.status,
+    });
+};
+
 // UPDATE — the creator lets the requester in. From here they are an ordinary active member.
 const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
     const {
@@ -518,6 +564,14 @@ const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
         // one when they asked; if they have spent it since, the approval is held rather than refused.
         if (!existingMember || existingMember.status !== 'active') {
             const capacityDenial = await checkHabitCapacity({ userId: requesterUserId, brandVariation, locale });
+            if (capacityDenial && existingMember?.status === 'pending') {
+                // The creator already invited them directly (#3555). That invite carries an invite's
+                // guest seat and no hold expiry, so holding the request here would take both away:
+                // acceptPact would gate it as a held approval and the digest would withdraw it.
+                // Close the request instead and let the invite stand.
+                return letDirectInviteStand(req, res, { pact, request })
+                    .catch((err: any) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
+            }
             if (capacityDenial) {
                 // Its own catch: a returned promise's rejection would skip this handler's.
                 return holdApprovalForCapacity(req, res, {
