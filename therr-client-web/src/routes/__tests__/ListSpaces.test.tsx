@@ -402,4 +402,47 @@ describe('ListSpaces', () => {
             expect(geocodeFn).not.toHaveBeenCalled();
         });
     });
+
+    describe('page changes (componentDidUpdate)', () => {
+        // Every /locations route renders the same <ListSpaces />, so React keeps the instance and only
+        // routeParams change. A page that is not re-fetched here keeps showing the previous page's places.
+        const navigateBetween = (from: Record<string, string>, to: Record<string, string>) => {
+            const instance = buildInstance({ routeParams: to });
+            const searchSpy = jest.spyOn(instance, 'searchPaginatedSpaces').mockResolvedValue(undefined as any);
+            instance.componentDidUpdate({ ...instance.props, routeParams: from } as any);
+            return searchSpy;
+        };
+
+        it('re-fetches page 1 when going back from page 2 of a category (#3538)', () => {
+            const searchSpy = navigateBetween({ categorySlug: 'shops', pageNumber: '2' }, { categorySlug: 'shops' });
+            expect(searchSpy).toHaveBeenCalledTimes(1);
+            expect(searchSpy).toHaveBeenCalledWith(1);
+        });
+
+        it('re-fetches page 1 when going back from page 2 of a city category', () => {
+            const city = { citySlug: 'portland-or', categorySlug: 'restaurants' };
+            const searchSpy = navigateBetween({ ...city, pageNumber: '2' }, city);
+            expect(searchSpy).toHaveBeenCalledTimes(1);
+            expect(searchSpy).toHaveBeenCalledWith(1);
+        });
+
+        it('fetches the next page of a category and of the whole directory', () => {
+            expect(navigateBetween({ categorySlug: 'shops' }, { categorySlug: 'shops', pageNumber: '2' }))
+                .toHaveBeenCalledWith(2);
+            expect(navigateBetween({ categorySlug: '18' }, { categorySlug: '19' })).toHaveBeenCalledWith(19);
+            expect(navigateBetween({ categorySlug: '2' }, {})).toHaveBeenCalledWith(1);
+        });
+
+        it('re-fetches when only the city or category changes', () => {
+            expect(navigateBetween({ categorySlug: 'shops' }, { categorySlug: 'bars' })).toHaveBeenCalledWith(1);
+            expect(navigateBetween(
+                { citySlug: 'portland-or', categorySlug: 'bars' },
+                { citySlug: 'denver-co', categorySlug: 'bars' },
+            )).toHaveBeenCalledWith(1);
+        });
+
+        it('does not re-fetch when the page is unchanged', () => {
+            expect(navigateBetween({ categorySlug: 'shops' }, { categorySlug: 'shops' })).not.toHaveBeenCalled();
+        });
+    });
 });

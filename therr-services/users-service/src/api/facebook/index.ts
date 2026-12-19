@@ -1,6 +1,7 @@
 import {
     getMe,
     getMyAccounts,
+    getMyInstagramBusinessAccounts,
 } from './user';
 import {
     createAd,
@@ -18,6 +19,7 @@ export {
     // User
     getMe,
     getMyAccounts,
+    getMyInstagramBusinessAccounts,
 
     // Ads
     createAd,

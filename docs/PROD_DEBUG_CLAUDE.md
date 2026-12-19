@@ -51,7 +51,7 @@ content, or a data anomaly with no matching cluster error, add `--cloud-run` and
 _bin/prod-debug/collect-incident.sh --cloud-run
 ```
 
-Because these are **scheduled** — `ai-automator` every 5 days, `messaging-automator` twice a
+Because these are **scheduled** — `ai-automator` daily at 8am Central, `messaging-automator` twice a
 day, the habits digest at 9am Central — the default 30m window will essentially never contain
 one of their invocations. So this section does not go quiet on an empty window: per function
 it widens to `THERR_CLOUD_RUN_LOOKBACK` (default `30d`, the Cloud Logging `_Default` bucket

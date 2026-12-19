@@ -23,7 +23,8 @@ const youtubeApiKey = process.env.GOOGLE_MAPS_PLACES_SERVER_SIDE_API_KEY;
 
 const socialPlatformApis = {
     'facebook-instagram': {
-        getProfile: (params: { userId: string, accessToken: string }) => facebook.getMe(params.accessToken),
+        // Pages with their linked Instagram business account, not the user's own profile (getMe) (#3544)
+        getProfile: (params: { userId: string, accessToken: string }) => facebook.getMyInstagramBusinessAccounts(params.accessToken),
     },
     // Legacy
     // instagram: {
@@ -105,8 +106,11 @@ const extractPlatformProfileDetails = (platform: IPlatform, responseData) => {
         };
     }
     if (platform === 'facebook-instagram') {
-        const igProfile = responseData?.data[0]?.instagram_business_account || {};
-        const facebookProfile = responseData?.data[0] || {};
+        // The first page that has an Instagram business account linked, else the first page
+        const pages = Array.isArray(responseData?.data) ? responseData.data : [];
+        const page = pages.find((p) => p?.instagram_business_account) || pages[0] || {};
+        const igProfile = page.instagram_business_account || {};
+        const facebookProfile = page;
         return {
             platformUsername: igProfile.username || facebookProfile.id,
             platformUserId: igProfile.id || facebookProfile.id,
@@ -195,6 +199,21 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
         // TODO: Store response details in socialSyncs table
         const dbRecords: ICreateOrUpdateParams[] = [];
         const errors: any = {};
+        const deletePromises: Promise<void>[] = [];
+        // A platform whose row failed is reported in `errors`; the others are unaffected (#3520, #3541)
+        const reportFailure = (platform: string, action: 'save' | 'remove', error?: Error) => {
+            errors[platform] = { message: `Failed to ${action} this social account` };
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [`Failed to ${action} a social sync`],
+                traceArgs: {
+                    'error.message': error?.message,
+                    'socialSync.platform': platform,
+                    'user.id': userId,
+                },
+            });
+        };
         let instagramMedia = {};
         Object.keys(socialPlatformApis).forEach((platform, index) => {
             // NOTE: this is specific to twitter response object
@@ -211,13 +230,17 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
                         instagramMedia = responses[index]?.data?.media;
                     }
                     if (platform === 'facebook-instagram') {
-                        instagramMedia = responses[index]?.data?.data[0]?.instagram_business_account?.media;
+                        const pages = Array.isArray(responses[index]?.data?.data) ? responses[index].data.data : [];
+                        instagramMedia = pages.find((p) => p?.instagram_business_account)?.instagram_business_account?.media;
                     }
 
                     if (record.platformUsername) {
                         dbRecords.push(record);
                     } else if (platform) {
-                        Store.socialSyncs.deleteSync(userId, platform);
+                        // Always catch: an unhandled rejection exits the process (see index.ts)
+                        deletePromises.push(Store.socialSyncs.deleteSync(userId, platform)
+                            .then(() => undefined)
+                            .catch((error) => reportFailure(platform, 'remove', error)));
                     }
                 } else {
                     errors[platform] = responses[index].data?.errors;
@@ -225,7 +248,12 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
             }
         });
 
-        return Store.socialSyncs.createOrUpdateSyncs(dbRecords)
+        // Wait for the deletes so getSyncs cannot return a row that is being removed
+        return Promise.all(deletePromises)
+            .then(() => Store.socialSyncs.createOrUpdateSyncs(dbRecords))
+            .then(({ failures }) => {
+                failures.forEach(({ platform, error }) => reportFailure(platform, 'save', error));
+            })
             .then(() => Store.socialSyncs.getSyncs(userId)) // fetch all for user
             .then((results) => {
                 const mappedResults = getMappedSocialSyncResults(true, results);

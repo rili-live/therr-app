@@ -291,13 +291,33 @@ class CreateConnection extends React.Component<ICreateConnectionProps, ICreateCo
             return;
         }
 
+        this.setState({
+            prevConnReqError: '',
+            prevConnReqSuccess: '',
+        });
+
         return synceMobileContacts({
             storePermissions,
             user,
         }).then((result) => {
+            // A failed lookup (offline, server error) resolves with no matches. Opening the list anyway
+            // would show friends already on the app as people to invite, so say the lookup failed.
+            if (result?.isMatchingFailed) {
+                throw new Error('contacts-matching-failed');
+            }
             navigation.navigate('PhoneContacts', {
                 allContacts: result.contacts,
                 matchedUsers: result.matchedUsers,
+            });
+        }).catch((err) => {
+            console.log('Sync contacts error:', err);
+            this.setState({
+                prevConnReqError: this.translate(
+                    err?.message === 'permissions-denied'
+                        ? 'pages.createProfile.syncContacts.permissionsDenied'
+                        : 'pages.createProfile.syncContacts.errorMessage',
+                    {},
+                ),
             });
         });
     };
