@@ -363,9 +363,48 @@ const updateSubscriptions: RequestHandler = (req: any, res: any) => {
     }));
 };
 
+/**
+ * Where on a landing page the iOS dialog was opened from. Whitelisted by shape, not by value,
+ * so a new CTA needs no server change; anything else is stored as 'unknown' rather than refused,
+ * because the click itself is the number that matters.
+ */
+export const sanitizeIosInterestLocation = (raw: unknown): string => {
+    if (typeof raw !== 'string') {
+        return 'unknown';
+    }
+    const location = raw.trim().toLowerCase();
+    return /^[a-z0-9_-]{1,32}$/.test(location) ? location : 'unknown';
+};
+
+/**
+ * Records one opening of an iOS waitlist dialog (#3542). GA4's `ios_interest_click` misses most
+ * of these (blockers, privacy settings), so the landing pages also post here. Unauthenticated
+ * and rate limited at the gateway; stores no personal data. Answers 204 either way the insert
+ * goes once the request is valid: the page fires and forgets, and never waits on this.
+ */
+const createIosInterestClick: RequestHandler = (req: any, res: any) => {
+    const { brandVariation } = parseHeaders(req.headers);
+    const acquisition = toSubscriberAcquisition(req.body?.userAcquisition);
+    // The header is whatever the caller sent; only a known brand is stored.
+    const isKnownBrand = (Object.values(BrandVariations) as string[]).includes(brandVariation);
+
+    return Store.iosInterestClicks.create({
+        brandVariation: isKnownBrand ? brandVariation : BrandVariations.THERR,
+        location: sanitizeIosInterestLocation(req.body?.location),
+        ...(acquisition ? { acquisition: JSON.stringify(acquisition) } : {}),
+    })
+        .then(() => res.status(204).send())
+        .catch((err) => handleHttpError({
+            err,
+            res,
+            message: 'SQL:USER_ROUTES:ERROR',
+        }));
+};
+
 export {
     getSubscriptionSettings,
     createFeedback,
     createSubscriber,
+    createIosInterestClick,
     updateSubscriptions,
 };

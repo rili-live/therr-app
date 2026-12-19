@@ -49,6 +49,7 @@ import {
 import {
     sendFeedbackValidation,
     subscribersSignupValidation,
+    iosInterestClickValidation,
 } from './validation/subscribers';
 import { recordPushOpenValidation, updateNotificationValidation } from './validation/notifications';
 import {
@@ -68,6 +69,7 @@ import {
     multiInviteLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
+    iosInterestLimiter,
     emailPrecheckLimiter,
     handoffMintLimiter,
     pactMessageLimiter,
@@ -731,6 +733,13 @@ usersServiceRouter.post('/subscribers/send-feedback', authenticateOptional, feed
 // are a second writer to this endpoint and the table is the demand record, so the declared
 // validation is now actually enforced.
 usersServiceRouter.post('/subscribers/signup', subscribeAttemptLimiter, subscribersSignupValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+
+// The iOS waitlist dialogs on habits.therr.com and www.therr.com post each opening here, beside
+// GA4's ios_interest_click, which misses most of them (#3542). No auth and no personal data.
+usersServiceRouter.post('/subscribers/ios-interest', iosInterestLimiter, iosInterestClickValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
