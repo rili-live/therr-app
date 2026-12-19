@@ -1221,6 +1221,13 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-19, /work-plan, #3160) **After users-service deploys and the niche/HABITS-general build
+  carrying the pact-chat photo ships, check partner proof photos on two handsets.** Confirm the
+  migration ran: `SELECT count(*) FILTER (WHERE "isVisibleToPact") FROM habits.proofs` (0 before the
+  app ships). Then, in a pact, check in with a photo from the new build (the screen should say "Your
+  pact partners will see this photo"), wait about a minute for moderation, and open pact chat on the
+  partner's phone: the photo shows on the check-in card. A photo uploaded before the change, or from an
+  older build, must still show only the "Photo proof" marker.
 - [ ] (2026-12-17, /work-plan, #3529) **After the comparison pages deploy, submit them to Google
   Search Console and re-check them.** Request indexing for `https://habits.therr.com/vs/habitshare`,
   `/vs/habitica`, `/es/vs/habitshare`, `/es/vs/habitica`, `/fr/vs/habitshare` and `/fr/vs/habitica`
