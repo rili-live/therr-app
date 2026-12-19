@@ -63,6 +63,12 @@ interface ICheckinDetailFormProps {
     initialNotes?: string | null;
     /** The amount already saved on today's check-in, if any. Seeded like `initialNotes`. */
     initialSavedAmount?: number | null;
+    /**
+     * True when today's check-in belongs to a pact. Shows the line telling the user their
+     * partners will see the photo. The screen sends `proofsVisibleToPact` only when this line
+     * was on screen, so a photo is never shared with a pact the user was not told about (#3160).
+     */
+    photoVisibleToPact?: boolean;
     onChange: (draft: ICheckinDetailDraft) => void;
     translate: (key: string, params?: any) => string;
     colors: ITherrThemeColors;
@@ -103,6 +109,7 @@ const CheckinDetailForm: React.FC<ICheckinDetailFormProps> = ({
     amountUnit,
     initialNotes,
     initialSavedAmount,
+    photoVisibleToPact = false,
     onChange,
     translate,
     colors,
@@ -338,6 +345,11 @@ const CheckinDetailForm: React.FC<ICheckinDetailFormProps> = ({
                         </Pressable>
                     </View>
                 )}
+                {photoVisibleToPact ? (
+                    <Text style={[themeStyles.formBodyText, localStyles.shareHint]}>
+                        {translate('pages.habits.checkinProof.pactCanSeePhoto')}
+                    </Text>
+                ) : null}
             </View>
             {canShare ? (
                 <View style={localStyles.shareSection}>
