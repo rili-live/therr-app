@@ -1192,13 +1192,14 @@ describe('createUser — isTestUser', () => {
         .map((call: any[]) => call[0])
         .find((sql: string) => sql.includes('insert into "main"."users"'));
 
-    // Only the admin emails that name this test's signup. The email is fire-and-forget, so one
-    // started by an earlier test (or suite) can land on this test's SES stub (#3554).
+    // Only the admin emails about this test's own signup. The email is fire-and-forget, so one
+    // started by an earlier test (the birthdate suite above signs up a real user) can land on this
+    // test's SES stub after it is installed (#3554). The body names the new user by email, which
+    // keeps the count to this signup without waiting any longer.
     const adminSubjects = (ses: sinon.SinonStub, email: string): string[] => ses.args
-        .map((call: any[]) => call[0]?.Content?.Simple)
-        .filter((content: any) => content?.Subject?.Data?.startsWith('[New User]')
-            && String(content?.Body?.Html?.Data || '').toLowerCase().includes(email.toLowerCase()))
-        .map((content: any) => content.Subject.Data);
+        .filter((call: any[]) => JSON.stringify(call[0] || {}).toLowerCase().includes(email.toLowerCase()))
+        .map((call: any[]) => call[0]?.Content?.Simple?.Subject?.Data)
+        .filter((subject: string) => subject?.startsWith('[New User]'));
 
     // The admin email is fire-and-forget; let it reach the SES stub.
     const flush = () => new Promise((resolve) => { setTimeout(resolve, 20); });

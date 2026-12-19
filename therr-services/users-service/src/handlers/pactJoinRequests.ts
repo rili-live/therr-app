@@ -353,6 +353,10 @@ const getPactJoinRequests: RequestHandler = async (req: any, res: any) => {
  * guest seat — see there), so the paywall meets an at-limit requester at Accept, and the same tap
  * lets them in once they upgrade or archive a habit. The digest withdraws a hold nobody accepted
  * after AWAITING_CAPACITY_HOLD_DAYS (helpers/openPactHandoff.ts).
+ *
+ * Not used when the creator has already invited the requester directly: that invite keeps its guest
+ * seat and never expires, so approveJoinRequest closes the request behind it instead
+ * (closeRequestBehindInvite, #3555).
  */
 const holdApprovalForCapacity = async (req: any, res: any, {
     pact,
@@ -475,6 +479,50 @@ const holdApprovalForCapacity = async (req: any, res: any, {
     });
 };
 
+/**
+ * The creator approved a requester who has no free habit slot but already holds a pending invite to
+ * this pact, sent directly. The invite is the better of the two: Accept on it spends the invite's
+ * guest seat, and the digest never withdraws it. A held approval would turn it into a full-slot
+ * invite that expires (acceptPact reads the `awaiting_capacity` row, the digest withdraws it).
+ *
+ * So the request is closed as `approved`, nothing becomes `awaiting_capacity`, and the invite and
+ * its notification are left exactly as they were. No new push: the requester already has the
+ * invitation, and the held-approval copy ("free a slot") would be wrong for it.
+ */
+const closeRequestBehindInvite = async (res: any, {
+    pact,
+    request,
+    locale,
+}: {
+    pact: any;
+    request: IPactJoinRequestRow;
+    locale: string;
+}) => {
+    const claimed = await Store.pactJoinRequests.resolvePending(request.id, 'approved');
+    if (!claimed) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.joinRequestNotFound'),
+            statusCode: 404,
+            errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+
+    logSpan({
+        level: 'info',
+        messageOrigin: 'API_SERVER',
+        messages: ['Open pact approval closed behind an existing invite'],
+        traceArgs: { pactId: pact.id, requestId: request.id },
+    });
+
+    // `awaitingCapacity` still applies from the creator's side: the requester is invited, not in.
+    return res.status(200).send({
+        ...pact,
+        awaitingCapacity: true,
+        joinRequestStatus: claimed.status,
+    });
+};
+
 // UPDATE — the creator lets the requester in. From here they are an ordinary active member.
 const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
     const {
@@ -518,6 +566,13 @@ const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
         // one when they asked; if they have spent it since, the approval is held rather than refused.
         if (!existingMember || existingMember.status !== 'active') {
             const capacityDenial = await checkHabitCapacity({ userId: requesterUserId, brandVariation, locale });
+            if (capacityDenial && existingMember?.status === 'pending') {
+                // The creator already invited them directly. That invite carries a guest seat over
+                // the cap (acceptPact) and never expires with a hold, so holding this request would
+                // only take both away (#3555). Close the request and let the invite stand.
+                return closeRequestBehindInvite(res, { pact, request, locale })
+                    .catch((err: any) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
+            }
             if (capacityDenial) {
                 // Its own catch: a returned promise's rejection would skip this handler's.
                 return holdApprovalForCapacity(req, res, {
