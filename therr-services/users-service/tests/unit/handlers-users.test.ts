@@ -1188,8 +1188,13 @@ describe('createUser — isTestUser', () => {
         .map((call: any[]) => call[0])
         .find((sql: string) => sql.includes('insert into "main"."users"'));
 
-    const adminSubjects = (ses: sinon.SinonStub): string[] => ses.args
-        .map((call: any[]) => call[0]?.Content?.Simple?.Subject?.Data)
+    // Only this signup's admin email. It is fire-and-forget, so one started by an earlier
+    // `createUser` test (the birthdate suite above) can reach SES after the next test has
+    // installed its stub, and get counted there (#3554). The body names the new user by email.
+    const adminSubjects = (ses: sinon.SinonStub, email: string): string[] => ses.args
+        .map((call: any[]) => call[0]?.Content?.Simple)
+        .filter((content: any) => content?.Body?.Html?.Data?.toLowerCase().includes(email.toLowerCase()))
+        .map((content: any) => content?.Subject?.Data)
         .filter((subject: string) => subject?.startsWith('[New User]'));
 
     // The admin email is fire-and-forget; let it reach the SES stub.
@@ -1236,7 +1241,7 @@ describe('createUser — isTestUser', () => {
             const sql = insertSql(userConnection);
             expect(sql, 'no users INSERT was emitted').to.be.a('string');
             expect(sql).to.contain('"isTestUser"');
-            expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration (test account)']);
+            expect(adminSubjects(ses, body.email)).to.deep.equal(['[New User] New User Registration (test account)']);
         });
     });
 
@@ -1249,7 +1254,7 @@ describe('createUser — isTestUser', () => {
 
         expect(res.statusCode).to.equal(201);
         expect(insertSql(userConnection)).to.not.contain('isTestUser');
-        expect(adminSubjects(ses)).to.deep.equal(['[New User] New User Registration']);
+        expect(adminSubjects(ses, 'real.person@example.com')).to.deep.equal(['[New User] New User Registration']);
     });
 
     // An invite placeholder is created from the *inviter's* device, which says nothing about
