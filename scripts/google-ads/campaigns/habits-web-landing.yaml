@@ -106,6 +106,9 @@ ad_groups:
           - "recovery"
           - "addiction"
           - "12 step"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
     # ---------------------------------------------------------------------
     # Theme B — generic habit-tracker intent. The control. Much higher volume,
@@ -129,6 +132,9 @@ ad_groups:
           - "excel"
           - "printable"
           - "reddit"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
     # ---------------------------------------------------------------------
     # Theme C — the failure state the product is a remedy for. Highest intent,
@@ -149,6 +155,9 @@ ad_groups:
           - "book"
           - "podcast"
           - "atomic habits"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
 assets:
     # Responsive search ads: 3-15 headlines (<=30 chars), 2-4 descriptions
