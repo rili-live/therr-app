@@ -1,0 +1,3 @@
+What's new:
+• Approved someone for your open pact, but they're out of room for another habit? The app now tells you they'll join once they make space
+• If we can't check your contacts (say, you're offline), you'll see that and can try again, instead of a list of friends who are already here

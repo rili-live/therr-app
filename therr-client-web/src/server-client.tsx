@@ -36,6 +36,7 @@ import {
 import { buildGuideSchemas } from './utilities/guideJsonLd';
 import isShareableImageUri from './utilities/isShareableImageUri';
 import { buildLocationsPagePath, resolveLocationsPagination } from './utilities/locationsPagination';
+import serializeJsonLd from './utilities/serializeJsonLd';
 import { resolveSpaceCanonicalPath, spaceHasLocalizedContent } from './utilities/spaceLocaleCanonical';
 import {
     HabitsInviteLocaleCode,
@@ -91,6 +92,7 @@ import {
     matchHabitsComparePath,
 } from './utilities/habitsComparePages';
 import { HABITS_HOSTS, resolveAppleAppSiteAssociation, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
+import { buildSpaceMetaDescription, pruneEmptyJsonLdFields } from './utilities/spaceSeo';
 
 axios.defaults.baseURL = (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute;
 axios.defaults.headers['x-platform'] = 'desktop';
@@ -1574,8 +1576,8 @@ const renderThoughtView = (req, res, config, {
         authorName,
         authorId,
         thoughtCategory,
-        thoughtSchema: JSON.stringify(thoughtSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        thoughtSchema: serializeJsonLd(thoughtSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath: config.route,
         state,
@@ -1684,8 +1686,8 @@ const renderMomentView = (req, res, config, {
         metaImgAlt,
         metaImgWidth,
         metaImgHeight,
-        momentSchema: JSON.stringify(momentSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        momentSchema: serializeJsonLd(momentSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath,
         state,
@@ -1733,9 +1735,7 @@ const renderSpaceView = (req, res, config, {
     const spaceNameBase = space.notificationMsg || title;
     const locationParts = [space?.addressLocality, space?.addressRegion].filter(Boolean);
     const spaceTitle = locationParts.length > 0 ? `${spaceNameBase} in ${locationParts.join(', ')}` : spaceNameBase;
-    // eslint-disable-next-line prefer-template
-    const spaceDescription = `${space?.notificationMsg ? space.notificationMsg + ' - ' : ''}` + (space?.message || description).replace(/\\n/g, ' ')
-        .replace(/\\r/g, ' ').substring(0, 300);
+    const spaceDescription = buildSpaceMetaDescription(space, spaceNameBase, req.localeFromUrl || 'en-us');
     const spacePhoneNumber = space?.phoneNumber || '';
     const spaceCountry = space?.region || '';
     const spaceAddressLocality = space?.addressLocality || '';
@@ -1761,15 +1761,16 @@ const renderSpaceView = (req, res, config, {
         });
     }
 
-    // Use the cacheable api-gateway media endpoint when image is public otherwise fallback to signed url
-    const mediaPath = (space.medias?.[0]?.path);
-    const mediaType = (space.medias?.[0]?.type);
-    const spaceMediaUri = mediaPath && mediaType === Content.mediaTypes.USER_IMAGE_PUBLIC
-        ? getUserContentUri(space?.medias?.[0], 600, 600)
-        : content?.media?.[mediaPath];
-
-    if (isShareableImageUri(spaceMediaUri)) {
-        metaImgUrl = spaceMediaUri;
+    if (schemaImages.length) {
+        // The first usable public photo, even when the first media is not one (#3530)
+        [metaImgUrl] = schemaImages;
+    } else {
+        // Otherwise the first media's signed url, when it is an image crawlers can read
+        const mediaPath = (space.medias?.[0]?.path);
+        const signedMediaUri = mediaPath ? content?.media?.[mediaPath] : undefined;
+        if (isShareableImageUri(signedMediaUri)) {
+            metaImgUrl = signedMediaUri;
+        }
     }
 
     // Map category to schema.org type
@@ -1799,9 +1800,10 @@ const renderSpaceView = (req, res, config, {
         '@context': 'https://schema.org',
         '@type': schemaType,
         name: spaceNameBase,
-        image: schemaImages.length > 0 ? schemaImages : (metaImgUrl || ''),
-        priceRange: '$'.repeat(spacePriceRange || 2),
-        telephone: spacePhoneNumber || '',
+        image: schemaImages.length > 0 ? schemaImages : metaImgUrl,
+        // Only when known: a default would state a price range the place may not have
+        priceRange: spacePriceRange ? '$'.repeat(spacePriceRange) : undefined,
+        telephone: spacePhoneNumber,
         address: {
             '@type': 'PostalAddress',
             streetAddress: spaceAddressStreet,
@@ -1810,7 +1812,7 @@ const renderSpaceView = (req, res, config, {
             addressRegion: spaceAddressRegion,
             postalCode: spacePostalCode,
         },
-        url: spaceWebsiteUrl || '',
+        url: spaceWebsiteUrl,
         servesCuisine: spaceFoodGenre,
     };
 
@@ -1839,7 +1841,7 @@ const renderSpaceView = (req, res, config, {
         };
     }
 
-    spaceSchema.openingHours = space?.openingHours?.schema || [];
+    spaceSchema.openingHours = space?.openingHours?.schema;
 
     if (space?.reviews) {
         spaceSchema.review = space?.reviews.slice(0, 10).map((review) => ({
@@ -1940,7 +1942,7 @@ const renderSpaceView = (req, res, config, {
                 },
             })),
         };
-        faqSchemaStr = JSON.stringify(faqSchema);
+        faqSchemaStr = serializeJsonLd(faqSchema);
     }
 
     return res.render(routeView, {
@@ -1958,8 +1960,9 @@ const renderSpaceView = (req, res, config, {
         spaceLatitude,
         spaceLongitude,
         spaceAddressReadable,
-        spaceSchema: JSON.stringify(spaceSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        // Fields we do not know are left out rather than sent empty
+        spaceSchema: serializeJsonLd(pruneEmptyJsonLdFields(spaceSchema)),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         faqSchema: faqSchemaStr,
         markup,
         routePath,
@@ -2121,8 +2124,8 @@ const renderEventView = (req, res, config, {
         eventLatitude,
         eventLongitude,
         eventAddressReadable,
-        eventSchema: JSON.stringify(eventSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        eventSchema: serializeJsonLd(eventSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath,
         state,
@@ -2219,8 +2222,8 @@ const renderUserView = (req, res, config, {
         metaImgWidth,
         metaImgHeight,
         twitterCreator,
-        userSchema: JSON.stringify(userSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        userSchema: serializeJsonLd(userSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath,
         state,
@@ -2530,11 +2533,11 @@ const renderLocationsView = (req, res, config, {
     return res.render(routeView, {
         title,
         description,
-        itemListSchema: JSON.stringify(itemListSchema),
-        searchActionSchema: JSON.stringify(searchActionSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
-        localDirectorySchema: localDirectorySchema ? JSON.stringify(localDirectorySchema) : '',
-        faqSchema: landingFaqSchema ? JSON.stringify(landingFaqSchema) : '',
+        itemListSchema: serializeJsonLd(itemListSchema),
+        searchActionSchema: serializeJsonLd(searchActionSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
+        localDirectorySchema: localDirectorySchema ? serializeJsonLd(localDirectorySchema) : '',
+        faqSchema: landingFaqSchema ? serializeJsonLd(landingFaqSchema) : '',
         introParagraph,
         prevPage,
         nextPage,
@@ -2679,10 +2682,10 @@ const renderCityPulseView = (req, res, config, {
         title,
         description,
         cityName: cityEntry?.name || '',
-        citySchema: JSON.stringify(citySchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
-        itemListSchema: itemListSchema ? JSON.stringify(itemListSchema) : '',
-        touristDestinationSchema: touristDestinationSchema ? JSON.stringify(touristDestinationSchema) : '',
+        citySchema: serializeJsonLd(citySchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
+        itemListSchema: itemListSchema ? serializeJsonLd(itemListSchema) : '',
+        touristDestinationSchema: touristDestinationSchema ? serializeJsonLd(touristDestinationSchema) : '',
         geoPosition,
         geoPlacename,
         geoRegion,
@@ -2848,8 +2851,8 @@ const renderPublicListView = (req, res, config, { markup, state }, initialState,
         description,
         listName: list.name,
         robotsNoindex,
-        itemListSchema: JSON.stringify(itemListSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        itemListSchema: serializeJsonLd(itemListSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath,
         state,
@@ -2938,8 +2941,8 @@ const renderGroupView = (req, res, config, {
         title: groupTitle,
         description: groupDescription,
         metaImgUrl,
-        groupSchema: JSON.stringify(groupSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        groupSchema: serializeJsonLd(groupSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath,
         state,
@@ -2983,8 +2986,8 @@ const renderHubCitiesView = (req, res, config, { markup, state }, localeVars) =>
     return res.render('hub', {
         title: config.head.title,
         description: config.head.description,
-        itemListSchema: JSON.stringify(itemListSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        itemListSchema: serializeJsonLd(itemListSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath: config.route,
         state,
@@ -3030,8 +3033,8 @@ const renderHubCategoriesView = (req, res, config, { markup, state }, localeVars
     return res.render('hub', {
         title: config.head.title,
         description: config.head.description,
-        itemListSchema: JSON.stringify(itemListSchema),
-        breadcrumbSchema: JSON.stringify(breadcrumbSchema),
+        itemListSchema: serializeJsonLd(itemListSchema),
+        breadcrumbSchema: serializeJsonLd(breadcrumbSchema),
         markup,
         routePath: config.route,
         state,
@@ -3074,8 +3077,8 @@ const renderHomeView = (req, res, config, { markup, state }, localeVars) => {
     return res.render(config.view, {
         title: config.head.title,
         description: config.head.description,
-        organizationSchema: JSON.stringify(organizationSchema),
-        websiteSchema: JSON.stringify(websiteSchema),
+        organizationSchema: serializeJsonLd(organizationSchema),
+        websiteSchema: serializeJsonLd(websiteSchema),
         markup,
         routePath: config.route,
         state,
@@ -3250,21 +3253,44 @@ routeConfig.forEach((config) => {
         Promise.all(promises).then(() => {
             const localePrefix = req.localePrefix || '';
             const envVars = globalConfig[process.env.NODE_ENV] || globalConfig.production;
-            const markup = ReactDOMServer.renderToString(
+            const renderMarkup = (shouldServerRenderContent: boolean) => ReactDOMServer.renderToString(
                 <GoogleOAuthProvider clientId={envVars.googleOAuth2WebClientId}>
                     <MantineProvider theme={mantineTheme} defaultColorScheme={colorScheme}>
                         <Provider store={store}>
                             <StaticRouter
-                                location={req.url}
+                                // The locale middleware strips the prefix from req.url, but the
+                                // router expects it under its basename, as the browser's URL has
+                                // it. Without it, /es and /fr pages rendered no markup at all.
+                                location={`${localePrefix}${req.url}`}
                                 basename={localePrefix || undefined}
                                 future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
                             >
-                                <Layout />
+                                <Layout shouldServerRenderContent={shouldServerRenderContent} />
                             </StaticRouter>
                         </Provider>
                     </MantineProvider>
                 </GoogleOAuthProvider>,
             );
+
+            let markup;
+            try {
+                markup = renderMarkup(true);
+            } catch (renderError: any) {
+                // A route body that throws on the server (#3530) must not take the page down. Serve
+                // it the way it was before the body was server-rendered: header only, with the
+                // client rendering the rest.
+                printLogs({
+                    level: 'error',
+                    messageOrigin: 'SERVER_CLIENT',
+                    messages: 'Failed to server-render route content; serving the header only',
+                    tracer: beeline,
+                    traceArgs: {
+                        errorMessage: renderError?.message,
+                        path: req.path,
+                    },
+                });
+                markup = renderMarkup(false);
+            }
 
             // This gets the initial state created after all dispatches are called in fetchData
             Object.assign(initialState, store.getState());

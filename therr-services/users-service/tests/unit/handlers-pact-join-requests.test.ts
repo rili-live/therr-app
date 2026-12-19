@@ -356,13 +356,129 @@ describe('open pacts — endpoints', () => {
             expect(resolvePending.called).to.equal(false);
         });
 
-        it('keeps the request waiting when the requester has no free habit slot', async () => {
-            stub({ activeHabitCount: HABITS_FREE_HABIT_LIMIT });
+        it('makes a requester who already has a direct invite a member when they have room', async () => {
+            stub({ member: { status: 'pending' } });
             const result = await call(approveJoinRequest, { userId: CREATOR, params });
 
-            expect(result.statusCode).to.equal(409);
-            expect(resolvePending.called).to.equal(false);
+            expect(result.statusCode).to.equal(200);
+            expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
             expect(createMember.called).to.equal(false);
+            expect(activateMember.getCalls().map((c) => c.args[1])).to.include(REQUESTER);
+        });
+
+        describe('when the requester has no free habit slot any more', () => {
+            let createNotification: sinon.SinonStub;
+
+            const stubAtCapacity = (overrides: any = {}) => {
+                stub({ activeHabitCount: HABITS_FREE_HABIT_LIMIT, ...overrides });
+                resolvePending.callsFake(async (id: string, status: string) => (overrides.claimed === false
+                    ? undefined
+                    : {
+                        id, pactId: PACT_ID, requesterUserId: REQUESTER, status,
+                    }));
+                createNotification = sinon.stub(Store.notifications, 'createNotification').resolves({} as any);
+            };
+
+            it('holds the approval as an invite instead of refusing it', async () => {
+                stubAtCapacity();
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+                await new Promise((resolve) => { setImmediate(resolve); });
+
+                expect(result.statusCode).to.equal(200);
+                expect(result.body).to.include({ id: PACT_ID, awaitingCapacity: true, joinRequestStatus: 'awaiting_capacity' });
+                expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'awaiting_capacity']);
+                // A pending member row: it holds the seat and is what Accept answers.
+                expect(createMember.firstCall.args[0]).to.include({
+                    pactId: PACT_ID, userId: REQUESTER, role: 'partner', status: 'pending',
+                });
+                expect(activateMember.called).to.equal(false);
+                expect(activatePact.called).to.equal(false);
+            });
+
+            it('tells the requester in-app, as an invitation they can accept', async () => {
+                stubAtCapacity();
+                await call(approveJoinRequest, { userId: CREATOR, params });
+                await new Promise((resolve) => { setImmediate(resolve); });
+
+                const [brand, notification] = createNotification.firstCall.args;
+                expect(brand).to.equal('habits');
+                expect(notification).to.include({
+                    userId: REQUESTER,
+                    type: Notifications.Types.PACT_INVITATION,
+                    associationId: PACT_ID,
+                });
+                expect(notification.messageParams).to.include({ fromUserName: 'creator_name', habitName: 'Read' });
+            });
+
+            it('pays no join XP until they actually join', async () => {
+                stubAtCapacity();
+                const incrementPoints = sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([] as any);
+                await call(approveJoinRequest, { userId: CREATOR, params });
+
+                expect(incrementPoints.called).to.equal(false);
+            });
+
+            it('invites a past member back rather than creating a second row', async () => {
+                stubAtCapacity({ member: { status: 'left' } });
+                const update = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+                expect(result.statusCode).to.equal(200);
+                expect(createMember.called).to.equal(false);
+                expect(update.firstCall.args).to.deep.equal([PACT_ID, REQUESTER, { status: 'pending' }]);
+            });
+
+            // #3555: a direct invite carries a guest seat and never expires; a hold would take both.
+            describe('and the creator has already invited them directly', () => {
+                it('closes the request and leaves the invite standing, instead of holding it', async () => {
+                    stubAtCapacity({ member: { status: 'pending' } });
+                    const update = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
+                    const result = await call(approveJoinRequest, { userId: CREATOR, params });
+                    await new Promise((resolve) => { setImmediate(resolve); });
+
+                    expect(result.statusCode).to.equal(200);
+                    expect(result.body).to.include({ id: PACT_ID, awaitingCapacity: true, joinRequestStatus: 'approved' });
+                    // Never `awaiting_capacity`: acceptPact would then deny the guest seat, and the
+                    // digest would withdraw the invite after the hold period.
+                    expect(resolvePending.callCount).to.equal(1);
+                    expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
+                    expect(createMember.called).to.equal(false);
+                    expect(update.called).to.equal(false);
+                    expect(activateMember.called).to.equal(false);
+                    expect(activatePact.called).to.equal(false);
+                    expect(createNotification.called).to.equal(false);
+                });
+
+                it('answers 404 when a racing answer already resolved the request', async () => {
+                    stubAtCapacity({ member: { status: 'pending' }, claimed: false });
+                    const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+                    expect(result.statusCode).to.equal(404);
+                    expect(activateMember.called).to.equal(false);
+                });
+            });
+
+            it('tells nobody twice: a second tap finds the request already answered', async () => {
+                stubAtCapacity({ claimed: false });
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+                await new Promise((resolve) => { setImmediate(resolve); });
+
+                expect(result.statusCode).to.equal(404);
+                expect(createMember.called).to.equal(false);
+                expect(createNotification.called).to.equal(false);
+            });
+
+            it('puts the request back to pending when the invite cannot be written', async () => {
+                stubAtCapacity();
+                createMember.rejects(new Error('db down'));
+                const revert = sinon.stub(Store.pactJoinRequests, 'revertApproval').resolves(undefined);
+
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+                expect(result.statusCode).to.equal(500);
+                expect(revert.firstCall.args).to.deep.equal([REQUEST_ID, 'awaiting_capacity']);
+                expect(createNotification.called).to.equal(false);
+            });
         });
 
         it('joins nobody when a racing answer already resolved the request', async () => {

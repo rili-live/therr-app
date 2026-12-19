@@ -546,6 +546,12 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
             storePermissions,
             user,
         }).then((result) => {
+            // A failed lookup (offline, server error) resolves with no matches. Listing every contact as
+            // someone to invite would put friends already on the app in that list, so treat it as an error
+            // and leave the step open for a retry.
+            if (result?.isMatchingFailed) {
+                throw new Error('contacts-matching-failed');
+            }
             // Recorded before navigating so the profile checklist and the
             // people list both see the step as done on their next read.
             markContactsSynced(user.details?.id);

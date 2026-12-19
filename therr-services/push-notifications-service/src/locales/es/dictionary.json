@@ -232,7 +232,10 @@
       "bodyHandoffFormerCreator": "Alguien pidió unirse a tu pacto de {habitName} durante una semana sin registros tuyos, así que ahora lo organiza {userName}. Sigue abierto: pide unirte de nuevo cuando quieras.",
       "bodyHandoffPartner": "{userName} organiza ahora tu pacto de {habitName}. Nada más cambia: sigue registrando tu avance.",
       "titleBuddyMatched": "¡Ya tienes compañero de pacto!",
-      "bodyBuddyMatched": "{userName} también empezó {habitName} y ahora están emparejados. Salúdale en el chat del pacto y registra tu progreso hoy."
+      "bodyBuddyMatched": "{userName} también empezó {habitName} y ahora están emparejados. Salúdale en el chat del pacto y registra tu progreso hoy.",
+      "titleAwaitingCapacity": "Te aprobaron: falta un paso",
+      "bodyAwaitingCapacity": "{userName} aceptó tu solicitud para su pacto de {habitName}. Llegaste a tu límite de hábitos gratis: mejora tu plan o archiva un hábito y luego acepta la invitación para unirte.",
+      "bodyAwaitingCapacityStartLimit": "{userName} aceptó tu solicitud para su pacto de {habitName}. Ya usaste tus inicios de hábitos gratis por ahora: mejora tu plan y luego acepta la invitación para unirte."
     },
     "openPactSuggestion": {
       "title": "¿Sigues esperando a un compañero?",

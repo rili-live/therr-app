@@ -232,7 +232,10 @@
       "bodyHandoffFormerCreator": "Someone asked to join your {habitName} pact during a week with no check-ins from you, so {userName} hosts it now. It's still open — ask to join again anytime.",
       "bodyHandoffPartner": "{userName} hosts your {habitName} pact now. Nothing else changes — keep checking in.",
       "titleBuddyMatched": "You've got a pact buddy",
-      "bodyBuddyMatched": "{userName} just started {habitName} too, and you're paired up. Say hi in the pact chat and check in today."
+      "bodyBuddyMatched": "{userName} just started {habitName} too, and you're paired up. Say hi in the pact chat and check in today.",
+      "titleAwaitingCapacity": "You're approved — one step left",
+      "bodyAwaitingCapacity": "{userName} approved you for their {habitName} pact. You're at your free habit limit: upgrade or archive a habit, then accept the invite to join.",
+      "bodyAwaitingCapacityStartLimit": "{userName} approved you for their {habitName} pact. You've used your free habit starts for now: upgrade, then accept the invite to join."
     },
     "openPactSuggestion": {
       "title": "Still waiting on a partner?",

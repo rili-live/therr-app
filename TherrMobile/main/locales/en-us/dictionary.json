@@ -3256,6 +3256,8 @@
                 "closedToast": "Your pact is closed to new requests",
                 "toggleError": "We couldn't update this pact. Try again.",
                 "approvedToast": "{name} joined your pact",
+                "approvedAwaitingCapacityTitle": "Approved",
+                "approvedAwaitingCapacityToast": "We let {name} know. They'll join once they make room for one more habit.",
                 "answerError": "We couldn't answer that request. Try again.",
                 "listTitle": "Open Pacts",
                 "listSubtitle": "Pacts that are open to new partners. Ask to join and the creator decides.",

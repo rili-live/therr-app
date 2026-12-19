@@ -60,7 +60,12 @@ const PeopleYouMayKnow = ({
         synceMobileContacts({
             storePermissions,
             user,
-        }).then(() => {
+        }).then((result) => {
+            // A failed lookup resolves with no matches; it must not read as a successful sync,
+            // or the prompt collapses on later visits with nothing found.
+            if (result?.isMatchingFailed) {
+                throw new Error('contacts-matching-failed');
+            }
             setSyncStatus('sync-success');
             setHasSyncedPreviously(true);
             return markContactsSynced(userId);

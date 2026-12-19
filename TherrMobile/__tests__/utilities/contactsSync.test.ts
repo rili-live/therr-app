@@ -59,4 +59,19 @@ describe('synceMobileContacts', () => {
         expect(result.isMatchingFailed).toBeUndefined();
         expect(result.matchedUsers).toEqual([]);
     });
+
+    it('keeps the matches from the batches that answered when another batch fails', async () => {
+        const contacts = require('react-native-contacts').default;
+        contacts.getAllWithoutPhotos.mockResolvedValueOnce(Array.from({ length: 501 }, (_, i) => ({
+            emailAddresses: [{ label: 'home', email: `c${i}@example.com` }], phoneNumbers: [], isStarred: false,
+        })));
+        mockFindPeopleYouKnow
+            .mockResolvedValueOnce({ data: { matchedUsers: [{ id: 'friend' }] } })
+            .mockRejectedValueOnce(new Error('Network Error'));
+        const result = await sync();
+
+        expect(mockFindPeopleYouKnow).toHaveBeenCalledTimes(2);
+        expect(result.isMatchingFailed).toBe(true);
+        expect(result.matchedUsers).toEqual([{ id: 'friend' }]);
+    });
 });
