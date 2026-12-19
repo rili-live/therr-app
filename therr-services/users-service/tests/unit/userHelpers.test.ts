@@ -31,6 +31,11 @@ describe('userHelpers', () => {
             expect(decoded.type).to.equal('refresh');
         });
 
+        it('stamps trk so the gateway knows the token is recorded (#3378)', () => {
+            const decoded = jwt.decode(createRefreshToken('user-123').token) as any;
+            expect(decoded.trk).to.equal(1);
+        });
+
         it('sets 30d expiry for standard (non-rememberMe) tokens', () => {
             const result = createRefreshToken('user-123', false);
             const decoded = jwt.decode(result.token) as any;
@@ -132,6 +137,15 @@ describe('userHelpers', () => {
 
             expect(decoded1.jti).to.be.a('string');
             expect(decoded1.jti).to.not.equal(decoded2.jti);
+        });
+
+        it('carries the paired refresh token jti as rjti, and omits it when none is given (#3378)', () => {
+            const refresh = createRefreshToken('user-123', false, 'habits');
+            const paired = jwt.decode(createUserToken(mockUser, [], false, 'habits', refresh.jti)) as any;
+            const unpaired = jwt.decode(createUserToken(mockUser, [], false, 'habits')) as any;
+
+            expect(paired.rjti).to.equal(refresh.jti);
+            expect(unpaired).to.not.have.property('rjti');
         });
 
         it('includes standard iss/aud/sub/nbf claims (and keeps id for back-compat)', () => {
