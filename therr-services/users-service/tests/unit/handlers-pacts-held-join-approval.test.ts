@@ -4,7 +4,7 @@ import { BrandVariations } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import * as habitCapacityModule from '../../src/handlers/helpers/habitCapacity';
 import * as pactMembershipModule from '../../src/handlers/helpers/pactMembership';
-import { acceptPact, declinePact } from '../../src/handlers/pacts';
+import { acceptPact, declinePact, removePactMember } from '../../src/handlers/pacts';
 import { LeaderboardXpValues } from '../../src/utilities/leaderboardHelpers';
 
 /**
@@ -21,7 +21,7 @@ const REQUEST_ID = 'request-1';
 
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 
-const call = async (handler: any) => {
+const call = async (handler: any, { userId = REQUESTER, params = {} }: { userId?: string; params?: any } = {}) => {
     const captured: { statusCode?: number; body?: any } = {};
     const res: any = {
         status: (statusCode: number) => {
@@ -30,8 +30,8 @@ const call = async (handler: any) => {
         },
     };
     await handler({
-        headers: { 'x-userid': REQUESTER, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
-        params: { id: PACT_ID },
+        headers: { 'x-userid': userId, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
+        params: { id: PACT_ID, ...params },
     } as any, res, (() => undefined) as any);
     await flush();
     return captured;
@@ -134,6 +134,47 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
             expect(leave.calledOnceWithExactly(PACT_ID, REQUESTER)).to.equal(true);
             expect(updatePact.called).to.equal(false);
             expect(resolveHeld.firstCall.args).to.deep.equal([REQUEST_ID, 'cancelled']);
+        });
+    });
+
+    describe('removePactMember', () => {
+        let remove: sinon.SinonStub;
+        let getMember: sinon.SinonStub;
+
+        beforeEach(() => {
+            sinon.stub(Store.pacts, 'getById').resolves({
+                id: PACT_ID, creatorUserId: CREATOR, partnerUserId: null, status: 'active',
+            } as any);
+            getMember = sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ role: 'partner', status: 'pending' } as any);
+            sinon.stub(Store.pactMembers, 'countActiveByPactId').resolves(3);
+            sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
+            remove = sinon.stub(Store.pactMembers, 'remove').resolves({} as any);
+        });
+
+        const removeRequester = () => call(removePactMember, { userId: CREATOR, params: { userId: REQUESTER } });
+
+        it('ends the hold with the seat, so it cannot attach to a later invite', async () => {
+            const captured = await removeRequester();
+
+            expect(captured.statusCode).to.equal(200);
+            expect(remove.calledOnceWithExactly(PACT_ID, REQUESTER)).to.equal(true);
+            expect(resolveHeld.args).to.deep.equal([[REQUEST_ID, 'cancelled']]);
+        });
+
+        it('still removes the member when ending the hold fails', async () => {
+            resolveHeld.rejects(new Error('statement timeout'));
+            const captured = await removeRequester();
+
+            expect(captured.statusCode).to.equal(200);
+            expect(remove.calledOnce).to.equal(true);
+        });
+
+        it('looks for no hold when removing an active member', async () => {
+            getMember.resolves({ role: 'partner', status: 'active' } as any);
+            const captured = await removeRequester();
+
+            expect(captured.statusCode).to.equal(200);
+            expect(getHeld.called).to.equal(false);
         });
     });
 });

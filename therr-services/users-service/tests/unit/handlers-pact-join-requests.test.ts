@@ -356,6 +356,16 @@ describe('open pacts — endpoints', () => {
             expect(resolvePending.called).to.equal(false);
         });
 
+        it('makes a requester who already has a direct invite a member when they have room', async () => {
+            stub({ member: { status: 'pending' } });
+            const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+            expect(result.statusCode).to.equal(200);
+            expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
+            expect(createMember.called).to.equal(false);
+            expect(activateMember.getCalls().map((c) => c.args[1])).to.include(REQUESTER);
+        });
+
         describe('when the requester has no free habit slot any more', () => {
             let createNotification: sinon.SinonStub;
 
@@ -418,8 +428,9 @@ describe('open pacts — endpoints', () => {
                 expect(update.firstCall.args).to.deep.equal([PACT_ID, REQUESTER, { status: 'pending' }]);
             });
 
-            describe('and the creator had also invited them directly (#3555)', () => {
-                it('closes the request and leaves the invite as sent, guest seat and all', async () => {
+            // #3555: a direct invite carries a guest seat and never expires; a hold would take both.
+            describe('and the creator has already invited them directly', () => {
+                it('closes the request and leaves the invite standing, instead of holding it', async () => {
                     stubAtCapacity({ member: { status: 'pending' } });
                     const update = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
                     const result = await call(approveJoinRequest, { userId: CREATOR, params });
@@ -427,21 +438,23 @@ describe('open pacts — endpoints', () => {
 
                     expect(result.statusCode).to.equal(200);
                     expect(result.body).to.include({ id: PACT_ID, awaitingCapacity: true, joinRequestStatus: 'approved' });
-                    // Not `awaiting_capacity`: a held request is what costs acceptPact the guest
-                    // seat and lets the digest withdraw the invite.
+                    // Never `awaiting_capacity`: acceptPact would then deny the guest seat, and the
+                    // digest would withdraw the invite after the hold period.
+                    expect(resolvePending.callCount).to.equal(1);
                     expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
                     expect(createMember.called).to.equal(false);
                     expect(update.called).to.equal(false);
                     expect(activateMember.called).to.equal(false);
-                    // They were told when the invite was sent.
+                    expect(activatePact.called).to.equal(false);
                     expect(createNotification.called).to.equal(false);
                 });
 
-                it('answers 404 when the request was already resolved', async () => {
+                it('answers 404 when a racing answer already resolved the request', async () => {
                     stubAtCapacity({ member: { status: 'pending' }, claimed: false });
                     const result = await call(approveJoinRequest, { userId: CREATOR, params });
 
                     expect(result.statusCode).to.equal(404);
+                    expect(activateMember.called).to.equal(false);
                 });
             });
 

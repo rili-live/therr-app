@@ -97,6 +97,9 @@ ad_groups:
           - "course"
           - "become a"
           - "template"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
     # ---------------------------------------------------------------------
     # Theme B — nutrition coaches, the sharpest sub-niche: habit-based
@@ -120,6 +123,9 @@ ad_groups:
           - "course"
           - "near me"
           - "become a"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
 assets:
     # Every claim here is true of the page: the check-ins, photo proof and

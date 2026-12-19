@@ -20,6 +20,7 @@ export interface IProofRow {
     createdAt: Date | string;
     capturedAt?: Date | string | null;
     verificationStatus?: string;
+    isVisibleToPact?: boolean | null;
 }
 
 export interface ISerializedProof {
@@ -43,6 +44,13 @@ export interface ISerializedProof {
     createdAt: string;
     capturedAt: string | null;
     verificationStatus: string | null;
+    /**
+     * A ready-to-render URL, set only when the server can build one. A pact partner needs it:
+     * maps-service `createMediaUrls` resolves someone else's private path only when a moment,
+     * space or event references it, so a partner handing it a proof path gets nothing back.
+     * The owner's client can ignore it and keep resolving through `fetchMedia`.
+     */
+    url?: string;
 }
 
 /**
@@ -66,15 +74,11 @@ const toIso = (value: Date | string | null | undefined): string | null => {
 };
 
 /**
- * May this user read this check-in's proofs?
+ * Is this user the check-in's owner?
  *
- * Deliberately the same rule as `getCheckin` and nothing looser. A proof path
- * is the whole access control story for the image behind it: private media
- * resolves to a deterministic ImageKit URL rather than a signed one (see
- * maps-service `createMediaUrls`), so revealing the path reveals the image.
- * Pact partners are NOT granted access here — a partner can see *that* someone
- * checked in, which is the accountability signal, and nothing in the product
- * has yet asked them to see the photo.
+ * The owner-only rule. Sharing a check-in publicly (`shareCheckin`) uses it as is: only the
+ * person who took a photo may publish it. Reading proofs goes through `resolveProofAccess`,
+ * which also lets pact partners in, under the narrower rule there.
  */
 export const canReadProofs = (
     checkin: { userId: string } | null | undefined,
@@ -91,15 +95,78 @@ export const canReadProofs = (
     return { allowed: true };
 };
 
+/** Pact membership statuses that may see a partner's shared proofs. */
+const PROOF_READING_MEMBER_STATUSES = ['active', 'completed'];
+
+export type ProofAccessScope = 'owner' | 'pact';
+
+/**
+ * May this user read this check-in's proofs, and as whom? (#3160)
+ *
+ * - The owner reads all of them.
+ * - An `active` or `completed` member of the check-in's pact reads the ones
+ *   `filterProofsForViewer` lets through. A pending invitee, a member who left or was removed,
+ *   and anyone outside the pact get `forbidden`.
+ *
+ * `requesterMembership` is the requester's `habits.pact_members` row for `checkin.pactId`, or
+ * nothing. A proof path is the access control for the image behind it: private media resolves
+ * to a deterministic ImageKit URL, not a signed one, so revealing the path reveals the image.
+ */
+export const resolveProofAccess = (
+    checkin: { userId: string; pactId?: string | null } | null | undefined,
+    requesterUserId: string,
+    requesterMembership?: { pactId?: string; userId?: string; status?: string } | null,
+): { allowed: boolean; scope?: ProofAccessScope; error?: 'notFound' | 'forbidden' } => {
+    const owner = canReadProofs(checkin, requesterUserId);
+    if (owner.allowed) {
+        return { allowed: true, scope: 'owner' };
+    }
+    if (owner.error === 'notFound' || !checkin) {
+        return owner;
+    }
+
+    const isPactMember = !!checkin.pactId
+        && !!requesterMembership
+        && String(requesterMembership.pactId) === String(checkin.pactId)
+        && String(requesterMembership.userId) === String(requesterUserId)
+        && PROOF_READING_MEMBER_STATUSES.includes(String(requesterMembership.status));
+
+    return isPactMember
+        ? { allowed: true, scope: 'pact' }
+        : { allowed: false, error: 'forbidden' };
+};
+
+/**
+ * Which proofs this viewer may see.
+ *
+ * A partner sees a proof only when both hold:
+ * - `isVisibleToPact`: the owner uploaded it from an app that told them their pact would see it.
+ *   Photos uploaded before that (owner-only at the time) stay owner-only, and so does anything
+ *   uploaded from an older app build, which never sends the flag.
+ * - `verificationStatus === 'auto_verified'`: the content check ran and passed. Never
+ *   `isSafeForWork` alone: a row sits at its insert default until the asynchronous check lands,
+ *   and a vendor outage records `pending` (see `utilities/moderateProofs`).
+ */
+export const filterProofsForViewer = (rows: IProofRow[], scope: ProofAccessScope): IProofRow[] => {
+    if (scope === 'owner') {
+        return rows || [];
+    }
+
+    return (rows || []).filter((row) => row
+        && row.isVisibleToPact === true
+        && row.verificationStatus === 'auto_verified');
+};
+
 /**
  * Rows that cannot be rendered are dropped rather than returned empty-pathed.
  * A proof with no `mediaPath` is not a thing the schema allows (the column is
  * NOT NULL), but the client renders whatever it is handed, and one broken tile
  * in a day sheet reads as data loss.
  */
-export const serializeProofs = (rows: IProofRow[]): ISerializedProof[] => (rows || [])
+export const serializeProofs = (rows: IProofRow[], privateMediaBaseUrl?: string): ISerializedProof[] => (rows || [])
     .filter((row) => row && row.mediaPath)
     .map((row) => ({
+        ...(privateMediaBaseUrl ? { url: `${privateMediaBaseUrl}${row.mediaPath}` } : {}),
         id: row.id,
         checkinId: row.checkinId,
         mediaType: row.mediaType === 'video' ? 'video' : 'image',

@@ -14,6 +14,8 @@ Three steps, always in this order, for **exactly one app**:
 2. **Android version bump**, only if the shipped app changed since its last bump.
 3. **Memory commit**: pending `context/` changes in their own `chore: memory` commit.
 
+For a niche app, it merges `general` down first (Step 0e), so the review covers what will ship.
+
 The skill commits locally and **never pushes**. It finishes by showing the commits, and the user decides when to push.
 
 ## One app per session. This is a hard rule.
@@ -72,8 +74,8 @@ Every app shares these:
 not guess from the branch**. Ask with AskUserQuestion, offering one option per registry row.
 
 Flags:
-- `--dry-run` is passed through to the review skill. It also skips the bump and the memory commit,
-  and only reports what they would do.
+- `--dry-run` is passed through to the review skill. It also skips the merge from `general` (0e),
+  the bump and the memory commit, and only reports what they would do.
 - `--no-bump` skips Step 2 even when the app changed, for when the version is bumped by hand.
 
 ### 0b: Branch matches the app
@@ -94,8 +96,8 @@ Then confirm the brand config agrees with the branch, or a habits build silently
 grep -n "CURRENT_BRAND_VARIATION" TherrMobile/main/config/brandConfig.ts
 ```
 
-For `habits`, `/split-branch-prs verify-brand` is the full check. Run it if `general` was merged
-into this branch since the last release.
+For `habits`, `/split-branch-prs verify-brand` is the full check. Step 0e runs it after merging
+`general` down.
 
 ### 0c: Docker infrastructure
 
@@ -118,6 +120,44 @@ docker ps --format "{{.Names}}\t{{.Status}}"
 git rev-parse HEAD                       # START_SHA: everything after it is this run's work
 git status --porcelain -- context/       # memory already pending before the run
 ```
+
+### 0e: Bring the work branch up to date, before any review
+
+The review has to read what will actually ship, so finish this step first. First the branch's own
+remote, for every app:
+
+```bash
+git fetch origin
+git merge --ff-only origin/<work branch>
+```
+
+If it can't fast-forward, use the review skill's Step 1b pull (`git pull --autostash`) and its
+conflict table.
+
+**Then, for a niche app (work branch `niche/*`), merge `general` down.** Skip this for `therr`,
+whose work branch is `general`.
+
+```bash
+git log --oneline HEAD..origin/general   # empty: nothing to merge, go to Step 1
+git merge --no-edit origin/general
+```
+
+The Play build compiles `therr-react` and `therr-js-utilities` from the niche branch, so a mobile
+change whose library half is only on `general` ships broken with every check green. On 2026-12-19
+Habits was about to ship a "we let them know" toast that could never appear, because the action
+passing `awaitingCapacity` through was one of 35 commits still only on `general`.
+
+1. Resolve conflicts with the table in `quality-peer-review-niche` Step 1b-i. The niche side always
+   wins for `versionCode`, `versionName` and `applicationId`.
+2. Run `/split-branch-prs verify-brand`. A clean merge can still un-brand the app.
+3. Rebuild the shared libraries (`npm run pr:build:shared-libs`). The local `lib/` may have been
+   built from another branch, which hides exactly this kind of gap from Jest and the type check.
+
+Merging `general` brings in mobile code whose backend may not be on `main` yet. The review's
+compatibility step decides whether that blocks the release.
+
+With `--dry-run`, don't merge. Report how many commits `general` is ahead, and list the ones that
+touch `TherrMobile/` or `therr-public-library/`.
 
 ---
 
@@ -245,6 +285,7 @@ on, so commit it on the work branch. Never move it to another app's branch.
 ```
 ## Release prep: <App> (<work branch> → <release branch>)
 
+General:  <niche apps: "merged <n> commits from general, brand verified" | "already up to date">
 Review:   <summary line from the review skill; blocking findings listed>
 Version:  <"bumped <old name> (<old code>) → <new name> (<new code>)" |
            "skipped: <reason, e.g. only HABITS-gated code changed>" |
@@ -253,7 +294,7 @@ Notes:    <"changelogs/<code>.txt written for en-US, es-419, fr-CA (max N chars)
 Memory:   <"chore: memory committed (<n> files)" | "nothing pending">
 
 Commits this run (not pushed):
-  <git log --oneline START_SHA..HEAD>
+  <git log --oneline --first-parent START_SHA..HEAD>
 
 Next: review the diffs above, then push <work branch> yourself.
   therr:  after general → stage, wait for stage's "[skip ci] Publish …" commit, then merge stage → main.
@@ -268,7 +309,8 @@ so the user can review before pushing.
 
 - **One app per run and per session.** See the top of this file. Don't chain the other app
   afterwards, even if asked. Tell the user to open a new session instead.
-- **Never push, merge or open a PR.** The user pushes.
+- **Never push, merge toward a release branch or open a PR.** The user does that. The one merge this
+  skill makes is `general` down into a niche work branch (Step 0e), locally.
 - **Never switch branches across apps**, and never take `general`'s `build.gradle` numbers onto a
   niche branch.
 - **Never bump when the review is blocked.**

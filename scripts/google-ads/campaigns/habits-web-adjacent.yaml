@@ -102,6 +102,9 @@ ad_groups:
           - "list"
           - "tiktok"
           - "75"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
     # ---------------------------------------------------------------------
     # Theme B: streak culture. Language-app and photo-app streaks taught a generation
@@ -123,6 +126,9 @@ ad_groups:
           - "restore"
           - "lost"
           - "freeze"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
     # ---------------------------------------------------------------------
     # Theme C: the habits-book audience. Tens of millions of readers know habit
@@ -147,6 +153,9 @@ ad_groups:
           - "book"
           - "author"
           - "workbook"
+          - "benefits"
+          - "dating"
+          - "hookup"
 
     # ---------------------------------------------------------------------
     # Theme D: fitness trends. Each keyword maps to a template a visitor will find in
@@ -169,6 +178,8 @@ ad_groups:
           - "work"
           - "corporate"
           - "benefits"
+          - "dating"
+          - "hookup"
 
     # Considered and left out: sober-curious and dry-month terms. The template exists
     # (soberCurious), but Google treats alcohol-reduction searches as close to its

@@ -1072,6 +1072,10 @@ describe('Users Handler', () => {
 describe('createUser — settingsBirthdate', () => {
     const BIRTHDATE = '1990-01-01';
 
+    // Each test stubs the same stores and SES again, so the previous test's stubs must go first.
+    beforeEach(() => sinon.restore());
+    afterEach(() => sinon.restore());
+
     const stubStores = () => {
         const userConnection = {
             read: { query: sinon.stub().resolves({ rows: [] }) },
@@ -1188,13 +1192,13 @@ describe('createUser — isTestUser', () => {
         .map((call: any[]) => call[0])
         .find((sql: string) => sql.includes('insert into "main"."users"'));
 
-    // Only this signup's admin email. It is fire-and-forget, so one started by an earlier
-    // `createUser` test (the birthdate suite above) can reach SES after the next test has
-    // installed its stub, and get counted there (#3554). The body names the new user by email.
+    // Only the admin emails about this test's own signup. The email is fire-and-forget, so one
+    // started by an earlier test (the birthdate suite above signs up a real user) can land on this
+    // test's SES stub after it is installed (#3554). The body names the new user by email, which
+    // keeps the count to this signup without waiting any longer.
     const adminSubjects = (ses: sinon.SinonStub, email: string): string[] => ses.args
-        .map((call: any[]) => call[0]?.Content?.Simple)
-        .filter((content: any) => content?.Body?.Html?.Data?.toLowerCase().includes(email.toLowerCase()))
-        .map((content: any) => content?.Subject?.Data)
+        .filter((call: any[]) => JSON.stringify(call[0] || {}).toLowerCase().includes(email.toLowerCase()))
+        .map((call: any[]) => call[0]?.Content?.Simple?.Subject?.Data)
         .filter((subject: string) => subject?.startsWith('[New User]'));
 
     // The admin email is fire-and-forget; let it reach the SES stub.

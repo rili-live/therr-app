@@ -444,6 +444,11 @@ export interface IHabitCheckinProof {
     createdAt: string;
     capturedAt: string | null;
     verificationStatus: string | null;
+    /**
+     * A ready-to-render URL, when the server can build one. A pact partner's client must use
+     * it: `fetchMedia` does not resolve another user's private proof path (#3160).
+     */
+    url?: string;
 }
 
 export interface IHabitCheckin {
