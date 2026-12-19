@@ -463,6 +463,26 @@ describe('Integration Tests - Pact resolution from a habit goal', () => {
             expect(newRow.status).to.equal('pending');
         });
 
+        it('does not bring back the charity pledge a past member made before leaving', async () => {
+            if (skipTests) return;
+
+            const creator = await createTestUser('p1');
+            const pastMember = await createTestUser('p2');
+            const goal = await createGoal(creator.id);
+            const pact = await createActivePact(creator.id, pastMember.id, goal.id);
+
+            await pactMembersStore.create({
+                pactId: pact.id, userId: pastMember.id, role: 'partner', status: 'active', joinedAt: new Date(),
+            });
+            await pactMembersStore.setPledge(pact.id, pastMember.id, { pledgedAt: '2026-01-01T00:00:00.000Z' } as any);
+            expect((await pactMembersStore.getByPactAndUser(pact.id, pastMember.id)).pledge).to.not.equal(null);
+            await pactMembersStore.leave(pact.id, pastMember.id);
+
+            await pactMembersStore.invitePartnersBulk(pact.id, [pastMember.id]);
+
+            expect((await pactMembersStore.getByPactAndUser(pact.id, pastMember.id)).pledge).to.equal(null);
+        });
+
         it('re-invites a removed member', async () => {
             if (skipTests) return;
 
