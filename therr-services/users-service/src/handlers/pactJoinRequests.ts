@@ -475,6 +475,57 @@ const holdApprovalForCapacity = async (req: any, res: any, {
     });
 };
 
+/**
+ * The creator approved at capacity, but had also invited the requester directly, so a pending
+ * invite already exists (the add-members handler only skips active and pending members, not
+ * requesters). Holding the approval would turn that invite into a held one: acceptPact would
+ * charge it a full slot instead of an invite's guest seat (#3314), and the digest would withdraw
+ * it after AWAITING_CAPACITY_HOLD_DAYS (#3555).
+ *
+ * So the request is closed as approved and the invite stands as the creator sent it — guest seat,
+ * no expiry. The requester was already told about the invite when it was sent, so nobody is told
+ * again here.
+ */
+const closeRequestBehindInvite = async (req: any, res: any, {
+    pact,
+    request,
+    capacityDenial,
+}: {
+    pact: any;
+    request: IPactJoinRequestRow;
+    capacityDenial: IHabitCapacityDenial;
+}) => {
+    const { locale } = parseHeaders(req.headers);
+
+    const claimed = await Store.pactJoinRequests.resolvePending(request.id, 'approved');
+    if (!claimed) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.joinRequestNotFound'),
+            statusCode: 404,
+            errorCode: ErrorCodes.NOT_FOUND,
+        });
+    }
+
+    logSpan({
+        level: 'info',
+        messageOrigin: 'API_SERVER',
+        messages: ['Open pact approval at capacity closed behind an existing invite'],
+        traceArgs: {
+            pactId: pact.id,
+            requestId: request.id,
+            'capacity.reason': capacityDenial.error,
+        },
+    });
+
+    // Same answer as a held approval: the requester is invited, not yet in.
+    return res.status(200).send({
+        ...pact,
+        awaitingCapacity: true,
+        joinRequestStatus: claimed.status,
+    });
+};
+
 // UPDATE — the creator lets the requester in. From here they are an ordinary active member.
 const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
     const {
@@ -518,6 +569,9 @@ const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
         // one when they asked; if they have spent it since, the approval is held rather than refused.
         if (!existingMember || existingMember.status !== 'active') {
             const capacityDenial = await checkHabitCapacity({ userId: requesterUserId, brandVariation, locale });
+            if (capacityDenial && existingMember?.status === 'pending') {
+                return closeRequestBehindInvite(req, res, { pact, request, capacityDenial });
+            }
             if (capacityDenial) {
                 // Its own catch: a returned promise's rejection would skip this handler's.
                 return holdApprovalForCapacity(req, res, {

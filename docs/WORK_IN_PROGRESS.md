@@ -101,6 +101,7 @@ append new items here rather than only printing them once.
 ## Open-pact approval held for capacity (2026-12-18)
 
 - [ ] After users-service and push-notifications-service deploy: on a handset with Friends with Habits, approve a join request from a free account at its habit limit. Check the requester gets the "You're approved — one step left" push in the Habits app (not Therr), sees the pact under invites, gets the paywall on Accept, and joins with the same Accept after archiving a habit. Check the creator sees the requester as invited.
+- [ ] Same deploy, invite case (#3555): invite someone directly to your open pact while their older join request is pending, put them at their habit limit, then approve the request. Check they can still Accept with the guest seat (no paywall at limit), and that the request no longer shows as `awaiting_capacity` (`/prod-db`: `habits.pact_join_requests` row is `approved`).
 - [ ] After the niche/HABITS-general mobile change ships: the creator sees the "We let {name} know" info toast instead of "{name} joined your pact", and `habits_paywall_view` arrives with `source=open-pact-approved`.
 
 ## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)

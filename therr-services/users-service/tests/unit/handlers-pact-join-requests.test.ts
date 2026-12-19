@@ -418,6 +418,33 @@ describe('open pacts — endpoints', () => {
                 expect(update.firstCall.args).to.deep.equal([PACT_ID, REQUESTER, { status: 'pending' }]);
             });
 
+            describe('and the creator had also invited them directly (#3555)', () => {
+                it('closes the request and leaves the invite as sent, guest seat and all', async () => {
+                    stubAtCapacity({ member: { status: 'pending' } });
+                    const update = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
+                    const result = await call(approveJoinRequest, { userId: CREATOR, params });
+                    await new Promise((resolve) => { setImmediate(resolve); });
+
+                    expect(result.statusCode).to.equal(200);
+                    expect(result.body).to.include({ id: PACT_ID, awaitingCapacity: true, joinRequestStatus: 'approved' });
+                    // Not `awaiting_capacity`: a held request is what costs acceptPact the guest
+                    // seat and lets the digest withdraw the invite.
+                    expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
+                    expect(createMember.called).to.equal(false);
+                    expect(update.called).to.equal(false);
+                    expect(activateMember.called).to.equal(false);
+                    // They were told when the invite was sent.
+                    expect(createNotification.called).to.equal(false);
+                });
+
+                it('answers 404 when the request was already resolved', async () => {
+                    stubAtCapacity({ member: { status: 'pending' }, claimed: false });
+                    const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+                    expect(result.statusCode).to.equal(404);
+                });
+            });
+
             it('tells nobody twice: a second tap finds the request already answered', async () => {
                 stubAtCapacity({ claimed: false });
                 const result = await call(approveJoinRequest, { userId: CREATOR, params });
