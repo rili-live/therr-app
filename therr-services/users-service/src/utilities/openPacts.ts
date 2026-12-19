@@ -85,6 +85,14 @@ export const OPEN_PACT_CREATOR_INACTIVE_DAYS = 7;
  */
 export const JOIN_REQUEST_EXPIRY_DAYS = 14;
 
+/**
+ * How long an approval given while the requester had no free habit slot (`awaiting_capacity`)
+ * holds their seat before the digest withdraws it. Long enough to upgrade or archive a habit on
+ * a weekend; short enough that a pact of MAX_OPEN_PACT_MEMBERS does not keep a seat for someone
+ * who walked away.
+ */
+export const AWAITING_CAPACITY_HOLD_DAYS = 7;
+
 /** Once per request: each requester is told once that they are in, or that they now host. */
 export const openPactHandoffDedupeKey = (requestId: string): string => `open-pact-handoff:${requestId}`;
 

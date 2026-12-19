@@ -290,6 +290,20 @@ describe('CreateProfile (onboarding flow)', () => {
             expect(props.navigation.navigate).not.toHaveBeenCalledWith('PhoneContacts', expect.any(Object));
         });
 
+        it('treats a failed contacts lookup as an error, not as "nobody here"', async () => {
+            mockSyncMobileContacts.mockResolvedValueOnce({ contacts: [{}], matchedUsers: [], isMatchingFailed: true });
+            const props = buildProps();
+            const { ref } = renderCreateProfile(props);
+
+            await act(async () => {
+                await ref.current!.onSyncContacts();
+            });
+
+            expect(ref.current!.state.errorMsg).toBe('We could not sync your contacts. Please try again.');
+            expect(mockMarkContactsSynced).not.toHaveBeenCalled();
+            expect(props.navigation.navigate).not.toHaveBeenCalledWith('PhoneContacts', expect.any(Object));
+        });
+
         it('records a skip and moves on to the invite stage during first-run onboarding', () => {
             const { ref } = renderCreateProfile(buildProps({ route: { params: { stage: 'contacts' } } }));
 

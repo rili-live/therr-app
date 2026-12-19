@@ -1,6 +1,7 @@
 context/transcripts/
 .memsearch/
 .claude/worktrees/
+.claude/settings.local.json
 
 # Logs
 logs

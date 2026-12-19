@@ -34,6 +34,7 @@ import { routeAfterLogin } from '../routes/Login';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
 import AppRoutes from './AppRoutes';
+import isSsrContentPath from '../utilities/ssrContentRoutes';
 
 interface ILayoutRouterProps {
     navigation: {
@@ -57,6 +58,9 @@ interface IStoreProps extends ILayoutDispatchProps {
 }
 
 interface ILayoutProps extends ILayoutRouterProps, IStoreProps {
+    // Server only: false when the server falls back to the header alone after the route body
+    // failed to render. The client never sets it.
+    shouldServerRenderContent?: boolean;
     translate: (key: string, params?: any) => string;
 }
 
@@ -406,16 +410,27 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
             || location.pathname === '/app-feedback'
             || location.pathname === '/emails/unsubscribe'
             || location.pathname === '/reset-password';
-        // Cloak the view so it doesn't flash before client mounts
-        if (this.state.clientHasLoaded) {
-            return (
-                <>
-                    {this.renderHeader(isLandingStylePage)}
+        const { clientHasLoaded } = this.state;
+        // Everywhere else the route body waits for the client to mount, so it does not flash in
+        // unstyled. On these public pages it is the content search engines index, so the server
+        // renders it too (#3530). The pieces that depend on who is signed in (nav menu, floating
+        // button, footer) still wait, which keeps the first client render equal to the server's.
+        // Each piece keeps its position in the fragment when hidden, so adding them after mount
+        // does not remount <main> and the hydrated markup is kept.
+        const shouldRenderRoutes = clientHasLoaded
+            || (this.props.shouldServerRenderContent !== false && isSsrContentPath(location.pathname));
+
+        return (
+            <>
+                {this.renderHeader(isLandingStylePage)}
+                {clientHasLoaded && (
                     <AccessControl isAuthorized={UsersService.isAuthorized({ type: AccessCheckType.ALL, levels: ['user.default'] }, this.props.user)}>
                         <div id="nav_menu" className={navMenuClassNames}>
                             {this.renderNavMenuContent()}
                         </div>
                     </AccessControl>
+                )}
+                {shouldRenderRoutes && (
                     <TransitionGroup
                         appear
                         enter
@@ -428,10 +443,12 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
                             isAuthorized={(access) => UsersService.isAuthorized(access, user)}
                         />
                     </TransitionGroup>
+                )}
 
-                    {/* <Alerts></Alerts> */}
-                    {/* <Loader></Loader> */}
+                {/* <Alerts></Alerts> */}
+                {/* <Loader></Loader> */}
 
+                {clientHasLoaded && (
                     <AccessControl isAuthorized={UsersService.isAuthorized({ type: AccessCheckType.ALL, levels: ['user.default'] }, this.props.user)}>
                         <Tooltip label={this.props.translate('components.layout.floatingButton.tooltip')} position="left" withArrow>
                             <Link
@@ -449,15 +466,9 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
                             </Link>
                         </Tooltip>
                     </AccessControl>
+                )}
 
-                    { this.renderFooter(isLandingStylePage) }
-                </>
-            );
-        }
-        // Opportunity to add a loader of graphical display
-        return (
-            <>
-                {this.renderHeader(isLandingStylePage)}
+                {clientHasLoaded && this.renderFooter(isLandingStylePage)}
             </>
         );
     }

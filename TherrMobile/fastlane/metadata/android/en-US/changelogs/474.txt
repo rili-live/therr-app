@@ -1,0 +1,5 @@
+What's new in this update:
+• If we can't check your contacts (say, you're offline), the app now tells you and lets you try again, instead of listing friends already on Therr as people to invite
+• If contact access is off, inviting from your phone contacts now explains why
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

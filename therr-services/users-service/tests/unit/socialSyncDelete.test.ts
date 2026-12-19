@@ -33,7 +33,7 @@ describe('createUpdateSocialSyncs: removing a social account', () => {
     beforeEach(() => {
         // No recipients, so the admin notification never reaches SES
         delete process.env.AWS_FEEDBACK_EMAIL_ADDRESS;
-        sinon.stub(facebookUser, 'getMe').resolves({
+        sinon.stub(facebookUser, 'getMyInstagramBusinessAccounts').resolves({
             data: { data: [{ id: 'fb-1', instagram_business_account: { id: 'ig-1', username: 'jane' } }] },
         } as any);
         upsertStub = sinon.stub(Store.socialSyncs, 'createOrUpdateSyncs').resolves({ rows: [], failures: [] });
