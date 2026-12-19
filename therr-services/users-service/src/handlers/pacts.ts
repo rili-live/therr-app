@@ -7,7 +7,7 @@ import {
     Notifications,
     PushNotifications,
 } from 'therr-js-utilities/constants';
-import { parseHeaders } from 'therr-js-utilities/http';
+import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
@@ -300,6 +300,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
                     brandVariation,
                     whiteLabelOrigin,
                     locale,
+                    isActorTestAccount: isTestAccount(req.headers),
                 }).catch((err) => {
                     logSpan({
                         level: 'error',
@@ -497,6 +498,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                     brandVariation,
                     whiteLabelOrigin,
                     locale,
+                    isActorTestAccount: isTestAccount(req.headers),
                 }).catch((err) => {
                     logSpan({
                         level: 'error',
@@ -1483,6 +1485,7 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                         brandVariation,
                         whiteLabelOrigin,
                         locale,
+                        isActorTestAccount: isTestAccount(req.headers),
                     }).catch((err) => {
                         logSpan({
                             level: 'error',
@@ -1638,6 +1641,7 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
                 brandVariation,
                 whiteLabelOrigin,
                 locale,
+                isActorTestAccount: isTestAccount(req.headers),
             }).catch((err) => {
                 logSpan({
                     level: 'error',
@@ -2010,6 +2014,7 @@ const nudgePact: RequestHandler = async (req: any, res: any) => {
                 brandVariation,
                 whiteLabelOrigin,
                 locale,
+                isActorTestAccount: isTestAccount(req.headers),
             }).catch((err) => {
                 logSpan({
                     level: 'error',
