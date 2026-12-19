@@ -3,7 +3,9 @@ import { RequestHandler } from 'express';
 import {
     CurrentSocialValuations, ErrorCodes, MetricNames, Notifications, PushNotifications, UserConnectionTypes,
 } from 'therr-js-utilities/constants';
-import { getBrandContext, getSearchQueryArgs, parseHeaders } from 'therr-js-utilities/http';
+import {
+    getBrandContext, getSearchQueryArgs, isTestAccount, parseHeaders,
+} from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import normalizePhoneNumber from 'therr-js-utilities/normalize-phone-number';
 import { isSmsDestinationAllowed } from 'therr-js-utilities/sms-destination-policy';
@@ -420,11 +422,16 @@ const createOrInviteUserConnections: RequestHandler = async (req: any, res: any)
             ...new Map(contacts.map((contact) => [contact[key], contact])).values(),
         ];
 
-        const sendableEmailContacts = dedupeByKey(
+        // A store-review / QA account never emails or texts someone who is not on the app
+        // (#3073): those addresses come from a reviewer's typed or synced contacts and belong to
+        // real people. Existing users still get the in-app request, whose push is dropped for
+        // non-test recipients in `sendEmailAndOrPushNotification`.
+        const isActorTestAccount = isTestAccount(req.headers);
+        const sendableEmailContacts = isActorTestAccount ? [] : dedupeByKey(
             otherUserEmails.filter((contact) => !recentInviteEmails.has(contact.email)),
             'email',
         );
-        const sendablePhoneContacts = dedupeByKey(
+        const sendablePhoneContacts = isActorTestAccount ? [] : dedupeByKey(
             otherUserPhoneNumbers.filter((contact) => !recentInvitePhones.has(contact.phoneNumber)
                 && isSmsInviteDestinationAllowed(contact.phoneNumber)),
             'phoneNumber',

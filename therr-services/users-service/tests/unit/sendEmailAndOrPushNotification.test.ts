@@ -286,3 +286,61 @@ describe('sendEmailAndOrPushNotification (push payload)', () => {
         expect(emailStub.calledOnce, 'the email still goes out').to.equal(true);
     });
 });
+
+// #3073: a store-review / QA account must never push or email a real user.
+describe('sendEmailAndOrPushNotification (test-account actor)', () => {
+    const testHeaders: any = {
+        'x-userid': 'reviewer-1',
+        'x-user-access-levels': JSON.stringify(['user.verified', 'user.test.account']),
+    };
+    const params: any = {
+        toUserId: 'stranger-1',
+        locale: 'en-us',
+        type: 'pact-invitation',
+        brandVariation: 'habits',
+        whiteLabelOrigin: '',
+    };
+
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('sends nothing when a test account targets a non-test user', async () => {
+        const lookup = sinon.stub(Store.users, 'getUserById').resolves([{ accessLevels: ['user.verified'] }] as any);
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'token-1' }] as any);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, testHeaders, params, { shouldSendPushNotification: true, shouldSendEmail: true });
+
+        expect(lookup.calledOnceWith('stranger-1')).to.equal(true);
+        expect(findUser.called, 'the recipient is never resolved for sending').to.equal(false);
+        expect(requestStub.called, 'no push request').to.equal(false);
+    });
+
+    it('still sends between two test accounts, so a two-device review works', async () => {
+        sinon.stub(Store.users, 'getUserById').resolves([{ accessLevels: ['user.verified', 'user.test.account'] }] as any);
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'token-1' }] as any);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, testHeaders, params, { shouldSendPushNotification: true, shouldSendEmail: false });
+
+        expect(requestStub.calledOnce).to.equal(true);
+    });
+
+    it('does no extra lookup for an ordinary actor', async () => {
+        const lookup = sinon.stub(Store.users, 'getUserById').resolves([]);
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'token-1' }] as any);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, {
+            'x-userid': 'user-1',
+            'x-user-access-levels': JSON.stringify(['user.verified']),
+        } as any, params, { shouldSendPushNotification: true, shouldSendEmail: false });
+
+        expect(lookup.called).to.equal(false);
+        expect(requestStub.calledOnce).to.equal(true);
+    });
+});
