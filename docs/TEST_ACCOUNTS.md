@@ -86,11 +86,16 @@ failed`.
 
 ## Known gaps — #3073
 
+Blocked (2026-12-19): users-service sends no push, email or SMS from a test account to a
+non-test user. `sendEmailAndOrPushNotification` drops the send when the actor is a test account
+and the recipient is not, which covers pact invites, nudges, join requests, check-in pushes and
+connection-request pushes. `dispatchPactInvitation` returns `undeliverableReason: 'testAccount'`
+before choosing a channel, and contact invites (`handlers/userConnections.ts`) skip the email and
+SMS to people who are not on the app. Test accounts still reach each other.
+
 A test account can still reach a real user through these. Each needs a block-or-purge decision:
 
-- **Pact invitations**: push, email or SMS to the partner (`dispatchPactInvitation`, direct
-  `sendEmailAndOrPushNotification` calls in `handlers/pacts.ts`)
-- **Connection requests**: pending row and push (`handlers/userConnections.ts`)
+- **Connection requests**: the pending row still lands in the real user's list (no push)
 - **Direct messages**: delivered live; purged only after the retention window
 - **Likes / super-likes**: counts and like notifications (websocket-service, reactions-service);
   test reactions are never purged

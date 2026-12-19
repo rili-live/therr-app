@@ -15,7 +15,12 @@ export interface ICreateProofParams {
     fileSizeBytes?: number;
     durationSeconds?: number;
     capturedAt?: Date;
+    /** The owner was told their pact can see this proof (#3160). */
+    isVisibleToPact?: boolean;
 }
+
+/** Postgres `undefined_column`. */
+const PG_UNDEFINED_COLUMN = '42703';
 
 export default class ProofsStore {
     db: IConnection;
@@ -39,16 +44,26 @@ export default class ProofsStore {
             return Promise.resolve([]);
         }
 
-        const queryString = knexBuilder
-            .insert(params.map((p) => ({
+        const buildQuery = (withVisibility: boolean) => knexBuilder
+            .insert(params.map(({ isVisibleToPact, ...p }) => ({
                 ...p,
+                ...(withVisibility ? { isVisibleToPact: isVisibleToPact === true } : {}),
                 verificationStatus: 'pending',
             })))
             .into(PROOFS_TABLE_NAME)
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+        // Migrations run after the rollout, so for a short window the column may not exist yet.
+        // Writing the row without it leaves the proof owner-only, which is the safe default.
+        return this.db.write.query(buildQuery(true))
+            .catch((err) => {
+                if (err?.code !== PG_UNDEFINED_COLUMN) {
+                    throw err;
+                }
+                return this.db.write.query(buildQuery(false));
+            })
+            .then((response) => response.rows);
     }
 
     /**

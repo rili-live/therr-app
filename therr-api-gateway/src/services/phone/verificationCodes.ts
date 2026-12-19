@@ -151,3 +151,56 @@ export const chargeUnattestedSmsBudget = (store: ISmsBudgetStore): Promise<boole
     getSmsUnattestedHourlyCap(),
     60 * 60,
 );
+
+/**
+ * A separate hourly budget for numbers that verified a code recently (#3130).
+ *
+ * The global ceiling is shared by attackers and real users, so a distributed pumping run can spend
+ * it in minutes and lock everyone out of phone sign-in for the rest of the hour. Pumping traffic
+ * never finishes a verification, so a number that did — within `SMS_VERIFIED_NUMBER_SECONDS` —
+ * draws on this allowance instead of the global one, which an attacker who never verifies cannot
+ * touch. It is still a ceiling, so cost stays bounded if that assumption ever breaks.
+ */
+export const DEFAULT_SMS_VERIFIED_HOURLY_CAP = 30;
+export const SMS_VERIFIED_BUDGET_KEY = 'sms-verified-sends';
+export const SMS_VERIFIED_NUMBER_SECONDS = 30 * 24 * 60 * 60;
+
+/** Keyed on digits and `+` only, so the E.164 and the formatted dialect of one number share a key. */
+export const verifiedSmsNumberKey = (phoneNumber: string) => `sms-verified-number:${`${phoneNumber || ''}`.replace(/[^\d+]/g, '')}`;
+
+export const getSmsVerifiedHourlyCap = (rawCap = process.env.TWILIO_SMS_VERIFIED_HOURLY_CAP): number => parseHourlyCap(
+    rawCap,
+    DEFAULT_SMS_VERIFIED_HOURLY_CAP,
+);
+
+/** Error message a send rejects with once the recently-verified numbers' hourly budget is spent. */
+export const SMS_VERIFIED_BUDGET_EXHAUSTED = 'Verified-number SMS budget exhausted for this hour';
+
+/** The slice of the Redis client the verified-number allowance needs. */
+export interface ISmsVerifiedNumberStore extends ISmsBudgetStore {
+    exists: (key: string) => Promise<number>;
+    set: (key: string, value: string, mode: 'EX', seconds: number) => Promise<any>;
+}
+
+/** Records that this number just verified a code. Each verification re-arms the window. */
+export const rememberVerifiedSmsNumber = async (store: ISmsVerifiedNumberStore, phoneNumber: string): Promise<void> => {
+    if (`${phoneNumber || ''}`.replace(/[^\d]/g, '')) {
+        await store.set(verifiedSmsNumberKey(phoneNumber), '1', 'EX', SMS_VERIFIED_NUMBER_SECONDS);
+    }
+};
+
+export const isRecentlyVerifiedSmsNumber = async (store: ISmsVerifiedNumberStore, phoneNumber: string): Promise<boolean> => {
+    if (!`${phoneNumber || ''}`.replace(/[^\d]/g, '')) {
+        return false;
+    }
+
+    return (await store.exists(verifiedSmsNumberKey(phoneNumber))) > 0;
+};
+
+/** Charges one SMS against the recently-verified numbers' hourly budget, resolving `false` once it is spent. */
+export const chargeVerifiedSmsBudget = (store: ISmsBudgetStore): Promise<boolean> => chargeSmsSendBudget(
+    store,
+    SMS_VERIFIED_BUDGET_KEY,
+    getSmsVerifiedHourlyCap(),
+    60 * 60,
+);

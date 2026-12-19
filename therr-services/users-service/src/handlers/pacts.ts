@@ -7,7 +7,7 @@ import {
     Notifications,
     PushNotifications,
 } from 'therr-js-utilities/constants';
-import { parseHeaders } from 'therr-js-utilities/http';
+import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
@@ -140,6 +140,28 @@ const settleHeldJoinRequest = async (headers: any, pact: any, requestId: string)
             messageOrigin: 'API_SERVER',
             messages: ['Error settling held open pact join request'],
             traceArgs: { 'error.message': err?.message, pactId: pact.id, requestId },
+        });
+    }
+};
+
+/**
+ * The creator withdrew the seat an approval was held for (pactJoinRequests.ts §
+ * holdApprovalForCapacity), so the hold ends with it. Left open, it would attach itself to any later
+ * invite for the same person: no guest seat on Accept, and the digest would withdraw that invite
+ * when this older hold ran out. Never throws: the member is already removed.
+ */
+const cancelHeldJoinRequest = async (pactId: string, requesterUserId: string) => {
+    try {
+        const held = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(pactId, requesterUserId);
+        if (held) {
+            await Store.pactJoinRequests.resolveAwaitingCapacity(held.id, 'cancelled');
+        }
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error cancelling held open pact join request for a removed member'],
+            traceArgs: { 'error.message': err?.message, pactId },
         });
     }
 };
@@ -278,6 +300,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
                     brandVariation,
                     whiteLabelOrigin,
                     locale,
+                    isActorTestAccount: isTestAccount(req.headers),
                 }).catch((err) => {
                     logSpan({
                         level: 'error',
@@ -475,6 +498,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                     brandVariation,
                     whiteLabelOrigin,
                     locale,
+                    isActorTestAccount: isTestAccount(req.headers),
                 }).catch((err) => {
                     logSpan({
                         level: 'error',
@@ -1461,6 +1485,7 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                         brandVariation,
                         whiteLabelOrigin,
                         locale,
+                        isActorTestAccount: isTestAccount(req.headers),
                     }).catch((err) => {
                         logSpan({
                             level: 'error',
@@ -1560,9 +1585,9 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
     }
 
     // Exclude the creator and anyone already on the pact in any non-terminal state — re-adding
-    // a `left`/`removed` member is allowed (a fresh pending invite), but an active or still
-    // pending member must not get a duplicate row (the UNIQUE (pactId, userId) would reject it
-    // anyway; filtering first gives a clean message instead of a SQL error).
+    // a `left`/`removed` member is allowed (invitePartnersBulk turns their old row back into a
+    // fresh pending invite, #3562), but an active or still pending member is not re-invited;
+    // filtering first gives a clean message when that leaves nobody to invite.
     const existingMembers = await Store.pactMembers.getByPactId(id);
     const blockedIds = new Set(
         existingMembers
@@ -1592,12 +1617,7 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
     const habitName = habitGoal?.name || 'your habit';
 
     try {
-        const newMembers = await Store.pactMembers.createBulk(invitees.map((partnerId) => ({
-            pactId: id,
-            userId: partnerId,
-            role: 'partner' as const,
-            status: 'pending',
-        })));
+        const newMembers = await Store.pactMembers.invitePartnersBulk(id, invitees);
 
         recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_SENT, userId, {
             brandVariation: brandVariation || '',
@@ -1621,6 +1641,7 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
                 brandVariation,
                 whiteLabelOrigin,
                 locale,
+                isActorTestAccount: isTestAccount(req.headers),
             }).catch((err) => {
                 logSpan({
                     level: 'error',
@@ -1729,6 +1750,9 @@ const removePactMember: RequestHandler = async (req: any, res: any) => {
 
     try {
         await Store.pactMembers.remove(id, targetUserId);
+        if (member.status === 'pending') {
+            await cancelHeldJoinRequest(id, targetUserId);
+        }
         const members = await Store.pactMembers.getByPactId(id);
         return res.status(200).send(await attachMemberStatsToPact({ ...pact, members }));
     } catch (err: any) {
@@ -1990,6 +2014,7 @@ const nudgePact: RequestHandler = async (req: any, res: any) => {
                 brandVariation,
                 whiteLabelOrigin,
                 locale,
+                isActorTestAccount: isTestAccount(req.headers),
             }).catch((err) => {
                 logSpan({
                     level: 'error',

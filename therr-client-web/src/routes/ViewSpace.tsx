@@ -1111,7 +1111,9 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                                 <Paper withBorder p="md" radius="md" className="space-event-card">
                                     <Stack gap="xs">
                                         <Text fw={600} lineClamp={1}>{event.title || event.notificationMsg}</Text>
-                                        {startDate && <Text size="sm" c="dimmed">{startDate}</Text>}
+                                        {/* In the viewer's timezone, which the server does not know: a server-rendered
+                                            date can differ from the client's and fail hydration */}
+                                        {startDate && <Text size="sm" c="dimmed"><ClientOnly fallback={'\u00a0'}>{startDate}</ClientOnly></Text>}
                                         {categoryLabel && <Badge variant="light" size="xs">{categoryLabel}</Badge>}
                                         {description && <Text size="sm" c="dimmed" lineClamp={3}>{description}</Text>}
                                     </Stack>

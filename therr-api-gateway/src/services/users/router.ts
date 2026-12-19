@@ -8,7 +8,9 @@ import authenticateOptional from '../../middleware/authenticateOptional';
 import handleServiceRequest from '../../middleware/handleServiceRequest';
 import {
     blacklistToken,
+    getRefreshTokenUserId,
     invalidateApiKeyCache,
+    retireRotatedRefreshToken,
     revokeAllUserRefreshTokens,
     revokeRefreshToken,
     revokeUserBrandRefreshTokens,
@@ -177,13 +179,13 @@ const recordPasswordChangeRevocation = (responseData) => {
     }
 };
 
-// Auth
-// Optional auth when already logged in and using oauth2 providers
-usersServiceRouter.post('/auth', authenticateOptional, loginAttemptLimiter, authenticateUserValidation, validate, handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'post',
-}, (responseData) => {
-    // Store refresh token JTI on login for rotation tracking (fail-open)
+/**
+ * Records a refresh token users-service just minted, so per-device logout can revoke it (#3378).
+ * users-service stamps every refresh token `trk`, which promises that the gateway recorded it, so
+ * every route whose response carries a `refreshToken` must call this. Fail-open: a failure here
+ * must never block a sign-in.
+ */
+export const trackIssuedRefreshToken = (responseData: any) => {
     try {
         if (responseData?.refreshToken) {
             const decoded = jwt.decode(responseData.refreshToken) as { jti?: string; id?: string; exp?: number; brand?: string } | null;
@@ -197,7 +199,80 @@ usersServiceRouter.post('/auth', authenticateOptional, loginAttemptLimiter, auth
     } catch (err) {
         // Non-critical: don't block login
     }
-}));
+};
+
+/**
+ * A password change answers with fresh tokens for the device that made it (see
+ * recordPasswordChangeRevocation), so its refresh token is recorded like a login's.
+ */
+const recordPasswordChangeSession = (responseData) => {
+    recordPasswordChangeRevocation(responseData);
+    trackIssuedRefreshToken(responseData);
+};
+
+/**
+ * Off until production Redis keeps its keys across a restart: it has no persistent volume today, so
+ * enforcing would sign out every stamped session whenever the Redis pod restarts. While off, a refresh
+ * that would have been refused is only logged, which is the read-out for turning it on.
+ */
+const isRefreshRevocationEnforced = () => process.env.REFRESH_TOKEN_REVOCATION_ENFORCED === 'true';
+
+/**
+ * True when a refresh token is one the gateway recorded (`trk`) and its key is gone, which means a
+ * logout revoked it (or its rotation grace ran out). Tokens without the stamp predate tracking and
+ * are never refused here. A Redis error counts as not revoked: this must never fail closed on an
+ * outage. Signature and expiry are still checked by users-service.
+ */
+export const isTrackedRefreshTokenRevoked = async (refreshToken?: string): Promise<boolean> => {
+    if (!refreshToken || typeof refreshToken !== 'string') return false;
+    const decoded = jwt.decode(refreshToken) as { jti?: string; id?: string; brand?: string; trk?: number } | null;
+    if (!decoded?.trk || !decoded.jti || !decoded.id) return false;
+
+    try {
+        const storedUserId = await getRefreshTokenUserId(decoded.jti, { brand: decoded.brand, userId: decoded.id });
+        return storedUserId === null;
+    } catch (err) {
+        return false;
+    }
+};
+
+/**
+ * Refuses a revoked refresh token with 401, which the mobile interceptor answers by signing the
+ * device out. Only while REFRESH_TOKEN_REVOCATION_ENFORCED is on; otherwise logs and lets it through.
+ */
+export const refuseRevokedRefreshToken = async (req, res, next) => {
+    let isRevoked = false;
+    try {
+        isRevoked = await isTrackedRefreshTokenRevoked(req.body?.refreshToken);
+    } catch (err) {
+        isRevoked = false;
+    }
+    if (!isRevoked) {
+        return next();
+    }
+
+    const isEnforced = isRefreshRevocationEnforced();
+    logSpan({
+        level: 'info',
+        messageOrigin: 'API_GATEWAY_USERS_ROUTER',
+        messages: [isEnforced ? 'Refused a revoked refresh token' : 'Would refuse a revoked refresh token (enforcement off)'],
+        traceArgs: {
+            'refreshToken.revoked': true,
+            'refreshToken.enforced': isEnforced,
+        },
+    });
+    if (!isEnforced) {
+        return next();
+    }
+    return res.status(401).send({ statusCode: 401, message: 'Refresh token has been revoked' });
+};
+
+// Auth
+// Optional auth when already logged in and using oauth2 providers
+usersServiceRouter.post('/auth', authenticateOptional, loginAttemptLimiter, authenticateUserValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}, trackIssuedRefreshToken));
 
 /**
  * A `scope=all` logout bumps the user's token version in users-service, which answers with the new
@@ -226,7 +301,7 @@ usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (r
     try {
         const token = req.headers.authorization?.split(' ')[1];
         if (token) {
-            const decoded = jwt.decode(token) as { jti?: string; exp?: number; id?: string; brand?: string } | null;
+            const decoded = jwt.decode(token) as { jti?: string; exp?: number; id?: string; brand?: string; rjti?: string } | null;
             if (decoded?.jti && decoded?.exp) {
                 const remainingTtl = decoded.exp - Math.floor(Date.now() / 1000);
                 // Not for `scope=all`: users-service can still refuse or fail, and the app then keeps this
@@ -236,13 +311,18 @@ usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (r
                     await blacklistToken(decoded.jti, remainingTtl);
                 }
                 // Refresh-token revocation scope:
-                //  - default: per-brand. Logging out of one app does NOT log a user out of sister apps.
+                //  - default, access token carries `rjti` (#3378): revoke only this device's refresh token,
+                //    the one minted beside this access token. The user's other devices stay signed in.
+                //  - default, no `rjti` (minted before it existed): per-brand, so logging out of one app
+                //    does NOT log a user out of sister apps.
                 //  - opt-in `scope=all`: revoke every refresh token for this user across all brands.
                 //  - legacy tokens (no `brand` claim): fall back to the legacy "all" behavior so existing
                 //    sessions continue to receive the safer cascade until they refresh into branded tokens.
                 if (decoded.id) {
                     if (req.body?.scope === 'all' || !decoded.brand) {
                         await revokeAllUserRefreshTokens(decoded.id);
+                    } else if (decoded.rjti) {
+                        await revokeRefreshToken(decoded.rjti, { brand: decoded.brand, userId: decoded.id });
                     } else {
                         await revokeUserBrandRefreshTokens(decoded.id, decoded.brand);
                     }
@@ -269,30 +349,21 @@ usersServiceRouter.post('/auth/user-token/validate', authenticateUserTokenValida
     method: 'post',
 }));
 
-usersServiceRouter.post('/auth/token/refresh', refreshTokenLimiter, handleServiceRequest({
+usersServiceRouter.post('/auth/token/refresh', refreshTokenLimiter, refuseRevokedRefreshToken, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }, (responseData, reqBody) => {
     // Server-side refresh token rotation tracking (fail-open)
     try {
-        // Revoke the old refresh token. If it has a brand+id (new shape), target the new key
-        // directly; otherwise fall back to the legacy `refresh-token:<jti>` key.
+        // Retire the old refresh token after a short grace window rather than at once, so a retry
+        // with it (a lost response, two refreshes racing) still succeeds.
         if (reqBody?.refreshToken) {
             const oldDecoded = jwt.decode(reqBody.refreshToken) as { jti?: string; id?: string; brand?: string } | null;
             if (oldDecoded?.jti) {
-                revokeRefreshToken(oldDecoded.jti, { brand: oldDecoded.brand, userId: oldDecoded.id });
+                retireRotatedRefreshToken(oldDecoded.jti, { brand: oldDecoded.brand, userId: oldDecoded.id });
             }
         }
-        // Store the new refresh token for reuse detection
-        if (responseData?.refreshToken) {
-            const newDecoded = jwt.decode(responseData.refreshToken) as { jti?: string; id?: string; exp?: number; brand?: string } | null;
-            if (newDecoded?.jti && newDecoded?.id && newDecoded?.exp) {
-                const ttl = newDecoded.exp - Math.floor(Date.now() / 1000);
-                if (ttl > 0) {
-                    storeRefreshToken(newDecoded.id, newDecoded.jti, ttl, newDecoded.brand);
-                }
-            }
-        }
+        trackIssuedRefreshToken(responseData);
     } catch (err) {
         // Non-critical: log but don't block the refresh response
         logSpan({
@@ -322,22 +393,7 @@ usersServiceRouter.post('/auth/handoff/mint', handoffMintLimiter, handleServiceR
 usersServiceRouter.post('/auth/handoff/redeem', loginAttemptLimiter, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}, (responseData) => {
-    // Successful handoff = a fresh login. Track the new refresh token the same way /auth does.
-    try {
-        if (responseData?.refreshToken) {
-            const decoded = jwt.decode(responseData.refreshToken) as { jti?: string; id?: string; exp?: number; brand?: string } | null;
-            if (decoded?.jti && decoded?.id && decoded?.exp) {
-                const ttl = decoded.exp - Math.floor(Date.now() / 1000);
-                if (ttl > 0) {
-                    storeRefreshToken(decoded.id, decoded.jti, ttl, decoded.brand);
-                }
-            }
-        }
-    } catch (err) {
-        // Non-critical
-    }
-}));
+}, trackIssuedRefreshToken)); // A successful handoff is a fresh login
 
 usersServiceRouter.post('/auth/handoff/cancel', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
@@ -539,7 +595,7 @@ usersServiceRouter.put('/users/:id/report', reportUserValidation, validate, hand
 usersServiceRouter.put('/users/change-password', changePasswordValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}, recordPasswordChangeRevocation));
+}, recordPasswordChangeSession));
 
 usersServiceRouter.delete('/users/:id', deleteUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
@@ -576,10 +632,11 @@ usersServiceRouter.post('/users/verify/resend', resendVerificationLimiter, resen
     method: 'post',
 }));
 
+// Verification auto-logs the user in, so its refresh token is recorded like a login's (#3378)
 usersServiceRouter.post('/users/verify/:token', verifyUserAccountValidation, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}));
+}, trackIssuedRefreshToken));
 
 // UserGroups
 usersServiceRouter.get('/users-groups', handleServiceRequest({
@@ -1239,7 +1296,7 @@ usersServiceRouter.get('/users/:id', authenticateOptional, handleServiceRequest(
 usersServiceRouter.put('/users/:id', updateUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}, recordPasswordChangeRevocation));
+}, recordPasswordChangeSession));
 
 usersServiceRouter.post('/users/:id', [param('id').exists().isUUID(4)], validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,

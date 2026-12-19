@@ -119,8 +119,8 @@ const issueUserSession = async (req: any, res: any, {
         return [];
     });
 
-    const idToken = createUserToken(user, userOrgs, req.body.rememberMe, brandVariation);
     const refreshTokenData = createRefreshToken(user.id, req.body.rememberMe, brandVariation, user.tokenVersion);
+    const idToken = createUserToken(user, userOrgs, req.body.rememberMe, brandVariation, refreshTokenData.jti);
     const userHash = basicHash(userNameEmailPhone);
 
     logSpan({
@@ -737,8 +737,8 @@ const refreshToken: RequestHandler = async (req: any, res: any) => {
             });
         }
 
-        const newIdToken = createUserToken(userWithIntegrations, userOrgs, rememberMe, stickyBrand);
         const newRefreshTokenData = createRefreshToken(user.id, rememberMe, stickyBrand, user.tokenVersion);
+        const newIdToken = createUserToken(userWithIntegrations, userOrgs, rememberMe, stickyBrand, newRefreshTokenData.jti);
 
         redactUserCreds(userWithIntegrations);
 
@@ -940,8 +940,8 @@ const redeemHandoff: RequestHandler = async (req: any, res: any) => {
             },
         };
 
-        const idToken = createUserToken(userWithIntegrations, userOrgs, false, requestedBrand);
         const refreshTokenData = createRefreshToken(dbUser.id, false, requestedBrand, dbUser.tokenVersion);
+        const idToken = createUserToken(userWithIntegrations, userOrgs, false, requestedBrand, refreshTokenData.jti);
 
         // Track that this user is now active in the target brand. Fire-and-forget.
         Store.users.upsertBrandVariation(dbUser.id, requestedBrand).catch((err) => {

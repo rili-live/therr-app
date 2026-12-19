@@ -19,6 +19,17 @@ import { getCheckinProofs } from '../../src/handlers/habitCheckins';
 const OWNER = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const OTHER = 'bbbbbbbb-0000-4000-8000-00000000000b';
 const CHECKIN_ID = 'cccccccc-0000-4000-8000-00000000000c';
+const PACT_ID = 'dddddddd-0000-4000-8000-00000000000d';
+
+const proofRow = (id: string, isVisibleToPact: boolean, verificationStatus: string) => ({
+    id,
+    checkinId: CHECKIN_ID,
+    mediaType: 'image',
+    mediaPath: `user/content/${id}.jpeg`,
+    createdAt: new Date('2026-12-19T10:00:00.000Z'),
+    isVisibleToPact,
+    verificationStatus,
+});
 
 const buildRes = () => {
     const captured: { statusCode?: number; body?: any } = {};
@@ -96,6 +107,55 @@ describe('getCheckinProofs', () => {
         // media resolves to a deterministic URL, not a signed one.
         expect(captured.statusCode).to.equal(403);
         expect(getByCheckinId.called).to.equal(false);
+    });
+
+    it('gives an active pact partner only the shared, auto-verified proofs, with URLs', async () => {
+        sinon.stub(process, 'env').value({ ...process.env, IMAGE_KIT_URL_PRIVATE: 'https://ik.example/private/' });
+        sinon.stub(Store.habitCheckins, 'getById').resolves({
+            id: CHECKIN_ID, userId: OWNER, pactId: PACT_ID, hasProof: true,
+        } as any);
+        sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ pactId: PACT_ID, userId: OTHER, status: 'active' } as any);
+        sinon.stub(Store.proofs, 'getByCheckinId').resolves([
+            proofRow('proof-shared', true, 'auto_verified'),
+            proofRow('proof-pending', true, 'pending'),
+            proofRow('proof-legacy', false, 'auto_verified'),
+        ] as any);
+
+        const captured = await callHandler(OTHER);
+
+        expect(captured.statusCode).to.equal(200);
+        expect(captured.body.proofs.map((p: any) => p.id)).to.deep.equal(['proof-shared']);
+        expect(captured.body.proofs[0].url).to.equal('https://ik.example/private/user/content/proof-shared.jpeg');
+    });
+
+    it('refuses a pending invitee or a member who left', async () => {
+        sinon.stub(Store.habitCheckins, 'getById').resolves({
+            id: CHECKIN_ID, userId: OWNER, pactId: PACT_ID, hasProof: true,
+        } as any);
+        const membership = sinon.stub(Store.pactMembers, 'getByPactAndUser');
+        const getByCheckinId = sinon.stub(Store.proofs, 'getByCheckinId').resolves([] as any);
+
+        membership.resolves({ pactId: PACT_ID, userId: OTHER, status: 'pending' } as any);
+        expect((await callHandler(OTHER)).statusCode).to.equal(403);
+        membership.resolves({ pactId: PACT_ID, userId: OTHER, status: 'left' } as any);
+        expect((await callHandler(OTHER)).statusCode).to.equal(403);
+        expect(getByCheckinId.called).to.equal(false);
+    });
+
+    it('gives the owner every proof, shared or not', async () => {
+        sinon.stub(Store.habitCheckins, 'getById').resolves({
+            id: CHECKIN_ID, userId: OWNER, pactId: PACT_ID, hasProof: true,
+        } as any);
+        const membership = sinon.stub(Store.pactMembers, 'getByPactAndUser');
+        sinon.stub(Store.proofs, 'getByCheckinId').resolves([
+            proofRow('proof-shared', true, 'auto_verified'),
+            proofRow('proof-legacy', false, 'pending'),
+        ] as any);
+
+        const captured = await callHandler(OWNER);
+
+        expect(captured.body.proofs).to.have.length(2);
+        expect(membership.called, 'no membership lookup for the owner').to.equal(false);
     });
 
     it('reports a missing check-in as 404 rather than an empty proof set', async () => {

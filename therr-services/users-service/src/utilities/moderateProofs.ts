@@ -12,11 +12,11 @@ import { PROOF_MEDIA_TYPE } from './checkinProofs';
  * - The check-in is the product's core loop and its whole design commits on the
  *   first tap (§ 2.6.1); making it wait on a third-party HTTP call, or fail when
  *   Sightengine is down, would undo that for a check no user is waiting on.
- * - Proofs are owner-only today (`canReadProofs`), so an unmoderated proof is
- *   visible to exactly one person: the user who uploaded it. The moderation
- *   result matters at the moment a proof is *shared* — which is what makes this
- *   a prerequisite for sharing a check-in publicly rather than a gate on
- *   check-in itself.
+ * - An unmoderated proof is visible to exactly one person: the user who
+ *   uploaded it. Pact partners see a proof only once it is `auto_verified`
+ *   (`filterProofsForViewer`), and sharing publicly needs the same. The result
+ *   matters when a proof is seen by someone else, which makes this a
+ *   prerequisite for that rather than a gate on check-in itself.
  *
  * `checkIsMediaSafeForWork` fails **closed**, returning false when signing or the
  * Sightengine call throws. That asymmetry is right for a share gate and wrong for
