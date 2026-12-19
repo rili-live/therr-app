@@ -1,0 +1,5 @@
+Nouveautés de cette mise à jour :
+• Si nous ne pouvons pas vérifier vos contacts (hors ligne, par exemple), l'appli vous le dit et vous pouvez réessayer, au lieu de proposer d'inviter des amis déjà sur Therr
+• Si l'accès aux contacts est désactivé, l'invitation depuis vos contacts explique maintenant pourquoi
+
+Merci d'utiliser Therr! Des commentaires? Écrivez-nous dans les réglages.

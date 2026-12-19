@@ -29,6 +29,8 @@ import { attachUnreadMessageCounts } from './pactChat';
 import { withAmountProgress, withSavingsProgress } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
+import { awardLeaderboardPoints } from './helpers/leaderboards';
+import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
 import {
     validatePactParams,
     isUserInPact,
@@ -114,6 +116,55 @@ const markPactInvitationRead = (brandVariation: string, userId: string, pactId: 
             traceArgs: { 'error.message': err?.message, userId, pactId },
         });
     });
+
+/**
+ * The requester accepted an open-pact approval that was held for capacity: the request is
+ * `approved` now, and both sides get the XP an approval pays (pactJoinRequests.ts §
+ * approveJoinRequest), keyed on the request so a retry pays once. Never throws: they are in.
+ */
+const settleHeldJoinRequest = async (headers: any, pact: any, requestId: string) => {
+    try {
+        const settled = await Store.pactJoinRequests.resolveAwaitingCapacity(requestId, 'approved');
+        if (!settled) {
+            return;
+        }
+        awardLeaderboardPoints(headers, LeaderboardXpValues.openPactJoined, `open-pact-joined:${requestId}`);
+        awardLeaderboardPoints(
+            { ...headers, 'x-userid': pact.creatorUserId },
+            LeaderboardXpValues.openPactMemberWelcomed,
+            `open-pact-welcomed:${requestId}`,
+        );
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error settling held open pact join request'],
+            traceArgs: { 'error.message': err?.message, pactId: pact.id, requestId },
+        });
+    }
+};
+
+/**
+ * The creator withdrew the seat an approval was held for (pactJoinRequests.ts §
+ * holdApprovalForCapacity), so the hold ends with it. Left open, it would attach itself to any later
+ * invite for the same person: no guest seat on Accept, and the digest would withdraw that invite
+ * when this older hold ran out. Never throws: the member is already removed.
+ */
+const cancelHeldJoinRequest = async (pactId: string, requesterUserId: string) => {
+    try {
+        const held = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(pactId, requesterUserId);
+        if (held) {
+            await Store.pactJoinRequests.resolveAwaitingCapacity(held.id, 'cancelled');
+        }
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error cancelling held open pact join request for a removed member'],
+            traceArgs: { 'error.message': err?.message, pactId },
+        });
+    }
+};
 
 // CREATE
 const createPact: RequestHandler = async (req: any, res: any) => {
@@ -685,11 +736,19 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
     // and skips the start window. It is one seat, not an exemption — an uncapped
     // accept path would make the limit meaningless for anyone with friends — so a
     // user already at limit + 1 gets the same 402 the create paths return.
+    //
+    // Except an invite that is an open-pact approval held for capacity
+    // (pactJoinRequests.ts § holdApprovalForCapacity): the requester asked for that
+    // seat themselves and was gated without a guest seat when they asked, so they are
+    // gated the same way here. This is where that 402 reaches them.
+    const heldJoinRequest = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(id, userId)
+        .catch(() => undefined);
     const capacityDenial = await checkHabitCapacity({
-        userId, brandVariation, locale, guestSeat: true,
+        userId, brandVariation, locale, guestSeat: !heldJoinRequest,
     });
     if (capacityDenial) {
-        return res.status(402).send(capacityDenial);
+        // `joinRequestHeld` lets the paywall attribute this one to the held approval.
+        return res.status(402).send(heldJoinRequest ? { ...capacityDenial, joinRequestHeld: true } : capacityDenial);
     }
 
     // The first acceptance activates the pact (and the creator); later group acceptances just
@@ -702,6 +761,10 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
             });
 
             markPactInvitationRead(brandVariation, userId, id);
+
+            if (heldJoinRequest) {
+                await settleHeldJoinRequest(req.headers, pact, heldJoinRequest.id);
+            }
 
             // Award accepting partner for joining their first pact
             awardAccountabilitySelfAchievement(req.headers, 1);
@@ -840,6 +903,20 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
             statusCode: 400,
             errorCode: ErrorCodes.BAD_REQUEST,
         });
+    }
+
+    // An open-pact approval held for capacity (pactJoinRequests.ts § holdApprovalForCapacity) is
+    // the requester's own ask, not the creator's invitation. Turning it down withdraws only them —
+    // never the pact, which may still be pending on nobody else, and which the creator opened to
+    // anyone. Silent to the creator, as a declined join request is silent to the requester.
+    const heldJoinRequest = member
+        ? await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(id, userId).catch(() => undefined)
+        : undefined;
+    if (heldJoinRequest) {
+        await Store.pactMembers.leave(id, userId);
+        await Store.pactJoinRequests.resolveAwaitingCapacity(heldJoinRequest.id, 'cancelled');
+        markPactInvitationRead(brandVariation, userId, id);
+        return res.status(200).send(pact);
     }
 
     // Group pact decline (pact already active because someone else
@@ -1674,6 +1751,9 @@ const removePactMember: RequestHandler = async (req: any, res: any) => {
 
     try {
         await Store.pactMembers.remove(id, targetUserId);
+        if (member.status === 'pending') {
+            await cancelHeldJoinRequest(id, targetUserId);
+        }
         const members = await Store.pactMembers.getByPactId(id);
         return res.status(200).send(await attachMemberStatsToPact({ ...pact, members }));
     } catch (err: any) {

@@ -93,6 +93,10 @@ jest.mock('@mantine/core', () => {
 });
 
 const { MapsService } = require('therr-react/services');
+// react-dom/server's browser build needs these, and jsdom does not provide them
+const { TextDecoder, TextEncoder } = require('util');
+Object.assign(global, { TextEncoder, TextDecoder });
+const { renderToString } = require('react-dom/server');
 import { ViewSpaceComponent } from '../ViewSpace';
 
 describe('ViewSpace', () => {
@@ -652,6 +656,21 @@ describe('ViewSpace', () => {
             instance.handleClaimSpace();
 
             expect(MapsService.claimSpace).toHaveBeenCalledWith('space-123');
+        });
+    });
+
+    // =========================================================================
+    // renderEvents
+    // =========================================================================
+    describe('renderEvents', () => {
+        it('leaves the event date out of the server markup, where the timezone can differ from the viewer\'s', () => {
+            const instance = buildInstance();
+            const html = renderToString(instance.renderEvents({
+                events: [{ id: 'event-1', title: 'Trivia Night', scheduleStartAt: '2027-03-05T12:00:00.000Z' }],
+            }));
+
+            expect(html).toContain('Trivia Night');
+            expect(html).not.toContain('2027');
         });
     });
 

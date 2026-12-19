@@ -28,11 +28,12 @@
  * an approval would refuse them; their request stays pending for a later run or for the new host.
  */
 
-import { BrandVariations, PushNotifications } from 'therr-js-utilities/constants';
+import { BrandVariations, Notifications, PushNotifications } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { IPactAwaitingHandoffRow, IPactJoinRequestRow } from '../../store/PactJoinRequestsStore';
 import {
+    AWAITING_CAPACITY_HOLD_DAYS,
     isPactJoinable,
     JOIN_REQUEST_EXPIRY_DAYS,
     JOINABLE_PACT_STATUSES,
@@ -81,6 +82,8 @@ export interface IOpenPactHandoffCounters {
     pactsSkippedChanged: number;
     /** Pending requests expired: too old, or on a pact that stopped running. */
     requestsExpired: number;
+    /** Approvals held for the requester's capacity that ran out unaccepted; each invite withdrawn. */
+    heldApprovalsExpired: number;
     handoffErrors: number;
     pushErrors: number;
     pactsCapped: boolean;
@@ -96,6 +99,7 @@ export const EMPTY_OPEN_PACT_HANDOFF_COUNTERS: IOpenPactHandoffCounters = {
     pactsNoActiveHost: 0,
     pactsSkippedChanged: 0,
     requestsExpired: 0,
+    heldApprovalsExpired: 0,
     handoffErrors: 0,
     pushErrors: 0,
     pactsCapped: false,
@@ -509,6 +513,37 @@ export const runOpenPactHandoffPass = async (
         now,
     );
     counters.requestsExpired = expired.length;
+
+    // Approvals held for the requester's capacity (pactJoinRequests.ts § holdApprovalForCapacity)
+    // that nobody accepted: give the seat back. The invite is withdrawn only while still pending,
+    // so one accepted in the same moment stands.
+    const expiredHolds = await Store.pactJoinRequests.expireAwaitingCapacity(
+        new Date(now.getTime() - AWAITING_CAPACITY_HOLD_DAYS * MS_PER_DAY),
+        JOINABLE_PACT_STATUSES,
+        now,
+    );
+    // eslint-disable-next-line no-restricted-syntax
+    for (const hold of expiredHolds) {
+        try {
+            // eslint-disable-next-line no-await-in-loop
+            await Store.pactMembers.withdrawPendingInvite(hold.pactId, hold.requesterUserId);
+            // eslint-disable-next-line no-await-in-loop
+            await Store.notifications.markReadByAssociation(context.brandVariation, {
+                userId: hold.requesterUserId,
+                type: Notifications.Types.PACT_INVITATION,
+                associationId: hold.pactId,
+            });
+        } catch (err: any) {
+            counters.handoffErrors += 1;
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [err?.message, 'Habits digest: failed to withdraw an expired held approval'],
+                traceArgs: { 'pact.id': hold.pactId, 'request.id': hold.id },
+            });
+        }
+    }
+    counters.heldApprovalsExpired = expiredHolds.length;
 
     return counters;
 };

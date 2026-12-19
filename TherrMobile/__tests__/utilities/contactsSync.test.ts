@@ -1,0 +1,77 @@
+import {
+    it, describe, expect, jest, beforeEach,
+} from '@jest/globals';
+
+/**
+ * `synceMobileContacts` resolves even when the server lookup fails, so callers that still want the
+ * raw contact list get it. It has to say the lookup failed: an empty `matchedUsers` on its own made
+ * the pact wizard tell an offline user that none of their contacts were on the app.
+ */
+
+const mockFindPeopleYouKnow: any = jest.fn();
+
+jest.mock('react-native-contacts', () => ({
+    __esModule: true,
+    default: {
+        getAllWithoutPhotos: jest.fn(() => Promise.resolve([
+            { emailAddresses: [{ label: 'home', email: 'ana@example.com' }], phoneNumbers: [], isStarred: false },
+        ])),
+    },
+}));
+
+jest.mock('@react-native-firebase/analytics', () => ({
+    getAnalytics: jest.fn(() => ({})),
+    logEvent: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('therr-react/services', () => ({
+    UserConnectionsService: { findPeopleYouKnow: (...args: any[]) => mockFindPeopleYouKnow(...args) },
+}));
+
+jest.mock('../../main/utilities/permissionsOrchestrator', () => ({
+    __esModule: true,
+    default: { request: jest.fn(() => Promise.resolve({ status: 'granted' })) },
+}));
+
+import { synceMobileContacts } from '../../main/utilities/contacts';
+
+const sync = () => synceMobileContacts({ storePermissions: () => {}, user: { details: { id: 'me' } } });
+
+describe('synceMobileContacts', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+    });
+
+    it('flags a failed lookup, and still returns the contacts', async () => {
+        mockFindPeopleYouKnow.mockRejectedValueOnce(new Error('Network Error'));
+        const result = await sync();
+
+        expect(result.isMatchingFailed).toBe(true);
+        expect(result.matchedUsers).toEqual([]);
+        expect(result.contacts).toHaveLength(1);
+    });
+
+    it('does not flag a lookup that worked and found nobody', async () => {
+        mockFindPeopleYouKnow.mockResolvedValueOnce({ data: { matchedUsers: [] } });
+        const result = await sync();
+
+        expect(result.isMatchingFailed).toBeUndefined();
+        expect(result.matchedUsers).toEqual([]);
+    });
+
+    it('keeps the matches from the batches that answered when another batch fails', async () => {
+        const contacts = require('react-native-contacts').default;
+        contacts.getAllWithoutPhotos.mockResolvedValueOnce(Array.from({ length: 501 }, (_, i) => ({
+            emailAddresses: [{ label: 'home', email: `c${i}@example.com` }], phoneNumbers: [], isStarred: false,
+        })));
+        mockFindPeopleYouKnow
+            .mockResolvedValueOnce({ data: { matchedUsers: [{ id: 'friend' }] } })
+            .mockRejectedValueOnce(new Error('Network Error'));
+        const result = await sync();
+
+        expect(mockFindPeopleYouKnow).toHaveBeenCalledTimes(2);
+        expect(result.isMatchingFailed).toBe(true);
+        expect(result.matchedUsers).toEqual([{ id: 'friend' }]);
+    });
+});

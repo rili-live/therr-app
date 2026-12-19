@@ -1,4 +1,5 @@
 import type { IPost, IPostSection, IResolvedPost } from './guideContent';
+import serializeJsonLd from './serializeJsonLd';
 
 const SITE_ORIGIN = 'https://www.therr.com';
 
@@ -16,8 +17,6 @@ export interface IGuideSchemas {
     faqSchema: string;
     touristTripSchema: string;
 }
-
-const escapeForJsonLd = (input: any): string => JSON.stringify(input);
 
 function humanizeHashtag(tag: string): string {
     return tag
@@ -206,10 +205,10 @@ export const buildGuideSchemas = (args: IBuildArgs): IGuideSchemas => {
     const faq = buildFaq(args);
     const touristTrip = buildTouristTrip(args);
     return {
-        articleSchema: escapeForJsonLd(buildArticle(args)),
-        breadcrumbSchema: escapeForJsonLd(buildBreadcrumb(args)),
-        itemListSchema: itemList ? escapeForJsonLd(itemList) : '',
-        faqSchema: faq ? escapeForJsonLd(faq) : '',
-        touristTripSchema: touristTrip ? escapeForJsonLd(touristTrip) : '',
+        articleSchema: serializeJsonLd(buildArticle(args)),
+        breadcrumbSchema: serializeJsonLd(buildBreadcrumb(args)),
+        itemListSchema: itemList ? serializeJsonLd(itemList) : '',
+        faqSchema: faq ? serializeJsonLd(faq) : '',
+        touristTripSchema: touristTrip ? serializeJsonLd(touristTrip) : '',
     };
 };

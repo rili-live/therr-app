@@ -23,7 +23,8 @@ const youtubeApiKey = process.env.GOOGLE_MAPS_PLACES_SERVER_SIDE_API_KEY;
 
 const socialPlatformApis = {
     'facebook-instagram': {
-        getProfile: (params: { userId: string, accessToken: string }) => facebook.getMe(params.accessToken),
+        // Pages with their linked Instagram business account, not the user's own profile (getMe) (#3544)
+        getProfile: (params: { userId: string, accessToken: string }) => facebook.getMyInstagramBusinessAccounts(params.accessToken),
     },
     // Legacy
     // instagram: {
@@ -105,8 +106,11 @@ const extractPlatformProfileDetails = (platform: IPlatform, responseData) => {
         };
     }
     if (platform === 'facebook-instagram') {
-        const igProfile = responseData?.data[0]?.instagram_business_account || {};
-        const facebookProfile = responseData?.data[0] || {};
+        // The first page that has an Instagram business account linked, else the first page
+        const pages = Array.isArray(responseData?.data) ? responseData.data : [];
+        const page = pages.find((p) => p?.instagram_business_account) || pages[0] || {};
+        const igProfile = page.instagram_business_account || {};
+        const facebookProfile = page;
         return {
             platformUsername: igProfile.username || facebookProfile.id,
             platformUserId: igProfile.id || facebookProfile.id,
@@ -226,7 +230,8 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
                         instagramMedia = responses[index]?.data?.media;
                     }
                     if (platform === 'facebook-instagram') {
-                        instagramMedia = responses[index]?.data?.data[0]?.instagram_business_account?.media;
+                        const pages = Array.isArray(responses[index]?.data?.data) ? responses[index].data.data : [];
+                        instagramMedia = pages.find((p) => p?.instagram_business_account)?.instagram_business_account?.media;
                     }
 
                     if (record.platformUsername) {

@@ -17,6 +17,7 @@ import {
 } from '@mantine/core';
 import { InlineSvg } from 'therr-react/components';
 import withNavigation from '../wrappers/withNavigation';
+import ClientOnly from '../components/ClientOnly';
 import withTranslation from '../wrappers/withTranslation';
 import getUserContentUri from '../utilities/getUserContentUri';
 import ProgressiveImage from '../components/ProgressiveImage';
@@ -1042,23 +1043,25 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                 )}
                 {lat && lng && (
                     <>
-                        <React.Suspense fallback={<Skeleton height={250} radius="md" mt="sm" />}>
-                            <SpacesMap
-                                spaces={[{
-                                    id: space.id,
-                                    notificationMsg: space.notificationMsg,
-                                    addressReadable: space.addressReadable,
-                                    latitude: lat,
-                                    longitude: lng,
-                                }]}
-                                centerLat={lat}
-                                centerLng={lng}
-                                localePrefix={({ es: '/es', 'fr-ca': '/fr' } as Record<string, string>)[this.props.locale] || ''}
-                                zoom={15}
-                                height={250}
-                                interactive={false}
-                            />
-                        </React.Suspense>
+                        <ClientOnly fallback={<Skeleton height={250} radius="md" mt="sm" />}>
+                            <React.Suspense fallback={<Skeleton height={250} radius="md" mt="sm" />}>
+                                <SpacesMap
+                                    spaces={[{
+                                        id: space.id,
+                                        notificationMsg: space.notificationMsg,
+                                        addressReadable: space.addressReadable,
+                                        latitude: lat,
+                                        longitude: lng,
+                                    }]}
+                                    centerLat={lat}
+                                    centerLng={lng}
+                                    localePrefix={({ es: '/es', 'fr-ca': '/fr' } as Record<string, string>)[this.props.locale] || ''}
+                                    zoom={15}
+                                    height={250}
+                                    interactive={false}
+                                />
+                            </React.Suspense>
+                        </ClientOnly>
                         <Anchor
                             href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
                             target="_blank"
@@ -1108,7 +1111,9 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                                 <Paper withBorder p="md" radius="md" className="space-event-card">
                                     <Stack gap="xs">
                                         <Text fw={600} lineClamp={1}>{event.title || event.notificationMsg}</Text>
-                                        {startDate && <Text size="sm" c="dimmed">{startDate}</Text>}
+                                        {/* In the viewer's timezone, which the server does not know: a server-rendered
+                                            date can differ from the client's and fail hydration */}
+                                        {startDate && <Text size="sm" c="dimmed"><ClientOnly fallback={'\u00a0'}>{startDate}</ClientOnly></Text>}
                                         {categoryLabel && <Badge variant="light" size="xs">{categoryLabel}</Badge>}
                                         {description && <Text size="sm" c="dimmed" lineClamp={3}>{description}</Text>}
                                     </Stack>

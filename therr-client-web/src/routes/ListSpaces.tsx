@@ -14,6 +14,7 @@ import {
 import { MantineSearchBox } from 'therr-react/components/mantine';
 import { ILocationState } from '../types/redux/location';
 import withNavigation from '../wrappers/withNavigation';
+import ClientOnly from '../components/ClientOnly';
 import withTranslation from '../wrappers/withTranslation';
 import getUserContentUri from '../utilities/getUserContentUri';
 import { estimateRadiusFromBounds } from '../utilities/geocode';
@@ -45,6 +46,9 @@ const formatCategoryLabel = (category: string): string => {
 interface IListSpacesRouterProps {
     navigation: {
         navigate: NavigateFunction;
+    };
+    routeLocation?: {
+        search?: string;
     };
     routeParams: {
         categorySlug: string;
@@ -110,7 +114,9 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
     constructor(props: IListSpacesProps) {
         super(props);
 
-        const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+        // From the router rather than window: the server renders this page too (#3530), and its
+        // first client render has to match, query string included.
+        const urlParams = new URLSearchParams(props.routeLocation?.search || '');
         const initialQuery = urlParams.get('q') || '';
         const parsedLat = parseFloat(urlParams.get('lat') || '');
         const parsedLng = parseFloat(urlParams.get('lng') || '');
@@ -751,18 +757,20 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                     {/* key forces Leaflet remount so interactive/height changes take effect */}
                     {spacesArray.length > 0 && (
                         <div style={{ position: 'relative' }}>
-                            <React.Suspense fallback={<Skeleton height={isMapExpanded ? 300 : 200} radius="md" />}>
-                                <SpacesMap
-                                    key={`${isMapExpanded ? 'expanded' : 'compact'}-${centerLat.toFixed(2)}-${centerLng.toFixed(2)}`}
-                                    spaces={spacesArray}
-                                    centerLat={centerLat}
-                                    centerLng={centerLng}
-                                    localePrefix={localePrefix}
-                                    height={isMapExpanded ? 300 : 200}
-                                    interactive={isMapExpanded}
-                                    onMoveEnd={isMapExpanded ? this.handleMapMoveEnd : undefined}
-                                />
-                            </React.Suspense>
+                            <ClientOnly fallback={<Skeleton height={isMapExpanded ? 300 : 200} radius="md" />}>
+                                <React.Suspense fallback={<Skeleton height={isMapExpanded ? 300 : 200} radius="md" />}>
+                                    <SpacesMap
+                                        key={`${isMapExpanded ? 'expanded' : 'compact'}-${centerLat.toFixed(2)}-${centerLng.toFixed(2)}`}
+                                        spaces={spacesArray}
+                                        centerLat={centerLat}
+                                        centerLng={centerLng}
+                                        localePrefix={localePrefix}
+                                        height={isMapExpanded ? 300 : 200}
+                                        interactive={isMapExpanded}
+                                        onMoveEnd={isMapExpanded ? this.handleMapMoveEnd : undefined}
+                                    />
+                                </React.Suspense>
+                            </ClientOnly>
                             {isMapExpanded && showSearchAreaButton && (
                                 <Button
                                     variant="filled"
