@@ -12,6 +12,7 @@ import { shouldRenderLoginForm, ILoginProps, getRouteAfterLogin } from './Login'
 import UsersActions from '../redux/actions/UsersActions';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
+import recordIosInterest from '../utilities/recordIosInterest';
 
 // Featured city slugs shown on the home page (surface internal links to ~12 top landing pages).
 // The full list of supported cities lives at /locations/cities.
@@ -92,10 +93,16 @@ export class HomeComponent extends React.Component<IHomeProps, IHomeState> {
      * reportable, and keep the event name identical to the habits landing page's.
      */
     onIosClick = () => {
-        ReactGA.event('ios_interest_click', {
-            app: 'therr',
-            location: 'home_hero',
-        });
+        try {
+            ReactGA.event('ios_interest_click', {
+                app: 'therr',
+                location: 'home_hero',
+            });
+        } catch {
+            // A blocker that stubs gtag with something that throws must not keep the dialog shut.
+        }
+        // GA4 alone missed most clicks, so the click is also recorded server-side (#3542).
+        recordIosInterest('home_hero');
         this.setState({ isIosWaitlistModalOpen: true });
     };
 
