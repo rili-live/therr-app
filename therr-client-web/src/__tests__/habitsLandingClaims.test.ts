@@ -11,6 +11,7 @@ import {
     buildHabitsLandingViewContext,
     isHabitsNewYearSeason,
 } from '../utilities/habitsLanding';
+import { renderHabitsLlmsTxt } from '../utilities/habitsLlmsTxt';
 
 /**
  * Every claim on habits.therr.com has to be true of the product today (2026-11 audit: #3270, #3278,
@@ -85,10 +86,71 @@ describe('isHabitsNewYearSeason', () => {
     });
 });
 
+// The Founder Pass is sold until the end of 2027-01-31, US Pacific (HABITS_FOUNDER_PASS_ENDS_AT).
+const LAST_MINUTE_OF_SALE = new Date('2027-02-01T07:59:00Z');
+const AFTER_SALE = new Date('2027-02-01T08:00:00Z');
+const FOUNDER_MENTION = /Founder|Fundador|Fondateur|\$20|20 \$|31 (de )?(enero|janvier)|January 31/i;
+
+describe.each(HABITS_LANDING_LOCALES.map((config) => config.locale))('habits landing after the Founder Pass sale (%s)', (locale) => {
+    const html = render(locale, AFTER_SALE);
+    const jsonLd = JSON.parse((html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/) as RegExpMatchArray)[1]);
+    const graph: any[] = jsonLd['@graph'];
+
+    // What a visitor reads: markup comments, styles and scripts mention `.founder-card` by name.
+    const visible = text(html.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/g, ''));
+
+    it('stops offering the pass anywhere on the page or in its structured data', () => {
+        expect(visible).not.toMatch(FOUNDER_MENTION);
+        expect(JSON.stringify(jsonLd)).not.toMatch(FOUNDER_MENTION);
+        expect(html).not.toContain('id="founder-offer"');
+        expect(html).not.toContain('href="#founder-offer"');
+    });
+
+    it('lists only the free offer, and FAQ markup only for questions still on the page', () => {
+        const app = graph.find((node) => node['@type'] === 'MobileApplication');
+        expect(app.offers).toHaveLength(1);
+        expect(app.offers[0].price).toBe('0');
+        const faq = graph.find((node) => node['@type'] === 'FAQPage');
+        faq.mainEntity.forEach((question: any) => {
+            expect(text(html)).toContain(question.name.replace(/<[^>]+>/g, '').slice(0, 20));
+        });
+    });
+
+    it('still states the free tier from config', () => {
+        expect(text(html)).toMatch(/\b3\b/);
+    });
+
+    it('keeps the pass up to the last minute of the sale', () => {
+        const during = render(locale, LAST_MINUTE_OF_SALE);
+        expect(during).toContain('id="founder-offer"');
+        expect(text(during)).toMatch(FOUNDER_MENTION);
+    });
+});
+
 describe('habits-llms.txt', () => {
+    const vars = { freeHabitLimit: 7, referralFriendCount: 4, referralActiveDays: 5 };
+    const during = renderHabitsLlmsTxt(LLMS_TXT, { ...vars, now: LAST_MINUTE_OF_SALE });
+    const after = renderHabitsLlmsTxt(LLMS_TXT, { ...vars, now: AFTER_SALE });
+
     it('makes the same claims as the page', () => {
-        expect(LLMS_TXT).not.toMatch(/partner is required|requires an accountability partner|free for life|no subscription/i);
-        expect(LLMS_TXT).toMatch(/Founder Pass/);
-        expect(LLMS_TXT).toMatch(/Referral reward/);
+        [during, after].forEach((rendered) => {
+            expect(rendered).not.toMatch(/partner is required|requires an accountability partner|free for life|no subscription/i);
+            expect(rendered).toMatch(/Referral reward/);
+        });
+        expect(during).toMatch(/Founder Pass/);
+    });
+
+    it('fills every placeholder, and takes the limits from config rather than the text', () => {
+        [during, after].forEach((rendered) => {
+            expect(rendered).not.toMatch(/\{\{|\}\}/);
+            expect(rendered).toContain('up to 7 active habits');
+            expect(rendered).toContain('4 new friends');
+            expect(rendered).toMatch(/on 5\s+different days/);
+            expect(rendered).not.toMatch(/\n\n\n/);
+        });
+    });
+
+    it('drops the Founder Pass once it is no longer sold', () => {
+        expect(after).not.toMatch(FOUNDER_MENTION);
     });
 });

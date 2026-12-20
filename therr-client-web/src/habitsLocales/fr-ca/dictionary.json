@@ -107,7 +107,8 @@
     "proofHtml": "<strong>Chaque suivi comporte une preuve.</strong> Chaque suivi quotidien inclut une photo ou une note, alors une série est une preuve plutôt qu'un simple toucher.",
     "sharedStreakHtml": "<strong>La série est partagée.</strong> Ton partenaire et toi avez la même série, donc une journée manquée vous coûte à tous les deux — c'est inconfortable, et c'est justement pour ça que ça marche.",
     "freeHtml": "<strong>C'est gratuit pour commencer.</strong> Aucun code d'invitation, aucune carte. Installe-la sur Android, ou connecte-toi dans n'importe quel navigateur pour faire ton suivi.",
-    "pricingHtml": "<strong>La version gratuite reste gratuite.</strong> Les comptes gratuits suivent jusqu'à {freeHabitLimit} habitudes actives à la fois, aussi longtemps que tu utilises l'appli. Si tu en veux plus, jusqu'au 31 janvier 2027 tu peux obtenir le Passe Fondateur : un seul paiement, dans ta devise sur Google Play, pour Plus à vie."
+    "pricingHtml": "<strong>La version gratuite reste gratuite.</strong> Les comptes gratuits suivent jusqu'à {freeHabitLimit} habitudes actives à la fois, aussi longtemps que tu utilises l'appli.",
+    "pricingFounderHtml": "Si tu en veux plus, jusqu'au 31 janvier 2027 tu peux obtenir le Passe Fondateur : un seul paiement, dans ta devise sur Google Play, pour Plus à vie."
   },
   "compareTable": {
     "eyebrow": "Côte à côte",
@@ -141,7 +142,8 @@
       },
       "price": {
         "label": "Prix",
-        "fwh": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Passe Fondateur facultatif, un seul paiement",
+        "fwh": "Gratuit jusqu'à {freeHabitLimit} habitudes actives",
+        "fwhFounder": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Passe Fondateur facultatif, un seul paiement",
         "habitshare": "Gratuit",
         "habitica": "Gratuit, avec abonnement facultatif"
       },
@@ -172,7 +174,8 @@
     },
     "isFree": {
       "question": "Friends with Habits est-elle gratuite?",
-      "answer": "Oui. Friends with Habits est gratuite à télécharger et à utiliser, sans code d'invitation et sans carte. Un compte gratuit suit jusqu'à {freeHabitLimit} habitudes actives à la fois, sans date d'expiration, et archiver une habitude terminée libère sa place. Les comptes gratuits peuvent aussi commencer un nombre limité de nouvelles habitudes chaque mois. Le Passe Fondateur facultatif, en un seul paiement, lève ces deux limites."
+      "answer": "Oui. Friends with Habits est gratuite à télécharger et à utiliser, sans code d'invitation et sans carte. Un compte gratuit suit jusqu'à {freeHabitLimit} habitudes actives à la fois, sans date d'expiration, et archiver une habitude terminée libère sa place. Les comptes gratuits peuvent aussi commencer un nombre limité de nouvelles habitudes chaque mois.",
+      "founderNote": "Le Passe Fondateur facultatif, en un seul paiement, lève ces deux limites."
     },
     "founderUnlock": {
       "question": "Qu'est-ce que le Passe Fondateur, et en ai-je besoin?",

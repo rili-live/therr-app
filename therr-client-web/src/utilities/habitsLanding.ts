@@ -22,7 +22,7 @@
  * Express listener.
  */
 import serialize from 'serialize-javascript';
-import { HABITS_FOUNDER_PASS_END_DATE } from 'therr-js-utilities/constants';
+import { HABITS_FOUNDER_PASS_END_DATE, isFounderPassOnSale } from 'therr-js-utilities/constants';
 import enUsDictionary from '../habitsLocales/en-us/dictionary.json';
 import esDictionary from '../habitsLocales/es/dictionary.json';
 import frCaDictionary from '../habitsLocales/fr-ca/dictionary.json';
@@ -237,6 +237,31 @@ const interpolate = <T>(value: T, vars: Record<string, string | number>): T => {
 /** FAQ entries in the order they appear in the FAQPage structured data. */
 const FAQ_KEYS = ['whatIs', 'isFree', 'founderUnlock', 'whatIsPact', 'needFriend', 'checkIns', 'iphone', 'whoMakes'] as const;
 
+/**
+ * The Founder Pass is sold until a fixed date (HABITS_FOUNDER_PASS_ENDS_AT), and the landing page,
+ * its JSON-LD and llms.txt are permanent. Copy that mixes the free tier with the pass is stored in
+ * two parts (a base string and its founder sentence) and joined here only while the pass is on
+ * sale, so the page stops offering it on its own at the deadline, as the comparison pages do.
+ */
+const applyFounderPassWindow = (copy: HabitsLandingCopy, founderOnSale: boolean): HabitsLandingCopy => {
+    if (!founderOnSale) {
+        return copy;
+    }
+    const { price } = copy.compareTable.rows;
+    return {
+        ...copy,
+        compare: { ...copy.compare, pricingHtml: `${copy.compare.pricingHtml} ${copy.compare.pricingFounderHtml}` },
+        compareTable: {
+            ...copy.compareTable,
+            rows: { ...copy.compareTable.rows, price: { ...price, fwh: price.fwhFounder } },
+        },
+        faq: {
+            ...copy.faq,
+            isFree: { ...copy.faq.isFree, answer: `${copy.faq.isFree.answer} ${copy.faq.isFree.founderNote}` },
+        },
+    };
+};
+
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.therr.habits';
 const OG_IMAGE_URL = `${HABITS_ORIGIN}/assets/images/habits-og-image.png`;
 
@@ -250,8 +275,15 @@ const toCanonicalUrl = (config: IHabitsLandingLocaleConfig) => (config.path === 
  * on the page. `publisher` points at the Organization node declared on www.therr.app so the
  * two properties resolve to one company entity across both domains.
  */
-export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: HabitsLandingCopy) => {
+export const buildHabitsLandingJsonLd = (
+    locale: HabitsLandingLocale,
+    copy: HabitsLandingCopy,
+    { founderOnSale = isFounderPassOnSale() }: { founderOnSale?: boolean } = {},
+) => {
     const config = getLocaleConfig(locale);
+    // The visible FAQ drops the Founder Pass entry once it is no longer sold, and FAQPage markup
+    // must match what is on the page.
+    const faqKeys = FAQ_KEYS.filter((key) => founderOnSale || key !== 'founderUnlock');
     const canonicalUrl = toCanonicalUrl(config);
     const pageUrl = config.path === '/' ? `${HABITS_ORIGIN}/` : canonicalUrl;
     const { jsonLd } = copy;
@@ -325,7 +357,7 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
                         priceCurrency: 'USD',
                         availability: 'https://schema.org/InStock',
                     },
-                    {
+                    ...(founderOnSale ? [{
                         '@type': 'Offer',
                         name: jsonLd.founderOfferName,
                         description: jsonLd.founderOfferDescription,
@@ -336,7 +368,7 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
                         availability: 'https://schema.org/LimitedAvailability',
                         // The Founder Pass is sold until a fixed date, not to the first 5,000.
                         validThrough: HABITS_FOUNDER_PASS_END_DATE,
-                    },
+                    }] : []),
                 ],
                 publisher: { '@id': 'https://www.therr.app/#organization' },
             },
@@ -345,7 +377,7 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
                 '@id': `${pageUrl}#faq`,
                 isPartOf: { '@id': `${pageUrl}#webpage` },
                 inLanguage: config.htmlLang,
-                mainEntity: FAQ_KEYS.map((key) => ({
+                mainEntity: faqKeys.map((key) => ({
                     '@type': 'Question',
                     name: copy.faq[key].question,
                     acceptedAnswer: {
@@ -396,11 +428,16 @@ export const buildHabitsLandingViewContext = (
     },
 ) => {
     const config = getLocaleConfig(locale);
-    const copy = interpolate(config.copy, { freeHabitLimit, referralFriendCount, referralActiveDays });
+    const founderOnSale = isFounderPassOnSale(now.getTime());
+    const copy = applyFounderPassWindow(
+        interpolate(config.copy, { freeHabitLimit, referralFriendCount, referralActiveDays }),
+        founderOnSale,
+    );
 
     return {
         t: copy,
         isNewYearSeason: isHabitsNewYearSeason(now),
+        founderOnSale,
         // The shared footer partial reads this; every other habits view omits it and
         // gets the partial's English fallback.
         footerCopy: copy.footer,
@@ -431,6 +468,6 @@ export const buildHabitsLandingViewContext = (
             isCurrent: other.locale === config.locale,
         })),
         // serialize-javascript escapes <, >, / and friends, so this is safe inside <script>.
-        jsonLd: serialize(buildHabitsLandingJsonLd(config.locale, copy), { isJSON: true, space: 2 }),
+        jsonLd: serialize(buildHabitsLandingJsonLd(config.locale, copy, { founderOnSale }), { isJSON: true, space: 2 }),
     };
 };
