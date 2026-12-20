@@ -98,6 +98,19 @@ describe('HABITS check-in public share', () => {
         sinon.restore();
     });
 
+    it('never copies an image to the public bucket when its path belongs to someone else', async () => {
+        (Store.proofs.getByCheckinId as sinon.SinonStub).resolves([
+            { id: 'proof-1', mediaPath: 'user-2/content/private.jpg', mediaType: 'image' },
+        ]);
+
+        const res = makeRes();
+        await shareCheckin(makeReq() as any, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(400);
+        expect((shareCheckinMedia.copyProofToPublicBucket as sinon.SinonStub).called).to.equal(false);
+        expect(createThoughtStub.called).to.equal(false);
+    });
+
     it('records the link and returns the post when the thought is created public', async () => {
         createThoughtStub.resolves([{ id: 'thought-1', isPublic: true }]);
 

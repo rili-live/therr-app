@@ -14,6 +14,7 @@ const userConnectionLimitReachedMessage = 'Too many user connection requests';
 const multiInviteLimitReachedMessage = 'Too many invite requests';
 const subscribeLimitReachedMessage = 'Too many requests to subscribe.';
 const unsubscribeLimitReachedMessage = 'Too many requests to unsubscribe.';
+const iosInterestLimitReachedMessage = 'Too many requests.';
 const emailPrecheckLimitReachedMessage = 'Too many email lookup requests, please try again later.';
 const handoffMintLimitReachedMessage = 'Too many app handoff requests, please try again later.';
 const pactMessageLimitReachedMessage = 'Too many messages, please slow down.';
@@ -58,6 +59,9 @@ const userConnectionLimiter = buildRateLimiter(userConnectionLimitReachedMessage
 const multiInviteLimiter = buildRateLimiter(multiInviteLimitReachedMessage, 1, 5);
 const subscribeAttemptLimiter = buildRateLimiter(subscribeLimitReachedMessage);
 const unsubscribeAttemptLimiter = buildRateLimiter(unsubscribeLimitReachedMessage, 3, 60);
+// iOS dialog opens (#3542): public and unauthenticated, so capped per IP to keep one visitor (or a
+// script) from inflating the demand count. A person reopening the dialog a few times still counts.
+const iosInterestLimiter = buildRateLimiter(iosInterestLimitReachedMessage, 10, 60); // 10/hour/IP
 // Generous enough for typed-then-blurred email behavior, tight enough to make enumeration unattractive.
 const emailPrecheckLimiter = buildRateLimiter(emailPrecheckLimitReachedMessage, 10, 1); // 10/min/IP
 const handoffMintLimiter = buildRateLimiter(handoffMintLimitReachedMessage, 10, 5); // 10 codes per 5 min/IP
@@ -77,6 +81,7 @@ export {
     multiInviteLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
+    iosInterestLimiter,
     emailPrecheckLimiter,
     handoffMintLimiter,
     pactMessageLimiter,

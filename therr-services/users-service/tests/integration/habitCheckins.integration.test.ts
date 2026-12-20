@@ -188,7 +188,7 @@ describe('Integration Tests - Habit Check-ins', () => {
         const res = await checkin(s.userId, tap(s.habitGoalId, {
             notes: 'done',
             selfRating: 4,
-            proofMedias: [{ path: 'habits/proof-1.jpg', type: 'image', fileSizeBytes: 1234 }],
+            proofMedias: [{ path: `${s.userId}/content/proof-1.jpg`, type: 'image', fileSizeBytes: 1234 }],
         }));
 
         expect(res.statusCode).to.equal(201);

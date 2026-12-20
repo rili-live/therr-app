@@ -124,9 +124,9 @@ type NotifyArgs = Parameters<typeof createAndSendNotification>;
 
 /**
  * A store-review / QA account must never reach a real user's inbox or phone: replying to their
- * thread would otherwise notify a stranger about a test account's content. This covers only
- * notifications sent through here — connection requests and pact invitations notify by other
- * paths and are still open (docs/TEST_ACCOUNTS.md § Known gaps, #3073). The recipient lookup
+ * thread would otherwise notify a stranger about a test account's content. This check also stops
+ * the in-app notification row; `sendEmailAndOrPushNotification` repeats it for the push and email
+ * that every other path sends (docs/TEST_ACCOUNTS.md § Known gaps, #3073). The recipient lookup
  * only runs when the actor is a test account, so ordinary traffic pays nothing for it. Test
  * accounts still notify each other, so a two-device review of a flow works end to end.
  */

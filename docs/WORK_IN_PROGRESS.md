@@ -344,7 +344,8 @@ routine; only the one-off and dated steps are listed here.
   signed out: each should render "You have been invited to Friends with Habits" with the Play button
   (not plain-text "Not found"). On `www.therr.com/invite` the Join button should go to `/register`
   with no `invite-code`. Then watch GA4 `549794383` (host `habits.therr.com`) page path
-  `/invite/null` — it should stop growing once the next app release is installed.
+  `/invite/null` — it should stop growing once the next app release is installed. This read-out is
+  all that was left of #3048 (closed 2026-12-19); it should read zero two weeks after the release.
 - [ ] **Decide #3033** (returning SSO users with no username get `EMAIL_VERIFIED` and skip the
   username stage). It is the root cause of `/invite/null`: 47 of 209 habits accounts have no
   username, 25 of them carry both `user.verified.email.missing.props` and `user.verified.email`.
@@ -767,8 +768,17 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
    GROUP BY 1 ORDER BY 2 DESC;
   ```
 
-  Note the click count in GA4 is the larger and more honest number — the email is optional in
-  both dialogs on purpose, so signups are a subset of demand, not a measure of it.
+  Signups are a subset of demand, not a measure of it: the email is optional in both dialogs
+  on purpose. The demand number is the click. GA4's `ios_interest_click` is **not** it: from
+  2026-09-14 to 2026-12-17 GA4 had a click for only 1 of the 5 waitlist signups (#3542). Since
+  #3542 both dialogs also record every opening in `main."iosInterestClicks"` (users-service, no
+  personal data), so read clicks there and treat GA4 as the lower bound:
+
+  ```sql
+  SELECT "brandVariation", location, date_trunc('day', "createdAt")::date AS day, count(*)
+    FROM main."iosInterestClicks"
+   GROUP BY 1, 2, 3 ORDER BY 3 DESC, 1, 2;
+  ```
 - [ ] **Decide what to do about the App Store badges on the other ~12 web pages.** Only the
   two landing pages were changed. `Login`, `ViewSpace`, `ViewEvent`, `ListSpaces`, `Forum`,
   `ViewGroup`, `CityPulse`, `InviteLanding`, `InviteLinkLanding`, `UnderConstruction` and
@@ -1220,6 +1230,21 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-19, /work-plan, #3542) **After the iOS-click logging deploys, confirm it records.**
+  The users-service migration `20261219000001_main.iosInterestClicks.js` creates the table on deploy.
+  Then: (1) open the iOS dialog once on habits.therr.com and once on www.therr.com, one of them with
+  `googletagmanager.com` blocked, and check both rows appear (`SELECT * FROM main."iosInterestClicks"
+  ORDER BY "createdAt" DESC LIMIT 5;` via `/prod-db`); (2) in a browser with no blocker, confirm the
+  www.therr.com click reaches GA4 property `549794383` in DebugView (the code path reads correctly;
+  it has never recorded an event there). After four weeks, compare the table against GA4 by host and
+  note the gap on #3542.
+- [ ] (2026-12-19, /work-plan, #3160) **After users-service deploys and the niche/HABITS-general build
+  carrying the pact-chat photo ships, check partner proof photos on two handsets.** Confirm the
+  migration ran: `SELECT count(*) FILTER (WHERE "isVisibleToPact") FROM habits.proofs` (0 before the
+  app ships). Then, in a pact, check in with a photo from the new build (the screen should say "Your
+  pact partners will see this photo"), wait about a minute for moderation, and open pact chat on the
+  partner's phone: the photo shows on the check-in card. A photo uploaded before the change, or from an
+  older build, must still show only the "Photo proof" marker.
 - [ ] (2026-12-17, /work-plan, #3529) **After the comparison pages deploy, submit them to Google
   Search Console and re-check them.** Request indexing for `https://habits.therr.com/vs/habitshare`,
   `/vs/habitica`, `/es/vs/habitshare`, `/es/vs/habitica`, `/fr/vs/habitshare` and `/fr/vs/habitica`
@@ -2279,7 +2304,7 @@ backend change needed — it refuses to treat Play's own
 - [x] (2026-10-07, /quality-peer-review) **Confirm `20261005000004_main.users.settingsPreferredEveningReminderTime.js` ran at `stage` and `main`, alongside `20261007000001`.** _(Verified on `main` in prod `knex_migrations` 2026-10-13: batch 93, 2026-10-07 22:07 UTC, with `20261007000001`.)_ `UsersStore.getHabitReminderPreferences` SELECTs the new column unconditionally, and the digest's reminder, weekly-recap, pledge-verdict and open-pact passes all read through it. Until the column exists that read fails on every run: the reminder pass degrades to the fallback zone and default quiet hours for *everyone* (ignoring stored timezones) and counts `errors: 1`, so a non-zero `errors` on the "Habits daily digest completed" span is the tell. `SELECT column_name FROM information_schema.columns WHERE table_schema = 'main' AND table_name = 'users' AND column_name IN ('settingsPreferredEveningReminderTime', 'settingsPushLeaderboardAlerts');` should return both. Additive and nullable, so neither automator is affected. Introduced by 1264b73a6.
 - [ ] (2026-10-12, /quality-peer-review) **After the maps-service deploy, open a `/locations/city/:slug` page in each locale and confirm no "edit | edit source" text is left in its sections.** `20261012000000_main.cityWikiCache.expire_edit_links.js` only expires the cached rows; each one is re-fetched lazily on its next view, so the first visit to a city still serves the old text and the second should be clean. If the text persists after a refresh, Wikivoyage changed its edit-link markup and `stripHtml` in `maps-service/src/utilities/wikiFetcher.ts` no longer matches it. Introduced by 3cc469c86.
 - [ ] (2026-10-19, /push-notification-guard) **After the push-notifications-service deploy, check a Friends with Habits push on a handset and confirm its title leads with an emoji that renders (not a tofu box).** Server-only change — no app release needed — but nothing server-side can see how the device renders the title. Check one display push (e.g. `streakFreezeUsed`, OS-rendered) and one data-only push (e.g. `dailyHabitReminder`, Notifee-rendered) on the oldest Android version still in use, and on iOS. Every emoji in `notificationTitleEmoji.ts` is from Unicode 12 or earlier for that reason.
-- [ ] (2026-10-21, /quality-peer-review) **After the SMS-pumping guards deploy (`a12979d4d`…`c0bf8f311`), set Twilio Messaging Geo Permissions per § SMS country tiers above (core + extended tiers from `therr-js-utilities/src/sms-destination-policy.ts` — no longer the original 13-country list, and no longer pinned in `k8s/prod`) and confirm the spend alert from the 2026-07-25 item exists.** The account-level setting is the backstop for any send site that skips `isSmsDestinationAllowed`. Then watch for the `Global SMS budget exhausted for this hour` error log — it is the only signal that the 60/hour gateway cap (`TWILIO_SMS_GLOBAL_HOURLY_CAP`) is tripping, which locks every real user out of phone sign-in/sign-up for the rest of that hour.
+- [ ] (2026-10-21, /quality-peer-review) **After the SMS-pumping guards deploy (`a12979d4d`…`c0bf8f311`), set Twilio Messaging Geo Permissions per § SMS country tiers above (core + extended tiers from `therr-js-utilities/src/sms-destination-policy.ts` — no longer the original 13-country list, and no longer pinned in `k8s/prod`) and confirm the spend alert from the 2026-07-25 item exists.** The account-level setting is the backstop for any send site that skips `isSmsDestinationAllowed`. Then watch for the `Global SMS budget exhausted for this hour` error log — it is the only signal that the 60/hour gateway cap (`TWILIO_SMS_GLOBAL_HOURLY_CAP`) is tripping, which locks every real user out of phone sign-in/sign-up for the rest of that hour, except numbers that verified a code in the last 30 days (they draw on `TWILIO_SMS_VERIFIED_HOURLY_CAP`, #3130). The alert on it is the 2026-12-19 item below.
 - [ ] (2026-10-24, /seo-audit) Re-submit sitemap to Google Search Console
   after the next deploy — added `/challenges`, `/es/retos`, `/fr/defis` and 63 challenge guides under them.
 - [ ] (2026-10-27, /mobile-release-preflight) **Deploy `stage → main` (and run migration `20261023000001`) before promoting Habits 1.25.0 (66) to production.** Its two headline release notes, challenges and the 3-friends referral reward, call `/users-service/habits/challenges*` and `/users-service/habits/referral-reward`, which are on `stage` (`313e9021e`) but not `main`. Until the backend ships, the challenge screens and the referral card hit 404s in production. Fine to sit on the internal track; the constraint is on promotion.
@@ -2301,6 +2326,12 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-17, /work-plan) **After maps-service deploys migration `20261217000000_main.spaces.openingHours_drop_default` (#3537), count and then clear the placeholder opening hours.** The migration only drops the column default, so new spaces stop getting `Mo-Su 09:00-20:00`; the ~1,828 public spaces that already hold it still publish it. (a) Count via `/prod-db` (maps): `SELECT count(*), count(*) FILTER (WHERE "isPublic") FROM main.spaces WHERE "openingHours"->'schema' = '["Mo-Su 09:00-20:00"]'::jsonb AND ("openingHours"->>'isConfirmed')::boolean IS NOT TRUE`. Expect about 1,845 / 1,828 (the 2026-12-17 count). (b) Before the write, grep both automators' `src/store/` for `openingHours`. The session that wrote this could not read those repos and went ahead without the check, on Zack's say-so. (c) With a go-ahead (prod write), run the same `WHERE` as `UPDATE main.spaces SET "openingHours" = NULL WHERE …`. Do not match on `isConfirmed` alone: imported spaces with real hours carry `false` too. (d) Check that the Lemoyne Family Restaurant page shows no hours and has none in its JSON-LD or FAQ, then run `scripts/import-spaces/enrich-metadata.ts` with hours enabled to fill real ones. That closes #3537's first three boxes.
 - [ ] (2026-12-19, /quality-peer-review) **After the client-web deploy, check that space and /locations pages arrive server-rendered (#3530).** `curl -s` a `/spaces/<id>/<slug>` page, its `/es` and `/fr` versions, and `/locations`: the HTML should contain the place name and address in the body, not only the header, and the space page's meta description should read as a sentence. Then search the client-web logs for `Failed to server-render route content`, which means a page fell back to the header only. Once good, request re-indexing of a few space pages in Search Console.
 - [ ] (2026-12-19, /quality-peer-review) **After the users-service deploy, link an Instagram business account through Facebook (#3544).** It should save the Instagram username and follower count instead of returning a 500. The lookup now reads the user's Facebook pages, so use an account whose page has Instagram linked.
+- [ ] (2026-12-19, /work-plan) **Read-outs moved here from Habits issues closed on 2026-12-19, whose code had shipped.** Each issue's own read-out still stands where it already lived: #3273 and #3267 in § Activation and the core loop, #3064 in § Habits push 502s, #2923 and #3063 earlier in this block, #3048 in § Metrics data integrity. Three had no entry yet:
+  - **#3062, pending-invite accept rate:** two weeks after the reminder and the overlay shipped, compare the share of pending Habits invitees who accept with the 18 of 53 baseline (2026-10-08). `SELECT status, count(*) FROM habits.pact_members WHERE role = 'partner' AND "createdAt" > now() - interval '30 days' GROUP BY status;`
+  - **#3110, a push check-in on a killed app:** on a Habits handset, force-stop the app, press "Check in" on a queued push (`streakAtRisk` / `eveningCheckIn`), and confirm the row in `main."notificationQueue"` gets `"openedAt"` with `"openAction"` set to the check-in press action. The check-in itself must land even if the report fails.
+  - **#3014, D7 handset check (#3453):** open a pact claim link mid-profile on a fresh install, finish the profile, and confirm the new user is in the pact.
+- [ ] (2026-12-19, /work-plan) **Make production Redis durable, then turn on per-device logout (#3378).** After api-gateway and users-service deploy, new refresh tokens carry `trk`, and their id tokens carry `rjti`. A default logout now deletes only that device's refresh-token key, but a refresh with a revoked token is still let through, because `REFRESH_TOKEN_REVOCATION_ENFORCED` is off. Keep it off until Redis keeps its keys: `k8s/prod/redis-deployment.yaml` has no volume, so a pod restart deletes every key and enforcement would sign out every user signed in since the deploy. First give it a PersistentVolumeClaim with `appendonly yes` and `maxmemory-policy noeviction`, check the 64Mi limit against `redis-cli --scan --pattern 'api-gateway:refresh-token:*' | wc -l`, and restart the pod once to confirm the keys survive. Then search Honeycomb for `Would refuse a revoked refresh token`: it should appear only after logouts. Set `REFRESH_TOKEN_REVOCATION_ENFORCED=true` on api-gateway in `k8s/prod/api-gateway-service-deployment.yaml`. To check, log out of Habits on one phone; that phone's next refresh answers 401, and a second device stays signed in. Close #3378 after that check.
+- [ ] (2026-12-19, /work-plan) **After the api-gateway deploy, add an alert on SMS budget exhaustion (#3130, #3131).** The gateway now tags the log line `Global SMS budget exhausted for this hour` with `sms.alert = global-budget-exhausted` (and the recently-verified numbers' own budget with `verified-budget-exhausted`). Create a Honeycomb trigger on the api-gateway dataset for `sms.alert exists`, count > 0 over 15 minutes, notifying the founder, so a lockout is seen within the hour rather than from user reports. Close #3130 once the trigger exists. Then, a week after deploy, search for `Verification SMS suppressed for a shadow-banned sender`: each row names `sms.senderKey` and `sms.suppressedReason`. A sender key that is a mobile carrier's address and keeps appearing is a false positive. Repeats to one number no longer flag an address, so these should now be rare.
 <!-- skill-followups:end -->
 
 ---

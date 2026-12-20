@@ -1,6 +1,7 @@
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import { PushNotifications } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { isTestAccount } from 'therr-js-utilities/http';
 import sendPendingInviteEmail from '../api/email/for-social/retention/sendPendingInviteEmail';
 import sendNewGroupMembersEmail from '../api/email/for-social/sendNewGroupMembersEmail';
 import sendNewGroupInviteEmail from '../api/email/for-social/sendNewGroupInviteEmail';
@@ -264,7 +265,7 @@ interface ISendPushNotificationAndOrEmailConfig {
     shouldThrowOnError?: boolean;
 }
 
-export default (
+const sendUnguarded = (
     findUser: (args: IFindUserArgs, returning: any[]) => Promise<{
         deviceMobileFirebaseToken: string;
         email: string;
@@ -542,3 +543,42 @@ export default (
             throw error;
         }
     });
+
+type SendArgs = Parameters<typeof sendUnguarded>;
+
+/**
+ * A store-review / QA account must never cause a push or email to a real user (#3073). Every
+ * pact invite, nudge, join-request, check-in and connection-request notification comes through
+ * here, so one guard covers them all; `notifyUserOfUpdate` keeps its own check because it also
+ * stops the in-app notification row. The recipient lookup runs only when the actor is a test
+ * account, so ordinary traffic pays nothing. Test accounts still reach each other, so a
+ * two-device review of a flow works end to end. Background jobs send with synthetic headers
+ * that carry no access levels, so they are unaffected.
+ */
+const sendEmailAndOrPushNotification = (...args: SendArgs): Promise<any> => {
+    const [, headers, { toUserId }, config] = args;
+
+    if (isTestAccount(headers) && toUserId && toUserId !== headers?.['x-userid']) {
+        return Store.users.getUserById(toUserId, ['accessLevels'])
+            .then(([recipient]: any[]) => (isTestAccount(recipient?.accessLevels)
+                ? sendUnguarded(...args)
+                : {}))
+            .catch((error) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [error?.message],
+                    traceArgs: {
+                        issue: 'error checking a test account\'s notification recipient',
+                    },
+                });
+                if (config?.shouldThrowOnError) {
+                    throw error;
+                }
+            });
+    }
+
+    return sendUnguarded(...args);
+};
+
+export default sendEmailAndOrPushNotification;

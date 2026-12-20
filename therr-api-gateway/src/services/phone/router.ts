@@ -43,10 +43,14 @@ import {
     chargeGlobalSmsBudget,
     chargeSmsSendBudget,
     chargeUnattestedSmsBudget,
+    chargeVerifiedSmsBudget,
+    isRecentlyVerifiedSmsNumber,
+    rememberVerifiedSmsNumber,
     generateVerificationCode,
     SMS_APP_ATTESTATION_REQUIRED,
     SMS_EXTENDED_BUDGET_EXHAUSTED,
     SMS_GLOBAL_BUDGET_EXHAUSTED,
+    SMS_VERIFIED_BUDGET_EXHAUSTED,
     SMS_UNATTESTED_BUDGET_EXHAUSTED,
 } from './verificationCodes';
 import {
@@ -127,6 +131,19 @@ const logSmsAbuseSignal = (message: string, traceArgs: Record<string, any> = {})
     traceArgs: { ...traceArgs, 'process.id': process.pid },
 });
 
+/** Every shadow-banned send, named by sender key, so a false positive can be found in the logs (#3131). */
+const logSuppressedSms = (reason: 'blacklisted' | 'flagged', senderKey: string, toPhoneNumber: string) => logSpan({
+    level: 'warn',
+    messageOrigin: 'API_SERVER',
+    messages: ['Verification SMS suppressed for a shadow-banned sender'],
+    traceArgs: {
+        'sms.senderKey': senderKey,
+        'sms.suppressedReason': reason,
+        'sms.tier': getSmsDestinationTier(toPhoneNumber) || 'not-allowed',
+        'process.id': process.pid,
+    },
+});
+
 const sendVerificationSms = async (
     locale: string,
     brandVariation: string,
@@ -141,8 +158,11 @@ const sendVerificationSms = async (
     // Abuse signals are logged here as well as by the caller, because `/auth/start` swallows its errors.
     const senderKey = getSmsSenderKey(requesterIp);
 
-    // Flagged and blacklisted clients are shadow-banned: resolve as if sent, send nothing.
-    if (isBlacklisted(requesterIp) || (await isSmsSenderFlagged(redisClient, senderKey))) {
+    // Flagged and blacklisted clients are shadow-banned: resolve as if sent, send nothing. Logged at
+    // warn (#3131), so a real user behind a flagged shared address is diagnosable rather than silent.
+    const isBlacklistedSender = isBlacklisted(requesterIp);
+    if (isBlacklistedSender || (await isSmsSenderFlagged(redisClient, senderKey))) {
+        logSuppressedSms(isBlacklistedSender ? 'blacklisted' : 'flagged', senderKey, toPhoneNumber);
         return undefined;
     }
 
@@ -161,6 +181,14 @@ const sendVerificationSms = async (
 
     if (!tier) {
         throw new Error(SMS_DESTINATION_NOT_ALLOWED);
+    }
+
+    // Before any budget is charged (#3130): a send that sender flagging suppresses must not spend
+    // the shared allowance real users draw on.
+    if (await recordUnverifiedSmsSend(redisClient, senderKey, toPhoneNumber)) {
+        logSmsAbuseSignal('SMS sender flagged: too many unverified verification texts', { 'sms.senderKey': senderKey });
+        logSuppressedSms('flagged', senderKey, toPhoneNumber);
+        return undefined;
     }
 
     if (attestation === 'unattested') {
@@ -184,14 +212,19 @@ const sendVerificationSms = async (
         throw new Error(SMS_EXTENDED_BUDGET_EXHAUSTED);
     }
 
-    if (!(await chargeGlobalSmsBudget(redisClient))) {
-        logSmsAbuseSignal(SMS_GLOBAL_BUDGET_EXHAUSTED);
-        throw new Error(SMS_GLOBAL_BUDGET_EXHAUSTED);
-    }
+    // A number that verified recently draws on its own allowance, which pumping (never verifies)
+    // cannot spend, so an exhausted global budget does not lock returning users out (#3130).
+    const isVerifiedNumber = await isRecentlyVerifiedSmsNumber(redisClient, toPhoneNumber);
 
-    if (await recordUnverifiedSmsSend(redisClient, senderKey)) {
-        logSmsAbuseSignal('SMS sender flagged: too many unverified verification texts', { 'sms.senderKey': senderKey });
-        return undefined;
+    if (isVerifiedNumber) {
+        if (!(await chargeVerifiedSmsBudget(redisClient))) {
+            logSmsAbuseSignal(SMS_VERIFIED_BUDGET_EXHAUSTED, { 'sms.alert': 'verified-budget-exhausted' });
+            throw new Error(SMS_VERIFIED_BUDGET_EXHAUSTED);
+        }
+    } else if (!(await chargeGlobalSmsBudget(redisClient))) {
+        // `sms.alert` is the stable attribute the exhaustion alert keys on (WORK_IN_PROGRESS § Manual Operational Follow-ups).
+        logSmsAbuseSignal(SMS_GLOBAL_BUDGET_EXHAUSTED, { 'sms.alert': 'global-budget-exhausted' });
+        throw new Error(SMS_GLOBAL_BUDGET_EXHAUSTED);
     }
 
     logSpan({
@@ -203,6 +236,7 @@ const sendVerificationSms = async (
             'appCheck.appId': appId,
             'appCheck.reason': reason,
             'sms.tier': tier,
+            'sms.budget': isVerifiedNumber ? 'verified' : 'global',
             'process.id': process.pid,
         },
     });
@@ -222,7 +256,8 @@ const isRegionRefusal = (err: any) => err?.message === SMS_DESTINATION_NOT_ALLOW
 
 const isBudgetRefusal = (err: any) => err?.message === SMS_GLOBAL_BUDGET_EXHAUSTED
     || err?.message === SMS_EXTENDED_BUDGET_EXHAUSTED
-    || err?.message === SMS_UNATTESTED_BUDGET_EXHAUSTED;
+    || err?.message === SMS_UNATTESTED_BUDGET_EXHAUSTED
+    || err?.message === SMS_VERIFIED_BUDGET_EXHAUSTED;
 
 const isAttestationRefusal = (err: any) => err?.message === SMS_APP_ATTESTATION_REQUIRED;
 
@@ -236,9 +271,14 @@ const sendAttestationRequired = (err: any, res: any) => handleHttpError({
     statusCode: 400,
 });
 
-/** Best-effort: a verified code proves a real handset behind this client. Never blocks the response. */
-const forgetUnverifiedSends = (requesterIp: string) => clearUnverifiedSmsSends(redisClient, getSmsSenderKey(requesterIp))
-    .catch(() => undefined);
+/**
+ * Best-effort: a verified code proves a real handset behind this client, and that the number is a
+ * real user's (which earns it the verified-number SMS allowance, #3130). Never blocks the response.
+ */
+const forgetUnverifiedSends = (requesterIp: string, phoneNumber: string) => Promise.all([
+    clearUnverifiedSmsSends(redisClient, getSmsSenderKey(requesterIp)),
+    rememberVerifiedSmsNumber(redisClient, phoneNumber),
+]).catch(() => undefined);
 
 const sendBudgetExhausted = (err: any, res: any) => handleHttpError({
     err,
@@ -439,7 +479,7 @@ phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req,
                         },
                     };
 
-                    forgetUnverifiedSends(req.ip);
+                    forgetUnverifiedSends(req.ip, normalizedPhoneNumber || '');
 
                     return restRequest(config);
                 }
@@ -612,7 +652,7 @@ phoneRouter.post('/auth/verify', phoneAuthVerifyLimiter, phoneAuthVerifyValidati
             });
         }
 
-        forgetUnverifiedSends(req.ip);
+        forgetUnverifiedSends(req.ip, phone.e164);
 
         const { accountCount, accounts } = await lookupAccountsByPhone(buildInternalHeaders(req), phone.canonical);
 
@@ -789,7 +829,7 @@ phoneRouter.post('/register/verify', phoneAuthVerifyLimiter, phoneAuthVerifyVali
             });
         }
 
-        forgetUnverifiedSends(req.ip);
+        forgetUnverifiedSends(req.ip, phone.e164);
 
         await clearSubmittedCode('register', phone.e164);
 
