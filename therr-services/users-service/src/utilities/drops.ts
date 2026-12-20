@@ -123,6 +123,7 @@ export const isOwnMediaPath = (path: unknown, userId: string): boolean => typeof
     && !!userId
     && path.startsWith(`${userId}/`)
     && !path.includes('..')
+    && !/%2e/i.test(path) // a URL parser reads %2e%2e as `..`
     && path.length <= 512;
 
 export const DROP_MEDIA_TYPE = Content.mediaTypes.USER_IMAGE_PRIVATE;

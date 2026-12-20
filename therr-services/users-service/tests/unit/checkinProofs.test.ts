@@ -3,6 +3,8 @@ import { Content } from 'therr-js-utilities/constants';
 import {
     PROOF_MEDIA_TYPE,
     canReadProofs,
+    filterProofsForViewer,
+    resolveProofAccess,
     serializeProofs,
 } from '../../src/utilities/checkinProofs';
 
@@ -26,9 +28,9 @@ describe('checkinProofs', () => {
             expect(canReadProofs(undefined, 'user-1')).to.deep.equal({ allowed: false, error: 'notFound' });
         });
 
-        it('refuses another user, including a pact partner', () => {
-            // A partner sees *that* a check-in happened — that is the
-            // accountability signal — but the photo is not part of it.
+        it('refuses another user, including a pact partner (owner-only rule, used to share publicly)', () => {
+            // Only the owner may publish their photo. Partners read proofs through
+            // resolveProofAccess, never through this rule.
             expect(canReadProofs({ userId: 'user-1' }, 'partner-2')).to.deep.equal({
                 allowed: false,
                 error: 'forbidden',
@@ -44,9 +46,77 @@ describe('checkinProofs', () => {
         });
     });
 
+    describe('resolveProofAccess', () => {
+        const checkin = { userId: 'user-1', pactId: 'pact-1' };
+        const membership = (status: string, overrides: Record<string, string> = {}) => ({
+            pactId: 'pact-1', userId: 'partner-2', status, ...overrides,
+        });
+
+        it('lets the owner in as owner', () => {
+            expect(resolveProofAccess(checkin, 'user-1')).to.deep.equal({ allowed: true, scope: 'owner' });
+        });
+
+        it('reports notFound for a missing check-in', () => {
+            expect(resolveProofAccess(null, 'user-1', membership('active'))).to.deep.equal({ allowed: false, error: 'notFound' });
+        });
+
+        it('lets an active or completed member of the check-in\'s pact in as pact', () => {
+            expect(resolveProofAccess(checkin, 'partner-2', membership('active'))).to.deep.equal({ allowed: true, scope: 'pact' });
+            expect(resolveProofAccess(checkin, 'partner-2', membership('completed'))).to.deep.equal({ allowed: true, scope: 'pact' });
+        });
+
+        it('refuses a pending invitee, a member who left or was removed, and a non-member', () => {
+            ['pending', 'left', 'removed', 'declined'].forEach((status) => {
+                expect(resolveProofAccess(checkin, 'partner-2', membership(status)), status)
+                    .to.deep.equal({ allowed: false, error: 'forbidden' });
+            });
+            expect(resolveProofAccess(checkin, 'partner-2', undefined)).to.deep.equal({ allowed: false, error: 'forbidden' });
+        });
+
+        it('refuses a membership of another pact or another user', () => {
+            expect(resolveProofAccess(checkin, 'partner-2', membership('active', { pactId: 'pact-9' })))
+                .to.deep.equal({ allowed: false, error: 'forbidden' });
+            expect(resolveProofAccess(checkin, 'partner-2', membership('active', { userId: 'someone-else' })))
+                .to.deep.equal({ allowed: false, error: 'forbidden' });
+        });
+
+        it('refuses everyone but the owner on a solo check-in', () => {
+            expect(resolveProofAccess({ userId: 'user-1', pactId: null }, 'partner-2', membership('active')))
+                .to.deep.equal({ allowed: false, error: 'forbidden' });
+        });
+    });
+
+    describe('filterProofsForViewer', () => {
+        const row = (id: string, isVisibleToPact: boolean | undefined, verificationStatus: string) => ({
+            id,
+            checkinId: 'checkin-1',
+            mediaType: 'image',
+            mediaPath: `p/${id}.jpg`,
+            createdAt: '2026-12-19T10:00:00.000Z',
+            isVisibleToPact,
+            verificationStatus,
+        });
+        const rows = [
+            row('shared-verified', true, 'auto_verified'),
+            row('shared-pending', true, 'pending'),
+            row('shared-flagged', true, 'flagged'),
+            row('legacy-verified', false, 'auto_verified'),
+            row('pre-migration', undefined, 'auto_verified'),
+        ];
+
+        it('gives the owner every proof', () => {
+            expect(filterProofsForViewer(rows, 'owner')).to.have.length(5);
+        });
+
+        it('gives a partner only proofs shared with the pact and auto-verified', () => {
+            expect(filterProofsForViewer(rows, 'pact').map((p) => p.id)).to.deep.equal(['shared-verified']);
+        });
+    });
+
     describe('serializeProofs', () => {
         const baseRow = {
             id: 'proof-1',
+            userId: 'user-1',
             checkinId: 'checkin-1',
             mediaType: 'image',
             mediaPath: 'user-1/content/habits_proof_goal-1_123.jpeg',
@@ -102,6 +172,12 @@ describe('checkinProofs', () => {
             ]);
 
             expect(proofs.map((p) => p.id)).to.deep.equal(['proof-1']);
+        });
+
+        it('adds a ready URL only when given the private media base URL', () => {
+            expect(serializeProofs([baseRow])[0]).to.not.have.property('url');
+            expect(serializeProofs([baseRow], 'https://ik.example/private/')[0].url)
+                .to.equal('https://ik.example/private/user-1/content/habits_proof_goal-1_123.jpeg');
         });
 
         it('tolerates an empty or absent row set', () => {

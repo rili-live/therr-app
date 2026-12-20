@@ -130,14 +130,14 @@ const createSessionTokensAfterPasswordChange = async (dbUser: any, brandVariatio
         userId: dbUser.id,
     }).catch(() => []);
 
+    const refreshTokenData = createRefreshToken(dbUser.id, false, brandVariation, dbUser.tokenVersion);
     const idToken = createUserToken({
         ...dbUser,
         isSSO: false,
         integrations: {
             ...decryptIntegrationsAccess(dbUser?.integrationsAccess),
         },
-    }, userOrgs, false, brandVariation);
-    const refreshTokenData = createRefreshToken(dbUser.id, false, brandVariation, dbUser.tokenVersion);
+    }, userOrgs, false, brandVariation, refreshTokenData.jti);
 
     return {
         idToken,

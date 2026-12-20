@@ -209,14 +209,40 @@ report_out_of_scope()
 # Picking the old pod is wrong both ways: an exec into it can die partway, and if it
 # survives, `migrate:latest` runs the *old* image's migrations, finds none pending, and
 # reports success with the new one never applied.
+#
+# An old-ReplicaSet pod can also still be Running and *not* terminating yet, listed ahead
+# of the new one (#3090). Given the deployment, only a pod from its current ReplicaSet is
+# taken: the deployment's revision names that ReplicaSet, and its pod-template-hash label
+# marks its pods. If that lookup yields nothing (no deployment given, or kubectl can't say),
+# it falls back to the first pod that is not terminating.
+current_pod_template_hash()
+{
+  local COMPONENT=$1
+  local DEPLOYMENT=$2
+  local REVISION
+
+  [ -n "$DEPLOYMENT" ] || return 0
+  REVISION="$(kubectl get deployment "$DEPLOYMENT" \
+    -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}' 2>/dev/null || true)"
+  [ -n "$REVISION" ] || return 0
+
+  kubectl get replicasets -l "component=$COMPONENT" \
+    -o jsonpath='{range .items[*]}{.metadata.annotations.deployment\.kubernetes\.io/revision}{"\t"}{.metadata.labels.pod-template-hash}{"\n"}{end}' 2>/dev/null \
+    | awk -F'\t' -v rev="$REVISION" '$1 == rev && $2 != "" && !found { print $2; found = 1 }' || true
+}
+
 pod_for()
 {
   local COMPONENT=$1
+  local DEPLOYMENT=${2:-}
+  local HASH
+
+  HASH="$(current_pod_template_hash "$COMPONENT" "$DEPLOYMENT")"
 
   kubectl get pods -l "component=$COMPONENT" \
     --field-selector=status.phase=Running \
-    -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.deletionTimestamp}{"\n"}{end}' 2>/dev/null \
-    | awk -F'\t' '$1 != "" && $2 == "" && !found { print $1; found = 1 }' || true
+    -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{.metadata.deletionTimestamp}{"\t"}{.metadata.labels.pod-template-hash}{"\n"}{end}' 2>/dev/null \
+    | awk -F'\t' -v hash="$HASH" '$1 != "" && $2 == "" && (hash == "" || $3 == hash) && !found { print $1; found = 1 }' || true
 }
 
 run_service_migrations()
@@ -237,7 +263,7 @@ run_service_migrations()
   fi
 
   local POD
-  POD="$(pod_for "$COMPONENT")"
+  POD="$(pod_for "$COMPONENT" "$DEPLOYMENT")"
 
   if [ -z "$POD" ]; then
     printMessageError "No running pod found for $COMPONENT — cannot run migrations."
@@ -329,7 +355,7 @@ verify_no_pending_migrations()
     COMPONENT="$(service_container "$KEY")"
 
     local POD
-    POD="$(pod_for "$COMPONENT")"
+    POD="$(pod_for "$COMPONENT" "$(service_deployment "$KEY")")"
 
     if [ -z "$POD" ]; then
       # The rollout failure that caused this already fails the deploy; saying the

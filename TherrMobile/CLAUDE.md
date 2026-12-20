@@ -255,6 +255,11 @@ Android targets API 36, which enforces edge-to-edge — system bars are always t
 
 ## Code Quality
 
+Jest tests must unmount every `react-test-renderer` tree in `afterEach`. A screen left mounted
+keeps react-native-paper `TextInput` timers alive, and they fire after the environment is torn
+down: "import a file after the Jest environment has been torn down" fails `test_clients` even
+with every test passing.
+
 Before completing changes:
 ```bash
 npm run lint:fix   # Auto-fix
