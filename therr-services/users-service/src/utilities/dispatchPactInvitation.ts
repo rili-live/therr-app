@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'crypto';
 import { BrandVariations } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { isSmsDestinationAllowed } from 'therr-js-utilities/sms-destination-policy';
+import { isTestAccount } from 'therr-js-utilities/http';
 import Store from '../store';
 import sendPactInvitationEmail from '../api/email/for-social/sendPactInvitationEmail';
 import twilioClient from '../api/twilio';
@@ -64,6 +65,12 @@ export interface IDispatchPactInvitationArgs {
     brandVariation: string;
     whiteLabelOrigin: string;
     locale: string;
+    /**
+     * The inviter is a store-review / QA account (`isTestAccount(req.headers)`). Such an account
+     * must never cause an SMS, email or push to a real user (#3073), so its invites reach only
+     * other test accounts.
+     */
+    isActorTestAccount?: boolean;
 }
 
 export interface IDispatchPactInvitationResult {
@@ -77,7 +84,7 @@ export interface IDispatchPactInvitationResult {
      * so callers that report an outcome to the user must read this (or `invitedVia`) rather than
      * treating every non-throwing call as a delivery. See `pactNudgeOutcome.classifyDispatchResult`.
      */
-    undeliverableReason?: 'partnerNotFound' | 'noContactMethod';
+    undeliverableReason?: 'partnerNotFound' | 'noContactMethod' | 'testAccount';
 }
 
 /**
@@ -99,11 +106,18 @@ export const dispatchPactInvitation = async (
 ): Promise<IDispatchPactInvitationResult> => {
     const partnerRows = await Store.users.findUser(
         { id: args.partnerUserId },
-        ['id', 'email', 'phoneNumber', 'firstName', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale', 'brandVariations'],
+        ['id', 'email', 'phoneNumber', 'firstName', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale', 'brandVariations', 'accessLevels'],
     );
     const partner: any = partnerRows?.[0];
     if (!partner) {
         return { isOnBrand: false, undeliverableReason: 'partnerNotFound' };
+    }
+
+    // Checked before any channel is chosen: a reviewer who invites a made-up phone number that
+    // belongs to a stranger would otherwise send that stranger a paid SMS. The pact row is still
+    // created, so the reviewer's flow completes; only the outreach is dropped.
+    if (args.isActorTestAccount && !isTestAccount(partner.accessLevels)) {
+        return { isOnBrand: false, undeliverableReason: 'testAccount' };
     }
 
     if (isOnHabits(partner.brandVariations)) {

@@ -27,7 +27,13 @@ import {
 } from '../utilities/habitCadence';
 import { isUserInPact } from '../utilities/pactHelpers';
 import { computeNextPactStreak, hasReachedMajority } from '../utilities/pactStreak';
-import { canReadProofs, serializeProofs } from '../utilities/checkinProofs';
+import {
+    canReadProofs,
+    filterProofsForViewer,
+    resolveProofAccess,
+    serializeProofs,
+} from '../utilities/checkinProofs';
+import { isOwnMediaPath } from '../utilities/drops';
 import { SAVINGS_AMOUNT_ERROR_KEYS } from '../utilities/savingsProgress';
 import { evaluateSavingsAfterCheckin } from './helpers/savings';
 import moderateProofs from '../utilities/moderateProofs';
@@ -132,13 +138,21 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         selfRating,
         difficultyRating,
         proofMedias,
+        // Sent as true only by app builds that tell the user their pact will see the photo
+        // (#3160). Anything else, including an older build that never sends it, keeps the proof
+        // owner-only.
+        proofsVisibleToPact,
         // The device's IANA zone and, optionally, the calendar day the client believes it is
         // checking in for. Both only ever refine `localDate` — see resolveCheckinLocalDate.
         timeZone: deviceTimezone,
         localDate: requestedLocalDate,
     } = req.body;
 
-    const hasProof = Array.isArray(proofMedias) && proofMedias.length > 0;
+    // Paths come from the client: one outside the caller's own upload prefix is dropped, like an
+    // unresolvable path in maps-service `createMediaUrls`, and never counts as proof.
+    const ownProofMedias = (Array.isArray(proofMedias) ? proofMedias : [])
+        .filter((m: any) => isOwnMediaPath(m?.path, userId));
+    const hasProof = ownProofMedias.length > 0;
 
     // How much this check-in put away, on a savings habit.
     //
@@ -380,8 +394,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
             if (hasProof) {
                 await Store.proofs.deleteByCheckinId(checkin.id);
                 const createdProofs = await Store.proofs.createMany(
-                    proofMedias
-                        .filter((m: any) => m && m.path)
+                    ownProofMedias
                         .map((m: any) => ({
                             userId,
                             checkinId: checkin.id,
@@ -389,9 +402,11 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             pactId: attributedPactId,
                             mediaType: m.type === 'video' ? 'video' : 'image',
                             mediaPath: m.path,
-                            thumbnailPath: m.thumbnailPath,
+                            thumbnailPath: isOwnMediaPath(m.thumbnailPath, userId) ? m.thumbnailPath : undefined,
                             fileSizeBytes: m.fileSizeBytes,
                             durationSeconds: m.durationSeconds,
+                            // Meaningless without a pact to share it with.
+                            isVisibleToPact: proofsVisibleToPact === true && !!attributedPactId,
                         })),
                 );
 
@@ -1328,7 +1343,8 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
     }
-    const imageProof = (proofs || []).find((p) => p && p.mediaPath && p.mediaType !== 'video');
+    // The path check covers rows written before `createCheckin` made it: this copies to the public bucket.
+    const imageProof = (proofs || []).find((p) => p && isOwnMediaPath(p.mediaPath, userId) && p.mediaType !== 'video');
     if (!imageProof) {
         return handleHttpError({
             res,
@@ -1554,7 +1570,17 @@ const getCheckinProofs: RequestHandler = async (req: any, res: any) => {
         return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
     }
 
-    const { allowed, error } = canReadProofs(checkin, userId);
+    // Only a non-owner on a pact check-in needs their membership looked up.
+    let requesterMembership;
+    if (checkin && checkin.pactId && String(checkin.userId) !== String(userId)) {
+        try {
+            requesterMembership = await Store.pactMembers.getByPactAndUser(checkin.pactId, userId);
+        } catch (err: any) {
+            return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
+        }
+    }
+
+    const { allowed, error, scope } = resolveProofAccess(checkin, userId, requesterMembership);
 
     if (!allowed) {
         return error === 'notFound'
@@ -1579,8 +1605,14 @@ const getCheckinProofs: RequestHandler = async (req: any, res: any) => {
         return res.status(200).send({ proofs: [] });
     }
 
+    // Built here rather than left to maps-service `createMediaUrls`, which will not resolve
+    // another user's private path for a partner (same reasoning as drops.ts).
+    const privateMediaBaseUrl = process.env.IMAGE_KIT_URL_PRIVATE || undefined;
+
     return Store.proofs.getByCheckinId(id)
-        .then((proofs) => res.status(200).send({ proofs: serializeProofs(proofs) }))
+        .then((proofs) => res.status(200).send({
+            proofs: serializeProofs(filterProofsForViewer(proofs, scope || 'owner'), privateMediaBaseUrl),
+        }))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' }));
 };
 

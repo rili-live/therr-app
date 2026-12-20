@@ -13,6 +13,14 @@ import {
     chargeGlobalSmsBudget,
     chargeSmsSendBudget,
     chargeUnattestedSmsBudget,
+    chargeVerifiedSmsBudget,
+    DEFAULT_SMS_VERIFIED_HOURLY_CAP,
+    getSmsVerifiedHourlyCap,
+    isRecentlyVerifiedSmsNumber,
+    rememberVerifiedSmsNumber,
+    SMS_VERIFIED_BUDGET_KEY,
+    SMS_VERIFIED_NUMBER_SECONDS,
+    verifiedSmsNumberKey,
     DEFAULT_SMS_GLOBAL_HOURLY_CAP,
     DEFAULT_SMS_UNATTESTED_HOURLY_CAP,
     generateVerificationCode,
@@ -260,5 +268,75 @@ describe('unattested (strict-lane) SMS budget', () => {
         expect(store.expiries[SMS_UNATTESTED_BUDGET_KEY]).to.equal(60 * 60);
         expect(store.counters[SMS_GLOBAL_BUDGET_KEY]).to.equal(undefined);
         expect(store.counters[SMS_EXTENDED_BUDGET_KEY]).to.equal(undefined);
+    });
+});
+
+describe('verified-number SMS allowance (#3130)', () => {
+    const originalCap = process.env.TWILIO_SMS_VERIFIED_HOURLY_CAP;
+
+    afterEach(() => {
+        if (originalCap === undefined) {
+            delete process.env.TWILIO_SMS_VERIFIED_HOURLY_CAP;
+        } else {
+            process.env.TWILIO_SMS_VERIFIED_HOURLY_CAP = originalCap;
+        }
+    });
+
+    const verifiedStore = () => {
+        const values: Record<string, string> = {};
+        const store = fakeStore();
+
+        return {
+            ...store,
+            values,
+            exists: (key: string) => Promise.resolve(values[key] !== undefined ? 1 : 0),
+            set: (key: string, value: string, _mode: 'EX', seconds: number) => {
+                values[key] = value;
+                store.expiries[key] = seconds;
+                return Promise.resolve('OK');
+            },
+        };
+    };
+
+    it('remembers a verified number for the window, under one key for any dialect of it', async () => {
+        const store = verifiedStore();
+
+        expect(await isRecentlyVerifiedSmsNumber(store, '+13175551234')).to.equal(false);
+        await rememberVerifiedSmsNumber(store, '+13175551234');
+
+        expect(await isRecentlyVerifiedSmsNumber(store, '+13175551234')).to.equal(true);
+        expect(await isRecentlyVerifiedSmsNumber(store, '+1 317-555-1234')).to.equal(true);
+        expect(await isRecentlyVerifiedSmsNumber(store, '+13175559999')).to.equal(false);
+        expect(store.expiries[verifiedSmsNumberKey('+13175551234')]).to.equal(SMS_VERIFIED_NUMBER_SECONDS);
+    });
+
+    it('never remembers or matches an empty number', async () => {
+        const store = verifiedStore();
+
+        await rememberVerifiedSmsNumber(store, '');
+        expect(Object.keys(store.values)).to.deep.equal([]);
+        expect(await isRecentlyVerifiedSmsNumber(store, '')).to.equal(false);
+    });
+
+    it('is still a ceiling, on a counter the global budget never touches', async () => {
+        expect(getSmsVerifiedHourlyCap('')).to.equal(DEFAULT_SMS_VERIFIED_HOURLY_CAP);
+        process.env.TWILIO_SMS_VERIFIED_HOURLY_CAP = '1';
+        const store = fakeStore();
+
+        expect(await chargeVerifiedSmsBudget(store)).to.equal(true);
+        expect(await chargeVerifiedSmsBudget(store)).to.equal(false);
+        expect(store.expiries[SMS_VERIFIED_BUDGET_KEY]).to.equal(60 * 60);
+        expect(store.counters[SMS_GLOBAL_BUDGET_KEY]).to.equal(undefined);
+    });
+
+    it('is unaffected by a pumping run that spends the global budget', async () => {
+        process.env.TWILIO_SMS_GLOBAL_HOURLY_CAP = '2';
+        const store = fakeStore();
+
+        await chargeGlobalSmsBudget(store);
+        await chargeGlobalSmsBudget(store);
+        expect(await chargeGlobalSmsBudget(store)).to.equal(false);
+        expect(await chargeVerifiedSmsBudget(store)).to.equal(true);
+        delete process.env.TWILIO_SMS_GLOBAL_HOURLY_CAP;
     });
 });

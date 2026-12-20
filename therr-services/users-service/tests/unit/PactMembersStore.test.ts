@@ -82,4 +82,32 @@ describe('PactMembersStore', () => {
             expect(queryString).to.contain('"habits"."pact_members"."pactId" in (\'pact-1\')');
         });
     });
+
+    // #3562: a past member keeps their row, and UNIQUE (pactId, userId) rejected a second insert,
+    // failing the whole invite batch. The re-invite is one upsert that only revives non-live rows.
+    // The behaviour against the real index is pinned in tests/integration/pacts.integration.test.ts.
+    describe('invitePartnersBulk', () => {
+        it('upserts on (pactId, userId) and revives only rows that are not active or pending', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.invitePartnersBulk('pact-1', ['user-1', 'user-2']);
+
+            expect(mockConnection.write.query.callCount).to.be.equal(1);
+            const queryString = mockConnection.write.query.args[0][0];
+            expect(queryString).to.contain('insert into "habits"."pact_members"');
+            expect(queryString).to.contain('on conflict ("pactId", "userId") do update set');
+            expect(queryString).to.contain('"leftAt" = NULL');
+            expect(queryString).to.contain('"claimToken" = NULL');
+            expect(queryString).to.contain('"claimCode" = NULL');
+            expect(queryString).to.contain('"pledge" = NULL');
+            expect(queryString).to.contain('where "pact_members"."status" not in (\'active\', \'pending\')');
+        });
+
+        it('resolves empty without querying when there is nobody to invite', async () => {
+            const { store, mockConnection } = buildStore();
+
+            expect(await store.invitePartnersBulk('pact-1', [])).to.deep.equal([]);
+            expect(mockConnection.write.query.callCount).to.be.equal(0);
+        });
+    });
 });

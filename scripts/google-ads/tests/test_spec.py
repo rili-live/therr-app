@@ -32,6 +32,20 @@ class ShippedSpecsTest(unittest.TestCase):
                 # apply is how an unattended run starts spending.
                 self.assertEqual(spec.status, "PAUSED")
 
+    def test_every_search_ad_group_excludes_the_dating_pun(self):
+        # "Friends with Habits" is one word from "friends with benefits", and
+        # keywords like "habit tracker with friends" can be matched to those
+        # queries. Every Search ad group carries these negatives (#3293).
+        required = {"benefits", "dating", "hookup"}
+        for path in sorted(REPO_SPECS.glob("*.yaml")):
+            spec = load_spec(path)
+            if spec.kind != "web_landing":
+                continue
+            for group in spec.ad_groups:
+                with self.subTest(spec=path.name, ad_group=group.name):
+                    missing = required - {k.lower() for k in group.negative_keywords}
+                    self.assertFalse(missing, f"missing negatives: {sorted(missing)}")
+
     def test_web_spec_carries_the_utm_join_key(self):
         spec = load_spec(REPO_SPECS / "habits-web-landing.yaml")
         self.assertTrue(spec.tracking.utm_campaign)

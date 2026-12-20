@@ -40,6 +40,7 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     { url: '/v1/users-service/app-version/policy', methods: ['GET'] }, // mobile update prompt — must work signed out
     { url: '/v1/users-service/emails/bounced', methods: ['POST'] }, // bounced email handler
     { url: '/v1/users-service/subscribers/signup', methods: ['POST'] }, // email marketing subscribe
+    { url: '/v1/users-service/subscribers/ios-interest', methods: ['POST'] }, // iOS dialog opens on the landing pages (#3542)
     { url: '/v1/users-service/subscribers/preferences', methods: ['GET'] }, // Update E-mail subscription settings
     { url: '/v1/users-service/subscribers/unsubscribe', methods: ['POST'] }, // Update E-mail subscription settings
     { url: '/v1/users-service/subscribers/send-feedback', methods: ['POST'] }, // send feedback
