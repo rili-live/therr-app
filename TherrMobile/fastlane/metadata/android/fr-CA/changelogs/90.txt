@@ -1,0 +1,3 @@
+Nouveautés :
+• Montre-le à ton pacte : ajoute une photo à un suivi de pacte et tes partenaires pourront la voir dans le clavardage du pacte. Les photos ajoutées avant cette mise à jour ne sont pas montrées à ton pacte
+• Les séries et les gels ont des icônes plus claires, assorties à ton thème
