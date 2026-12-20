@@ -12,10 +12,11 @@ import { HabitCheckinsService } from 'therr-react/services';
  *
  * Proofs come with a server-built `url`, which a partner has to use: maps-service `fetchMedia`
  * does not resolve another user's private path. Loaded on mount, which in a FlatList means when
- * the card scrolls into view, and cached per check-in so scrolling back does not fetch again.
+ * the card scrolls into view. Only a settled answer is cached per check-in, so scrolling back does
+ * not fetch a photo again, but one still in moderation, or lost to a network error, is retried.
  */
 
-// A check-in's resolved photo URL, or null when it has none this viewer can see.
+// A check-in's resolved photo URL, or null when the server refuses this viewer.
 const photoUrlCache = new Map<string, string | null>();
 
 export const clearPactChatProofPhotoCache = () => photoUrlCache.clear();
@@ -29,12 +30,18 @@ const loadPhotoUrl = (checkinId: string): Promise<string | null | undefined> => 
         const proofs: { mediaType?: string; url?: string }[] = response?.data?.proofs || [];
         const photo = proofs.find((proof) => proof && proof.mediaType !== 'video' && !!proof.url);
         const url = photo?.url || null;
-        photoUrlCache.set(checkinId, url);
+        // No URL is not cached: moderation runs after the check-in, so the photo may be on its way.
+        if (url) {
+            photoUrlCache.set(checkinId, url);
+        }
         return url;
     })
-    .catch(() => {
-        // 403 for a viewer the server does not let in: nothing to show, and nothing will change.
-        photoUrlCache.set(checkinId, null);
+    .catch((err: any) => {
+        // Only a refusal is final. A timeout, a 429 or a 5xx says nothing about the photo.
+        const status = err?.response?.status || err?.statusCode;
+        if (status === 403 || status === 404) {
+            photoUrlCache.set(checkinId, null);
+        }
         return null;
     });
 

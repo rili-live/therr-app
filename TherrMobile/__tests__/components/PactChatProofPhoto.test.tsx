@@ -105,4 +105,35 @@ describe('PactChatProofPhoto', () => {
 
         expect(mockGetProofs).toHaveBeenCalledTimes(1);
     });
+
+    it('shows the photo on a later view when it was still in moderation the first time', async () => {
+        mockGetProofs.mockResolvedValueOnce({ data: { proofs: [] } });
+        mockGetProofs.mockResolvedValueOnce({ data: { proofs: [{ mediaType: 'image', url: 'https://ik.example/photo.jpg' }] } });
+
+        const { component: first } = await render();
+        expect(first.root.findAllByType(Image)).toHaveLength(0);
+
+        const { component: second } = await render();
+        expect(second.root.findAllByType(Image)).toHaveLength(1);
+    });
+
+    it('shows the photo on a later view when the first request failed', async () => {
+        mockGetProofs.mockRejectedValueOnce(new Error('Network Error'));
+        mockGetProofs.mockResolvedValueOnce({ data: { proofs: [{ mediaType: 'image', url: 'https://ik.example/photo.jpg' }] } });
+
+        await render();
+        const { component: second } = await render();
+
+        expect(second.root.findAllByType(Image)).toHaveLength(1);
+    });
+
+    it('does not ask again once the viewer is refused', async () => {
+        // The app's axios interceptor rejects with the response body, not the axios error.
+        mockGetProofs.mockRejectedValue({ statusCode: 403 });
+
+        await render();
+        await render();
+
+        expect(mockGetProofs).toHaveBeenCalledTimes(1);
+    });
 });
