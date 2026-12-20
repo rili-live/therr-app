@@ -2,6 +2,7 @@ import React from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { IPactBuddyRequest } from 'therr-react/types';
 import { Button } from '../BaseButton';
+import HabitGlyph from './HabitGlyph';
 
 interface IPactBuddySearchCardProps {
     /** The viewer's own wait on this pact. The card renders nothing without one. */
@@ -34,7 +35,7 @@ const PactBuddySearchCard = ({
     return (
         <View style={themeHabits.styles.streakWidgetContainer} accessibilityLiveRegion="polite">
             <View style={themeHabits.styles.habitNotificationPrefsRow}>
-                <Text style={{ fontSize: 24, marginRight: 12 }}>{'🤝'}</Text>
+                <HabitGlyph name="handshake" size={22} color={themeHabits.colors.brand} style={{ marginRight: 12 }} />
                 <View style={themeHabits.styles.habitNotificationPrefsLabelContainer}>
                     <Text style={themeHabits.styles.habitNotificationPrefsLabel}>
                         {translate('pages.pacts.buddy.searchingTitle')}

@@ -7,7 +7,7 @@ import {
     Notifications,
     PushNotifications,
 } from 'therr-js-utilities/constants';
-import { parseHeaders } from 'therr-js-utilities/http';
+import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
@@ -300,6 +300,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
                     brandVariation,
                     whiteLabelOrigin,
                     locale,
+                    isActorTestAccount: isTestAccount(req.headers),
                 }).catch((err) => {
                     logSpan({
                         level: 'error',
@@ -497,6 +498,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                     brandVariation,
                     whiteLabelOrigin,
                     locale,
+                    isActorTestAccount: isTestAccount(req.headers),
                 }).catch((err) => {
                     logSpan({
                         level: 'error',
@@ -1483,6 +1485,7 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                         brandVariation,
                         whiteLabelOrigin,
                         locale,
+                        isActorTestAccount: isTestAccount(req.headers),
                     }).catch((err) => {
                         logSpan({
                             level: 'error',
@@ -1582,9 +1585,9 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
     }
 
     // Exclude the creator and anyone already on the pact in any non-terminal state — re-adding
-    // a `left`/`removed` member is allowed (a fresh pending invite), but an active or still
-    // pending member must not get a duplicate row (the UNIQUE (pactId, userId) would reject it
-    // anyway; filtering first gives a clean message instead of a SQL error).
+    // a `left`/`removed` member is allowed (invitePartnersBulk turns their old row back into a
+    // fresh pending invite, #3562), but an active or still pending member is not re-invited;
+    // filtering first gives a clean message when that leaves nobody to invite.
     const existingMembers = await Store.pactMembers.getByPactId(id);
     const blockedIds = new Set(
         existingMembers
@@ -1614,12 +1617,7 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
     const habitName = habitGoal?.name || 'your habit';
 
     try {
-        const newMembers = await Store.pactMembers.createBulk(invitees.map((partnerId) => ({
-            pactId: id,
-            userId: partnerId,
-            role: 'partner' as const,
-            status: 'pending',
-        })));
+        const newMembers = await Store.pactMembers.invitePartnersBulk(id, invitees);
 
         recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_SENT, userId, {
             brandVariation: brandVariation || '',
@@ -1643,6 +1641,7 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
                 brandVariation,
                 whiteLabelOrigin,
                 locale,
+                isActorTestAccount: isTestAccount(req.headers),
             }).catch((err) => {
                 logSpan({
                     level: 'error',
@@ -2015,6 +2014,7 @@ const nudgePact: RequestHandler = async (req: any, res: any) => {
                 brandVariation,
                 whiteLabelOrigin,
                 locale,
+                isActorTestAccount: isTestAccount(req.headers),
             }).catch((err) => {
                 logSpan({
                     level: 'error',

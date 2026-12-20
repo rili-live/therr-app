@@ -1,0 +1,3 @@
+Novedades:
+• Muéstraselo a tu pacto: agrega una foto a un registro del pacto y tus compañeros podrán verla en el chat del pacto. Las fotos que agregaste antes de esta actualización no se muestran a tu pacto
+• Las rachas y los congelamientos tienen íconos más claros que combinan con tu tema

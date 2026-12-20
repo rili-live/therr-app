@@ -20,3 +20,10 @@ export const subscribersSignupValidation = [
     // Sanitized field by field in the users-service; only the shape is checked here.
     body('userAcquisition').optional().isObject(),
 ];
+
+// iOS dialog opens (#3542). The users-service normalises `location` and sanitizes the
+// attribution field by field; only the shapes are checked here.
+export const iosInterestClickValidation = [
+    body('location').optional().isString().isLength({ max: 64 }),
+    body('userAcquisition').optional().isObject(),
+];

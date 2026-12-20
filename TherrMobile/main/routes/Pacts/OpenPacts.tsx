@@ -15,6 +15,7 @@ import { logAppEvent } from '../../utilities/analyticsEvents';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
 import translator from '../../utilities/translator';
 import OpenPactListingCard from '../../components/Habits/OpenPactListingCard';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import { buttonMenuHeight } from '../../styles/navigation/buttonMenu';
@@ -329,7 +330,7 @@ export class OpenPacts extends React.Component<IOpenPactsProps, IOpenPactsState>
                         {hasLoaded && !loadError && !pacts.length && (
                             <View style={this.themeHabits.styles.emptyStateContainer}>
                                 <View style={this.themeHabits.styles.emptyStateIconCircle}>
-                                    <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
+                                    <HabitGlyph name="handshake" size={32} color={this.themeHabits.colors.brand} />
                                 </View>
                                 <Text style={this.themeHabits.styles.emptyStateTitle}>
                                     {this.translate(route?.params?.habitGoalId

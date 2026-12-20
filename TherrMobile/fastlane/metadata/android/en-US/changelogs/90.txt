@@ -1,0 +1,3 @@
+What's new:
+• Show your pact, don't just tell them: add a photo to a pact check-in and your partners can see it right in the pact chat. Photos you added before this update aren't shown to your pact
+• Streaks and freezes have clearer icons that match your theme

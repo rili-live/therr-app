@@ -263,21 +263,36 @@ export const storeRefreshToken = async (
     }
 };
 
+/**
+ * Resolves null only when the key is missing. A Redis error rejects instead, because a caller deciding
+ * whether a token was revoked must not read an outage as "revoked" (#3378).
+ */
 export const getRefreshTokenUserId = async (
     jti: string,
     options?: { brand?: string; userId?: string },
 ): Promise<string | null> => {
     if (!jti) return null;
 
-    try {
-        if (options?.brand && options?.userId) {
-            return await redisClient.get(refreshTokenKey(options.brand, options.userId, jti));
-        }
-        return await redisClient.get(refreshTokenKey(undefined, undefined, jti));
-    } catch (err) {
-        console.error('Failed to get refresh token:', err);
-        return null;
+    if (options?.userId) {
+        // Same key `storeRefreshToken` writes: a token with no brand claim is stored under LEGACY_BRAND_TAG
+        return redisClient.get(refreshTokenKey(options.brand || LEGACY_BRAND_TAG, options.userId, jti));
     }
+    return redisClient.get(refreshTokenKey(undefined, undefined, jti));
+};
+
+/**
+ * Every key a refresh token may be stored under. `storeRefreshToken` files a token with no brand claim
+ * under LEGACY_BRAND_TAG, so a brandless token with a user id covers that key as well as the
+ * pre-multi-app `refresh-token:<jti>` one.
+ */
+const refreshTokenKeysFor = (jti: string, options?: { brand?: string; userId?: string }): string[] => {
+    if (options?.brand && options?.userId) {
+        return [refreshTokenKey(options.brand, options.userId, jti)];
+    }
+    if (options?.userId) {
+        return [refreshTokenKey(LEGACY_BRAND_TAG, options.userId, jti), refreshTokenKey(undefined, undefined, jti)];
+    }
+    return [refreshTokenKey(undefined, undefined, jti)];
 };
 
 export const revokeRefreshToken = async (
@@ -287,12 +302,34 @@ export const revokeRefreshToken = async (
     if (!jti) return;
 
     try {
-        const targetKey = options?.brand && options?.userId
-            ? refreshTokenKey(options.brand, options.userId, jti)
-            : refreshTokenKey(undefined, undefined, jti);
-        await redisClient.del(targetKey);
+        await redisClient.del(...refreshTokenKeysFor(jti, options));
     } catch (err) {
         console.error('Failed to revoke refresh token:', err);
+    }
+};
+
+/**
+ * Seconds a rotated-out refresh token stays valid after the refresh that replaced it (#3378). A
+ * client whose refresh response was lost, or two requests that refreshed at once, retry with the old
+ * token; deleting it outright would sign that device out once revocation is enforced.
+ */
+export const ROTATED_REFRESH_TOKEN_GRACE_SECONDS = 60;
+
+/**
+ * Rotation: shorten the old token's key to the grace window instead of deleting it. Logout still
+ * deletes outright. EXPIRE on a missing key is a no-op, so this never creates a key.
+ */
+export const retireRotatedRefreshToken = async (
+    jti: string,
+    options?: { brand?: string; userId?: string },
+): Promise<void> => {
+    if (!jti) return;
+
+    try {
+        await Promise.all(refreshTokenKeysFor(jti, options)
+            .map((key) => redisClient.expire(key, ROTATED_REFRESH_TOKEN_GRACE_SECONDS)));
+    } catch (err) {
+        console.error('Failed to retire rotated refresh token:', err);
     }
 };
 

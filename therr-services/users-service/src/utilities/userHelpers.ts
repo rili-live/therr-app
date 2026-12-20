@@ -19,7 +19,17 @@ export const hashPassword = (password: string) => bcrypt.hash(password, saltRoun
 export const TOKEN_VERSION_CLAIM = 'tv';
 export const getTokenVersion = (value?: number | string | null) => Number(value) || 0;
 
-export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean, brand?: string) => {
+/**
+ * Per-device logout (#3378). Every refresh token is stamped `trk`, which tells the api-gateway it
+ * records this token in Redis at mint, so a stamped token whose key is gone was revoked. The id
+ * token minted beside it carries that refresh token's `jti` as `rjti`, so logging out revokes the
+ * logged-out device's refresh token and no other. Tokens without these claims predate them and
+ * keep the old behaviour until they age out.
+ */
+export const REFRESH_TRACKED_CLAIM = 'trk';
+export const REFRESH_JTI_CLAIM = 'rjti';
+
+export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean, brand?: string, refreshJti?: string) => {
     const {
         id,
         userName,
@@ -58,6 +68,9 @@ export const createUserToken = (user: any, userOrgs: any[], rememberMe?: boolean
     if (brand) {
         payload.brand = brand;
     }
+    if (refreshJti) {
+        payload[REFRESH_JTI_CLAIM] = refreshJti;
+    }
 
     // Standard registered claims (iss/aud/sub/nbf) are added via sign options.
     // `jti` and `id` stay in the payload for backward compatibility — existing
@@ -89,6 +102,7 @@ export const createRefreshToken = (userId: string, rememberMe?: boolean, brand?:
         id: userId,
         type: 'refresh',
         [TOKEN_VERSION_CLAIM]: getTokenVersion(tokenVersion),
+        [REFRESH_TRACKED_CLAIM]: 1,
     };
     if (brand) {
         payload.brand = brand;

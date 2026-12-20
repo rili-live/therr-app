@@ -32,6 +32,7 @@ import getConfig from '../../utilities/getConfig';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import { streakFreezeRuleParams } from '../../utilities/streakFreezes';
 import CadencePicker from '../../components/Habits/CadencePicker';
+import HabitGlyph from '../../components/Habits/HabitGlyph';
 import {
     cacheKey as cadenceCacheKey,
     fromGoal as cadenceFromGoal,
@@ -2129,7 +2130,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                     pressed && this.themeHabits.styles.pactPressedSurface,
                 ]}
             >
-                <Text style={{ fontSize: 24 }}>{'🤝'}</Text>
+                <HabitGlyph name="handshake" size={22} color={this.themeHabits.colors.brand} />
                 <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
                     <Text style={this.themeHabits.styles.pactPartnerName}>
                         {this.translate('pages.pacts.buddy.wizardOptionTitle')}
@@ -2231,7 +2232,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
 
                 {!isSearching && !hasAnyResults && (
                     <View style={[this.themeHabits.styles.emptyStateContainer, { paddingTop: 24 }]}>
-                        <Text style={this.themeHabits.styles.emptyStateEmoji}>{'🤝'}</Text>
+                        <HabitGlyph name="handshake" size={32} color={this.themeHabits.colors.brand} />
                         <Text style={this.themeHabits.styles.emptyStateTitle}>
                             {q
                                 ? this.translate('pages.pacts.wizard.noPeopleFound')

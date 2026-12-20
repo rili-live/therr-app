@@ -78,12 +78,10 @@ const getTextLines = (component: renderer.ReactTestRenderer): string[] => {
 };
 
 /**
- * Freeze pips carry no text beyond the snowflake, so they are counted by that glyph — the same
- * way the row's accessibility label counts them for a screen reader.
+ * Freeze pips carry no text, only the snowflake icon, so they are counted by that glyph — the
+ * same way the row's accessibility label counts them for a screen reader.
  */
-const FREEZE_GLYPH = '❄️';
-
-const countFreezePips = (component: renderer.ReactTestRenderer): number => {
+const countGlyphs = (component: renderer.ReactTestRenderer, name: string): number => {
     let count = 0;
 
     const walk = (node: any) => {
@@ -94,17 +92,17 @@ const countFreezePips = (component: renderer.ReactTestRenderer): number => {
             node.forEach(walk);
             return;
         }
-        const children = node.children || [];
-        if (node.type === 'Text' && children.join('') === FREEZE_GLYPH) {
+        if (node.props?.testID === `habit-glyph-${name}`) {
             count += 1;
         }
-        children.forEach(walk);
+        (node.children || []).forEach(walk);
     };
 
     walk(component.toJSON());
-
     return count;
 };
+
+const countFreezePips = (component: renderer.ReactTestRenderer): number => countGlyphs(component, 'snowflake');
 
 describe('StreakWidget', () => {
     it('renders milestone and grace days on their own rows by default', () => {
@@ -161,5 +159,18 @@ describe('StreakWidget', () => {
 
         expect(lines).toContain('pages.habits.currentStreak');
         expect(lines.join(' ')).toContain('pages.habits.streak.day');
+    });
+
+    it('draws the streak badge from the icon ladder, not an emoji', () => {
+        const cases: Array<[number, string]> = [
+            [0, 'seedling'], [3, 'rocket'], [7, 'bolt'], [14, 'medal'], [30, 'fist-raised'],
+            [60, 'fire'], [90, 'star'], [180, 'gem'], [365, 'trophy'],
+        ];
+        cases.forEach(([currentStreak, glyph]) => {
+            // The server's emoji is ignored: it can't be tinted to the theme.
+            const component = renderWidget({ streak: buildStreak({ currentStreak, emoji: '👍' }) });
+            expect(countGlyphs(component, glyph)).toBe(1);
+            expect(getTextLines(component).join(' ')).not.toContain('👍');
+        });
     });
 });

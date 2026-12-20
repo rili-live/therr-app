@@ -217,6 +217,12 @@ copies drift apart.
 
 Font changes are native assets: they need a rebuild, not a Metro reload.
 
+**Emoji vs icons on the Habits screens (#3449).** A habit's own emoji, chat reactions and
+celebration animations stay emoji. A glyph that labels a number, a state or an empty list
+(streak badge and ladder, freeze pips, unread badge, empty states) renders through
+`components/Habits/HabitGlyph.tsx` — a FontAwesome 5 icon in a theme colour, hidden from
+screen readers. The full rule is in that file's header.
+
 Do **not** run it against `SSOFont.ttf` — those glyphs are fragments of layered
 multi-color logos whose bearings are load-bearing.
 
@@ -286,6 +292,11 @@ Android targets API 36, which enforces edge-to-edge — system bars are always t
 - **Pixel-art SVG renders blurry**: react-native-svg has no `shapeRendering="crispEdges"`. Snap each sprite pixel to whole device pixels (`PixelRatio`) and draw run-length paths, as `components/HabitCompanion/` does.
 
 ## Code Quality
+
+Jest tests must unmount every `react-test-renderer` tree in `afterEach`. A screen left mounted
+keeps react-native-paper `TextInput` timers alive, and they fire after the environment is torn
+down: "import a file after the Jest environment has been torn down" fails `test_clients` even
+with every test passing.
 
 Before completing changes:
 ```bash

@@ -2013,6 +2013,22 @@
                 modal.hidden = false;
                 closeBtn.focus();
                 track('ios_interest_click', { app: 'habits', location: location });
+                recordInterest(location);
+            }
+
+            // The same click, recorded on our own server (#3542). GA4 alone missed most of them
+            // (blockers, privacy settings), so this is the floor the demand number is read from.
+            // Fire and forget: the dialog is already open and must never wait on, or fail with,
+            // this request.
+            function recordInterest(location) {
+                try {
+                    fetch(API_BASE + '/users-service/subscribers/ios-interest', {
+                        method: 'POST',
+                        keepalive: true,
+                        headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits' },
+                        body: JSON.stringify({ location: location, userAcquisition: storedAttribution() }),
+                    }).catch(function () { /* best effort */ });
+                } catch (e) { /* fetch unavailable: GA4 still has its event */ }
             }
 
             function closeModal() {
