@@ -1,4 +1,5 @@
 import { Content } from 'therr-js-utilities/constants';
+import { isOwnMediaPath } from './drops';
 
 /**
  * Serialization for check-in proof media, and the ownership rule that guards it.
@@ -13,6 +14,7 @@ import { Content } from 'therr-js-utilities/constants';
 
 export interface IProofRow {
     id: string;
+    userId?: string;
     checkinId: string;
     mediaType: string;
     mediaPath: string;
@@ -162,11 +164,14 @@ export const filterProofsForViewer = (rows: IProofRow[], scope: ProofAccessScope
  * A proof with no `mediaPath` is not a thing the schema allows (the column is
  * NOT NULL), but the client renders whatever it is handed, and one broken tile
  * in a day sheet reads as data loss.
+ *
+ * `url` is built only for a path under the row owner's own prefix, because rows written before
+ * `createCheckin` checked that may hold any path.
  */
 export const serializeProofs = (rows: IProofRow[], privateMediaBaseUrl?: string): ISerializedProof[] => (rows || [])
     .filter((row) => row && row.mediaPath)
     .map((row) => ({
-        ...(privateMediaBaseUrl ? { url: `${privateMediaBaseUrl}${row.mediaPath}` } : {}),
+        ...(privateMediaBaseUrl && !!row.userId && isOwnMediaPath(row.mediaPath, row.userId) ? { url: `${privateMediaBaseUrl}${row.mediaPath}` } : {}),
         id: row.id,
         checkinId: row.checkinId,
         mediaType: row.mediaType === 'video' ? 'video' : 'image',

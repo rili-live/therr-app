@@ -379,8 +379,8 @@ export const sanitizeIosInterestLocation = (raw: unknown): string => {
 /**
  * Records one opening of an iOS waitlist dialog (#3542). GA4's `ios_interest_click` misses most
  * of these (blockers, privacy settings), so the landing pages also post here. Unauthenticated
- * and rate limited at the gateway; stores no personal data. Answers 204 either way the insert
- * goes once the request is valid: the page fires and forgets, and never waits on this.
+ * and rate limited at the gateway; stores no personal data. Answers 204 once stored and an error
+ * if the insert fails; the page fires and forgets, so it never waits on either.
  */
 const createIosInterestClick: RequestHandler = (req: any, res: any) => {
     const { brandVariation } = parseHeaders(req.headers);

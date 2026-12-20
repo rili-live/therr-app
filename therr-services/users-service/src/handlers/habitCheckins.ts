@@ -33,6 +33,7 @@ import {
     resolveProofAccess,
     serializeProofs,
 } from '../utilities/checkinProofs';
+import { isOwnMediaPath } from '../utilities/drops';
 import { SAVINGS_AMOUNT_ERROR_KEYS } from '../utilities/savingsProgress';
 import { evaluateSavingsAfterCheckin } from './helpers/savings';
 import moderateProofs from '../utilities/moderateProofs';
@@ -147,7 +148,11 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         localDate: requestedLocalDate,
     } = req.body;
 
-    const hasProof = Array.isArray(proofMedias) && proofMedias.length > 0;
+    // Paths come from the client: one outside the caller's own upload prefix is dropped, like an
+    // unresolvable path in maps-service `createMediaUrls`, and never counts as proof.
+    const ownProofMedias = (Array.isArray(proofMedias) ? proofMedias : [])
+        .filter((m: any) => isOwnMediaPath(m?.path, userId));
+    const hasProof = ownProofMedias.length > 0;
 
     // How much this check-in put away, on a savings habit.
     //
@@ -389,8 +394,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
             if (hasProof) {
                 await Store.proofs.deleteByCheckinId(checkin.id);
                 const createdProofs = await Store.proofs.createMany(
-                    proofMedias
-                        .filter((m: any) => m && m.path)
+                    ownProofMedias
                         .map((m: any) => ({
                             userId,
                             checkinId: checkin.id,
@@ -398,7 +402,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             pactId: attributedPactId,
                             mediaType: m.type === 'video' ? 'video' : 'image',
                             mediaPath: m.path,
-                            thumbnailPath: m.thumbnailPath,
+                            thumbnailPath: isOwnMediaPath(m.thumbnailPath, userId) ? m.thumbnailPath : undefined,
                             fileSizeBytes: m.fileSizeBytes,
                             durationSeconds: m.durationSeconds,
                             // Meaningless without a pact to share it with.
@@ -1339,7 +1343,8 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
     }
-    const imageProof = (proofs || []).find((p) => p && p.mediaPath && p.mediaType !== 'video');
+    // The path check covers rows written before `createCheckin` made it: this copies to the public bucket.
+    const imageProof = (proofs || []).find((p) => p && isOwnMediaPath(p.mediaPath, userId) && p.mediaType !== 'video');
     if (!imageProof) {
         return handleHttpError({
             res,

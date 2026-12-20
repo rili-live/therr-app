@@ -116,6 +116,7 @@ describe('checkinProofs', () => {
     describe('serializeProofs', () => {
         const baseRow = {
             id: 'proof-1',
+            userId: 'user-1',
             checkinId: 'checkin-1',
             mediaType: 'image',
             mediaPath: 'user-1/content/habits_proof_goal-1_123.jpeg',
