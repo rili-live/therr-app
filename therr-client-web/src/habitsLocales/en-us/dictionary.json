@@ -16,6 +16,7 @@
     "founderOffer": "Founder Pass",
     "faq": "FAQ",
     "blog": "Blog",
+    "blogPath": "/blog",
     "signIn": "Sign in",
     "getTheApp": "Get the app",
     "myHabits": "My habits"
@@ -50,7 +51,7 @@
   },
   "definition": {
     "eyebrow": "What it is",
-    "madeByHtml": "It is free, made by <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a>, and out now on Android through Google Play and on the web in any browser, while an iOS app is in the works."
+    "madeByHtml": "It is free, made by Therr, Inc., and out now on Android through Google Play and on the web in any browser, while an iOS app is in the works."
   },
   "popular": {
     "eyebrow": "Popular pacts",
@@ -197,8 +198,8 @@
     },
     "whoMakes": {
       "question": "Who makes Friends with Habits?",
-      "answer": "Friends with Habits is built by Therr, Inc., the company behind the Therr app for local discovery and community. The two apps share one account system, so a single Therr login works for both.",
-      "answerHtml": "Friends with Habits is built by Therr, Inc., the company behind the <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr app</a> for local discovery and community. The two apps share one account system, so a single Therr login works for both."
+      "answer": "Friends with Habits is made by Therr, Inc.",
+      "answerHtml": "Friends with Habits is made by Therr, Inc."
     }
   },
   "closer": {

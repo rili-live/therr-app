@@ -15,7 +15,8 @@
     "whyItWorks": "Por qué funciona",
     "founderOffer": "Pase de Fundador",
     "faq": "Preguntas",
-    "blog": "Blog",
+    "blog": "Retos",
+    "blogPath": "/es/retos",
     "signIn": "Entrar",
     "getTheApp": "Descargar",
     "myHabits": "Mis hábitos"
@@ -50,7 +51,7 @@
   },
   "definition": {
     "eyebrow": "Qué es",
-    "madeByHtml": "Es gratis, lo hace <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a> y ya está disponible en Android a través de Google Play y en la web desde cualquier navegador, mientras preparamos la app para iOS."
+    "madeByHtml": "Es gratis, lo hace Therr, Inc. y ya está disponible en Android a través de Google Play y en la web desde cualquier navegador, mientras preparamos la app para iOS."
   },
   "popular": {
     "eyebrow": "Pactos populares",
@@ -197,8 +198,8 @@
     },
     "whoMakes": {
       "question": "¿Quién hace Friends with Habits?",
-      "answer": "Friends with Habits está hecha por Therr, Inc., la empresa detrás de la app Therr para descubrir lugares locales y conectar con tu comunidad. Las dos apps comparten el mismo sistema de cuentas, así que un solo inicio de sesión de Therr funciona para ambas.",
-      "answerHtml": "Friends with Habits está hecha por Therr, Inc., la empresa detrás de la <a href=\"https://www.therr.app/\" rel=\"noopener\">app Therr</a> para descubrir lugares locales y conectar con tu comunidad. Las dos apps comparten el mismo sistema de cuentas, así que un solo inicio de sesión de Therr funciona para ambas."
+      "answer": "Friends with Habits está hecha por Therr, Inc.",
+      "answerHtml": "Friends with Habits está hecha por Therr, Inc."
     }
   },
   "closer": {
