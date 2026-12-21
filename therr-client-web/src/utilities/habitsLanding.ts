@@ -296,7 +296,6 @@ export const buildHabitsLandingJsonLd = (locale: HabitsLandingLocale, copy: Habi
                 '@type': 'MobileApplication',
                 '@id': `${HABITS_ORIGIN}/#app`,
                 name: 'Friends with Habits',
-                alternateName: 'Therr: Friends With Habits',
                 url: pageUrl,
                 description: jsonLd.appDescription,
                 slogan: copy.hero.motto,

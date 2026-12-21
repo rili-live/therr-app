@@ -15,7 +15,8 @@
     "whyItWorks": "Pourquoi",
     "founderOffer": "Passe Fondateur",
     "faq": "FAQ",
-    "blog": "Blogue",
+    "blog": "Défis",
+    "blogPath": "/fr/defis",
     "signIn": "Se connecter",
     "getTheApp": "Obtenir l'appli",
     "myHabits": "Mes habitudes"
@@ -50,7 +51,7 @@
   },
   "definition": {
     "eyebrow": "Ce que c'est",
-    "madeByHtml": "C'est gratuit, conçu par <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a>, et déjà offert sur Android via Google Play et sur le Web dans n'importe quel navigateur, pendant que nous préparons une appli iOS."
+    "madeByHtml": "C'est gratuit, conçu par Therr, Inc., et déjà offert sur Android via Google Play et sur le Web dans n'importe quel navigateur, pendant que nous préparons une appli iOS."
   },
   "popular": {
     "eyebrow": "Pactes populaires",
@@ -197,8 +198,8 @@
     },
     "whoMakes": {
       "question": "Qui conçoit Friends with Habits?",
-      "answer": "Friends with Habits est conçue par Therr, Inc., l'entreprise derrière l'appli Therr pour la découverte locale et la communauté. Les deux applis partagent le même système de comptes, alors une seule connexion Therr fonctionne pour les deux.",
-      "answerHtml": "Friends with Habits est conçue par Therr, Inc., l'entreprise derrière l'<a href=\"https://www.therr.app/\" rel=\"noopener\">appli Therr</a> pour la découverte locale et la communauté. Les deux applis partagent le même système de comptes, alors une seule connexion Therr fonctionne pour les deux."
+      "answer": "Friends with Habits est conçue par Therr, Inc.",
+      "answerHtml": "Friends with Habits est conçue par Therr, Inc."
     }
   },
   "closer": {
