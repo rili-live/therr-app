@@ -1173,6 +1173,10 @@ backend change needed — it refuses to treat Play's own
 
 ## Skill-generated items (auto-appended)
 
+- [ ] (2026-12-22, /work-plan #3013) After the client-web deploy, open `https://habits.therr.com/invite/<a test account's username>`
+  on an iPhone, tap **Join on the web**, and register with a `+test` address. After verifying and signing in, check that
+  the two accounts are connected (`main."userConnections"`, `requestStatus = 'complete'`). The browser half is unit-tested;
+  the whole trip has not been run.
 - [x] (2026-11-30, plus-launch #3275) **Create the Plus subscription in Play Console** _(Done 2026-12-08:
   the founder created and activated both base plans and the trial offer. Before that,
   `habits.subscription_purchases` held 0 rows, so no subscription had ever been verified in prod.)_

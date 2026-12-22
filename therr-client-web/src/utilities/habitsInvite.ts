@@ -13,7 +13,7 @@
  *
  * Kept out of server-client.tsx so it is unit-testable: importing that file starts an Express listener.
  */
-import { HabitsInviteRouteKind, HabitsInviteLocaleCode } from './habitsSubdomainRoutes';
+import { HabitsInviteRouteKind, HabitsInviteLocaleCode, UUID_V4_RE } from './habitsSubdomainRoutes';
 import {
     HABITS_ORIGIN,
     HabitsLandingLocale,
@@ -123,6 +123,31 @@ export const buildHabitsInviteCardUrl = ({
 };
 
 /**
+ * Where "Join on the web" goes. A pact invitation only goes to someone who already has an account,
+ * and it is waiting in the web app's invitation list, so it signs them in; everyone else needs an
+ * account first.
+ *
+ * The invite rides along to sign-up (#3013), under the same `invite-code` name www.therr.com uses.
+ * views/habits/register.hbs sends it with the registration, which is what connects the new account
+ * to the inviter. Without it an iPhone invitee, whose main button this is, joined without the
+ * friend who asked them.
+ */
+export const buildHabitsInviteWebCtaHref = (kind: HabitsInviteRouteKind, inviteValue: string): string => {
+    if (kind === 'claim-pact') {
+        return '/login?returnTo=%2Fapp';
+    }
+    if (kind === 'invite-username' && inviteValue) {
+        return `/register?invite-code=${encodeURIComponent(inviteValue)}`;
+    }
+    // The gateway refuses a registration whose token is not a v4 UUID, so a mangled link must not
+    // carry one: signing up without the connection beats not signing up.
+    if (kind === 'invite-link' && UUID_V4_RE.test(inviteValue)) {
+        return `/register?invite-token=${inviteValue}`;
+    }
+    return '/register';
+};
+
+/**
  * Everything views/habits/invite.hbs needs. Values are raw: the view HTML-escapes them, and
  * escaping here as well would double-encode a name such as "Jane & John".
  */
@@ -131,8 +156,13 @@ export const buildHabitsInviteViewContext = ({
     locale,
     inviterName,
     habitName,
+    inviteValue,
     requestPath,
-}: IInviteCopyInput & { requestPath: string }) => {
+}: IInviteCopyInput & {
+    /** The username or token in the invite path; '' when it names nobody. */
+    inviteValue: string;
+    requestPath: string;
+}) => {
     const config = getHabitsLandingLocaleConfig(locale);
     const copy = config.copy.invite;
     const vars = { name: inviterName, habit: habitName };
@@ -158,10 +188,8 @@ export const buildHabitsInviteViewContext = ({
         ctaNote: copy.ctaNote,
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
-        // The path for an invitee with no Android phone. A pact invitation only goes to someone
-        // who already has an account, and it is waiting in the web app's invitation list, so it
-        // signs them in; everyone else needs an account first.
-        webCtaHref: isClaim ? '/login?returnTo=%2Fapp' : '/register',
+        // The path for an invitee with no Android phone.
+        webCtaHref: buildHabitsInviteWebCtaHref(kind, inviteValue),
         webCtaLabel: isClaim ? copy.webAccept : copy.webJoin,
         stepsHeading: copy.stepsHeading,
         stepOne: isClaim ? copy.stepAcceptSignIn : copy.stepAcceptJoin,

@@ -123,6 +123,17 @@
             max-width: 540px;
             white-space: pre-wrap;
         }
+        .profile .pact-cta {
+            display: inline-block;
+            margin-top: 1.5rem;
+            padding: 0.875rem 1.75rem;
+            max-width: 100%;
+            border-radius: 999px;
+            background: var(--fwh-gold);
+            color: var(--fwh-plum);
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
         section.cross-promo {
             padding: 2.5rem 0;
             border-top: 1px solid var(--fwh-border);
@@ -211,6 +222,9 @@
                 <h1>{{displayName}}</h1>
                 <p class="handle">&#64;{{userName}}</p>
                 {{#if hasBio}}<p class="bio">{{bio}}</p>{{/if}}
+                {{!-- The person's own invite page: it offers Play on Android, and signs an iPhone
+                      visitor up on the web already connected to them (#3013). --}}
+                <div><a class="pact-cta" id="pact-cta" href="/invite/{{userName}}" data-username="{{userName}}">Make a pact with {{displayName}}</a></div>
             </div>
         </section>
 
@@ -235,9 +249,15 @@
             // Any session counts, not just this profile's owner: someone signed in while
             // looking at a friend's profile still needs a way out.
             try {
-                if (sessionStorage.getItem('therrUser') || localStorage.getItem('therrUser')) {
+                var stored = sessionStorage.getItem('therrUser') || localStorage.getItem('therrUser');
+                if (stored) {
                     document.getElementById('session-logout').hidden = false;
                     document.getElementById('session-app').hidden = false;
+                    // Nobody makes a pact with themselves.
+                    var pactCta = document.getElementById('pact-cta');
+                    if (JSON.parse(stored).userName === pactCta.getAttribute('data-username')) {
+                        pactCta.hidden = true;
+                    }
                 }
             } catch (e) { /* storage disabled — leave the link hidden */ }
         })();
