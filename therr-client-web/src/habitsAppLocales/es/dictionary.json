@@ -1,7 +1,7 @@
 {
     "meta": {
         "title": "Mis hábitos — Friends with Habits",
-        "description": "Haz check-in en tus hábitos, mira tu racha y únete a pactos abiertos desde cualquier navegador."
+        "description": "Haz tu registro, mira tu racha y únete a pactos abiertos desde cualquier navegador."
     },
     "nav": {
         "ariaLabel": "Secciones",
@@ -26,19 +26,19 @@
         "progress": "{done} de {total} hechos hoy",
         "progressAllDone": "Los {total} de hoy, hechos. Buen trabajo.",
         "streakLabel": "días de racha",
-        "streakAtStake": "Haz check-in hoy para mantenerla viva.",
+        "streakAtStake": "Haz tu registro hoy para mantenerla viva.",
         "weekAriaLabel": "Esta semana",
         "weekdayInitials": "L,M,X,J,V,S,D",
         "habitsHeading": "Tus hábitos",
         "invitesHeading": "Invitaciones a pactos"
     },
     "habit": {
-        "checkIn": "Hacer check-in",
-        "checkInAria": "Hacer check-in en {habit}",
+        "checkIn": "Hacer mi registro",
+        "checkInAria": "Hacer mi registro de {habit}",
         "checkedIn": "Hecho hoy",
         "checkingIn": "Guardando…",
-        "checkedInToast": "Check-in hecho en {habit}.",
-        "freezeUsedToast": "Check-in hecho. Un congelador de racha cubrió el día que faltaste.",
+        "checkedInToast": "Registro hecho en {habit}.",
+        "freezeUsedToast": "Registro hecho. Un congelador de racha cubrió el día que faltaste.",
         "streak": "Racha de {count} días",
         "streakNone": "Sin racha todavía",
         "longestStreak": "Racha más larga",
@@ -47,8 +47,8 @@
         "solo": "Por tu cuenta",
         "awaitingPartner": "Invitación enviada. Esperando a que tu compañero acepte.",
         "withPartners": "Con {names}",
-        "partnerDone": "{name} ya hizo check-in hoy",
-        "partnerNotYet": "{name} aún no hace check-in",
+        "partnerDone": "{name} ya hizo su registro hoy",
+        "partnerNotYet": "{name} aún no hace su registro",
         "andOthers": "{name} y {count} más",
         "viewDetails": "Abrir {habit}",
         "cadenceDaily": "Todos los días",
@@ -66,8 +66,8 @@
         "pactDays": "Pacto de {days} días",
         "notFound": "No encontramos ese hábito en tu cuenta.",
         "appOnlyNote": "Las fotos como prueba, el chat del pacto y los recordatorios están en la app de Android. Todo lo que hagas aquí también aparece allá.",
-        "pausedHint": "En pausa. Hacer check-in la reanuda.",
-        "checkInPausedAria": "Hacer check-in en {habit} y reanudarlo"
+        "pausedHint": "En pausa. Un registro lo reanuda.",
+        "checkInPausedAria": "Hacer mi registro de {habit} y reanudarlo"
     },
     "invites": {
         "from": "{name} te invitó",
@@ -93,12 +93,12 @@
         "templatesHeading": "Empieza un hábito",
         "templatesIntro": "Elige uno para empezar hoy. Tu primer hábito puede ir por su cuenta una semana antes de necesitar un compañero.",
         "start": "Empezar",
-        "startedToast": "{habit} agregado. Haz check-in cuando quieras.",
+        "startedToast": "{habit} agregado. Haz tu registro cuando quieras.",
         "alreadyTracking": "En curso"
     },
     "empty": {
         "title": "Aún no tienes hábitos",
-        "body": "Únete a un pacto abierto o empieza un hábito, y tu primer check-in queda a un toque.",
+        "body": "Únete a un pacto abierto o empieza un hábito, y tu primer registro queda a un toque.",
         "cta": "Busca un hábito para empezar"
     },
     "share": {

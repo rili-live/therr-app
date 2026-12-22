@@ -22,6 +22,7 @@ import {
 } from '../utilities/habitsChallengePages';
 import { HABITS_LANDING_LOCALES, buildHabitsLandingViewContext } from '../utilities/habitsLanding';
 import { CHALLENGE_PATH_RE } from '../utilities/habitsChallenge';
+import frDictionary from '../habitsChallengeLocales/fr-ca/dictionary.json';
 
 /**
  * Guards for the programmatic challenge guides (habits.therr.com/challenges/...).
@@ -416,5 +417,28 @@ describe('habits challenge guides: discovery', () => {
         const html = landingTemplate(buildHabitsLandingViewContext('en-us', { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }));
         expect(html).not.toContain('pact-chip--link"><a');
         expect(html).toContain('<ul class="pact-chips"');
+    });
+});
+
+// The brand glossary (#3280, docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md): French speaks to the
+// reader as "tu", and a check-in is "suivi", never "pointage".
+describe('habits challenge guides: French follows the brand glossary', () => {
+    const collectStrings = (node: any): string[] => (typeof node === 'string'
+        ? [node]
+        : Object.values(node).flatMap((child) => collectStrings(child)));
+    const sentences = collectStrings(frDictionary).flatMap((text) => text.split(/(?<=[.?!]) /));
+
+    it('uses "vous" and its verb forms only where the sentence is about both partners', () => {
+        // "faites" and "dites" are left out: they are also participles ("tes 15 minutes sont faites").
+        const plural = /(?<!\p{L})(?:vous|votre|vos|(?!(?:assez|chez)(?!\p{L}))\p{L}+ez)(?!\p{L})/iu;
+        const bothPartners = /ensemble|tous les deux|chacun|entre vous|série commune|l'un de vous|vous êtes deux|toi et (?:un|ton) /i;
+
+        expect(sentences.filter((sentence) => plural.test(sentence) && !bothPartners.test(sentence))).toEqual([]);
+    });
+
+    it('calls a check-in "suivi"', () => {
+        const otherTerms = /check-in|(?<!\p{L})point(?:age|ages|er|ez|ent|é)(?!\p{L})/iu;
+
+        expect(sentences.filter((sentence) => otherTerms.test(sentence))).toEqual([]);
     });
 });

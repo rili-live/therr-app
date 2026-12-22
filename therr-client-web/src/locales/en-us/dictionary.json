@@ -642,6 +642,8 @@
       "pageTitle": "Business Locations",
       "header1": "Local Business Directory",
       "categoryHeading": "{category} Near You",
+      "cityCategoryHeading": "{category} in {city}",
+      "cityHeading": "Local Businesses in {city}",
       "categoryNames": {
         "restaurants": "Restaurants",
         "bars": "Bars",

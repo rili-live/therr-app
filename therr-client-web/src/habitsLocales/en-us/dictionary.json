@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Friends with Habits — Habit Tracker with an Accountability Partner",
-    "description": "The habit app you do with a friend. Make a pact, check in each day with a photo or a note, and share one streak. Free on Android and the web.",
+    "description": "The habit app you do with a friend. Make a pact, check in each day, add a photo or note as proof, and share one streak. Free on Android and the web.",
     "ogImageAlt": "Friends with Habits — habits that stick when a friend's on the hook too."
   },
   "languageSwitcher": {
@@ -16,6 +16,7 @@
     "founderOffer": "Founder Pass",
     "faq": "FAQ",
     "blog": "Blog",
+    "blogPath": "/blog",
     "signIn": "Sign in",
     "getTheApp": "Get the app",
     "myHabits": "My habits"
@@ -50,7 +51,7 @@
   },
   "definition": {
     "eyebrow": "What it is",
-    "madeByHtml": "It is free, made by <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr, Inc.</a>, and out now on Android through Google Play and on the web in any browser, while an iOS app is in the works."
+    "madeByHtml": "It is free, made by Therr, Inc., and out now on Android through Google Play and on the web in any browser, while an iOS app is in the works."
   },
   "popular": {
     "eyebrow": "Popular pacts",
@@ -104,10 +105,11 @@
     "eyebrow": "The difference",
     "heading": "How it's different from other habit trackers",
     "builtForTwoHtml": "<strong>Built for two.</strong> Every pact is two people and one streak. Solo apps like Streaks, Habitify and Done let you quit quietly; here, a friend sees whether you showed up.",
-    "proofHtml": "<strong>Check-ins carry proof.</strong> Every daily check-in takes a photo or a note, so a streak is evidence rather than a tap.",
+    "proofHtml": "<strong>Check-ins can carry proof.</strong> Checking in takes one tap. Add a photo or note as proof when you want your friend to see what you did.",
     "sharedStreakHtml": "<strong>The streak is shared.</strong> You and your partner are on the same streak, so a missed day costs both of you — the reason it is uncomfortable is the reason it works.",
     "freeHtml": "<strong>It is free to start.</strong> No invite code, no card. Install it on Android, or sign in from any browser to check in.",
-    "pricingHtml": "<strong>The free tier stays free.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, for as long as you use the app. If you want more, until January 31, 2027 you can get the Founder Pass: one $20 payment for Plus, for life."
+    "pricingHtml": "<strong>The free tier stays free.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, for as long as you use the app.",
+    "pricingFounderHtml": "If you want more, until January 31, 2027 you can get the Founder Pass: one $20 payment for Plus, for life."
   },
   "compareTable": {
     "eyebrow": "Side by side",
@@ -129,7 +131,7 @@
       },
       "proof": {
         "label": "Check-in proof",
-        "fwh": "A photo or note on every check-in",
+        "fwh": "Add a photo or note as proof",
         "habitshare": "Tick it off",
         "habitica": "Tick it off"
       },
@@ -141,7 +143,8 @@
       },
       "price": {
         "label": "Price",
-        "fwh": "Free with up to {freeHabitLimit} active habits; optional one-time $20 Founder Pass",
+        "fwh": "Free with up to {freeHabitLimit} active habits",
+        "fwhFounder": "Free with up to {freeHabitLimit} active habits; optional one-time $20 Founder Pass",
         "habitshare": "Free",
         "habitica": "Free, with an optional subscription"
       },
@@ -168,11 +171,12 @@
     "heading": "Frequently asked questions",
     "whatIs": {
       "question": "What is Friends with Habits?",
-      "answer": "Friends with Habits is the habit app you do with a friend. You make a pact: you both commit to the same daily habit, you both check in with a photo or a note, and you share one streak, so each of you sees when the other shows up. You can start on your own today; it gets better the moment your friend joins."
+      "answer": "Friends with Habits is the habit app you do with a friend. You make a pact: you both commit to the same daily habit, you both check in, with a photo or note as proof if you want, and you share one streak, so each of you sees when the other shows up. You can start on your own today; it gets better the moment your friend joins."
     },
     "isFree": {
       "question": "Is Friends with Habits free?",
-      "answer": "Yes. Friends with Habits is free to download and free to use, with no invite code and no card. A free account tracks up to {freeHabitLimit} active habits at a time, with no expiry, and archiving a habit you have finished with frees its slot. Free accounts can also start a limited number of new habits each month. The optional $20 Founder Pass lifts both limits."
+      "answer": "Yes. Friends with Habits is free to download and free to use, with no invite code and no card. A free account tracks up to {freeHabitLimit} active habits at a time, with no expiry, and archiving a habit you have finished with frees its slot. Free accounts can also start a limited number of new habits each month.",
+      "founderNote": "The optional $20 Founder Pass lifts both limits."
     },
     "founderUnlock": {
       "question": "What is the $20 Founder Pass, and do I need it?",
@@ -188,7 +192,7 @@
     },
     "checkIns": {
       "question": "How do daily check-ins work?",
-      "answer": "Each day you check in on your pact and attach a photo or a short note as proof. Your partner sees the check-in, you see theirs, and the shared streak grows for every day you both show up. Miss a day and the streak resets for both of you."
+      "answer": "Each day you check in on your pact with one tap, and you can add a photo or a short note as proof. Your partner sees the check-in, you see theirs, and the shared streak grows for every day you both show up. Miss a day and the streak resets for both of you."
     },
     "iphone": {
       "question": "Is Friends with Habits available on iPhone?",
@@ -197,8 +201,8 @@
     },
     "whoMakes": {
       "question": "Who makes Friends with Habits?",
-      "answer": "Friends with Habits is built by Therr, Inc., the company behind the Therr app for local discovery and community. The two apps share one account system, so a single Therr login works for both.",
-      "answerHtml": "Friends with Habits is built by Therr, Inc., the company behind the <a href=\"https://www.therr.app/\" rel=\"noopener\">Therr app</a> for local discovery and community. The two apps share one account system, so a single Therr login works for both."
+      "answer": "Friends with Habits is made by Therr, Inc.",
+      "answerHtml": "Friends with Habits is made by Therr, Inc."
     }
   },
   "closer": {
@@ -245,7 +249,7 @@
     "stepsHeading": "How it works",
     "stepAcceptJoin": "Accept: create your account in the Android app or right here on the web.",
     "stepAcceptSignIn": "Accept: sign in, in the Android app or right here on the web.",
-    "stepCheckIn": "Check in today with a photo or a note.",
+    "stepCheckIn": "Check in today. Add a photo or a note if you like.",
     "stepStreak": "Keep the streak going together.",
     "cardKicker": "FRIENDS WITH HABITS · PACT INVITE",
     "cardTitleNamed": "{name} invited you",
@@ -269,13 +273,13 @@
   },
   "jsonLd": {
     "websiteDescription": "The habit app you do with a friend.",
-    "appDescription": "A habit app built for two. Make a pact with a friend, check in daily with a photo or note as proof, and share one streak. Start on your own and invite your friend when you are ready.",
+    "appDescription": "A habit app built for two. Make a pact with a friend, check in daily, add a photo or note as proof, and share one streak. Start on your own and invite your friend when you are ready.",
     "applicationSubCategory": "Habit Tracker",
     "operatingSystem": "Android 8.0 and up",
     "releaseNotes": "Now generally available on the Google Play production track.",
     "features": {
       "pacts": "Habit pacts with an accountability partner",
-      "checkIns": "Daily check-ins with photo or note proof",
+      "checkIns": "Daily check-ins with optional photo or note proof",
       "streaks": "Shared streak tracking",
       "notifications": "Push notifications when your partner checks in or misses",
       "feed": "Partner activity feed"

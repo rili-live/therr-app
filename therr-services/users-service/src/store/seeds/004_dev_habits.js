@@ -232,8 +232,8 @@ const enrollUsersInHabits = async (knex) => {
             ELSE "brandVariations" || jsonb_build_array(
                 jsonb_build_object(
                     'brand', ?::text,
-                    'firstSeenAt', now()::text,
-                    'lastSeenAt', now()::text,
+                    'firstSeenAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                    'lastSeenAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
                     'isActive', true
                 )
             )

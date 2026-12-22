@@ -642,6 +642,8 @@
       "pageTitle": "Ubicaciones de negocios",
       "header1": "Directorio de negocios locales",
       "categoryHeading": "{category} cerca de ti",
+      "cityCategoryHeading": "{category} en {city}",
+      "cityHeading": "Negocios locales en {city}",
       "categoryNames": {
         "restaurants": "Restaurantes",
         "bars": "Bares",

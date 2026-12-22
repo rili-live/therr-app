@@ -112,8 +112,6 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
         const {
             navigation,
             refreshConnection,
-            searchNotifications,
-            user,
         } = this.props;
 
         // TODO: Check if this should be initialized in index with history passed as argument
@@ -138,24 +136,17 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
             clientHasLoaded: true,
         });
 
-        if (user && user.details && user.details.idToken) {
-            searchNotifications({
-                filterBy: 'userId',
-                query: user.details.id,
-                itemsPerPage: 20,
-                pageNumber: 1,
-                order: 'desc',
-            });
-        }
-
+        // Read the user when the socket reconnects, not now: at mount this is still the server's
+        // signed-out user (#3556). For the same reason componentDidUpdate fetches the notifications.
         this.handleReconnectAttempt = () => {
             // Only send event when user is already logged in and refreshes the page
-            updateSocketToken(user);
+            updateSocketToken(this.props.user);
         };
         socketIO.on('reconnect_attempt', this.handleReconnectAttempt);
 
         this.handleReconnect = () => {
             // Only send event when user is already logged in and refreshes the page
+            const { user } = this.props;
             if (user && user.isAuthenticated) {
                 refreshConnection(user);
             }

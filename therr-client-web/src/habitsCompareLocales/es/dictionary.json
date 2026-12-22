@@ -24,7 +24,7 @@
     },
     "fwhCells": {
       "partner": "Incluido: cada pacto es de dos personas (tu primer hábito puede empezar en solitario mientras invitas a alguien)",
-      "proof": "Una foto o una nota en cada registro",
+      "proof": "Agrega una foto o nota como prueba",
       "streak": "Compartida: un día sin registrar la reinicia para los dos",
       "price": "Gratis con hasta {freeHabitLimit} hábitos activos; Plus es opcional",
       "priceFounder": "Gratis con hasta {freeHabitLimit} hábitos activos; Pase de Fundador opcional, un solo pago, hasta el 31 de enero de 2027",
@@ -59,11 +59,11 @@
     "habitshare": {
       "name": "HabitShare",
       "title": "Friends with Habits vs. HabitShare: una alternativa a HabitShare hecha para dos",
-      "metaDescription": "HabitShare te deja compartir hábitos con los amigos que elijas. Friends with Habits pone a un amigo dentro del hábito: una racha compartida y una foto o nota en cada registro. Así se comparan.",
+      "metaDescription": "HabitShare te deja compartir hábitos con los amigos que elijas. Friends with Habits pone a un amigo dentro del hábito: una racha compartida, y una foto o nota como prueba cuando quieras. Así se comparan.",
       "summary": "Las dos apps tratan de hacer hábitos con amigos. HabitShare les comparte tu registro; Friends with Habits convierte al amigo en parte del hábito.",
       "intro": [
         "HabitShare es un registro de hábitos gratis para iPhone y Android con una capa social: tú decides qué hábitos compartir y con qué amigos o grupos, y ellos pueden ver tu progreso y mandarte un mensaje o un choque de manos. Cada racha sigue siendo solo tuya.",
-        "Friends with Habits empieza por el otro lado. Un hábito es un pacto entre tú y un amigo, con una sola racha que mantienen los dos. Cuando uno no se registra un día, la racha se reinicia para ambos. Cada registro lleva una foto o una nota corta, así tu compañero ve lo que hiciste, no solo una palomita."
+        "Friends with Habits empieza por el otro lado. Un hábito es un pacto entre tú y un amigo, con una sola racha que mantienen los dos. Cuando uno no se registra un día, la racha se reinicia para ambos. Puedes agregar una foto o una nota corta como prueba, así tu compañero ve lo que hiciste, no solo una palomita."
       ],
       "cells": {
         "partner": "Opcional: tú eliges qué hábitos compartir y con quién",
@@ -93,7 +93,7 @@
         },
         {
           "title": "Lo que muestra un registro",
-          "body": "Un registro en HabitShare es un toque, y puedes añadir un comentario. Un registro en Friends with Habits es un toque más una foto o una nota corta, que tu compañero ve en el pacto."
+          "body": "Un registro en HabitShare es un toque, y puedes añadir un comentario. Un registro en Friends with Habits también es un toque, y puedes agregar una foto o una nota corta como prueba, que tu compañero ve en el pacto."
         },
         {
           "title": "Cuántas personas",
@@ -118,7 +118,7 @@
       "summary": "Habitica convierte los hábitos en un juego que puedes jugar en grupo. Friends with Habits convierte un hábito en un pacto con un amigo.",
       "intro": [
         "Habitica es un juego de rol gratis construido alrededor de tus hábitos, tareas diarias y pendientes, en iPhone, Android y la web. Ganas experiencia y oro, compras equipo y puedes unirte a un grupo para pelear contra jefes de misión; durante una misión de grupo, las tareas diarias que no cumples dañan a todo el grupo. Una suscripción opcional añade extras.",
-        "Friends with Habits no tiene un juego alrededor del hábito. Un pacto es un hábito entre tú y un amigo, con una racha compartida y una foto o nota en cada registro. La presión viene de que alguien que conoces ve si cumpliste hoy."
+        "Friends with Habits no tiene un juego alrededor del hábito. Un pacto es un hábito entre tú y un amigo, con una racha compartida, y puedes agregar una foto o nota como prueba. La presión viene de que alguien que conoces ve si cumpliste hoy."
       ],
       "cells": {
         "partner": "Opcional: únete a un grupo si quieres",
@@ -152,7 +152,7 @@
         },
         {
           "title": "Lo que muestra un registro",
-          "body": "Marcar una tarea diaria en Habitica es privado, salvo por su efecto en una misión. Un registro en Friends with Habits lleva una foto o una nota corta, que tu compañero ve."
+          "body": "Marcar una tarea diaria en Habitica es privado, salvo por su efecto en una misión. Tu compañero ve cada registro en Friends with Habits, y puedes agregar una foto o una nota corta como prueba."
         }
       ],
       "faq": [

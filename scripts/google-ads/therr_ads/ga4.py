@@ -152,7 +152,9 @@ def detect_crawler_contamination(rows: list[Ga4Row]) -> list[str]:
 APP_FUNNEL_STEPS: tuple[tuple[str, str, bool], ...] = (
     ("first_open", "installed and opened", True),
     ("profile_create_start", "started a profile", True),
-    ("phone_verify_success", "verified a phone", True),
+    # NOT phone_verify_success: despite the name, the app logs that one when the
+    # code is SENT (CreateProfilePhoneVerify.tsx), which overstates verification.
+    ("phone_verify_code_success", "verified a phone", True),
     ("connection_invites_sent", "sent an invite", True),
     ("habit_pact_create", "created a pact", False),
     ("habit_checkin_complete", "completed a check-in", False),
@@ -438,8 +440,8 @@ def fetch_app_funnel(app_property_id: str, days: int = 14,
     missing = built.missing_events()
     if missing:
         built.notes.append(
-            "No events recorded for: " + ", ".join(missing) + ". These are the steps the app does "
-            "not yet emit, so the funnel is truncated rather than zero at those stages."
+            "No events recorded for: " + ", ".join(missing) + ". Either the app does not emit "
+            "the step or nobody reached it in this window, so do not read the gap as a measured zero."
         )
     return built
 
