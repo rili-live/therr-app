@@ -115,6 +115,7 @@ import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilitie
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
+import { takeInstallChallengeToken } from '../utilities/installReferrer';
 import { clearHabitsWidget, getWidgetActionRoute } from '../utilities/habitsWidget';
 import { JOIN_TOKEN_RE, parseChallengeUrl } from '../routes/Challenges/challengeFormat';
 import { isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
@@ -612,10 +613,18 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
      * signed out, mid-profile, or on a cold start where the landing reset above would wipe a
      * navigation made any earlier. One-shot: the token is removed before navigating, so a
      * later launch never re-opens it.
+     *
+     * With no such link, the install itself may have come from a challenge page's "Get the app".
      */
     drainPendingChallenge = () => AsyncStorage.getItem(PENDING_CHALLENGE_TOKEN_KEY)
         .then((joinToken) => {
-            if (!joinToken) return undefined;
+            if (!joinToken) {
+                return takeInstallChallengeToken().then((installToken) => {
+                    if (installToken && JOIN_TOKEN_RE.test(installToken)) {
+                        RootNavigation.navigate('ChallengeDetail', { joinToken: installToken });
+                    }
+                });
+            }
             return AsyncStorage.removeItem(PENDING_CHALLENGE_TOKEN_KEY).then(() => {
                 if (JOIN_TOKEN_RE.test(joinToken)) {
                     RootNavigation.navigate('ChallengeDetail', { joinToken });
@@ -1534,6 +1543,11 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         const weekStartDate = typeof data?.weekStartDate === 'string' && data.weekStartDate
             ? data.weekStartDate
             : undefined;
+        // The challenge someone just joined. Checked against the server's own token shape because it
+        // ends up in a request path.
+        const joinToken = typeof data?.joinToken === 'string' && JOIN_TOKEN_RE.test(data.joinToken)
+            ? data.joinToken
+            : undefined;
         // Set on a single-habit streak nudge whose streak has no freezes left and whose habit can
         // be paused (users-service `markPauseOffers`). FCM data is string->string, so "true".
         const offersPause = data?.offerPause === 'true' || data?.offerPause === true;
@@ -1755,10 +1769,13 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     ? { targetRouteView: 'HabitDetail', targetRouteParams: { habitGoalId } }
                     : { targetRouteView: 'MyHabits', targetRouteParams: {} };
 
-            // Growth loops. The join push carries no token, so it opens the list of the user's
-            // challenges; the reward push opens the paywall, which shows the unlock as owned.
+            // Growth loops. The join push opens the challenge it names, or the list of the user's
+            // challenges when it was queued before the server sent a token; the reward push opens
+            // the paywall, which shows the unlock as owned.
             case PushNotifications.Types.challengeJoined:
-                return { targetRouteView: 'MyHabits', targetRouteParams: {} };
+                return joinToken
+                    ? { targetRouteView: 'ChallengeDetail', targetRouteParams: { joinToken } }
+                    : { targetRouteView: 'MyHabits', targetRouteParams: {} };
             case PushNotifications.Types.habitsReferralRewardEarned:
                 // The paywall is only registered with the lifetime offer on; navigating to an
                 // unregistered route is a silent no-op.

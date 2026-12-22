@@ -1,6 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getInstallAcquisition, parseInstallReferrer } from '../../main/utilities/installReferrer';
+import { getInstallAcquisition, parseInstallReferrer, takeInstallChallengeToken } from '../../main/utilities/installReferrer';
 
 /**
  * The Play Install Referrer is the only channel that carries a Google Ads
@@ -248,6 +248,8 @@ describe('getInstallAcquisition', () => {
             // a process killed between the two writes leaves "already read,
             // nothing there" — attribution lost with no way back.
             const writes: string[] = [];
+            // Already a jest mock, so mockRestore() would leave it storing nothing for later tests.
+            const storeItem = (AsyncStorage.setItem as jest.Mock).getMockImplementation();
             jest.spyOn(AsyncStorage, 'setItem').mockImplementation((key: string) => {
                 writes.push(key);
                 return Promise.resolve();
@@ -258,8 +260,50 @@ describe('getInstallAcquisition', () => {
 
                 expect(writes).toEqual(['therrInstallReferrer', 'therrInstallReferrerRead']);
             } finally {
-                (AsyncStorage.setItem as jest.Mock).mockRestore();
+                (AsyncStorage.setItem as jest.Mock).mockImplementation(storeItem);
             }
         });
+    });
+});
+
+// "Get the app" on habits.therr.com/c/<token> (#2988): Play is the only thing that can say which
+// challenge a fresh install came from.
+describe('takeInstallChallengeToken', () => {
+    const TOKEN = 'AbCdEf123456';
+    const setReferrer = (referrer: string) => {
+        (NativeModules as any).InstallReferrer = { getInstallReferrer: jest.fn().mockResolvedValue({ referrer }) };
+    };
+
+    beforeEach(async () => {
+        await AsyncStorage.clear();
+        Platform.OS = 'android';
+        setReferrer(`challenge=${TOKEN}&utm_source=habits.therr.com&utm_medium=referral&utm_campaign=web-challenge`);
+    });
+
+    it('hands the challenge over once, so a later launch never re-opens it', async () => {
+        await expect(takeInstallChallengeToken()).resolves.toBe(TOKEN);
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+    });
+
+    it('still works after sign-up has already read the referrer, and leaves the campaign intact', async () => {
+        await expect(getInstallAcquisition()).resolves.toMatchObject({ utmCampaign: 'web-challenge' });
+        await expect(takeInstallChallengeToken()).resolves.toBe(TOKEN);
+    });
+
+    it('is null for an install with no challenge', async () => {
+        setReferrer(ATTRIBUTED);
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+    });
+
+    it('asks again on the next launch when Play did not answer', async () => {
+        (NativeModules as any).InstallReferrer.getInstallReferrer.mockRejectedValueOnce(new Error('unavailable'));
+
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+        await expect(takeInstallChallengeToken()).resolves.toBe(TOKEN);
+    });
+
+    it('does nothing on iOS, which has no install referrer', async () => {
+        Platform.OS = 'ios';
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
     });
 });

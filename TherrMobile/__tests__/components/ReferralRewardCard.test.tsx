@@ -147,6 +147,21 @@ describe('growth-loop wiring', () => {
         expect(layoutSource).toMatch(/case PushNotifications\.Types\.habitsReferralRewardEarned:/);
     });
 
+    it('opens the challenge a join push names, and only with a token of the shape the server mints', () => {
+        expect(layoutSource).toMatch(/JOIN_TOKEN_RE\.test\(data\.joinToken\)/);
+        const joinCase = layoutSource.split('case PushNotifications.Types.challengeJoined:')[1].split('case ')[0];
+        expect(joinCase).toMatch(/return joinToken\s*\?/);
+        expect(joinCase).toContain("{ targetRouteView: 'ChallengeDetail', targetRouteParams: { joinToken } }");
+        expect(joinCase).toContain("{ targetRouteView: 'MyHabits', targetRouteParams: {} }");
+    });
+
+    it('falls back to the challenge the install came from when no link was opened', () => {
+        const drain = layoutSource.split('drainPendingChallenge = () =>')[1].split('.catch(')[0];
+        expect(drain).toMatch(/if \(!joinToken\) \{\s*return takeInstallChallengeToken\(\)/);
+        expect(drain).toContain('JOIN_TOKEN_RE.test(installToken)');
+        expect(drain).toContain("RootNavigation.navigate('ChallengeDetail', { joinToken: installToken })");
+    });
+
     it('handles challenge links before the claim-pact link, and drains a stashed one after the landing reset', () => {
         expect(layoutSource.indexOf('parseChallengeUrl(url)')).toBeGreaterThan(-1);
         expect(layoutSource.indexOf('parseChallengeUrl(url)')).toBeLessThan(layoutSource.indexOf('url?.match(claimPactRegex)'));

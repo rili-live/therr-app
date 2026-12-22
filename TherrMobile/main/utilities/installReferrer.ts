@@ -45,6 +45,8 @@ const MAX_REFERRER_LENGTH = 1024;
  */
 const STORAGE_KEY = 'therrInstallReferrer';
 const STORAGE_READ_FLAG = 'therrInstallReferrerRead';
+/** Set once the challenge in the referrer has been handed over, so a later launch never re-opens it. */
+const STORAGE_CHALLENGE_TAKEN_FLAG = 'therrInstallReferrerChallengeTaken';
 
 /**
  * How long to wait on Play before treating the read as a failure.
@@ -201,6 +203,33 @@ export const getInstallAcquisition = async (): Promise<IMobileUserAcquisition | 
     } catch {
         // A missing module, a disabled Play Store, storage refusing to write.
         // None of them is a reason to fail whatever asked for this.
+        return null;
+    }
+};
+
+/**
+ * The join-by-link challenge this install came from, handed over at most once.
+ *
+ * "Get the app" on habits.therr.com/c/<token> puts `challenge=<token>` in the store link's
+ * referrer (therr-client-web `views/partials/habitsAttribution.hbs`), because the link itself
+ * is gone once the visitor is in the Play Store. Returned raw: the caller checks its shape, since
+ * anyone can put anything in a store link.
+ */
+export const takeInstallChallengeToken = async (): Promise<string | null> => {
+    if (Platform.OS !== 'android') return null;
+
+    try {
+        if (await AsyncStorage.getItem(STORAGE_CHALLENGE_TAKEN_FLAG)) return null;
+
+        const acquisition = await getInstallAcquisition();
+
+        // Play did not answer this time. Leave the token unclaimed so the next launch asks again.
+        if (!await AsyncStorage.getItem(STORAGE_READ_FLAG)) return null;
+
+        await AsyncStorage.setItem(STORAGE_CHALLENGE_TAKEN_FLAG, 'true');
+
+        return new URLSearchParams(acquisition?.referrer || '').get('challenge');
+    } catch {
         return null;
     }
 };
