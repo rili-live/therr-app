@@ -35,6 +35,7 @@ import {
     IUserState,
 } from 'therr-react/types';
 import { UsersService } from 'therr-react/services';
+import formatMessageTime from 'therr-react/utilities/formatMessageTime';
 import { toIntlLocale } from '../utilities/formatDate';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
@@ -43,11 +44,11 @@ const ITEMS_PER_PAGE = 50;
 
 const userColors: any = {};
 
-const renderMessage = (message: IForumMsg, index: number) => {
+const renderMessage = (message: IForumMsg, index: number, locale: string) => {
     const senderTitle = !message.isAnnouncement ? message.fromUserName : '';
     const isYou = message.fromUserName?.toLowerCase() === 'you';
     const yourColor = 'green';
-    const timeSplit = message.time.split(', ');
+    const timeSplit = formatMessageTime(message.createdAtUnformatted, message.time, locale).split(', ');
     const msgClassNames = classnames({
         'forum-message': true,
         indented: message.isAnnouncement,
@@ -409,7 +410,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
                             forumMessages && forumMessages.length > 0
                                 ? <div className="message-list">
                                     {
-                                        forumMessages.map((msg: IForumMsg, index) => renderMessage(msg, index))
+                                        forumMessages.map((msg: IForumMsg, index) => renderMessage(msg, index, this.props.locale))
                                     }
                                 </div>
                                 : <Text c="dimmed">{this.props.translate('pages.chatForum.welcome')}</Text>

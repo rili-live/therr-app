@@ -39,6 +39,7 @@ interface IStoreProps extends IMessagingContainerDispatchProps {
 // Regular component props
 interface IMessagingContainerProps extends IStoreProps {
     isMsgContainerOpen: boolean;
+    locale: string;
     messagingContext: IMessagingContext;
     onInitMessaging: Function;
     toggleMessaging: Function;
@@ -332,7 +333,7 @@ export class MessagingContainerComponent extends React.Component<IMessagingConta
                                 </div>
                                 <div className="chat-date">
                                     {/* Reader's local time; `createdAtFormatted` is the server's UTC text (#3411) */}
-                                    {formatMessageTime(dm.createdAt, dm.createdAtFormatted)}
+                                    {formatMessageTime(dm.createdAt, dm.createdAtFormatted, this.props.locale)}
                                 </div>
                             </div>
                         );
@@ -377,7 +378,9 @@ export class MessagingContainerComponent extends React.Component<IMessagingConta
                                             <li className={className} key={message.key}>
                                                 <span className="dm-message">{message.text}</span>
                                                 {this.renderReactions(message)}
-                                                <span className="dm-date">({message.time})</span>
+                                                <span className="dm-date">
+                                                    ({formatMessageTime(message.createdAtUnformatted, message.time, this.props.locale)})
+                                                </span>
                                             </li>
                                         );
                                     })
