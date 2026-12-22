@@ -14,6 +14,7 @@ import { getHabitRiskTone, HabitRisk } from '../../routes/Habits/habitRisk';
 import CheckinButton from './CheckinButton';
 import StreakWidget, { isCheckinStreakUnit } from './StreakWidget';
 import { soloGraceCountdownKey } from '../../utilities/soloGrace';
+import { getCardAccessibility } from '../../utilities/cardAccessibility';
 
 interface IHabitCardProps {
     habitGoal: IHabitGoal;
@@ -280,9 +281,12 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     // The week's own risks are said by the segment row, in amber while today is needed; a
     // separate line would say it twice. A streak at risk keeps its line: that is about the streak.
     const isRiskInWeekRow = hasWeekSegments && (risk === 'dueToday' || risk === 'dueSoon');
+    const subtitle = getSubtitleText(getCadenceLabel(habitGoal, translate), translate, isAwaitingPartner, awaitingPartnerNames, partnerNames);
+    const cardAccessibility = getCardAccessibility(`${habitGoal.name}, ${subtitle}`, onPress);
 
     return (
         <Pressable
+            {...cardAccessibility.card}
             style={[
                 themeHabits.styles.habitCardContainer,
                 isCompleted && themeHabits.styles.habitCardContainerDone,
@@ -315,12 +319,12 @@ const HabitCard: React.FC<IHabitCardProps> = ({
                         </View>
                     )}
                 </View>
-                <View style={themeHabits.styles.habitCardTitleContainer}>
+                <View {...cardAccessibility.summary} style={themeHabits.styles.habitCardTitleContainer}>
                     <Text style={themeHabits.styles.habitCardTitle}>
                         {habitGoal.name}
                     </Text>
                     <Text style={themeHabits.styles.habitCardSubtitle} testID="habit-card-subtitle">
-                        {getSubtitleText(getCadenceLabel(habitGoal, translate), translate, isAwaitingPartner, awaitingPartnerNames, partnerNames)}
+                        {subtitle}
                     </Text>
                 </View>
                 {/*

@@ -74,10 +74,17 @@ describe('PactRow (compact "All pacts" row)', () => {
         expect(texts).not.toContain('pages.pacts.vs');
 
         act(() => {
-            pressables(component, 'Run 3x a week, pages.pacts.status.active · pages.pacts.rowWithNames(Sam, Jo +1)')[0]
+            component.root.findAll((node: any) => node.props?.accessible === false && typeof node.props?.onPress === 'function')[0]
                 .props.onPress();
         });
         expect(onPress).toHaveBeenCalledTimes(1);
+
+        // VoiceOver opens it from the title, so the row's own buttons stay reachable.
+        const label = 'Run 3x a week, pages.pacts.status.active · pages.pacts.rowWithNames(Sam, Jo +1)';
+        act(() => {
+            component.root.findAll((node: any) => node.props?.accessibilityLabel === label)[0].props.onAccessibilityTap();
+        });
+        expect(onPress).toHaveBeenCalledTimes(2);
     });
 
     it('offers Re-commit only on a renewable pact, and disables it while in flight', () => {
