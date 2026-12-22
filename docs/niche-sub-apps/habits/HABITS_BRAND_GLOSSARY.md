@@ -54,6 +54,7 @@ change.*
 | Landing `habitsLocales/{es,fr-ca}`, invite page, `habits-llms.txt` | `general` | Applied 2026-11-29 |
 | Push copy `push-notifications-service/src/locales` (habits keys) | `general` | Applied 2026-11-29 |
 | Challenge guides (`habitsChallengeLocales`) | `general` | Partner term applied; FR register still *vous* |
+| Web app `habitsAppLocales/{es,fr-ca}` (`/app`) | `general` | Applied 2026-12-22 |
 | App strings, Fastlane listing | `niche/HABITS-general` | Separate PR |
 
 ## Sign-off

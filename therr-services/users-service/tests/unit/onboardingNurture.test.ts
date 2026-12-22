@@ -271,6 +271,22 @@ describe('onboarding nurture — the digest pass', () => {
             expect(counters.founderOffer.skippedSoldOut).to.equal(true);
             expect(founder.called).to.equal(false);
         });
+
+        it('stops when the Founder Pass sale ends, even with spots left', async () => {
+            stub({ founderRows: [earner()], deviceUserIds: ['earner-1'] });
+            const counters = await runOnboardingNurturePass(queuePush, context, new Date('2027-02-01T14:00:00Z'));
+
+            expect(counters.founderOffer.skippedSoldOut).to.equal(true);
+            expect(founder.called).to.equal(false);
+            expect(queuePush.called).to.equal(false);
+        });
+
+        it('is still offered the day before the sale ends', async () => {
+            stub({ founderRows: [earner()], deviceUserIds: ['earner-1'] });
+            const counters = await runOnboardingNurturePass(queuePush, context, new Date('2027-01-30T14:00:00Z'));
+
+            expect(counters.founderOffer.queued).to.equal(1);
+        });
     });
 
     it('keeps going when one message fails', async () => {

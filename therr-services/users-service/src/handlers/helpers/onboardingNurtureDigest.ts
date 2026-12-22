@@ -32,6 +32,7 @@ import {
     BrandVariations,
     HABITS_LIFETIME_FOUNDER_LIMIT,
     PushNotifications,
+    isFounderPassOnSale,
 } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
@@ -382,6 +383,12 @@ const runFounderOffer = async (
     now: Date,
 ): Promise<IOnboardingNurtureCounters['founderOffer']> => {
     const counters: IOnboardingNurtureCounters['founderOffer'] = { ...emptyMessageCounters(), skippedSoldOut: false, skippedEntitled: 0 };
+    // The Founder Pass also stops selling on a fixed date (#3275). GET /habits/lifetime reports
+    // `isSoldOut` from then on, so a push after it would open an offer nobody can buy.
+    if (!isFounderPassOnSale(now.getTime())) {
+        counters.skippedSoldOut = true;
+        return counters;
+    }
     // The offer is only true while founder spots remain. Read once per run; the cap is 5,000 and
     // a run sends a handful, so a sell-out mid-run is not worth a read per user.
     const claimed = await Store.lifetimePurchases.countClaimedFounderSlots();
