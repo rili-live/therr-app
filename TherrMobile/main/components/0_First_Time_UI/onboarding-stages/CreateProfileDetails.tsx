@@ -99,6 +99,8 @@ const CreateProfileDetails: React.FunctionComponent<ICreateProfileDetailsProps> 
                 onChangeText={(text) =>
                     onInputChange('userName', text)
                 }
+                autoCapitalize="none"
+                autoCorrect={false}
                 rightIcon={
                     <FontAwesomeIcon
                         name="user"

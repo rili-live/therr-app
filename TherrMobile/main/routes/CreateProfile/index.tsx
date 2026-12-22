@@ -614,6 +614,10 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                         theme={this.theme}
                     />
                     <KeyboardAwareScrollView
+                        // Keeps the next field and the button above the keyboard while typing
+                        bottomOffset={112}
+                        // Without this the first tap on the button only closes the keyboard
+                        keyboardShouldPersistTaps="handled"
                         contentInsetAdjustmentBehavior="automatic"
                         ref={(component) => (this.scrollViewRef = component)}
                         // style={this.theme.styles.scrollViewFull}
