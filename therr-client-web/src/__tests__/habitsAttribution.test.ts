@@ -250,6 +250,50 @@ describe('habits attribution capture', () => {
             expect(referrerFor(null)?.get('utm_source')).toBe('habits.therr.com');
         });
 
+        describe('a visitor who came for a challenge', () => {
+            const TOKEN = 'AbCdEf123456';
+
+            afterEach(() => {
+                window.localStorage.clear();
+                window.history.replaceState({}, '', '/');
+            });
+
+            // Regression (#2988): "Get the app" on a challenge page installed an app that had
+            // no idea which challenge the visitor came from.
+            it('carries the challenge on screen, ahead of the campaign', () => {
+                window.history.replaceState({}, '', `/c/${TOKEN}`);
+                const referrer = referrerFor({ utmSource: 'reddit', utmCampaign: 'x'.repeat(255), surface: 'habits' });
+
+                expect(referrer?.toString().startsWith(`challenge=${TOKEN}&`)).toBe(true);
+                expect(referrer?.get('utm_source')).toBe('reddit');
+            });
+
+            it('carries it through sign-up, from the link or from the remembered Join tap', () => {
+                window.history.replaceState({}, '', `/register?challenge=${TOKEN}`);
+                expect(referrerFor(null)?.get('challenge')).toBe(TOKEN);
+
+                window.history.replaceState({}, '', '/verify-account');
+                window.localStorage.setItem('habitsPendingChallenge', JSON.stringify({ token: TOKEN, at: Date.now() }));
+                expect(referrerFor(null)?.get('challenge')).toBe(TOKEN);
+                // habits/login.hbs still needs it, so reading must not clear it.
+                expect(window.localStorage.getItem('habitsPendingChallenge')).not.toBeNull();
+            });
+
+            it('ignores a stale, malformed or absent challenge', () => {
+                const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60 * 1000;
+                expect(referrerFor(null)?.has('challenge')).toBe(false);
+
+                window.localStorage.setItem('habitsPendingChallenge', JSON.stringify({ token: TOKEN, at: eightDaysAgo }));
+                expect(referrerFor(null)?.has('challenge')).toBe(false);
+
+                window.localStorage.setItem('habitsPendingChallenge', 'not json');
+                window.history.replaceState({}, '', '/register?challenge=%22%3E%3Cscript%3E');
+                const referrer = referrerFor(null);
+                expect(referrer?.has('challenge')).toBe(false);
+                expect(referrer?.get('utm_source')).toBe('habits.therr.com');
+            });
+        });
+
         it('leaves other apps\' store links and already-decorated links alone', () => {
             expect(referrerFor({ surface: 'habits' }, 'https://play.google.com/store/apps/details?id=com.therr.mobile.Therr'))
                 .toBeNull();

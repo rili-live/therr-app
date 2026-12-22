@@ -306,6 +306,8 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
                 payload: {
                     fromUser: { id: userId, userName },
                     habitName: challenge.title || challenge.goalName,
+                    // Lets the tap open this challenge rather than the list of the creator's habits.
+                    joinToken: challenge.joinToken,
                 },
             });
         }

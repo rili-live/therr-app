@@ -394,8 +394,14 @@ users-service: `e9685447a` (already on `general`) and the queue-worker PR that f
   shows the generic image, the card route is falling back — check the client pod logs for a resvg
   or font load error.
 - [ ] **Confirm the two new display pushes render on a Habits handset** (`challengeJoined`,
-  `habitsReferralRewardEarned`). No click action, so the tap only opens the app. Both go through the
+  `habitsReferralRewardEarned`). Neither has a click action. Both go through the
   queue, so they need `NOTIFICATION_QUEUE_WORKER_ENABLED=true` like the rest.
+- [ ] **(2026-12-22) Check the challenge hand-offs on a handset**, once the server and web half is deployed
+  and the Habits build that reads it is on Play. (1) Have a second account join a challenge you
+  created, then tap the push: it opens that challenge, not My Habits. (2) On a phone without the app,
+  open `habits.therr.com/c/<token>`, tap "Get the app", install from that Play page and sign up: the
+  app lands on that challenge. (3) Tap the body, not the button, of a streak nudge that offers "Pause":
+  the habit opens with the pause prompt.
 - [ ] **Watch the first referral grants** — `Granted the founder unlock as a referral reward` in the
   users-service logs, and `SELECT * FROM habits.referral_rewards`. Spot-check `qualifyingUserIds` for
   obviously fake accounts in the first few. Kill switch: `HABITS_REFERRAL_REWARD_ENABLED=false`;
@@ -3288,14 +3294,14 @@ Mobile (`niche/HABITS-general`, branch `ccr-b8c0d541-syesje-habits-mobile`):
   App Link, so before this those links opened the app and went nowhere. A link opened signed out or
   on a cold start is stashed (`pendingChallengeToken`) and drained right after the landing reset.
 - "Your challenges" on My Habits; `ReferralRewardCard` on My Habits and the paywall.
-- `challengeJoined` taps open My Habits (the push carries no token); `habitsReferralRewardEarned` taps
-  open the paywall's owned state.
+- `challengeJoined` taps open that challenge (the push carries `joinToken`; My Habits without one);
+  `habitsReferralRewardEarned` taps open the paywall's owned state.
+- "Get the app" on `/c/<token>` puts the token in the Play install referrer, and the installed app
+  opens that challenge after sign-up (`getInstallChallengeToken`).
 - Joining creates a tracked habit, which already releases `PactOnboardingGuard` — no guard change.
 
 Still open:
 - A daily standings digest push for members (deliberately not built; see the design notes above).
-- The `challengeJoined` push carries no join token, so its tap cannot open the challenge itself.
-  Adding `joinToken` to the push payload needs a field allowlisted end to end in the push service.
 
 #### 2.7.1 Group thread for pacts and challenges — follow-up to § 2.7, lower priority (#2989)
 
