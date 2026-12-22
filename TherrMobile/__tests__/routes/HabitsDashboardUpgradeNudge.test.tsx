@@ -2,6 +2,13 @@ import {
     it, describe, expect, jest, beforeEach,
 } from '@jest/globals';
 
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+let mockIsStorePlatform = true;
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => mockIsStorePlatform,
+}));
+
 /**
  * The capacity strip at the top of the habits list: "4 of 5" in the last slot,
  * "all 5" at the cap, and nothing otherwise. The gating itself is covered in

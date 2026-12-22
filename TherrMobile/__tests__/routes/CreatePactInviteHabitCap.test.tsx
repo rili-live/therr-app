@@ -15,6 +15,13 @@ import {
 const mockToastShow = jest.fn();
 let mockLifetimeOfferEnabled = true;
 
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+let mockIsStorePlatform = true;
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => mockIsStorePlatform,
+}));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: (...args: any[]) => mockToastShow(...args) },
@@ -204,6 +211,21 @@ describe('create-pact wizard — habit cap', () => {
         // The active cap still offers it, and still reads the slot count.
         expect(instance.getHabitLimitBody(AT_CAP)).toContain('5 habits at a time');
         expect(instance.getHabitLimitBody(5)).toContain('5 habits at a time');
+    });
+
+    it('names no upgrade on a platform with no store, and keeps the archive way out', () => {
+        mockIsStorePlatform = false;
+        try {
+            const { instance } = buildWizard({ cachedEligibility: AT_CAP });
+            const actions = (instance.renderHabitLimitNotice() as any).props.children[2].props.children;
+            expect(actions[0]).toBeTruthy();
+            expect(actions[1]).toBeFalsy();
+            expect(instance.getHabitLimitBody({
+                habitLimitReason: 'habit-start-limit-reached', habitStartLimit: 5, habitStartWindowDays: 30,
+            })).toBe('Free accounts start 5 new habits every 30 days. You can start another when an earlier one passes that mark.');
+        } finally {
+            mockIsStorePlatform = true;
+        }
     });
 
     it('only shows the notice when the cached eligibility says capped', () => {

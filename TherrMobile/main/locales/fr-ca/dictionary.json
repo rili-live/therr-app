@@ -3568,6 +3568,7 @@
             "limitMeterLabel": "Les {limit} places gratuites sont utilisées",
             "startLimitTitle": "Tu as commencé beaucoup d'habitudes dernièrement",
             "startLimitSubtitle": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Avec Plus, commence-en autant que tu veux.",
+            "startLimitSubtitleNoStore": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Tu pourras en commencer une autre quand une plus ancienne aura dépassé ce délai.",
             "eyebrow": "Passe Fondateur",
             "oneTime": "Paiement unique",
             "priceCaption": "une fois, à toi pour toujours",
@@ -4264,7 +4265,7 @@
             },
             "notifications": {
                 "title": "Reste au courant",
-                "body": "Reçois une notification quand tes amis répondent, acceptent tes invitations ou publient à proximité."
+                "body": "Reçois une notification quand un partenaire fait son suivi, quand on accepte ton invitation ou quand une série est en danger."
             },
             "camera": {
                 "title": "Capte l'instant",

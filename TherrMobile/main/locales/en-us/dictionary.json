@@ -3568,6 +3568,7 @@
             "limitMeterLabel": "All {limit} free slots in use",
             "startLimitTitle": "You've started a lot of habits lately",
             "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Get Plus to start as many as you like.",
+            "startLimitSubtitleNoStore": "Free accounts start {limit} new habits every {days} days. You can start another when an earlier one passes that mark.",
             "eyebrow": "Founder Pass",
             "oneTime": "One-time payment",
             "priceCaption": "once, yours forever",
@@ -4264,7 +4265,7 @@
             },
             "notifications": {
                 "title": "Stay in the loop",
-                "body": "Get notified when friends reply, accept your invites, or post nearby."
+                "body": "Get notified when a partner checks in, a friend accepts your invite, or a streak is at risk."
             },
             "camera": {
                 "title": "Capture the moment",

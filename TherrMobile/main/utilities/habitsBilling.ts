@@ -1,5 +1,6 @@
-import { Linking, Platform } from 'react-native';
+import { Linking } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
+import { isStorePlatform } from './storePlatform';
 
 /**
  * Thin wrapper around `react-native-iap` for the Friends with Habits founder
@@ -92,14 +93,14 @@ const getIap = (): any | null => {
  * server, which does not exist yet — offering the button there would take
  * someone's money for an entitlement we could not grant.
  */
-export const isBillingSupported = (): boolean => Platform.OS === 'android' && !!getIap();
+export const isBillingSupported = (): boolean => isStorePlatform() && !!getIap();
 
 let isConnected = false;
 
 export const initBilling = async (): Promise<boolean> => {
     const iap = getIap();
 
-    if (!iap || Platform.OS !== 'android') {
+    if (!iap || !isStorePlatform()) {
         return false;
     }
 
@@ -665,7 +666,7 @@ export const getManageSubscriptionUrl = (
  * billing module: opening a URL is all it takes, so a build whose IAP module failed
  * to load can still send a subscriber to cancel.
  */
-export const canManageSubscription = (): boolean => Platform.OS === 'android';
+export const canManageSubscription = (): boolean => isStorePlatform();
 
 /**
  * Open Play's subscription center at this subscription. The package name is read

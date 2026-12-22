@@ -707,6 +707,17 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         const startLimit = route?.params?.startLimit;
         const startWindowDays = route?.params?.startWindowDays;
         const repairStreakBefore = Number(route?.params?.repairStreakBefore);
+        // Without a store the limit is explained with its free way out, and Plus is not named.
+        const canBuy = isBillingSupported();
+        const limitSubtitle = canBuy
+            ? this.translate(getPaywallLimitSubtitleKey(isFounderOffered), { limit: route?.params?.limit ?? '' })
+            : this.translate(hasLimit
+                ? 'pages.pacts.wizard.habitLimitBody'
+                : 'pages.pacts.wizard.habitLimitBodyGeneric', { limit });
+        const startLimitSubtitle = canBuy
+            ? this.translate('pages.upgrade.startLimitSubtitle', { limit: startLimit ?? '', days: startWindowDays ?? '' })
+            : !!startLimit && !!startWindowDays
+                && this.translate('pages.upgrade.startLimitSubtitleNoStore', { limit: startLimit, days: startWindowDays });
         const isStreakRepair = route?.params?.source === 'streak-repair'
             && Number.isFinite(repairStreakBefore) && repairStreakBefore > 0;
 
@@ -732,13 +743,8 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                     {!isLimit && !isStartLimit && this.translate('pages.upgrade.title')}
                 </Text>
                 <Text style={this.themeHabits.styles.dashboardSubtitle}>
-                    {isLimit && this.translate(getPaywallLimitSubtitleKey(isFounderOffered), {
-                        limit: route?.params?.limit ?? '',
-                    })}
-                    {isStartLimit && this.translate('pages.upgrade.startLimitSubtitle', {
-                        limit: startLimit ?? '',
-                        days: startWindowDays ?? '',
-                    })}
+                    {isLimit && limitSubtitle}
+                    {isStartLimit && startLimitSubtitle}
                     {!isLimit && !isStartLimit && (isStreakRepair
                         ? this.translate('pages.upgrade.streakRepairSubtitle', { count: repairStreakBefore })
                         : this.translate(subtitleKey))}
@@ -1070,7 +1076,12 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         const { styles } = this.themeHabits;
 
         const isEntitled = !!lifetimeOffer?.isEntitled || !!premiumOffer?.isEntitled;
-        const hasAnyOffer = !!lifetimeOffer || !!premiumOffer;
+        // Plans no one can buy here are not offers. On a platform without a store the
+        // cards would be a price list with no button and Google Play terms.
+        const canBuy = isBillingSupported();
+        const hasAnyOffer = canBuy && (!!lifetimeOffer || !!premiumOffer);
+        // A refusal at the free limit still has something to say there: the header explains it.
+        const isLimitOnly = !canBuy && `${this.props.route?.params?.reason || ''}`.endsWith('-limit-reached');
 
         const canPurchase = !!lifetimeOffer
             && !isEntitled
@@ -1102,7 +1113,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                             branch the screen renders a title and nothing else,
                             including no way back, which strands anyone the 402
                             sent here. */}
-                        {!isLoading && !hasAnyOffer && this.renderStatusCard(
+                        {!isLoading && !hasAnyOffer && !isEntitled && !isLimitOnly && this.renderStatusCard(
                             this.translate('pages.upgrade.unavailableTitle'),
                             this.translate('pages.upgrade.unavailable'),
                             this.translate('pages.upgrade.notNow'),
@@ -1119,9 +1130,9 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
 
                         {!isLoading && isEntitled && this.renderManageSubscriptionLink()}
 
-                        {!isLoading && !isEntitled && this.renderFounderCard(canPurchase)}
+                        {!isLoading && canBuy && !isEntitled && this.renderFounderCard(canPurchase)}
 
-                        {!isLoading && !isEntitled && this.renderMonthlyCard(canSubscribe, canPurchase)}
+                        {!isLoading && canBuy && !isEntitled && this.renderMonthlyCard(canSubscribe, canPurchase)}
 
                         {/* The founder unlock can also be earned by bringing friends who stay. The
                             card hides itself unless that offer applies to this account. */}
@@ -1136,7 +1147,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                             />
                         )}
 
-                        {!isLoading && hasAnyOffer && !isEntitled && (
+                        {!isLoading && (hasAnyOffer || isLimitOnly) && !isEntitled && (
                             <Pressable
                                 accessibilityRole="button"
                                 style={({ pressed }) => [

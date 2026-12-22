@@ -3568,6 +3568,7 @@
             "limitMeterLabel": "Los {limit} espacios gratuitos están en uso",
             "startLimitTitle": "Has empezado muchos hábitos últimamente",
             "startLimitSubtitle": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Con Plus empiezas todos los que quieras.",
+            "startLimitSubtitleNoStore": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Podrás empezar otro cuando uno anterior cumpla ese plazo.",
             "eyebrow": "Pase de Fundador",
             "oneTime": "Pago único",
             "priceCaption": "una vez, tuyo para siempre",
@@ -4264,7 +4265,7 @@
             },
             "notifications": {
                 "title": "Mantente al tanto",
-                "body": "Recibe avisos cuando tus amigos respondan, acepten tus invitaciones o publiquen cerca."
+                "body": "Recibe avisos cuando alguien con quien compartes un pacto registre su hábito, cuando acepten tu invitación o cuando una racha esté en riesgo."
             },
             "camera": {
                 "title": "Captura el momento",

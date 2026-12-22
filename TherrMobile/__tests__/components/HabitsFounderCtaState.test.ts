@@ -1,5 +1,14 @@
-import { it, describe, expect } from '@jest/globals';
+import {
+    it, describe, expect, jest, afterEach,
+} from '@jest/globals';
 import { shouldShowFounderCta } from '../../main/components/Habits/founderCtaState';
+
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+let mockIsStorePlatform = true;
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => mockIsStorePlatform,
+}));
 
 /**
  * The drawer's founder CTA is the one entry point to the offer that is not
@@ -25,6 +34,15 @@ describe('shouldShowFounderCta', () => {
     });
 
     describe('hides the CTA', () => {
+        afterEach(() => {
+            mockIsStorePlatform = true;
+        });
+
+        it('on a platform with no store, even when the server has Play credentials', () => {
+            mockIsStorePlatform = false;
+            expect(shouldShowFounderCta(buildOffer())).toBe(false);
+        });
+
         it('when the offer has not loaded yet', () => {
             // Also the offline case: the axios interceptor resolves failed GETs
             // with empty data, so `getLifetimeOffer` dispatches nothing and the

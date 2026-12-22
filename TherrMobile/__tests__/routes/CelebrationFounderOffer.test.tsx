@@ -9,6 +9,12 @@ import {
     it, describe, expect, jest, beforeEach, afterEach,
 } from '@jest/globals';
 
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => true,
+}));
+
 /**
  * The milestone screen's founder button must count an impression whenever it is shown.
  *

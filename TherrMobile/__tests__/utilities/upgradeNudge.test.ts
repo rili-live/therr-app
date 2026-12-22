@@ -1,4 +1,6 @@
-import { it, describe, expect } from '@jest/globals';
+import {
+    it, describe, expect, jest, afterEach,
+} from '@jest/globals';
 
 import {
     countActiveHabits,
@@ -7,6 +9,13 @@ import {
     isUpgradePurchasable,
     readHabitCapacity,
 } from '../../main/utilities/upgradeNudge';
+
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+let mockIsStorePlatform = true;
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => mockIsStorePlatform,
+}));
 
 /**
  * Every path to the paywall other than a 402 goes through these gates. Each
@@ -41,7 +50,18 @@ const baseArgs = () => ({
     limit: 5,
 });
 
+afterEach(() => {
+    mockIsStorePlatform = true;
+});
+
 describe('isUpgradePurchasable', () => {
+    it('is false on a platform with no store, however the server is configured', () => {
+        // The server reports `isStoreConfigured` for its Play credentials, so an iPhone gets true.
+        mockIsStorePlatform = false;
+        expect(isUpgradePurchasable(buildLifetime(), buildPremium())).toBe(false);
+        expect(getHabitCapacityNudge(baseArgs())).toBeNull();
+    });
+
     it('is true while the founder offer can be bought', () => {
         expect(isUpgradePurchasable(buildLifetime(), null)).toBe(true);
     });
