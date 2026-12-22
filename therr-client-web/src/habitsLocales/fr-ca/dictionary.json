@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Friends with Habits — L'appli d'habitudes à faire avec un ami",
-    "description": "L'appli d'habitudes à faire avec un ami. Fais un pacte, faites votre suivi chaque jour avec une photo ou une note et partagez la même série. Gratuite sur Android et sur le Web.",
+    "description": "L'appli d'habitudes à faire avec un ami. Fais un pacte, faites votre suivi chaque jour, ajoutez une photo ou une note comme preuve et partagez la même série. Gratuite sur Android et sur le Web.",
     "ogImageAlt": "Friends with Habits — des habitudes qui tiennent quand un ami s'est engagé lui aussi."
   },
   "languageSwitcher": {
@@ -105,7 +105,7 @@
     "eyebrow": "La différence",
     "heading": "En quoi c'est différent des autres applis d'habitudes",
     "builtForTwoHtml": "<strong>Conçue pour deux.</strong> Chaque pacte, c'est deux personnes et une seule série. Les applis en solo comme Streaks, Habitify ou Done te laissent abandonner en silence; ici, un ami voit si tu étais au rendez-vous.",
-    "proofHtml": "<strong>Chaque suivi comporte une preuve.</strong> Chaque suivi quotidien inclut une photo ou une note, alors une série est une preuve plutôt qu'un simple toucher.",
+    "proofHtml": "<strong>Tes suivis peuvent porter une preuve.</strong> Un toucher suffit pour faire ton suivi. Ajoute une photo ou une note comme preuve quand tu veux que ton ami voie ce que tu as fait.",
     "sharedStreakHtml": "<strong>La série est partagée.</strong> Ton partenaire et toi avez la même série, donc une journée manquée vous coûte à tous les deux — c'est inconfortable, et c'est justement pour ça que ça marche.",
     "freeHtml": "<strong>C'est gratuit pour commencer.</strong> Aucun code d'invitation, aucune carte. Installe-la sur Android, ou connecte-toi dans n'importe quel navigateur pour faire ton suivi.",
     "pricingHtml": "<strong>La version gratuite reste gratuite.</strong> Les comptes gratuits suivent jusqu'à {freeHabitLimit} habitudes actives à la fois, aussi longtemps que tu utilises l'appli.",
@@ -131,7 +131,7 @@
       },
       "proof": {
         "label": "Preuve du suivi",
-        "fwh": "Une photo ou une note à chaque suivi",
+        "fwh": "Ajoute une photo ou une note comme preuve",
         "habitshare": "Cocher la case",
         "habitica": "Cocher la case"
       },
@@ -171,7 +171,7 @@
     "heading": "Questions fréquentes",
     "whatIs": {
       "question": "Qu'est-ce que Friends with Habits?",
-      "answer": "Friends with Habits est l'appli d'habitudes à faire avec un ami. Vous faites un pacte : vous vous engagez tous les deux dans la même habitude quotidienne, vous faites tous les deux votre suivi avec une photo ou une note, et vous partagez la même série, alors chacun voit quand l'autre est au rendez-vous. Tu peux commencer seul aujourd'hui; c'est encore mieux dès que ton ami se joint à toi."
+      "answer": "Friends with Habits est l'appli d'habitudes à faire avec un ami. Vous faites un pacte : vous vous engagez tous les deux dans la même habitude quotidienne, vous faites tous les deux votre suivi, avec une photo ou une note comme preuve si vous voulez, et vous partagez la même série, alors chacun voit quand l'autre est au rendez-vous. Tu peux commencer seul aujourd'hui; c'est encore mieux dès que ton ami se joint à toi."
     },
     "isFree": {
       "question": "Friends with Habits est-elle gratuite?",
@@ -192,7 +192,7 @@
     },
     "checkIns": {
       "question": "Comment fonctionne le suivi quotidien?",
-      "answer": "Chaque jour, tu fais ton suivi dans ton pacte et tu joins une photo ou une courte note comme preuve. Ton partenaire voit ton suivi, tu vois le sien, et la série partagée grandit chaque jour où vous êtes tous les deux au rendez-vous. Manque une journée et la série repart à zéro pour vous deux."
+      "answer": "Chaque jour, tu fais ton suivi dans ton pacte d'un seul toucher, et tu peux ajouter une photo ou une courte note comme preuve. Ton partenaire voit ton suivi, tu vois le sien, et la série partagée grandit chaque jour où vous êtes tous les deux au rendez-vous. Manque une journée et la série repart à zéro pour vous deux."
     },
     "iphone": {
       "question": "Friends with Habits est-elle offerte sur iPhone?",
@@ -249,7 +249,7 @@
     "stepsHeading": "Fonctionnement",
     "stepAcceptJoin": "Accepte : crée ton compte dans l'appli Android ou ici même sur le Web.",
     "stepAcceptSignIn": "Accepte : connecte-toi dans l'appli Android ou ici même sur le Web.",
-    "stepCheckIn": "Fais ton suivi aujourd'hui avec une photo ou une note.",
+    "stepCheckIn": "Fais ton suivi aujourd'hui. Ajoute une photo ou une note si tu veux.",
     "stepStreak": "Gardez la série ensemble.",
     "cardKicker": "FRIENDS WITH HABITS · INVITATION",
     "cardTitleNamed": "{name} t'invite",
@@ -273,13 +273,13 @@
   },
   "jsonLd": {
     "websiteDescription": "L'appli d'habitudes à faire avec un ami.",
-    "appDescription": "Une appli d'habitudes conçue pour deux. Fais un pacte avec un ami, faites votre suivi chaque jour avec une photo ou une note comme preuve et partagez la même série. Commence seul et invite ton ami quand tu es prêt.",
+    "appDescription": "Une appli d'habitudes conçue pour deux. Fais un pacte avec un ami, faites votre suivi chaque jour, ajoutez une photo ou une note comme preuve et partagez la même série. Commence seul et invite ton ami quand tu es prêt.",
     "applicationSubCategory": "Appli d'habitudes",
     "operatingSystem": "Android 8.0 et versions ultérieures",
     "releaseNotes": "Maintenant offerte à tous sur Google Play.",
     "features": {
       "pacts": "Pactes d'habitudes avec un partenaire de pacte",
-      "checkIns": "Suivi quotidien avec photo ou note comme preuve",
+      "checkIns": "Suivi quotidien avec photo ou note facultative comme preuve",
       "streaks": "Suivi des séries partagées",
       "notifications": "Notifications quand ton partenaire fait son suivi ou en manque un",
       "feed": "Fil d'activité de ton partenaire"

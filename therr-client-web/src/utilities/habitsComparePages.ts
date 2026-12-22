@@ -35,7 +35,7 @@ export const HABITS_COMPARE_COMPETITORS: HabitsCompetitor[] = ['habitshare', 'ha
 
 /** Sitemap lastmod and the Article's dateModified. Bump with the footnote's date when cells are re-checked. */
 export const HABITS_COMPARE_PAGES_PUBLISHED = '2026-12-17';
-export const HABITS_COMPARE_PAGES_UPDATED = '2026-12-17';
+export const HABITS_COMPARE_PAGES_UPDATED = '2026-12-22';
 
 const COPY: Record<HabitsLandingLocale, HabitsCompareCopy> = {
     'en-us': enUsDictionary,
