@@ -3771,27 +3771,23 @@ biggest App Store rejection risk.
 
 ### 4.2 Locale-aware date formatting (RFRONT-25) (#3411)
 
-Dates are formatted server-side in `en-US` and shipped to mobile/web. Three
-locales are supported (`en-us`, `es`, `fr-ca`) — Spanish/French users see
-English-formatted timestamps.
+Message times are done: clients format the raw timestamp on the device, in the reader's zone
+and the way their locale writes it (`formatMessageTime` in therr-react: `12/9/26, 10:32pm`,
+`9/12/26, 22:32`, `2026-12-09, 22 h 32`). The `M/D/YY, h:mma` text that messages-service and
+websocket-service (`messages.ts`, `rooms.ts`) still send is only a fallback, for released apps
+and messages cached without a raw timestamp. **Do not localize it**: delete it, and its
+`RFRONT-25` comments, once no supported app reads it.
 
-The time zone half is done for message times: clients now format the raw
-timestamp on the device in the reader's zone (#3411, `formatMessageTime` in
-therr-react). What remains is the language — that formatter and the server
-text are both `M/D/YY, h:mma` in every locale.
+Still open:
 
-- `therr-services/websocket-service/src/index.ts:42` — Localize dates
-- `therr-services/websocket-service/src/handlers/auth.ts:35, 114` — Same
-- `therr-services/websocket-service/src/handlers/messages.ts:28, 140` —
-  Same
-- `therr-services/websocket-service/src/handlers/rooms.ts:35, 106` — Same
-- `therr-services/messages-service/src/handlers/forumMessages.ts:63` — Same
-- `therr-services/messages-service/src/handlers/forums.ts:403` — Same
-- `therr-services/messages-service/src/handlers/directMessages.ts:47, 93` —
-  Same
-- `TherrMobile/main/routes/Map/index.tsx:251` — Derive locale from user
-  settings instead of hardcoded `en-US`
-- `TherrMobile/main/routes/Map/TherrMapView.tsx:153` — Same
+- `TherrMobile/main/utilities/formatDate.ts` — `formatDate` writes English month names and
+  AM/PM in every locale (thoughts, areas, notifications older than a week, open-pact cards).
+  `utilities/formatCalendarDate.ts` and the `dateTime.months` / `dateTime.monthDayYear` keys
+  already do this, but only on `niche/HABITS-general`: bring them to `general` first
+- `therr-services/websocket-service/src/index.ts:44` and `src/handlers/auth.ts:50, 133` —
+  session messages carry the server's English text and no raw timestamp
+- `TherrMobile/main/routes/Map/index.tsx:249` and `routes/Map/TherrMapView.tsx:198` —
+  `localeShort` is hardcoded to `en-US`, and nothing reads it: delete it
 
 ### 4.3 Phone-number internationalization
 
