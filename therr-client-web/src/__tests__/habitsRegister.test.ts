@@ -185,6 +185,36 @@ describe('habits register page', () => {
         });
     });
 
+    describe('invites (#3013)', () => {
+        const TOKEN = '2a8f9c1e-7b3d-4a2e-9f11-6c5d4e3b2a10';
+
+        afterEach(() => window.history.replaceState({}, '', '/'));
+
+        const registerFrom = async (search: string) => {
+            window.history.replaceState({}, '', `/register${search}`);
+            mountAndRun();
+            fillForm();
+            submit();
+            await flushPromises();
+            return lastRequestBody(fetchMock);
+        };
+
+        it('sends the inviter so the new account is connected to them', async () => {
+            expect((await registerFrom('?invite-code=Maya.R')).inviteCode).toBe('maya.r');
+        });
+
+        it('sends the token of an emailed or texted invite', async () => {
+            expect((await registerFrom(`?invite-token=${TOKEN}`)).inviteToken).toBe(TOKEN);
+        });
+
+        it('drops a malformed invite instead of failing the sign-up', async () => {
+            const body = await registerFrom('?invite-code=%3Cb%3E&invite-token=nope');
+            expect(body).not.toHaveProperty('inviteCode');
+            expect(body).not.toHaveProperty('inviteToken');
+            expect(body.email).toBe('streakqueen@example.com');
+        });
+    });
+
     describe('client-side gates', () => {
         it.each([
             ['mismatched passwords', { repeatPassword: 'something-else' }],
