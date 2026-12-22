@@ -1,0 +1,4 @@
+Novedades:
+• ¿Es tu primera vez aquí? La primera pantalla explica cómo funciona un pacto en tres pasos, y que puedes empezar solo e invitar a alguien después
+• Los días juntos con tu compañero de hábitos ahora cuentan desde que te uniste a Friends with Habits, no desde una cuenta anterior de Therr
+• Si el correo de tu cuenta de Google o Apple no está verificado, ahora te decimos qué hacer al iniciar sesión
