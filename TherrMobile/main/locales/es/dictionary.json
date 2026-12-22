@@ -88,7 +88,8 @@
         "repostSuccess": "Republicado",
         "checkinSucceeded": "Registro hecho",
         "checkinFailed": "No se pudo registrar",
-        "pactAccepted": "¡Pacto aceptado!"
+        "pactAccepted": "¡Pacto aceptado!",
+        "ssoEmailNotVerified": "Correo sin verificar"
     },
     "alertMessages": {
         "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",
@@ -135,7 +136,8 @@
         "repostDuplicate": "Ya republicaste esta publicación",
         "repostRestricted": "Solo el autor puede republicar una publicación que no es pública",
         "checkinSucceeded": "Buen trabajo — hoy quedó registrado.",
-        "checkinFailed": "Toca para abrir {appName} y terminar tu registro."
+        "checkinFailed": "Toca para abrir {appName} y terminar tu registro.",
+        "ssoEmailNotVerified": "El correo de tu cuenta de Google o Apple aún no está verificado. Verifícalo con ellos o continúa con tu teléfono o correo."
     },
     "dateTime": {
         "lessThanHours": "< 1h",
@@ -1922,7 +1924,26 @@
                 "claimTitle": "Reclama recompensas",
                 "claimDescription": "registrándote en negocios locales, publicando contenido o dejando una reseña"
             },
-            "alreadyHaveAccount": "Ya tengo una cuenta"
+            "alreadyHaveAccount": "Ya tengo una cuenta",
+            "explainer": {
+                "title": "Crea un hábito con un amigo que note cuando te lo saltas",
+                "steps": {
+                    "pick": {
+                        "title": "Elige un hábito",
+                        "body": "Empieza con algo pequeño, como caminar o leer diez páginas."
+                    },
+                    "checkIn": {
+                        "title": "Haz tu registro cada día",
+                        "body": "Con un toque. Agrega una foto o una nota si quieres."
+                    },
+                    "partner": {
+                        "title": "Tu compañero de pacto lo ve",
+                        "body": "Comparten una racha y puede animarte cuando fallas un día."
+                    }
+                },
+                "soloNote": "¿Aún sin compañero? Empieza solo e invita a alguien después.",
+                "createAccount": "Crear cuenta gratis"
+            }
         },
         "login": {
             "headerTitle": "{appName}",

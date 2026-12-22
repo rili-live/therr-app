@@ -20,7 +20,7 @@ import OrDivider from '../../components/Input/OrDivider';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import spacingStyles from '../../styles/layouts/spacing';
 import { getLoginErrorCopy, getRegistrationErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy, getSSOUnverifiedEmailCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
 
 // Regular component props
 interface IRegisterFormProps {
@@ -332,8 +332,8 @@ export class RegisterFormComponent extends React.Component<
                 ...acquisitionFields,
             }));
         } else {
-            // TODO: RMOBILE-26: Add UI alert message
-            console.log('SSO email is not verified!');
+            const copy = getSSOUnverifiedEmailCopy(this.translate);
+            showToast.error({ text1: copy.title, text2: copy.message });
         }
     };
 

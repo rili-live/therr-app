@@ -83,6 +83,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LoginFormComponent as LoginForm } from '../../main/routes/Login/LoginForm';
 import { RegisterComponent as Register } from '../../main/routes/Register';
 import { RegisterFormComponent as RegisterForm } from '../../main/routes/Register/RegisterForm';
+import Toast from 'react-native-toast-message';
 import SSOButtons from '../../main/components/LoginButtons/SSOButtons';
 import { buildSSOUserDetails, getSSOErrorCopy } from '../../main/utilities/ssoLogin';
 import { buildStyles as buildAlertStyles } from '../../main/styles/alerts';
@@ -264,5 +265,48 @@ describe('Register screen', () => {
             expect.objectContaining({ isSSO: true, idToken: 'id-token', inviteCode: 'ada' }),
             { googleSSOIdToken: 'id-token' },
         );
+    });
+});
+
+describe('SSO with an e-mail the provider has not verified', () => {
+    // Regression (#3012): all three entry points logged this to the console and showed nothing.
+    const common = {
+        login: jest.fn(() => Promise.resolve()),
+        register: jest.fn(),
+        setPreLoginLocale: jest.fn(),
+        navigation: { navigate: jest.fn(), setOptions: jest.fn() },
+        user: { settings: {} } as any,
+    };
+    const screens: [string, () => React.ReactElement][] = [
+        ['the sign-in form', () => (
+            <LoginForm
+                {...common}
+                loginWithPhone={jest.fn()}
+                selectPhoneLoginAccount={jest.fn()}
+                userSettings={{}}
+                themeAlerts={themeAlerts}
+                themeAuthForm={themeAuthForm}
+                themeForms={themeForms}
+            />
+        )],
+        ['the sign-up screen', () => <Register {...common} route={{ params: {} }} />],
+        ['the invite e-mail form', () => <Register {...common} route={{ params: { inviteToken: 'tok' } }} />],
+    ];
+
+    it.each(screens)('tells the user what to do on %s', async (_name, element) => {
+        const tree = render(element());
+        await act(async () => {});
+
+        await act(async () => {
+            tree.root.findAllByType(SSOButtons)[0].props
+                .onLoginSuccess('id-token', { emailVerified: false, email: 'a@b.co' }, {}, 'google');
+        });
+
+        expect(common.login).not.toHaveBeenCalled();
+        expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({
+            type: expect.stringMatching(/error/i),
+            text1: 'Email not verified',
+            text2: expect.stringContaining('phone or email'),
+        }));
     });
 });

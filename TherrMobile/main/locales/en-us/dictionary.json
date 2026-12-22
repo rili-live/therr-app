@@ -88,7 +88,8 @@
         "repostSuccess": "Reposted",
         "checkinSucceeded": "Checked In",
         "checkinFailed": "Couldn't Check In",
-        "pactAccepted": "Pact accepted!"
+        "pactAccepted": "Pact accepted!",
+        "ssoEmailNotVerified": "Email not verified"
     },
     "alertMessages": {
         "activityCreated": "A new group and event was created. Invites sent to each group member.",
@@ -135,7 +136,8 @@
         "repostDuplicate": "You already reposted this",
         "repostRestricted": "Only the author can repost a post that isn't public",
         "checkinSucceeded": "Nice work — today is logged.",
-        "checkinFailed": "Tap to open {appName} and finish checking in."
+        "checkinFailed": "Tap to open {appName} and finish checking in.",
+        "ssoEmailNotVerified": "Your Google or Apple account's email isn't verified yet. Verify it with them, or continue with your phone or email instead."
     },
     "dateTime": {
         "lessThanHours": "< 1h",
@@ -1922,7 +1924,26 @@
                 "claimTitle": "Claim Rewards",
                 "claimDescription": "by checking in at local businesses, posting content, or leaving a review"
             },
-            "alreadyHaveAccount": "I already have an account"
+            "alreadyHaveAccount": "I already have an account",
+            "explainer": {
+                "title": "Build a habit with a friend who notices when you skip",
+                "steps": {
+                    "pick": {
+                        "title": "Pick a habit",
+                        "body": "Start small, like a walk or ten pages."
+                    },
+                    "checkIn": {
+                        "title": "Check in every day",
+                        "body": "One tap. Add a photo or a note if you like."
+                    },
+                    "partner": {
+                        "title": "Your pact partner sees it",
+                        "body": "You share one streak, and they can nudge you when you miss."
+                    }
+                },
+                "soloNote": "No partner yet? Start solo and invite one later.",
+                "createAccount": "Create free account"
+            }
         },
         "login": {
             "headerTitle": "{appName}",

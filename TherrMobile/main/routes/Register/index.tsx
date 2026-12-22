@@ -32,7 +32,7 @@ import LanguageSelector from '../../components/LanguageSelector';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSsoAcquisitionFields, getSSOErrorCopy, getSSOUnverifiedEmailCopy } from '../../utilities/ssoLogin';
 import { withTestDeviceFlag } from '../../utilities/registrationDeviceContext';
 import eula from '../Map/EULA';
 
@@ -235,7 +235,8 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
         const ssoUserDetails = buildSSOUserDetails(idToken, user, additionalUserInfo, provider, Platform.OS);
 
         if (!ssoUserDetails) {
-            console.log('SSO email is not verified!');
+            const copy = getSSOUnverifiedEmailCopy(this.translate);
+            showToast.error({ text1: copy.title, text2: copy.message });
             return;
         }
 
