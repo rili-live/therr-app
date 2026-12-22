@@ -1,6 +1,6 @@
 // import { RequestHandler } from 'express';
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
-import { parseHeaders } from 'therr-js-utilities/http';
+import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import {
     GroupMemberRoles,
     GroupRequestStatuses,
@@ -358,8 +358,15 @@ const notifyGroupMembers = (req, res) => {
                 {
                     ids: userIds,
                 },
-                ['id', 'email', 'deviceMobileFirebaseToken'],
-            ).then(async (users) => {
+                ['id', 'email', 'deviceMobileFirebaseToken', 'accessLevels'],
+            ).then(async (members) => {
+                // This fan-out goes straight to push-notifications-service, past the check in
+                // `sendEmailAndOrPushNotification`: a store-review / QA account's message may only
+                // push to other test accounts (docs/TEST_ACCOUNTS.md, #3073).
+                const isSenderTestAccount = isTestAccount(req.headers);
+                const users = members
+                    .filter((member) => !isSenderTestAccount || isTestAccount(member.accessLevels))
+                    .map(({ accessLevels, ...member }) => member);
                 const usersWithGroup = users.map((user) => ({
                     ...user,
                     role: userGroupsMap[user.id].role,

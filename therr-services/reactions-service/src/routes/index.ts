@@ -8,11 +8,13 @@ import spacesRouter from './spacesRouter';
 import thoughtReactionsRouter from './thoughtReactionsRouter';
 import thoughtsRouter from './thoughtsRouter';
 import userListsRouter from './userListsRouter';
+import deleteTestAccountContent from '../handlers/deleteTestAccountContent';
 import deleteUserData from '../handlers/deleteUserData';
 
 const router = express.Router();
 
 router.delete('/delete-user-data', deleteUserData);
+router.delete('/test-account-content', deleteTestAccountContent);
 
 router.use('/event-reactions', eventReactionsRouter);
 router.use('/events', eventsRouter);

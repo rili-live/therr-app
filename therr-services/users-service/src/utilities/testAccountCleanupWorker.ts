@@ -17,7 +17,7 @@ import Store from '../store';
  *                in the JWT, so it takes effect at the account's next sign-in or token refresh.
  *   2. HIDE    — sets everything those accounts have posted to private, which catches content
  *                from before they were flagged. Always on whenever the worker runs.
- *   3. PURGE   — deletes their posts older than TEST_ACCOUNT_CONTENT_RETENTION_HOURS. Only with
+ *   3. PURGE   — deletes their posts, messages and reactions older than TEST_ACCOUNT_CONTENT_RETENTION_HOURS. Only with
  *                TEST_ACCOUNT_CLEANUP_ENABLED=true; otherwise the cutoff sent is the epoch, so
  *                the same calls hide and delete nothing.
  *
@@ -69,6 +69,7 @@ const isProtectedAccount = (account: { id: string; accessLevels?: string[] }) =>
 const getServiceTargets = () => [
     { service: 'maps-service', url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMapsServiceRoute}/test-account-content` },
     { service: 'messages-service', url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/test-account-content` },
+    { service: 'reactions-service', url: `${globalConfig[process.env.NODE_ENV || 'development'].baseReactionsServiceRoute}/test-account-content` },
 ];
 
 const cleanUpAccount = async (account: { id: string; userName: string }, createdBefore: Date): Promise<number> => {
