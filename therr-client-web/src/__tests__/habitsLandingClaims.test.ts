@@ -11,6 +11,7 @@ import {
     buildHabitsLandingViewContext,
     isHabitsNewYearSeason,
 } from '../utilities/habitsLanding';
+import { HABITS_COMPARE_COMPETITORS, buildHabitsComparePageViewContext } from '../utilities/habitsComparePages';
 import { renderHabitsLlmsTxt } from '../utilities/habitsLlmsTxt';
 
 /**
@@ -26,6 +27,8 @@ fs.readdirSync(PARTIALS_DIR)
         hbs.handlebars.registerPartial(path.basename(file, '.hbs'), fs.readFileSync(path.join(PARTIALS_DIR, file), 'utf8'));
     });
 const compiled = hbs.handlebars.compile(fs.readFileSync(path.join(__dirname, '../views/habits/landing.hbs'), 'utf8'));
+const compiledCompare = hbs.handlebars.compile(fs.readFileSync(path.join(__dirname, '../views/habits/compare.hbs'), 'utf8'));
+const COACHES_HBS = fs.readFileSync(path.join(__dirname, '../views/habits/coaches.hbs'), 'utf8');
 const LLMS_TXT = fs.readFileSync(path.join(__dirname, '../_static/habits-llms.txt'), 'utf8');
 
 const OUTSIDE_SEASON = new Date('2026-11-29T12:00:00Z');
@@ -71,6 +74,50 @@ describe.each(HABITS_LANDING_LOCALES.map((config) => config.locale))('habits lan
     it('carries the New Year line only inside its window', () => {
         expect(html).not.toContain('id="hero-season"');
         expect(render(locale, new Date('2026-12-26T00:00:00Z'))).toContain('id="hero-season"');
+    });
+});
+
+// A check-in is saved on the first tap; a photo or note is something you can add (#3587).
+const PROOF_ON_EVERY_CHECKIN = new RegExp([
+    // English
+    'on every check-in', 'every (daily )?check-in (takes|carries|has)', 'each check-in (carries|takes|has)', 'check-ins carry proof',
+    'check[- ]?in (today |daily |each day |on each habit )?with (a )?photo', 'a tap plus a photo', 'check-in carries a photo', 'and attach a photo',
+    // Spanish
+    'en cada registro', '(cada|todos los) registros?( diarios?)? llevan?', 'registro( diario| hoy| cada día)? con una foto',
+    'un toque más una foto', 'lleva una foto', 'y agregas una foto',
+    // French
+    'à chaque suivi', 'chaque suivi( quotidien)? (comporte|inclut|porte)', "suivi( aujourd'hui| chaque jour)? avec une photo",
+    'un toucher plus une photo', 'porte une photo', 'et tu joins une photo',
+].join('|'), 'i');
+
+describe('proof is optional', () => {
+    const oneLine = (html: string) => html.replace(/\s+/g, ' ');
+
+    it.each([
+        'Every daily check-in takes a photo or a note',
+        'A photo or note on every check-in',
+        'Todos los registros diarios llevan una foto o una nota',
+        'Chaque suivi quotidien inclut une photo ou une note',
+    ])('the pattern catches the retired wording: %s', (sample) => {
+        expect(sample).toMatch(PROOF_ON_EVERY_CHECKIN);
+    });
+
+    it.each(HABITS_LANDING_LOCALES.map((config) => config.locale))('on the landing page (%s)', (locale) => {
+        expect(oneLine(render(locale))).not.toMatch(PROOF_ON_EVERY_CHECKIN);
+    });
+
+    it.each(HABITS_LANDING_LOCALES.flatMap((config) => HABITS_COMPARE_COMPETITORS.map((app) => [config.locale, app] as const)))(
+        'on the comparison page (%s, %s)',
+        (locale, app) => {
+            const html = compiledCompare(buildHabitsComparePageViewContext(locale, app, { freeHabitLimit: 3, now: OUTSIDE_SEASON }));
+            expect(oneLine(html)).not.toMatch(PROOF_ON_EVERY_CHECKIN);
+        },
+    );
+
+    // The blog is left out: its copy is generated from therr-landing and is fixed there.
+    it('on the coaches page and in llms.txt', () => {
+        expect(oneLine(COACHES_HBS)).not.toMatch(PROOF_ON_EVERY_CHECKIN);
+        expect(oneLine(LLMS_TXT)).not.toMatch(PROOF_ON_EVERY_CHECKIN);
     });
 });
 
