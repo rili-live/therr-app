@@ -355,6 +355,7 @@ class DirectMessage extends React.Component<
                                                         connectionDetails={connectionDetails}
                                                         goToUser={this.goToUser}
                                                         userDetails={user.details}
+                                                        locale={user.settings?.locale || 'en-us'}
                                                         message={item}
                                                         isLeft={!isFromMe}
                                                         isFirstOfMessage={this.isFirstOfMessage(dms, index)}
