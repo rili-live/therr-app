@@ -723,18 +723,18 @@ def _format_product(report) -> str:
     lines = ["", f"PRODUCT FUNNEL — {report.start_date} to {report.end_date}", ""]
     if report.rows:
         lines.append(
-            f"    {'campaign':<34} {'signups':>7} {'pact':>6} {'unlock':>7} {'checkin':>8} "
-            f"{'payers':>7} {'revenue':>9}"
+            f"    {'campaign':<34} {'signups':>7} {'pact':>6} {'unlock':>7} {'invited':>8} "
+            f"{'accepted':>9} {'checkin':>8} {'payers':>7} {'revenue':>9}"
         )
     for row in report.rows:
         lines.append(
             f"    {row.campaign:<34} {row.signups:>7} {row.activated:>6} {row.unlocked:>7} "
-            f"{row.checked_in:>8} {row.payers:>7} {row.revenue:>9}"
+            f"{row.invites_sent:>8} {row.invites_accepted:>9} {row.checked_in:>8} {row.payers:>7} {row.revenue:>9}"
         )
         if row.signups:
             lines.append(
-                f"    {'':<34} {'':>7} {row.activation_rate:>5.0%} {row.unlock_rate:>6.0%} "
-                f"{row.retention_proxy:>7.0%} {row.payer_rate:>6.1%}"
+                f"    {'':<34} {'':>7} {row.activation_rate:>6.0%} {row.unlock_rate:>7.0%} "
+                f"{'':>8} {row.invite_accept_rate:>9.0%} {row.retention_proxy:>8.0%} {row.payer_rate:>7.1%}"
             )
     for note in report.notes:
         lines += ["", f"  note: {note}"]

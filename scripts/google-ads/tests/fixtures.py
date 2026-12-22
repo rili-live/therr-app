@@ -91,6 +91,8 @@ def funnel_row(
     checked_in=55,
     payers=3,
     revenue="60",
+    invites_sent=50,
+    invites_accepted=20,
 ) -> FunnelRow:
     return FunnelRow(
         campaign=campaign,
@@ -103,6 +105,8 @@ def funnel_row(
         checkins=checked_in * 4,
         payers=payers,
         revenue=Decimal(revenue),
+        invites_sent=invites_sent,
+        invites_accepted=invites_accepted,
     )
 
 
@@ -134,7 +138,7 @@ def app_funnel(
     counts = {
         "first_open": (installs, installs),
         "profile_create_start": (profile_starts, profile_starts),
-        "phone_verify_success": (phone_verified, phone_verified),
+        "phone_verify_code_success": (phone_verified, phone_verified),
         "connection_invites_sent": (invites_sent, invites_sent),
     }
     for name, value in (

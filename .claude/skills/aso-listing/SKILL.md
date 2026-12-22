@@ -73,7 +73,7 @@ Pull these before judging a word of copy. Say which ones were unavailable.
 | Installs trend | `play_installs` |
 | The words users use | `play_reviews` — collect the phrases people use for what the app does for them; those are keyword candidates and trust signals |
 | Rating | `play_ratings` |
-| What happens after install | GA4 property `267810693`, stream "Friends with Habits": `first_open` → `profile_create_start` → `phone_verify_success` → `connection_invites_sent` (analytics-mcp `run_report`) |
+| What happens after install | GA4 property `267810693`, stream "Friends with Habits": `first_open` → `profile_create_start` → `phone_verify_code_success` → `connection_invites_sent` (analytics-mcp `run_report`) |
 | Which positioning is winning | `./therrads report ads --days 28` and `./therrads analyze --days 28` in `scripts/google-ads/`, once the web arm has run — per-ad-group cost and search terms |
 
 The therrplay setup and its failure modes are in `scripts/google-play/CLAUDE.md`; read it if

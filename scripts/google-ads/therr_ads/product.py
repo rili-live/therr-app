@@ -13,8 +13,8 @@ That column IS the campaign spec's tracking.utm_campaign, verbatim. Everything
 below groups on it.
 
   utmCampaign -> userId
-    -> habits.pacts           (creatorUserId | partnerUserId)  did they activate?
-    -> main.invites           (requestingUserId)               did they spread it?
+    -> habits.pacts + habits.pact_members                      did they activate?
+    -> habits.pact_members + main.invites                      did they spread it?
     -> habits.habit_checkins  (userId)                         did they stay?
     -> habits.lifetime_purchases (userId)                      did they pay $20?
 
@@ -58,18 +58,61 @@ WITH cohort AS (
       AND (%(brand)s = '' OR ua."brandVariation" = %(brand)s)
 ),
 pacted AS (
-    SELECT DISTINCT c."userId"
+    -- Created a pact, or joined one. Read from pact_members because bulk and
+    -- group pacts leave pacts."partnerUserId" empty. An invite nobody answered
+    -- is a member row too, so a partner counts only once they have joined.
+    SELECT c."userId"
     FROM cohort c
-    JOIN habits.pacts p
-      ON p."creatorUserId" = c."userId" OR p."partnerUserId" = c."userId"
+    JOIN habits.pacts p ON p."creatorUserId" = c."userId"
+    UNION
+    SELECT c."userId"
+    FROM cohort c
+    JOIN habits.pact_members pm ON pm."userId" = c."userId"
+    WHERE pm."joinedAt" IS NOT NULL OR pm.status IN ('active', 'completed')
+),
+invitees AS (
+    -- One row per (inviter, invited PERSON), over both ways to invite. Someone
+    -- invited to three pacts, or to a pact and by a friend invite, is one person.
+    SELECT "userId",
+           invitee,
+           BOOL_OR(via_pact)    AS via_pact,
+           BOOL_OR(is_accepted) AS is_accepted
+    FROM (
+        SELECT c."userId",
+               pm."userId"::text AS invitee,
+               TRUE              AS via_pact,
+               (pm."joinedAt" IS NOT NULL OR pm.status IN ('active', 'completed')) AS is_accepted
+        FROM cohort c
+        JOIN habits.pacts p         ON p."creatorUserId" = c."userId"
+        JOIN habits.pact_members pm ON pm."pactId" = p.id AND pm.role = 'partner'
+        UNION ALL
+        SELECT c."userId",
+               COALESCE(friend.id::text, LOWER(i.email), i."phoneNumber") AS invitee,
+               FALSE                             AS via_pact,
+               COALESCE(i."isAccepted", FALSE)   AS is_accepted
+        FROM cohort c
+        JOIN main.invites i ON i."requestingUserId" = c."userId"
+        LEFT JOIN LATERAL (
+            SELECT u.id
+            FROM main.users u
+            WHERE LOWER(u.email) = LOWER(i.email) OR u."phoneNumber" = i."phoneNumber"
+            ORDER BY u."createdAt"
+            LIMIT 1
+        ) friend ON TRUE
+        WHERE %(brand)s = '' OR i."brandVariation" = %(brand)s
+    ) every_invite
+    GROUP BY "userId", invitee
 ),
 invited AS (
-    -- Distinct PEOPLE invited, not invitations: inviting one friend to three
-    -- pacts unlocks nothing, and the solo-tracking threshold counts people.
-    SELECT c."userId", COUNT(DISTINCT COALESCE(i.email, i."phoneNumber")) AS invitee_count
-    FROM cohort c
-    JOIN main.invites i ON i."requestingUserId" = c."userId"
-    GROUP BY c."userId"
+    -- pact_invitee_count is the backend's solo-unlock count (users-service
+    -- PactMembersStore.countDistinctInvitedByCreator): pact partners in any
+    -- state. Friend invites do not unlock anything, so they stay out of it.
+    SELECT "userId",
+           COUNT(*) FILTER (WHERE via_pact)    AS pact_invitee_count,
+           COUNT(*)                            AS invitee_count,
+           COUNT(*) FILTER (WHERE is_accepted) AS accepted_count
+    FROM invitees
+    GROUP BY "userId"
 ),
 checked_in AS (
     SELECT c."userId", COUNT(*) AS checkin_count
@@ -90,7 +133,9 @@ SELECT c.campaign,
        c.medium,
        COUNT(*)                                             AS signups,
        COUNT(pacted."userId")                               AS activated,
-       COUNT(*) FILTER (WHERE invited.invitee_count >= %(unlock_threshold)s) AS unlocked,
+       COUNT(*) FILTER (WHERE invited.pact_invitee_count >= %(unlock_threshold)s) AS unlocked,
+       COALESCE(SUM(invited.invitee_count), 0)              AS invites_sent,
+       COALESCE(SUM(invited.accepted_count), 0)             AS invites_accepted,
        COUNT(checked_in."userId")                           AS checked_in,
        COALESCE(SUM(checked_in.checkin_count), 0)           AS checkins,
        COUNT(paid."userId")                                 AS payers,
@@ -105,8 +150,9 @@ ORDER BY signups DESC
 """
 
 # HABITS_SOLO_UNLOCK_INVITE_COUNT default. Solo habit tracking unlocks at three
-# distinct people invited; the same threshold defines "unlocked" here so this
-# report and the app agree on what activation means.
+# distinct people invited to a pact; the same threshold defines "unlocked" here so
+# this report and the app agree on what activation means. Paid accounts skip the
+# threshold in the app but are not counted as unlocked here: `payers` has them.
 DEFAULT_UNLOCK_THRESHOLD = 3
 
 
@@ -122,6 +168,9 @@ class FunnelRow:
     checkins: int = 0
     payers: int = 0
     revenue: Decimal = Decimal("0")
+    # Distinct people, not invitations. See the `invitees` CTE.
+    invites_sent: int = 0
+    invites_accepted: int = 0
 
     @property
     def activation_rate(self) -> Decimal:
@@ -130,6 +179,19 @@ class FunnelRow:
     @property
     def unlock_rate(self) -> Decimal:
         return _rate(self.unlocked, self.signups)
+
+    @property
+    def invite_accept_rate(self) -> Decimal:
+        return _rate(self.invites_accepted, self.invites_sent)
+
+    @property
+    def viral_coefficient(self) -> Decimal:
+        """Accepted invitees per signup (k).
+
+        An upper bound: it includes friends who already had an account, and
+        joiners the creator let into an open pact, who are partner rows as well.
+        """
+        return _rate(self.invites_accepted, self.signups)
 
     @property
     def retention_proxy(self) -> Decimal:
@@ -154,6 +216,8 @@ class FunnelRow:
         data.update(
             activation_rate=float(self.activation_rate),
             unlock_rate=float(self.unlock_rate),
+            invite_accept_rate=float(self.invite_accept_rate),
+            viral_coefficient=float(self.viral_coefficient),
             retention_proxy=float(self.retention_proxy),
             payer_rate=float(self.payer_rate),
         )
@@ -248,7 +312,7 @@ def fetch(
             cursor.execute(FUNNEL_SQL, params)
             for record in cursor.fetchall():
                 (campaign, source, medium, signups, activated, unlocked,
-                 checked_in, checkins, payers, revenue_micros) = record
+                 invites_sent, invites_accepted, checked_in, checkins, payers, revenue_micros) = record
                 report.rows.append(
                     FunnelRow(
                         campaign=campaign,
@@ -257,6 +321,8 @@ def fetch(
                         signups=int(signups or 0),
                         activated=int(activated or 0),
                         unlocked=int(unlocked or 0),
+                        invites_sent=int(invites_sent or 0),
+                        invites_accepted=int(invites_accepted or 0),
                         checked_in=int(checked_in or 0),
                         checkins=int(checkins or 0),
                         payers=int(payers or 0),

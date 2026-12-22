@@ -71,8 +71,8 @@ captures UTMs at registration:
 click (utm_campaign)
   → habits.therr.com
     → registration → main."userAcquisition"."utmCampaign"
-      → habits.pacts                (did they activate?)
-      → main.invites                (did they spread it?)
+      → habits.pacts, pact_members  (did they activate?)
+      → pact_members, main.invites  (did they spread it, and who accepted?)
       → habits.habit_checkins       (did they come back?)
       → habits.lifetime_purchases   (did they pay the $20?)
 ```
@@ -126,7 +126,7 @@ and the generated action items — that is the intended way to steer the tool.
 | `max_cpi` | $3.00 | Above this, 1,000 installs costs $3k+, out of reach for a bootstrapped side project |
 | `max_cost_per_signup` | $12.00 | Web signups cost more and are worth more (fully attributed) |
 | `min_signup_to_pact_rate` | 30% | Below this the partner wall is stopping cold users |
-| `min_signup_to_unlock_rate` | 10% | 3 distinct invites = solo-tracking unlock; the closest proxy for the viral loop |
+| `min_signup_to_unlock_rate` | 10% | 3 distinct people invited to a pact = solo-tracking unlock; the closest proxy for the viral loop |
 | `min_activation_to_payer_rate` | 2% | Typical freemium floor |
 | `min_conversions_for_verdict` | 30 | Below this, no verdict is issued at all |
 
@@ -215,9 +215,9 @@ human or agent — able to pick up without re-deriving the reasoning.
 
 ## Open questions this playbook cannot yet answer
 
-- **What is the real viral coefficient?** `min_signup_to_unlock_rate` measures
-  invites *sent*, not accepted. Until accepted invites are joined to the cohort,
-  every claim about the loop paying for acquisition is an assumption.
+- **What is the real viral coefficient?** `./therrads report product` now counts
+  accepted invitees per signup (#3015), but nobody has read it against production
+  yet. It is an upper bound: some accepted friends already had an account.
 - **Does retention differ between paid and invited users?** The current
   retention proxy is "at least one completed check-in", which measures a first
   use, not a return. A day-N cohort query is the obvious next iteration.
