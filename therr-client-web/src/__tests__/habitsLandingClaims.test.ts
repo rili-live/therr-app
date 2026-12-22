@@ -153,4 +153,23 @@ describe('habits-llms.txt', () => {
     it('drops the Founder Pass once it is no longer sold', () => {
         expect(after).not.toMatch(FOUNDER_MENTION);
     });
+
+    // The prose facts, against docs/FEATURES.md (#3290). Assistants quote this file as-is.
+    it.each([['during the sale', during], ['after the sale', after]])('states the facts in FEATURES.md (%s)', (_, rendered) => {
+        const flat = rendered.replace(/\s+/g, ' ');
+
+        // Plus is on sale, so the file names it with both prices, whether or not the pass is sold.
+        expect(flat).toContain('Optional Plus subscription: $24.99 a year');
+        expect(flat).toContain('$3.99 a month');
+        // The web app is a platform; there is still no iOS app.
+        expect(flat).toContain('Platforms: Android');
+        expect(flat).toContain('and the web, in any browser, iPhone included');
+        expect(flat).toContain('An iOS app is planned');
+        // Proof is optional, a pact seats up to six, and a habit need not be daily.
+        expect(flat).toContain('Checking in takes one tap');
+        expect(flat).not.toMatch(/each (daily )?check-in (attaches|carries)/i);
+        expect(flat).toContain('a pact can hold up to six');
+        expect(flat).toContain('a number of times a week');
+        expect(flat).not.toMatch(/consecutive days/i);
+    });
 });
