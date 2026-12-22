@@ -1224,6 +1224,12 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-22, /work-plan) **After websocket-service deploys, check direct messages on two
+  handsets with Friends with Habits.** (a) Both open the thread from the pact's message button and
+  send: each message appears on the other phone without leaving the screen. (b) With both
+  apps open, open the thread from the list of online connections, force-close the other phone's app,
+  then send without leaving the thread: the closed phone gets the push. Pushes are limited to one per sender every 20 minutes, so wait that out after (a), or use
+  a different sender.
 - [ ] (2026-12-21, /work-plan, #3015) **Mark the onboarding events as GA4 key events, then read the
   corrected funnel once.** In property `267810693` → Admin → Key events, mark `sign_up_complete`,
   `onboarding_complete` and `phone_verify_code_success`, and check `habit_pact_accept` is marked.
@@ -2675,9 +2681,6 @@ depend on these working correctly.
   showing
 - `therr-services/push-notifications-service/src/handlers/notifications.ts:47, 112`
   — Endpoint should accept a type parameter
-- `therr-services/websocket-service/src/handlers/messages.ts:168` — Send a
-  push notification to each user in the room (excluding sender) — DM
-  re-engagement is currently silent
 
 #### 2.1.1 Reminders timed from the user's usual check-in time (#3155)
 
@@ -2759,17 +2762,13 @@ paid campaign — whichever comes first.
 
 ### 2.3 Direct-message engagement loop
 
-The websocket service currently relies on socket presence for unread state,
-which fails on app-killed iOS — users see read state on a phone that never
-saw the message.
+Whether a DM recipient is online is now decided by the server, not by the socket id in the
+sender's payload (`getRecipientSockets` in `websocket-service/src/handlers/messages.ts`).
 
-- `therr-services/websocket-service/src/handlers/messages.ts:25, 137` —
-  RSERV-36: Derive `isUnread` from frontend message instead of socket
-  presence
-- `therr-services/websocket-service/src/handlers/rooms.ts:55` — Same
-- `therr-services/websocket-service/src/handlers/messages.ts:116, 190` —
-  RSERV-36: Emit error message to user
-- `therr-services/websocket-service/src/handlers/rooms.ts:92` — Same
+- `therr-services/websocket-service/src/handlers/messages.ts` (`sendDirectMessage`,
+  `sendForumMessage`) — RSERV-36: Emit error message to user. The clients clear the input on send
+  and have nothing to show a failure with, so this needs client work too
+- `therr-services/websocket-service/src/handlers/rooms.ts` (`joinRoom`) — Same
 
 ### 2.4 Reactions / bookmarks (engagement signals)
 
