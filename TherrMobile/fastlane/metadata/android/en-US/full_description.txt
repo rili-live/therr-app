@@ -1,11 +1,11 @@
-Friends with Habits is the habit app you do with a friend. You make a pact, you each check in with a photo or a note, and you share one streak, so someone you like sees when you show up.
+Friends with Habits is the habit app you do with a friend. You make a pact, you each check in, and you share one streak, so someone you like sees when you show up.
 
 Most habit trackers are built for one person, which makes quitting quietly easy. Here, somebody notices.
 
 HOW A PACT WORKS
 1. Pick a habit — a workout, reading, meditation, a language lesson — and how often: every day, a few times a week, or on set days.
 2. Invite a friend to be your habit buddy. If they don't have the app yet, your invite link walks them through it. No one to invite? We'll pair you with someone starting the same habit.
-3. Check in with a photo or a short note as proof. Your partner sees your check-in, and you see theirs.
+3. Check in with one tap, and add a photo or a short note as proof if you like. Your partner sees your check-in, and you see theirs.
 4. Keep the streak alive together. The streak is shared, so a missed day costs you both.
 
 HOW TO START
@@ -32,7 +32,7 @@ Want more than the free tier? Until January 31, 2027 you can pay once for Friend
 WHAT'S INSIDE
 • Pacts with your accountability partner, for daily or weekly habits
 • Pact buddies and open pacts, for when your friends aren't on the app yet
-• Photo and note check-ins as proof
+• One-tap check-ins, with a photo or note as optional proof
 • Shared streaks with milestones to aim for
 • Daily habit reminders and evening streak reminders
 • Nudges: remind a partner who hasn't checked in yet

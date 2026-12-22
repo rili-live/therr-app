@@ -41,6 +41,14 @@ const RETIRED_CLAIMS: Record<string, RegExp> = {
     '95% statistic': /\b95\s?%/,
     'verify your phone': /verify your phone|verifica tu tel[eé]fono|vérifie[rz]? (ton|votre) (téléphone|numéro)/i,
     'first 5,000 accounts': /5[,.\s]?000/,
+    // A check-in is saved on the first tap; a photo or note is optional (#3587).
+    'proof on every check-in': new RegExp([
+        'check in with a photo', 'photo and note check-ins', 'on every check-in',
+        'registros? con (una )?foto', 'en cada registro',
+        'suivi avec (une )?photo', 'à chaque suivi',
+        'नोट के साथ चेक-इन', 'नोट वाले चेक-इन',
+        '메모로 (하는 )?인증', '사진으로 인증',
+    ].join('|'), 'i'),
     // Play shows en-US copy worldwide, so a price typed in dollars is wrong for most readers.
     'typed-in dollar price': /\$\s?\d|\d\s?\$|\bUSD\b/,
 };
@@ -63,6 +71,9 @@ describe('retired-claim patterns', () => {
         ['95% more likely to succeed', '95% statistic'],
         ['Verify your phone before you install', 'verify your phone'],
         ['For the first 5,000 accounts', 'first 5,000 accounts'],
+        ['Check in with a photo or a short note as proof', 'proof on every check-in'],
+        ['Haz tu registro con una foto', 'proof on every check-in'],
+        ['Fais ton suivi avec une photo', 'proof on every check-in'],
         ['$19.99 once', 'typed-in dollar price'],
         ['19,99 $ une fois', 'typed-in dollar price'],
     ])('%s → %s', (sample, claim) => {
