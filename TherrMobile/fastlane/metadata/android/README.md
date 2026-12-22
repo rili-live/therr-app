@@ -49,6 +49,15 @@ fastlane/metadata/android/<play-locale>/changelogs/default.txt         # fallbac
 
 The script looks for `<versionCode>.txt` first and falls back to `default.txt`.
 
+## Listing claims are tested
+
+`TherrMobile/__tests__/habitsPlayListingClaims.test.ts` fails when `title.txt`,
+`short_description.txt` or `full_description.txt` makes a claim the product has stopped
+making, runs past Play's length limits, or disagrees with the free-tier and referral
+constants. It also fails once the Founder Pass sale is over (2027-02-01 08:00 UTC) if a
+listing still offers the pass. Fix the copy, then paste it into Play Console: the test
+only sees these files, not the live listing.
+
 ## Writing good notes (Google Play guidelines)
 
 - **≤ 500 characters** per language (hard limit enforced by Play).

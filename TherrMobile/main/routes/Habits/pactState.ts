@@ -342,6 +342,7 @@ export const isPactRenewable = (
         endDate?: Date | string | null;
         supersededByPactId?: string | null;
     } | null | undefined,
+    now: Date = new Date(),
 ): boolean => {
     if (!pact || isPactSuperseded(pact)) {
         return false;
@@ -358,7 +359,7 @@ export const isPactRenewable = (
         return false;
     }
 
-    return Date.now() > endDate.getTime();
+    return now.getTime() > endDate.getTime();
 };
 
 /** Most relevant first: the pact being kept now, then one waiting to start, then a finished cycle. */
@@ -417,7 +418,7 @@ export const getRecentlyEndedPact = (
     now: Date = new Date(),
 ): IPact | undefined => {
     const pact = getHabitPact(habitGoalId, activePacts, allPacts);
-    if (!pact || !isPactRenewable(pact) || !pact.endDate) {
+    if (!pact || !isPactRenewable(pact, now) || !pact.endDate) {
         return undefined;
     }
     const endedAt = new Date(pact.endDate).getTime();

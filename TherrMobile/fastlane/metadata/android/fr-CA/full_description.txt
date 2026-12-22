@@ -1,11 +1,11 @@
-Friends with Habits est l'appli d'habitudes à faire avec un ami. Vous faites un pacte, chacun fait son suivi avec une photo ou une note, et vous partagez la même série : quelqu'un que tu aimes voit quand tu es au rendez-vous.
+Friends with Habits est l'appli d'habitudes à faire avec un ami. Vous faites un pacte, chacun fait son suivi, et vous partagez la même série : quelqu'un que tu aimes voit quand tu es au rendez-vous.
 
 La plupart des applis d'habitudes sont conçues pour une seule personne, ce qui rend facile d'abandonner en silence. Ici, quelqu'un s'en aperçoit.
 
 COMMENT FONCTIONNE UN PACTE
 1. Choisis une habitude (entraînement, lecture, méditation, langue seconde) et sa fréquence : tous les jours, quelques fois par semaine ou à des jours précis.
 2. Invite un ami à devenir ton partenaire de pacte. S'il n'a pas encore l'appli, ton lien d'invitation le guide étape par étape. Personne à inviter? On te jumelle avec quelqu'un qui commence la même habitude.
-3. Fais ton suivi avec une photo ou une courte note comme preuve. Ton partenaire voit ton suivi, et tu vois le sien.
+3. Fais ton suivi d'un toucher et ajoute une photo ou une courte note comme preuve si tu veux. Ton partenaire voit ton suivi, et tu vois le sien.
 4. Gardez la série en vie ensemble. La série est partagée : une journée manquée vous coûte à tous les deux.
 
 COMMENT COMMENCER
@@ -31,7 +31,7 @@ Jusqu'au 31 janvier 2027, tu peux faire un seul paiement pour Friends with Habit
 
 CE QUE TU Y TROUVES
 • Des pactes avec ton partenaire de pacte, pour des habitudes quotidiennes ou hebdomadaires
-• Un suivi avec photo ou note comme preuve
+• Un suivi d'un toucher, avec photo ou note facultative
 • Des séries partagées et des jalons à atteindre
 • Des rappels quotidiens d'habitudes et des rappels de série en soirée
 • Envoie un rappel à un partenaire qui n'a pas encore fait son suivi

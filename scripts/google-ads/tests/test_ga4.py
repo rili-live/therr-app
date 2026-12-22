@@ -64,6 +64,12 @@ class AppFunnelTest(unittest.TestCase):
         self.assertTrue(funnel.step(ACTIVATION_EVENT).instrumented)
         self.assertNotIn(ACTIVATION_EVENT, funnel.missing_events())
 
+    def test_verification_reads_the_verified_event_not_the_code_sent_event(self):
+        # The app logs phone_verify_success when the code is sent (#3015).
+        funnel = build_app_funnel({"phone_verify_success": (15, 15), "phone_verify_code_success": (9, 9)})
+        self.assertEqual(funnel.users_at("phone_verify_code_success"), 9)
+        self.assertIsNone(funnel.step("phone_verify_success"))
+
     def test_the_shipped_flag_marks_what_the_app_actually_emits_today(self):
         shipped = {name for name, _, is_shipped in APP_FUNNEL_STEPS if is_shipped}
         self.assertIn(ACTIVATION_PROXY_EVENT, shipped)

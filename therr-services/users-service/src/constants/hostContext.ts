@@ -147,11 +147,17 @@ const hostContext: IBrandConfigs = {
 
         // Email Context
         emailTemplates: {
-            // Coral/navy palette mirrors therr-client-web/src/views/habits/landing.hbs
-            brandBackgroundHexDark: '#102a43',
-            brandBackgroundLight: '#fff8f3',
-            brandAccentHex: '#ff6b35',
-            brandAccentHexDark: '#e0521e',
+            // Plum palette, copied from therr-client-web/src/views/partials/habitsTokens.hbs so the
+            // colour does not change between an email and the page it opens. Email clients have no
+            // CSS variables, hence the literals; tests/unit/email-habitsPalette.test.ts keeps them
+            // in step. Gold is left out on purpose: button text is always white, and white on gold
+            // is unreadable.
+            brandBackgroundHexDark: '#2e2140', // --fwh-plum
+            brandBackgroundLight: '#fbf7f1', // --fwh-cream
+            brandAccentHex: '#5b4273', // --fwh-purple
+            brandAccentHexDark: '#6e5c85', // --fwh-purple-mid
+            contentBgDark: '#1f1630', // --fwh-plum-deep
+            textColorLight: '#3a2f4a', // --fwh-text
             fromEmail: process.env.AWS_SES_FROM_EMAIL || 'info@therr.com',
             fromEmailTitle: 'Friends with Habits',
             homepageLinkUri: 'https://habits.therr.com',

@@ -1,0 +1,4 @@
+What's new:
+• New here? The first screen now shows how a pact works in three steps, and that you can start solo and invite a partner later
+• Your habit buddy's days together now count from the day you joined Friends with Habits, not from an older Therr account
+• If your Google or Apple email isn't verified, sign-in now tells you what to do next

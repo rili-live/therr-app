@@ -103,3 +103,14 @@ export const getSSOErrorCopy = (
         message: translate('alertMessages.backendErrorMessage'),
     };
 };
+
+/**
+ * Copy for the `null` case of `buildSSOUserDetails`: the provider signed the user in but has not
+ * verified their e-mail. Every entry point used to log this and stop, so the tap looked dead (#3012).
+ */
+export const getSSOUnverifiedEmailCopy = (
+    translate: (key: string, params?: any) => string,
+): { title: string; message: string } => ({
+    title: translate('alertTitles.ssoEmailNotVerified'),
+    message: translate('alertMessages.ssoEmailNotVerified'),
+});

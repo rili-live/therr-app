@@ -49,7 +49,7 @@ describe('HabitsDashboardHeader', () => {
         jest.useRealTimers();
     });
 
-    const mount = (overrides: Partial<typeof baseProps> = {}) => {
+    const mount = (overrides: Partial<React.ComponentProps<typeof HabitsDashboardHeader>> = {}) => {
         act(() => {
             component = renderer.create(<HabitsDashboardHeader {...baseProps} {...overrides} />);
         });
@@ -114,6 +114,24 @@ describe('HabitsDashboardHeader', () => {
 
     it('shows the companion at its current growth stage', () => {
         expect(mount({ done: 3 }).findByType(PixelChameleon).props.stageId).toBe('egg');
+    });
+
+    // Regression: the header dated the companion from the Therr account's creation, so a years-old
+    // account that had just joined Friends with Habits saw a more grown-up buddy than it had earned.
+    it('dates the companion from joining this app, not from the account\'s creation', () => {
+        const achievements = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`a${i}`, {
+            id: `a${i}`, achievementClass: 'habitBuilder', completedAt: '2026-01-02T00:00:00.000Z',
+        }]));
+        const joined = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+        const root = mount({
+            done: 3,
+            achievements,
+            accountCreatedAt: '2020-09-30T00:00:00.000Z',
+            brandMemberships: [{ brand: 'habits', firstSeenAt: joined }],
+        });
+
+        // 30 achievements but 10 days: held at the juvenile stage by the 30-day floor.
+        expect(root.findByType(PixelChameleon).props.stageId).toBe('juvenile');
     });
 
     it('keeps the full ring where the companion is switched off', () => {

@@ -186,6 +186,30 @@ describe('days together (getCompanionStartedAt)', () => {
         expect(getCompanionStartedAt(daysAgo(100), [{ brand: habits }], habits)).toBe(daysAgo(100));
     });
 
+    // Regression: the server stored the date as Postgres text. Node parses it, Hermes (the engine on
+    // the phone) returns NaN, so the clock fell back to the account's creation: 2,000+ days again.
+    // Date is replaced with one that refuses an hours-only offset, as Hermes does.
+    it('reads a Postgres-format first-seen date on an engine that only parses ISO offsets', () => {
+        const RealDate = global.Date;
+        class HermesLikeDate extends RealDate {
+            constructor(value: any) {
+                super(typeof value === 'string' && /\d{2}:\d{2}.*[+-]\d{2}$/.test(value) && !/[+-]\d{2}:\d{2}$/.test(value) ? NaN : value);
+            }
+        }
+        const expected = RealDate.parse('2026-12-01T18:32:09.123Z');
+        global.Date = HermesLikeDate as any;
+        try {
+            expect(new Date('2026-12-01 18:32:09.123456+00').getTime()).toBeNaN();
+            ['2026-12-01 18:32:09.123456+00', '2026-12-02 00:02:09.123456+05:30', '2026-12-01T18:32:09.123Z'].forEach((firstSeenAt) => {
+                const entries = [{ brand: habits, firstSeenAt }];
+                expect(getCompanionStartedAt('2020-09-30T00:00:00.000Z', entries, habits)).toBe(expected);
+                expect(hasCompanionStartDate(entries, habits)).toBe(true);
+            });
+        } finally {
+            global.Date = RealDate;
+        }
+    });
+
     it("never starts before the account's creation", () => {
         const startedAt = getCompanionStartedAt(daysAgo(5), [{ brand: habits, firstSeenAt: daysAgo(50) }], habits);
         expect(getAccountAgeDays(startedAt, NOW)).toBe(5);

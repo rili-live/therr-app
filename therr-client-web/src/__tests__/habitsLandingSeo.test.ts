@@ -36,8 +36,13 @@ fs.readdirSync(PARTIALS_DIR)
     });
 
 const compiled = hbs.handlebars.compile(template);
+// Pinned inside the Founder Pass sale (it ends 2027-01-31), or the founder assertions below would
+// start failing on their own on that date. habitsLandingClaims.test.ts covers the page after it.
+const WHILE_FOUNDER_PASS_ON_SALE = new Date('2026-12-20T12:00:00Z');
 const render = (locale: HabitsLandingLocale) => compiled({
-    ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
+    ...buildHabitsLandingViewContext(locale, {
+        freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3, now: WHILE_FOUNDER_PASS_ON_SALE,
+    }),
     apiBaseJson: '"https://api.test.therr.com/v1"',
 });
 
@@ -212,6 +217,36 @@ describe.each(LOCALES)('habits landing page SEO markup (%s)', (locale) => {
         expect(template).toContain('href="https://launchkiwi.com/p/friends-with-habits"');
         expect(template).toContain('srcset="https://launchkiwi.com/badge-dark.svg" media="(prefers-color-scheme: dark)"');
         expect(template).toContain('src="https://launchkiwi.com/badge-light.svg"');
+    });
+
+    // #3292: Therr is an endorsement on this page, not a second product to explore.
+    it('links to therr.app at most once (the footer family line)', () => {
+        const links = html.match(/href="https:\/\/(www\.)?therr\.app[^"]*"/g) || [];
+        expect(links.length).toBeLessThanOrEqual(1);
+    });
+
+    it('gives the app no legacy alternate name', () => {
+        const app = getJsonLd(html)['@graph'].find((node: any) => node['@type'] === 'MobileApplication');
+        expect(app).toBeDefined();
+        expect(app.alternateName).toBeUndefined();
+    });
+
+    // #3292: the blog is English-only, so /es and /fr link their challenge hubs instead.
+    it('keeps every header nav link in the page language', () => {
+        const nav = html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/);
+        expect(nav).not.toBeNull();
+        const hrefs = ((nav as RegExpMatchArray)[0].match(/href="([^"]+)"/g) || []).map((attr) => attr.slice(6, -1));
+        const expectedHub = { 'en-us': '/blog', es: '/es/retos', 'fr-ca': '/fr/defis' }[locale];
+        expect(hrefs).toContain(expectedHub);
+        if (locale !== 'en-us') {
+            expect(hrefs).not.toContain('/blog');
+        }
+    });
+
+    it('loads at most three font weights', () => {
+        const fontHref = html.match(/fonts\.googleapis\.com\/css2\?family=Lexend:wght@([\d;]+)/);
+        expect(fontHref).not.toBeNull();
+        expect((fontHref as RegExpMatchArray)[1].split(';').length).toBeLessThanOrEqual(3);
     });
 
     it('ships an absolute, correctly-sized Open Graph image', () => {

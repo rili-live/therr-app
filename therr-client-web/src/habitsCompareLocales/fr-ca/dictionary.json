@@ -24,7 +24,7 @@
     },
     "fwhCells": {
       "partner": "Intégré : chaque pacte réunit deux personnes (ta première habitude peut commencer en solo pendant que tu invites quelqu'un)",
-      "proof": "Une photo ou une note à chaque suivi",
+      "proof": "Ajoute une photo ou une note comme preuve",
       "streak": "Partagée : une journée manquée la remet à zéro pour vous deux",
       "price": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Plus est facultatif",
       "priceFounder": "Gratuit jusqu'à {freeHabitLimit} habitudes actives; Passe Fondateur facultatif, un seul paiement, jusqu'au 31 janvier 2027",
@@ -59,11 +59,11 @@
     "habitshare": {
       "name": "HabitShare",
       "title": "Friends with Habits c. HabitShare : une solution de rechange à HabitShare pensée pour deux",
-      "metaDescription": "HabitShare te permet de partager des habitudes avec les amis de ton choix. Friends with Habits met un ami dans l'habitude : une série partagée et une photo ou une note à chaque suivi. Voici comment elles se comparent.",
+      "metaDescription": "HabitShare te permet de partager des habitudes avec les amis de ton choix. Friends with Habits met un ami dans l'habitude : une série partagée, et une photo ou une note comme preuve quand tu veux. Voici comment elles se comparent.",
       "summary": "Les deux applis parlent d'habitudes entre amis. HabitShare leur montre ton suivi; Friends with Habits fait de l'ami une partie de l'habitude.",
       "intro": [
         "HabitShare est un outil de suivi d'habitudes gratuit pour iPhone et Android, avec une couche sociale : tu choisis quelles habitudes partager, et avec quels amis ou groupes, et ils peuvent voir tes progrès et t'envoyer un message ou un tope-là. Chaque série reste la tienne.",
-        "Friends with Habits part de l'autre bout. Une habitude est un pacte entre toi et un ami, avec une seule série que vous gardez tous les deux. Quand l'un de vous manque une journée, la série repart à zéro pour les deux. Chaque suivi porte une photo ou une courte note, alors ton partenaire voit ce que tu as fait, pas seulement un crochet."
+        "Friends with Habits part de l'autre bout. Une habitude est un pacte entre toi et un ami, avec une seule série que vous gardez tous les deux. Quand l'un de vous manque une journée, la série repart à zéro pour les deux. Tu peux ajouter une photo ou une courte note comme preuve, alors ton partenaire voit ce que tu as fait, pas seulement un crochet."
       ],
       "cells": {
         "partner": "Facultatif : tu choisis quelles habitudes partager, et avec qui",
@@ -93,7 +93,7 @@
         },
         {
           "title": "Ce que montre un suivi",
-          "body": "Un suivi sur HabitShare, c'est un toucher, et tu peux ajouter un commentaire. Un suivi sur Friends with Habits, c'est un toucher plus une photo ou une courte note, que ton partenaire voit dans le pacte."
+          "body": "Un suivi sur HabitShare, c'est un toucher, et tu peux ajouter un commentaire. Un suivi sur Friends with Habits, c'est aussi un toucher, et tu peux ajouter une photo ou une courte note comme preuve, que ton partenaire voit dans le pacte."
         },
         {
           "title": "Combien de personnes",
@@ -118,7 +118,7 @@
       "summary": "Habitica fait des habitudes un jeu auquel on peut jouer en groupe. Friends with Habits fait d'une habitude un pacte avec un ami.",
       "intro": [
         "Habitica est un jeu de rôle gratuit construit autour de tes habitudes, de tes tâches quotidiennes et de tes choses à faire, sur iPhone, Android et le Web. Tu gagnes de l'expérience et de l'or, tu achètes de l'équipement et tu peux te joindre à un groupe pour combattre des boss de quête; pendant une quête de groupe, les tâches quotidiennes manquées blessent tout le groupe. Un abonnement facultatif ajoute des extras.",
-        "Friends with Habits n'a pas de jeu autour de l'habitude. Un pacte, c'est une habitude entre toi et un ami, avec une série partagée et une photo ou une note à chaque suivi. La pression vient d'une personne que tu connais qui voit si tu as été au rendez-vous aujourd'hui."
+        "Friends with Habits n'a pas de jeu autour de l'habitude. Un pacte, c'est une habitude entre toi et un ami, avec une série partagée, et tu peux ajouter une photo ou une note comme preuve. La pression vient d'une personne que tu connais qui voit si tu as été au rendez-vous aujourd'hui."
       ],
       "cells": {
         "partner": "Facultatif : joins-toi à un groupe si tu veux",
@@ -152,7 +152,7 @@
         },
         {
           "title": "Ce que montre un suivi",
-          "body": "Cocher une tâche quotidienne dans Habitica reste privé, sauf pour son effet dans une quête. Un suivi dans Friends with Habits porte une photo ou une courte note, que ton partenaire voit."
+          "body": "Cocher une tâche quotidienne dans Habitica reste privé, sauf pour son effet dans une quête. Ton partenaire voit chaque suivi dans Friends with Habits, et tu peux ajouter une photo ou une courte note comme preuve."
         }
       ],
       "faq": [

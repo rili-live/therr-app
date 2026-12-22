@@ -6,7 +6,7 @@ import { MantineProvider } from '@mantine/core';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import Layout from './components/Layout';
 import ScrollToTop from './components/ScrollToTop';
-import store from './store';
+import store, { serverState } from './store';
 import mantineTheme from './styles/mantine-theme';
 import * as globalConfig from '../../global-config';
 
@@ -40,7 +40,7 @@ const envVars = globalConfig[process.env.NODE_ENV] || globalConfig.production;
 const RootComponent = () => (
     <GoogleOAuthProvider clientId={envVars.googleOAuth2WebClientId}>
         <MantineProvider theme={mantineTheme} defaultColorScheme={getColorScheme()}>
-            <Provider store={store} serverState={store.preloadedState}>
+            <Provider store={store} serverState={serverState}>
                 <BrowserRouter
                     basename={localeBasename}
                     future={{ v7_startTransition: true, v7_relativeSplatPath: true }}

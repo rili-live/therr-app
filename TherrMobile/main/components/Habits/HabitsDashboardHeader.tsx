@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import { ITherrThemeColors } from '../../styles/themes';
-import { getCompanionGrowth } from '../../utilities/companionGrowth';
+import { getCompanionGrowth, ICompanionBrandMembership } from '../../utilities/companionGrowth';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import PixelChameleon from '../HabitCompanion/PixelChameleon';
 import ProgressRing from '../Motion/ProgressRing';
@@ -23,6 +23,8 @@ interface IHabitsDashboardHeaderProps {
     isCompanionShown: boolean;
     achievements: { [key: string]: any } | undefined | null;
     accountCreatedAt: string | undefined | null;
+    /** `user.details.brandVariations`: dates the companion from joining this app, not from the account's creation. */
+    brandMemberships?: ICompanionBrandMembership[] | null;
     /** Bump to make the companion hop: a check-in was just made. */
     hopSignal: number;
     /** Bump to make the companion dance: that check-in was the last one open today. */
@@ -71,6 +73,7 @@ const HabitsDashboardHeader = ({
     isCompanionShown,
     achievements,
     accountCreatedAt,
+    brandMemberships,
     hopSignal,
     danceSignal,
     onPressCompanion,
@@ -90,6 +93,7 @@ const HabitsDashboardHeader = ({
         const { stage } = getCompanionGrowth({
             achievements,
             accountCreatedAt,
+            brandMemberships,
             brandVariation: CURRENT_BRAND_VARIATION,
         });
         const label = translate('pages.habits.dashboardCompanionLabel', {

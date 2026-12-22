@@ -54,6 +54,16 @@ export const resolveLocationsPagination = (params: ILocationsRouteParams = {}): 
     return { basePath: '/locations', pageNumber: toPage(categorySlug || params.pageNumber) };
 };
 
+/**
+ * The path /locations/<slug> should redirect to, or undefined when it should be served. A city there is
+ * the same place as /locations/city/<city>, the page the sitemap lists, so serving both splits it in two.
+ */
+export const resolveCityShortcutPath = (slug = ''): string | undefined => {
+    const isCity = Object.prototype.hasOwnProperty.call(Cities.CitySlugMap, slug);
+
+    return isCity && !Categories.SlugToCategoryMap[slug] ? `/locations/city/${slug}` : undefined;
+};
+
 /** Path of `pageNumber` under `basePath`; page 1 is the base path itself. */
 export const buildLocationsPagePath = (basePath: string, pageNumber: number): string => (
     pageNumber > 1 ? `${basePath}/${pageNumber}` : basePath
