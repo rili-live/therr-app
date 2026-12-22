@@ -23,6 +23,8 @@ const GOAL_READ = '22222222-2222-4222-8222-222222222222';
 const helpers = require('../_static/habits/app.js');
 
 const enUs = require('../habitsAppLocales/en-us/dictionary.json');
+const esDictionary = require('../habitsAppLocales/es/dictionary.json');
+const frDictionary = require('../habitsAppLocales/fr-ca/dictionary.json');
 // Aliased so `npm run locales:check`, which scans .ts files for calls to a function of that name, does not
 // read these lookups as keys of the React app's dictionary.
 const lookup = helpers.translate;
@@ -106,6 +108,19 @@ describe('habits web app: locale and view context', () => {
         expect(context.htmlLang).toBe('es');
         expect(context.t.nav.today).toBe('Hoy');
         expect(context.footerCopy.privacyPolicy).not.toBe('Privacy Policy');
+    });
+
+    // The brand glossary (#3280): one word for a check-in, and French speaks to the reader as "tu".
+    it('follows the brand glossary in Spanish and French', () => {
+        const es = JSON.stringify(esDictionary);
+        const fr = JSON.stringify(frDictionary);
+
+        expect(es).not.toMatch(/check-in/i);
+        expect(fr).not.toMatch(/check-in/i);
+        expect(fr).not.toMatch(/\bvous\b/i);
+        // "votre" is right only where the sentence is about both partners.
+        expect(fr.match(/\b(votre|vos)\b/gi)).toEqual(['votre']);
+        expect(frDictionary.share.body).toContain('gardez votre série ensemble');
     });
 
     it('versions the script by content and survives a missing file', () => {

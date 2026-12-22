@@ -55,6 +55,12 @@ const safeParse = (key: string, storageObj: Storage) => {
 // Only apply persistence on the client (not during SSR)
 const isClient = typeof window !== 'undefined' && typeof Storage !== 'undefined';
 
+// The state the server rendered with, before the signed-in user below is merged in. React needs it for the
+// first client render: with the merged state, a signed-in visitor's first render differs from the server's
+// and hydrateRoot throws the server markup away (#3556). Undefined when the page carries no server state.
+const parsedServerState = isClient ? safelyParse(window.__PRELOADED_STATE__) : {}; // eslint-disable-line no-underscore-dangle
+const serverState = Object.keys(parsedServerState).length ? parsedServerState : undefined;
+
 const persistConfig = {
     ...basePersistConfig,
     storage,
@@ -88,7 +94,7 @@ if (isClient) {
             },
         },
     };
-    preloadedState = Object.assign(safelyParse(window.__PRELOADED_STATE__), reloadedState); // eslint-disable-line no-underscore-dangle
+    preloadedState = { ...parsedServerState, ...reloadedState };
     if (isAuthenticated) {
         updateSocketToken(reloadedState.user, true);
     }
@@ -151,5 +157,5 @@ const store: any = configureStore(
 const persistor = isClient ? persistStore(store) : null;
 persistorRef = persistor;
 
-export { persistor };
+export { persistor, serverState };
 export default store;

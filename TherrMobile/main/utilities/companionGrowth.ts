@@ -58,7 +58,20 @@ export interface ICompanionBrandMembership {
     firstSeenAt?: string | null;
 }
 
-const toMs = (value: string | number | Date | undefined | null): number => (value ? new Date(value).getTime() : NaN);
+/**
+ * Epoch ms, or NaN. The users-service has stored `firstSeenAt` as Postgres text
+ * ("2026-12-01 18:32:09.123456+00"), which Node parses but Hermes does not: a space for the "T"
+ * is fine there, an hours-only offset is not. Such dates are rewritten as ISO 8601 first.
+ */
+const toMs = (value: string | number | Date | undefined | null): number => {
+    if (!value) return NaN;
+    if (typeof value !== 'string') return new Date(value).getTime();
+    const iso = value.replace(
+        /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2})(:?\d{2})?$/,
+        (_match, date, time, hours, minutes) => `${date}T${time}${hours}:${(minutes || '00').replace(':', '')}`,
+    );
+    return new Date(iso).getTime();
+};
 
 /**
  * When the buddy's clock starts: the day the user first used THIS app, not the day their

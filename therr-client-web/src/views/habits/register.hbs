@@ -310,6 +310,17 @@
                 pendingChallenge = null;
             }
 
+            // Arrived from a friend's invite page (habits/invite.hbs). Sent with the registration,
+            // which connects the new account to whoever invited them. Checked here because a
+            // malformed token would make the gateway refuse the whole sign-up.
+            // Usernames are stored lowercase, so a link typed as /invite/Maya still has to match.
+            var inviteCode = (qs.get('invite-code') || '').toLowerCase();
+            if (!/^[a-z0-9._-]{1,64}$/.test(inviteCode)) { inviteCode = undefined; }
+            var inviteToken = qs.get('invite-token');
+            if (!inviteToken || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(inviteToken)) {
+                inviteToken = undefined;
+            }
+
             function showError(msg) {
                 errorBox.textContent = msg;
                 errorBox.hidden = false;
@@ -394,6 +405,8 @@
                         settingsEmailMarketing: !!marketingInput.checked,
                         website: honeypotInput.value,
                         userAcquisition: storedAttribution(),
+                        inviteCode: inviteCode,
+                        inviteToken: inviteToken,
                     }),
                 }).then(function (res) {
                     return res.json().then(function (body) { return { res: res, body: body }; })
