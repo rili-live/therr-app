@@ -589,4 +589,25 @@ describe('UsersStore', () => {
             expect(generatedSql).to.contain(`"deviceMobileFirebaseToken" = 'dead-token'`);
         });
     });
+
+    // Regression: `now()::text` is not ISO 8601. Hermes cannot parse it, so the Habits companion
+    // read the join date as missing and showed the account's whole age as "days together".
+    describe('upsertBrandVariation', () => {
+        it('writes firstSeenAt and lastSeenAt as ISO 8601', () => {
+            const mockStore = {
+                write: {
+                    query: sinon.stub().callsFake(() => Promise.resolve({ rows: [] })),
+                },
+            };
+            const store = new UsersStore(mockStore);
+            store.upsertBrandVariation('user-1', 'habits');
+
+            const generatedSql = mockStore.write.query.args[0][0];
+            const isoNow = `to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+            expect(generatedSql).to.contain(`'firstSeenAt', ${isoNow}`);
+            expect(generatedSql).to.contain(`'lastSeenAt', ${isoNow}`);
+            expect(generatedSql).to.contain(`'{lastSeenAt}', to_jsonb(${isoNow})`);
+            expect(generatedSql).to.not.contain('now()::text');
+        });
+    });
 });

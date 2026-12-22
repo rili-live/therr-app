@@ -169,7 +169,7 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
     }
 
     componentDidMount() {
-        const { getSpaceDetails, map, user } = this.props;
+        const { getSpaceDetails, map } = this.props;
         const { spaceId } = this.state;
         const space = map?.spaces[spaceId];
 
@@ -187,7 +187,7 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                     // Allow a render cycle for the claim section to mount
                     requestAnimationFrame(() => this.scrollToClaimSection());
                 }
-                this.restorePendingReview(spaceId, user?.isAuthenticated);
+                this.restorePendingReview();
             }).catch(() => {
                 this.props.navigation.navigate('/');
             });
@@ -199,7 +199,14 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
             if (this.state.isFromClaimEmail) {
                 requestAnimationFrame(() => this.scrollToClaimSection());
             }
-            this.restorePendingReview(spaceId, user?.isAuthenticated);
+            this.restorePendingReview();
+        }
+    }
+
+    componentDidUpdate(prevProps: Readonly<IViewSpaceProps>) {
+        // The first render uses the server's signed-out user, so a signed-in visitor shows up here (#3556)
+        if (!prevProps.user?.isAuthenticated && this.props.user?.isAuthenticated) {
+            this.restorePendingReview();
         }
     }
 
@@ -245,8 +252,9 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
         this.scrollToClaimSection();
     };
 
-    restorePendingReview = (spaceId: string, isAuthenticated?: boolean) => {
-        if (!isAuthenticated || typeof sessionStorage === 'undefined') {
+    restorePendingReview = () => {
+        const { spaceId } = this.state;
+        if (!this.props.user?.isAuthenticated || typeof sessionStorage === 'undefined') {
             return;
         }
         try {

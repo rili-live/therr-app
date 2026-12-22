@@ -155,14 +155,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         const isCategory = !!activeCategoryKey;
         const pageNumberStr = pn || (!isCategory && categorySlug ? categorySlug : '1');
 
-        const categoryName = this.getActiveCategoryName();
-        if (searchQuery) {
-            document.title = `${searchQuery} - ${this.props.translate('pages.spaces.pageTitle')} | Therr`;
-        } else if (categoryName) {
-            document.title = `${this.props.translate('pages.spaces.categoryHeading', { category: categoryName })} | Therr`;
-        } else {
-            document.title = `Therr | ${this.props.translate('pages.spaces.pageTitle')}`;
-        }
+        this.updateDocumentTitle();
 
         const parsedPage = parseInt(pageNumberStr, 10);
         if (!isCategory && Number.isNaN(parsedPage)) {
@@ -201,6 +194,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         const { basePath: prevBasePath, pageNumber: prevPageNumber } = resolveLocationsPagination(prevProps.routeParams);
 
         if (basePath !== prevBasePath || pageNumber !== prevPageNumber) {
+            this.updateDocumentTitle();
             this.searchPaginatedSpaces(pageNumber);
         }
     }
@@ -257,6 +251,37 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
     getActiveCityEntry = () => {
         const { routeParams } = this.props;
         return routeParams.citySlug ? Cities.CitySlugMap[routeParams.citySlug] : undefined;
+    };
+
+    getCityDisplayName = (): string => {
+        const city = this.getActiveCityEntry();
+        return city ? `${city.name}, ${city.stateAbbr}` : '';
+    };
+
+    /** What this page lists, as its H1 and browser title. Undefined for the whole directory. */
+    getLandingHeading = (): string | undefined => {
+        const { translate } = this.props;
+        const category = this.getActiveCategoryName();
+        const city = this.getCityDisplayName();
+
+        if (category && city) return translate('pages.spaces.cityCategoryHeading', { category, city });
+        if (city) return translate('pages.spaces.cityHeading', { city });
+        if (category) return translate('pages.spaces.categoryHeading', { category });
+        return undefined;
+    };
+
+    updateDocumentTitle = () => {
+        const { translate } = this.props;
+        const searchQuery = this.state.searchQuery.trim();
+        const heading = this.getLandingHeading();
+
+        if (searchQuery) {
+            document.title = `${searchQuery} - ${translate('pages.spaces.pageTitle')} | Therr`;
+        } else if (heading) {
+            document.title = `${heading} | Therr`;
+        } else {
+            document.title = `Therr | ${translate('pages.spaces.pageTitle')}`;
+        }
     };
 
     searchPaginatedSpaces = (
@@ -352,9 +377,26 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         return buildLocationsPagePath(basePath, pageNumber ?? currentPage);
     };
 
+    /** Where a new search belongs. Every search starts over at page 1, so the URL has to as well (#3538). */
+    getSearchBasePath = (): string => {
+        const { categorySlug } = this.props.routeParams;
+        const { searchLat, searchLng } = this.state;
+        const isCategory = !!this.getActiveCategoryKey();
+
+        // Coordinates replace the city as the search center, so the URL must not go on naming the city
+        if (searchLat != null && searchLng != null) {
+            return isCategory ? `/locations/${categorySlug}` : '/locations';
+        }
+
+        const { basePath } = resolveLocationsPagination(this.props.routeParams);
+
+        // /locations/city/<city> is the city guide, not a list, so there page 1 keeps its number
+        return this.getActiveCityEntry() && !isCategory ? `${basePath}/1` : basePath;
+    };
+
     updateSearchUrl = () => {
         const { navigation } = this.props;
-        const basePath = this.getLocationsBasePath();
+        const basePath = this.getSearchBasePath();
         const search = this.buildSearchParams();
 
         navigation.navigate(`${basePath}${search}`, { replace: true });
@@ -395,7 +437,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                         searchLocationName: geo.displayName,
                         showSearchAreaButton: false,
                     }, () => {
-                        document.title = `${query.trim()} - ${this.props.translate('pages.spaces.pageTitle')} | Therr`;
+                        this.updateDocumentTitle();
                         this.updateSearchUrl();
                         this.searchPaginatedSpaces(1)
                             .then(() => this.setState({ isSearching: false }));
@@ -469,7 +511,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
             showSearchAreaButton: false,
             locationError: false,
         }, () => {
-            document.title = `Therr | ${this.props.translate('pages.spaces.pageTitle')}`;
+            this.updateDocumentTitle();
             this.updateSearchUrl();
             this.searchPaginatedSpaces(1)
                 .then(() => this.setState({ isSearching: false }));
@@ -638,10 +680,8 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
     // signal both to Google and to LLM crawlers that extract page summaries for citation.
     renderLandingIntro(): JSX.Element | null {
         const categoryName = this.getActiveCategoryName();
-        const cityEntry = this.getActiveCityEntry();
-        if (!categoryName && !cityEntry) return null;
-
-        const cityDisplayName = cityEntry ? `${cityEntry.name}, ${cityEntry.stateAbbr}` : '';
+        const cityDisplayName = this.getCityDisplayName();
+        if (!categoryName && !cityDisplayName) return null;
 
         let key: string;
         let params: Record<string, string> = {};
@@ -674,7 +714,6 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         } = this.state;
         const spacesArray = Object.values(map?.spaces || {}) as any[];
         const isAuthenticated = user?.isAuthenticated;
-        const categoryName = this.getActiveCategoryName();
 
         // Use geocoded search coordinates if available, otherwise user/default location
         const centerLat = searchLat ?? location?.user?.latitude ?? DEFAULT_LATITUDE;
@@ -690,9 +729,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                 <Stack gap="lg" p={{ base: 'sm', sm: 'xl' }} maw={800} mx="auto">
                     <div>
                         <Title order={1} mb="xs">
-                            {categoryName
-                                ? this.props.translate('pages.spaces.categoryHeading', { category: categoryName })
-                                : this.props.translate('pages.spaces.header1')}
+                            {this.getLandingHeading() || this.props.translate('pages.spaces.header1')}
                         </Title>
                         {this.renderLandingIntro()}
                         {!isAuthenticated && (

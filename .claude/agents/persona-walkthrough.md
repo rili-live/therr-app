@@ -139,7 +139,7 @@ persona reaction it answers, the file to change, and the metric that would confi
 
 | Surface | Confirming metric | Where to read it |
 |---|---|---|
-| FwH app onboarding | `profile_create_start` → `phone_verify_success` → `connection_invites_sent` | GA4 property `267810693`, stream "Friends with Habits" |
+| FwH app onboarding | `profile_create_start` → `phone_verify_code_success` → `connection_invites_sent` | GA4 property `267810693`, stream "Friends with Habits" |
 | habits.therr.com / `/register` | `store_click`, `register_start`, `sign_up` | GA4 property `549794383` |
 | Space page claim | claim initiated per email sent | `claim-funnel-analyzer` skill |
 | Play listing | store visitors → acquisitions | `play_acquisition` (therrplay MCP) |

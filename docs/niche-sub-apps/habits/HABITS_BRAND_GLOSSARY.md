@@ -37,8 +37,9 @@ change.*
 - **Spanish:** *tú* to the reader; *ustedes* when addressing the two people in a pact ("hagan su
   registro"). Prices as "$20 USD".
 - **French:** *tu* everywhere — the app majority and the Play listing already use it. The landing
-  page moved from *vous* to *tu* on 2026-11-29. The challenge guides (`habitsChallengeLocales/fr-ca`)
-  are still *vous* and need the same pass. Prices as "20 $ US".
+  page moved from *vous* to *tu* on 2026-11-29 and the challenge guides on 2026-12-22. *Vous* is right only
+  where the sentence is about both partners ("vous comptez tous les deux", "votre série commune"). Prices as
+  "20 $ US".
 - **English push titles:** sentence case ("Keep your streak going"), not Title Case.
 
 ## Claims (all locales)
@@ -53,7 +54,8 @@ change.*
 |---|---|---|
 | Landing `habitsLocales/{es,fr-ca}`, invite page, `habits-llms.txt` | `general` | Applied 2026-11-29 |
 | Push copy `push-notifications-service/src/locales` (habits keys) | `general` | Applied 2026-11-29 |
-| Challenge guides (`habitsChallengeLocales`) | `general` | Partner term applied; FR register still *vous* |
+| Challenge guides (`habitsChallengeLocales`) | `general` | Applied 2026-12-22 (partner term 2026-11-29) |
+| Web app `habitsAppLocales/{es,fr-ca}` (`/app`) | `general` | Applied 2026-12-22 |
 | App strings, Fastlane listing | `niche/HABITS-general` | Separate PR |
 
 ## Sign-off
