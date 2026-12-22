@@ -11,6 +11,7 @@ import {
     buildHabitsChallengeNotFoundViewContext,
     buildHabitsInviteCardSvg,
     buildHabitsInviteViewContext,
+    buildHabitsInviteWebCtaHref,
     resolveHabitsInviteLocale,
     sanitizeInviteHabitName,
 } from '../utilities/habitsInvite';
@@ -88,7 +89,7 @@ describe('habits invite landings (#3268)', () => {
 
     describe.each(LOCALES)('the invite page in %s', (locale) => {
         const base = {
-            locale, inviterName: 'Maya', requestPath: '/invite/maya',
+            locale, inviterName: 'Maya', inviteValue: 'maya', requestPath: '/invite/maya',
         };
 
         it('names the habit in the headline when the link carries one', () => {
@@ -123,10 +124,33 @@ describe('habits invite landings (#3268)', () => {
         });
     });
 
+    describe('the web sign-up link (#3013)', () => {
+        const TOKEN = '2a8f9c1e-7b3d-4a2e-9f11-6c5d4e3b2a10';
+
+        it.each([
+            ['invite-username', 'maya.r', '/register?invite-code=maya.r'],
+            ['invite-link', TOKEN, `/register?invite-token=${TOKEN}`],
+            // Nobody to connect to, or a token the gateway would refuse the sign-up over.
+            ['invite-username', '', '/register'],
+            ['invite-link', '', '/register'],
+            ['invite-link', 'not-a-uuid-token', '/register'],
+            ['claim-pact', TOKEN, '/login?returnTo=%2Fapp'],
+        ] as const)('sends %s "%s" to %s', (kind, value, href) => {
+            expect(buildHabitsInviteWebCtaHref(kind, value)).toBe(href);
+        });
+
+        it('reaches the button on the rendered page', () => {
+            document.body.innerHTML = inviteTemplate(buildHabitsInviteViewContext({
+                kind: 'invite-username', locale: 'en-us', inviterName: 'Maya', habitName: '', inviteValue: 'maya', requestPath: '/invite/maya',
+            }));
+            expect(document.querySelector('.web-option__link')?.getAttribute('href')).toBe('/register?invite-code=maya');
+        });
+    });
+
     it('leaves no hard-coded English on the Spanish page', () => {
         const html = inviteTemplate({
             ...buildHabitsInviteViewContext({
-                kind: 'claim-pact', locale: 'es', inviterName: 'Maya', habitName: '', requestPath: '/es/claim-pact/x',
+                kind: 'claim-pact', locale: 'es', inviterName: 'Maya', habitName: '', inviteValue: 'x', requestPath: '/es/claim-pact/x',
             }),
             firstInitial: 'M',
         });

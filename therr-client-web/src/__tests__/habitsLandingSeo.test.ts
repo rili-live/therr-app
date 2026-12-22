@@ -36,8 +36,13 @@ fs.readdirSync(PARTIALS_DIR)
     });
 
 const compiled = hbs.handlebars.compile(template);
+// Pinned inside the Founder Pass sale (it ends 2027-01-31), or the founder assertions below would
+// start failing on their own on that date. habitsLandingClaims.test.ts covers the page after it.
+const WHILE_FOUNDER_PASS_ON_SALE = new Date('2026-12-20T12:00:00Z');
 const render = (locale: HabitsLandingLocale) => compiled({
-    ...buildHabitsLandingViewContext(locale, { freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3 }),
+    ...buildHabitsLandingViewContext(locale, {
+        freeHabitLimit: 3, referralFriendCount: 3, referralActiveDays: 3, now: WHILE_FOUNDER_PASS_ON_SALE,
+    }),
     apiBaseJson: '"https://api.test.therr.com/v1"',
 });
 

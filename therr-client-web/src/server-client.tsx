@@ -1,5 +1,6 @@
 import beeline from './beeline'; // eslint-disable-line import/order
 import axios from 'axios';
+import * as fs from 'fs';
 import * as path from 'path';
 import compression from 'compression';
 import express from 'express';
@@ -62,6 +63,7 @@ import {
     matchHabitsBlogPost,
 } from './utilities/habitsBlog';
 import { HabitsLandingResolution, buildHabitsLandingViewContext, resolveHabitsLandingRequest } from './utilities/habitsLanding';
+import { renderHabitsLlmsTxt } from './utilities/habitsLlmsTxt';
 import {
     buildHabitsAppViewContext,
     computeHabitsAppAssetVersion,
@@ -262,6 +264,10 @@ app.use('/.well-known', express.static(WELL_KNOWN_DIR, {
     setHeaders: (res) => res.setHeader('Cache-Control', 'public, max-age=3600'),
 }));
 
+// habits-llms.txt is a template (utilities/habitsLlmsTxt.ts); only its rendered form, at
+// habits.therr.com/llms.txt, is published. Unrendered, it shows placeholders and expired offers.
+app.get('/habits-llms.txt', (req, res) => res.status(404).send('Not found'));
+
 // Define the folder that will be used for static assets
 // Serves pre-compressed .br and .gz files when the client supports them
 app.use(expressStaticGzip(path.join(__dirname, '/../build/static/'), {
@@ -344,6 +350,10 @@ const HABITS_APP_SHELL_CACHE = 'private, no-cache';
 // same reason as WELL_KNOWN_DIR above: webpack compiles __dirname to a relative string.
 const HABITS_APP_ASSET_VERSION = computeHabitsAppAssetVersion(path.resolve(__dirname, '../build/static/habits/app.js'));
 const HABITS_DEFAULT_CACHE = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400';
+
+// habits.therr.com/llms.txt template, read on first request (see the /llms.txt branch below).
+let habitsLlmsTxtTemplate: string | undefined;
+
 const HABITS_NO_STORE = 'no-store';
 // The landing root varies by visitor (see renderHabitsLandingView), so only the browser caches it.
 const HABITS_LANDING_ROOT_CACHE = 'private, max-age=300';
@@ -545,6 +555,7 @@ const renderHabitsInviteView = async (req, res, match: IHabitsInviteRouteMatch, 
             locale: resolveInviteRequestLocale(req, localeCode),
             inviterName,
             habitName: sanitizeInviteHabitName(req.query?.habit),
+            inviteValue: match.value,
             requestPath: req.path,
         }),
         inviterName,
@@ -786,9 +797,17 @@ app.use(async (req, res, next) => {
     // The app-wide /llms.txt route is registered *after* this middleware and is
     // therr.com-specific anyway, so on this host it used to hit the hard 404 below.
     if (req.path === '/llms.txt') {
+        // A template: the config-driven facts and the dated Founder Pass lines are filled in per
+        // request (utilities/habitsLlmsTxt.ts). The file is read once; it only changes on deploy.
+        habitsLlmsTxtTemplate = habitsLlmsTxtTemplate
+            ?? fs.readFileSync(path.resolve(__dirname, '../build/static/habits-llms.txt'), 'utf8');
         res.type('text/plain');
         res.setHeader('Cache-Control', 'public, max-age=3600');
-        return res.sendFile('habits-llms.txt', { root: path.resolve(__dirname, '../build/static') });
+        return res.send(renderHabitsLlmsTxt(habitsLlmsTxtTemplate, {
+            freeHabitLimit: HABITS_FREE_HABIT_LIMIT,
+            referralFriendCount: HABITS_REFERRAL_REWARD_FRIEND_COUNT,
+            referralActiveDays: HABITS_REFERRAL_REWARD_ACTIVE_DAYS,
+        }));
     }
     if (isHabitsBlogListPath(req.path)) {
         res.setHeader('Cache-Control', HABITS_DEFAULT_CACHE);
