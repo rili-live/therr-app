@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     ActivityIndicator, Pressable, StyleSheet, Text, View,
 } from 'react-native';
-import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { FeatureFlags, HabitGoalType, HabitGoalTypes } from 'therr-js-utilities/constants';
@@ -124,6 +124,8 @@ export const CheckinDetail = ({
         (key: string, params?: any) => translator(user.settings?.locale || 'en-us', key, params),
         [user.settings?.locale],
     );
+
+    const { bottom: bottomInset } = useSafeAreaInsets();
 
     const isFeedEnabled = getConfig().featureFlags?.[FeatureFlags.ENABLE_HABITS_FEED] === true;
 
@@ -320,8 +322,9 @@ export const CheckinDetail = ({
                 edges={['bottom']}
                 style={[theme.styles.safeAreaView, { backgroundColor: theme.colors.backgroundGray }]}
             >
-                <View style={[theme.styles.body, { backgroundColor: theme.colors.backgroundGray }]}>
+                <View style={[theme.styles.body, localStyles.body, { backgroundColor: theme.colors.backgroundGray }]}>
                     <KeyboardAwareScrollView
+                        bottomOffset={FOOTER_HEIGHT}
                         contentContainerStyle={localStyles.scrollContent}
                         keyboardShouldPersistTaps="handled"
                     >
@@ -343,46 +346,57 @@ export const CheckinDetail = ({
                             styles={themeHabits.styles}
                         />
                     </KeyboardAwareScrollView>
-                    <View style={[localStyles.footer, { borderTopColor: theme.colors.textGray }]}>
-                        <Pressable
-                            onPress={() => navigation.goBack()}
-                            disabled={isSubmitting}
-                            accessibilityRole="button"
-                            style={[
-                                localStyles.button,
-                                localStyles.buttonSecondary,
-                                { borderColor: theme.colors.brand, opacity: isSubmitting ? 0.5 : 1 },
-                            ]}
-                        >
-                            <Text style={[localStyles.buttonText, { color: theme.colors.brand }]}>
-                                {translate('pages.habits.checkinProof.cancel')}
-                            </Text>
-                        </Pressable>
-                        <Pressable
-                            onPress={handleSave}
-                            disabled={isSubmitting}
-                            accessibilityRole="button"
-                            style={[
-                                localStyles.button,
-                                { backgroundColor: theme.colors.brand, opacity: isSubmitting ? 0.7 : 1 },
-                            ]}
-                        >
-                            {isSubmitting ? (
-                                <ActivityIndicator size="small" color={theme.colors.brandingWhite} />
-                            ) : (
-                                <Text style={[localStyles.buttonText, { color: theme.colors.brandingWhite }]}>
-                                    {translate('pages.habits.checkinProof.save')}
+                    {/* Rides on top of the keyboard, which otherwise covers Save while a note is typed.
+                        The view already ends above the bottom inset, so that much is taken off. */}
+                    <KeyboardStickyView offset={{ closed: 0, opened: bottomInset }}>
+                        <View style={[localStyles.footer, { borderTopColor: theme.colors.textGray, backgroundColor: theme.colors.backgroundGray }]}>
+                            <Pressable
+                                onPress={() => navigation.goBack()}
+                                disabled={isSubmitting}
+                                accessibilityRole="button"
+                                style={[
+                                    localStyles.button,
+                                    localStyles.buttonSecondary,
+                                    { borderColor: theme.colors.brand, opacity: isSubmitting ? 0.5 : 1 },
+                                ]}
+                            >
+                                <Text style={[localStyles.buttonText, { color: theme.colors.brand }]}>
+                                    {translate('pages.habits.checkinProof.cancel')}
                                 </Text>
-                            )}
-                        </Pressable>
-                    </View>
+                            </Pressable>
+                            <Pressable
+                                onPress={handleSave}
+                                disabled={isSubmitting}
+                                accessibilityRole="button"
+                                style={[
+                                    localStyles.button,
+                                    { backgroundColor: theme.colors.brand, opacity: isSubmitting ? 0.7 : 1 },
+                                ]}
+                            >
+                                {isSubmitting ? (
+                                    <ActivityIndicator size="small" color={theme.colors.brandingWhite} />
+                                ) : (
+                                    <Text style={[localStyles.buttonText, { color: theme.colors.brandingWhite }]}>
+                                        {translate('pages.habits.checkinProof.save')}
+                                    </Text>
+                                )}
+                            </Pressable>
+                        </View>
+                    </KeyboardStickyView>
                 </View>
             </SafeAreaView>
         </>
     );
 };
 
+/** The footer's padding plus its buttons, kept clear below the focused note. */
+const FOOTER_HEIGHT = 12 + 48 + 8;
+
 const localStyles = StyleSheet.create({
+    // Fills the screen, so the form scrolls when it is taller and the footer starts at the bottom.
+    body: {
+        flex: 1,
+    },
     scrollContent: {
         paddingTop: 12,
         paddingBottom: 24,
