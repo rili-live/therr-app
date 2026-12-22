@@ -400,11 +400,26 @@ describe('UpgradePaywall — on a platform with no store', () => {
         expectNothingForSale(lines);
     });
 
-    it('says there is nothing to buy when opened any other way', async () => {
+    it('names the free plan, and no offer, when opened any other way', async () => {
         const component = await renderPaywall(buildProps());
         const lines = getTextLines(component);
 
-        expect(lines).toContain('Nothing to buy here yet');
+        expect(lines).toContain("You're on the free plan");
+        expect(lines.filter((line) => /\bbuy\b|\bpay\b|\boffer\b/i.test(line))).toEqual([]);
+        expect(lines).not.toContain('Friends with Habits Plus');
+        expectNothingForSale(lines);
+    });
+
+    it('tells an owner what they have without saying how it is paid for', async () => {
+        const owned = { ...LIFETIME_OFFER, isEntitled: true, purchase: { founderNumber: 42 } };
+        const component = await renderPaywall(buildProps({
+            habits: { lifetimeOffer: owned, premiumOffer: PREMIUM_OFFER },
+            getLifetimeOffer: jest.fn(() => Promise.resolve(owned)),
+        }));
+        const lines = getTextLines(component);
+
+        expect(lines).toContain('You are founder #42.');
+        expect(lines).not.toContain('Pay once. Plus for life.');
         expectNothingForSale(lines);
     });
 });

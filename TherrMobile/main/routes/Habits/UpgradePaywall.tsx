@@ -692,11 +692,15 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
         const lifetimeOffer = habits.lifetimeOffer;
         const premiumOffer = habits.premiumOffer;
         const isFounderOffered = shouldShowFounderCta(lifetimeOffer);
-        const subtitleKey = getPaywallSubtitleKey({
-            ownsFounderPass: !!lifetimeOffer?.purchase,
-            isEntitled: !!lifetimeOffer?.isEntitled || !!premiumOffer?.isEntitled,
-            isFounderOffered,
-        });
+        const isEntitled = !!lifetimeOffer?.isEntitled || !!premiumOffer?.isEntitled;
+        // Without a store, an owner is not told how Plus is paid for.
+        const subtitleKey = isBillingSupported()
+            ? getPaywallSubtitleKey({
+                ownsFounderPass: !!lifetimeOffer?.purchase,
+                isEntitled,
+                isFounderOffered,
+            })
+            : 'pages.upgrade.subtitlePlus';
         const reason = route?.params?.reason;
         const isLimit = reason === 'habit-limit-reached';
         // The start window: slots are free but the next start was refused.
@@ -720,6 +724,11 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 && this.translate('pages.upgrade.startLimitSubtitleNoStore', { limit: startLimit, days: startWindowDays });
         const isStreakRepair = route?.params?.source === 'streak-repair'
             && Number.isFinite(repairStreakBefore) && repairStreakBefore > 0;
+
+        // Nothing to sell and nothing owned: the status card below says it all.
+        if (!canBuy && !isEntitled && !isLimit && !isStartLimit) {
+            return null;
+        }
 
         return (
             <View style={this.themeHabits.styles.paywallHeader}>
@@ -1114,8 +1123,8 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                             including no way back, which strands anyone the 402
                             sent here. */}
                         {!isLoading && !hasAnyOffer && !isEntitled && !isLimitOnly && this.renderStatusCard(
-                            this.translate('pages.upgrade.unavailableTitle'),
-                            this.translate('pages.upgrade.unavailable'),
+                            this.translate(canBuy ? 'pages.upgrade.unavailableTitle' : 'pages.upgrade.noStoreTitle'),
+                            this.translate(canBuy ? 'pages.upgrade.unavailable' : 'pages.upgrade.noStoreBody'),
                             this.translate('pages.upgrade.notNow'),
                         )}
 

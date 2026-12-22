@@ -3355,6 +3355,7 @@
         "pushOptIn": {
             "title": "Get notified when your friend joins",
             "subtitle": "Mostly pact activity and reminders, and once in a while news about Plus. Turn any of it off in Settings.",
+            "subtitleNoStore": "Mostly pact activity and reminders. Turn any of it off in Settings.",
             "enableButton": "Turn on notifications",
             "skipButton": "Maybe later",
             "benefit1": "Know the moment your friend accepts your invite",
@@ -3596,6 +3597,8 @@
             "founderEnded": "The Founder Pass was sold until January 31, 2027.",
             "unavailableTitle": "Nothing to buy here yet",
             "unavailable": "This offer is not available on your device right now.",
+            "noStoreTitle": "You're on the free plan",
+            "noStoreBody": "Your habits, pacts and streaks all work here.",
             "success": {
                 "title": "You are all set",
                 "message": "Plus is yours for life. Thank you for backing us early."

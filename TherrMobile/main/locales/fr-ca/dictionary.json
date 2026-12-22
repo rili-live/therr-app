@@ -3355,6 +3355,7 @@
         "pushOptIn": {
             "title": "Reçois une notification quand ton ami se joint",
             "subtitle": "Surtout l'activité de tes pactes et des rappels, et parfois des nouvelles de Plus. Désactive ce que tu veux dans les Paramètres.",
+            "subtitleNoStore": "Surtout l'activité de tes pactes et des rappels. Désactive ce que tu veux dans les Paramètres.",
             "enableButton": "Activer les notifications",
             "skipButton": "Plus tard",
             "benefit1": "Sache à l'instant où ton ami accepte ton invitation",
@@ -3596,6 +3597,8 @@
             "founderEnded": "Le Passe Fondateur était en vente jusqu'au 31 janvier 2027.",
             "unavailableTitle": "Rien à acheter ici pour le moment",
             "unavailable": "Cette offre n'est pas disponible sur ton appareil pour le moment.",
+            "noStoreTitle": "Tu as le forfait gratuit",
+            "noStoreBody": "Tes habitudes, tes pactes et tes séries fonctionnent ici.",
             "success": {
                 "title": "Tout est prêt",
                 "message": "Plus est à toi pour la vie. Merci de nous appuyer dès le début."

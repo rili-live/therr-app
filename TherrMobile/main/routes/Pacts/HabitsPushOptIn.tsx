@@ -5,6 +5,7 @@ import { connect } from 'react-redux';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { IUserState } from 'therr-react/types';
 import permissions from '../../utilities/permissionsOrchestrator';
+import { isStorePlatform } from '../../utilities/storePlatform';
 import translator from '../../utilities/translator';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonStyles } from '../../styles/buttons';
@@ -89,7 +90,7 @@ class HabitsPushOptIn extends React.Component<IHabitsPushOptInProps> {
                             {this.translate('pages.pushOptIn.title')}
                         </Text>
                         <Text style={[this.themeHabits.styles.dashboardSubtitle, { textAlign: 'center', marginTop: 12 }]}>
-                            {this.translate('pages.pushOptIn.subtitle')}
+                            {this.translate(isStorePlatform() ? 'pages.pushOptIn.subtitle' : 'pages.pushOptIn.subtitleNoStore')}
                         </Text>
                         <View style={{ marginTop: 32 }}>
                             <Text style={[this.themeHabits.styles.streakMilestoneText, { marginBottom: 8 }]}>

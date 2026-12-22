@@ -3355,6 +3355,7 @@
         "pushOptIn": {
             "title": "Recibe una notificación cuando tu amigo se una",
             "subtitle": "Sobre todo actividad de tus pactos y recordatorios, y de vez en cuando novedades de Plus. Desactiva lo que quieras en Ajustes.",
+            "subtitleNoStore": "Sobre todo actividad de tus pactos y recordatorios. Desactiva lo que quieras en Ajustes.",
             "enableButton": "Activar notificaciones",
             "skipButton": "Quizás más tarde",
             "benefit1": "Entérate al instante cuando tu amigo acepte tu invitación",
@@ -3596,6 +3597,8 @@
             "founderEnded": "El Pase de Fundador estuvo a la venta hasta el 31 de enero de 2027.",
             "unavailableTitle": "Todavía no hay nada que comprar aquí",
             "unavailable": "Esta oferta no está disponible en tu dispositivo en este momento.",
+            "noStoreTitle": "Tienes el plan gratuito",
+            "noStoreBody": "Tus hábitos, pactos y rachas funcionan aquí.",
             "success": {
                 "title": "Todo listo",
                 "message": "Plus es tuyo de por vida. Gracias por apoyarnos desde el principio."
