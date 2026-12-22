@@ -1304,7 +1304,7 @@
             <nav class="site-nav" aria-label="{{t.header.navAriaLabel}}">
                 <a href="#how-it-works">{{{t.header.howItWorks}}}</a>
                 <a href="#why-it-works">{{{t.header.whyItWorks}}}</a>
-                <a href="#founder-offer">{{{t.header.founderOffer}}}</a>
+                {{#if founderOnSale}}<a href="#founder-offer">{{{t.header.founderOffer}}}</a>{{/if}}
                 <a href="#faq">{{{t.header.faq}}}</a>
                 <a href="{{t.header.blogPath}}">{{{t.header.blog}}}</a>
             </nav>
@@ -1643,7 +1643,9 @@
             docs/niche-sub-apps/habits/HABITS_PAYMENT_WORKFLOW.md), and pointing at an
             external checkout for in-app digital content is the Play policy problem that
             rail was chosen to avoid. This block advertises the offer; Play collects it.
+            Rendered only while isFounderPassOnSale(): the pass stops being sold on a fixed date.
         -->
+        {{#if founderOnSale}}
         <section class="founder" id="founder-offer">
             <div class="container">
                 <div class="founder-card">
@@ -1659,6 +1661,7 @@
                 </div>
             </div>
         </section>
+        {{/if}}
 
         <section class="faq alt" id="faq">
             <div class="container">
@@ -1671,10 +1674,12 @@
                         <h3>{{{t.faq.isFree.question}}}</h3>
                         <p>{{{t.faq.isFree.answer}}}</p>
                     </div>
+                    {{#if founderOnSale}}
                     <div class="faq-item">
                         <h3>{{{t.faq.founderUnlock.question}}}</h3>
                         <p>{{{t.faq.founderUnlock.answer}}}</p>
                     </div>
+                    {{/if}}
                     <div class="faq-item">
                         <h3>{{{t.faq.whatIsPact.question}}}</h3>
                         <p>{{{t.faq.whatIsPact.answer}}}</p>

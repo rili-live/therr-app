@@ -108,7 +108,8 @@
     "proofHtml": "<strong>Check-ins carry proof.</strong> Every daily check-in takes a photo or a note, so a streak is evidence rather than a tap.",
     "sharedStreakHtml": "<strong>The streak is shared.</strong> You and your partner are on the same streak, so a missed day costs both of you — the reason it is uncomfortable is the reason it works.",
     "freeHtml": "<strong>It is free to start.</strong> No invite code, no card. Install it on Android, or sign in from any browser to check in.",
-    "pricingHtml": "<strong>The free tier stays free.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, for as long as you use the app. If you want more, until January 31, 2027 you can get the Founder Pass: one $20 payment for Plus, for life."
+    "pricingHtml": "<strong>The free tier stays free.</strong> Free accounts track up to {freeHabitLimit} active habits at a time, for as long as you use the app.",
+    "pricingFounderHtml": "If you want more, until January 31, 2027 you can get the Founder Pass: one $20 payment for Plus, for life."
   },
   "compareTable": {
     "eyebrow": "Side by side",
@@ -142,7 +143,8 @@
       },
       "price": {
         "label": "Price",
-        "fwh": "Free with up to {freeHabitLimit} active habits; optional one-time $20 Founder Pass",
+        "fwh": "Free with up to {freeHabitLimit} active habits",
+        "fwhFounder": "Free with up to {freeHabitLimit} active habits; optional one-time $20 Founder Pass",
         "habitshare": "Free",
         "habitica": "Free, with an optional subscription"
       },
@@ -173,7 +175,8 @@
     },
     "isFree": {
       "question": "Is Friends with Habits free?",
-      "answer": "Yes. Friends with Habits is free to download and free to use, with no invite code and no card. A free account tracks up to {freeHabitLimit} active habits at a time, with no expiry, and archiving a habit you have finished with frees its slot. Free accounts can also start a limited number of new habits each month. The optional $20 Founder Pass lifts both limits."
+      "answer": "Yes. Friends with Habits is free to download and free to use, with no invite code and no card. A free account tracks up to {freeHabitLimit} active habits at a time, with no expiry, and archiving a habit you have finished with frees its slot. Free accounts can also start a limited number of new habits each month.",
+      "founderNote": "The optional $20 Founder Pass lifts both limits."
     },
     "founderUnlock": {
       "question": "What is the $20 Founder Pass, and do I need it?",
