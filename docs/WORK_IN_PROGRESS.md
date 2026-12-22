@@ -1170,11 +1170,6 @@ backend change needed — it refuses to treat Play's own
   unverifiable until then. The first thing to check after the campaign starts serving is
   whether a `main."userAcquisition"` row appears with
   `utmCampaign = 'fwh-app-us-installs-2026q3'`.
-- [ ] **Add accepted-invite counts to the acquisition funnel query** so the viral
-  coefficient is measured rather than assumed. `product.py` currently counts
-  invites *sent* (the 3-invite solo-tracking unlock); the loop only pays for
-  acquisition if invites are *accepted*. Join `main.invites.isAccepted` to the
-  cohort in `FUNNEL_SQL`.
 
 ## Skill-generated items (auto-appended)
 
@@ -1230,6 +1225,12 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-21, /work-plan, #3015) **Mark the onboarding events as GA4 key events, then read the
+  corrected funnel once.** In property `267810693` → Admin → Key events, mark `sign_up_complete`,
+  `onboarding_complete` and `phone_verify_code_success`, and check `habit_pact_accept` is marked.
+  `phone_verify_success` fires when the code is *sent*, so unmark it unless an Ads conversion still
+  needs it. Then, with `product_db.enabled: true`, run `./therrads report product --days 90` and
+  post the invited, accepted and unlock numbers on #3015, then close it. No deploy is needed.
 - [ ] (2026-12-19, /work-plan, #3542) **After the iOS-click logging deploys, confirm it records.**
   The users-service migration `20261219000001_main.iosInterestClicks.js` creates the table on deploy.
   Then: (1) open the iOS dialog once on habits.therr.com and once on www.therr.com, one of them with

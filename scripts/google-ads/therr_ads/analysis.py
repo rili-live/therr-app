@@ -513,7 +513,12 @@ def _rule_app_activation(diagnosis: Diagnosis, app_funnel, targets) -> None:
     # The instrumentation gap is a fact regardless of sample size, and it is the
     # thing that has to be fixed before any of this gets sharper. Report it
     # before the verdict so the verdict is read with it in view.
-    missing = [name for name in app_funnel.missing_events() if name != ACTIVATION_PROXY_EVENT]
+    # Only steps the app is not known to emit: a shipped event with no rows is a
+    # quiet window, not missing code.
+    missing = [
+        step.event_name for step in app_funnel.steps
+        if not step.instrumented and not step.shipped
+    ]
     if missing:
         diagnosis.signals.append(
             Signal(
@@ -690,6 +695,8 @@ def _rule_product_funnel(diagnosis: Diagnosis, ads, funnel, targets) -> None:
     activated = sum(r.activated for r in funnel.attributed)
     unlocked = sum(r.unlocked for r in funnel.attributed)
     checked_in = sum(r.checked_in for r in funnel.attributed)
+    invites_sent = sum(r.invites_sent for r in funnel.attributed)
+    invites_accepted = sum(r.invites_accepted for r in funnel.attributed)
 
     if signups < targets.min_conversions_for_verdict:
         diagnosis.verdicts.append(
@@ -705,6 +712,7 @@ def _rule_product_funnel(diagnosis: Diagnosis, ads, funnel, targets) -> None:
     activation = _ratio(activated, signups)
     unlock = _ratio(unlocked, signups)
     retention = _ratio(checked_in, signups)
+    viral_coefficient = _ratio(invites_accepted, signups)
 
     diagnosis.signals.append(
         Signal(
@@ -759,23 +767,24 @@ def _rule_product_funnel(diagnosis: Diagnosis, ads, funnel, targets) -> None:
         Signal(
             "good" if unlock >= targets.min_signup_to_unlock_rate else "warning",
             "PRODUCT",
-            f"{unlock:.0%} of paid signups invited 3+ distinct people, the solo-tracking unlock "
+            f"{unlock:.0%} of paid signups invited 3+ distinct people to a pact, the solo-tracking unlock "
             f"(target {targets.min_signup_to_unlock_rate:.0%}).",
-            f"{unlocked} of {signups}. This is the closest available proxy for the viral loop: each "
-            "of those invites is a chance at a free user.",
+            f"{unlocked} of {signups}. Paid signups invited {invites_sent} people and "
+            f"{invites_accepted} accepted: {viral_coefficient:.2f} accepted friends per signup (k). "
+            "An upper bound, because some of those friends already had an account.",
         )
     )
     if unlock < targets.min_signup_to_unlock_rate:
         diagnosis.actions.append(
             ActionItem(
                 2,
-                "Measure the true viral coefficient before scaling paid spend",
+                "Raise invites per paid signup before scaling spend",
                 f"Only {unlock:.0%} of paid signups reach 3 invites, so paid users are not currently "
                 "subsidising themselves by bringing free ones. The whole case for paid acquisition on "
-                "this product is that a bought user brings unbought users — if k is well below 1, "
-                "every user costs full price and the economics are simply CAC vs LTV. Add an "
-                "invites-accepted-per-acquired-user number to this report (main.invites.isAccepted "
-                "joined to the cohort) so the coefficient is measured rather than assumed.",
+                f"this product is that a bought user brings unbought users. Measured k is "
+                f"{viral_coefficient:.2f} accepted friends per paid signup; well below 1, every user "
+                "costs full price and the economics are simply CAC vs LTV. Work on whichever half is "
+                f"weaker: invites sent ({invites_sent}) or invites accepted ({invites_accepted}).",
                 target="wip",
                 kind="code",
             )

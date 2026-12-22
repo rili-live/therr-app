@@ -142,14 +142,17 @@ class ProductFunnelTest(unittest.TestCase):
         )
         self.assertEqual(verdict(diagnosis, "PRODUCT").call, "VIABLE")
 
-    def test_low_invite_rate_asks_for_the_viral_coefficient(self):
+    def test_low_invite_rate_reports_the_measured_viral_coefficient(self):
         funnel = fixtures.funnel_report(
-            [fixtures.funnel_row(signups=100, activated=55, unlocked=2)]
+            [fixtures.funnel_row(signups=100, activated=55, unlocked=2, invites_sent=40, invites_accepted=15)]
         )
         diagnosis = analyze(
             fixtures.ads_report([fixtures.web_campaign()]), None, funnel, Targets()
         )
-        self.assertTrue(has_action(diagnosis, "viral coefficient"))
+        action = next(a for a in diagnosis.actions if "invites per paid signup" in a.title.lower())
+        self.assertIn("0.15 accepted friends per paid signup", action.rationale)
+        evidence = " ".join(s.evidence for s in diagnosis.signals)
+        self.assertIn("invited 40 people and 15 accepted", evidence)
 
     def test_small_cohort_is_refused(self):
         funnel = fixtures.funnel_report([fixtures.funnel_row(signups=5, activated=0)])
@@ -268,6 +271,18 @@ class AppActivationTest(unittest.TestCase):
         self.assertTrue(has_action(diagnosis, "instrument"))
         evidence = " ".join(s.evidence + s.statement for s in diagnosis.signals)
         self.assertIn("habit_pact_create", evidence)
+
+    def test_a_shipped_event_with_no_rows_is_not_filed_as_missing_code(self):
+        # Few users reach phone verification. A window with none is not a
+        # missing logEvent call.
+        diagnosis = analyze(
+            fixtures.ads_report([fixtures.app_campaign()]),
+            None, None, Targets(),
+            app_funnel=fixtures.app_funnel(
+                phone_verified=0, pacts_created=45, checkins=30, purchases=1,
+            ),
+        )
+        self.assertFalse(has_action(diagnosis, "instrument"))
 
     def test_uses_the_pact_event_over_the_invite_proxy_once_it_exists(self):
         # Invites look fine, pacts do not. The stronger signal must win, or the
