@@ -139,7 +139,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-14 | #3223 | H + G | ☐ | any to write; mac to verify + decision | IOS-13 | **Decision:** StoreKit vs. free-tier-only on iOS (recommendation: free-tier-only for the first TestFlight) |
+| IOS-14 | #3223 | H + G | ◐ | mac to verify | IOS-13 | Free tier only on iOS (§ Decisions). Written and tested: app `6d9d0e652` and `6c88daa93`, server `f28d42e82`. Left: look at the upgrade screen and Settings on a simulator |
 | IOS-15 | #3224 | G (+H) | ☐ | account + mac | IOS-17 (Habits half: IOS-11) | App Attest for App Check, so iOS phone sign-in leaves the strict lane |
 | IOS-16 | #3225 | H | ☐ | mac | IOS-13, IOS-17 | WidgetKit widget (post-launch; create the App Group with the App ID in IOS-17) |
 
@@ -279,7 +279,7 @@ and onboarding (`6ddd291ed`) fixes are on `general`. The rest are on `niche/HABI
 |---|---|---|
 | Check-in, streak, pact | pass | Create from a template, invite, accept, check in on both sides, streak and celebrations. After the backend rebuild (§ Build log), check-in and the proof photo were repeated; create, invite and accept were not |
 | Proof photo | pass | Library, cropper, upload, content check, shared with the pact. The partner's pact chat shows the "Photo proof" label but not the picture, because `IMAGE_KIT_URL_PRIVATE` is not set in the local `.env`; production sets it. Choosing a library photo still asks for the camera: #3409 |
-| Billing | pass after fixes | iOS has no store, so the paywall, the free-limit screen and the upgrade nudge no longer offer a purchase. IOS-14 decides what replaces it |
+| Billing | pass after fixes | iOS has no store, so the paywall, the free-limit screen and the upgrade nudge no longer offer a purchase. Free tier only for now (IOS-14) |
 | Widget, install referrer, App Check | pass | No entry point; no-ops in code |
 | Splash | pass | The logo keeps its size and place from launch screen to app |
 | Safe areas, status bar | pass | Both phones; light on both, dark on the SE. Retro not tried |
@@ -312,7 +312,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
 | iOS CI compile gate | GitHub Actions, unsigned simulator Debug build, only when native inputs change (`.github/workflows/ios-compile.yml`). Chosen over a CircleCI macOS job because the repo is public, so GitHub's macOS runners are free, and its path filters keep a Mac from starting on other changes | 2026-12-15 | IOS-10 |
-| Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
+| Paid features on iOS | Free tier only to start: no price, offer or purchase link on iOS. StoreKit comes later, if paid conversion on Android justifies it | 2026-12-22 | IOS-14 |
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
