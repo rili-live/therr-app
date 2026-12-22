@@ -3769,9 +3769,9 @@ biggest App Store rejection risk.
 - `therr-services/maps-service/src/handlers/helpers/index.ts:163` — Email
   admin on flagged content
 
-### 4.2 Locale-aware date formatting (RFRONT-25) (#3411)
+### 4.2 Locale-aware date formatting (RFRONT-25)
 
-Message times are done: clients format the raw timestamp on the device, in the reader's zone
+Message times are done (#3411): clients format the raw timestamp on the device, in the reader's zone
 and the way their locale writes it (`formatMessageTime` in therr-react: `12/9/26, 10:32pm`,
 `9/12/26, 22:32`, `2026-12-09, 22 h 32`). The `M/D/YY, h:mma` text that messages-service and
 websocket-service (`messages.ts`, `rooms.ts`) still send is only a fallback, for released apps
