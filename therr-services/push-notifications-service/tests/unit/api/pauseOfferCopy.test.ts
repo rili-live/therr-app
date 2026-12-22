@@ -45,6 +45,8 @@ describe('pause offer on check-in nudges', () => {
                 expect(message.data.notificationBody).to.contain('pause');
                 expect(message.data.notificationBody).to.contain('12-day');
                 expect(message.data.habitGoalId).to.equal('goal-1');
+                // A body tap carries no press action, so the app reads the offer from the data.
+                expect(message.data.offerPause).to.equal('true');
             });
 
             it('offers nothing new without the flag', () => {
@@ -52,6 +54,7 @@ describe('pause offer on check-in nudges', () => {
 
                 expect(parseActions(message)).to.not.include(PushNotifications.PressActionIds.habitPause);
                 expect(message.data.notificationBody).to.not.contain('pause');
+                expect(message.data).to.not.have.property('offerPause');
             });
 
             it('never offers Pause on a roll-up, which names no single habit', () => {
@@ -64,6 +67,7 @@ describe('pause offer on check-in nudges', () => {
                 } as any, BrandVariations.HABITS);
 
                 expect(parseActions(message)).to.not.include(PushNotifications.PressActionIds.habitPause);
+                expect(message.data).to.not.have.property('offerPause');
             });
 
             it('prefers the pause body over the weekly-progress body', () => {

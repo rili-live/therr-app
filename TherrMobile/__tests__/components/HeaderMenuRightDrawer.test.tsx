@@ -51,7 +51,7 @@ const flatten = (style: any): any => {
     return style || {};
 };
 
-const renderDrawer = async (insets: { top: number; bottom: number } | null) => {
+const renderDrawer = async (insets: { top: number; bottom: number } | null, children: React.ReactNode = null) => {
     let component: any;
 
     await act(async () => {
@@ -64,7 +64,7 @@ const renderDrawer = async (insets: { top: number; bottom: number } | null) => {
                     drawerContainerStyle={{ width: '75%' }}
                     drawerBodyStyle={{ flex: 1 }}
                 >
-                    {null}
+                    {children}
                 </DrawerOverlay>
             </SafeAreaInsetsContext.Provider>
         );
@@ -106,5 +106,19 @@ describe('HeaderMenuRight drawer overlay', () => {
 
         expect(modal.props.statusBarTranslucent).toBe(true);
         expect(modal.props.navigationBarTranslucent).toBe(true);
+    });
+
+    it('puts no accessibility element around the menu, so VoiceOver can reach each row', async () => {
+        // Pressable is accessible by default, and on iOS an accessible view hides everything inside it.
+        const component = await renderDrawer({ top: 48, bottom: 24 }, React.createElement('MenuRow', { testID: 'row' }));
+        const row = component.root.findByProps({ testID: 'row' });
+        const wrappers: any[] = [];
+        for (let node = row.parent; node; node = node.parent) {
+            if (typeof node.type === 'string' && node.props?.accessible) {
+                wrappers.push(node.type);
+            }
+        }
+
+        expect(wrappers).toEqual([]);
     });
 });

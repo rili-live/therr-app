@@ -250,10 +250,6 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
   habit with no pact, have a second test account create an open pact on the same habit. Confirm a
   queued `open-pact-available:<date>` row for the first account, then that the push lands in the Habits
   app (not Therr) with the habit named in title and body. Needs `NOTIFICATION_QUEUE_WORKER_ENABLED=true`.
-- [ ] **Mobile half (niche/HABITS-general): render full open pacts.** The OpenPacts screen should call
-  `PactsService.getOpenPacts(habitGoalId, { includeFull: true })` and, on a card with `isFull`, replace
-  "Ask to join" with a disabled "Full" state (`OpenPactListingCard`). Leave the feed's sprinkle without
-  `includeFull`. Until this ships, the server keeps full pacts out of every list, as before.
 - [ ] **Read the effect after two weeks:** open-pact creations, join requests and approvals per week
   before vs after, and the `Open pact announced` log's queued/candidates ratio (prod-db +
   `main."notificationQueue"` rows of type `open-pact-available`). If announcements drive no requests,
@@ -398,8 +394,14 @@ users-service: `e9685447a` (already on `general`) and the queue-worker PR that f
   shows the generic image, the card route is falling back — check the client pod logs for a resvg
   or font load error.
 - [ ] **Confirm the two new display pushes render on a Habits handset** (`challengeJoined`,
-  `habitsReferralRewardEarned`). No click action, so the tap only opens the app. Both go through the
+  `habitsReferralRewardEarned`). Neither has a click action. Both go through the
   queue, so they need `NOTIFICATION_QUEUE_WORKER_ENABLED=true` like the rest.
+- [ ] **(2026-12-22) Check the challenge hand-offs on a handset**, once the server and web half is deployed
+  and the Habits build that reads it is on Play. (1) Have a second account join a challenge you
+  created, then tap the push: it opens that challenge, not My Habits. (2) On a phone without the app,
+  open `habits.therr.com/c/<token>`, tap "Get the app", install from that Play page and sign up: the
+  app lands on that challenge. (3) Tap the body, not the button, of a streak nudge that offers "Pause":
+  the habit opens with the pause prompt.
 - [ ] **Watch the first referral grants** — `Granted the founder unlock as a referral reward` in the
   users-service logs, and `SELECT * FROM habits.referral_rewards`. Spot-check `qualifyingUserIds` for
   obviously fake accounts in the first few. Kill switch: `HABITS_REFERRAL_REWARD_ENABLED=false`;
@@ -511,10 +513,6 @@ first App Check build reaches users, or every token is rejected and everyone lan
 - [ ] **Before applying `habits-web-adjacent.yaml`, wait for a readable result from the
   category web arm**, then `./therrads campaign apply campaigns/habits-web-adjacent.yaml
   --confirm` (creates it PAUSED) and resume it. Both need an explicit go-ahead, because they spend money.
-- [ ] **Mobile (`niche/HABITS-general`): add `pages.pacts.templates.<key>` translations** for
-  `steps10k`, `zone2Cardio`, `coldShower`, `proteinGoal`, `noAddedSugar`, `soberCurious`,
-  `morningSunlight`, `twoMinuteStart` in `es` and `fr-ca`. Until then those users see the
-  stored English names.
 - [ ] **Play listing (`niche/HABITS-general`, `/aso-listing`):** test the "bring the challenge
   you're already doing" angle in the short description and first screenshot.
 
@@ -603,7 +601,9 @@ and `fix(push): clear dead device tokens for the recipient, not the sender`.
   If it's also used as a real company account, give Play a dedicated login instead and swap the
   email in `TEST_ACCOUNT_EMAILS`. Then read the first `Test account content cleaned up` logs
   (hide-only) and set `TEST_ACCOUNT_CLEANUP_ENABLED="true"` in
-  `k8s/prod/users-service-deployment.yaml`. Deletion is permanent.
+  `k8s/prod/users-service-deployment.yaml`. Deletion is permanent, and it covers the account's
+  reactions too (#3073). Deploy reactions-service with or before users-service, or its cleanup call
+  logs a 404 every tick until it catches up.
 - [ ] **Check production for the `SpacesStore.reassign` damage** (fixed in the same change). It
   wrote the space's primary key, so look for `SELECT id, "fromUserId" FROM main.spaces WHERE id =
   '568bf5d2-8595-4fd6-95da-32cc318618d3'` (a space whose id became the super admin's user id) and
@@ -1230,6 +1230,12 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-22, /work-plan) **After websocket-service deploys, check direct messages on two
+  handsets with Friends with Habits.** (a) Both open the thread from the pact's message button and
+  send: each message appears on the other phone without leaving the screen. (b) With both
+  apps open, open the thread from the list of online connections, force-close the other phone's app,
+  then send without leaving the thread: the closed phone gets the push. Pushes are limited to one per sender every 20 minutes, so wait that out after (a), or use
+  a different sender.
 - [ ] (2026-12-21, /work-plan, #3015) **Mark the onboarding events as GA4 key events, then read the
   corrected funnel once.** In property `267810693` → Admin → Key events, mark `sign_up_complete`,
   `onboarding_complete` and `phone_verify_code_success`, and check `habit_pact_accept` is marked.
@@ -2343,6 +2349,7 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-21, /work-plan) **Measure habits.therr.com mobile LCP after the client-web deploy (#3292).** The landing page now loads Lexend at 3 weights instead of 5 and drops the scroll-driven chameleon below 640px. Run PageSpeed Insights (mobile) on `https://habits.therr.com/` and `/es` once the deploy is live, and compare LCP and CLS with the CrUX "previous 28 days" figure on the same report. Post the numbers on #3292 and close it. Also check a 390px-wide phone: the content uses the full width now that the rig no longer reserves a strip on the right.
 - [ ] (2026-12-22, /work-plan) **After the client-web deploy, check the city pages and signed-in hydration (#3538, #3556).** `curl -sI https://www.therr.com/locations/chicago-il` should be a 301 to `/locations/city/chicago-il`, and the H1 of `/locations/city/chicago-il/restaurants` should read "Restaurants in Chicago, IL" (`/es`: "Restaurantes en Chicago, IL"). Signed in, reload a space page: the console should show no React error #418 or #423. From about 2027-01-12, export Search Console for `/locations/*` and record it on #3538, with a decision on which pages get unique text. Note the deploy date there: the headings changed later than the server-rendered bodies (#3530).
 - [ ] (2026-12-22, /quality-peer-review) **A week after maps, messages, reactions and push-notifications deploy, confirm the gateway's connection resets stopped (3446a7882).** Those four services now keep idle sockets for 30s, as users-service does. In Honeycomb, count api-gateway errors containing `ECONNRESET` or `socket hang up`, by target service, for the 7 days after the deploy. Calls to maps and reactions had 44 in the week before the fix; expect close to 0. Resets clustered on the deploy itself are pods restarting, not this bug.
+- [ ] (2026-12-22, /work-plan) **After api-gateway and users-service deploy, name our SES bounce topic, then check a bounce end to end.** `POST /v1/users-service/emails/bounced` now refuses anything Amazon SNS didn't sign, but Amazon signs every customer's messages, so until the topic is named someone with their own AWS account can still turn off a user's email. (a) Read the topic ARN: SES console → the sending identity → Notifications, or `sns.topicArn` on an `SNS message verified` log line. (b) Add it as `AWS_SES_SNS_TOPIC_ARNS` (comma-separated if bounces and complaints use two topics) on api-gateway in `k8s/prod/api-gateway-service-deployment.yaml`, on `general`. (c) From the SES console, send test emails to `bounce@simulator.amazonses.com` and `complaint@simulator.amazonses.com`: each should log `SNS message verified`. `SNS message refused` with `unexpected-topic` means the ARN is wrong; `could not be verified` means the gateway can't reach `sns.<region>.amazonaws.com`. (d) Check that complaints are published to the topic at all: they were ignored in code until now, so nobody would have noticed.
 <!-- skill-followups:end -->
 
 ---
@@ -2680,9 +2687,6 @@ depend on these working correctly.
   showing
 - `therr-services/push-notifications-service/src/handlers/notifications.ts:47, 112`
   — Endpoint should accept a type parameter
-- `therr-services/websocket-service/src/handlers/messages.ts:168` — Send a
-  push notification to each user in the room (excluding sender) — DM
-  re-engagement is currently silent
 
 #### 2.1.1 Reminders timed from the user's usual check-in time (#3155)
 
@@ -2764,17 +2768,13 @@ paid campaign — whichever comes first.
 
 ### 2.3 Direct-message engagement loop
 
-The websocket service currently relies on socket presence for unread state,
-which fails on app-killed iOS — users see read state on a phone that never
-saw the message.
+Whether a DM recipient is online is now decided by the server, not by the socket id in the
+sender's payload (`getRecipientSockets` in `websocket-service/src/handlers/messages.ts`).
 
-- `therr-services/websocket-service/src/handlers/messages.ts:25, 137` —
-  RSERV-36: Derive `isUnread` from frontend message instead of socket
-  presence
-- `therr-services/websocket-service/src/handlers/rooms.ts:55` — Same
-- `therr-services/websocket-service/src/handlers/messages.ts:116, 190` —
-  RSERV-36: Emit error message to user
-- `therr-services/websocket-service/src/handlers/rooms.ts:92` — Same
+- `therr-services/websocket-service/src/handlers/messages.ts` (`sendDirectMessage`,
+  `sendForumMessage`) — RSERV-36: Emit error message to user. The clients clear the input on send
+  and have nothing to show a failure with, so this needs client work too
+- `therr-services/websocket-service/src/handlers/rooms.ts` (`joinRoom`) — Same
 
 ### 2.4 Reactions / bookmarks (engagement signals)
 
@@ -3294,14 +3294,14 @@ Mobile (`niche/HABITS-general`, branch `ccr-b8c0d541-syesje-habits-mobile`):
   App Link, so before this those links opened the app and went nowhere. A link opened signed out or
   on a cold start is stashed (`pendingChallengeToken`) and drained right after the landing reset.
 - "Your challenges" on My Habits; `ReferralRewardCard` on My Habits and the paywall.
-- `challengeJoined` taps open My Habits (the push carries no token); `habitsReferralRewardEarned` taps
-  open the paywall's owned state.
+- `challengeJoined` taps open that challenge (the push carries `joinToken`; My Habits without one);
+  `habitsReferralRewardEarned` taps open the paywall's owned state.
+- "Get the app" on `/c/<token>` puts the token in the Play install referrer, and the installed app
+  opens that challenge after sign-up (`getInstallChallengeToken`).
 - Joining creates a tracked habit, which already releases `PactOnboardingGuard` — no guard change.
 
 Still open:
 - A daily standings digest push for members (deliberately not built; see the design notes above).
-- The `challengeJoined` push carries no join token, so its tap cannot open the challenge itself.
-  Adding `joinToken` to the push payload needs a field allowlisted end to end in the push service.
 
 #### 2.7.1 Group thread for pacts and challenges — follow-up to § 2.7, lower priority (#2989)
 
@@ -3828,8 +3828,6 @@ text are both `M/D/YY, h:mma` in every locale.
 - `therr-services/push-notifications-service/src/handlers/helpers/areaLocationHelpers.ts:65`
   — Gradually reduce `tempLocationExpansionDistMeters` toward zero as users
   join (avoids stale "discovery radius" once cities densify)
-- `therr-api-gateway/src/services/users/router.ts:569` — Validate AWS SNS
-  signatures on bounce webhook
 - `main.moments` has **no foreign key on `spaceId`**, in every environment.
   `20230316132958_main.moments.js` intended to drop and re-add it with
   `onDelete('SET NULL')`, but it was written as an `async` alterTable callback,

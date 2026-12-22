@@ -246,6 +246,25 @@ describe('sendEmailAndOrPushNotification (push payload)', () => {
         expect(data.durationDays).to.equal(30);
     });
 
+    it('forwards the join token, so a "joined your challenge" tap opens the challenge', async () => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'token-1' }] as any);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, {} as any, {
+            toUserId: 'user-1',
+            locale: 'en-us',
+            type: 'challenge-joined' as any,
+            brandVariation: 'habits',
+            whiteLabelOrigin: '',
+            habitName: 'No spend',
+            joinToken: 'AbCdEf123456',
+        } as any, { shouldSendPushNotification: true, shouldSendEmail: false });
+
+        const { data } = requestStub.firstCall.args[1] as any;
+        expect(data.joinToken).to.equal('AbCdEf123456');
+    });
+
     // #3391: a tokenless push reached FCM, which rejects it ("Exactly one of topic, token or
     // condition is required"), and the push service's 502 was the most frequent push 5xx.
     it('skips the push call when the recipient has no device token for the brand', async () => {

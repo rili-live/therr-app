@@ -113,6 +113,12 @@
     web-guide, web-landing and so on), so friend invites and the challenge
     guides can be read apart.
 
+    A visitor who came for a challenge also carries its join token, as a
+    challenge parameter, so the installed app opens that challenge after sign-up
+    (TherrMobile installReferrer.ts, getInstallChallengeToken). It goes first
+    because the app stores a capped referrer, and a long campaign must not push
+    it past the cap.
+
     A separate script block from the capture above on purpose: the capture
     test runs that block with document shadowed down to document.referrer, and
     this one needs the real DOM.
@@ -127,6 +133,28 @@
             ['utmContent', 'utm_content'],
             ['utmTerm', 'utm_term']
         ];
+
+        var CHALLENGE_TOKEN = /^[A-Za-z0-9]{12}$/;
+        // Same lifetime as habits/login.hbs gives a remembered challenge.
+        var PENDING_CHALLENGE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+        // The challenge this visitor is here for: the one on screen, the one named in the
+        // sign-up link, or the one remembered when they tapped Join on the way to signing up.
+        // Read only: habits/login.hbs is what clears the remembered one.
+        function challengeToken() {
+            var onScreen = window.location.pathname.match(/^\/c\/([A-Za-z0-9]{12})\/?$/);
+            if (onScreen) { return onScreen[1]; }
+            var inLink = new URLSearchParams(window.location.search).get('challenge');
+            if (inLink && CHALLENGE_TOKEN.test(inLink)) { return inLink; }
+            try {
+                var pending = JSON.parse(window.localStorage.getItem('habitsPendingChallenge') || 'null');
+                if (pending && CHALLENGE_TOKEN.test(String(pending.token)) && typeof pending.at === 'number'
+                    && Date.now() - pending.at < PENDING_CHALLENGE_MAX_AGE_MS) {
+                    return pending.token;
+                }
+            } catch (e) { /* storage disabled or unparseable - no challenge */ }
+            return null;
+        }
 
         function storeReferrer() {
             var stored = {};
@@ -148,7 +176,8 @@
             if (!params.get('utm_campaign')) {
                 params.set('utm_campaign', surfaceCampaign(stored.landingPath || window.location.pathname));
             }
-            return params.toString();
+            var challenge = challengeToken();
+            return (challenge ? 'challenge=' + challenge + '&' : '') + params.toString();
         }
 
         // An untagged visit's install still says which page brought it: an invite
