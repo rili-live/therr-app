@@ -36,7 +36,7 @@ import {
 } from './utilities/guideContent';
 import { buildGuideSchemas } from './utilities/guideJsonLd';
 import isShareableImageUri from './utilities/isShareableImageUri';
-import { buildLocationsPagePath, resolveLocationsPagination } from './utilities/locationsPagination';
+import { buildLocationsPagePath, resolveCityShortcutPath, resolveLocationsPagination } from './utilities/locationsPagination';
 import serializeJsonLd from './utilities/serializeJsonLd';
 import { resolveSpaceCanonicalPath, spaceHasLocalizedContent } from './utilities/spaceLocaleCanonical';
 import {
@@ -3216,6 +3216,18 @@ app.use((req: any, res, next) => {
     }
 
     next();
+});
+
+// /locations/chicago-il -> /locations/city/chicago-il, before the routes below serve it as a directory page (#3538)
+app.get('/locations/:slug', (req: any, res, next) => {
+    const cityPath = resolveCityShortcutPath(req.params.slug);
+    if (!cityPath) {
+        return next();
+    }
+
+    const queryIndex = req.originalUrl.indexOf('?');
+    const query = queryIndex === -1 ? '' : req.originalUrl.slice(queryIndex);
+    return res.redirect(301, `${req.localePrefix || ''}${cityPath}${query}`);
 });
 
 // Universal routing and rendering for SEO

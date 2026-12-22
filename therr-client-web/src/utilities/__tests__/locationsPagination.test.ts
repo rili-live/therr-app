@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import { Categories, Cities } from 'therr-js-utilities/constants';
-import { buildLocationsPagePath, resolveLocationsPagination } from '../locationsPagination';
+import { buildLocationsPagePath, resolveCityShortcutPath, resolveLocationsPagination } from '../locationsPagination';
 
 const categorySlug = Object.values(Categories.CategorySlugMap)[0] as string;
 const citySlug = Cities.CitiesList[0].slug;
@@ -57,5 +57,17 @@ describe('resolveLocationsPagination', () => {
         expect(resolveLocationsPagination({ categorySlug, pageNumber: '0' }).pageNumber).toBe(1);
         expect(resolveLocationsPagination({ categorySlug: '-3' }).pageNumber).toBe(1);
         expect(resolveLocationsPagination({ categorySlug, pageNumber: 'abc' }).pageNumber).toBe(1);
+    });
+});
+
+describe('resolveCityShortcutPath', () => {
+    it('sends /locations/<city> to the city page the sitemap lists (#3538)', () => {
+        expect(resolveCityShortcutPath('chicago-il')).toBe('/locations/city/chicago-il');
+    });
+
+    it('leaves categories, page numbers and unknown slugs alone', () => {
+        ['restaurants', '18', 'cities', 'not-a-city', 'constructor', '', undefined].forEach((slug) => {
+            expect(resolveCityShortcutPath(slug)).toBeUndefined();
+        });
     });
 });

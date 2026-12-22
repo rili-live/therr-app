@@ -642,6 +642,8 @@
       "pageTitle": "Emplacements d'entreprise",
       "header1": "Répertoire des entreprises locales",
       "categoryHeading": "{category} près de chez vous",
+      "cityCategoryHeading": "{category} à {city}",
+      "cityHeading": "Entreprises locales à {city}",
       "categoryNames": {
         "restaurants": "Restaurants",
         "bars": "Bars",
