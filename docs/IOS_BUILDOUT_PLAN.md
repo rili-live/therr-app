@@ -133,7 +133,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 |---|---|---|---|---|---|---|
 | IOS-11 | #3220 | H | ☑ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | `com.therr.habits` 1.0.0 (1), installed beside Therr. Google sign-in works with its own client, and its push token is stored for `habits`/`ios` (simulator, 2026-12-16) |
 | IOS-12 | #3221 | G | ◐ | push half: any + decision; check: device | IOS-11; push half: a Habits iOS build with testers | Done 2026-12-16, safe to deploy at any time: users-service accepts Apple sign-in from `com.therr.habits`, and habits.therr.com serves its own association file. **On hold (user, 2026-12-16):** the Habits APNs topic, its brand → bundle-id manifest (**decision**) and the guard test |
-| IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
+| IOS-13 | #3222 | H | ◐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS. Built and walked 2026-12-22, all four acceptance checks met. Left: onboarding and account deletion with a throwaway account, and a partner seeing a proof photo |
 
 ### Phase 2b: iOS parity features
 
@@ -240,11 +240,13 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-15 | `Podfile.lock`: AppAuth, GoogleSignIn, GTMAppAuth | None printed; `pod install` on a clean machine changed three checksums with no version change | Their maintainers marked them deprecated on CocoaPods, which edits the published podspec. A Mac that cached the old one keeps writing the old checksum. Refreshed with `npm run ios:pod:update`; do that when a checksum flips back and forth between machines. The newest versions are deprecated too, so later releases of Google sign-in may not come through CocoaPods | IOS-10 |
 | 2026-12-16 | CocoaPods registry | None | It became read-only on 2026-12-02, so pods are frozen at the versions published by then. Existing versions still install. Google sign-in and Firebase now release through Swift Package Manager only: #3526 | IOS-10 |
 | 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
+| 2026-12-22 | Habits Debug build | None | Built first time after `npm install` and `pod install` on the niche branch, with no native fix and no lockfile change | IOS-13 |
+| 2026-12-22 | Local backend: `users-service` container | None in the app; a proof photo was saved as hidden from the pact | The container's webpack watcher had been killed on 2026-12-10 while the service kept serving that build. If the app and the backend disagree, compare the date of `build/server.js` first. `npm run build:dev` in the service rebuilds it and nodemon restarts it | IOS-13 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
 Therr Debug on iPhone 17 (Dynamic Island) and iPhone SE (3rd gen), iOS 26.2, against the local
-stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats this list for Habits.
+stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats this list for Habits (next section).
 
 | Area | Result | Notes |
 |---|---|---|
@@ -265,6 +267,33 @@ library deprecations, listed in `LogBox.ignoreLogs` in `App.tsx`.
 
 Not covered: syncing contacts after allowing it, the map after denying location (in #3409), the
 event form past its group-role check, and iPad.
+
+## Habits simulator smoke test (IOS-13, 2026-12-22)
+
+Habits Debug (`com.therr.habits`) on iPhone 17 and iPhone SE (3rd gen), iOS 26.2, against the
+local stack, signed in as two seed users who share a pact. The side menu fix is `ef06cb494` on
+`general`. The rest are on `niche/HABITS-general`: `6d9d0e652`, `a97b358fb`, `b3b99bcff` and
+`48c9ee49b`.
+
+| Area | Result | Notes |
+|---|---|---|
+| Check-in, streak, pact | pass | Create from a template, invite, accept, check in on both sides, streak and celebrations. After the backend rebuild (§ Build log), check-in and the proof photo were repeated; create, invite and accept were not |
+| Proof photo | pass | Library, cropper, upload, content check, shared with the pact. Not seen on the partner's phone yet. Choosing a library photo still asks for the camera: #3409 |
+| Billing | pass after fixes | iOS has no store, so the paywall, the free-limit screen and the upgrade nudge no longer offer a purchase. IOS-14 decides what replaces it |
+| Widget, install referrer, App Check | pass | No entry point; no-ops in code |
+| Splash | pass | The logo keeps its size and place from launch screen to app |
+| Safe areas, status bar | pass | Both phones; light on both, dark on the SE. Retro not tried |
+| Keyboard | pass after fixes | Save and Cancel were behind the keyboard on the note form. Typing was not tested: the tool driving the simulator could not type |
+| Dashboard | pass after fixes | An empty strip stayed above the first card after a celebration |
+| Permissions | pass | Notifications, camera and photos ask with the Habits name and text |
+| Orientation | pass | Stays portrait on the SE |
+| Companion, journal, feed, friends, settings | pass | Account deletion is reachable from Settings; not run |
+| VoiceOver | partly checked | The side menu was one unlabelled element, and the buttons inside habit and pact cards were unreachable; both fixed. For IOS-08 with real VoiceOver: the accessibility tree is sometimes empty after navigating, although the views' own flags are correct; and links inside a sentence (Settings, "Manage Account") did nothing when activated |
+
+Not covered: onboarding and account deletion (they need a throwaway account signed in by hand),
+and claiming a pact from a link, which needs universal links. `ClaimPactLanding` is a web screen;
+the app claims in `Layout.tsx`. Habits has no local reminders to test: they are server pushes, so
+they belong to IOS-09.
 
 ## Decisions
 
