@@ -1,11 +1,11 @@
-Friends with Habits es la app de hábitos para hacer con un amigo. Hacen un pacto, cada uno hace su registro con una foto o una nota y comparten una sola racha, así alguien que te importa ve cuando cumples.
+Friends with Habits es la app de hábitos para hacer con un amigo. Hacen un pacto, cada uno hace su registro y comparten una sola racha, así alguien que te importa ve cuando cumples.
 
 La mayoría de las apps de hábitos están hechas para una sola persona, y eso hace fácil rendirse sin que nadie se entere. Aquí, alguien se entera.
 
 CÓMO FUNCIONA UN PACTO
 1. Elige un hábito (hacer ejercicio, leer, meditar, estudiar un idioma) y con qué frecuencia: todos los días, algunas veces por semana o en días fijos.
 2. Invita a un amigo a ser tu compañero de pacto. Si todavía no tiene la app, tu enlace de invitación lo guía paso a paso. ¿No tienes a quién invitar? Te emparejamos con alguien que empieza el mismo hábito.
-3. Haz tu registro con una foto o una nota corta como prueba. Tu compañero ve tu registro y tú ves el suyo.
+3. Haz tu registro con un toque y, si quieres, agrega una foto o una nota corta como prueba. Tu compañero ve tu registro y tú ves el suyo.
 4. Mantengan viva la racha juntos. La racha es compartida: si alguien falla un día, la pierden los dos.
 
 CÓMO EMPEZAR
@@ -32,7 +32,7 @@ PASE DE FUNDADOR, HASTA EL 31 DE ENERO DE 2027
 QUÉ INCLUYE
 • Pactos con tu compañero de pacto, para hábitos diarios o semanales
 • Compañeros de pacto y pactos abiertos, para cuando tus amigos todavía no usan la app
-• Registros con foto o nota como prueba
+• Registros con un toque, con foto o nota opcional como prueba
 • Rachas compartidas con hitos por alcanzar
 • Recordatorios diarios de hábitos y recordatorios de racha por la noche
 • Envía un recordatorio a tu compañero si todavía no hizo su registro
