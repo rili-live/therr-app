@@ -14,6 +14,10 @@ import {
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
+// The current time as ISO 8601 UTC text, e.g. 2026-12-01T18:32:09.123Z: the same shape as `toISOString()`.
+// `now()::text` gives "2026-12-01 18:32:09.123456+00", which Hermes (the mobile JS engine) parses as an invalid date.
+const NOW_ISO_SQL = 'to_char(now() AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"\')';
+
 // Shared brand-membership predicate. main.users is identity-shared (no brand column);
 // enrollment lives in the brandVariations JSONB array, e.g. [{ brand: 'habits', ... }].
 // The @> containment check is backed by the GIN index added in brandVariations_v2.
@@ -925,6 +929,7 @@ export default class UsersStore {
     // Uses a single JSONB statement so concurrent logins from different brands cannot lose entries.
     // - If an entry for the brand exists, bump its lastSeenAt.
     // - Otherwise append a new entry with firstSeenAt = lastSeenAt = now() and isActive = true.
+    // Dates are ISO 8601, as signup writes them. `now()::text` is not, and Hermes cannot parse it.
     upsertBrandVariation(userId: string, brand: string) {
         if (!userId || !brand) return Promise.resolve();
         const queryString = knexBuilder
@@ -937,7 +942,7 @@ export default class UsersStore {
                     THEN (
                         SELECT jsonb_agg(
                             CASE WHEN elem->>'brand' = ?
-                                THEN jsonb_set(elem, '{lastSeenAt}', to_jsonb(now()::text))
+                                THEN jsonb_set(elem, '{lastSeenAt}', to_jsonb(${NOW_ISO_SQL}))
                                 ELSE elem
                             END
                         )
@@ -946,8 +951,8 @@ export default class UsersStore {
                     ELSE "brandVariations" || jsonb_build_array(
                         jsonb_build_object(
                             'brand', ?::text,
-                            'firstSeenAt', now()::text,
-                            'lastSeenAt', now()::text,
+                            'firstSeenAt', ${NOW_ISO_SQL},
+                            'lastSeenAt', ${NOW_ISO_SQL},
                             'isActive', true
                         )
                     )
