@@ -47,6 +47,22 @@ describe('open pact push copy', () => {
         expect(message.notification.body).to.contain('Morning run');
     });
 
+    // The sender does not know the phone type, and nothing is for sale on iOS (#3223), so an
+    // approval held at the free limit may not tell anyone to upgrade.
+    describe('an approval held at the free limit', () => {
+        ['awaitingCapacity', 'awaitingCapacityStartLimit'].forEach((pactJoinApprovedReason) => {
+            ['en-us', 'es', 'fr-ca'].forEach((userLocale) => {
+                it(`names who and what, and sells nothing (${pactJoinApprovedReason}, ${userLocale})`, () => {
+                    const { body } = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason }).notification;
+
+                    expect(body).to.contain('sam_runs').and.to.contain('Morning run');
+                    expect(body).to.not.match(/\{\w+\}/);
+                    expect(body).to.not.match(/upgrade|mejora tu plan|version supérieure|Plus/);
+                });
+            });
+        });
+    });
+
     // A handed-off pact (users-service helpers/openPactHandoff.ts) has nobody who said yes, so the
     // ordinary "{creator} let you into their pact" would credit the person who went quiet.
     describe('an open pact handed off by the digest', () => {

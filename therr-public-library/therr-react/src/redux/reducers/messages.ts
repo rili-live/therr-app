@@ -14,9 +14,10 @@ const initialState: IMessagesState = {
 };
 
 // Socket messages carry `time` as text formatted in the server's zone (UTC) and, from current servers,
-// the raw `createdAt`. Show the reader's local time when the raw value is there (#3411).
+// the raw `createdAt`. Show the reader's local time when the raw value is there (#3411), and keep it as
+// `createdAtUnformatted`, the name loaded messages use, so screens can format it in the reader's locale.
 const withLocalTime = (message: any) => (message?.createdAt
-    ? { ...message, time: formatMessageTime(message.createdAt, message.time) }
+    ? { ...message, time: formatMessageTime(message.createdAt, message.time), createdAtUnformatted: message.createdAt }
     : message);
 
 const messages = produce((draft: IMessagesState, action: any) => {

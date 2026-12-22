@@ -234,8 +234,8 @@
       "titleBuddyMatched": "¡Ya tienes compañero de pacto!",
       "bodyBuddyMatched": "{userName} también empezó {habitName} y ahora están emparejados. Salúdale en el chat del pacto y registra tu progreso hoy.",
       "titleAwaitingCapacity": "Te aprobaron: falta un paso",
-      "bodyAwaitingCapacity": "{userName} aceptó tu solicitud para su pacto de {habitName}. Llegaste a tu límite de hábitos gratis: mejora tu plan o archiva un hábito y luego acepta la invitación para unirte.",
-      "bodyAwaitingCapacityStartLimit": "{userName} aceptó tu solicitud para su pacto de {habitName}. Ya usaste tus inicios de hábitos gratis por ahora: mejora tu plan y luego acepta la invitación para unirte."
+      "bodyAwaitingCapacity": "{userName} aceptó tu solicitud para su pacto de {habitName}. Llegaste a tu límite de hábitos gratis: archiva un hábito y luego acepta la invitación para unirte.",
+      "bodyAwaitingCapacityStartLimit": "{userName} aceptó tu solicitud para su pacto de {habitName}. Ya usaste tus inicios de hábitos gratis por ahora. Tu invitación está guardada: ábrela para ver cómo unirte."
     },
     "openPactSuggestion": {
       "title": "¿Sigues esperando a un compañero?",
