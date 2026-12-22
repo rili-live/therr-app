@@ -11,6 +11,7 @@ export interface IDirectMsg {
     fromUserImgSrc: string;
     text: string;
     time: string;
+    createdAtUnformatted?: string; // raw timestamp; absent from older servers and older cached messages
     isAnnouncement?: boolean;
     isFirstMessage?: boolean;
     // One per person, in first-reacted order. Absent on messages that arrived over the socket,
@@ -23,6 +24,7 @@ export interface IForumMsg {
     fromUserName: string;
     fromUserImgSrc: string;
     time: string;
+    createdAtUnformatted?: string; // raw timestamp; absent from older servers and older cached messages
     text: string;
     isAnnouncement?: boolean;
 }
