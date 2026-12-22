@@ -1,12 +1,13 @@
 import React, { useEffect } from 'react';
 import { connect } from 'react-redux';
-import { View, Text, ImageProps, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Image, ImageProps, Pressable, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '../components/BaseButton';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import 'react-native-gesture-handler';
 import { IUserState } from 'therr-react/types';
+import { BrandVariations } from 'therr-js-utilities/constants';
 import { bindActionCreators } from 'redux';
 import { buildStyles } from '../styles';
 import { buildStyles as buildFTUIStyles } from '../styles/first-time-ui';
@@ -27,6 +28,8 @@ import background1 from '../assets/landing-jungle.webp';
 import background2 from '../assets/landing-tree.webp';
 import background3 from '../assets/landing-chameleon.webp';
 import { useSwipe } from '../hooks/useSwipe';
+import LandingExplainer from '../components/Habits/LandingExplainer';
+import { CURRENT_BRAND_VARIATION } from '../config/brandConfig';
 
 // const { width: viewportWidth } = Dimensions.get('window');
 
@@ -70,6 +73,15 @@ const FadeInBackgroundImage: React.FC<FadeInBackgroundImageProps> = ({ opacity, 
 };
 
 const landingStyles = StyleSheet.create({
+    explainerContainer: {
+        flex: 1,
+        width: '100%',
+    },
+    explainerBackground: {
+        ...StyleSheet.absoluteFill,
+        width: '100%',
+        height: '100%',
+    },
     signInLinkTitle: {
         color: 'white',
         fontSize: 15,
@@ -282,6 +294,11 @@ class LandingComponent extends React.Component<ILandingProps, ILandingState> {
         this.navTo('Login');
     };
 
+    onCreateAccountPress = () => {
+        logEvent(getAnalytics(), 'landing_create_account_click').catch((err) => console.log(err));
+        this.navTo('Register');
+    };
+
     prevBackground = () => {
         const { backgroundIndex } = this.state;
         if (backgroundIndex === 1) {
@@ -332,7 +349,28 @@ class LandingComponent extends React.Component<ILandingProps, ILandingState> {
         }
     };
 
+    /** Friends with Habits: one explainer screen instead of the carousel (#3117). */
+    renderHabitsExplainer = () => (
+        <>
+            <BaseStatusBar therrThemeName={'dark'}/>
+            <View style={landingStyles.explainerContainer}>
+                <Image source={background3} resizeMode="cover" style={landingStyles.explainerBackground} accessible={false} />
+                <BackgroundOverlay themeFTUI={this.themeFTUI} />
+                <LandingExplainer
+                    onCreateAccountPress={this.onCreateAccountPress}
+                    onSignInPress={this.onSignInPress}
+                    translate={this.translate}
+                    themeForms={this.themeForms}
+                />
+            </View>
+        </>
+    );
+
     render() {
+        if (CURRENT_BRAND_VARIATION === BrandVariations.HABITS) {
+            return this.renderHabitsExplainer();
+        }
+
         const { backgroundIndex, backgroundText, backgroundButtonText } = this.state;
         let onButtonPress = (e) => {
             e?.preventDefault();
@@ -394,5 +432,7 @@ class LandingComponent extends React.Component<ILandingProps, ILandingState> {
         );
     }
 }
+
+export { LandingComponent };
 
 export default connect(mapStateToProps, mapDispatchToProps)(LandingComponent);
