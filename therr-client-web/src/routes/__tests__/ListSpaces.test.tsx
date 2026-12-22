@@ -445,4 +445,71 @@ describe('ListSpaces', () => {
             expect(navigateBetween({ categorySlug: 'shops' }, { categorySlug: 'shops' })).not.toHaveBeenCalled();
         });
     });
+
+    describe('landing heading and browser title', () => {
+        const translate = (key: string, params?: any) => (params ? `${key}|${Object.values(params).join('|')}` : key);
+        const restaurants = 'pages.spaces.categoryNames.restaurants';
+
+        it.each([
+            [{ citySlug: 'chicago-il', categorySlug: 'restaurants' }, `pages.spaces.cityCategoryHeading|${restaurants}|Chicago, IL`],
+            [{ citySlug: 'chicago-il', categorySlug: '2' }, 'pages.spaces.cityHeading|Chicago, IL'],
+            [{ categorySlug: 'restaurants' }, `pages.spaces.categoryHeading|${restaurants}`],
+        ])('names what %j lists (#3538)', (routeParams, heading) => {
+            const instance = buildInstance({ routeParams, translate });
+            instance.updateDocumentTitle();
+
+            expect(instance.getLandingHeading()).toBe(heading);
+            expect(document.title).toBe(`${heading} | Therr`);
+        });
+
+        it('has no landing heading on the whole directory', () => {
+            const instance = buildInstance({ routeParams: { categorySlug: '18' }, translate });
+            instance.updateDocumentTitle();
+
+            expect(instance.getLandingHeading()).toBeUndefined();
+            expect(document.title).toBe('Therr | pages.spaces.pageTitle');
+        });
+
+        it('updates the title when only the city changes', () => {
+            const instance = buildInstance({ routeParams: { citySlug: 'denver-co', categorySlug: 'bars' }, translate });
+            instance.componentDidUpdate({
+                ...instance.props, routeParams: { citySlug: 'chicago-il', categorySlug: 'bars' },
+            } as any);
+
+            expect(document.title).toContain('Denver, CO');
+        });
+    });
+
+    describe('updateSearchUrl', () => {
+        const searchFrom = (routeParams: Record<string, string>, state: Record<string, any>) => {
+            const instance = buildInstance({ routeParams });
+            Object.assign((instance as any).state, state);
+            instance.updateSearchUrl();
+            return mockNavigate.mock.calls[0][0];
+        };
+        const text = { searchQuery: 'pizza' };
+        const coords = { searchLat: 42, searchLng: -83 };
+
+        it('starts a search from a numbered page over at page 1 (#3538)', () => {
+            expect(searchFrom({ categorySlug: '18' }, text)).toBe('/locations?q=pizza');
+        });
+
+        it('starts over at page 1 of a category', () => {
+            expect(searchFrom({ categorySlug: 'shops', pageNumber: '3' }, text)).toBe('/locations/shops?q=pizza');
+        });
+
+        it('keeps a text search in the city, on the list rather than the city guide', () => {
+            expect(searchFrom({ citySlug: 'chicago-il', categorySlug: '2' }, text)).toBe('/locations/city/chicago-il/1?q=pizza');
+            mockNavigate.mockClear();
+            expect(searchFrom({ citySlug: 'chicago-il', categorySlug: 'bars', pageNumber: '2' }, text))
+                .toBe('/locations/city/chicago-il/bars?q=pizza');
+        });
+
+        it('leaves the city once the search has its own coordinates', () => {
+            expect(searchFrom({ citySlug: 'chicago-il', categorySlug: '2' }, coords)).toBe('/locations?lat=42.0000&lng=-83.0000');
+            mockNavigate.mockClear();
+            expect(searchFrom({ citySlug: 'chicago-il', categorySlug: 'bars' }, coords))
+                .toBe('/locations/bars?lat=42.0000&lng=-83.0000');
+        });
+    });
 });

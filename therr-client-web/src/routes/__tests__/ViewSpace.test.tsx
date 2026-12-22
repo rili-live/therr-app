@@ -176,6 +176,32 @@ describe('ViewSpace', () => {
     });
 
     // =========================================================================
+    // Pending review after sign-in
+    // =========================================================================
+    describe('restorePendingReview', () => {
+        const pending = JSON.stringify({ spaceId: 'space-123', rating: 4, message: 'Great tacos' });
+
+        beforeEach(() => sessionStorage.setItem('pendingSpaceReview', pending));
+        afterEach(() => sessionStorage.clear());
+
+        it('restores the draft once the signed-in user replaces the server\'s signed-out one (#3556)', () => {
+            const instance = buildInstance({ user: { isAuthenticated: true } });
+            const setState = jest.spyOn(instance, 'setState').mockImplementation(() => undefined);
+            instance.componentDidUpdate({ ...instance.props, user: {} } as any);
+
+            expect(setState).toHaveBeenCalledWith({ reviewRating: 4, reviewMessage: 'Great tacos' });
+            expect(sessionStorage.getItem('pendingSpaceReview')).toBeNull();
+        });
+
+        it('keeps the draft while signed out', () => {
+            const instance = buildInstance();
+            instance.componentDidUpdate(instance.props);
+
+            expect(sessionStorage.getItem('pendingSpaceReview')).toBe(pending);
+        });
+    });
+
+    // =========================================================================
     // Bookmark
     // =========================================================================
     describe('handleBookmarkPress', () => {
