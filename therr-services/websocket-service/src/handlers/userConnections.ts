@@ -156,6 +156,12 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
                     },
                 },
             }, socket, decodedAuthenticationToken).then(({ data: notification }) => {
+                // users-service creates no row when a test account would notify a real user (#3073), and
+                // answers with an empty message. Relaying that would show a blank notification.
+                if (!notification?.id) {
+                    return notification;
+                }
+
                 socket.to(requestingSocketId).emit(SOCKET_MIDDLEWARE_ACTION, { // To user who sent request
                     type: SocketServerActionTypes.NOTIFICATION_CREATED,
                     data: notification,

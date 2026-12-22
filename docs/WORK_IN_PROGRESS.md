@@ -603,7 +603,9 @@ and `fix(push): clear dead device tokens for the recipient, not the sender`.
   If it's also used as a real company account, give Play a dedicated login instead and swap the
   email in `TEST_ACCOUNT_EMAILS`. Then read the first `Test account content cleaned up` logs
   (hide-only) and set `TEST_ACCOUNT_CLEANUP_ENABLED="true"` in
-  `k8s/prod/users-service-deployment.yaml`. Deletion is permanent.
+  `k8s/prod/users-service-deployment.yaml`. Deletion is permanent, and it covers the account's
+  reactions too (#3073). Deploy reactions-service with or before users-service, or its cleanup call
+  logs a 404 every tick until it catches up.
 - [ ] **Check production for the `SpacesStore.reassign` damage** (fixed in the same change). It
   wrote the space's primary key, so look for `SELECT id, "fromUserId" FROM main.spaces WHERE id =
   '568bf5d2-8595-4fd6-95da-32cc318618d3'` (a space whose id became the super admin's user id) and

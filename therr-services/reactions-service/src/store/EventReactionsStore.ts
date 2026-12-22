@@ -169,4 +169,19 @@ export default class EventReactionsStore {
 
         return this.db.write.query(queryString).then((response) => response.rows);
     }
+
+    /**
+     * Test account cleanup (DELETE /test-account-content, driven by users-service's
+     * testAccountCleanupWorker). Ages rows by `updatedAt`, not `createdAt`: a like is written onto the
+     * row created when the content was first shown, so a reviewer's minute-old like can sit on an old row.
+     */
+    deleteTestAccountContent(userId: string, updatedBefore: Date): Promise<number> {
+        const queryString = knexBuilder.delete()
+            .from(EVENT_REACTIONS_TABLE_NAME)
+            .where({ userId })
+            .andWhere('updatedAt', '<', updatedBefore)
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rowCount || 0);
+    }
 }

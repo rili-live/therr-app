@@ -12,7 +12,7 @@ import {
 } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { verifyPhoneVerificationToken } from 'therr-js-utilities/phone-verification-token';
-import { getBrandContext, parseHeaders } from 'therr-js-utilities/http';
+import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import { internalRestRequest } from 'therr-js-utilities/internal-rest-request';
 import handleHttpError from '../utilities/handleHttpError';
 import * as globalConfig from '../../../../global-config';
@@ -633,6 +633,7 @@ const searchUsers: RequestHandler = (req: any, res: any) => {
     // filter on brandVariations enrollment. getBrandContext defaults to THERR for legacy
     // tokens with no x-brand-variation header, matching the column's default membership.
     const { brandVariation } = getBrandContext(req.headers);
+    const hideTestAccounts = !isTestAccount(req.headers);
 
     const {
         ids,
@@ -654,6 +655,7 @@ const searchUsers: RequestHandler = (req: any, res: any) => {
                 // cross-brand accounts (contact-matched Therr users showing inside Habits) even
                 // though the primary searchUsers results are already brand-scoped.
                 brandVariation,
+                hideTestAccounts,
             }))
         : Promise.resolve([]);
 
@@ -665,6 +667,7 @@ const searchUsers: RequestHandler = (req: any, res: any) => {
         limit: actualLimit,
         offset: actualOffset,
         brandVariation,
+        hideTestAccounts,
     }, true, true);
 
     return Promise.all([mightKnowPromise, searchPromise])
@@ -696,6 +699,7 @@ const searchUserPairings: RequestHandler = (req: any, res: any) => {
     // discovery surface, so without the filter a niche dashboard pairs its users with
     // accounts from another brand. getBrandContext defaults to THERR for legacy tokens.
     const { brandVariation } = getBrandContext(req.headers);
+    const hideTestAccounts = !isTestAccount(req.headers);
 
     // TODO: Implement prediction algorithm to find users relevant to the requesting user
 
@@ -717,6 +721,7 @@ const searchUserPairings: RequestHandler = (req: any, res: any) => {
         limit: actualLimit,
         offset: actualOffset,
         brandVariation,
+        hideTestAccounts,
     })
         .then((results) => {
             res.status(200).send({
