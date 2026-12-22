@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-    AppState, AppStateStatus, BackHandler, View, Text, Pressable,
+    AppState, AppStateStatus, BackHandler, Platform, View, Text, Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
@@ -218,6 +218,8 @@ export interface IHabitsDashboardProps extends IStoreProps {
 
 interface IHabitsDashboardState {
     isRefreshing: boolean;
+    /** The running refresh was started by pulling the list down (see `handlePullToRefresh`). */
+    isPullRefresh: boolean;
     /**
      * Whether the first fetch has settled. Distinct from `isRefreshing`, which is also true
      * during a pull-to-refresh — where the empty state should stay put rather than flicker
@@ -387,6 +389,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
 
         this.state = {
             isRefreshing: false,
+            isPullRefresh: false,
             hasFetched: false,
             activeTab: normalizeInitialTab(props.route?.params?.initialTab),
             checkinLoadingIds: new Set(),
@@ -937,6 +940,16 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     isOnboardingBypassed = (): boolean => !!this.props.route?.params?.initialTab
         && normalizeInitialTab(this.props.route.params.initialTab) === 'pacts';
 
+    /**
+     * iOS shows the pull-to-refresh spinner only for a pull. Focus refreshes too, and when one
+     * settles while the screen above is still sliding away, UIRefreshControl keeps the space it
+     * made for its spinner: an empty strip above the first row until the next refresh.
+     */
+    handlePullToRefresh = () => {
+        this.setState({ isPullRefresh: true });
+        this.handleRefresh();
+    };
+
     handleRefresh = () => {
         const {
             getUserGoals, getTodayCheckins, getActiveStreaks, getActivePacts, getUserPacts,
@@ -984,7 +997,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             getUserHabitEligibility().catch(() => {}),
         ]).finally(() => {
             if (!this.isUnmounted) {
-                this.setState({ isRefreshing: false, hasFetched: true });
+                this.setState({ isRefreshing: false, isPullRefresh: false, hasFetched: true });
             }
         });
     };
@@ -2905,7 +2918,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     render() {
         const { navigation, user } = this.props;
         const {
-            isRefreshing, hasFetched, pactIdPendingDecline,
+            isRefreshing, isPullRefresh, hasFetched, pactIdPendingDecline,
             checkinLoadingIds, respondingPactId, renewingPactId, nudgingPactId,
             awaitingActionGoalId, habitPendingArchive, companionHopSignal, companionDanceSignal,
         } = this.state;
@@ -3005,8 +3018,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         ListFooterComponent={this.renderListFooter}
                         refreshControl={
                             <RefreshControl
-                                refreshing={isRefreshing}
-                                onRefresh={this.handleRefresh}
+                                refreshing={isRefreshing && (isPullRefresh || Platform.OS !== 'ios')}
+                                onRefresh={this.handlePullToRefresh}
                             />
                         }
                         contentContainerStyle={this.themeHabits.styles.pactsListContent}

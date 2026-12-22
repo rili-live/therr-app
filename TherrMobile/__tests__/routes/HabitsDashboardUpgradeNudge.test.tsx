@@ -269,3 +269,18 @@ describe('habits dashboard — capacity nudge', () => {
         expect(props.getPremiumOffer).not.toHaveBeenCalled();
     });
 });
+
+describe('HabitsDashboard — pull-to-refresh state', () => {
+    it('marks only a pull as one, so a focus refresh never opens the iOS spinner gap', async () => {
+        const { instance } = buildInstance();
+
+        instance.handleRefresh();
+        expect(instance.state).toMatchObject({ isRefreshing: true, isPullRefresh: false });
+        await new Promise((resolve) => { setImmediate(() => resolve(null)); });
+
+        instance.handlePullToRefresh();
+        expect(instance.state).toMatchObject({ isRefreshing: true, isPullRefresh: true });
+        await new Promise((resolve) => { setImmediate(() => resolve(null)); });
+        expect(instance.state).toMatchObject({ isRefreshing: false, isPullRefresh: false });
+    });
+});
