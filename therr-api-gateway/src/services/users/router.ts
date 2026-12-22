@@ -5,6 +5,7 @@ import { AccessLevels } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import * as globalConfig from '../../../../global-config';
 import authenticateOptional from '../../middleware/authenticateOptional';
+import authenticateSnsMessage from '../../middleware/authenticateSnsMessage';
 import handleServiceRequest from '../../middleware/handleServiceRequest';
 import {
     blacklistToken,
@@ -788,8 +789,8 @@ usersServiceRouter.get('/metrics/:contentUserId', validate, handleServiceRequest
 }));
 
 // Emails
-// TODO: Validate with SNS https://gist.github.com/NEbere/97d53274aa186bd2e69ba774f0afad39
-usersServiceRouter.post('/emails/bounced', validate, handleServiceRequest({
+// Public, so the SNS signature is the only thing separating AWS from anyone else
+usersServiceRouter.post('/emails/bounced', authenticateSnsMessage, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));

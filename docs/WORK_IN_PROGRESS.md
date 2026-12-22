@@ -250,10 +250,6 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
   habit with no pact, have a second test account create an open pact on the same habit. Confirm a
   queued `open-pact-available:<date>` row for the first account, then that the push lands in the Habits
   app (not Therr) with the habit named in title and body. Needs `NOTIFICATION_QUEUE_WORKER_ENABLED=true`.
-- [ ] **Mobile half (niche/HABITS-general): render full open pacts.** The OpenPacts screen should call
-  `PactsService.getOpenPacts(habitGoalId, { includeFull: true })` and, on a card with `isFull`, replace
-  "Ask to join" with a disabled "Full" state (`OpenPactListingCard`). Leave the feed's sprinkle without
-  `includeFull`. Until this ships, the server keeps full pacts out of every list, as before.
 - [ ] **Read the effect after two weeks:** open-pact creations, join requests and approvals per week
   before vs after, and the `Open pact announced` log's queued/candidates ratio (prod-db +
   `main."notificationQueue"` rows of type `open-pact-available`). If announcements drive no requests,
@@ -511,10 +507,6 @@ first App Check build reaches users, or every token is rejected and everyone lan
 - [ ] **Before applying `habits-web-adjacent.yaml`, wait for a readable result from the
   category web arm**, then `./therrads campaign apply campaigns/habits-web-adjacent.yaml
   --confirm` (creates it PAUSED) and resume it. Both need an explicit go-ahead, because they spend money.
-- [ ] **Mobile (`niche/HABITS-general`): add `pages.pacts.templates.<key>` translations** for
-  `steps10k`, `zone2Cardio`, `coldShower`, `proteinGoal`, `noAddedSugar`, `soberCurious`,
-  `morningSunlight`, `twoMinuteStart` in `es` and `fr-ca`. Until then those users see the
-  stored English names.
 - [ ] **Play listing (`niche/HABITS-general`, `/aso-listing`):** test the "bring the challenge
   you're already doing" angle in the short description and first screenshot.
 
@@ -2345,6 +2337,7 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-21, /work-plan) **Measure habits.therr.com mobile LCP after the client-web deploy (#3292).** The landing page now loads Lexend at 3 weights instead of 5 and drops the scroll-driven chameleon below 640px. Run PageSpeed Insights (mobile) on `https://habits.therr.com/` and `/es` once the deploy is live, and compare LCP and CLS with the CrUX "previous 28 days" figure on the same report. Post the numbers on #3292 and close it. Also check a 390px-wide phone: the content uses the full width now that the rig no longer reserves a strip on the right.
 - [ ] (2026-12-22, /work-plan) **After the client-web deploy, check the city pages and signed-in hydration (#3538, #3556).** `curl -sI https://www.therr.com/locations/chicago-il` should be a 301 to `/locations/city/chicago-il`, and the H1 of `/locations/city/chicago-il/restaurants` should read "Restaurants in Chicago, IL" (`/es`: "Restaurantes en Chicago, IL"). Signed in, reload a space page: the console should show no React error #418 or #423. From about 2027-01-12, export Search Console for `/locations/*` and record it on #3538, with a decision on which pages get unique text. Note the deploy date there: the headings changed later than the server-rendered bodies (#3530).
 - [ ] (2026-12-22, /quality-peer-review) **A week after maps, messages, reactions and push-notifications deploy, confirm the gateway's connection resets stopped (3446a7882).** Those four services now keep idle sockets for 30s, as users-service does. In Honeycomb, count api-gateway errors containing `ECONNRESET` or `socket hang up`, by target service, for the 7 days after the deploy. Calls to maps and reactions had 44 in the week before the fix; expect close to 0. Resets clustered on the deploy itself are pods restarting, not this bug.
+- [ ] (2026-12-22, /work-plan) **After api-gateway and users-service deploy, name our SES bounce topic, then check a bounce end to end.** `POST /v1/users-service/emails/bounced` now refuses anything Amazon SNS didn't sign, but Amazon signs every customer's messages, so until the topic is named someone with their own AWS account can still turn off a user's email. (a) Read the topic ARN: SES console → the sending identity → Notifications, or `sns.topicArn` on an `SNS message verified` log line. (b) Add it as `AWS_SES_SNS_TOPIC_ARNS` (comma-separated if bounces and complaints use two topics) on api-gateway in `k8s/prod/api-gateway-service-deployment.yaml`, on `general`. (c) From the SES console, send test emails to `bounce@simulator.amazonses.com` and `complaint@simulator.amazonses.com`: each should log `SNS message verified`. `SNS message refused` with `unexpected-topic` means the ARN is wrong; `could not be verified` means the gateway can't reach `sns.<region>.amazonaws.com`. (d) Check that complaints are published to the topic at all: they were ignored in code until now, so nobody would have noticed.
 <!-- skill-followups:end -->
 
 ---
@@ -3830,8 +3823,6 @@ text are both `M/D/YY, h:mma` in every locale.
 - `therr-services/push-notifications-service/src/handlers/helpers/areaLocationHelpers.ts:65`
   — Gradually reduce `tempLocationExpansionDistMeters` toward zero as users
   join (avoids stale "discovery radius" once cities densify)
-- `therr-api-gateway/src/services/users/router.ts:569` — Validate AWS SNS
-  signatures on bounce webhook
 - `main.moments` has **no foreign key on `spaceId`**, in every environment.
   `20230316132958_main.moments.js` intended to drop and re-add it with
   `onDelete('SET NULL')`, but it was written as an `async` alterTable callback,
