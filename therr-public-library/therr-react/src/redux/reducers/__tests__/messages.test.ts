@@ -207,6 +207,20 @@ describe('messages reducer', () => {
         });
     });
 
+    it('keeps the raw timestamp of live messages, so screens can format it in the reader\'s locale (#3411)', () => {
+        const createdAt = '2026-12-10T04:32:00.000Z';
+        const dm = reducer(initialState, {
+            type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
+            data: { contextUserId: 'user1', message: { key: 'dm1', time: '12/10/26, 4:32am', createdAt } },
+        });
+        const forum = reducer(initialState, {
+            type: SocketServerActionTypes.SEND_MESSAGE,
+            data: { roomId: 'room1', message: { key: 'msg1', time: '12/10/26, 4:32am', createdAt } },
+        });
+        expect(dm.dms.user1[0].createdAtUnformatted).toBe(createdAt);
+        expect(forum.forumMsgs.room1[0].createdAtUnformatted).toBe(createdAt);
+    });
+
     it('handles LOGOUT by clearing', () => {
         const populated = reducer(initialState, {
             type: MessageActionTypes.GET_FORUM_MESSAGES,
