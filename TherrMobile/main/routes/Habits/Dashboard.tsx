@@ -2962,6 +2962,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                         isCompanionShown={this.isCompanionEnabled()}
                         achievements={user.achievements}
                         accountCreatedAt={user.details?.createdAt}
+                        brandMemberships={user.details?.brandVariations}
                         hopSignal={companionHopSignal}
                         danceSignal={companionDanceSignal}
                         onPressCompanion={this.goToAchievements}

@@ -713,6 +713,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             userId,
             achievements: user.achievements,
             accountCreatedAt: user.details?.createdAt,
+            brandMemberships: user.details?.brandVariations,
             brandVariation: CURRENT_BRAND_VARIATION,
         })
             .then((stageUp) => enqueueCompanionCelebration(userId, stageUp))
