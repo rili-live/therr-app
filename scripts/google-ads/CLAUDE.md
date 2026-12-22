@@ -61,6 +61,9 @@ The habits stream emits `first_open`, `profile_create_start`,
 `phone_verify_success` and `connection_invites_sent`, **all already marked as key
 events**. So Ads conversion import is a settings step, not a build.
 
+`phone_verify_success` is misnamed: the app logs it when the code is *sent*. The
+funnel here reads `phone_verify_code_success`, the verified step (#3015).
+
 GA4 cannot join across properties, which is why `ga4.py` has two report types
 (`Ga4Report`, `AppFunnelReport`) rather than one with a `platform` dimension.
 

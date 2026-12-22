@@ -166,7 +166,7 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 ## Brand truth and the invite (added 2026-11-29, #3268 #3270 #3278 #3279 #3280 #3281)
 
 - [ ] (2026-11-29, #3278) **Check the study link before merging.** The habits landing's "Why it works" paragraph cites Matthews (2015) at `https://www.dominican.edu/sites/default/files/2020-02/gailmatthews-harvard-goals-researchsummary.pdf`. The session couldn't reach dominican.edu, so it is unverified. If it 404s, replace the link in `views/habits/landing.hbs` (`.why-source`) with the study's current home.
-- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
+- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), the French challenge guides (`habitsChallengeLocales/fr-ca`, moved to *tu* on 2026-12-22), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
 - [ ] (2026-11-29, #3268) **After the client-web deploy, check the localized invite and its link preview.** Open `https://habits.therr.com/es/invite/<a real username>?habit=Correr`: it should render in Spanish and say "<name> quiere hacer Correr contigo". `/og/es/invite/<username>?lang=es&habit=Correr` should return a 1200x630 PNG. Paste the invite link into WhatsApp and check the preview shows the card. The app's new share text (on `niche/HABITS-general`) adds `?habit=` and `?lang=` to the link, so this full check needs that release.
 - [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
 - [ ] (deploy by 2026-12-29, #3296) **Ship the New Year pact push to production before the Dec 30 14:00 UTC digest run.** It is `general`-only (`therr-js-utilities` enum, push-notifications-service, users-service) and needs no app release. Deploy push-notifications-service before or with users-service: rows queued for a type the push service doesn't know are dropped as unsendable. Then run `./_bin/push-debug.sh --user <a test habits user> --token <jwt> --brand habits --production-path` with type `habits-new-year-pact` and check that the title and body render with the year. After the Dec 30 run, read `onboardingNurture.newYearPact` in the digest response or logs: `queued` should be about the number of reachable users, `capped` should be false, and `errors` should be 0. To stop it, set `HABIT_NEW_YEAR_PACT_ENABLED=false` on users-service.
@@ -533,7 +533,7 @@ first App Check build reaches users, or every token is rejected and everyone lan
   opt-in `habits.challenges."isListed"` flag, so it's a schema and privacy decision.
 - [ ] **Have a fluent speaker read the Spanish and French guides** (`src/habitsChallengeLocales/es`,
   `fr-ca`). They were written directly rather than machine-translated, but nobody fluent has
-  reviewed them. Spanish uses Mexican vocabulary (es_MX), and French is Canadian with *vous*.
+  reviewed them. Spanish uses Mexican vocabulary (es_MX), and French is Canadian with *tu* (moved from *vous* on 2026-12-22, #3280).
 
 ## Push open tracking (added 2026-10-16)
 
@@ -1170,11 +1170,6 @@ backend change needed — it refuses to treat Play's own
   unverifiable until then. The first thing to check after the campaign starts serving is
   whether a `main."userAcquisition"` row appears with
   `utmCampaign = 'fwh-app-us-installs-2026q3'`.
-- [ ] **Add accepted-invite counts to the acquisition funnel query** so the viral
-  coefficient is measured rather than assumed. `product.py` currently counts
-  invites *sent* (the 3-invite solo-tracking unlock); the loop only pays for
-  acquisition if invites are *accepted*. Join `main.invites.isAccepted` to the
-  cohort in `FUNNEL_SQL`.
 
 ## Skill-generated items (auto-appended)
 
@@ -1230,6 +1225,12 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-21, /work-plan, #3015) **Mark the onboarding events as GA4 key events, then read the
+  corrected funnel once.** In property `267810693` → Admin → Key events, mark `sign_up_complete`,
+  `onboarding_complete` and `phone_verify_code_success`, and check `habit_pact_accept` is marked.
+  `phone_verify_success` fires when the code is *sent*, so unmark it unless an Ads conversion still
+  needs it. Then, with `product_db.enabled: true`, run `./therrads report product --days 90` and
+  post the invited, accepted and unlock numbers on #3015, then close it. No deploy is needed.
 - [ ] (2026-12-19, /work-plan, #3542) **After the iOS-click logging deploys, confirm it records.**
   The users-service migration `20261219000001_main.iosInterestClicks.js` creates the table on deploy.
   Then: (1) open the iOS dialog once on habits.therr.com and once on www.therr.com, one of them with
@@ -2334,6 +2335,7 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-19, /work-plan) **After the api-gateway deploy, add an alert on SMS budget exhaustion (#3130, #3131).** The gateway now tags the log line `Global SMS budget exhausted for this hour` with `sms.alert = global-budget-exhausted` (and the recently-verified numbers' own budget with `verified-budget-exhausted`). Create a Honeycomb trigger on the api-gateway dataset for `sms.alert exists`, count > 0 over 15 minutes, notifying the founder, so a lockout is seen within the hour rather than from user reports. Close #3130 once the trigger exists. Then, a week after deploy, search for `Verification SMS suppressed for a shadow-banned sender`: each row names `sms.senderKey` and `sms.suppressedReason`. A sender key that is a mobile carrier's address and keeps appearing is a false positive. Repeats to one number no longer flag an address, so these should now be rare.
 - [ ] (2026-12-20, /work-plan, #3290) **On 2027-02-01, check that habits.therr.com stopped offering the Founder Pass by itself.** The landing page (all three locales), its JSON-LD offers and FAQ, and `/llms.txt` now drop every Founder Pass line once `isFounderPassOnSale()` turns false (08:00 UTC Feb 1, the end of Jan 31 Pacific). `/es` and `/fr` are CDN-cached for up to a day, so check after 2027-02-02: `curl -s https://habits.therr.com/llms.txt | grep -ci founder` and `curl -s https://habits.therr.com/es | grep -ciE 'fundador'` (`/fr`: `fondateur`) should count only CSS/comment hits, none in visible copy, and Search Console's rich-results test on `/` should show one Offer (price 0). If Plus pricing copy is meant to replace the founder section on the page, it has to be written before that date; today the page simply stops mentioning a paid option besides the referral reward.
   - [ ] **The Play listing does not switch itself off: change it by hand before 2027-02-01.** Screenshot `08-founder-paywall.png` (`docs/niche-sub-apps/habits/play-listing-screenshots/` on `niche/HABITS-general`) shows the Founder Pass paywall. Replace it with the two-plan Plus paywall, or drop it. The full screenshot refresh in the current styling is tracked in #3288. The `full_description.txt` in all five Fastlane locales (en-US, es-419, fr-CA, hi-IN, ko-KR, on `niche/HABITS-general`) also carries a "Founder Pass, until January 31, 2027" section. Remove it in the same listing update, then paste both into Play Console (`/aso-listing`). Prepare it ahead of time, but publish it no earlier than Feb 1: before then the pass is still on sale and the listing is still true.
+- [ ] (2026-12-21, /work-plan) **Measure habits.therr.com mobile LCP after the client-web deploy (#3292).** The landing page now loads Lexend at 3 weights instead of 5 and drops the scroll-driven chameleon below 640px. Run PageSpeed Insights (mobile) on `https://habits.therr.com/` and `/es` once the deploy is live, and compare LCP and CLS with the CrUX "previous 28 days" figure on the same report. Post the numbers on #3292 and close it. Also check a 390px-wide phone: the content uses the full width now that the rig no longer reserves a strip on the right.
 <!-- skill-followups:end -->
 
 ---

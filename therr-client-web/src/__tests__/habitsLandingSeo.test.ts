@@ -219,6 +219,36 @@ describe.each(LOCALES)('habits landing page SEO markup (%s)', (locale) => {
         expect(template).toContain('src="https://launchkiwi.com/badge-light.svg"');
     });
 
+    // #3292: Therr is an endorsement on this page, not a second product to explore.
+    it('links to therr.app at most once (the footer family line)', () => {
+        const links = html.match(/href="https:\/\/(www\.)?therr\.app[^"]*"/g) || [];
+        expect(links.length).toBeLessThanOrEqual(1);
+    });
+
+    it('gives the app no legacy alternate name', () => {
+        const app = getJsonLd(html)['@graph'].find((node: any) => node['@type'] === 'MobileApplication');
+        expect(app).toBeDefined();
+        expect(app.alternateName).toBeUndefined();
+    });
+
+    // #3292: the blog is English-only, so /es and /fr link their challenge hubs instead.
+    it('keeps every header nav link in the page language', () => {
+        const nav = html.match(/<nav class="site-nav"[\s\S]*?<\/nav>/);
+        expect(nav).not.toBeNull();
+        const hrefs = ((nav as RegExpMatchArray)[0].match(/href="([^"]+)"/g) || []).map((attr) => attr.slice(6, -1));
+        const expectedHub = { 'en-us': '/blog', es: '/es/retos', 'fr-ca': '/fr/defis' }[locale];
+        expect(hrefs).toContain(expectedHub);
+        if (locale !== 'en-us') {
+            expect(hrefs).not.toContain('/blog');
+        }
+    });
+
+    it('loads at most three font weights', () => {
+        const fontHref = html.match(/fonts\.googleapis\.com\/css2\?family=Lexend:wght@([\d;]+)/);
+        expect(fontHref).not.toBeNull();
+        expect((fontHref as RegExpMatchArray)[1].split(';').length).toBeLessThanOrEqual(3);
+    });
+
     it('ships an absolute, correctly-sized Open Graph image', () => {
         // A summary_large_image card with no og:image renders as a blank link preview.
         expect(template).toContain('<meta property="og:image" content="https://habits.therr.com/assets/images/habits-og-image.png">');

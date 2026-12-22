@@ -47,6 +47,13 @@ const server = app.listen(config.port, () => {
     });
 });
 
+// Callers reuse sockets through keep-alive agents that ignore our advertised timeout. With
+// Node's 5s default, a request landing on a socket that is just expiring (likelier while the
+// event loop is busy) is reset, and the gateway answers 500 with `read ECONNRESET` or
+// `socket hang up`. Matches users-service.
+server.keepAliveTimeout = 30000;
+server.headersTimeout = 35000;
+
 // Hot Module Reloading
 type ModuleId = string | number;
 

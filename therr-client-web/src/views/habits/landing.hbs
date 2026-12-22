@@ -46,7 +46,9 @@
     <link rel="dns-prefetch" href="https://fonts.gstatic.com">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700;800&display=swap">
+    {{!-- Three weights, as on the blog pages. A rule asking for 700 renders at 800: with no
+         700 face loaded, the browser takes the next heavier one rather than faking bold. --}}
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap">
     <link rel="icon" type="image/x-icon" href="/assets/images/favicon-habits.ico">
     <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-habits-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/assets/images/favicon-habits-16x16.png">
@@ -1195,6 +1197,13 @@
                and at this size the sticker outline is a pixel wide anyway. */
             .climber { filter: drop-shadow(0 6px 10px rgba(46, 33, 64, 0.3)); }
         }
+        @media (max-width: 639px) {
+            /* No climber on small phones: a fixed, scroll-driven sprite is a running cost on a
+               mid-range Android, and the column it reserves is a fifth of the screen. With the
+               rig width at zero the content gets that strip back (--fwh-rig-inset follows). */
+            :root { --fwh-rig-w: 0px; }
+            .climb-rig { display: none; }
+        }
         @media (max-width: 539px) {
             /* Logo tile, wordmark and store button do not fit the column a phone has
                left once the rig is reserved; the tile carries the brand on its own and
@@ -1297,7 +1306,7 @@
                 <a href="#why-it-works">{{{t.header.whyItWorks}}}</a>
                 {{#if founderOnSale}}<a href="#founder-offer">{{{t.header.founderOffer}}}</a>{{/if}}
                 <a href="#faq">{{{t.header.faq}}}</a>
-                <a href="/blog">{{{t.header.blog}}}</a>
+                <a href="{{t.header.blogPath}}">{{{t.header.blog}}}</a>
             </nav>
             <div class="header-actions">
                 {{!
@@ -1743,7 +1752,7 @@
                 <a href="https://launchkiwi.com/p/friends-with-habits" target="_blank" rel="noopener">
                     <picture>
                         <source srcset="https://launchkiwi.com/badge-dark.svg" media="(prefers-color-scheme: dark)">
-                        <img src="https://launchkiwi.com/badge-light.svg" alt="{{t.featured.badgeAlt}}" width="198" height="62">
+                        <img src="https://launchkiwi.com/badge-light.svg" alt="{{t.featured.badgeAlt}}" width="198" height="62" loading="lazy" decoding="async">
                     </picture>
                 </a>
             </div>
