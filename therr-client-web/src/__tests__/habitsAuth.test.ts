@@ -10,7 +10,15 @@ import { buildHabitsChallengeHubViewContext } from '../utilities/habitsChallenge
 import { buildHabitsComparePageViewContext } from '../utilities/habitsComparePages';
 import { HabitsLandingLocale, buildHabitsLandingViewContext, withHabitsLang } from '../utilities/habitsLanding';
 
-/** habits.therr.com/register and /login in English, Spanish and French (#3622). */
+/** The habits.therr.com account pages in English, Spanish and French (#3622, #3623). */
+const VIEW_NAMES: Record<HabitsAuthPage, string> = {
+    register: 'register',
+    login: 'login',
+    verifyAccount: 'verify-account',
+    verifyPhone: 'verify-phone',
+    logout: 'logout',
+};
+const PAGES = Object.keys(VIEW_NAMES) as HabitsAuthPage[];
 const VIEWS_DIR = path.join(__dirname, '../views');
 
 beforeAll((done) => {
@@ -18,7 +26,7 @@ beforeAll((done) => {
 });
 
 const render = (page: HabitsAuthPage, locale: HabitsLandingLocale) => hbs.handlebars
-    .compile(fs.readFileSync(path.join(VIEWS_DIR, `habits/${page}.hbs`), 'utf8'))({
+    .compile(fs.readFileSync(path.join(VIEWS_DIR, `habits/${VIEW_NAMES[page]}.hbs`), 'utf8'))({
         ...buildHabitsAuthViewContext(page, locale),
         apiBaseJson: '"https://api.test"',
     });
@@ -58,7 +66,7 @@ describe('withHabitsLang', () => {
     });
 });
 
-describe.each(['register', 'login'] as HabitsAuthPage[])('the %s page', (page) => {
+describe.each(PAGES)('the %s page', (page) => {
     it.each([['es', 'es'], ['fr-ca', 'fr-CA']] as [HabitsLandingLocale, string][])('has no English left in %s', (locale, htmlLang) => {
         const html = render(page, locale);
         const english = buildHabitsAuthViewContext(page, 'en-us').t as Record<string, string>;
@@ -77,14 +85,14 @@ describe.each(['register', 'login'] as HabitsAuthPage[])('the %s page', (page) =
     });
 
     it('uses every string it has, and has every string it uses', () => {
-        const source = fs.readFileSync(path.join(VIEWS_DIR, `habits/${page}.hbs`), 'utf8');
+        const source = fs.readFileSync(path.join(VIEWS_DIR, `habits/${VIEW_NAMES[page]}.hbs`), 'utf8');
         const used = new Set(Array.from(source.matchAll(/(?:\{\{\{?t|COPY)\.(\w+)/g)).map((match) => match[1]));
         const keys = Object.keys(buildHabitsAuthViewContext(page, 'en-us').t);
         // The route renders these two through the shared {{title}} and {{description}}.
         expect([...used, 'title', 'description'].sort()).toEqual(keys.sort());
     });
 
-    it('keeps the language on its link to the other page', () => {
+    it('keeps the language on its link to sign in, or to sign up from the sign-in page', () => {
         expect(render(page, 'es')).toContain(`href="/${page === 'login' ? 'register' : 'login'}?lang&#x3D;es"`);
     });
 });

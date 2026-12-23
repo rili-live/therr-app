@@ -326,7 +326,7 @@ interface IHabitsRendererEntry {
     // Pages that hit the API from inline JS need the gateway base URL injected
     // into the template (Handlebars triple-stash safe-string for raw JSON).
     needsApiBase?: boolean;
-    // Sign-up and sign-in are localized: their title, description and copy come from
+    // The account pages are localized: their title, description and copy come from
     // utilities/habitsAuth.ts, in the visitor's language.
     authPage?: HabitsAuthPage;
 }
@@ -392,6 +392,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Confirm your Friends with Habits email address.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'verifyAccount',
     },
     // The paid web arm's conversion page. Until this existed, habits.therr.com
     // had no registration route at all: every ad click landed on a page whose
@@ -421,6 +422,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Sign out of your Friends with Habits account.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'logout',
     },
     '/emails/unsubscribe': {
         view: 'habits/unsubscribe',
@@ -439,6 +441,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Confirm your phone number for Friends with Habits.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'verifyPhone',
     },
 };
 // Public profile path on the Habits subdomain — used by user-profile QR codes.

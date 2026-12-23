@@ -1,8 +1,8 @@
 /**
- * Localization for the Friends with Habits sign-up and sign-in pages (habits.therr.com/register
- * and /login).
+ * Localization for the Friends with Habits account pages (habits.therr.com/register, /login,
+ * /verify-account, /verify-phone and /logout).
  *
- * Every page that leads here is in English, Spanish and French, so these are too (#3622). Copy
+ * Every page that leads here is in English, Spanish and French, so these are too (#3622, #3623). Copy
  * lives in the landing dictionaries (src/habitsLocales/<locale>/dictionary.json → `auth`), kept in
  * parity by `npm run locales:check`. The language is `?lang=` (the pages that link here add it, see
  * withHabitsLang), then the remembered cookie, then Accept-Language, then English.
@@ -21,7 +21,7 @@ import {
 } from './habitsLanding';
 import { getHabitsChallengeTemplateNames } from './habitsChallengePages';
 
-export type HabitsAuthPage = 'register' | 'login';
+export type HabitsAuthPage = 'register' | 'login' | 'verifyAccount' | 'verifyPhone' | 'logout';
 
 /**
  * The page's language, and the cookie that remembers it when there is one to set.
@@ -43,7 +43,7 @@ export const resolveHabitsAuthLocale = ({ langParam, cookieHeader, acceptLanguag
     return { locale: remembered || parseHabitsAcceptLanguage(acceptLanguage) || 'en-us' };
 };
 
-/** Everything views/habits/register.hbs and login.hbs need besides the API base and canonical URL. */
+/** Everything an account page's view (views/habits/) needs besides the API base and canonical URL. */
 export const buildHabitsAuthViewContext = (page: HabitsAuthPage, locale: HabitsLandingLocale) => {
     const config = getHabitsLandingLocaleConfig(locale);
     const copy = config.copy.auth[page];
