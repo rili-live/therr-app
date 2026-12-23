@@ -1277,6 +1277,10 @@ backend change needed — it refuses to treat Play's own
   apps open, open the thread from the list of online connections, force-close the other phone's app,
   then send without leaving the thread: the closed phone gets the push. Pushes are limited to one per sender every 20 minutes, so wait that out after (a), or use
   a different sender.
+- [ ] (2026-12-23, /work-plan #3009) **After client-web deploys, accept a pact link in a browser.** With a test
+  account that has a pending pact invitation, open its `/claim-pact/<token>` link signed out, tap "Accept it on the
+  web" and sign in: the web app should say the pact has started and list the habit. Once the link seats in #3618 are
+  live, repeat with a new account through "Create your account", on an iPhone if you can.
 - [ ] (2026-12-21, /work-plan, #3015) **Mark the onboarding events as GA4 key events, then read the
   corrected funnel once.** In property `267810693` → Admin → Key events, mark `sign_up_complete`,
   `onboarding_complete` and `phone_verify_code_success`, and check `habit_pact_accept` is marked.

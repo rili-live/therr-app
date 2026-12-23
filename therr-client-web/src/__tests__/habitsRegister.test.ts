@@ -353,6 +353,40 @@ describe('habits register page', () => {
     });
 });
 
+describe('signing up from a pact link (#3009)', () => {
+    afterEach(() => localStorage.clear());
+
+    it.each([
+        ['says signing in joins the pact', true],
+        ['says nothing about a pact otherwise', false],
+    ])('%s', async (label, hasPact) => {
+        (window as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'u1' }) }));
+        if (hasPact) {
+            localStorage.setItem('habitsPendingPact', JSON.stringify({ token: 't', at: Date.now() }));
+        }
+        mountAndRun();
+        fillForm();
+        submit();
+        await flushPromises();
+
+        expect(document.getElementById('signup-done-text')?.textContent?.includes('join the pact')).toBe(hasPact);
+        // The web app is what redeems it, so sign-in has to end there.
+        expect(document.getElementById('challenge-signin-link')?.getAttribute('href')).toContain('returnTo=%2Fapp');
+    });
+
+    it('says it in the page language, and keeps that language through sign-in', async () => {
+        (window as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'u1' }) }));
+        localStorage.setItem('habitsPendingPact', JSON.stringify({ token: 't', at: Date.now() }));
+        mountAndRun('es');
+        fillForm();
+        submit();
+        await flushPromises();
+
+        expect(document.getElementById('signup-done-text')?.textContent).toContain('unirte al pacto');
+        expect(document.getElementById('challenge-signin-link')?.getAttribute('href')).toContain('returnTo=%2Fapp&lang=es');
+    });
+});
+
 describe('the route and the path to it', () => {
     const serverClient = fs.readFileSync(SERVER_CLIENT_PATH, 'utf8');
     const landing = fs.readFileSync(LANDING_PATH, 'utf8');

@@ -310,6 +310,11 @@
                 pendingChallenge = null;
             }
 
+            // Arrived from a pact link (habits.therr.com/claim-pact/:token), which left the pact for
+            // the web app to join after sign-in. Only the wording depends on it here.
+            var hasPendingPact = false;
+            try { hasPendingPact = !!localStorage.getItem('habitsPendingPact'); } catch (e) { /* fine */ }
+
             // Arrived from a friend's invite page (habits/invite.hbs). Sent with the registration,
             // which connects the new account to whoever invited them. Checked here because a
             // malformed token would make the gateway refuse the whole sign-up.
@@ -439,6 +444,9 @@
                         document.getElementById('challenge-signin-link').setAttribute(
                             'href', '/login?email=' + encodeURIComponent(email) + '&returnTo=' + encodeURIComponent('/app')
                                 + (LANG_QUERY && '&' + LANG_QUERY));
+                        if (hasPendingPact) {
+                            document.getElementById('signup-done-text').textContent = COPY.donePact;
+                        }
                     }
                     if (!pendingChallenge && templateName) {
                         document.getElementById('signup-done-text').textContent = COPY.doneTemplate.split('{template}').join(templateName);
