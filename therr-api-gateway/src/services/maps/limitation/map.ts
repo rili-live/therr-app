@@ -39,11 +39,8 @@ const buildIdentityRateLimiter = (msg, count = 1, minutes = 1, keySuffix = '') =
     statusCode: limitReachedStatusCode,
     keyGenerator: (req) => {
         // authenticateOptional sets `req['x-userid']` directly on the request
-        // object — not on req.headers. Fall back to header (internal calls) and
-        // then IP to preserve a working bucket for anonymous submitters.
-        const identity = req['x-userid']
-            || (req.headers && req.headers['x-userid'])
-            || req.ip;
+        // object. Anonymous submitters are keyed by IP, never by a header they sent.
+        const identity = req['x-userid'] || req.ip;
         return `${req.method}${req.path}${identity}${keySuffix}`;
     },
     handler: (req, res) => handleHttpError({

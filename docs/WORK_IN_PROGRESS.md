@@ -2412,6 +2412,10 @@ backend change needed — it refuses to treat Play's own
   `Failed to look up a social account` error in Honeycomb and read `error.responseBody`, or check the app in the X developer
   portal. Then replace `TWITTER_APP_BEARER_TOKEN`, move the app to an API tier that includes user lookup, or ask for the
   Twitter option to be removed from the apps. Until then linking Twitter/X always fails, but no longer affects other platforms.
+- [ ] (2026-12-23, /work-plan) **After the api-gateway deploy, check signed-in and signed-out reads.** Signed in, open your own
+  profile and your drafts in the Therr app: both load. Signed out, open a public space page on therr.com: it loads with its
+  events and moments. `curl -s -o /dev/null -w '%{http_code}' -X POST 'https://api.therr.com/v1/maps-service/moments/search/me?query=drafts-only&itemsPerPage=1&pageNumber=1'`
+  should print 401.
 
 <!-- skill-followups:end -->
 

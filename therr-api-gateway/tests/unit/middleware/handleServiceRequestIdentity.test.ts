@@ -5,6 +5,9 @@
  * interceptors all set it). The gateway used to forward that request header ahead of the
  * value `authenticate` decoded from the JWT, so any signed-in user could act as another
  * account, or claim another account's access levels, by setting the header themselves.
+ *
+ * The request header is not a fallback either. On a route that needs no token there is no
+ * decoded value, and the caller must reach the service as anonymous.
  */
 import { expect } from 'chai';
 import * as sinon from 'sinon';
@@ -59,5 +62,21 @@ describe('handleServiceRequest identity forwarding', () => {
         expect(headers['x-username']).to.equal('signed_in');
         expect(headers['x-user-access-levels']).to.equal('["user.default"]');
         expect(headers['x-organizations']).to.equal('{}');
+    });
+
+    it('forwards no identity when no credential was verified, whatever the client sends', async () => {
+        const headers = await forwardedHeaders({
+            headers: {
+                'x-userid': 'some-user-id',
+                'x-username': 'someone',
+                'x-user-access-levels': '["user.super.admin"]',
+                'x-organizations': '{"some-org":["admin"]}',
+            },
+        });
+
+        expect(headers['x-userid']).to.equal('');
+        expect(headers['x-username']).to.equal('');
+        expect(headers['x-user-access-levels']).to.equal('');
+        expect(headers['x-organizations']).to.equal('');
     });
 });
