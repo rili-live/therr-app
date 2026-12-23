@@ -29,6 +29,7 @@ import { resolveReminderSchedule } from '../../utilities/localReminderSchedule';
 import { judgePledgeWeek, pledgeMissedDedupeKey, PledgeVerdict } from '../../utilities/pledgeVerdict';
 import { normalizeDateString } from '../../utilities/streakHelpers';
 import { getRecapWeekStart, isRecapDay } from '../../utilities/weeklyRecap';
+import { loadExcusedDatesForHabit } from './habitPause';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
 /**
@@ -52,7 +53,7 @@ export interface IPledgeVerdictCounters {
     pledgeVerdictsKept: number;
     /** Fell short, but a streak freeze covered it. Must never notify. */
     pledgeVerdictsCovered: number;
-    /** The pledge did not govern the whole week (set mid-week, pact or cadence started mid-week). */
+    /** The pledge did not govern the whole week (set mid-week, pact or cadence started mid-week), or a pause excused it. */
     pledgeVerdictsNotJudged: number;
     /** Misses newly written to habits.pledge_misses. A second run of the week writes none. */
     pledgeMissesRecorded: number;
@@ -93,10 +94,13 @@ const VERDICT_COUNTER: Record<
 const judgeMember = async (member: IPledgedPactMemberRow, goal: any, weekStart: string, timeZone: string): Promise<PledgeVerdict> => {
     const weekEnd = addDays(weekStart, 6);
 
-    const [checkins, coveredDates, streak] = await Promise.all([
+    const [checkins, coveredDates, streak, excusedDates] = await Promise.all([
         Store.habitCheckins.getByUserAndDateRange(member.userId, weekStart, weekEnd, member.habitGoalId),
         Store.pactStreakDays.getCreditedDatesForPacts([member.pactId], weekStart, weekEnd),
         Store.streaks.getByUserAndHabit(member.userId, member.habitGoalId),
+        // Not caught here: reading "no pauses" on a failure would call a paused week a miss. The
+        // throw is counted in `pledgeErrors` and nothing is recorded or sent.
+        loadExcusedDatesForHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
     ]);
     const history = streak ? await Store.streaks.getHistoryByStreakId(streak.id, STREAK_HISTORY_READ_LIMIT) : [];
 
@@ -111,6 +115,7 @@ const judgeMember = async (member: IPledgedPactMemberRow, goal: any, weekStart: 
         pactStartDate: member.pactStartDate ? normalizeDateString(member.pactStartDate) : null,
         completedDates: new Set(completed.map((row: any) => normalizeDateString(row.scheduledDate))),
         coveredDates,
+        excusedDates,
         weekAmount: completed.reduce((sum: number, row: any) => sum + (Number(row.savedAmount) || 0), 0),
         streak: streak ? {
             currentStreak: Number(streak.currentStreak) || 0,
