@@ -403,6 +403,9 @@ export const isHabitsNewYearSeason = (now: Date): boolean => {
     return (month === 11 && day >= 26) || (month === 0 && day <= 15);
 };
 
+/** From January 1 the closer says "starting today": "from January 1" would be a date already past. */
+export const isHabitsNewYearStarted = (now: Date): boolean => isHabitsNewYearSeason(now) && now.getUTCMonth() === 0;
+
 /**
  * Everything the habits/landing view needs to render one locale.
  *
@@ -436,6 +439,7 @@ export const buildHabitsLandingViewContext = (
     return {
         t: copy,
         isNewYearSeason: isHabitsNewYearSeason(now),
+        isNewYearStarted: isHabitsNewYearStarted(now),
         founderOnSale,
         // The shared footer partial reads this; every other habits view omits it and
         // gets the partial's English fallback.

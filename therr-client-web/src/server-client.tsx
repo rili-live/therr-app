@@ -62,7 +62,12 @@ import {
     isHabitsBlogListPath,
     matchHabitsBlogPost,
 } from './utilities/habitsBlog';
-import { HabitsLandingResolution, buildHabitsLandingViewContext, resolveHabitsLandingRequest } from './utilities/habitsLanding';
+import {
+    HabitsLandingResolution,
+    buildHabitsLandingViewContext,
+    getHabitsLandingLocaleByCode,
+    resolveHabitsLandingRequest,
+} from './utilities/habitsLanding';
 import { renderHabitsLlmsTxt } from './utilities/habitsLlmsTxt';
 import {
     buildHabitsAppViewContext,
@@ -607,6 +612,7 @@ const renderHabitsInviteCard = async (req, res, invitePath: string) => {
 // Standings move with every check-in, so both are cached briefly. A share card is fetched once
 // by each unfurler and then held by that platform anyway.
 const HABITS_CHALLENGE_PAGE_CACHE = 'public, max-age=60, s-maxage=60, stale-while-revalidate=300';
+const HABITS_CHALLENGE_PAGE_PRIVATE_CACHE = 'private, max-age=60';
 const HABITS_CHALLENGE_CARD_CACHE = 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600';
 const HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS = 4000;
 
@@ -623,6 +629,9 @@ const fetchPublicChallenge = async (token: string): Promise<IPublicChallenge | n
     }
 };
 
+/** The language a URL names with `?lang=`, or null when it leaves the choice to the visitor. */
+const getRequestedHabitsLocale = (req) => getHabitsLandingLocaleByCode(typeof req.query?.lang === 'string' ? req.query.lang : null);
+
 const renderHabitsChallengeView = async (req, res, token: string) => {
     const challenge = await fetchPublicChallenge(token);
 
@@ -635,18 +644,29 @@ const renderHabitsChallengeView = async (req, res, token: string) => {
         });
     }
 
-    res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE);
+    // Without `?lang=` the language depends on who is asking, and Cloudflare ignores Vary on HTML:
+    // a shared copy would hand one visitor's language to everyone. See renderHabitsLandingView.
+    const context = buildChallengeViewContext(challenge, resolveInviteRequestLocale(req, null));
+    if (getRequestedHabitsLocale(req)) {
+        res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE);
+    } else {
+        res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_PRIVATE_CACHE);
+        res.setHeader('Vary', 'Accept-Language, Cookie');
+    }
     // Handlebars escapes `{{value}}`; the JSON values go into a <script> via triple-stash, so
     // they are serialized (which escapes <, > and &) rather than interpolated raw.
     return res.render('habits/challenge', {
-        ...buildChallengeViewContext(challenge),
+        ...context,
         apiBaseJson: serialize(
             (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute,
             { isJSON: true },
         ),
         joinTokenJson: serialize(challenge.joinToken, { isJSON: true }),
         habitGoalIdJson: serialize(challenge.habitGoalId, { isJSON: true }),
-        isJoinableJson: serialize(!challenge.hasEnded && !challenge.isFull, { isJSON: true }),
+        isJoinableJson: serialize(context.isJoinable, { isJSON: true }),
+        shareUrlJson: serialize(context.shareUrl, { isJSON: true }),
+        localeJson: serialize(context.locale, { isJSON: true }),
+        scriptCopyJson: serialize(context.scriptCopy, { isJSON: true }),
     });
 };
 
@@ -657,7 +677,9 @@ const renderHabitsChallengeCard = async (req, res, token: string) => {
         if (!challenge) {
             throw new Error('challenge not found');
         }
-        const png = await renderSvgToPng(buildChallengeCardSvg(challenge), HABITS_CARD_FONTS_DIR);
+        // Only the URL picks the card's language, because the image is cached for everyone.
+        const svg = buildChallengeCardSvg(challenge, getRequestedHabitsLocale(req) || 'en-us');
+        const png = await renderSvgToPng(svg, HABITS_CARD_FONTS_DIR);
         res.setHeader('Cache-Control', HABITS_CHALLENGE_CARD_CACHE);
         res.type('image/png');
         return res.send(png);

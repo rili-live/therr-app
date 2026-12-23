@@ -1711,7 +1711,7 @@
                     <svg class="closer-mascot" viewBox="0 0 800 580" aria-hidden="true"><use href="#fwh-face"/></svg>
                     {{#if isNewYearSeason}}
                     <h2>{{{t.newYear.closerHeading}}}</h2>
-                    <p>{{{t.newYear.closerBody}}}</p>
+                    <p>{{#if isNewYearStarted}}{{{t.newYear.closerBodyStarted}}}{{else}}{{{t.newYear.closerBody}}}{{/if}}</p>
                     {{else}}
                     <h2>{{{t.closer.heading}}}</h2>
                     <p>{{{t.closer.body}}}</p>

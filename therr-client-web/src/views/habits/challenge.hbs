@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US">
+<html lang="{{htmlLang}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,7 +15,8 @@
     <meta name="robots" content="noindex">
     <meta property="og:site_name" content="Friends with Habits">
     <meta property="og:type" content="website">
-    <meta property="og:url" content="{{canonicalUrl}}">
+    <meta property="og:url" content="{{shareUrl}}">
+    <meta property="og:locale" content="{{ogLocale}}">
     <meta property="og:title" content="{{title}}">
     <meta property="og:description" content="{{description}}">
     <meta property="og:image" content="{{cardUrl}}">
@@ -106,16 +107,16 @@
             <a class="brand" href="/">Friends with Habits</a>
             <!-- Shown by the script once the visitor's session works: a signed-in visitor who
                  lands here (from sign-in or a shared link) needs a way to the rest of their habits. -->
-            <a class="my-habits" id="my-habits-link" href="/app" hidden>My habits</a>
+            <a class="my-habits" id="my-habits-link" href="/app" hidden>{{t.myHabits}}</a>
         </div>
     </header>
 
     <main>
         <section class="hero">
             <div class="container">
-                <p class="eyebrow">{{durationLabel}} challenge</p>
+                <p class="eyebrow">{{eyebrow}}</p>
                 <h1>{{#if goalEmoji}}{{goalEmoji}} {{/if}}{{challengeTitle}}</h1>
-                <p class="meta">Started by {{creatorName}} &middot; {{memberCount}} {{memberLabel}} in</p>
+                <p class="meta">{{startedBy}} &middot; {{members}}</p>
                 <span class="time-left">{{timeLeft}}</span>
             </div>
         </section>
@@ -128,30 +129,30 @@
                 -->
                 <div class="action-row" id="signed-out-actions">
                     {{#if isJoinable}}
-                        <a class="cta" id="join-link" href="/register?challenge={{joinToken}}">Join this challenge</a>
-                        <a class="cta secondary" id="signin-link" href="/login?returnTo=/c/{{joinToken}}">I have an account</a>
+                        <a class="cta" id="join-link" href="/register?challenge={{joinToken}}">{{t.join}}</a>
+                        <a class="cta secondary" id="signin-link" href="/login?returnTo={{returnToParam}}">{{t.haveAccount}}</a>
                     {{else}}
-                        {{#if isFull}}<p class="status">This challenge is full.</p>{{/if}}
-                        {{#if hasEnded}}<p class="status">This challenge has ended. Here is how it finished.</p>{{/if}}
+                        {{#if isFull}}<p class="status">{{t.full}}</p>{{/if}}
+                        {{#if hasEnded}}<p class="status">{{t.ended}}</p>{{/if}}
                     {{/if}}
                 </div>
                 <div class="action-row" id="member-actions" hidden>
-                    <button class="cta" id="checkin-btn" type="button">Check in today</button>
+                    <button class="cta" id="checkin-btn" type="button">{{t.checkIn}}</button>
                 </div>
                 <div class="action-row" id="join-actions" hidden>
-                    <button class="cta" id="join-btn" type="button">Join this challenge</button>
+                    <button class="cta" id="join-btn" type="button">{{t.join}}</button>
                 </div>
                 <p class="status" id="action-status" hidden></p>
                 <div class="action-row" style="margin-top:0.75rem">
-                    <button class="cta secondary" id="share-btn" type="button">Share the link</button>
+                    <button class="cta secondary" id="share-btn" type="button">{{t.share}}</button>
                     <!-- Friends with Habits applicationId, hardcoded: Handlebars escapes '=' in attributes. -->
-                    <a class="cta secondary" id="store-link" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">Get the app</a>
+                    <a class="cta secondary" id="store-link" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">{{t.getApp}}</a>
                 </div>
-                <p class="note" id="join-note">Free. Join and check in right here, or in the Friends with Habits app. Your username and your progress are visible to anyone with this link.</p>
+                <p class="note" id="join-note">{{t.joinNote}}</p>
             </section>
 
             <section class="board">
-                <h2>Leaderboard</h2>
+                <h2>{{t.leaderboard}}</h2>
                 <p class="ranked-by">{{rankedByLabel}}</p>
                 {{#if hasStandings}}
                     <ol>
@@ -164,16 +165,16 @@
                         {{/each}}
                     </ol>
                 {{else}}
-                    <p class="empty">Nobody is on the board yet.</p>
+                    <p class="empty">{{t.emptyBoard}}</p>
                 {{/if}}
             </section>
 
             <section class="how">
-                <h2>How it works</h2>
+                <h2>{{t.howHeading}}</h2>
                 <ol>
-                    <li>Join with a free account. No install needed to start.</li>
-                    <li>Check in on {{goalName}} each day you do it.</li>
-                    <li>Climb the board. Bring a friend for a partner who notices when you skip.</li>
+                    <li>{{t.howJoin}}</li>
+                    <li>{{howCheckIn}}</li>
+                    <li>{{t.howClimb}}</li>
                 </ol>
             </section>
         </div>
@@ -187,7 +188,10 @@
             var TOKEN = {{{joinTokenJson}}};
             var HABIT_GOAL_ID = {{{habitGoalIdJson}}};
             var IS_JOINABLE = {{{isJoinableJson}}};
-            var SHARE_URL = 'https://habits.therr.com/c/' + TOKEN;
+            // Carries ?lang= in Spanish and French, so the link unfurls in the language it was shared from.
+            var SHARE_URL = {{{shareUrlJson}}};
+            var LOCALE = {{{localeJson}}};
+            var COPY = {{{scriptCopyJson}}};
 
             var signedOut = document.getElementById('signed-out-actions');
             var memberActions = document.getElementById('member-actions');
@@ -227,11 +231,11 @@
                 }
                 if (navigator.clipboard) {
                     navigator.clipboard.writeText(SHARE_URL).then(function () {
-                        showStatus('Link copied. Send it to a friend.', 'ok');
+                        showStatus(COPY.linkCopied, 'ok');
                     });
                     return;
                 }
-                window.prompt('Copy this link', SHARE_URL);
+                window.prompt(COPY.copyPrompt, SHARE_URL);
             });
 
             // Same flat session layout as habits/login.hbs and verify-phone.hbs.
@@ -258,7 +262,7 @@
                     'authorization': 'Bearer ' + storedUser.idToken,
                     'x-userid': storedUser.id,
                     'x-brand-variation': 'habits',
-                    'x-localecode': 'en-us',
+                    'x-localecode': LOCALE,
                 };
             }
 
@@ -282,7 +286,7 @@
                     document.getElementById('my-habits-link').hidden = false;
                     if (out.body.viewer.isMember) {
                         if (!out.body.hasEnded) { memberActions.hidden = false; }
-                        document.getElementById('join-note').textContent = 'You are in. Check in each day you do it, here or in the app.';
+                        document.getElementById('join-note').textContent = COPY.memberNote;
                         var row = document.querySelector('[data-username="' + (storedUser.userName || '').replace(/"/g, '') + '"]');
                         if (row) { row.className = 'me'; }
                     } else if (IS_JOINABLE) {
@@ -303,11 +307,11 @@
                         }
                         joinBtn.disabled = false;
                         // 402: the free tier's habit limit. The app is where a slot is freed or unlocked.
-                        showStatus((out.body && out.body.message) || 'We could not join you just now. Try again.', 'err');
+                        showStatus((out.body && out.body.message) || COPY.joinError, 'err');
                     })
                     .catch(function () {
                         joinBtn.disabled = false;
-                        showStatus('Network error. Try again in a moment.', 'err');
+                        showStatus(COPY.networkError, 'err');
                     });
             });
 
@@ -317,17 +321,17 @@
                     .then(function (out) {
                         if (out.res.ok) {
                             track('challenge_checkin', { surface: 'web' });
-                            checkinBtn.textContent = 'Checked in today';
-                            showStatus('Nice. The board updates in a moment.', 'ok');
+                            checkinBtn.textContent = COPY.checkedIn;
+                            showStatus(COPY.checkInSuccess, 'ok');
                             setTimeout(function () { window.location.reload(); }, 1500);
                             return;
                         }
                         checkinBtn.disabled = false;
-                        showStatus((out.body && out.body.message) || 'That check-in did not go through. Try again.', 'err');
+                        showStatus((out.body && out.body.message) || COPY.checkInError, 'err');
                     })
                     .catch(function () {
                         checkinBtn.disabled = false;
-                        showStatus('Network error. Try again in a moment.', 'err');
+                        showStatus(COPY.networkError, 'err');
                     });
             });
         })();
