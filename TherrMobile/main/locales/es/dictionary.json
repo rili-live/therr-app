@@ -46,7 +46,7 @@
     "coinsReceived": "Recibiste monedas",
     "connectionAccepted": "¡Solicitud de conexión aceptada!",
     "invalidCode": "Código inválido",
-    "invalidRegionCode": "Región inválida",
+    "invalidRegionCode": "No podemos enviar SMS a este número",
     "phoneVerifiedSuccess": "Verificación de teléfono exitosa",
     "backendErrorMessage": "¡Ups! Algo salió mal.",
     "permissionsDenied": "Permisos denegados",
@@ -93,7 +93,8 @@
     "codeSent": "Revisa tu teléfono para un nuevo código de verificación.",
     "coinsReceived": "🎁 Ganaste {total} TherrCoin(s) 🎁",
     "invalidCode": "El código es inválido o ha expirado. Intenta de nuevo o reenvía.",
-    "invalidRegionCode": "La aplicación aún no está disponible en esta región",
+    "invalidRegionCode": "No podemos enviar un código a este número. Revisa el código de país e inténtalo de nuevo.",
+    "invalidRegionCodeVerify": "Revisa el código de país. Puedes seguir usando la app y compartir tu enlace de invitación.",
     "backendErrorMessage": "Por favor, inténtalo de nuevo más tarde.",
     "duplicatePost": "Publicación duplicada",
     "cameraOrFilePermissionsDenied": "El acceso a la cámara o a las fotos está desactivado. Toca aquí para activarlo en Configuración.",
@@ -1053,6 +1054,7 @@
         "usePhoneInstead": "Registrarse con tu teléfono"
       },
       "errorMessages": {
+        "cannotTextNumber": "No podemos enviar un código a este número. Revisa el código de país o regístrate con tu correo.",
         "accountExists": "Ya existe una cuenta con este número. Intenta iniciar sesión.",
         "accountTypeTaken": "Este número ya tiene una cuenta de ese tipo. Elige otro tipo o inicia sesión.",
         "accountLimitReached": "Este número ya tiene el número máximo de cuentas. Intenta iniciar sesión."
