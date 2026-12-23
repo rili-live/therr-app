@@ -149,7 +149,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 |---|---|---|---|---|---|---|
 | IOS-17 | #3226 | n/a | ☐ | account (human) | — | Membership, App IDs and capabilities, APNs key into both Firebase projects, ASC API key |
 | IOS-18 | #3227 | G (+H) | ☐ | any to write; account to run + decision | IOS-17 | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
-| IOS-19 | #3228 | G + H | ☐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
+| IOS-19 | #3228 | G + H | ◐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
 | IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
 
 ### Dependencies
@@ -242,6 +242,7 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
 | 2026-12-22 | Habits Debug build | None | Built first time after `npm install` and `pod install` on the niche branch, with no native fix and no lockfile change | IOS-13 |
 | 2026-12-22 | Local backend: `users-service` container | None in the app; a proof photo was saved as hidden from the pact | The container's webpack watcher had been killed on 2026-12-10 while the service kept serving that build. If the app and the backend disagree, compare the date of `build/server.js` first. `npm run build:dev` in the service rebuilds it and nodemon restarts it | IOS-13 |
+| 2026-12-22 | Both apps, Debug build | None | Therr without LogRocket, Habits also without background fetch: `ios: null` in `react-native.config.js`, then `pod install`. A library left out this way must not be imported on iOS if it touches its native half at import | IOS-19 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -299,6 +300,29 @@ Not covered: claiming a pact from a link, which needs universal links. `ClaimPac
 the app claims in `Layout.tsx`. Habits has no local reminders to test: they are server pushes, so
 they belong to IOS-09.
 
+## App Review audit (IOS-19, 2026-12-22)
+
+What each line of the ticket's checklist came to, checked against the built apps.
+
+| Item | Therr (`general`) | Habits (`niche/HABITS-general`) |
+|---|---|---|
+| Privacy keys in Info.plist | Removed; they did nothing there | Same |
+| `PrivacyInfo.xcprivacy` | `NSPrivacyTracking` = false added. `pod install` merges the pods' reasons into this file, so don't trim them by hand | Same |
+| Background modes | `location` stays: "background location" in Settings uses it. Explain it in the review notes | Push notifications only. Background fetch is left out of the iOS app (`react-native.config.js`); nothing used it |
+| Usage strings | Rewritten to say why, and localized (`ios/Therr/{en,es,fr}.lproj`) | Already done in IOS-11 |
+| Apple Music | Removed, with the `MediaLibrary` permission handler that needed it | Same |
+| Microphone | Stays and says it isn't used: `react-native-audio-api` links the recording API, and Apple rejects an upload that links it with no string | Same |
+| Motion | Stays: background location uses it | Stays and says it isn't used: Reanimated links CoreMotion |
+| Location | The map now waits for permission before showing the person's dot. Turning the dot on was itself the request, so the system prompt covered our disclosure | Strings stay, Always included, and say it isn't used. `react-native-geolocation-service` throws at import without its native half, and it links the Always request |
+| Session recording | Off on iOS (§ Decisions) | Same |
+| Query schemes | 26 → 18, the map apps `react-native-map-link` looks for | None: Habits has no maps |
+| Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos stay in cloud storage: `TODO` in `deleteUser` | Same |
+| Sign in with Apple | On sign-in and sign-up | Same screens, not gated by brand |
+| Paid features | IOS-14 | IOS-14 |
+| iPad | Stays, unchanged. If Therr was ever released with iPad support, Apple won't accept dropping it | iPhone only (§ Decisions) |
+| Export compliance | `ITSAppUsesNonExemptEncryption` = false | Same |
+| Archive → Validate | Not run: it needs the Apple membership (IOS-17) | Same |
+
 ## Decisions
 
 Record each decision with its date and the reason, as the tickets resolve them.
@@ -316,6 +340,8 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
+| Session recording on iOS | Off. LogRocket recorded release builds with no consent and no visible indicator, which guideline 2.5.14 requires. Its pod is left out of the iOS app; Android still records | 2026-12-22 | IOS-19 |
+| Habits on iPad | iPhone only. iPad owners can still run it in a phone-sized window. iPad can be added later, but Apple does not allow removing it once released | 2026-12-22 | IOS-19 |
 | Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |
 
 ## Related
