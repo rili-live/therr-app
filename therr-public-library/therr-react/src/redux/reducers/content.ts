@@ -39,6 +39,26 @@ const mergeById = <T extends { id: any }>(
     return out;
 };
 
+// Append the next page of a feed below what is already loaded, and refresh posts that came back
+// again without moving them. Unlike `mergeById(page, existing)`, reaching `max` drops the end of
+// the new page, never the posts at the top that the reader has already scrolled past (#2986).
+const appendPageById = <T extends { id: any }>(
+    existing: readonly T[],
+    page: readonly T[] | undefined,
+    max: number,
+): { items: T[]; isFull: boolean } => {
+    const pageById = new Map((page || []).filter((item) => item != null).map((item) => [item.id, item]));
+    const items = existing.map((item) => {
+        const refreshed = pageById.get(item.id);
+        pageById.delete(item.id);
+        return refreshed || item;
+    });
+    const room = Math.max(max - items.length, 0);
+    items.push(...Array.from(pageById.values()).slice(0, room));
+
+    return { items, isFull: pageById.size > room };
+};
+
 // Mutates draftMedia in place: merges incomingMedia and drops oldest keys past `max`.
 // Why: the previous spread-based trimMedia allocated a full copy of media
 // (~500 keys) on every SEARCH/UPDATE/GET dispatch. With redux-persist throttled,
@@ -259,11 +279,15 @@ const content = produce((draft: IContentState, action: any) => {
             }
             break;
         }
-        case ContentActionTypes.SEARCH_ACTIVE_THOUGHTS:
+        case ContentActionTypes.SEARCH_ACTIVE_THOUGHTS: {
             // Add next offset of thoughts to end
-            draft.activeThoughts = mergeById(action.data.thoughts, original(draft.activeThoughts) || [], MAX_ACTIVE_ITEMS);
+            const { items, isFull } = appendPageById(original(draft.activeThoughts) || [], action.data.thoughts, MAX_ACTIVE_ITEMS);
+            draft.activeThoughts = items;
             draft.activeThoughtsPagination = { ...action.data.pagination };
+            // Nothing more fits, so stop asking. A refresh (UPDATE_ACTIVE_THOUGHTS) starts over.
+            if (isFull) draft.activeThoughtsPagination.isLastPage = true;
             break;
+        }
         case ContentActionTypes.UPDATE_ACTIVE_THOUGHTS:
             // Reset thoughts from scratch
             draft.activeThoughts = trimTail(action.data.thoughts, MAX_ACTIVE_ITEMS);
