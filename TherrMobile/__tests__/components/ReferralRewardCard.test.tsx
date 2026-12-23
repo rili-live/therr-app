@@ -162,6 +162,13 @@ describe('growth-loop wiring', () => {
         expect(drain).toContain("RootNavigation.navigate('ChallengeDetail', { joinToken: installToken })");
     });
 
+    it('opens the invite the install came from, unless a link started the app or the user is signed in', () => {
+        expect(layoutSource).toMatch(/getInitialURL\(\)\.then\(\(url\) => \{\s*this\.handleAppUniversalLinkURL\(url\);\s*this\.openInstallInvite\(url\);/);
+        const open = layoutSource.split('openInstallInvite = ')[1].split('});')[0];
+        expect(open).toContain('if (inviteUrl && !initialUrl && !isUserAuthenticated(this.props.user))');
+        expect(open).toContain('this.handleAppUniversalLinkURL(inviteUrl)');
+    });
+
     it('handles challenge links before the claim-pact link, and drains a stashed one after the landing reset', () => {
         expect(layoutSource.indexOf('parseChallengeUrl(url)')).toBeGreaterThan(-1);
         expect(layoutSource.indexOf('parseChallengeUrl(url)')).toBeLessThan(layoutSource.indexOf('url?.match(claimPactRegex)'));
