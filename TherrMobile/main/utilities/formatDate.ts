@@ -1,4 +1,7 @@
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Keys of `dateTime.monthsShort` in the dictionaries.
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+const pad2 = (value: number) => `${value}`.padStart(2, '0');
 
 type IVariation = 'default' | 'short';
 
@@ -66,8 +69,16 @@ export const hoursDaysOrYearsSince = (pastDate: Date, translate: (key: string, p
     });
 };
 
+/**
+ * A date and a clock time as the reader's locale writes them. `default` names the month
+ * ("Jul 20, 2026", "20 jul 2026"); `short` is all digits ("7/20/2026", "20/7/2026", "2026-07-20").
+ *
+ * The order, the separators and the 12- or 24-hour clock live in the dictionary (`dateTime.*`), not here.
+ * `toLocaleDateString` is avoided because its output depends on the ICU data Hermes was built with.
+ */
 const formatDate = (
     unformattedDate,
+    translate: Function,
     variation: IVariation = 'default',
 ): {
     date: string;
@@ -80,28 +91,32 @@ const formatDate = (
         };
     }
     const date = new Date(unformattedDate);
-    const year = date.getFullYear();
-    const month = MONTHS[date.getMonth()];
-    const day = date.getDate();
-
-    let hours = date.getHours();
-    const amPm = hours >= 12 ? 'PM' : 'AM';
-    if (hours === 0) {
-        hours = 12;
-    }
-    hours = hours > 12 ? hours - 12 : hours;
-    const minute = date.getMinutes().toString();
-
-    if (variation === 'short') {
+    if (Number.isNaN(date.getTime())) {
         return {
-            date: `${date.getMonth() + 1}/${day}/${year}`,
-            time: `${hours}:${minute.padStart(2, '0')} ${amPm}`,
+            date: '',
+            time: '',
         };
     }
 
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    const hours = date.getHours();
+
     return {
-        date: `${month} ${day}, ${year}`,
-        time: `${hours}:${minute.padStart(2, '0')} ${amPm}`,
+        date: variation === 'short'
+            ? translate('dateTime.numericDate', {
+                year, month, day, paddedMonth: pad2(month), paddedDay: pad2(day),
+            })
+            : translate('dateTime.shortDate', {
+                year, day, month: translate(`dateTime.monthsShort.${MONTH_KEYS[date.getMonth()]}`),
+            }),
+        time: translate('dateTime.clockTime', {
+            hour12: hours % 12 || 12,
+            hour24: hours,
+            minute: pad2(date.getMinutes()),
+            amPm: hours >= 12 ? 'PM' : 'AM',
+        }),
     };
 };
 
@@ -113,7 +128,7 @@ const RELATIVE_CUTOFF_MS = millisecondsPerDay * 7;
  * Recent entries read as an age ("3h", "2d") because that is what the reader is
  * actually asking — "did this just happen?". Past a week the age stops being
  * meaningful and an absolute date ("Jul 20, 2026") is easier to place. Reuses
- * the `dateTime.*` dictionary entries, so no new locale keys are required.
+ * the `dateTime.*` dictionary entries.
  */
 export const formatRelativeOrAbsolute = (
     unformattedDate,
@@ -134,7 +149,7 @@ export const formatRelativeOrAbsolute = (
     // Future-dated (clock skew) entries fall through to the absolute format
     // rather than rendering a nonsensical negative age.
     if (ageMs < 0 || ageMs >= RELATIVE_CUTOFF_MS) {
-        return formatDate(date).date;
+        return formatDate(date, translate).date;
     }
 
     return hoursDaysOrYearsSince(date, translate);

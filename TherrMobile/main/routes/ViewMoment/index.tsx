@@ -138,7 +138,7 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
         this.notificationMsg = (moment.notificationMsg || '').replace(/\r?\n+|\r+/gm, ' ');
         this.hashtags = moment.hashTags ? moment.hashTags.split(',') : [];
 
-        const dateTime = formatDate(moment.updatedAt);
+        const dateTime = formatDate(moment.updatedAt, this.translate);
         this.date = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
 
         // changeNavigationBarColor(therrTheme.colors.accent1, false, true);
