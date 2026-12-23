@@ -100,9 +100,10 @@ const ListPickerSheet = (props: SheetProps<'list-picker-sheet'>) => {
             setIsCreating(false);
         } catch (err: any) {
             if (__DEV__) {
-                console.warn('[ListPickerSheet] createUserList failed', err?.response?.status, err?.response?.data || err?.message);
+                console.warn('[ListPickerSheet] createUserList failed', err?.statusCode, err?.message);
             }
-            const isConflict = Number(err?.response?.status) === 409;
+            // The response interceptor rejects with the response body, so the status is on `err` itself (#3637).
+            const isConflict = Number(err?.statusCode) === 409;
             Alert.alert(
                 translateFn('pages.bookmarks.lists.createFailedTitle'),
                 translateFn(isConflict ? 'pages.bookmarks.lists.nameTakenBody' : 'pages.bookmarks.lists.createFailedBody'),

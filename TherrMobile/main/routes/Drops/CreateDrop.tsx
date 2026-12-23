@@ -25,6 +25,7 @@ import { showToast } from '../../utilities/toasts';
 import { signImageUrl } from '../../utilities/content';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildDropsStyles } from '../../styles/drops';
+import { getDropErrorMessage } from './dropDisplay';
 
 // Mirrors the server's limits (users-service utilities/drops.ts). The server is the authority.
 const MAX_MESSAGE_LENGTH = 500;
@@ -256,7 +257,7 @@ export const CreateDrop = ({ navigation, route, user, location }: ICreateDropPro
                 setIsSubmitting(false);
                 showToast.error({
                     text1: translate('pages.createDrop.alerts.errorTitle'),
-                    text2: err?.response?.data?.message || translate('alertMessages.backendErrorMessage'),
+                    text2: getDropErrorMessage(err) || translate('alertMessages.backendErrorMessage'),
                 });
             });
     };
