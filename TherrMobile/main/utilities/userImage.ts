@@ -1,8 +1,8 @@
-import { Linking } from 'react-native';
 import RNFB from 'react-native-blob-util';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { FilePaths } from 'therr-js-utilities/constants';
 import { signImageUrl } from './content';
+import { showPermissionSettingsToast } from './permissionSettings';
 import { showToast } from './toasts';
 
 export type UserImageFailureStage = 'pick' | 'crop' | 'upload';
@@ -57,11 +57,7 @@ export const reportUserImageFailure = ({
     }).catch(() => {});
 
     if (kind === 'permission') {
-        showToast.error({
-            text1: translate('alertTitles.permissionsDenied'),
-            text2: translate('alertMessages.cameraOrFilePermissionsDenied'),
-            onPress: () => { Linking.openSettings().catch(() => {}); },
-        });
+        showPermissionSettingsToast(translate, 'cameraOrFile');
         return;
     }
 

@@ -751,6 +751,10 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   ready to ship.** It lapsed; the team still exists (checked 2026-12-14). Friends with Habits is
   the reason to renew. After renewing, check whether App Store listing `id1569988763` survived.
   On-device testing, real push, App Attest, TestFlight and the store all wait on it. → IOS-17 (#3226)
+- [ ] **Re-test denied permissions on an iPhone simulator, and on one Android phone** (added
+  2026-12-22, #3409). Deny the camera, then add a photo to a moment: choosing an existing photo
+  must work with no camera prompt, and the camera must show a message that opens Settings. Do the
+  same with contacts (Connect → sync) and location (the map's recenter button).
 - [ ] **Back up the Therr iOS Firebase plist in the password manager**
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
@@ -3955,9 +3959,6 @@ post-onboarding feel is the sum of them.
 - `TherrMobile/main/routes/Login/LoginForm.tsx:133`,
   `routes/Register/RegisterForm.tsx:294` — RMOBILE-26: UI alert for
   registration failures
-- `TherrMobile/main/routes/Areas/Nearby/NearbyWrapper.tsx:505, 532, 571`,
-  `routes/Map/index.tsx:1087, 1172` — Display modal/instructions for
-  enabling location after `never_ask_again`
 - `TherrMobile/main/components/Input/HeaderSearchUsersInput.tsx:95` — Red
   dot to show filters enabled (blocked: user-search has no filter UI yet)
 - `TherrMobile/main/components/UserContent/UserImage.tsx:33` — Image
