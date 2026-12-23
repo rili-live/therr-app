@@ -191,6 +191,8 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     isSavingsGoal?: boolean;
     currencyCode?: string;
     offerPause?: boolean;
+    /** The join-by-link challenge a `challengeJoined` push is about. The client opens it on tap. */
+    joinToken?: string;
     freezeDaysUsed?: number;
     // HABITS lifecycle payload (docs/HABIT_LIFECYCLE_MESSAGING.md). Age of the
     // habit in days, trailing-window consistency as a whole percent, and the
@@ -309,6 +311,7 @@ const sendUnguarded = (
         isSavingsGoal,
         currencyCode,
         offerPause,
+        joinToken,
         dayCount,
         consistencyPercent,
         bestStreakCount,
@@ -498,6 +501,7 @@ const sendUnguarded = (
                     isSavingsGoal,
                     currencyCode,
                     offerPause,
+                    joinToken,
                     dayCount,
                     consistencyPercent,
                     bestStreakCount,

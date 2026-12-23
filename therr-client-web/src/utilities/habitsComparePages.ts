@@ -25,7 +25,9 @@ import { isFounderPassOnSale } from 'therr-js-utilities/constants';
 import enUsDictionary from '../habitsCompareLocales/en-us/dictionary.json';
 import esDictionary from '../habitsCompareLocales/es/dictionary.json';
 import frCaDictionary from '../habitsCompareLocales/fr-ca/dictionary.json';
-import { HABITS_LANDING_LOCALES, HABITS_ORIGIN, HabitsLandingLocale } from './habitsLanding';
+import {
+    HABITS_LANDING_LOCALES, HABITS_ORIGIN, HabitsLandingLocale, withHabitsLang,
+} from './habitsLanding';
 
 type HabitsCompareCopy = typeof enUsDictionary;
 export type HabitsCompetitor = keyof HabitsCompareCopy['competitors'];
@@ -244,7 +246,7 @@ export const buildHabitsComparePageViewContext = (
             label: fill(ui.otherLink, { competitor: competitors[other].name }),
         })),
         // No UTM tags: an internal link must not overwrite the visitor's real source.
-        registerHref: '/register',
+        registerHref: withHabitsLang('/register', locale),
         storeUrl: PLAY_STORE_URL,
         pageDataJson: serialize({ pagePath: path, locale: config.code, competitor }, { isJSON: true }),
         jsonLd: serialize(jsonLd, { isJSON: true, space: 2 }),

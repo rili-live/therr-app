@@ -415,4 +415,26 @@ export default class ForumsStore extends BrandScopedStore {
 
         return this.db.write.query(forumQueryString).then((response) => response.rows);
     }
+
+    /**
+     * Which of these storage paths is a group's picture? Account deletion keeps those files,
+     * because the group itself outlives its creator (see reassignByAuthorId).
+     *
+     * `featuredImage` is written as a path string; the `.path` form is accepted too because the
+     * web client still reads it, and a missed match here deletes the file. Unscoped by brand and
+     * read from the write pool for the same reason: the answer decides what gets deleted.
+     */
+    getReferencedMediaPaths(paths: string[]): Promise<string[]> {
+        if (!paths.length) {
+            return Promise.resolve([]);
+        }
+
+        return this.db.write.query(
+            `SELECT DISTINCT picture.path
+               FROM ${FORUMS_TABLE_NAME} f
+              CROSS JOIN LATERAL (VALUES (f.media->>'featuredImage'), (f.media#>>'{featuredImage,path}')) AS picture(path)
+              WHERE picture.path = ANY($1::text[])`,
+            [paths],
+        ).then((response) => response.rows.map((row) => row.path));
+    }
 }

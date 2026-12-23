@@ -40,6 +40,7 @@ describe('onboarding nurture — the digest pass', () => {
         emailSeatRows = [] as any[],
         founderRows = [] as any[],
         deviceUserIds = [] as string[],
+        deviceRows = undefined as any[] | undefined,
         preferences = {},
         claimed = true,
     }: any = {}) => {
@@ -52,8 +53,8 @@ describe('onboarding nurture — the digest pass', () => {
         founderSlots = sinon.stub(Store.lifetimePurchases, 'countClaimedFounderSlots').resolves(10);
         claim = sinon.stub(Store.onboardingMessages, 'claim').resolves(claimed);
         sinon.stub(Store.userDeviceTokens, 'getTokensForUsers')
-            .callsFake(async (_brand: any, ids: string[]) => ids.filter((id) => deviceUserIds.includes(id))
-                .map((userId) => ({ userId, token: 't' })) as any);
+            .callsFake(async (_brand: any, ids: string[]) => (deviceRows
+                || ids.filter((id) => deviceUserIds.includes(id)).map((userId) => ({ userId, token: 't' }))) as any);
         sinon.stub(Store.users, 'getHabitReminderPreferences').resolves(preferences);
         sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Cam', userName: 'cam' }] as any);
         firstHabitEmail = sinon.stub(firstHabitEmailModule, 'default').resolves({} as any);
@@ -261,6 +262,34 @@ describe('onboarding nurture — the digest pass', () => {
 
             expect(counters.founderOffer.noChannel).to.equal(1);
             expect(queuePush.called).to.equal(false);
+        });
+
+        it('is not sent to an iPhone, where nothing is for sale, and stays unclaimed (#3223)', async () => {
+            stub({
+                founderRows: [earner()],
+                deviceRows: [
+                    { userId: 'earner-1', platform: 'ios', token: 'new' },
+                    { userId: 'earner-1', platform: 'android', token: 'old' },
+                ],
+            });
+            const counters = await runOnboardingNurturePass(queuePush, context, NOW);
+
+            expect(counters.founderOffer.skippedNoStore).to.equal(1);
+            expect(claim.called).to.equal(false);
+            expect(queuePush.called).to.equal(false);
+        });
+
+        it('is sent when the newest device is Android, even with an older iPhone', async () => {
+            stub({
+                founderRows: [earner()],
+                deviceRows: [
+                    { userId: 'earner-1', platform: 'android', token: 'new' },
+                    { userId: 'earner-1', platform: 'ios', token: 'old' },
+                ],
+            });
+            const counters = await runOnboardingNurturePass(queuePush, context, NOW);
+
+            expect(counters.founderOffer.queued).to.equal(1);
         });
 
         it('is not offered once founder spots are gone', async () => {

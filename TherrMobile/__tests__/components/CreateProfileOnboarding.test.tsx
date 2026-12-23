@@ -7,6 +7,7 @@ import CreateProfileInterests from '../../main/components/0_First_Time_UI/onboar
 import CreateProfileDetails from '../../main/components/0_First_Time_UI/onboarding-stages/CreateProfileDetails';
 import CreateProfilePicture from '../../main/components/0_First_Time_UI/onboarding-stages/CreateProfilePicture';
 import CreateProfilePhoneVerify from '../../main/components/0_First_Time_UI/onboarding-stages/CreateProfilePhoneVerify';
+import InviteFriends from '../../main/components/0_First_Time_UI/onboarding-stages/InviteFriends';
 import { buildStyles } from '../../main/styles';
 import { buildStyles as buildAlertStyles } from '../../main/styles/alerts';
 import { buildStyles as buildFormStyles } from '../../main/styles/forms';
@@ -188,6 +189,29 @@ describe('CreateProfileInterests — submit gating', () => {
     });
 });
 
+describe('CreateProfileDetails — username field', () => {
+    it('leaves the username as typed, with no autocorrect or capital letter', () => {
+        const component = renderWithStore(
+            <CreateProfileDetails
+                errorMsg=""
+                inputs={{ userName: 'testuser' }}
+                isFormDisabled={false}
+                onInputChange={jest.fn()}
+                onPickerChange={jest.fn()}
+                onSubmit={jest.fn()}
+                translate={translate}
+                theme={theme}
+                themeAlerts={themeAlerts}
+                themeForms={themeForms}
+                themeSettingsForm={themeSettingsForm}
+            />
+        );
+        const [userName] = component.root.findAll((node) => (node.type as any) === 'TextInput' && node.props.value === 'testuser');
+        expect(userName.props.autoCorrect).toBe(false);
+        expect(userName.props.autoCapitalize).toBe('none');
+    });
+});
+
 describe('Onboarding CTAs render at the full touch-target height', () => {
     it('CreateProfileDetails submit button uses the primary height', () => {
         const component = renderWithStore(
@@ -206,6 +230,22 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
             />
         );
         const button = findButtonByTitle(component, 'forms.createProfile.buttons.submit');
+        expect(resolvedHeight(button)).toBe(EXPECTED_BUTTON_HEIGHT);
+    });
+
+    it('InviteFriends share button uses the primary height', () => {
+        const component = renderWithStore(
+            <InviteFriends
+                onShareLink={jest.fn()}
+                onSkip={jest.fn()}
+                onSyncContacts={jest.fn()}
+                translate={translate}
+                theme={theme}
+                themeForms={themeForms}
+                themeSettingsForm={themeSettingsForm}
+            />
+        );
+        const button = findButtonByTitle(component, 'pages.createProfile.inviteFriends.shareLink');
         expect(resolvedHeight(button)).toBe(EXPECTED_BUTTON_HEIGHT);
     });
 
@@ -251,6 +291,7 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
 
     it('CreateProfilePhoneVerify phone-entry and verification-code buttons use the primary height', async () => {
         const ref = React.createRef<any>();
+        const onVerified = jest.fn();
         const component = renderWithStore(
             <CreateProfilePhoneVerify
                 ref={ref}
@@ -259,6 +300,7 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
                 isFormDisabled={false}
                 onInputChange={jest.fn()}
                 onSubmit={jest.fn()}
+                onVerified={onVerified}
                 translate={translate}
                 theme={theme}
                 themeAlerts={themeAlerts}
@@ -279,5 +321,15 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
 
         const submitCodeButton = findButtonByTitle(component, 'forms.createProfile.buttons.submitCode');
         expect(resolvedHeight(submitCodeButton)).toBe(EXPECTED_BUTTON_HEIGHT);
+
+        // An accepted code hands the verified number up.
+        await act(async () => {
+            ref.current.onPhoneInputChange('+15555555555', true);
+        });
+        await act(async () => {
+            ref.current.onSubmitCode();
+            await Promise.resolve();
+        });
+        expect(onVerified).toHaveBeenCalledWith('+15555555555');
     });
 });

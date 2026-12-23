@@ -1,9 +1,11 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IHabitPledge } from 'therr-js-utilities/constants';
+import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IConnection } from './connection';
 import {
     HABIT_GOALS_TABLE_NAME,
     PACTS_TABLE_NAME,
+    PACT_LINK_SEATS_TABLE_NAME,
     PACT_MEMBERS_TABLE_NAME,
     USERS_TABLE_NAME,
 } from './tableNames';
@@ -185,8 +187,44 @@ export default class PactMembersStore {
      * friend be invited to three pacts and satisfy "invite three people" without
      * a single extra person hearing about the app — which is the entire point of
      * the requirement.
+     *
+     * A seat reserved by a share link counts as one more person from the moment it is sent (#3009),
+     * while nobody has claimed it: whoever does becomes a partner row and is counted as one. A pact
+     * holds one unclaimed seat at a time, so re-sharing a link adds nothing.
      */
-    countDistinctInvitedByCreator(creatorUserId: string): Promise<number> {
+    async countDistinctInvitedByCreator(creatorUserId: string): Promise<number> {
+        const [memberCount, linkSeatCount] = await Promise.all([
+            this.countDistinctPartnersByCreator(creatorUserId),
+            // This count decides whether a check-in is accepted, and migrations run after the new
+            // pods are up, so a missing table must read as "no link seats" rather than fail it.
+            this.countUnclaimedLinkSeatsByCreator(creatorUserId).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to count pact link seats; counting none'],
+                    traceArgs: { 'error.message': err?.message, 'user.id': creatorUserId },
+                });
+                return 0;
+            }),
+        ]);
+
+        return memberCount + linkSeatCount;
+    }
+
+    private countUnclaimedLinkSeatsByCreator(creatorUserId: string): Promise<number> {
+        const queryString = knexBuilder
+            .from(`${PACT_LINK_SEATS_TABLE_NAME} as ls`)
+            .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'ls.pactId')
+            .where('p.creatorUserId', creatorUserId)
+            .whereNull('ls.claimedAt')
+            .count('ls.id as count')
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => parseInt(response.rows[0]?.count ?? '0', 10));
+    }
+
+    private countDistinctPartnersByCreator(creatorUserId: string): Promise<number> {
         const queryString = knexBuilder
             .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
             .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')

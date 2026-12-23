@@ -94,4 +94,15 @@ describe('MessagingContainer DM reactions', () => {
         props.messages.dms.them[0].reactions = [];
         expect(render(props).find('button.dm-reaction-chip')).toHaveLength(0);
     });
+
+    it('writes the message time the way the reader\'s locale does (#3411)', () => {
+        const props = buildProps({ locale: 'es' });
+        (props.messages.dms.them[0] as any).createdAtUnformatted = new Date(2026, 11, 9, 22, 32).toISOString();
+
+        expect(render(props).find('.dm-date').text()).toBe('(9/12/26, 22:32)');
+    });
+
+    it('falls back to the server text when a message has no raw timestamp', () => {
+        expect(render(buildProps({ locale: 'es' })).find('.dm-date').text()).toBe('(now)');
+    });
 });

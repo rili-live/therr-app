@@ -250,6 +250,111 @@ describe('habits attribution capture', () => {
             expect(referrerFor(null)?.get('utm_source')).toBe('habits.therr.com');
         });
 
+        describe('a visitor who came for a challenge', () => {
+            const TOKEN = 'AbCdEf123456';
+
+            afterEach(() => {
+                window.localStorage.clear();
+                window.history.replaceState({}, '', '/');
+            });
+
+            // Regression (#2988): "Get the app" on a challenge page installed an app that had
+            // no idea which challenge the visitor came from.
+            it('carries the challenge on screen, ahead of the campaign', () => {
+                window.history.replaceState({}, '', `/c/${TOKEN}`);
+                const referrer = referrerFor({ utmSource: 'reddit', utmCampaign: 'x'.repeat(255), surface: 'habits' });
+
+                expect(referrer?.toString().startsWith(`challenge=${TOKEN}&`)).toBe(true);
+                expect(referrer?.get('utm_source')).toBe('reddit');
+            });
+
+            it('carries it through sign-up, from the link or from the remembered Join tap', () => {
+                window.history.replaceState({}, '', `/register?challenge=${TOKEN}`);
+                expect(referrerFor(null)?.get('challenge')).toBe(TOKEN);
+
+                window.history.replaceState({}, '', '/verify-account');
+                window.localStorage.setItem('habitsPendingChallenge', JSON.stringify({ token: TOKEN, at: Date.now() }));
+                expect(referrerFor(null)?.get('challenge')).toBe(TOKEN);
+                // habits/login.hbs still needs it, so reading must not clear it.
+                expect(window.localStorage.getItem('habitsPendingChallenge')).not.toBeNull();
+            });
+
+            it('ignores a stale, malformed or absent challenge', () => {
+                const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60 * 1000;
+                expect(referrerFor(null)?.has('challenge')).toBe(false);
+
+                window.localStorage.setItem('habitsPendingChallenge', JSON.stringify({ token: TOKEN, at: eightDaysAgo }));
+                expect(referrerFor(null)?.has('challenge')).toBe(false);
+
+                window.localStorage.setItem('habitsPendingChallenge', 'not json');
+                window.history.replaceState({}, '', '/register?challenge=%22%3E%3Cscript%3E');
+                const referrer = referrerFor(null);
+                expect(referrer?.has('challenge')).toBe(false);
+                expect(referrer?.get('utm_source')).toBe('habits.therr.com');
+            });
+        });
+
+        describe('a visitor who came from a friend\'s invite', () => {
+            const TOKEN = '2b1f6a52-6f8e-4d3c-9a43-5d6c0b8b7e11';
+            const INVITE_PARAMS = ['invite', 'invite_token', 'pact'];
+
+            afterEach(() => {
+                window.history.replaceState({}, '', '/');
+            });
+
+            /** The one invite parameter the store link carries for a page, as 'name=value'. */
+            const inviteFor = (url: string): string | null => {
+                window.history.replaceState({}, '', url);
+                const referrer = referrerFor(null);
+                const found = INVITE_PARAMS.filter((name) => referrer?.has(name)).map((name) => `${name}=${referrer?.get(name)}`);
+                expect(found.length).toBeLessThan(2);
+                return found[0] || null;
+            };
+
+            // Regression (#3009): the invite died at the Play Store, so a friend who installed
+            // from an invite link signed up with no connection to the person who asked them.
+            it.each([
+                ['/invite/maya', 'invite=maya'],
+                ['/invite/Maya.R-1/?lang=es&habit=Run', 'invite=Maya.R-1'],
+                ['/es/invite/maya', 'invite=maya'],
+                ['/fr-ca/invite/maya', 'invite=maya'],
+                [`/invite/link/${TOKEN}`, `invite_token=${TOKEN}`],
+                [`/fr/invite/link/${TOKEN}`, `invite_token=${TOKEN}`],
+                [`/claim-pact/${TOKEN}`, `pact=${TOKEN}`],
+                ['/register?invite-code=maya', 'invite=maya'],
+                [`/register?invite-token=${TOKEN}`, `invite_token=${TOKEN}`],
+            ])('carries the invite on %s', (url, expected) => {
+                expect(inviteFor(url)).toBe(expected);
+            });
+
+            it.each([
+                ['/'],
+                ['/invite'],
+                ['/invite/link'],
+                ['/invite/null'],
+                ['/invite/link/not-a-token'],
+                ['/claim-pact/not-a-token'],
+                ['/register?invite-code=%22%3E%3Cscript%3E'],
+                ['/register?invite-code=maya%26utm_source%3Dspoofed'],
+                ['/blog/why-streaks-work?invite-code=maya'],
+            ])('carries none on %s', (url) => {
+                expect(inviteFor(url)).toBeNull();
+            });
+
+            it('goes ahead of the campaign, which stays intact', () => {
+                window.history.replaceState({}, '', '/invite/maya');
+                const referrer = referrerFor({ utmSource: 'reddit', utmCampaign: 'x'.repeat(255), surface: 'habits' });
+
+                expect(referrer?.toString().startsWith('invite=maya&')).toBe(true);
+                expect(referrer?.get('utm_source')).toBe('reddit');
+            });
+
+            it('counts an invite link with a language prefix as an invite', () => {
+                expect(referrerFor({ surface: 'habits', landingPath: '/es/invite/maya' })?.get('utm_campaign')).toBe('web-invite');
+                expect(referrerFor({ surface: 'habits', landingPath: `/fr-ca/claim-pact/${TOKEN}` })?.get('utm_campaign')).toBe('web-pact-invite');
+            });
+        });
+
         it('leaves other apps\' store links and already-decorated links alone', () => {
             expect(referrerFor({ surface: 'habits' }, 'https://play.google.com/store/apps/details?id=com.therr.mobile.Therr'))
                 .toBeNull();

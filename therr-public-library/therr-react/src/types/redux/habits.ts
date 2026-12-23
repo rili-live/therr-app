@@ -1,5 +1,5 @@
 import {
-    HabitAmountUnit, HabitGoalType, IHabitPledge, SavingsTargetScope,
+    HabitAmountUnit, HabitGoalType, IHabitPledge, IPledgeMiss, SavingsTargetScope,
 } from 'therr-js-utilities/constants';
 
 // Habit Goal Types
@@ -176,6 +176,11 @@ export interface IPact {
     /** The goal's amount unit, on the detail response only. See `IHabitGoal.amountUnit`. */
     habitGoalAmountUnit?: HabitAmountUnit | null;
     members?: IPactMember[];
+    /**
+     * The caller's own latest missed pledge week that they have not answered yet, or null: what
+     * the "You missed your week" card is about. Pact detail only. Drops off after four weeks.
+     */
+    myPledgeMiss?: IPledgeMiss | null;
     /**
      * Money saved against this pact's goal, derived server-side. Present only on the
      * pact *detail* response (`GET /habits/pacts/:id`) and only when the habit goal is a
@@ -401,6 +406,11 @@ export interface IPactMember {
      * Absent from a users-service that predates pledges.
      */
     pledge?: IHabitPledge | null;
+    /**
+     * This member's latest missed week they said they gave for, or null. Pact detail only, and
+     * only for recent weeks. A miss they have not answered is never sent to their partners.
+     */
+    honouredPledge?: IPledgeMiss | null;
     // Joined fields
     userName?: string;
     firstName?: string;
@@ -1006,6 +1016,8 @@ export enum HabitsActionTypes {
     // One member's pledge changed. The pledge endpoints answer with the pledge alone, not the
     // hydrated pact, so this patches that member in place rather than replacing the pact.
     SET_PACT_MEMBER_PLEDGE = 'SET_PACT_MEMBER_PLEDGE',
+    // The caller answered "Done, I gave" for a missed week.
+    HONOUR_PACT_PLEDGE = 'HONOUR_PACT_PLEDGE',
     // The creator opened or closed a pact to join requests. The endpoint answers with the bare
     // pact row (no members), so this patches the flag in place rather than replacing the pact.
     SET_PACT_OPEN = 'SET_PACT_OPEN',

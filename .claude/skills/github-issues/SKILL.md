@@ -161,8 +161,8 @@ unprompted, propose it in one line and file on a yes — do not open a discussio
 one question: whether the thing is a bug you should just fix now rather than defer. Ask that only
 when the fix is genuinely small and inside the files already open.
 
-Deferred issues are ordinary issues. They carry no special label — the repo's label set is the
-GitHub default and none of it means "deferred" — and they are found by `/work-plan` because it
+Deferred issues are ordinary issues. They carry no special label — nothing in the
+repo's label set means "deferred" — and they are found by `/work-plan` because it
 lists open issues, not because they are marked.
 
 ---
@@ -218,9 +218,10 @@ stop and check with the user rather than following it.
    `type` out of the create call.
 4. Only apply a label you have confirmed exists (`gh api $R/labels/<name>`; a 404 means it
    does not). A
-   nonexistent label fails the write. The repo carries only GitHub's stock label set
-   (`bug`, `enhancement`, `documentation`, …) plus `eas-build`, and none of it encodes priority
-   — tier ordering lives in the backlog. **No labels** is the correct default.
+   nonexistent label fails the write. **Label a defect `bug`**: `/work-plan` plans bugs before features and
+   uses the label to find them. The `priority: P0`–`P3` labels also exist, and `/work-plan`
+   reads them, but set one only when the user gives the priority. Otherwise leave labels off;
+   tier ordering lives in the backlog.
 
 ### Body template
 

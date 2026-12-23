@@ -42,5 +42,7 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSPrivacyTracking</key>
+	<false/>
 </dict>
 </plist>

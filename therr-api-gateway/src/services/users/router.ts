@@ -5,6 +5,7 @@ import { AccessLevels } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import * as globalConfig from '../../../../global-config';
 import authenticateOptional from '../../middleware/authenticateOptional';
+import authenticateSnsMessage from '../../middleware/authenticateSnsMessage';
 import handleServiceRequest from '../../middleware/handleServiceRequest';
 import {
     blacklistToken,
@@ -20,7 +21,6 @@ import {
 import { validate } from '../../validation';
 import {
     authenticateUserValidation,
-    logoutUserValidation,
     authenticateUserTokenValidation,
 } from './validation/auth';
 import {
@@ -67,6 +67,7 @@ import {
     rewardRequestAttemptLimiter,
     userConnectionLimiter,
     multiInviteLimiter,
+    findPeopleLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,
@@ -296,7 +297,9 @@ export const recordLogoutEverywhereRevocation = (responseData) => {
     }
 };
 
-usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (req, res, next) => {
+// No body validation: the access token says who is logging out. Requiring `userName` refused everyone who
+// has none yet (an SSO sign-up that logs out before finishing the profile) and left their tokens live (#3378).
+usersServiceRouter.post('/auth/logout', async (req, res, next) => {
     // Blacklist the current access token on server-side logout
     try {
         const token = req.headers.authorization?.split(' ')[1];
@@ -477,12 +480,15 @@ usersServiceRouter.post('/users/connections', userConnectionLimiter, createUserC
 // EMAIL_VERIFIED with just a username), gate bulk invites on MOBILE_VERIFIED so
 // only phone-verified accounts can fan out invitations. Single connection
 // requests (/users/connections) remain ungated as a core social action.
-usersServiceRouter.post('/users/connections/multi-invite', multiInviteLimiter, authorize(
+//
+// `authorize` runs before the limiter so a refusal for an unverified phone does not use up an invite:
+// someone who verifies and retries straight away must not be met with a 429 (#3633).
+usersServiceRouter.post('/users/connections/multi-invite', authorize(
     {
         type: AccessCheckType.ALL,
         levels: [AccessLevels.MOBILE_VERIFIED],
     },
-), inviteConnectionsValidation, handleServiceRequest({
+), multiInviteLimiter, inviteConnectionsValidation, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
@@ -490,7 +496,7 @@ usersServiceRouter.post('/users/connections/multi-invite', multiInviteLimiter, a
 // NOTE: Override size limit
 usersServiceRouter.post('/users/connections/find-people', express.json({
     limit: '1000kb',
-}), multiInviteLimiter, handleServiceRequest({
+}), findPeopleLimiter, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
@@ -516,10 +522,11 @@ usersServiceRouter.put('/users/connections/type', updateUserConnectionTypeValida
 }));
 
 // Users
+// A phone-first sign-up can answer with a session (`shouldStartSession`), so record its refresh token
 usersServiceRouter.post('/users', registerAttemptLimiter, createUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}));
+}, trackIssuedRefreshToken));
 
 // NOTE: `POST /users/:id` is deliberately registered at the BOTTOM of this file,
 // after every literal `POST /users/<name>` route. Express matches in registration
@@ -788,8 +795,8 @@ usersServiceRouter.get('/metrics/:contentUserId', validate, handleServiceRequest
 }));
 
 // Emails
-// TODO: Validate with SNS https://gist.github.com/NEbere/97d53274aa186bd2e69ba774f0afad39
-usersServiceRouter.post('/emails/bounced', validate, handleServiceRequest({
+// Public, so the SNS signature is the only thing separating AWS from anyone else
+usersServiceRouter.post('/emails/bounced', authenticateSnsMessage, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
@@ -911,6 +918,10 @@ usersServiceRouter.delete('/habits/pacts/:id/pledge', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
 }));
+usersServiceRouter.put('/habits/pacts/:id/pledge/honour', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
 // HABITS — Open pacts: the creator opens a pact to join requests and answers them; anyone
 // else may ask to join an open one. Bodies are validated in users-service.
 usersServiceRouter.put('/habits/pacts/:id/open', handleServiceRequest({
@@ -939,6 +950,11 @@ usersServiceRouter.put('/habits/pacts/:id/join-requests/:requestId/decline', han
 }));
 // HABITS — Pact members (add/remove people from an existing pact)
 usersServiceRouter.post('/habits/pacts/:id/members', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+// HABITS — a pact seat behind a share link, redeemed through '/habits/pacts/claim'.
+usersServiceRouter.post('/habits/pacts/:id/link-seat', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));

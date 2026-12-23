@@ -235,6 +235,8 @@ interface ICreateMessageConfig {
     // Offer "Pause" on a single-habit check-in nudge whose streak has no freezes left. Decided by
     // the producer, which alone knows whether the habit can be paused right now.
     offerPause?: boolean;
+    // The join-by-link challenge a `challengeJoined` push is about. Routing only, never copy.
+    joinToken?: string;
     // HABITS lifecycle payload (docs/HABIT_LIFECYCLE_MESSAGING.md). Mirrors the
     // fields users-service puts on the queue row in
     // `sendEmailAndOrPushNotification.ts` — age of the habit in days,
@@ -923,6 +925,12 @@ const createMessage = (
         // the tap can only open "the latest week", which is the wrong week for
         // anyone who opens the notification a day or more after it arrived.
         weekStartDate: config.weekStartDate,
+        // The challenge someone just joined. Without it the tap can only open the list of habits.
+        joinToken: config.joinToken,
+        // A body tap has no press action to say "Pause", and on iOS it is the only tap there is.
+        // The client reads this to open the habit with the pause prompt beside the check-in.
+        // Gated like the button, so the prompt never opens for a nudge that did not offer it.
+        offerPause: shouldOfferPauseAction(config) ? true : undefined,
         // Not routing either: the queue row the device reports a tap against. Without it an
         // open can only be attributed to a type and a time, never to the send it answers,
         // so there is no open rate per type or per local hour to tune the cap against.
@@ -1442,7 +1450,7 @@ const createMessage = (
                 brandVariation,
                 notificationTitle: translate(config.userLocale, 'notifications.pactJoinRequested.title'),
                 notificationBody: translate(config.userLocale, 'notifications.pactJoinRequested.body', {
-                    userName: String(config.fromUserName || ''),
+                    userName: String(config.fromUserName || translate(config.userLocale, 'notifications.pactJoinRequested.unknownRequester')),
                     habitName: String(config.habitName || ''),
                 }),
                 channelId: AndroidChannelId.reminders,

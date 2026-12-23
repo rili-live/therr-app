@@ -20,6 +20,7 @@ const {
     renderReport,
     renderTable,
     resolveConnection,
+    runSections,
     sectionParams,
 } = require('../index');
 
@@ -258,6 +259,59 @@ test('appendGateSection derives section 11 from sections 7 and 10, and skips whe
     assert.strictEqual(appendGateSection(sections.slice(0, 1)).length, 1);
 });
 
+test('the gate section keeps its place when later sections follow', () => {
+    const sections = [
+        { key: 'weeklyEngaged', rows: [] }, { key: 'gateInputs', rows: [] }, { key: 'pledges', rows: [] },
+    ];
+    assert.deepStrictEqual(
+        appendGateSection(sections, { today: '2027-04-05' }).map((s) => s.key),
+        ['weeklyEngaged', 'gateInputs', 'gates', 'pledges'],
+    );
+});
+
+// --- charity pledges (#2990) -----------------------------------------------
+
+test('pledges: both groups judged by one week rule, non-solo pacts only, from the day pledges shipped', () => {
+    const { sql } = SECTIONS.find((s) => s.key === 'pledges');
+    assert.match(sql, /date '2026-09-29'/);
+    assert.match(sql, /NOT COALESCE\(p\."isSolo", false\)/);
+    // A week is pledged only when the pledge was in force on its Monday, as in judgePledgeWeek.
+    assert.match(sql, /r\.pledged_on <= w\.wk/);
+    // Paused weeks and mid-week cadence changes are nobody's miss.
+    assert.match(sql, /habits\.habit_pauses/);
+    assert.match(sql, /g\."cadenceEffectiveFrom" <= mw\.wk/);
+    // Freezes are only weighed for pledged members, so they must stay out of the comparison.
+    assert.doesNotMatch(sql, /grace_used|streak_history/);
+    ['habits', 'share_pct', 'd30_eligible', 'd30_retained', 'd30_pct', 'weeks', 'weeks_hit', 'hit_pct'].forEach((column) => {
+        assert.match(sql, new RegExp(`AS ${column}\\b`), column);
+    });
+});
+
+/** Answers the to_regclass probe with `found`, every other statement with no rows, and logs the SQL. */
+const fakeClient = (found) => {
+    const statements = [];
+    return {
+        statements,
+        query: async (sql) => {
+            statements.push(sql);
+            return { rows: /to_regclass/.test(sql) ? [{ found }] : [] };
+        },
+    };
+};
+
+test('a section whose table does not exist yet is skipped, and the rest of the report still runs', async () => {
+    const without = fakeClient(false);
+    const results = await runSections(without, { days: 30 });
+    assert.deepStrictEqual(results.map((s) => s.key), SECTIONS.map((s) => s.key));
+    assert.match(results.find((s) => s.key === 'pledgeHonour').note, /^Skipped: habits\.pledge_misses/);
+    assert.ok(!without.statements.some((sql) => /FROM habits\.pledge_misses/.test(sql)), 'queried a missing table');
+
+    const withTable = fakeClient(true);
+    await runSections(withTable, { days: 30 });
+    assert.ok(withTable.statements.some((sql) => /FROM habits\.pledge_misses/.test(sql)));
+    assert.strictEqual(withTable.statements.pop(), 'ROLLBACK');
+});
+
 // --- no PII ----------------------------------------------------------------
 
 test('refuses identity-looking columns', () => {
@@ -329,15 +383,19 @@ test('reads KEY=value env files and strips quotes', () => {
 
 // ---------------------------------------------------------------------------
 
-let failed = 0;
-tests.forEach(({ name, fn }) => {
-    try {
-        fn();
-        process.stdout.write(`ok - ${name}\n`);
-    } catch (error) {
-        failed += 1;
-        process.stdout.write(`not ok - ${name}\n  ${error.message}\n`);
+const run = async () => {
+    let failed = 0;
+    for (const { name, fn } of tests) {
+        try {
+            await fn(); // eslint-disable-line no-await-in-loop
+            process.stdout.write(`ok - ${name}\n`);
+        } catch (error) {
+            failed += 1;
+            process.stdout.write(`not ok - ${name}\n  ${error.message}\n`);
+        }
     }
-});
-process.stdout.write(`\n${tests.length - failed}/${tests.length} passed\n`);
-process.exit(failed ? 1 : 0);
+    process.stdout.write(`\n${tests.length - failed}/${tests.length} passed\n`);
+    process.exit(failed ? 1 : 0);
+};
+
+run();

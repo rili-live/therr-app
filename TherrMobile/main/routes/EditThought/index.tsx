@@ -10,7 +10,6 @@ import RNFB from 'react-native-blob-util';
 import { IUserState } from 'therr-react/types';
 import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import { Categories, Content, FeatureFlags, FilePaths } from 'therr-js-utilities/constants';
-import ImageCropPicker from 'react-native-image-crop-picker';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import UsersActions from '../../redux/actions/UsersActions';
@@ -37,7 +36,7 @@ import HashtagsContainer from '../../components/UserContent/HashtagsContainer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { signImageUrl } from '../../utilities/content';
-import { requestOSCameraPermissions } from '../../utilities/requestOSPermissions';
+import pickImage, { ImageSource } from '../../utilities/pickImage';
 import { SheetManager } from 'react-native-actions-sheet';
 import { getPostSubmitDestination } from './postSubmitDestination';
 
@@ -350,39 +349,22 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
         }
     };
 
-    onAddImage = (action: string) => {
-        // TODO: Store permissions in redux
-        const storePermissions = () => {};
+    onAddImage = (action: ImageSource) => {
+        const { user } = this.props;
 
-        return requestOSCameraPermissions(storePermissions).then((response) => {
-            const permissionsDenied = Object.keys(response).some((key) => {
-                return response[key] !== 'granted';
-            });
-            const pickerOptions: any = {
+        return pickImage({
+            source: action,
+            pickerOptions: {
                 mediaType: 'photo',
                 includeBase64: false,
                 height: 4 * viewportWidth,
                 width: 4 * viewportWidth,
                 multiple: false,
                 cropping: true,
-            };
-            if (!permissionsDenied) {
-                if (action === 'camera') {
-                    return ImageCropPicker.openCamera(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                } else {
-                    return ImageCropPicker.openPicker(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                }
-            } else {
-                throw new Error('permissions denied');
-            }
-        }).catch((e) => {
-            // TODO: Handle Permissions denied
-            if (e?.message.toLowerCase().includes('cancel')) {
-                console.log('canceled');
-            }
-        });
+            },
+            translate: this.translate,
+            userId: user?.details?.id,
+        }).then(this.handleImageSelect);
     };
 
     onSetVisibility = (isPublic: boolean) => {

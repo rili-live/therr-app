@@ -6,6 +6,7 @@ import UserSearchItem from './UserSearchItem';
 import spacingStyles from '../../../styles/layouts/spacing';
 import searchLoading from '../../../assets/search-loading.json';
 import { synceMobileContacts } from '../../../utilities/contacts';
+import { showPermissionSettingsToast } from '../../../utilities/permissionSettings';
 import { getProfileCompletionFlags, markContactsSynced } from '../../../utilities/profileCompletion';
 
 const PeopleYouMayKnow = ({
@@ -68,12 +69,18 @@ const PeopleYouMayKnow = ({
             }
             setSyncStatus('sync-success');
             setHasSyncedPreviously(true);
+            setHasSynced(true);
             return markContactsSynced(userId);
-        }).catch(() => {
+        }).catch((err) => {
+            if (err?.isDeniedByOS) {
+                // Leave the button as it was, so it works on return from Settings.
+                showPermissionSettingsToast(translate, 'contacts');
+                return;
+            }
             setSyncStatus('sync-failed');
+            setHasSynced(true);
         }).finally(() => {
             setSyncing(false);
-            setHasSynced(true);
         });
     };
 

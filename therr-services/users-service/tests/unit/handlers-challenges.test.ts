@@ -213,6 +213,8 @@ describe('challenges — endpoints', () => {
             expect(args.userId).to.equal(CREATOR);
             expect(args.type).to.equal(PushNotifications.Types.challengeJoined);
             expect(args.dedupeKey).to.equal(`challenge-joined:${CHALLENGE_ID}:${JOINER}`);
+            // The tap opens this challenge; without the token it could only open the habits list.
+            expect(args.payload.joinToken).to.equal(TOKEN);
         });
 
         it('is a quiet no-op for someone already in', async () => {

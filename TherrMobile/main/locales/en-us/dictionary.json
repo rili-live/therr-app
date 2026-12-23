@@ -96,7 +96,9 @@
     "invalidRegionCode": "The app is not yet available in this region",
     "backendErrorMessage": "Please try again later.",
     "duplicatePost": "Duplicate post",
-    "cameraOrFilePermissionsDenied": "Camera or File permissions were denied. Please enable them in your device settings.",
+    "cameraOrFilePermissionsDenied": "Camera or photo access is off. Tap here to turn it on in Settings.",
+    "contactsPermissionDenied": "Contact access is off. Tap here to turn it on in Settings.",
+    "locationPermissionDenied": "Location access is off. Tap here to turn it on in Settings.",
     "profilePhotoUploadFailed": "We couldn't save your photo. Check your connection and try again.",
     "profilePhotoPickFailed": "We couldn't open that photo. Try a different one.",
     "createRequiresLogin": "Login to post a moment, share an event, or claim a business space",
@@ -133,6 +135,23 @@
     "repostRestricted": "Only the author can repost a post that isn't public"
   },
   "dateTime": {
+    "clockTime": "{hour12}:{minute} {amPm}",
+    "numericDate": "{month}/{day}/{year}",
+    "shortDate": "{month} {day}, {year}",
+    "monthsShort": {
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun",
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec"
+    },
     "lessThanHours": "< 1h",
     "hoursSinceDate": "{count}h",
     "daysSinceDate": "{count}d",
@@ -596,6 +615,7 @@
       },
       "backendErrorMessage": "Connection error. Please try again later.",
       "invalidUsernamePassword": "Invalid username/password combination.",
+      "oneTimePasswordExpired": "Your one-time password has expired. Use “Forgot Password?” to get a new one.",
       "missingEmail": "Please enter a valid email, phone, or username.",
       "missingPassword": "Please enter your password.",
       "sso": {
@@ -1941,7 +1961,10 @@
         "invite": "Invite",
         "inviteSelected": "Invite Selected",
         "invited": "Invited",
-        "inviteSelectedCount": "Invite Selected ({count})"
+        "inviteSelectedCount": "Invite Selected ({count})",
+        "close": "Close",
+        "sendMyself": "Send it myself",
+        "verifyPhone": "Verify phone"
       },
       "empty": {
         "onApp": "None of your contacts are on Therr yet",
@@ -1956,7 +1979,8 @@
         "noContactInfo": "No Contact Info",
         "tooManySelected": "Too Many Selected",
         "inviteFailed": "Invite Not Sent",
-        "phoneVerificationRequired": "Verify Your Phone"
+        "phoneVerificationRequired": "Verify Your Phone",
+        "tooManyInvites": "Too Many Invites"
       },
       "alertMessages": {
         "contactInvitesSent": "Your invites are on the way",
@@ -1965,7 +1989,8 @@
         "noContactInfo": "This contact has no phone number or email address to send an invite to",
         "tooManySelected": "Only the first {count} contacts were invited. Select fewer to invite the rest.",
         "inviteFailed": "We could not send your invites. Please try again.",
-        "phoneVerificationRequired": "Tap here to verify your phone number, then try sending invites again"
+        "phoneVerificationRequired": "We can send invites for you once your phone number is verified. You can also send the invite link yourself.",
+        "tooManyInvites": "You've sent several invites in a row. Wait a few minutes, then try again."
       }
     },
     "register": {

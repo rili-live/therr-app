@@ -9,8 +9,9 @@ const mockReduxState: any = {
         details: { id: 'viewer-1', userName: 'viewer' },
         settings: { locale: 'en-us' },
     },
-    content: { activeThoughts: [] },
+    content: { activeThoughts: [], media: {} },
 };
+const mockFetchMedia = jest.fn().mockResolvedValue({});
 
 // `getUserContentUri` reads `globalConfig[process.env.NODE_ENV]` at module load, and
 // global-config.js declares no `test` env — so importing it at all throws here. Mocked
@@ -31,6 +32,9 @@ jest.mock('react-redux', () => ({
 jest.mock('therr-react/redux/actions', () => ({
     ContentActions: {
         createOrUpdateThoughtReaction: jest.fn(),
+    },
+    MapActions: {
+        fetchMedia: (...args: any[]) => mockFetchMedia(...args),
     },
 }));
 
@@ -115,6 +119,38 @@ const mountViewThought = async (thought: any) => {
 
     return wrapper;
 };
+
+describe('ViewThought attached image', () => {
+    const privateMedia = { path: 'author-1/content/goal.jpg', type: 'user-image-private' };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockReduxState.content.media = {};
+    });
+
+    it('requests the URL of a private image, and renders nothing until it has one', async () => {
+        const wrapper = await mountViewThought({ ...rootThought, media: [privateMedia] });
+
+        expect(mockFetchMedia).toHaveBeenCalledTimes(1);
+        expect(mockFetchMedia).toHaveBeenCalledWith(undefined, [privateMedia]);
+        expect(wrapper.find('img').length).toBe(0);
+    });
+
+    it('renders a private image once its URL is loaded', async () => {
+        mockReduxState.content.media = { [privateMedia.path]: 'https://example.com/signed.jpg' };
+        const wrapper = await mountViewThought({ ...rootThought, media: [privateMedia] });
+
+        expect(wrapper.find('img').prop('src')).toBe('https://example.com/signed.jpg');
+        expect(mockFetchMedia).not.toHaveBeenCalled();
+    });
+
+    it('renders a public image without a request', async () => {
+        const wrapper = await mountViewThought({ ...rootThought, media: [{ ...privateMedia, type: 'user-image-public' }] });
+
+        expect(wrapper.find('img').length).toBe(1);
+        expect(mockFetchMedia).not.toHaveBeenCalled();
+    });
+});
 
 describe('ViewThought thread context', () => {
     beforeEach(() => {
