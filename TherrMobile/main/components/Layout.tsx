@@ -372,6 +372,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // LocationManager.PROVIDERS_CHANGED_ACTION (Android) and authorization
                 // changes (iOS). Reducer checks status === 'enabled'.
                 this.props.updateGpsStatus(event.enabled ? 'enabled' : 'disabled');
+                // `enabled` only means location is on for the phone. It also fires at launch, when an
+                // already signed-in user's own answer has not been read yet (#3409).
+                this.refreshIOSLocationPermissions();
             }));
         }
 
@@ -468,10 +471,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 [PermissionsAndroid.PERMISSIONS.CAMERA]: grantStatus,
                             });
                         });
-                } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
-                        updateLocationPermissions(statuses);
-                    });
+                } else {
+                    this.refreshIOSLocationPermissions();
                 }
 
                 // Silent token registration only — no OS prompt fires here.
@@ -525,6 +526,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         if (this.props.user && this.props.user.isAuthenticated) {
             this.props.refreshConnection(this.props.user);
         }
+    };
+
+    refreshIOSLocationPermissions = () => {
+        if (Platform.OS !== 'ios' || !isLocationServicesEnabled()) {
+            return;
+        }
+        checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE])
+            .then((statuses) => this.props.updateLocationPermissions(statuses))
+            .catch((err) => console.log(err));
     };
 
     checkAndShowBackgroundLocationDisclosure = () => {
