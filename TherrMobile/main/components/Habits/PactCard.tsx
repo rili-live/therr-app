@@ -8,6 +8,7 @@ import { ITherrThemeColors } from '../../styles/themes';
 import { getCheckedInToday } from './PactMemberRow';
 import { isPactRenewable, isPactSuperseded } from '../../routes/Habits/pactState';
 import { formatUnreadCount } from '../../routes/Pacts/pactChatState';
+import { getCardAccessibility } from '../../utilities/cardAccessibility';
 import { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
 import { BRAND_WHITE } from '../../styles/themes/brandConstants';
 import PopIn from '../Motion/PopIn';
@@ -285,10 +286,11 @@ const PactCard: React.FC<IPactCardProps> = ({
         );
     };
 
+    const cardAccessibility = getCardAccessibility(pact.habitGoalName || translate('pages.pacts.defaultTitle'), onPress);
+
     return (
         <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={pact.habitGoalName || translate('pages.pacts.defaultTitle')}
+            {...cardAccessibility.card}
             style={({ pressed }) => [
                 themeHabits.styles.pactCardContainer,
                 pressed && themeHabits.styles.pactCardContainerPressed,
@@ -308,7 +310,7 @@ const PactCard: React.FC<IPactCardProps> = ({
                         {pact.habitGoalEmoji || '\uD83E\uDD1D'}
                     </Text>
                 </View>
-                <View style={themeHabits.styles.habitCardTitleContainer}>
+                <View {...cardAccessibility.summary} style={themeHabits.styles.habitCardTitleContainer}>
                     <Text style={themeHabits.styles.habitCardTitle}>
                         {pact.habitGoalName || translate('pages.pacts.defaultTitle')}
                     </Text>

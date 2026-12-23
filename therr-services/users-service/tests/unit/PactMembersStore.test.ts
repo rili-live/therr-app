@@ -110,4 +110,26 @@ describe('PactMembersStore', () => {
             expect(mockConnection.write.query.callCount).to.be.equal(0);
         });
     });
+
+    describe('countDistinctInvitedByCreator', () => {
+        // The number decides whether a check-in is accepted, and new pods serve traffic before the
+        // migration that creates pact_link_seats has run.
+        it('still counts members when the link-seat table cannot be read', async () => {
+            const { store, mockConnection } = buildStore();
+            mockConnection.read.query.callsFake((sql: string) => (sql.includes('pact_link_seats')
+                ? Promise.reject(new Error('relation "habits.pact_link_seats" does not exist'))
+                : Promise.resolve({ rows: [{ count: '2' }] })));
+
+            expect(await store.countDistinctInvitedByCreator('user-1')).to.equal(2);
+        });
+
+        it('adds unclaimed link seats to the people invited', async () => {
+            const { store, mockConnection } = buildStore();
+            mockConnection.read.query.callsFake((sql: string) => Promise.resolve({
+                rows: [{ count: sql.includes('pact_link_seats') ? '1' : '2' }],
+            }));
+
+            expect(await store.countDistinctInvitedByCreator('user-1')).to.equal(3);
+        });
+    });
 });

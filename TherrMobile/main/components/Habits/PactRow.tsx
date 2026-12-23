@@ -9,6 +9,7 @@ import {
     getOtherMemberNames, isPactRenewable, isPactSuperseded,
 } from '../../routes/Habits/pactState';
 import { formatUnreadCount } from '../../routes/Pacts/pactChatState';
+import { getCardAccessibility } from '../../utilities/cardAccessibility';
 import { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
 import { BRAND_WHITE } from '../../styles/themes/brandConstants';
 import { getStatusText } from './PactCard';
@@ -112,6 +113,7 @@ const PactRow: React.FC<IPactRowProps> = ({
     const subtitle = getPactRowSubtitle(pact, currentUserId, translate);
     const unreadLabel = formatUnreadCount(pact.unreadMessageCount);
     const showRenew = !!onRenew && isPactRenewable(pact);
+    const cardAccessibility = getCardAccessibility(`${habitName}, ${subtitle}`, onPress);
 
     const renderLineageLink = () => {
         const isSuperseded = isPactSuperseded(pact);
@@ -159,8 +161,7 @@ const PactRow: React.FC<IPactRowProps> = ({
 
     return (
         <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`${habitName}, ${subtitle}`}
+            {...cardAccessibility.card}
             style={({ pressed }) => [
                 styles.pactGroupRow,
                 isFirst ? styles.pactGroupRowFirst : styles.pactGroupRowDivider,
@@ -173,12 +174,14 @@ const PactRow: React.FC<IPactRowProps> = ({
                 <Text style={styles.pactGroupRowAvatarText}>{getInitials(otherNames[0] || habitName)}</Text>
             </View>
             <View style={styles.pactGroupRowBody}>
-                <Text style={styles.pactGroupRowTitle} numberOfLines={1}>
-                    {habitName}
-                </Text>
-                <Text style={styles.pactGroupRowSubtitle} numberOfLines={2}>
-                    {subtitle}
-                </Text>
+                <View {...cardAccessibility.summary}>
+                    <Text style={styles.pactGroupRowTitle} numberOfLines={1}>
+                        {habitName}
+                    </Text>
+                    <Text style={styles.pactGroupRowSubtitle} numberOfLines={2}>
+                        {subtitle}
+                    </Text>
+                </View>
                 {renderLineageLink()}
             </View>
             {!!unreadLabel && (

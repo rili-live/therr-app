@@ -103,6 +103,41 @@ describe('messages reducer', () => {
         expect(result.dms.user1.length).toBe(2);
     });
 
+    describe.each([
+        ['direct messages', 'dms', 'contextUserId', MessageActionTypes.GET_DIRECT_MESSAGES,
+            MessageActionTypes.GET_MORE_DIRECT_MESSAGES, SocketServerActionTypes.SEND_DIRECT_MESSAGE],
+        ['group messages', 'forumMsgs', 'roomId', MessageActionTypes.GET_FORUM_MESSAGES,
+            MessageActionTypes.GET_MORE_FORUM_MESSAGES, SocketServerActionTypes.SEND_MESSAGE],
+    ])('paging back through %s', (_name, slice, threadKey, firstPageType, olderPageType, liveType) => {
+        const PAGE_SIZE = 50;
+        // Newest first, like the API: message-0 is the newest
+        const getPage = (start: number) => Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: `message-${start + i}` }));
+        const load = (state: any, type: string, messages: any[], isLastPage = false) => reducer(state, {
+            type,
+            data: { [threadKey]: 'thread1', messages, isLastPage },
+        } as any);
+        const getIds = (state: any) => state[slice].thread1.map((message) => message.id);
+
+        it('keeps the newest messages past 200, with the oldest at the end', () => {
+            let state: any = load(initialState, firstPageType, getPage(0));
+            [50, 100, 150, 200, 250].forEach((start) => { state = load(state, olderPageType, getPage(start), start === 250); });
+
+            expect(getIds(state)).toEqual(Array.from({ length: 300 }, (_, i) => `message-${i}`));
+            expect(state[slice].thread1[299].isFirstMessage).toBe(true);
+        });
+
+        it('does not repeat messages when a new one has shifted the pages', () => {
+            const opened = load(initialState, firstPageType, getPage(0));
+            const withLive = reducer(opened, {
+                type: liveType,
+                data: { [threadKey]: 'thread1', message: { id: 'live' } },
+            } as any);
+            const result = load(withLive, olderPageType, getPage(PAGE_SIZE - 1));
+
+            expect(getIds(result)).toEqual(['live', ...Array.from({ length: 99 }, (_, i) => `message-${i}`)]);
+        });
+    });
+
     it('handles GET_MY_DIRECT_MESSAGES', () => {
         const result = reducer(initialState, {
             type: MessageActionTypes.GET_MY_DIRECT_MESSAGES,
@@ -205,6 +240,20 @@ describe('messages reducer', () => {
             });
             expect(result).toBe(initialState);
         });
+    });
+
+    it('keeps the raw timestamp of live messages, so screens can format it in the reader\'s locale (#3411)', () => {
+        const createdAt = '2026-12-10T04:32:00.000Z';
+        const dm = reducer(initialState, {
+            type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
+            data: { contextUserId: 'user1', message: { key: 'dm1', time: '12/10/26, 4:32am', createdAt } },
+        });
+        const forum = reducer(initialState, {
+            type: SocketServerActionTypes.SEND_MESSAGE,
+            data: { roomId: 'room1', message: { key: 'msg1', time: '12/10/26, 4:32am', createdAt } },
+        });
+        expect(dm.dms.user1[0].createdAtUnformatted).toBe(createdAt);
+        expect(forum.forumMsgs.room1[0].createdAtUnformatted).toBe(createdAt);
     });
 
     it('handles LOGOUT by clearing', () => {

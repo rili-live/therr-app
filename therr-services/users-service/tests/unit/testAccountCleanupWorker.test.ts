@@ -1,7 +1,7 @@
 /**
  * Test account cleanup worker — the decisions that, if wrong, delete the wrong thing.
  *
- * The worker deletes content in three services on a timer, driven by an email list in an env
+ * The worker deletes content in four services on a timer, driven by an email list in an env
  * var. What must hold:
  *
  *   - with TEST_ACCOUNT_CLEANUP_ENABLED off it only HIDES (the cutoff sent is the epoch);
@@ -70,7 +70,7 @@ describe('testAccountCleanupWorker', () => {
         await runTestAccountCleanup({ emails: [], isPurgeEnabled: false, retentionHours: 48 }, NOW);
 
         expect(purgeThoughts.firstCall.args[1].getTime()).to.equal(0);
-        expect(internalRestRequest.callCount).to.equal(2);
+        expect(internalRestRequest.callCount).to.equal(3);
         internalRestRequest.getCalls().forEach((call) => {
             expect(call.args[1].data.createdBefore).to.equal(new Date(0).toISOString());
         });
@@ -113,7 +113,7 @@ describe('testAccountCleanupWorker', () => {
         const result = await runTestAccountCleanup({ emails: [], isPurgeEnabled: true, retentionHours: 48 }, NOW);
 
         expect(purgeThoughts.calledOnce).to.equal(true);
-        expect(internalRestRequest.callCount).to.equal(2);
+        expect(internalRestRequest.callCount).to.equal(3);
         expect(result.failures).to.equal(1);
     });
 });

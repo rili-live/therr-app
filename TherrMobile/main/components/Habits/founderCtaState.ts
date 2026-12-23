@@ -1,4 +1,5 @@
 import { IHabitsLifetimeOffer } from 'therr-react/types';
+import { isStorePlatform } from '../../utilities/storePlatform';
 
 /**
  * Whether the drawer should offer the founder unlock.
@@ -9,7 +10,7 @@ import { IHabitsLifetimeOffer } from 'therr-react/types';
  * keep going) only ever see it at the moment they are being told "no". This is
  * the other door.
  *
- * It renders on exactly four conditions, and every one of them is a way the
+ * It renders on exactly five conditions, and every one of them is a way the
  * button could otherwise lie to the user:
  *
  *   1. **The offer has loaded.** Absent state is not "available", it is "we do
@@ -32,18 +33,24 @@ import { IHabitsLifetimeOffer } from 'therr-react/types';
  *      purchase button. A drawer entry into a screen with nothing to tap is
  *      worse than no drawer entry, so this mirrors the paywall's own gate rather
  *      than second-guessing it.
+ *   5. **This platform has a store we sell through.** `isStoreConfigured` describes the
+ *      server, so it is true on an iPhone as well, where nothing can be bought yet.
  *
  * `isSoldOut` and `remaining` are checked independently even though the server
  * derives the first from the second. They arrive over the wire and a client that
  * trusts only one of them would advertise a sold-out offer if the two ever
  * disagree; requiring both to say "available" is the conservative read.
  *
- * Kept free of react-native imports so it stays unit-testable without the native
- * module graph the drawer pulls in — same reason as `habitsBadgeState`.
+ * Kept free of native modules so it stays unit-testable without the graph the drawer
+ * pulls in — same reason as `habitsBadgeState`. `storePlatform` reads only `Platform`.
  */
 export const shouldShowFounderCta = (
     lifetimeOffer: IHabitsLifetimeOffer | null | undefined,
 ): boolean => {
+    if (!isStorePlatform()) {
+        return false;
+    }
+
     if (!lifetimeOffer) {
         return false;
     }

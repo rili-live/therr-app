@@ -47,7 +47,13 @@ import { SheetManager } from 'react-native-actions-sheet';
 import LottieView from 'lottie-react-native';
 import { Text as PaperText, Button as PaperButton } from 'react-native-paper';
 import requestLocationServiceActivation from '../../utilities/requestLocationServiceActivation';
-import { checkAndroidPermission, isLocationPermissionGranted, requestOSMapPermissions } from '../../utilities/requestOSPermissions';
+import {
+    checkAndroidPermission,
+    isLocationPermissionBlocked,
+    isLocationPermissionGranted,
+    requestOSMapPermissions,
+} from '../../utilities/requestOSPermissions';
+import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
 
 const { width: screenWidth } = Dimensions.get('window');
 const DEFAULT_SPACES_LIST_SIZE = 3;
@@ -336,6 +342,9 @@ export class ActivityGenerator extends React.Component<IActivityGeneratorProps, 
                             return resolve();
                         } else {
                             console.log('Location permission denied');
+                            if (isLocationPermissionBlocked(perms)) {
+                                showPermissionSettingsToast(this.translate, 'location');
+                            }
                             return reject('permissionDenied');
                         }
                     });

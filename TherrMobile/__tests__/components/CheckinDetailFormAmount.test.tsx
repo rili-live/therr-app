@@ -17,6 +17,8 @@ import { Provider as PaperProvider } from 'react-native-paper';
  * field at all: amount tracking is opt-in.
  */
 
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn(), hide: jest.fn() },

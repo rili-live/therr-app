@@ -45,7 +45,7 @@ const InviteFriends: React.FC<IInviteFriendsProps> = ({
                 </Text>
                 <Button
                     containerStyle={localStyles.buttonSpacing}
-                    buttonStyle={themeForms.styles.button}
+                    buttonStyle={themeForms.styles.buttonPrimary}
                     titleStyle={themeForms.styles.buttonTitle}
                     title={translate('pages.createProfile.inviteFriends.shareLink')}
                     onPress={onShareLink}

@@ -267,6 +267,42 @@ describe('refreshHabitsWidgetInBackground', () => {
         expect(finishRefresh).toHaveBeenCalledTimes(1);
     });
 
+    describe('a token whose own expiry has passed (#3627)', () => {
+        // base64url without padding, as the users-service signs it. The name makes the payload
+        // contain "-" and "_", which plain base64 decoding rejects.
+        const tokenExpiringAt = (exp: number) => {
+            const payload = Buffer.from(JSON.stringify({ userName: '~~~???>>>', exp })).toString('base64url');
+            return `header.${payload}.signature`;
+        };
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const stubToken = (exp: number) => stubSession(JSON.stringify({ id: 'me', idToken: tokenExpiringAt(exp) }));
+
+        it('is not sent on a periodic tick, on placement or on a push', async () => {
+            stubToken(nowSeconds - 60);
+            const refresh = loadModule().default;
+
+            for (const reason of ['periodic', 'placed', 'push', 'foreground-push']) {
+                expect(await refresh({ reason })).toEqual({ published: false, reason, skipped: 'unauthorized' });
+            }
+            expect(mockFetch).not.toHaveBeenCalled();
+            expect(setSnapshot).not.toHaveBeenCalled();
+            expect(finishRefresh).toHaveBeenCalledTimes(4);
+        });
+
+        it('is still sent on a tap, since the phone\'s clock may be wrong', async () => {
+            stubToken(nowSeconds - 60);
+
+            expect((await loadModule().default({ reason: 'tap' })).published).toBe(true);
+        });
+
+        it('leaves a token that has not expired alone', async () => {
+            expect(tokenExpiringAt(nowSeconds + 3600)).toMatch(/[-_]/);
+            stubToken(nowSeconds + 3600);
+
+            expect((await loadModule().default({ reason: 'periodic' })).published).toBe(true);
+        });
+    });
+
     it('publishes nothing when any input the count depends on fails', async () => {
         // A leaderboard next to a goals list that did not load would render "Start a habit →"
         // at a user with three.

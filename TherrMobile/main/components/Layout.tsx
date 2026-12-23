@@ -27,7 +27,6 @@ import {
     registerDeviceForRemoteMessages,
     AuthorizationStatus,
 } from '@react-native-firebase/messaging';
-import LogRocket from '@logrocket/react-native';
 import SplashScreen from 'react-native-bootsplash';
 import notifee, { Event, EventType } from '@notifee/react-native';
 import { MessagesService, UsersService } from 'therr-react/services';
@@ -93,6 +92,7 @@ import {
 } from '../utilities/appUpdatePrompt';
 import { openSupportEmail } from '../utilities/supportContact';
 import { reportPushOpen } from '../utilities/pushOpenTracking';
+import { identifySessionUser } from '../utilities/sessionRecording';
 import { getIntentNavigation } from '../utilities/intentNavigation';
 import { navigationRef, RootNavigation } from './RootNavigation';
 import celebrationQueue, { enqueueCelebrationsFromSummary, enqueueCompanionCelebration } from '../utilities/celebrationQueue';
@@ -115,6 +115,7 @@ import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilitie
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
+import { takeInstallChallengeToken, takeInstallInviteUrl } from '../utilities/installReferrer';
 import { clearHabitsWidget, getWidgetActionRoute } from '../utilities/habitsWidget';
 import { JOIN_TOKEN_RE, parseChallengeUrl } from '../routes/Challenges/challengeFormat';
 import { isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
@@ -325,7 +326,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.handleNotifeeForegroundNotificationEvent();
 
         // The link that started the app, if one did. 'url' events only cover an app already running.
-        Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
+        Linking.getInitialURL().then((url) => {
+            this.handleAppUniversalLinkURL(url);
+            this.openInstallInvite(url);
+        });
 
         if (Platform.OS === 'android') {
             // App-shortcut cold-start: a shortcut tapped while the app is killed
@@ -451,14 +455,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
                 if (user.details?.id) {
                     setCrashlyticsUserId(getCrashlytics(), user.details?.id?.toString());
-                    if (!__DEV__) {
-                        LogRocket.identify(user.details?.id, {
-                            name: `${user.details?.firstName} ${user.details?.lastName}`,
-                            email: user.details?.email,
-
-                            // Add your own custom user variables here, ie:
-                        });
-                    }
+                    identifySessionUser(user.details);
                 }
 
                 if (CURRENT_BRAND_VARIATION === BrandVariations.HABITS) {
@@ -510,7 +507,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                             });
                         });
                 } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS]).then((statuses) => {
+                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
                         updateLocationPermissions(statuses);
                     });
                 }
@@ -608,14 +605,34 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     };
 
     /**
+     * A friend who installed from an invite page gets here with no link: the Play Store swallowed
+     * it. Open the one the install referrer carried, exactly as if they had tapped it now (#3009).
+     * Taken even when it is not used, so it never resurfaces after a later sign-out. A link that
+     * started the app wins, and a signed-in user has an account the invite can no longer join.
+     */
+    openInstallInvite = (initialUrl?: string | null) => takeInstallInviteUrl().then((inviteUrl) => {
+        if (inviteUrl && !initialUrl && !isUserAuthenticated(this.props.user)) {
+            this.handleAppUniversalLinkURL(inviteUrl);
+        }
+    });
+
+    /**
      * Open a challenge link (habits.therr.com/c/<token>) that arrived before the app could show it:
      * signed out, mid-profile, or on a cold start where the landing reset above would wipe a
      * navigation made any earlier. One-shot: the token is removed before navigating, so a
      * later launch never re-opens it.
+     *
+     * With no such link, the install itself may have come from a challenge page's "Get the app".
      */
     drainPendingChallenge = () => AsyncStorage.getItem(PENDING_CHALLENGE_TOKEN_KEY)
         .then((joinToken) => {
-            if (!joinToken) return undefined;
+            if (!joinToken) {
+                return takeInstallChallengeToken().then((installToken) => {
+                    if (installToken && JOIN_TOKEN_RE.test(installToken)) {
+                        RootNavigation.navigate('ChallengeDetail', { joinToken: installToken });
+                    }
+                });
+            }
             return AsyncStorage.removeItem(PENDING_CHALLENGE_TOKEN_KEY).then(() => {
                 if (JOIN_TOKEN_RE.test(joinToken)) {
                     RootNavigation.navigate('ChallengeDetail', { joinToken });
@@ -1534,6 +1551,11 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         const weekStartDate = typeof data?.weekStartDate === 'string' && data.weekStartDate
             ? data.weekStartDate
             : undefined;
+        // The challenge someone just joined. Checked against the server's own token shape because it
+        // ends up in a request path.
+        const joinToken = typeof data?.joinToken === 'string' && JOIN_TOKEN_RE.test(data.joinToken)
+            ? data.joinToken
+            : undefined;
         // Set on a single-habit streak nudge whose streak has no freezes left and whose habit can
         // be paused (users-service `markPauseOffers`). FCM data is string->string, so "true".
         const offersPause = data?.offerPause === 'true' || data?.offerPause === true;
@@ -1698,6 +1720,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             case PushNotifications.Types.partnerCheckedIn:
             case PushNotifications.Types.partnerMissedDay:
             case PushNotifications.Types.partnerCelebrated:
+            // A missed pledge week: the card to give or say "Done, I gave" is on the pact.
+            case PushNotifications.Types.pledgeMissed:
                 return buildPactRoute();
 
             // Pact chat: open the thread the message is in. Without a pact id there is no thread
@@ -1755,10 +1779,13 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     ? { targetRouteView: 'HabitDetail', targetRouteParams: { habitGoalId } }
                     : { targetRouteView: 'MyHabits', targetRouteParams: {} };
 
-            // Growth loops. The join push carries no token, so it opens the list of the user's
-            // challenges; the reward push opens the paywall, which shows the unlock as owned.
+            // Growth loops. The join push opens the challenge it names, or the list of the user's
+            // challenges when it was queued before the server sent a token; the reward push opens
+            // the paywall, which shows the unlock as owned.
             case PushNotifications.Types.challengeJoined:
-                return { targetRouteView: 'MyHabits', targetRouteParams: {} };
+                return joinToken
+                    ? { targetRouteView: 'ChallengeDetail', targetRouteParams: { joinToken } }
+                    : { targetRouteView: 'MyHabits', targetRouteParams: {} };
             case PushNotifications.Types.habitsReferralRewardEarned:
                 // The paywall is only registered with the lifetime offer on; navigating to an
                 // unregistered route is a silent no-op.

@@ -68,7 +68,7 @@ const EventStartEndFormGroup = ({
                     disabledTitleStyle={themeForms.styles.buttonTitleDisabled}
                     titleStyle={themeForms.styles.buttonTitleAlt}
                     title={startsAtValue
-                        ? formatDate(startsAtValue, 'short').date
+                        ? formatDate(startsAtValue, translate, 'short').date
                         : translate('forms.editEvent.buttons.startsAt')}
                     type="outline"
                     onPress={() => openDatePicker('start')}
@@ -89,7 +89,7 @@ const EventStartEndFormGroup = ({
                     disabledTitleStyle={themeForms.styles.buttonTitleDisabled}
                     titleStyle={themeForms.styles.buttonTitleAlt}
                     title={startsAtValue
-                        ? formatDate(startsAtValue, 'short').time
+                        ? formatDate(startsAtValue, translate, 'short').time
                         : translate('forms.editEvent.buttons.startsAt')}
                     type="outline"
                     onPress={() => openTimePicker('start')}
@@ -133,7 +133,7 @@ const EventStartEndFormGroup = ({
                     disabledTitleStyle={themeForms.styles.buttonTitleDisabled}
                     titleStyle={themeForms.styles.buttonTitleAlt}
                     title={stopsAtValue
-                        ? formatDate(stopsAtValue, 'short').date
+                        ? formatDate(stopsAtValue, translate, 'short').date
                         : translate('forms.editEvent.buttons.endsAt')}
                     type="outline"
                     onPress={() => openDatePicker('end')}
@@ -154,7 +154,7 @@ const EventStartEndFormGroup = ({
                     disabledTitleStyle={themeForms.styles.buttonTitleDisabled}
                     titleStyle={themeForms.styles.buttonTitleAlt}
                     title={stopsAtValue
-                        ? formatDate(stopsAtValue, 'short').time
+                        ? formatDate(stopsAtValue, translate, 'short').time
                         : translate('forms.editEvent.buttons.endsAt')}
                     type="outline"
                     onPress={() => openTimePicker('end')}

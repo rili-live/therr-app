@@ -1,5 +1,4 @@
 /* Permission prompts. Keep en, es and fr in step, and en in step with Info.plist. */
-"NSAppleMusicUsageDescription" = "Friends with Habits does not use your media library.";
 "NSCameraUsageDescription" = "Take photos for your habit check-ins and your profile picture.";
 "NSContactsUsageDescription" = "Your contacts are used to find friends who already use the app and to help you invite others to keep a habit with you.";
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Friends with Habits does not use your location.";

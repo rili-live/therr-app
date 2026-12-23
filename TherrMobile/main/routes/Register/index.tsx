@@ -170,13 +170,23 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
         });
     };
 
-    onPhoneSignupSuccess = ({ email, phoneNumber, password }: { email?: string; phoneNumber: string; password?: string }) => {
+    onPhoneSignupSuccess = ({ email, phoneNumber, password, isSignedIn }: {
+        email?: string;
+        phoneNumber: string;
+        password?: string;
+        isSignedIn?: boolean;
+    }) => {
         logAppEvent('sign_up_complete', { method: 'phone' });
 
-        // The number was verified a moment ago and phone signups skip e-mail verification, so a
-        // user who chose a password can be signed straight in. Sending them to Login instead cost
-        // a second SMS code before they saw anything. Without a password there is no credential
-        // to use yet (the sign-up token is scoped to registration), so fall back to Login.
+        // Registration answered with a session, so `register` has already signed the user in.
+        if (isSignedIn) {
+            rememberCurrentUser(phoneNumber);
+            return;
+        }
+
+        // No session came back (an older server, or it failed to start one). A user who chose a
+        // password can still be signed straight in; without one there is no credential to use yet
+        // (the sign-up token is scoped to registration), so fall back to Login and a second code.
         if (email && password) {
             this.props.login({
                 userName: email.toLowerCase().trim(),

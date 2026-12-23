@@ -379,6 +379,44 @@ describe('habits reducer', () => {
         });
     });
 
+    describe('HONOUR_PACT_PLEDGE', () => {
+        const openMiss = {
+            weekStartDate: '2026-12-14', amount: 5, charityKey: 'wwf', honouredAt: null,
+        };
+        const honoured = { ...openMiss, honouredAt: '2026-12-22T12:00:00.000Z' };
+        const withPact = () => reducer(initialState, {
+            type: HabitsActionTypes.GET_USER_PACTS,
+            data: [{ id: 'p1', myPledgeMiss: openMiss, members: [{ userId: 'me' }, { userId: 'partner' }] }],
+        });
+
+        it('closes the caller\'s open miss and marks only their member row', () => {
+            const result = reducer(withPact(), {
+                type: HabitsActionTypes.HONOUR_PACT_PLEDGE,
+                data: { pactId: 'p1', userId: 'me', miss: honoured },
+            });
+            expect(result.pacts[0].myPledgeMiss).toBeNull();
+            expect(result.pacts[0].members[0].honouredPledge).toEqual(honoured);
+            expect(result.pacts[0].members[1].honouredPledge).toBeUndefined();
+        });
+
+        it('leaves a different week\'s open miss alone', () => {
+            const result = reducer(withPact(), {
+                type: HabitsActionTypes.HONOUR_PACT_PLEDGE,
+                data: { pactId: 'p1', userId: 'me', miss: { ...honoured, weekStartDate: '2026-12-07' } },
+            });
+            expect(result.pacts[0].myPledgeMiss).toEqual(openMiss);
+        });
+
+        it('changes nothing without a miss', () => {
+            const before = withPact();
+            const result = reducer(before, {
+                type: HabitsActionTypes.HONOUR_PACT_PLEDGE,
+                data: { pactId: 'p1', userId: 'me', miss: null },
+            });
+            expect(result.pacts).toEqual(before.pacts);
+        });
+    });
+
     // Checkins
     it('handles GET_TODAY_CHECKINS', () => {
         const result = reducer(initialState, {

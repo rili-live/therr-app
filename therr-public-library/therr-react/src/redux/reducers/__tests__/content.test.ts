@@ -186,6 +186,37 @@ describe('content reducer', () => {
     });
 
     // Drafts
+    describe('SEARCH_ACTIVE_THOUGHTS', () => {
+        const getThoughts = (start: number, count: number) => Array.from({ length: count }, (_, i) => ({ id: `t${start + i}` }));
+        const open = (count: number) => reducer(initialState, {
+            type: ContentActionTypes.UPDATE_ACTIVE_THOUGHTS,
+            data: { thoughts: getThoughts(0, count), pagination: { offset: 0, isLastPage: false } },
+        });
+        const loadMore = (state: any, thoughts: any[]) => reducer(state, {
+            type: ContentActionTypes.SEARCH_ACTIVE_THOUGHTS,
+            data: { thoughts, pagination: { offset: 21, isLastPage: false } },
+        });
+        const getIds = (state: any) => state.activeThoughts.map((thought) => thought.id);
+
+        it('adds the next page below the posts already loaded', () => {
+            const result = loadMore(open(2), getThoughts(2, 2));
+            expect(getIds(result)).toEqual(['t0', 't1', 't2', 't3']);
+            expect(result.activeThoughtsPagination).toEqual({ offset: 21, isLastPage: false });
+        });
+
+        it('refreshes a post that comes back again, without moving or repeating it', () => {
+            const result = loadMore(open(2), [{ id: 't0', likeCount: 3 }, { id: 't2' }]);
+            expect(getIds(result)).toEqual(['t0', 't1', 't2']);
+            expect(result.activeThoughts[0].likeCount).toBe(3);
+        });
+
+        it('keeps the top of the feed at the 300-post cap and stops paging (#2986)', () => {
+            const result = loadMore(open(290), getThoughts(290, 21));
+            expect(getIds(result)).toEqual(getThoughts(0, 300).map(({ id }) => id));
+            expect(result.activeThoughtsPagination.isLastPage).toBe(true);
+        });
+    });
+
     it('handles SEARCH_MY_DRAFTS', () => {
         const result = reducer(initialState, {
             type: ContentActionTypes.SEARCH_MY_DRAFTS,

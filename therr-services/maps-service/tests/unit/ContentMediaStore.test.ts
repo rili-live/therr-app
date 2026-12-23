@@ -12,7 +12,9 @@ const createMockStore = (rowsFor: (sql: string, params: string[]) => { path: str
     },
 });
 
-const pathsFromParams = (params: string[]) => params.map((p) => JSON.parse(p)[0].path);
+// The `medias` queries send one JSON fragment per path; the `mediaIds` query sends a single array of paths.
+const pathsFromParams = (params: (string | string[])[]) => params
+    .flatMap((p) => (Array.isArray(p) ? p : [JSON.parse(p)[0].path]));
 
 describe('ContentMediaStore', () => {
     describe('getReferencedPaths', () => {
@@ -110,6 +112,54 @@ describe('ContentMediaStore', () => {
             expect(mockStore.read.query.callCount).to.equal(
                 (MAX_REFERENCE_CHECK_TOTAL / MAX_REFERENCE_CHECK_PATHS) * REFERENCING_TABLE_COUNT,
             );
+        });
+    });
+
+    describe('getReferencedPathsForDeletion', () => {
+        const createWriteStore = (rowsFor: (sql: string, params: string[]) => { path: string }[] = () => []) => ({
+            read: { query: sinon.stub().rejects(new Error('must not read from the replica')) },
+            write: { query: sinon.stub().callsFake((sql: string, params: string[]) => Promise.resolve({ rows: rowsFor(sql, params) })) },
+        });
+
+        // A path left out of the answer gets deleted, so the overall ceiling must not apply here.
+        it('checks every path past the display ceiling', async () => {
+            const paths = Array.from({ length: MAX_REFERENCE_CHECK_TOTAL + 1 }, (_, i) => `user-1/content/photo_${i}.jpeg`);
+            const target = paths[paths.length - 1];
+            const mockStore = createWriteStore((_sql, params) => (pathsFromParams(params).includes(target) ? [{ path: target }] : []));
+            const store = new ContentMediaStore(mockStore);
+
+            const result = await store.getReferencedPathsForDeletion(paths);
+
+            expect(result).to.deep.equal([target]);
+        });
+
+        it('reads from the write pool, so a lagging replica cannot answer', async () => {
+            const mockStore = createWriteStore();
+            const store = new ContentMediaStore(mockStore);
+
+            await store.getReferencedPathsForDeletion(['a/b.jpeg']);
+
+            expect(mockStore.read.query.called).to.equal(false);
+            // One more than the display check: the `mediaIds` lookup.
+            expect(mockStore.write.query.callCount).to.equal(REFERENCING_TABLE_COUNT + 1);
+        });
+
+        // Regression: a space with a photo in `mediaIds` and an empty `medias` was reported as unused, so its file could be deleted.
+        it('counts a photo linked only through mediaIds', async () => {
+            const mockStore = createWriteStore((sql) => (sql.includes('"mediaIds"') ? [{ path: 'a/legacy.jpeg' }] : []));
+            const store = new ContentMediaStore(mockStore);
+
+            const result = await store.getReferencedPathsForDeletion(['a/legacy.jpeg', 'a/orphan.jpeg']);
+
+            expect(result).to.deep.equal(['a/legacy.jpeg']);
+        });
+
+        it('does not query when there are no candidates', async () => {
+            const mockStore = createWriteStore();
+            const store = new ContentMediaStore(mockStore);
+
+            expect(await store.getReferencedPathsForDeletion([])).to.deep.equal([]);
+            expect(mockStore.write.query.called).to.equal(false);
         });
     });
 });

@@ -46,7 +46,7 @@
         "coinsReceived": "Recibiste monedas",
         "connectionAccepted": "¡Solicitud de conexión aceptada!",
         "invalidCode": "Código inválido",
-        "invalidRegionCode": "Región inválida",
+        "invalidRegionCode": "No podemos enviar SMS a este número",
         "phoneVerifiedSuccess": "Verificación de teléfono exitosa",
         "backendErrorMessage": "¡Ups! Algo salió mal.",
         "permissionsDenied": "Permisos denegados",
@@ -97,10 +97,13 @@
         "codeSent": "Revisa tu teléfono para un nuevo código de verificación.",
         "coinsReceived": "🎁 Ganaste {total} TherrCoin(s) 🎁",
         "invalidCode": "El código es inválido o ha expirado. Intenta de nuevo o reenvía.",
-        "invalidRegionCode": "La aplicación aún no está disponible en esta región",
+        "invalidRegionCode": "No podemos enviar un código a este número. Revisa el código de país e inténtalo de nuevo.",
+        "invalidRegionCodeVerify": "Revisa el código de país. Puedes seguir usando la app y compartir tu enlace de invitación.",
         "backendErrorMessage": "Por favor, inténtalo de nuevo más tarde.",
         "duplicatePost": "Publicación duplicada",
-        "cameraOrFilePermissionsDenied": "Los permisos de cámara o archivos fueron denegados. Por favor, habilítalos en la configuración de tu dispositivo.",
+        "cameraOrFilePermissionsDenied": "El acceso a la cámara o a las fotos está desactivado. Toca aquí para activarlo en Configuración.",
+        "contactsPermissionDenied": "El acceso a los contactos está desactivado. Toca aquí para activarlo en Configuración.",
+        "locationPermissionDenied": "El acceso a la ubicación está desactivado. Toca aquí para activarlo en Configuración.",
         "profilePhotoUploadFailed": "No pudimos guardar tu foto. Revisa tu conexión e inténtalo de nuevo.",
         "profilePhotoPickFailed": "No pudimos abrir esa foto. Prueba con otra.",
         "createRequiresLogin": "Inicia sesión para publicar un momento, compartir un evento o reclamar un espacio de negocio",
@@ -160,6 +163,23 @@
             "october": "Octubre",
             "november": "Noviembre",
             "december": "Diciembre"
+        },
+        "clockTime": "{hour24}:{minute}",
+        "numericDate": "{day}/{month}/{year}",
+        "shortDate": "{day} {month} {year}",
+        "monthsShort": {
+            "jan": "ene",
+            "feb": "feb",
+            "mar": "mar",
+            "apr": "abr",
+            "may": "may",
+            "jun": "jun",
+            "jul": "jul",
+            "aug": "ago",
+            "sep": "sep",
+            "oct": "oct",
+            "nov": "nov",
+            "dec": "dic"
         }
     },
     "quoteOfTheDay": "Frase del día",
@@ -622,6 +642,7 @@
             },
             "backendErrorMessage": "Error de conexión. Por favor, inténtalo de nuevo más tarde.",
             "invalidUsernamePassword": "Combinación de usuario/contraseña inválida.",
+            "oneTimePasswordExpired": "Tu contraseña de un solo uso ha vencido. Usa “¿Olvidaste tu contraseña?” para recibir una nueva.",
             "missingEmail": "Por favor, ingresa un correo, teléfono o usuario válido.",
             "missingPassword": "Por favor, ingresa tu contraseña.",
             "sso": {
@@ -1067,7 +1088,8 @@
             "errorMessages": {
                 "accountExists": "Ya existe una cuenta con este número. Intenta iniciar sesión.",
                 "accountTypeTaken": "Este número ya tiene una cuenta de ese tipo. Elige otro tipo o inicia sesión.",
-                "accountLimitReached": "Este número ya tiene el número máximo de cuentas. Intenta iniciar sesión."
+                "accountLimitReached": "Este número ya tiene el número máximo de cuentas. Intenta iniciar sesión.",
+                "cannotTextNumber": "No podemos enviar un código a este número. Revisa el código de país o regístrate con tu correo."
             }
         },
         "passwordInput": {
@@ -2079,7 +2101,10 @@
                 "invite": "Invitar",
                 "inviteSelected": "Invitar seleccionados",
                 "invited": "Invitado",
-                "inviteSelectedCount": "Invitar seleccionados ({count})"
+                "inviteSelectedCount": "Invitar seleccionados ({count})",
+                "close": "Cerrar",
+                "sendMyself": "Enviarla yo",
+                "verifyPhone": "Verificar teléfono"
             },
             "empty": {
                 "onApp": "Ninguno de tus contactos está en {appName} todavía",
@@ -2094,7 +2119,8 @@
                 "noContactInfo": "Sin datos de contacto",
                 "tooManySelected": "Demasiados seleccionados",
                 "inviteFailed": "Invitación no enviada",
-                "phoneVerificationRequired": "Verifica tu teléfono"
+                "phoneVerificationRequired": "Verifica tu teléfono",
+                "tooManyInvites": "Demasiadas invitaciones"
             },
             "alertMessages": {
                 "contactInvitesSent": "Tus invitaciones están en camino",
@@ -2103,7 +2129,8 @@
                 "noContactInfo": "Este contacto no tiene un número de teléfono ni un correo electrónico al que enviar la invitación",
                 "tooManySelected": "Solo se invitó a los primeros {count} contactos. Selecciona menos para invitar al resto.",
                 "inviteFailed": "No pudimos enviar tus invitaciones. Inténtalo de nuevo.",
-                "phoneVerificationRequired": "Toca aquí para verificar tu número de teléfono y vuelve a enviar las invitaciones"
+                "phoneVerificationRequired": "Podemos enviar invitaciones por ti cuando verifiques tu número de teléfono. También puedes enviar tú el enlace de invitación.",
+                "tooManyInvites": "Enviaste varias invitaciones seguidas. Espera unos minutos y vuelve a intentarlo."
             }
         },
         "register": {
@@ -3247,7 +3274,15 @@
                 "removeSuccess": "Compromiso quitado",
                 "error": "No se pudo actualizar tu compromiso. Inténtalo de nuevo.",
                 "memberPledge": "Se comprometió a donar {amount} a {charity}",
-                "renewNotCarried": "Tu compromiso se queda con este pacto. Añádelo de nuevo en el nuevo si quieres mantenerlo."
+                "renewNotCarried": "Tu compromiso se queda con este pacto. Añádelo de nuevo en el nuevo si quieres mantenerlo.",
+                "missTitle": "No cumpliste tu semana",
+                "missSummary": "Te comprometiste a donar {amount} a {charity} si fallabas una semana. Corresponde a la semana del {date}.",
+                "missPrivacy": "Solo tú puedes ver esto. Tus compañeros de pacto lo ven cuando hayas donado.",
+                "donate": "Donar a {charity}",
+                "honour": "Listo, ya doné",
+                "honourSuccess": "Gracias por cumplir tu compromiso",
+                "donateError": "No se pudo abrir la página de donación. Inténtalo de nuevo.",
+                "memberHonoured": "Donó {amount} a {charity} por la semana del {date}"
             },
             "openPact": {
                 "toggleLabel": "Abierto al público",
@@ -3355,6 +3390,7 @@
         "pushOptIn": {
             "title": "Recibe una notificación cuando tu amigo se una",
             "subtitle": "Sobre todo actividad de tus pactos y recordatorios, y de vez en cuando novedades de Plus. Desactiva lo que quieras en Ajustes.",
+            "subtitleNoStore": "Sobre todo actividad de tus pactos y recordatorios. Desactiva lo que quieras en Ajustes.",
             "enableButton": "Activar notificaciones",
             "skipButton": "Quizás más tarde",
             "benefit1": "Entérate al instante cuando tu amigo acepte tu invitación",
@@ -3426,6 +3462,7 @@
                 "shareMessage": "Mira mi lista \"{listName}\" en Therr: {url}",
                 "publicToggleErrorTitle": "No se pudo actualizar la lista",
                 "publicToggleErrorBody": "Algo salió mal. Inténtalo de nuevo.",
+                "publicLinkTakenBody": "Otra de tus listas públicas ya usa el mismo enlace para compartir. Primero haz privada esa lista.",
                 "privateConfirmTitle": "¿Hacer esta lista privada?",
                 "privateConfirmBody": "El enlace para compartir dejará de funcionar para quienes se lo enviaste y los motores de búsqueda pueden eliminar esta página. Puedes volver a hacerla pública más tarde.",
                 "privateConfirmAction": "Hacer privada"
@@ -3568,6 +3605,7 @@
             "limitMeterLabel": "Los {limit} espacios gratuitos están en uso",
             "startLimitTitle": "Has empezado muchos hábitos últimamente",
             "startLimitSubtitle": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Con Plus empiezas todos los que quieras.",
+            "startLimitSubtitleNoStore": "Las cuentas gratuitas empiezan {limit} hábitos nuevos cada {days} días. Podrás empezar otro cuando uno anterior cumpla ese plazo.",
             "eyebrow": "Pase de Fundador",
             "oneTime": "Pago único",
             "priceCaption": "una vez, tuyo para siempre",
@@ -3595,6 +3633,8 @@
             "founderEnded": "El Pase de Fundador estuvo a la venta hasta el 31 de enero de 2027.",
             "unavailableTitle": "Todavía no hay nada que comprar aquí",
             "unavailable": "Esta oferta no está disponible en tu dispositivo en este momento.",
+            "noStoreTitle": "Tienes el plan gratuito",
+            "noStoreBody": "Tus hábitos, pactos y rachas funcionan aquí.",
             "success": {
                 "title": "Todo listo",
                 "message": "Plus es tuyo de por vida. Gracias por apoyarnos desde el principio."
@@ -4264,7 +4304,7 @@
             },
             "notifications": {
                 "title": "Mantente al tanto",
-                "body": "Recibe avisos cuando tus amigos respondan, acepten tus invitaciones o publiquen cerca."
+                "body": "Recibe avisos cuando alguien con quien compartes un pacto registre su hábito, cuando acepten tu invitación o cuando una racha esté en riesgo."
             },
             "camera": {
                 "title": "Captura el momento",

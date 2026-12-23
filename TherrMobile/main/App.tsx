@@ -16,7 +16,6 @@ LogBox.ignoreLogs([
 ]);
 import { Provider } from 'react-redux';
 import { PersistGate } from 'redux-persist/integration/react';
-import LogRocket from '@logrocket/react-native';
 import { getAnalytics, setAnalyticsCollectionEnabled } from '@react-native-firebase/analytics';
 import Toast from 'react-native-toast-message';
 import { SheetProvider } from 'react-native-actions-sheet';
@@ -41,6 +40,7 @@ import getTourSteps from './getTourSteps';
 import UsersActions from './redux/actions/UsersActions';
 import { getPaperTheme } from './styles/themes';
 import { startNetworkListener } from './utilities/networkService';
+import { startSessionRecording } from './utilities/sessionRecording';
 import { isRunningInFirebaseTestLab, shouldCollectAnalytics } from './utilities/analyticsCollection';
 import './components/ActionSheet';
 
@@ -74,33 +74,7 @@ class App extends React.Component<any, any> {
 
         if (!__DEV__) {
             // Defer SDK init until after first paint to avoid blocking time-to-interactive
-            InteractionManager.runAfterInteractions(() => {
-                LogRocket.init('pibaqj/therr-app-mobile', {
-                    network: {
-                        requestSanitizer: request => {
-                            if (request.headers.authorization) {
-                                request.headers.authorization = '';
-                            }
-                            if (request.body?.toString().includes('password')) {
-                                request.body = '';
-                            }
-
-                            return request;
-                        },
-                        responseSanitizer: response => {
-                            if (response.body?.toString().includes('password') || response.body?.toString().includes('idToken')) {
-                                response.body = '';
-                            }
-
-                            return response;
-                        },
-                    },
-                    console: {
-                        shouldAggregateConsoleErrors: true,
-                    },
-                    redactionTags: ['RedactionString'],
-                });
-            });
+            InteractionManager.runAfterInteractions(startSessionRecording);
         }
     }
 

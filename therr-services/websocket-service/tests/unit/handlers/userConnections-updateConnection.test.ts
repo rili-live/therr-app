@@ -32,13 +32,13 @@ describe('websocket handlers/userConnections updateConnection', () => {
     const notificationCalls = () => restRequestStub.getCalls()
         .filter((call) => String(call.args[1]?.url || '').includes('/users/notifications'));
 
-    const runUpdateFor = async (connectionRow: any) => {
+    const runUpdateFor = async (connectionRow: any, notification: any = { id: 'notification-1' }) => {
         restRequestStub.callsFake((_config: any, options: any) => {
             if (String(options?.url || '').includes('/users/connections')) {
                 return Promise.resolve({ data: connectionRow });
             }
 
-            return Promise.resolve({ data: { id: 'notification-1' } });
+            return Promise.resolve({ data: notification });
         });
 
         const socket: any = {
@@ -54,6 +54,8 @@ describe('websocket handlers/userConnections updateConnection', () => {
             },
             user: { id: connectionRow.acceptingUserId, userName: 'accepter' },
         }, {});
+
+        return socket;
     };
 
     beforeEach(() => {
@@ -82,5 +84,14 @@ describe('websocket handlers/userConnections updateConnection', () => {
         expect(calls).to.have.lengthOf(1);
         expect(calls[0].args[1].data.type).to.equal(Notifications.Types.CONNECTION_REQUEST_ACCEPTED);
         expect(calls[0].args[1].data.userId).to.equal(acceptedRow.requestingUserId);
+    });
+
+    // users-service answers `{ message: '' }` when it drops a test account's notification (#3073).
+    it('relays the notification to the requester only when one was created', async () => {
+        const relayed = await runUpdateFor(acceptedRow);
+        const dropped = await runUpdateFor(acceptedRow, { message: '' });
+
+        expect(relayed.to.callCount).to.equal(1);
+        expect(dropped.to.callCount).to.equal(0);
     });
 });

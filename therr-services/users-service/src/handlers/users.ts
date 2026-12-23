@@ -12,7 +12,7 @@ import {
 } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { verifyPhoneVerificationToken } from 'therr-js-utilities/phone-verification-token';
-import { getBrandContext, parseHeaders } from 'therr-js-utilities/http';
+import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import { internalRestRequest } from 'therr-js-utilities/internal-rest-request';
 import handleHttpError from '../utilities/handleHttpError';
 import * as globalConfig from '../../../../global-config';
@@ -30,6 +30,7 @@ import {
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
 import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import { issueUserSession } from './auth';
 import {
     asUsernameReferralCode,
     connectReferralInviter,
@@ -38,6 +39,7 @@ import {
 } from './helpers/usernameReferral';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
+import deleteUserMedia from './helpers/deleteUserMedia';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
 import { checkIsMediaSafeForWork } from './helpers';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
@@ -437,6 +439,37 @@ const createUser: RequestHandler = (req: any, res: any) => {
                         });
                     }
                 }
+
+                // Phone-first sign-up signs straight in: the texted code already proved the
+                // number, so a second code at Login bought nothing (#3012, B7). Only for the
+                // account this request just created, and never for an e-mail sign-up, which must
+                // verify its address first. Opt-in, so an app that would ignore the tokens
+                // doesn't leave a session behind.
+                if (verifiedPhoneNumber && req.body.shouldStartSession === true) {
+                    try {
+                        return await issueUserSession({
+                            headers: req.headers,
+                            // Not the whole body: the session step also reads `isSSO` and
+                            // `billingEmail`, which a registration has no business setting.
+                            body: { rememberMe: req.body.rememberMe === true },
+                        }, res, {
+                            userDetails: user,
+                            userSearchResults: [user],
+                            brandVariation,
+                            platform,
+                        });
+                    } catch (err: any) {
+                        // The account exists either way. Answer without tokens and the app
+                        // falls back to its sign-in screen.
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to start a session for a phone sign-up'],
+                            traceArgs: { 'error.message': err?.message, 'user.id': user.id },
+                        });
+                    }
+                }
+
                 return res.status(201).send(user);
             });
         })
@@ -633,6 +666,7 @@ const searchUsers: RequestHandler = (req: any, res: any) => {
     // filter on brandVariations enrollment. getBrandContext defaults to THERR for legacy
     // tokens with no x-brand-variation header, matching the column's default membership.
     const { brandVariation } = getBrandContext(req.headers);
+    const hideTestAccounts = !isTestAccount(req.headers);
 
     const {
         ids,
@@ -654,6 +688,7 @@ const searchUsers: RequestHandler = (req: any, res: any) => {
                 // cross-brand accounts (contact-matched Therr users showing inside Habits) even
                 // though the primary searchUsers results are already brand-scoped.
                 brandVariation,
+                hideTestAccounts,
             }))
         : Promise.resolve([]);
 
@@ -665,6 +700,7 @@ const searchUsers: RequestHandler = (req: any, res: any) => {
         limit: actualLimit,
         offset: actualOffset,
         brandVariation,
+        hideTestAccounts,
     }, true, true);
 
     return Promise.all([mightKnowPromise, searchPromise])
@@ -696,6 +732,7 @@ const searchUserPairings: RequestHandler = (req: any, res: any) => {
     // discovery surface, so without the filter a niche dashboard pairs its users with
     // accounts from another brand. getBrandContext defaults to THERR for legacy tokens.
     const { brandVariation } = getBrandContext(req.headers);
+    const hideTestAccounts = !isTestAccount(req.headers);
 
     // TODO: Implement prediction algorithm to find users relevant to the requesting user
 
@@ -717,6 +754,7 @@ const searchUserPairings: RequestHandler = (req: any, res: any) => {
         limit: actualLimit,
         offset: actualOffset,
         brandVariation,
+        hideTestAccounts,
     })
         .then((results) => {
             res.status(200).send({
@@ -1380,11 +1418,31 @@ const deleteUser = (req, res) => {
                 });
             });
 
+            // A thought that is still there still shows its photo, so a failure here also skips the
+            // storage cleanup below.
+            const thoughtsErased = Store.thoughts.eraseByUserId(userId).then(() => true).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [`Failed to erase user thoughts, so their media is kept (deleted user: ${userId})`],
+                    traceArgs: {
+                        'error.message': err?.message,
+                        'error.origin': 'deleteUser',
+                        'user.deletedId': userId,
+                    },
+                });
+                return false;
+            });
+
             // Deliberately not awaited before responding: the account row is already gone,
             // so the user's deletion has taken effect regardless of how long the fan-out
             // takes. Failures are logged per-service rather than surfaced to the client.
-            // TODO: Delete user media data from cloud storage
-            localDeletes.then(() => requestToDeleteUserData(req.headers));
+            // Media goes last: files still used by a surviving space or group are kept, and that
+            // can only be told once the person's own content is gone.
+            localDeletes
+                .then(() => requestToDeleteUserData(req.headers))
+                .then(() => thoughtsErased)
+                .then((isErased) => (isErased ? deleteUserMedia(req.headers) : undefined));
 
             sendUserDeletedEmail({
                 subject: '😞 User Account Deleted',

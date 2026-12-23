@@ -25,6 +25,7 @@ import {
     formatDropDay,
     formatDropDistance,
     getDistanceToDropMeters,
+    getDropErrorMessage,
     getDropUserName,
 } from './dropDisplay';
 
@@ -160,8 +161,9 @@ export const ViewDrop = ({ navigation, route, user, location }: IViewDropProps) 
                 if (!isMountedRef.current) {
                     return;
                 }
-                const errorCode = err?.response?.data?.errorCode;
-                const distanceMeters = err?.response?.data?.distanceMeters;
+                // The response interceptor rejects with the response body, so these are on `err` itself (#3637).
+                const errorCode = err?.errorCode;
+                const distanceMeters = err?.distanceMeters;
                 if (errorCode === 'tooFar' && Number.isFinite(distanceMeters)) {
                     showToast.warn({
                         text1: translate('pages.viewDrop.alerts.tooFarTitle'),
@@ -175,7 +177,7 @@ export const ViewDrop = ({ navigation, route, user, location }: IViewDropProps) 
                 } else {
                     showToast.error({
                         text1: translate('pages.viewDrop.alerts.openFailedTitle'),
-                        text2: err?.response?.data?.message || translate('alertMessages.backendErrorMessage'),
+                        text2: getDropErrorMessage(err) || translate('alertMessages.backendErrorMessage'),
                     });
                 }
                 if (errorCode === 'expired') {

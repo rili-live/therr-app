@@ -46,7 +46,7 @@
         "coinsReceived": "You Received Coins",
         "connectionAccepted": "Connection request accepted!",
         "invalidCode": "Invalid Code",
-        "invalidRegionCode": "Invalid Region",
+        "invalidRegionCode": "Can't Text This Number",
         "phoneVerifiedSuccess": "Phone Verification Success",
         "backendErrorMessage": "Oops! Something went wrong.",
         "permissionsDenied": "Permissions Denied",
@@ -97,10 +97,13 @@
         "codeSent": "Check your phone for a new verification code.",
         "coinsReceived": "🎁 You earned {total} TherrCoin(s) 🎁",
         "invalidCode": "Code is invalid or expired. Try again or resend.",
-        "invalidRegionCode": "The app is not yet available in this region",
+        "invalidRegionCode": "We can't text a code to this number. Check the country code and try again.",
+        "invalidRegionCodeVerify": "Check the country code. You can still use the app and share your invite link.",
         "backendErrorMessage": "Please try again later.",
         "duplicatePost": "Duplicate post",
-        "cameraOrFilePermissionsDenied": "Camera or File permissions were denied. Please enable them in your device settings.",
+        "cameraOrFilePermissionsDenied": "Camera or photo access is off. Tap here to turn it on in Settings.",
+        "contactsPermissionDenied": "Contact access is off. Tap here to turn it on in Settings.",
+        "locationPermissionDenied": "Location access is off. Tap here to turn it on in Settings.",
         "profilePhotoUploadFailed": "We couldn't save your photo. Check your connection and try again.",
         "profilePhotoPickFailed": "We couldn't open that photo. Try a different one.",
         "createRequiresLogin": "Login to post a moment, share an event, or claim a business space",
@@ -160,6 +163,23 @@
             "october": "October",
             "november": "November",
             "december": "December"
+        },
+        "clockTime": "{hour12}:{minute} {amPm}",
+        "numericDate": "{month}/{day}/{year}",
+        "shortDate": "{month} {day}, {year}",
+        "monthsShort": {
+            "jan": "Jan",
+            "feb": "Feb",
+            "mar": "Mar",
+            "apr": "Apr",
+            "may": "May",
+            "jun": "Jun",
+            "jul": "Jul",
+            "aug": "Aug",
+            "sep": "Sep",
+            "oct": "Oct",
+            "nov": "Nov",
+            "dec": "Dec"
         }
     },
     "quoteOfTheDay": "Quote of the Day",
@@ -622,6 +642,7 @@
             },
             "backendErrorMessage": "Connection error. Please try again later.",
             "invalidUsernamePassword": "Invalid username/password combination.",
+            "oneTimePasswordExpired": "Your one-time password has expired. Use “Forgot Password?” to get a new one.",
             "missingEmail": "Please enter a valid email, phone, or username.",
             "missingPassword": "Please enter your password.",
             "sso": {
@@ -1067,7 +1088,8 @@
             "errorMessages": {
                 "accountExists": "An account already uses this number. Try signing in.",
                 "accountTypeTaken": "This number already has an account of that type. Pick another type or sign in instead.",
-                "accountLimitReached": "This number already has the maximum number of accounts. Try signing in."
+                "accountLimitReached": "This number already has the maximum number of accounts. Try signing in.",
+                "cannotTextNumber": "We can't text a code to this number. Check the country code, or sign up with e-mail instead."
             }
         },
         "passwordInput": {
@@ -2079,7 +2101,10 @@
                 "invite": "Invite",
                 "inviteSelected": "Invite Selected",
                 "invited": "Invited",
-                "inviteSelectedCount": "Invite Selected ({count})"
+                "inviteSelectedCount": "Invite Selected ({count})",
+                "close": "Close",
+                "sendMyself": "Send it myself",
+                "verifyPhone": "Verify phone"
             },
             "empty": {
                 "onApp": "None of your contacts are on {appName} yet",
@@ -2094,7 +2119,8 @@
                 "noContactInfo": "No Contact Info",
                 "tooManySelected": "Too Many Selected",
                 "inviteFailed": "Invite Not Sent",
-                "phoneVerificationRequired": "Verify Your Phone"
+                "phoneVerificationRequired": "Verify Your Phone",
+                "tooManyInvites": "Too Many Invites"
             },
             "alertMessages": {
                 "contactInvitesSent": "Your invites are on the way",
@@ -2103,7 +2129,8 @@
                 "noContactInfo": "This contact has no phone number or email address to send an invite to",
                 "tooManySelected": "Only the first {count} contacts were invited. Select fewer to invite the rest.",
                 "inviteFailed": "We could not send your invites. Please try again.",
-                "phoneVerificationRequired": "Tap here to verify your phone number, then try sending invites again"
+                "phoneVerificationRequired": "We can send invites for you once your phone number is verified. You can also send the invite link yourself.",
+                "tooManyInvites": "You've sent several invites in a row. Wait a few minutes, then try again."
             }
         },
         "register": {
@@ -3247,7 +3274,15 @@
                 "removeSuccess": "Pledge removed",
                 "error": "Could not update your pledge. Please try again.",
                 "memberPledge": "Pledged {amount} to {charity}",
-                "renewNotCarried": "Your pledge stays with this pact. Add it again on the new one if you want to keep it."
+                "renewNotCarried": "Your pledge stays with this pact. Add it again on the new one if you want to keep it.",
+                "missTitle": "You missed your week",
+                "missSummary": "You pledged {amount} to {charity} if you missed a week. This is for the week of {date}.",
+                "missPrivacy": "Only you can see this. Your partners see it once you've given.",
+                "donate": "Give to {charity}",
+                "honour": "Done, I gave",
+                "honourSuccess": "Thank you for keeping your pledge",
+                "donateError": "Could not open the donation page. Please try again.",
+                "memberHonoured": "Gave {amount} to {charity} for the week of {date}"
             },
             "openPact": {
                 "toggleLabel": "Open to the public",
@@ -3355,6 +3390,7 @@
         "pushOptIn": {
             "title": "Get notified when your friend joins",
             "subtitle": "Mostly pact activity and reminders, and once in a while news about Plus. Turn any of it off in Settings.",
+            "subtitleNoStore": "Mostly pact activity and reminders. Turn any of it off in Settings.",
             "enableButton": "Turn on notifications",
             "skipButton": "Maybe later",
             "benefit1": "Know the moment your friend accepts your invite",
@@ -3426,6 +3462,7 @@
                 "shareMessage": "Check out my list \"{listName}\" on Therr: {url}",
                 "publicToggleErrorTitle": "Couldn't update list",
                 "publicToggleErrorBody": "Something went wrong. Please try again.",
+                "publicLinkTakenBody": "Another of your public lists already uses the same share link. Make that one private first.",
                 "privateConfirmTitle": "Make this list private?",
                 "privateConfirmBody": "The share link will stop working for anyone you've sent it to, and search engines may remove this page. You can make the list public again later.",
                 "privateConfirmAction": "Make private"
@@ -3568,6 +3605,7 @@
             "limitMeterLabel": "All {limit} free slots in use",
             "startLimitTitle": "You've started a lot of habits lately",
             "startLimitSubtitle": "Free accounts start {limit} new habits every {days} days. Get Plus to start as many as you like.",
+            "startLimitSubtitleNoStore": "Free accounts start {limit} new habits every {days} days. You can start another when an earlier one passes that mark.",
             "eyebrow": "Founder Pass",
             "oneTime": "One-time payment",
             "priceCaption": "once, yours forever",
@@ -3595,6 +3633,8 @@
             "founderEnded": "The Founder Pass was sold until January 31, 2027.",
             "unavailableTitle": "Nothing to buy here yet",
             "unavailable": "This offer is not available on your device right now.",
+            "noStoreTitle": "You're on the free plan",
+            "noStoreBody": "Your habits, pacts and streaks all work here.",
             "success": {
                 "title": "You are all set",
                 "message": "Plus is yours for life. Thank you for backing us early."
@@ -4264,7 +4304,7 @@
             },
             "notifications": {
                 "title": "Stay in the loop",
-                "body": "Get notified when friends reply, accept your invites, or post nearby."
+                "body": "Get notified when a partner checks in, a friend accepts your invite, or a streak is at risk."
             },
             "camera": {
                 "title": "Capture the moment",

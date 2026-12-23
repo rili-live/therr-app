@@ -30,6 +30,7 @@ import {
 } from 'therr-js-utilities/constants';
 import getConfig from '../../utilities/getConfig';
 import { logAppEvent } from '../../utilities/analyticsEvents';
+import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
 import { streakFreezeRuleParams } from '../../utilities/streakFreezes';
 import CadencePicker from '../../components/Habits/CadencePicker';
 import HabitGlyph from '../../components/Habits/HabitGlyph';
@@ -87,6 +88,7 @@ import { getSoloUnlockProgress } from '../../utilities/soloHabitUnlock';
 import { getSoloGraceShareCreditTarget } from '../../utilities/soloGrace';
 import { readApiError } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../../utilities/habitCapPaywall';
+import { isStorePlatform } from '../../utilities/storePlatform';
 import getDeviceSavingsCurrencyCode from '../../utilities/savingsCurrency';
 import { checkOpenPactsSupported } from '../../utilities/openPactsSupport';
 import { buildPactConnectionsQuery, getContactMatchPartners, getPactConnectionPartners } from '../../utilities/pactConnections';
@@ -624,6 +626,11 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             })
             .catch((err: any) => {
                 if (this.isUnmounted) {
+                    return;
+                }
+                // Once the OS has refused, only Settings can undo it, so lead there (#3409).
+                if (err?.isDeniedByOS) {
+                    showPermissionSettingsToast(this.translate, 'contacts');
                     return;
                 }
                 this.setState({
@@ -1244,6 +1251,12 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         if (this.isAtStartWindowCap(eligibility)) {
             const { habitStartLimit, habitStartWindowDays } = eligibility;
 
+            if (!isStorePlatform() && habitStartLimit && habitStartWindowDays) {
+                return this.translate('pages.upgrade.startLimitSubtitleNoStore', {
+                    limit: habitStartLimit, days: habitStartWindowDays,
+                });
+            }
+
             return typeof habitStartLimit === 'number' && typeof habitStartWindowDays === 'number'
                 ? this.translate('pages.pacts.wizard.habitStartLimitBody', {
                     limit: habitStartLimit, days: habitStartWindowDays,
@@ -1630,7 +1643,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * right above the create button. It offers two ways out side by side.
      * Archiving comes first because it is free and loses nothing: check-ins,
      * streaks and journal entries all stay. The upgrade button only shows when
-     * the paywall route is registered.
+     * the paywall route is registered and this platform can sell something there.
      *
      * This notice does not block anything. The create button still works, and
      * `confirmHabitCapacity` re-checks with a fresh fetch at that point, so a
@@ -1671,7 +1684,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                             </Text>
                         </Pressable>
                     )}
-                    {isHabitCapPaywallAvailable() && (
+                    {isHabitCapPaywallAvailable() && isStorePlatform() && (
                         <Pressable
                             onPress={() => this.openHabitCapOffer()}
                             accessibilityRole="button"

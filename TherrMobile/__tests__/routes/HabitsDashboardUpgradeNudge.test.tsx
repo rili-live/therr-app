@@ -2,6 +2,13 @@ import {
     it, describe, expect, jest, beforeEach,
 } from '@jest/globals';
 
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+let mockIsStorePlatform = true;
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => mockIsStorePlatform,
+}));
+
 /**
  * The capacity strip at the top of the habits list: "4 of 5" in the last slot,
  * "all 5" at the cap, and nothing otherwise. The gating itself is covered in
@@ -260,5 +267,20 @@ describe('habits dashboard — capacity nudge', () => {
 
         expect(props.getLifetimeOffer).not.toHaveBeenCalled();
         expect(props.getPremiumOffer).not.toHaveBeenCalled();
+    });
+});
+
+describe('HabitsDashboard — pull-to-refresh state', () => {
+    it('marks only a pull as one, so a focus refresh never opens the iOS spinner gap', async () => {
+        const { instance } = buildInstance();
+
+        instance.handleRefresh();
+        expect(instance.state).toMatchObject({ isRefreshing: true, isPullRefresh: false });
+        await new Promise((resolve) => { setImmediate(() => resolve(null)); });
+
+        instance.handlePullToRefresh();
+        expect(instance.state).toMatchObject({ isRefreshing: true, isPullRefresh: true });
+        await new Promise((resolve) => { setImmediate(() => resolve(null)); });
+        expect(instance.state).toMatchObject({ isRefreshing: false, isPullRefresh: false });
     });
 });

@@ -2,6 +2,7 @@ import {
     IHabitsLifetimeOffer, IHabitsPremiumOffer, IUserHabit, IUserHabitEligibility,
 } from 'therr-react/types';
 import { shouldShowFounderCta } from '../components/Habits/founderCtaState';
+import { isStorePlatform } from './storePlatform';
 
 /**
  * The eligibility payload as servers from 2026-09 onward send it: both free-tier
@@ -69,6 +70,10 @@ export const isUpgradePurchasable = (
     lifetimeOffer: IHabitsLifetimeOffer | null | undefined,
     premiumOffer: IHabitsPremiumOffer | null | undefined,
 ): boolean => {
+    if (!isStorePlatform()) {
+        return false;
+    }
+
     if (lifetimeOffer?.isEntitled || premiumOffer?.isEntitled) {
         return false;
     }

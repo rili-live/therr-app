@@ -14,7 +14,7 @@ import sendEmailAndOrPushNotification from '../utilities/sendEmailAndOrPushNotif
 import {
     getHabitMatchKey,
     isPactJoinable,
-    JOINABLE_PACT_STATUSES,
+    isPactRunning,
     MAX_OPEN_PACT_MEMBERS,
     MAX_PENDING_JOIN_REQUESTS_PER_USER,
 } from '../utilities/openPacts';
@@ -24,6 +24,7 @@ import { activatePactMembership } from './helpers/pactMembership';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
+import { resolveUserDisplayName } from '../utilities/notificationNames';
 
 /**
  * Open pacts: a creator may let people outside their contacts ask to join a pact, and answers each
@@ -38,9 +39,6 @@ const notFound = (res: any, locale: string) => handleHttpError({
     statusCode: 404,
     errorCode: ErrorCodes.NOT_FOUND,
 });
-
-const isPactRunning = (pact: any, now = new Date()) => JOINABLE_PACT_STATUSES.includes(pact.status)
-    && (!pact.endDate || new Date(pact.endDate).getTime() > now.getTime());
 
 // READ — open pacts the caller could ask to join. With `habitGoalId`, only those on the same habit
 // as that goal (the "your invite went unanswered" path); without it, any open pact.
@@ -209,6 +207,9 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
 
         const habitGoal = await Store.habitGoals.getById(pact.habitGoalId).catch(() => undefined);
         const habitName = habitGoal?.name || '';
+        // The header `userName` is empty for an account with no handle. Left empty when there is no
+        // first name either: both channels then say "Someone" in the creator's own language.
+        const requesterName = userName || await resolveUserDisplayName(userId, '');
 
         // In-app row first: it is what routes the creator to the pact, push or no push. Deferred
         // into the promise because `createNotification` can throw synchronously on a bad brand.
@@ -221,7 +222,7 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
             messageParams: {
                 pactId: id,
                 userId,
-                fromUserName: userName,
+                fromUserName: requesterName,
                 habitName,
             },
         })).catch((err) => {
@@ -235,7 +236,7 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
 
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
             authorization,
-            fromUser: { id: userId, userName },
+            fromUser: { id: userId, userName: requesterName },
             locale,
             toUserId: pact.creatorUserId,
             type: PushNotifications.Types.pactJoinRequested,
@@ -408,6 +409,7 @@ const holdApprovalForCapacity = async (req: any, res: any, {
 
     const habitGoal = await Store.habitGoals.getById(pact.habitGoalId).catch(() => undefined);
     const habitName = habitGoal?.name || '';
+    const approverName = userName || await resolveUserDisplayName(userId);
 
     // The in-app invitation is what routes the requester to Accept, push or no push. Deferred into
     // the promise because `createNotification` can throw synchronously on a bad brand.
@@ -420,7 +422,7 @@ const holdApprovalForCapacity = async (req: any, res: any, {
         messageParams: {
             pactId: pact.id,
             userId,
-            fromUserName: userName,
+            fromUserName: approverName,
             habitName,
         },
     })).catch((err) => {
@@ -437,7 +439,7 @@ const holdApprovalForCapacity = async (req: any, res: any, {
     const reason = capacityDenial.error === 'habit-start-limit-reached' ? 'awaitingCapacityStartLimit' : 'awaitingCapacity';
     sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
         authorization,
-        fromUser: { id: userId, userName },
+        fromUser: { id: userId, userName: approverName },
         locale,
         toUserId: requesterUserId,
         type: PushNotifications.Types.pactJoinApproved,

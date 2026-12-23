@@ -3,7 +3,7 @@ import { bindActionCreators, Dispatch } from 'redux';
 import { connect } from 'react-redux';
 import { Location, NavigateFunction } from 'react-router-dom';
 import ReactGA from 'react-ga4';
-import { AccessLevels } from 'therr-js-utilities/constants';
+import { AccessLevels, ErrorCodes } from 'therr-js-utilities/constants';
 import {
     IMessagesState, IUserState, AccessCheckType, IMapState,
 } from 'therr-react/types';
@@ -211,7 +211,7 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
             }).catch((error: any) => {
                 if (error.statusCode === 401 || error.statusCode === 404) {
                     this.toggleAlert(true, 'Error Authenticating', 'danger', error.message);
-                } else if (error.statusCode === 403 && error.message === 'One-time password has expired') {
+                } else if (error.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
                     this.toggleAlert(true, 'Token Expired', 'danger', this.translate('components.loginForm.oneTimePasswordExpired'));
                 } else if (error.statusCode === 429 && error.message === 'Too many login attempts, please try again later.') {
                     this.toggleAlert(true, 'Too Many Requests', 'danger', this.translate('components.loginForm.tooManyRequests'));

@@ -2,8 +2,15 @@ import 'react-native';
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import {
-    it, describe, expect, jest, beforeEach,
+    it, describe, expect, jest, beforeEach, afterEach,
 } from '@jest/globals';
+
+// Platform.OS is 'ios' under Jest, where nothing is for sale (see utilities/storePlatform).
+let mockIsStorePlatform = true;
+jest.mock('../../main/utilities/storePlatform', () => ({
+    __esModule: true,
+    isStorePlatform: () => mockIsStorePlatform,
+}));
 
 jest.mock('@react-native-firebase/analytics', () => ({
     __esModule: true,
@@ -70,7 +77,7 @@ jest.mock('../../main/utilities/habitsBilling', () => {
 });
 
 import { UpgradePaywall } from '../../main/routes/Habits/UpgradePaywall';
-import { openManageSubscription, requestSubscriptionPurchase } from '../../main/utilities/habitsBilling';
+import { isBillingSupported, openManageSubscription, requestSubscriptionPurchase } from '../../main/utilities/habitsBilling';
 
 /**
  * The redesigned paywall: one founder hero card, one quieter monthly card, and
@@ -345,5 +352,74 @@ describe('UpgradePaywall — redesigned layout', () => {
 
         expect(lines).toContain('This offer is not available on your device right now.');
         expect(findButtons(component)).toHaveLength(1);
+    });
+});
+
+/** iOS until it has StoreKit (#3223): the server still reports a configured store. */
+describe('UpgradePaywall — on a platform with no store', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockIsStorePlatform = false;
+        (isBillingSupported as jest.Mock).mockReturnValue(false);
+    });
+
+    afterEach(() => {
+        mockIsStorePlatform = true;
+        (isBillingSupported as jest.Mock).mockReturnValue(true);
+    });
+
+    const expectNothingForSale = (lines: string[]) => {
+        expect(lines.filter((line) => /Google Play|Get Plus|get Plus|Subscribe|\$\d/.test(line))).toEqual([]);
+        expect(lines).not.toContain('Founder Pass');
+        expect(lines).not.toContain('Annual');
+    };
+
+    it('explains the habit limit and the free way out, and sells nothing', async () => {
+        const props = buildProps({ route: { params: { reason: 'habit-limit-reached', limit: 3 } } });
+        const component = await renderPaywall(props);
+        const lines = getTextLines(component);
+
+        expect(lines).toContain("You've reached the free limit");
+        expect(lines).toContain(
+            'Free accounts track 3 habits at a time. Archive one to make room: its check-ins, streak and journal entries are all kept.',
+        );
+        expect(lines).toContain('Not now');
+        expect(lines).not.toContain('Nothing to buy here yet');
+        expectNothingForSale(lines);
+    });
+
+    it('explains the start window without offering an upgrade', async () => {
+        const component = await renderPaywall(buildProps({
+            route: { params: { reason: 'habit-start-limit-reached', startLimit: 5, startWindowDays: 30 } },
+        }));
+        const lines = getTextLines(component);
+
+        expect(lines).toContain(
+            'Free accounts start 5 new habits every 30 days. You can start another when an earlier one passes that mark.',
+        );
+        expectNothingForSale(lines);
+    });
+
+    it('names the free plan, and no offer, when opened any other way', async () => {
+        const component = await renderPaywall(buildProps());
+        const lines = getTextLines(component);
+
+        expect(lines).toContain("You're on the free plan");
+        expect(lines.filter((line) => /\bbuy\b|\bpay\b|\boffer\b/i.test(line))).toEqual([]);
+        expect(lines).not.toContain('Friends with Habits Plus');
+        expectNothingForSale(lines);
+    });
+
+    it('tells an owner what they have without saying how it is paid for', async () => {
+        const owned = { ...LIFETIME_OFFER, isEntitled: true, purchase: { founderNumber: 42 } };
+        const component = await renderPaywall(buildProps({
+            habits: { lifetimeOffer: owned, premiumOffer: PREMIUM_OFFER },
+            getLifetimeOffer: jest.fn(() => Promise.resolve(owned)),
+        }));
+        const lines = getTextLines(component);
+
+        expect(lines).toContain('You are founder #42.');
+        expect(lines).not.toContain('Pay once. Plus for life.');
+        expectNothingForSale(lines);
     });
 });

@@ -111,7 +111,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
 | IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
+| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one failure, #3409, is fixed in code and needs a re-test |
 | IOS-07 | #3216 | G | ☑ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Google and Apple sign-in completed on the simulator against the local API, and Google against prod with a Release build (2026-12-14) |
 
 ### Phase 1b: device and push
@@ -133,13 +133,13 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 |---|---|---|---|---|---|---|
 | IOS-11 | #3220 | H | ☑ | mac + human (Firebase, Google Cloud) + decision | IOS-05, general merged into niche | `com.therr.habits` 1.0.0 (1), installed beside Therr. Google sign-in works with its own client, and its push token is stored for `habits`/`ios` (simulator, 2026-12-16) |
 | IOS-12 | #3221 | G | ◐ | push half: any + decision; check: device | IOS-11; push half: a Habits iOS build with testers | Done 2026-12-16, safe to deploy at any time: users-service accepts Apple sign-in from `com.therr.habits`, and habits.therr.com serves its own association file. **On hold (user, 2026-12-16):** the Habits APNs topic, its brand → bundle-id manifest (**decision**) and the guard test |
-| IOS-13 | #3222 | H | ☐ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS |
+| IOS-13 | #3222 | H | ☑ | mac | IOS-11 | Habits simulator build and smoke test; Android-only features show no dead entry points on iOS. Built and walked 2026-12-22 (§ Habits simulator smoke test) |
 
 ### Phase 2b: iOS parity features
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-14 | #3223 | H + G | ☐ | any to write; mac to verify + decision | IOS-13 | **Decision:** StoreKit vs. free-tier-only on iOS (recommendation: free-tier-only for the first TestFlight) |
+| IOS-14 | #3223 | H + G | ☑ | mac | IOS-13 | Free tier only on iOS (§ Decisions). App `6d9d0e652` and `6c88daa93`, server `f28d42e82`. Seen on the iPhone SE simulator 2026-12-22 with the server reporting a store: no price or offer in Settings, the side menu, the weekly recap or the limit screens. StoreKit has no ticket yet |
 | IOS-15 | #3224 | G (+H) | ☐ | account + mac | IOS-17 (Habits half: IOS-11) | App Attest for App Check, so iOS phone sign-in leaves the strict lane |
 | IOS-16 | #3225 | H | ☐ | mac | IOS-13, IOS-17 | WidgetKit widget (post-launch; create the App Group with the App ID in IOS-17) |
 
@@ -149,7 +149,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 |---|---|---|---|---|---|---|
 | IOS-17 | #3226 | n/a | ☐ | account (human) | — | Membership, App IDs and capabilities, APNs key into both Firebase projects, ASC API key |
 | IOS-18 | #3227 | G (+H) | ☐ | any to write; account to run + decision | IOS-17 | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
-| IOS-19 | #3228 | G + H | ☐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
+| IOS-19 | #3228 | G + H | ◐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
 | IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
 
 ### Dependencies
@@ -240,11 +240,14 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-15 | `Podfile.lock`: AppAuth, GoogleSignIn, GTMAppAuth | None printed; `pod install` on a clean machine changed three checksums with no version change | Their maintainers marked them deprecated on CocoaPods, which edits the published podspec. A Mac that cached the old one keeps writing the old checksum. Refreshed with `npm run ios:pod:update`; do that when a checksum flips back and forth between machines. The newest versions are deprecated too, so later releases of Google sign-in may not come through CocoaPods | IOS-10 |
 | 2026-12-16 | CocoaPods registry | None | It became read-only on 2026-12-02, so pods are frozen at the versions published by then. Existing versions still install. Google sign-in and Firebase now release through Swift Package Manager only: #3526 | IOS-10 |
 | 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
+| 2026-12-22 | Habits Debug build | None | Built first time after `npm install` and `pod install` on the niche branch, with no native fix and no lockfile change | IOS-13 |
+| 2026-12-22 | Local backend: `users-service` container | None in the app; a proof photo was saved as hidden from the pact | The container's webpack watcher had been killed on 2026-12-10 while the service kept serving that build. If the app and the backend disagree, compare the date of `build/server.js` first. `npm run build:dev` in the service rebuilds it and nodemon restarts it | IOS-13 |
+| 2026-12-22 | Both apps, Debug build | None | Therr without LogRocket, Habits also without background fetch: `ios: null` in `react-native.config.js`, then `pod install`. A library left out this way must not be imported on iOS if it touches its native half at import | IOS-19 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
 Therr Debug on iPhone 17 (Dynamic Island) and iPhone SE (3rd gen), iOS 26.2, against the local
-stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats this list for Habits.
+stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats this list for Habits (next section).
 
 | Area | Result | Notes |
 |---|---|---|
@@ -253,7 +256,7 @@ stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats thi
 | Keyboard | pass after fixes | Action sheets opened behind the keyboard. Login and register hid the next field and the button. DM and thought reply were fine |
 | Dialogs and overlays | pass after fixes | Launch prompts stacked; the EULA opened at launch and again after every sign-in, but not when creating; empty panel under dialogs; disclosure text was black on dark and retro |
 | Map | pass | Tiles, clusters, user location and "Search this area" |
-| Permissions | **fail: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing leads to Settings, and choosing an existing photo asks for the camera |
+| Permissions | **re-test: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing led to Settings, and choosing an existing photo asked for the camera. Fixed in code 2026-12-22 from a Linux session, so not yet seen on a simulator |
 | Media | pass after fixes | Photo library and cropper work; YouTube previews needed the upgrade above. The `UserMedia` webview is not imported anywhere, so there was nothing to test |
 | Sound and haptics | pass | Every `rewardFeedback.ts` entry point runs without a crash. Real output is IOS-08 |
 | Android-only modules | pass | No-ops |
@@ -265,6 +268,60 @@ library deprecations, listed in `LogBox.ignoreLogs` in `App.tsx`.
 
 Not covered: syncing contacts after allowing it, the map after denying location (in #3409), the
 event form past its group-role check, and iPad.
+
+## Habits simulator smoke test (IOS-13, 2026-12-22)
+
+Habits Debug (`com.therr.habits`) on iPhone 17 and iPhone SE (3rd gen), iOS 26.2, against the
+local stack, signed in as two seed users who share a pact. The side menu (`ef06cb494`)
+and onboarding (`6ddd291ed`) fixes are on `general`. The rest are on `niche/HABITS-general`: `6d9d0e652`, `a97b358fb`, `b3b99bcff` and
+`48c9ee49b`.
+
+| Area | Result | Notes |
+|---|---|---|
+| Check-in, streak, pact | pass | Create from a template, invite, accept, check in on both sides, streak and celebrations. After the backend rebuild (§ Build log), check-in and the proof photo were repeated; create, invite and accept were not |
+| Proof photo | pass | Library, cropper, upload, content check, shared with the pact. The partner's pact chat shows the "Photo proof" label but not the picture, because `IMAGE_KIT_URL_PRIVATE` is not set in the local `.env`; production sets it. Choosing a library photo still asks for the camera: #3409 |
+| Billing | pass after fixes | iOS has no store, so the paywall, the free-limit screen and the upgrade nudge no longer offer a purchase. Free tier only for now (IOS-14) |
+| Widget, install referrer, App Check | pass | No entry point; no-ops in code |
+| Splash | pass | The logo keeps its size and place from launch screen to app |
+| Safe areas, status bar | pass | Both phones; light on both, dark on the SE. Retro not tried |
+| Keyboard | pass after fixes | Save and Cancel were behind the keyboard on the note form, and Next on the username step |
+| Dashboard | pass after fixes | An empty strip stayed above the first card after a celebration |
+| Permissions | pass | Notifications, camera and photos ask with the Habits name and text |
+| Orientation | pass | Stays portrait on the SE |
+| Onboarding | pass after fixes | Username, picture, invite, first habit, day 1 check-in. Usernames were autocorrected, and "Share a Link" was a thin strip. Phone verification skipped: it sends a real SMS |
+| Account deletion | pass | Settings → Manage Account. The user row and habit data are gone, and the app returns to the landing screen. In the dialog a divider crosses the text and two icons show as "?" (their names are not in the icon font); not iOS-only, not fixed |
+| Companion, journal, feed, friends, settings | pass | |
+| VoiceOver | partly checked | The side menu was one unlabelled element, and the buttons inside habit and pact cards were unreachable; both fixed. For IOS-08 with real VoiceOver: the accessibility tree is sometimes empty after navigating, although the views' own flags are correct; links inside a sentence (Settings, "Manage Account") did nothing when activated; and most buttons are not announced as buttons, because `BaseButton` sets no `accessibilityRole` |
+
+The local backend holds live SES and Twilio credentials: sign-up, password reset, invites and
+account deletion send real mail. Block the address in `main."blacklistedEmails"` first.
+
+Not covered: claiming a pact from a link, which needs universal links. `ClaimPactLanding` is a web screen;
+the app claims in `Layout.tsx`. Habits has no local reminders to test: they are server pushes, so
+they belong to IOS-09.
+
+## App Review audit (IOS-19, 2026-12-22)
+
+What each line of the ticket's checklist came to, checked against the built apps.
+
+| Item | Therr (`general`) | Habits (`niche/HABITS-general`) |
+|---|---|---|
+| Privacy keys in Info.plist | Removed; they did nothing there | Same |
+| `PrivacyInfo.xcprivacy` | `NSPrivacyTracking` = false added. `pod install` merges the pods' reasons into this file, so don't trim them by hand | Same |
+| Background modes | `location` stays: "background location" in Settings uses it. Explain it in the review notes | Push notifications only. Background fetch is left out of the iOS app (`react-native.config.js`); nothing used it |
+| Usage strings | Rewritten to say why, and localized (`ios/Therr/{en,es,fr}.lproj`) | Already done in IOS-11 |
+| Apple Music | Removed, with the `MediaLibrary` permission handler that needed it | Same |
+| Microphone | Stays and says it isn't used: `react-native-audio-api` links the recording API, and Apple rejects an upload that links it with no string | Same |
+| Motion | Stays: background location uses it | Stays and says it isn't used: Reanimated links CoreMotion |
+| Location | The map now waits for permission before showing the person's dot. Turning the dot on was itself the request, so the system prompt covered our disclosure | Strings stay, Always included, and say it isn't used. `react-native-geolocation-service` throws at import without its native half, and it links the Always request |
+| Session recording | Off on iOS (§ Decisions) | Same |
+| Query schemes | 26 → 18, the map apps `react-native-map-link` looks for | None: Habits has no maps |
+| Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos go too, except ones a surviving space or group still uses (#3603). In production this needs the buckets' 2-year retention policy removed first (`WORK_IN_PROGRESS.md` § Account deletion removes uploaded photos) | Same |
+| Sign in with Apple | On sign-in and sign-up | Same screens, not gated by brand |
+| Paid features | IOS-14 | IOS-14 |
+| iPad | Stays, unchanged. If Therr was ever released with iPad support, Apple won't accept dropping it | iPhone only (§ Decisions) |
+| Export compliance | `ITSAppUsesNonExemptEncryption` = false | Same |
+| Archive → Validate | Not run: it needs the Apple membership (IOS-17) | Same |
 
 ## Decisions
 
@@ -279,10 +336,12 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | APNs-topic guard for niche bundle ids | (recommended committed manifest) | | IOS-12 |
 | iOS orientation | Portrait only, matching Android: the layouts were only ever tuned for portrait. `UIRequiresFullScreen` is set as well, because the app also targets iPad and Apple rejects a portrait-only iPad app without it | 2026-12-09 | IOS-06 |
 | iOS CI compile gate | GitHub Actions, unsigned simulator Debug build, only when native inputs change (`.github/workflows/ios-compile.yml`). Chosen over a CircleCI macOS job because the repo is public, so GitHub's macOS runners are free, and its path filters keep a Mac from starting on other changes | 2026-12-15 | IOS-10 |
-| Paid features on iOS | (recommended free-tier-only first) | | IOS-14 |
+| Paid features on iOS | Free tier only to start: no price, offer or purchase link on iOS. StoreKit comes later, if paid conversion on Android justifies it | 2026-12-22 | IOS-14 |
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
+| Session recording on iOS | Off. LogRocket recorded release builds with no consent and no visible indicator, which guideline 2.5.14 requires. Its pod is left out of the iOS app; Android still records | 2026-12-22 | IOS-19 |
+| Habits on iPad | iPhone only. iPad owners can still run it in a phone-sized window. iPad can be added later, but Apple does not allow removing it once released | 2026-12-22 | IOS-19 |
 | Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |
 
 ## Related

@@ -1,6 +1,13 @@
 import { NativeModules, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getInstallAcquisition, parseInstallReferrer } from '../../main/utilities/installReferrer';
+import {
+    getInstallAcquisition,
+    parseInstallInviteUrl,
+    parseInstallReferrer,
+    takeInstallChallengeToken,
+    takeInstallInviteUrl,
+} from '../../main/utilities/installReferrer';
+import { parseUsernameInviteUrl } from '../../main/utilities/pendingInvite';
 
 /**
  * The Play Install Referrer is the only channel that carries a Google Ads
@@ -248,6 +255,8 @@ describe('getInstallAcquisition', () => {
             // a process killed between the two writes leaves "already read,
             // nothing there" — attribution lost with no way back.
             const writes: string[] = [];
+            // Already a jest mock, so mockRestore() would leave it storing nothing for later tests.
+            const storeItem = (AsyncStorage.setItem as jest.Mock).getMockImplementation();
             jest.spyOn(AsyncStorage, 'setItem').mockImplementation((key: string) => {
                 writes.push(key);
                 return Promise.resolve();
@@ -258,8 +267,117 @@ describe('getInstallAcquisition', () => {
 
                 expect(writes).toEqual(['therrInstallReferrer', 'therrInstallReferrerRead']);
             } finally {
-                (AsyncStorage.setItem as jest.Mock).mockRestore();
+                (AsyncStorage.setItem as jest.Mock).mockImplementation(storeItem);
             }
         });
+    });
+});
+
+// "Get the app" on habits.therr.com/c/<token> (#2988): Play is the only thing that can say which
+// challenge a fresh install came from.
+describe('takeInstallChallengeToken', () => {
+    const TOKEN = 'AbCdEf123456';
+    const setReferrer = (referrer: string) => {
+        (NativeModules as any).InstallReferrer = { getInstallReferrer: jest.fn().mockResolvedValue({ referrer }) };
+    };
+
+    beforeEach(async () => {
+        await AsyncStorage.clear();
+        Platform.OS = 'android';
+        setReferrer(`challenge=${TOKEN}&utm_source=habits.therr.com&utm_medium=referral&utm_campaign=web-challenge`);
+    });
+
+    it('hands the challenge over once, so a later launch never re-opens it', async () => {
+        await expect(takeInstallChallengeToken()).resolves.toBe(TOKEN);
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+    });
+
+    it('still works after sign-up has already read the referrer, and leaves the campaign intact', async () => {
+        await expect(getInstallAcquisition()).resolves.toMatchObject({ utmCampaign: 'web-challenge' });
+        await expect(takeInstallChallengeToken()).resolves.toBe(TOKEN);
+    });
+
+    it('is null for an install with no challenge', async () => {
+        setReferrer(ATTRIBUTED);
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+    });
+
+    it('asks again on the next launch when Play did not answer', async () => {
+        (NativeModules as any).InstallReferrer.getInstallReferrer.mockRejectedValueOnce(new Error('unavailable'));
+
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+        await expect(takeInstallChallengeToken()).resolves.toBe(TOKEN);
+    });
+
+    it('does nothing on iOS, which has no install referrer', async () => {
+        Platform.OS = 'ios';
+        await expect(takeInstallChallengeToken()).resolves.toBeNull();
+    });
+});
+
+// The Play button on habits.therr.com/invite/<user> (#3009). Before this, a friend who installed from
+// an invite signed up with no connection to the person who asked them.
+describe('the invite an install came from', () => {
+    const TOKEN = '2b1f6a52-6f8e-4d3c-9a43-5d6c0b8b7e11';
+    const CAMPAIGN = 'utm_source=habits.therr.com&utm_medium=referral&utm_campaign=web-invite';
+    const setReferrer = (referrer: string) => {
+        (NativeModules as any).InstallReferrer = { getInstallReferrer: jest.fn().mockResolvedValue({ referrer }) };
+    };
+
+    beforeEach(async () => {
+        await AsyncStorage.clear();
+        Platform.OS = 'android';
+        setReferrer(`invite=maya&${CAMPAIGN}`);
+    });
+
+    it.each([
+        ['invite=maya', 'https://habits.therr.com/invite/maya'],
+        [`invite_token=${TOKEN}`, `https://habits.therr.com/invite/link/${TOKEN}`],
+        [`pact=${TOKEN}`, `https://habits.therr.com/claim-pact/${TOKEN}`],
+    ])('rebuilds the link the friend sent from %s', (param, expected) => {
+        expect(parseInstallInviteUrl(`${param}&${CAMPAIGN}`)).toBe(expected);
+    });
+
+    it('rebuilds a username link the app\'s own link handler reads back', () => {
+        expect(parseUsernameInviteUrl(parseInstallInviteUrl('invite=Maya.R-1'))).toBe('maya.r-1');
+    });
+
+    it.each([
+        [ATTRIBUTED],
+        [PLAY_ORGANIC],
+        ['invite=..%2Fc%2FAbCdEf123456'],
+        ['invite=maya%3Fnext%3Devil'],
+        ['invite_token=not-a-token'],
+        ['pact=not-a-token'],
+        [''],
+        [null],
+    ])('is null for %s', (referrer) => {
+        expect(parseInstallInviteUrl(referrer)).toBeNull();
+    });
+
+    it('hands the link over once', async () => {
+        await expect(takeInstallInviteUrl()).resolves.toBe('https://habits.therr.com/invite/maya');
+        await expect(takeInstallInviteUrl()).resolves.toBeNull();
+    });
+
+    it('asks again on the next launch when Play did not answer', async () => {
+        (NativeModules as any).InstallReferrer.getInstallReferrer.mockRejectedValueOnce(new Error('unavailable'));
+
+        await expect(takeInstallInviteUrl()).resolves.toBeNull();
+        await expect(takeInstallInviteUrl()).resolves.toBe('https://habits.therr.com/invite/maya');
+    });
+
+    it('does nothing on iOS, which has no install referrer', async () => {
+        Platform.OS = 'ios';
+        await expect(takeInstallInviteUrl()).resolves.toBeNull();
+    });
+
+    it('keeps redeemable tokens out of the acquisition record, and the campaign in it', async () => {
+        setReferrer(`invite_token=${TOKEN}&pact=${TOKEN}&${CAMPAIGN}`);
+        const acquisition = await getInstallAcquisition();
+
+        expect(acquisition).toMatchObject({ utmCampaign: 'web-invite', referrer: CAMPAIGN });
+        expect(JSON.stringify(acquisition)).not.toContain(TOKEN);
+        await expect(takeInstallInviteUrl()).resolves.toBe(`https://habits.therr.com/invite/link/${TOKEN}`);
     });
 });

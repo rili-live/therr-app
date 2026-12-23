@@ -46,7 +46,7 @@
         "coinsReceived": "Vous avez reçu des pièces",
         "connectionAccepted": "Demande de connexion acceptée!",
         "invalidCode": "Code invalide",
-        "invalidRegionCode": "Région invalide",
+        "invalidRegionCode": "Impossible de texter ce numéro",
         "phoneVerifiedSuccess": "Vérification téléphonique réussie",
         "backendErrorMessage": "Oups! Une erreur est survenue.",
         "permissionsDenied": "Permissions refusées",
@@ -97,10 +97,13 @@
         "codeSent": "Vérifiez votre téléphone pour un nouveau code de vérification.",
         "coinsReceived": "🎁 Vous avez gagné {total} TherrCoin(s) 🎁",
         "invalidCode": "Le code est invalide ou expiré. Réessayez ou renvoyez-le.",
-        "invalidRegionCode": "L'application n'est pas encore disponible dans cette région",
+        "invalidRegionCode": "Nous ne pouvons pas texter de code à ce numéro. Vérifiez l'indicatif de pays et réessayez.",
+        "invalidRegionCodeVerify": "Vérifiez l'indicatif de pays. Vous pouvez quand même utiliser l'appli et partager votre lien d'invitation.",
         "backendErrorMessage": "Veuillez réessayer plus tard.",
         "duplicatePost": "Publication en double",
-        "cameraOrFilePermissionsDenied": "Les permissions de caméra ou de fichiers ont été refusées. Veuillez les activer dans les paramètres de votre appareil.",
+        "cameraOrFilePermissionsDenied": "L’accès à la caméra ou aux photos est désactivé. Touchez ici pour l’activer dans les réglages.",
+        "contactsPermissionDenied": "L’accès aux contacts est désactivé. Touchez ici pour l’activer dans les réglages.",
+        "locationPermissionDenied": "L’accès à la localisation est désactivé. Touchez ici pour l’activer dans les réglages.",
         "profilePhotoUploadFailed": "Nous n'avons pas pu enregistrer votre photo. Vérifiez votre connexion et réessayez.",
         "profilePhotoPickFailed": "Nous n'avons pas pu ouvrir cette photo. Essayez-en une autre.",
         "createRequiresLogin": "Connectez-vous pour publier un moment, partager un événement ou réclamer un espace commercial",
@@ -160,6 +163,23 @@
             "october": "Octobre",
             "november": "Novembre",
             "december": "Décembre"
+        },
+        "clockTime": "{hour24} h {minute}",
+        "numericDate": "{year}-{paddedMonth}-{paddedDay}",
+        "shortDate": "{day} {month} {year}",
+        "monthsShort": {
+            "jan": "janv.",
+            "feb": "févr.",
+            "mar": "mars",
+            "apr": "avr.",
+            "may": "mai",
+            "jun": "juin",
+            "jul": "juill.",
+            "aug": "août",
+            "sep": "sept.",
+            "oct": "oct.",
+            "nov": "nov.",
+            "dec": "déc."
         }
     },
     "quoteOfTheDay": "Citation du jour",
@@ -622,6 +642,7 @@
             },
             "backendErrorMessage": "Erreur de connexion. Veuillez réessayer plus tard.",
             "invalidUsernamePassword": "Combinaison nom d'utilisateur/mot de passe invalide.",
+            "oneTimePasswordExpired": "Votre mot de passe à usage unique est expiré. Utilisez « Mot de passe oublié? » pour en recevoir un nouveau.",
             "missingEmail": "Veuillez entrer un courriel, téléphone ou nom d'utilisateur valide.",
             "missingPassword": "Veuillez entrer votre mot de passe.",
             "sso": {
@@ -1067,7 +1088,8 @@
             "errorMessages": {
                 "accountExists": "Un compte utilise déjà ce numéro. Essayez de vous connecter.",
                 "accountTypeTaken": "Ce numéro a déjà un compte de ce type. Choisissez un autre type ou connectez-vous.",
-                "accountLimitReached": "Ce numéro a déjà le nombre maximal de comptes. Essayez de vous connecter."
+                "accountLimitReached": "Ce numéro a déjà le nombre maximal de comptes. Essayez de vous connecter.",
+                "cannotTextNumber": "Nous ne pouvons pas texter de code à ce numéro. Vérifiez l'indicatif de pays, ou inscrivez-vous avec un courriel."
             }
         },
         "passwordInput": {
@@ -2079,7 +2101,10 @@
                 "invite": "Inviter",
                 "inviteSelected": "Inviter la sélection",
                 "invited": "Invité",
-                "inviteSelectedCount": "Inviter la sélection ({count})"
+                "inviteSelectedCount": "Inviter la sélection ({count})",
+                "close": "Fermer",
+                "sendMyself": "L'envoyer moi-même",
+                "verifyPhone": "Vérifier le téléphone"
             },
             "empty": {
                 "onApp": "Aucun de vos contacts n'est encore sur {appName}",
@@ -2094,7 +2119,8 @@
                 "noContactInfo": "Aucune coordonnée",
                 "tooManySelected": "Trop de sélections",
                 "inviteFailed": "Invitation non envoyée",
-                "phoneVerificationRequired": "Vérifiez votre téléphone"
+                "phoneVerificationRequired": "Vérifiez votre téléphone",
+                "tooManyInvites": "Trop d'invitations"
             },
             "alertMessages": {
                 "contactInvitesSent": "Vos invitations sont en route",
@@ -2103,7 +2129,8 @@
                 "noContactInfo": "Ce contact n'a ni numéro de téléphone ni adresse courriel pour recevoir une invitation",
                 "tooManySelected": "Seuls les {count} premiers contacts ont été invités. Sélectionnez-en moins pour inviter les autres.",
                 "inviteFailed": "Nous n'avons pas pu envoyer vos invitations. Veuillez réessayer.",
-                "phoneVerificationRequired": "Touchez ici pour vérifier votre numéro de téléphone, puis renvoyez les invitations"
+                "phoneVerificationRequired": "Nous pourrons envoyer des invitations pour vous une fois votre numéro de téléphone vérifié. Vous pouvez aussi envoyer le lien d'invitation vous-même.",
+                "tooManyInvites": "Vous avez envoyé plusieurs invitations de suite. Attendez quelques minutes, puis réessayez."
             }
         },
         "register": {
@@ -3247,7 +3274,15 @@
                 "removeSuccess": "Engagement retiré",
                 "error": "Impossible de mettre à jour ton engagement. Réessaie.",
                 "memberPledge": "S'est engagé·e à donner {amount} à {charity}",
-                "renewNotCarried": "Ton engagement reste avec ce pacte. Ajoute-le de nouveau au nouveau pacte si tu veux le garder."
+                "renewNotCarried": "Ton engagement reste avec ce pacte. Ajoute-le de nouveau au nouveau pacte si tu veux le garder.",
+                "missTitle": "Tu as manqué ta semaine",
+                "missSummary": "Tu t'es engagé·e à donner {amount} à {charity} si tu manquais une semaine. C'est pour la semaine du {date}.",
+                "missPrivacy": "Toi seul·e peux voir ceci. Tes partenaires de pacte le verront une fois que tu auras donné.",
+                "donate": "Donner à {charity}",
+                "honour": "C'est fait, j'ai donné",
+                "honourSuccess": "Merci d'avoir tenu ton engagement",
+                "donateError": "Impossible d'ouvrir la page de don. Réessaie.",
+                "memberHonoured": "A donné {amount} à {charity} pour la semaine du {date}"
             },
             "openPact": {
                 "toggleLabel": "Ouvert au public",
@@ -3355,6 +3390,7 @@
         "pushOptIn": {
             "title": "Reçois une notification quand ton ami se joint",
             "subtitle": "Surtout l'activité de tes pactes et des rappels, et parfois des nouvelles de Plus. Désactive ce que tu veux dans les Paramètres.",
+            "subtitleNoStore": "Surtout l'activité de tes pactes et des rappels. Désactive ce que tu veux dans les Paramètres.",
             "enableButton": "Activer les notifications",
             "skipButton": "Plus tard",
             "benefit1": "Sache à l'instant où ton ami accepte ton invitation",
@@ -3426,6 +3462,7 @@
                 "shareMessage": "Découvrez ma liste « {listName} » sur Therr : {url}",
                 "publicToggleErrorTitle": "Impossible de mettre à jour la liste",
                 "publicToggleErrorBody": "Un problème est survenu. Veuillez réessayer.",
+                "publicLinkTakenBody": "Une autre de vos listes publiques utilise déjà le même lien de partage. Rendez d'abord cette liste privée.",
                 "privateConfirmTitle": "Rendre cette liste privée ?",
                 "privateConfirmBody": "Le lien de partage cessera de fonctionner pour les personnes à qui vous l'avez envoyé, et les moteurs de recherche pourraient retirer cette page. Vous pourrez la rendre publique à nouveau plus tard.",
                 "privateConfirmAction": "Rendre privée"
@@ -3568,6 +3605,7 @@
             "limitMeterLabel": "Les {limit} places gratuites sont utilisées",
             "startLimitTitle": "Tu as commencé beaucoup d'habitudes dernièrement",
             "startLimitSubtitle": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Avec Plus, commence-en autant que tu veux.",
+            "startLimitSubtitleNoStore": "Les comptes gratuits commencent {limit} nouvelles habitudes tous les {days} jours. Tu pourras en commencer une autre quand une plus ancienne aura dépassé ce délai.",
             "eyebrow": "Passe Fondateur",
             "oneTime": "Paiement unique",
             "priceCaption": "une fois, à toi pour toujours",
@@ -3595,6 +3633,8 @@
             "founderEnded": "Le Passe Fondateur était en vente jusqu'au 31 janvier 2027.",
             "unavailableTitle": "Rien à acheter ici pour le moment",
             "unavailable": "Cette offre n'est pas disponible sur ton appareil pour le moment.",
+            "noStoreTitle": "Tu as le forfait gratuit",
+            "noStoreBody": "Tes habitudes, tes pactes et tes séries fonctionnent ici.",
             "success": {
                 "title": "Tout est prêt",
                 "message": "Plus est à toi pour la vie. Merci de nous appuyer dès le début."
@@ -4264,7 +4304,7 @@
             },
             "notifications": {
                 "title": "Reste au courant",
-                "body": "Reçois une notification quand tes amis répondent, acceptent tes invitations ou publient à proximité."
+                "body": "Reçois une notification quand un partenaire fait son suivi, quand on accepte ton invitation ou quand une série est en danger."
             },
             "camera": {
                 "title": "Capte l'instant",

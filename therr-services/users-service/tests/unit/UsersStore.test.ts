@@ -212,6 +212,30 @@ describe('UsersStore', () => {
         });
     });
 
+    // A store-review / QA account must not be offered to real users as someone to connect with (#3073).
+    describe('hideTestAccounts', () => {
+        const filter = `NOT (COALESCE(main.users."accessLevels", '[]'::jsonb) @> '["user.test.account"]'::jsonb)`;
+        const discoveryQueries: [string, (store: UsersStore, hideTestAccounts: boolean) => any][] = [
+            ['searchUsers', (store, hideTestAccounts) => store.searchUsers('req-user-1', { hideTestAccounts })],
+            ['searchUserSocials', (store, hideTestAccounts) => store.searchUserSocials('req-user-1', { hideTestAccounts })],
+            ['findUsers', (store, hideTestAccounts) => store.findUsers({ ids: ['user-1'], hideTestAccounts })],
+            ['findUsersByContactInfo', (store, hideTestAccounts) => store
+                .findUsersByContactInfo([{ email: 'test@email.com' }], ['id'], 'habits', hideTestAccounts)],
+        ];
+
+        discoveryQueries.forEach(([name, run]) => {
+            it(`${name} leaves test accounts out only when asked`, () => {
+                const query = sinon.stub().resolves({ rows: [] });
+                const store = new UsersStore({ read: { query } });
+                run(store, true);
+                run(store, false);
+
+                expect(query.args[0][0]).to.contain(filter);
+                expect(query.args[1][0]).to.not.contain('user.test.account');
+            });
+        });
+    });
+
     describe('findUser', () => {
         it('finds user with variable username', () => {
             // The phone clause matches a candidate set rather than one exact string — see

@@ -71,6 +71,7 @@
             "invalidPledgeAmount": "Elige una promesa en dólares enteros, entre 1 y 500 US$",
             "invalidPledgeCharity": "Elige una organización benéfica de la lista",
             "pledgeNotAllowed": "Solo puedes hacer una promesa en un pacto pendiente o en curso",
+            "pledgeMissNotFound": "No encontramos una semana sin cumplir para marcar como donada",
             "invalidOpenFlag": "Elige si este pacto acepta solicitudes para unirse",
             "openCreatorOnly": "Solo quien creó este pacto puede cambiar quién puede pedir unirse",
             "openNotAllowed": "Solo un pacto pendiente o en curso puede abrirse a solicitudes",
@@ -203,7 +204,8 @@
         "dropReceived": "{userName} te dejó un drop en {placeName}. Ve allí para abrirlo",
         "dropReceivedNoPlace": "{userName} te dejó un drop. Ve al lugar para abrirlo",
         "dropOpened": "{userName} abrió el drop que dejaste en {placeName}",
-        "dropOpenedNoPlace": "{userName} abrió el drop que le dejaste"
+        "dropOpenedNoPlace": "{userName} abrió el drop que le dejaste",
+        "unknownSender": "Alguien"
     },
     "invites": {
         "phone": "{name} te invitó a {brandName}{brandTagline}. Regístrate aquí para conectar: {inviteUrl}",
@@ -216,6 +218,7 @@
         }
     },
     "thoughts": {
+        "deletedAccount": "Cuenta eliminada",
         "notFound": "Pensamiento no encontrado",
         "repostRestricted": "Esta publicación no se puede republicar",
         "parentAccessRestricted": "Este usuario no tiene permiso para responder a un pensamiento al que no puede acceder"

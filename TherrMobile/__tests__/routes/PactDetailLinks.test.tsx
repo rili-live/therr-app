@@ -20,6 +20,8 @@ import {
  *    user would offer a "view profile"/"message" link pointed at themselves.
  */
 
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn() },

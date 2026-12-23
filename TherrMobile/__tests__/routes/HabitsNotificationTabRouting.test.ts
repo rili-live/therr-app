@@ -106,3 +106,13 @@ describe('habits notification tab routing', () => {
         expect(caseBody).not.toContain('buildPactRoute');
     });
 });
+
+describe('pledgeMissed routing', () => {
+    // Without a case the tap resolves to null and only opens the app: the user has to find the pact
+    // the reminder is about on their own.
+    it('opens the pact, where the missed-week card is', () => {
+        const resolver = layoutSource.slice(layoutSource.indexOf('getRouteFromNotificationType = ('));
+        const fromCase = resolver.slice(resolver.indexOf('case PushNotifications.Types.pledgeMissed:'));
+        expect(fromCase).toMatch(/^case PushNotifications\.Types\.pledgeMissed:\s+return buildPactRoute\(\);/);
+    });
+});

@@ -81,6 +81,19 @@ export interface IHabitPledge {
     pledgedAt: string;
 }
 
+/**
+ * One missed week of a pledge (`habits.pledge_misses`), recorded by the weekly verdict. The amount
+ * and charity are what the pledge said that week, so editing the pledge later does not rewrite it.
+ */
+export interface IPledgeMiss {
+    /** The Monday of the missed week, YYYY-MM-DD, in the member's own zone. Identifies the miss. */
+    weekStartDate: string;
+    amount: number;
+    charityKey: PledgeCharityKey;
+    /** When the member said "Done, I gave" (ISO 8601), or null. Self-reported: no money moves here. */
+    honouredAt: string | null;
+}
+
 export type PledgeInputError = 'invalidAmount' | 'invalidCharity';
 
 /** Validate a client-supplied pledge. Returns the error, or null when it is valid. */

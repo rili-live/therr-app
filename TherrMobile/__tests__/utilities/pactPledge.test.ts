@@ -3,8 +3,10 @@ import {
     PLEDGE_AMOUNT_PRESETS,
     canAddPactPledge,
     canEditPactPledge,
+    formatPledgeWeek,
     getStartOfLocalWeek,
     getValidPledge,
+    getValidPledgeMiss,
     isPledgeStartingNextWeek,
 } from '../../main/utilities/pactPledge';
 
@@ -48,6 +50,22 @@ describe('pactPledge', () => {
         expect(getValidPledge(undefined)).toBeNull();
         expect(getValidPledge({ ...activeMember, pledge: { ...pledge, charityKey: 'not_a_charity' } })).toBeNull();
         expect(getValidPledge({ ...activeMember, pledge: { ...pledge, amount: 'x' } })).toBeNull();
+    });
+
+    it('treats a missing or malformed missed week as none', () => {
+        const miss = {
+            weekStartDate: '2026-12-14', amount: 5, charityKey: 'wwf', honouredAt: null,
+        } as any;
+        expect(getValidPledgeMiss(miss)).toEqual(miss);
+        expect(getValidPledgeMiss(undefined)).toBeNull();
+        expect(getValidPledgeMiss(null)).toBeNull();
+        expect(getValidPledgeMiss({ ...miss, weekStartDate: undefined })).toBeNull();
+        expect(getValidPledgeMiss({ ...miss, charityKey: 'not_a_charity' })).toBeNull();
+    });
+
+    it('names the recorded Monday itself, whatever zone the device is in', () => {
+        const translate = (key: string, params?: any) => (params ? `${params.month}|${params.day}|${params.year}` : key);
+        expect(formatPledgeWeek('2026-12-14', translate)).toBe('dateTime.months.december|14|2026');
     });
 
     describe('isPledgeStartingNextWeek', () => {

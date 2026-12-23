@@ -96,6 +96,12 @@ class HabitsWidgetProvider : AppWidgetProvider() {
         const val KEY_SNAPSHOT = "snapshot"
         /** Epoch millis of the last refresh request still believed to be running, or absent. */
         const val KEY_REFRESHING_SINCE = "refreshingSince"
+        /**
+         * Epoch millis of the last refresh request, whatever came of it. Unlike
+         * [KEY_REFRESHING_SINCE] nothing clears it: it is what stops a refresh that keeps failing
+         * from being asked for again at once. See [MIN_ATTEMPT_INTERVAL_MS].
+         */
+        const val KEY_LAST_ATTEMPT_AT = "lastAttemptAt"
         /** The board last picked on the toggle, or absent for the snapshot's default. */
         const val KEY_SCOPE = "scope"
 
@@ -122,6 +128,19 @@ class HabitsWidgetProvider : AppWidgetProvider() {
          * fetches.
          */
         private const val FRESH_ENOUGH_MS = 5 * MINUTE_MS
+
+        /**
+         * The least time between two refreshes nobody tapped for, counted from the request, not
+         * from its result. A little under the 30-minute `updatePeriodMillis`, so a tick that
+         * lands slightly early is not skipped.
+         *
+         * [FRESH_ENOUGH_MS] cannot do this job, because a failed refresh publishes nothing and
+         * leaves the snapshot old. `onUpdate` also runs far more often than the tick: WorkManager
+         * switches a receiver component on and off as its queue fills and empties, and Android
+         * answers a component change with another APPWIDGET_UPDATE. So each failed refresh asked
+         * for the next one, every few seconds, for as long as the token stayed expired (#3627).
+         */
+        private const val MIN_ATTEMPT_INTERVAL_MS = 25 * MINUTE_MS
 
         /**
          * How long a refresh request is believed to still be running. The JS task times out at
@@ -166,9 +185,9 @@ class HabitsWidgetProvider : AppWidgetProvider() {
         }
 
         /**
-         * Queue a background refresh unless one is already running, or — for a periodic tick —
-         * the snapshot is fresh enough already. Marks the widget as refreshing first, so a redraw
-         * that follows shows it.
+         * Queue a background refresh unless one is already running, or — for anything but a tap —
+         * the snapshot is fresh enough already or the last attempt was too recent. Marks the widget
+         * as refreshing first, so a redraw that follows shows it.
          */
         fun requestRefresh(context: Context, reason: String) {
             if (!hasWidgets(context)) return
@@ -178,8 +197,13 @@ class HabitsWidgetProvider : AppWidgetProvider() {
             if (reason != HabitsWidgetRefreshWorker.REASON_TAP) {
                 val updatedAt = readSnapshot(context)?.optLong("updatedAt", 0L) ?: 0L
                 if (now - updatedAt in 0 until FRESH_ENOUGH_MS) return
+                val lastAttemptAt = prefs.getLong(KEY_LAST_ATTEMPT_AT, 0L)
+                if (now - lastAttemptAt in 0 until MIN_ATTEMPT_INTERVAL_MS) return
             }
-            prefs.edit().putLong(KEY_REFRESHING_SINCE, now).apply()
+            prefs.edit()
+                .putLong(KEY_REFRESHING_SINCE, now)
+                .putLong(KEY_LAST_ATTEMPT_AT, now)
+                .apply()
             runCatching { HabitsWidgetRefreshWorker.enqueue(context, reason) }
                 .onFailure { prefs.edit().remove(KEY_REFRESHING_SINCE).apply() }
         }

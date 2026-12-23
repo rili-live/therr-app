@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { Notifications, SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
+import { SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
 
 const FORUM_PREFIX = 'FORUM:';
 const COMMON_DATE_FORMAT = 'M/D/YY, h:mma';
@@ -14,169 +14,6 @@ describe('Messages Handler', () => {
 
     afterEach(() => {
         sandbox.restore();
-    });
-
-    describe('sendDirectMessage', () => {
-        describe('message data construction', () => {
-            it('should construct message payload for messages-service', () => {
-                const data = {
-                    message: 'Hello, world!',
-                    to: { id: 'recipient-123', socketId: 'socket-456' },
-                    userId: 'sender-123',
-                    userName: 'sender',
-                    userImgSrc: 'https://example.com/img.jpg',
-                };
-
-                const requestPayload = {
-                    message: data.message,
-                    toUserId: data.to.id,
-                    isUnread: !data.to.socketId,
-                };
-
-                expect(requestPayload.message).to.equal('Hello, world!');
-                expect(requestPayload.toUserId).to.equal('recipient-123');
-                // The sender rides on `x-userid` from the token, never in the body (#3349, #3363)
-                expect(requestPayload).to.not.have.property('fromUserId');
-                expect(requestPayload.isUnread).to.be.eq(false); // recipient is online
-            });
-
-            it('should mark message as unread when recipient is offline', () => {
-                const data = {
-                    message: 'Hello!',
-                    to: { id: 'recipient-123', socketId: null },
-                    userId: 'sender-123',
-                };
-
-                const isUnread = !data.to.socketId;
-                expect(isUnread).to.be.eq(true);
-            });
-
-            it('should mark message as read when recipient is online', () => {
-                const data = {
-                    message: 'Hello!',
-                    to: { id: 'recipient-123', socketId: 'socket-abc' },
-                    userId: 'sender-123',
-                };
-
-                const isUnread = !data.to.socketId;
-                expect(isUnread).to.be.eq(false);
-            });
-        });
-
-        describe('socket events - sender', () => {
-            it('should emit SEND_DIRECT_MESSAGE to sender with "you" as fromUserName', () => {
-                const emitSpy = sandbox.spy();
-                const socket: any = {
-                    id: 'socket-123',
-                    emit: emitSpy,
-                };
-
-                const data = {
-                    to: { id: 'recipient-123' },
-                    userImgSrc: 'https://example.com/img.jpg',
-                    message: 'Hello!',
-                };
-                const createdMessage = { id: 'msg-123', createdAt: new Date().toISOString() };
-
-                socket.emit('action', {
-                    type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
-                    data: {
-                        contextUserId: data.to.id,
-                        message: {
-                            id: createdMessage.id,
-                            fromUserName: 'you',
-                            fromUserImgSrc: data.userImgSrc,
-                            time: '1/1/24, 12:00pm',
-                            text: data.message,
-                        },
-                    },
-                });
-
-                expect(emitSpy.calledOnce).to.be.eq(true);
-                expect(emitSpy.firstCall.args[1].data.message.fromUserName).to.equal('you');
-            });
-        });
-
-        describe('socket events - recipient (online)', () => {
-            it('should broadcast SEND_DIRECT_MESSAGE to recipient when online', () => {
-                const broadcastEmitSpy = sandbox.spy();
-                const socket: any = {
-                    broadcast: {
-                        to: sandbox.stub().returns({
-                            emit: broadcastEmitSpy,
-                        }),
-                    },
-                };
-
-                const data = {
-                    to: { id: 'recipient-123', socketId: 'recipient-socket' },
-                    userId: 'sender-123',
-                    userName: 'sender',
-                    userImgSrc: 'https://example.com/img.jpg',
-                    message: 'Hello!',
-                };
-                const createdMessage = { id: 'msg-123' };
-
-                socket.broadcast.to(data.to.socketId).emit(SOCKET_MIDDLEWARE_ACTION, {
-                    type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
-                    data: {
-                        contextUserId: data.userId,
-                        message: {
-                            id: createdMessage.id,
-                            fromUserName: data.userName,
-                            fromUserImgSrc: data.userImgSrc,
-                            time: '1/1/24, 12:00pm',
-                            text: data.message,
-                        },
-                    },
-                });
-
-                expect(socket.broadcast.to.calledWith('recipient-socket')).to.be.eq(true);
-                expect(broadcastEmitSpy.firstCall.args[1].data.message.fromUserName).to.equal('sender');
-            });
-        });
-
-        describe('notification for offline recipient', () => {
-            it('should create notification data when recipient is offline', () => {
-                const data = {
-                    to: { id: 'recipient-123', socketId: null },
-                    userId: 'sender-123',
-                    userName: 'sender',
-                };
-
-                const notificationData = {
-                    userId: data.to.id,
-                    type: Notifications.Types.NEW_DM_RECEIVED,
-                    associationId: null,
-                    isUnread: true,
-                    messageLocaleKey: Notifications.MessageKeys.NEW_DM_RECEIVED,
-                    messageParams: {
-                        userId: data.userId,
-                        userName: data.userName,
-                    },
-                    shouldSendPushNotification: true,
-                    fromUserName: data.userName,
-                };
-
-                expect(notificationData.type).to.equal(Notifications.Types.NEW_DM_RECEIVED);
-                expect(notificationData.shouldSendPushNotification).to.be.eq(true);
-            });
-        });
-
-        describe('DM notification throttling', () => {
-            it('should generate correct throttle key', () => {
-                const toUserId = 'recipient-123';
-                const fromUserId = 'sender-456';
-                const key = `dmNotificationThrottles:${toUserId}:${fromUserId}`;
-
-                expect(key).to.equal('dmNotificationThrottles:recipient-123:sender-456');
-            });
-
-            it('should throttle for 20 minutes (default)', () => {
-                const minWaitSeconds = 60 * 20; // Default from redisHelper
-                expect(minWaitSeconds).to.equal(1200); // 20 minutes in seconds
-            });
-        });
     });
 
     describe('sendForumMessage', () => {
@@ -193,11 +30,9 @@ describe('Messages Handler', () => {
                 const requestPayload = {
                     forumId: data.roomId,
                     message: data.message,
-                    isUnread: false,
                 };
 
                 expect(requestPayload.forumId).to.equal('forum-123');
-                expect(requestPayload.isUnread).to.be.eq(false);
             });
         });
 

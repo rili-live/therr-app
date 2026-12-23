@@ -5,6 +5,7 @@ import {
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import { IHabitCheckin, IHabitGoal } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
+import { getCardAccessibility } from '../../utilities/cardAccessibility';
 import type { PactGroupRowPosition } from './SentInviteCard';
 
 /**
@@ -104,11 +105,11 @@ const DoneHabitRow: React.FC<IDoneHabitRowProps> = ({
         : null;
     const isUndoDisabled = isUndoing || !!undoBlockedReason;
     const habitName = habitGoal.name;
+    const cardAccessibility = getCardAccessibility(details ? `${habitName}, ${details}` : habitName, onPress);
 
     return (
         <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={details ? `${habitName}, ${details}` : habitName}
+            {...cardAccessibility.card}
             style={({ pressed }) => [
                 styles.pactGroupRow,
                 isFirst ? styles.pactGroupRowFirst : styles.pactGroupRowDivider,
@@ -120,7 +121,7 @@ const DoneHabitRow: React.FC<IDoneHabitRowProps> = ({
             <View style={styles.pactGroupRowAvatar} importantForAccessibility="no-hide-descendants">
                 <FontAwesome5Icon name="check" size={14} color={themeHabits.colors.alertSuccess} />
             </View>
-            <View style={styles.pactGroupRowBody}>
+            <View {...cardAccessibility.summary} style={styles.pactGroupRowBody}>
                 <Text style={styles.pactGroupRowTitle} numberOfLines={1}>
                     {habitName}
                 </Text>
