@@ -103,6 +103,7 @@ append new items here rather than only printing them once.
 - [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
 - [x] (2026-12-22) The production storage credentials can list and delete: the secret holds `therr-cloud-storage`, which has `roles/storage.objectAdmin`.
 - [ ] After users-service, maps-service and messages-service deploy, delete a throwaway production account that has a profile photo and a moment photo. Check that `gcloud storage ls 'gs://therr-public-user-data/<userId>/**'` finds nothing, and that users-service logs no `Failed to delete user media` or `Failed to list user media`.
+- [ ] After users-service deploys with the #3625 fix: run `npx ts-node scripts/erase-orphaned-thoughts` with the production credentials. It only reports, by running the cleanup and rolling it back. If every listed id is a deleted account and none is a bot, run it again with `--apply`. **Save the output:** afterwards it is the only list of those ids, and their photos in cloud storage sit under `<id>/`. Then delete a throwaway account whose post has a reply from someone else, and check on a phone that the thread shows "Deleted account" and the reply.
 
 ## Open-pact approval held for capacity (2026-12-18)
 
@@ -2485,6 +2486,11 @@ messages-service (`POST /media/referenced-paths`) and deletes nothing if either 
 answer. Events are now deleted with the account, like moments; before, they stayed behind
 under the deleted id. Checked against production on 2026-12-22: every path on a moment,
 event, space, profile, proof or thought starts with a user id.
+
+Closed 2026-12-23 (#3625): the person's thoughts are erased with the account
+(`ThoughtsStore.eraseByUserId`). A thought somebody else replied to is emptied and shown as
+"Deleted account", so the replies survive (user decision); the rest are deleted. If that fails,
+their media is kept. Accounts deleted earlier need `scripts/erase-orphaned-thoughts`.
 
 **Not effective until the buckets allow it.** See § Account deletion removes uploaded
 photos under Manual Operational Follow-ups.

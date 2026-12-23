@@ -18,6 +18,8 @@ import {
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IConnection } from './connection';
 import { isTextUnsafe } from '../utilities/contentSafety';
+import translate from '../utilities/translator';
+import ERASE_USER_THOUGHTS_SQL from './eraseUserThoughtsSql';
 import UsersStore from './UsersStore';
 import UserLocationsStore from './UserLocationsStore';
 
@@ -26,6 +28,19 @@ type BrandValue = BrandVariations | string;
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
 export const THOUGHTS_TABLE_NAME = 'main.thoughts';
+
+/**
+ * Names the author of a thought that outlived its account (see eraseUserThoughtsSql). Set here
+ * rather than in the clients because installed apps print `fromUserName` as it comes, and fall
+ * back to the raw user id without it.
+ *
+ * Only call this when the users lookup succeeded and the author was not in it.
+ */
+const labelDeletedAuthor = (content: any, locale?: string) => {
+    const modifiedContent = content;
+    modifiedContent.fromUserName = translate(locale || 'en-us', 'thoughts.deletedAccount');
+    modifiedContent.fromUserIsDeleted = true;
+};
 
 /**
  * SQL predicate that drops reply rows (aliased `replies`) whose author is a store-review / QA
@@ -511,7 +526,7 @@ export default class ThoughtsStore {
      * so a reply left out of this walk renders a permanently blank count next to a control that
      * works. Their ids cost nothing extra: they join the same IN-list the parents already use.
      */
-    async attachRepostDetails(brand: BrandValue, thoughts: any[]) {
+    async attachRepostDetails(brand: BrandValue, thoughts: any[], locale?: string) {
         if (!thoughts?.length) {
             return thoughts;
         }
@@ -587,7 +602,7 @@ export default class ThoughtsStore {
         // callers that also fetch users do so for the *reposters*, and merging the two id
         // sets would make an embed's author depend on whether the outer query asked for users.
         const originalAuthors = originalRows.length
-            ? await this.usersStore.findUsers({ ids: originalRows.map((row) => row.fromUserId) }).catch(() => [])
+            ? await this.usersStore.findUsers({ ids: originalRows.map((row) => row.fromUserId) }).catch(() => null)
             : [];
         const authorsById = (originalAuthors || []).reduce((acc, user) => {
             acc[user.id] = user;
@@ -604,6 +619,10 @@ export default class ThoughtsStore {
                 fromUserMedia: author?.media,
                 fromUserIsSuperUser: author?.isSuperUser,
             };
+            // A failed lookup (null) says nothing about whether the account still exists
+            if (originalAuthors && !author) {
+                labelDeletedAuthor(acc[row.id], locale);
+            }
             return acc;
         }, {});
 
@@ -849,7 +868,7 @@ export default class ThoughtsStore {
                 });
             }
 
-            await this.attachRepostDetails(brand, thoughts);
+            await this.attachRepostDetails(brand, thoughts, options.locale);
 
             if (options.withParent) {
                 // A reply has no visible thread context of its own, so the details view renders a
@@ -947,24 +966,29 @@ export default class ThoughtsStore {
                         modifiedThought.fromUserLastName = matchingUser.lastName;
                         modifiedThought.fromUserMedia = matchingUser.media;
                         modifiedThought.fromUserIsSuperUser = matchingUser.isSuperUser;
+                    } else {
+                        labelDeletedAuthor(modifiedThought, options.locale);
+                    }
 
-                        // Replies
-                        if (options.withReplies) {
-                            modifiedThought.replies = modifiedThought.replies.map((reply) => {
-                                const modifiedReply = withMedia(reply);
-                                const matchingReplyUser = usersMap[modifiedReply.fromUserId];
-                                if (matchingReplyUser) {
-                                    modifiedReply.user = matchingReplyUser;
-                                    modifiedReply.fromUserName = matchingReplyUser.userName;
-                                    modifiedReply.fromUserFirstName = matchingReplyUser.firstName;
-                                    modifiedReply.fromUserLastName = matchingReplyUser.lastName;
-                                    modifiedReply.fromUserMedia = matchingReplyUser.media;
-                                    modifiedReply.fromUserIsSuperUser = matchingReplyUser.isSuperUser;
-                                }
+                    // Replies, outside the `matchingUser` branch for the same reason as the parent below: a
+                    // thread outlives its author's account, and its replies still have authors.
+                    if (options.withReplies) {
+                        modifiedThought.replies = modifiedThought.replies.map((reply) => {
+                            const modifiedReply = withMedia(reply);
+                            const matchingReplyUser = usersMap[modifiedReply.fromUserId];
+                            if (matchingReplyUser) {
+                                modifiedReply.user = matchingReplyUser;
+                                modifiedReply.fromUserName = matchingReplyUser.userName;
+                                modifiedReply.fromUserFirstName = matchingReplyUser.firstName;
+                                modifiedReply.fromUserLastName = matchingReplyUser.lastName;
+                                modifiedReply.fromUserMedia = matchingReplyUser.media;
+                                modifiedReply.fromUserIsSuperUser = matchingReplyUser.isSuperUser;
+                            } else {
+                                labelDeletedAuthor(modifiedReply, options.locale);
+                            }
 
-                                return modifiedReply;
-                            });
-                        }
+                            return modifiedReply;
+                        });
                     }
 
                     // Parent author, hydrated outside the `matchingUser` branch above: the banner
@@ -981,6 +1005,8 @@ export default class ThoughtsStore {
                                 fromUserMedia: matchingParentUser.media,
                                 fromUserIsSuperUser: matchingParentUser.isSuperUser,
                             };
+                        } else {
+                            labelDeletedAuthor(modifiedThought.parent, options.locale);
                         }
                     }
 
@@ -1121,7 +1147,7 @@ export default class ThoughtsStore {
                 });
             }
 
-            await this.attachRepostDetails(brand, thoughts);
+            await this.attachRepostDetails(brand, thoughts, options.locale);
 
             if (options.withUser) {
                 const userIds: string[] = [];
@@ -1159,6 +1185,8 @@ export default class ThoughtsStore {
                         modifiedThought.fromUserLastName = matchingUser.lastName;
                         modifiedThought.fromUserMedia = matchingUser.media;
                         modifiedThought.fromUserIsSuperUser = matchingUser.isSuperUser;
+                    } else {
+                        labelDeletedAuthor(modifiedThought, options.locale);
                     }
 
                     // Reply preview authors (for inline thread display in list views)
@@ -1170,6 +1198,8 @@ export default class ThoughtsStore {
                                 modifiedReply.fromUserName = matchingReplyUser.userName;
                                 modifiedReply.fromUserMedia = matchingReplyUser.media;
                                 modifiedReply.fromUserIsSuperUser = matchingReplyUser.isSuperUser;
+                            } else {
+                                labelDeletedAuthor(modifiedReply, options.locale);
                             }
 
                             return modifiedReply;
@@ -1340,13 +1370,12 @@ export default class ThoughtsStore {
                 .then((deleted) => ({ hidden: hidden.rowCount || 0, deleted: deleted.rowCount || 0 })));
     }
 
-    delete(fromUserId: string) {
-        const queryString = knexBuilder.delete()
-            .from(THOUGHTS_TABLE_NAME)
-            .where('fromUserId', fromUserId)
-            .toString();
-
-        return this.db.write.query(queryString).then((response) => response.rows);
+    /**
+     * Account deletion. Deletes the person's thoughts, except that one somebody else replied to
+     * is emptied instead, so the replies survive. Unscoped by brand: the identity is gone.
+     */
+    eraseByUserId(userId: string): Promise<{ blanked: number; deleted: number }> {
+        return this.db.write.query(ERASE_USER_THOUGHTS_SQL, [userId]).then((response) => response.rows[0]);
     }
 
     deleteThoughts(params: IDeleteThoughtsParams) {

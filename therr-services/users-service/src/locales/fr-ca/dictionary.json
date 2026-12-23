@@ -218,6 +218,7 @@
         }
     },
     "thoughts": {
+        "deletedAccount": "Compte supprimé",
         "notFound": "Pensée non trouvée",
         "repostRestricted": "Cette publication ne peut pas être republiée",
         "parentAccessRestricted": "Cet utilisateur n'est pas autorisé à répondre à une pensée à laquelle il n'a pas accès"
