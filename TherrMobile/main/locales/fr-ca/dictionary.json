@@ -133,6 +133,23 @@
     "repostRestricted": "Seul l'auteur peut republier une publication qui n'est pas publique"
   },
   "dateTime": {
+    "clockTime": "{hour24} h {minute}",
+    "numericDate": "{year}-{paddedMonth}-{paddedDay}",
+    "shortDate": "{day} {month} {year}",
+    "monthsShort": {
+      "jan": "janv.",
+      "feb": "févr.",
+      "mar": "mars",
+      "apr": "avr.",
+      "may": "mai",
+      "jun": "juin",
+      "jul": "juill.",
+      "aug": "août",
+      "sep": "sept.",
+      "oct": "oct.",
+      "nov": "nov.",
+      "dec": "déc."
+    },
     "lessThanHours": "< 1h",
     "hoursSinceDate": "{count}h",
     "daysSinceDate": "{count}j",
