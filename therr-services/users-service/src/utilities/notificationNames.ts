@@ -32,14 +32,16 @@ const FALLBACK_HABIT_NAME = 'your habit';
  * Deliberately not the full name: these strings sit in a notification title
  * that Android truncates at roughly 40 characters, and the title is the half
  * the user reads from the lock screen.
+ *
+ * Pass `fallback` where "Your partner" would be wrong, e.g. a stranger asking to join a pact.
  */
-export const resolveUserDisplayName = async (userId: string): Promise<string> => {
+export const resolveUserDisplayName = async (userId: string, fallback = FALLBACK_PARTNER_NAME): Promise<string> => {
     if (!userId) {
-        return FALLBACK_PARTNER_NAME;
+        return fallback;
     }
     const rows = await Store.users.findUser({ id: userId }, ['userName', 'firstName']).catch(() => []);
 
-    return rows?.[0]?.firstName || rows?.[0]?.userName || FALLBACK_PARTNER_NAME;
+    return rows?.[0]?.firstName || rows?.[0]?.userName || fallback;
 };
 
 export const resolveHabitDisplayName = async (habitGoalId: string): Promise<string> => {

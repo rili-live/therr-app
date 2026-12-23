@@ -1450,7 +1450,7 @@ const createMessage = (
                 brandVariation,
                 notificationTitle: translate(config.userLocale, 'notifications.pactJoinRequested.title'),
                 notificationBody: translate(config.userLocale, 'notifications.pactJoinRequested.body', {
-                    userName: String(config.fromUserName || ''),
+                    userName: String(config.fromUserName || translate(config.userLocale, 'notifications.pactJoinRequested.unknownRequester')),
                     habitName: String(config.habitName || ''),
                 }),
                 channelId: AndroidChannelId.reminders,

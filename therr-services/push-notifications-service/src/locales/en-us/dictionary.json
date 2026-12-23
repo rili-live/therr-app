@@ -220,6 +220,7 @@
       "bodyWithStreak": "Your {streakCount}-day streak comes with you. Start another {durationDays} days in one tap."
     },
     "pactJoinRequested": {
+      "unknownRequester": "Someone",
       "title": "New request to join your pact",
       "body": "{userName} asked to join your {habitName} pact. Open the pact to say yes or no."
     },
