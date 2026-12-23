@@ -409,6 +409,7 @@ scripts/import-spaces/
 │   └── parseSchemaHours.ts   # schema.org hours -> Therr JSON (same output shape)
 ├── utils/
 │   ├── deduplicate.ts        # Name + proximity matching
+│   ├── unclaimedEmailLedger.ts # Which listings were emailed (send, then record)
 │   ├── validate.ts           # Schema validation before insert
 │   ├── db.ts                 # Shared Postgres pool factory
 │   ├── httpFetch.ts          # Shared HTML fetch (UA rotation, retry, redirects)

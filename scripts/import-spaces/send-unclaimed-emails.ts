@@ -26,14 +26,15 @@ import { Pool } from 'pg';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { CITIES } from './config';
 import { createDbPool } from './utils/db';
+import {
+  assertCanRecordSends, hasAlreadySentEmail, recordSentEmail, sendAndRecord, UnrecordedSendError,
+} from './utils/unclaimedEmailLedger';
 import { withRetry, isTransientNetworkError } from './utils/withRetry';
 
 dotenv.config({ path: path.resolve(__dirname, '.env') });
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-const METRIC_NAME = 'space.marketing.unclaimedEmailSent';
-const METRIC_VALUE_TYPE = 'NUMBER';
 const THERR_HOST = process.env.THERR_HOST || 'https://therr.com';
 const FROM_EMAIL = process.env.AWS_SES_FROM_EMAIL || 'info@therr.com';
 const FROM_EMAIL_TITLE = 'Therr App';
@@ -71,6 +72,7 @@ Options:
 
 Notes:
   - Deduplication is enforced: spaces that already received an email are skipped.
+  - The run stops, with exit code 1, if a sent email cannot be recorded.
   - Blacklisted / bounced emails are skipped automatically.
   - Start with --limit 50 to warm up SES sending reputation.
 
@@ -165,18 +167,6 @@ async function queryUnclaimedSpaces(mapsPool: Pool, args: ICliArgs): Promise<ISp
 
   const result = await mapsPool.query(query, params);
   return result.rows;
-}
-
-// ── Dedup check ───────────────────────────────────────────────────────────────
-async function hasAlreadySentEmail(usersPool: Pool, spaceId: string): Promise<boolean> {
-  const result = await usersPool.query(
-    `SELECT id FROM main."userMetrics"
-     WHERE name = $1
-       AND dimensions->>'spaceId' = $2
-     LIMIT 1`,
-    [METRIC_NAME, spaceId],
-  );
-  return result.rows.length > 0;
 }
 
 // ── Blacklist check ───────────────────────────────────────────────────────────
@@ -297,22 +287,6 @@ function isTransientSesError(err: unknown): boolean {
   return isTransientNetworkError(err);
 }
 
-// ── Metric write ──────────────────────────────────────────────────────────────
-async function logEmailSentMetric(usersPool: Pool, spaceId: string, businessEmail: string): Promise<void> {
-  await usersPool.query(
-    `INSERT INTO main."userMetrics" (name, "userId", value, "valueType", dimensions, "createdAt", "updatedAt")
-     VALUES ($1, $2, $3, $4, $5::jsonb, NOW(), NOW())
-     ON CONFLICT DO NOTHING`,
-    [
-      METRIC_NAME,
-      null, // system-level metric; userMetrics.userId is a nullable uuid FK
-      '1',
-      METRIC_VALUE_TYPE,
-      JSON.stringify({ spaceId, businessEmail }),
-    ],
-  );
-}
-
 // ── Sleep ─────────────────────────────────────────────────────────────────────
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -357,6 +331,15 @@ async function main() {
     process.exit(1);
   }
 
+  if (!args.dryRun) {
+    try {
+      await assertCanRecordSends(usersPool);
+    } catch (err: any) {
+      console.error(`Cannot record sends in main."userMetrics", so nothing was sent: ${err.message}`);
+      process.exit(1);
+    }
+  }
+
   const spaces = await queryUnclaimedSpaces(mapsPool, args);
   console.log(`Found ${spaces.length} candidate space(s) with business emails.\n`);
 
@@ -395,12 +378,29 @@ async function main() {
         console.log(`         Claim URL: ${claimUrl}`);
         counters.dryRun++;
       } else {
-        await sendEmail(ses, space.businessEmail, space.notificationMsg, claimUrl);
-        await logEmailSentMetric(usersPool, space.id, space.businessEmail);
+        await sendAndRecord(
+          space.id,
+          space.businessEmail,
+          () => sendEmail(ses, space.businessEmail, space.notificationMsg, claimUrl),
+          (sent) => withRetry(() => recordSentEmail(usersPool, sent), {
+            retries: 3,
+            label: 'record send',
+            log: console.warn,
+          }),
+        );
         console.log(`${progress} SENT: ${space.notificationMsg} <${space.businessEmail}>`);
         counters.sent++;
       }
     } catch (err: any) {
+      if (err instanceof UnrecordedSendError) {
+        // Without the row the next run would email this business again, and so would
+        // every send after it, so stop here and leave the exit code non-zero.
+        counters.sent++;
+        console.error(`${progress} STOPPED: ${space.notificationMsg} <${space.businessEmail}> — ${err.message}`);
+        console.error(`         Record space ${err.spaceId} in main."userMetrics" by hand before the next run.`);
+        process.exitCode = 1;
+        break;
+      }
       console.error(`${progress} ERROR: ${space.notificationMsg} — ${err.message}`);
       counters.errors++;
     }
