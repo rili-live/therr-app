@@ -98,6 +98,12 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Account deletion removes uploaded photos (added 2026-12-22, #3603)
+
+- [ ] **Before the first iOS submission:** remove the retention policy from `therr-public-user-data` and `therr-private-user-data`. `therr-infra-terraform` (`production/projects/therr-app/StorageBucket/US/`) sets `retention_period = 63115200` (2 years) on both, and Cloud Storage refuses to delete a younger object whatever the permissions. Check the live value first: `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy,soft_delete_policy)'`. If `isLocked` is true it cannot be removed. Deleting a drop's photo is blocked by the same policy.
+- [ ] Confirm the credentials in the `maps-service-google-app-credentials` secret have `storage.objects.list` and `storage.objects.delete` on both buckets.
+- [ ] After users-service, maps-service and messages-service deploy, delete a throwaway production account that has a profile photo and a moment photo. Check that `gcloud storage ls 'gs://therr-public-user-data/<userId>/**'` finds nothing, and that users-service logs no `Failed to delete user media` or `Failed to list user media`.
+
 ## Open-pact approval held for capacity (2026-12-18)
 
 - [ ] After users-service and push-notifications-service deploy: on a handset with Friends with Habits, approve a join request from a free account at its habit limit. Check the requester gets the "You're approved — one step left" push in the Habits app (not Therr), sees the pact under invites, gets the paywall on Accept, and joins with the same Accept after archiving a habit. Check the creator sees the requester as invited.
@@ -2450,12 +2456,17 @@ brand under which the rows should survive. The fan-out moved from `Promise.all` 
 deleted user id, since one unreachable service must not cancel erasure at the rest
 and the row cannot be re-derived afterwards.
 
-Still open:
+Closed 2026-12-22 (#3603): `deleteUserMedia` in users-service now deletes everything under
+`<userId>/` in both buckets once the fan-out has finished. Files that a surviving space or
+group still uses are kept (user decision), wherever that space came from: 165 photos on
+production spaces sit under someone other than the owner. It asks maps-service and
+messages-service (`POST /media/referenced-paths`) and deletes nothing if either cannot
+answer. Events are now deleted with the account, like moments; before, they stayed behind
+under the deleted id. Checked against production on 2026-12-22: every path on a moment,
+event, space, profile, proof or thought starts with a user id.
 
-- `therr-services/users-service/src/handlers/users.ts:1391` — Delete user
-  media from cloud storage. Uploads are stored under `<userId>/`, and `drops.ts`
-  and `shareCheckinMedia.ts` already delete objects. Open decision: photos on
-  spaces that are reassigned to the super admin. Details in the issue
+**Not effective until the buckets allow it.** See § Account deletion removes uploaded
+photos under Manual Operational Follow-ups.
 
 ### 1.4 Auth / billing-email integrity
 
