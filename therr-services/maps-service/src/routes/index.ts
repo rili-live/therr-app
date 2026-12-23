@@ -9,6 +9,7 @@ import spaceDisplayRequestsRouter from './spaceDisplayRequestsRouter';
 import createMediaUrls from '../handlers/createMediaUrls';
 import deleteTestAccountContent from '../handlers/deleteTestAccountContent';
 import deleteUserData from '../handlers/deleteUserData';
+import getReferencedMediaPaths from '../handlers/getReferencedMediaPaths';
 
 const router = express.Router();
 
@@ -16,6 +17,7 @@ router.delete('/delete-user-data', deleteUserData);
 router.delete('/test-account-content', deleteTestAccountContent);
 
 router.post('/media/signed-urls', createMediaUrls);
+router.post('/media/referenced-paths', getReferencedMediaPaths);
 
 router.use('/activities', activitiesRouter);
 router.use('/cities', cityPulseRouter);

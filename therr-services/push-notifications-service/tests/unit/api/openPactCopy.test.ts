@@ -40,6 +40,14 @@ describe('open pact push copy', () => {
         expect(message.notification.body).to.contain('Morning run');
     });
 
+    [['en-us', 'Someone '], ['es', 'Alguien '], ['fr-ca', "Quelqu'un "]].forEach(([userLocale, opening]) => {
+        it(`does not leave a hole where an unnamed requester goes (${userLocale})`, () => {
+            const { body } = build(PushNotifications.Types.pactJoinRequested, { userLocale, fromUserName: undefined }).notification;
+
+            expect(body.startsWith(opening)).to.equal(true);
+        });
+    });
+
     it('names the creator and the habit on an approval', () => {
         const message = build(PushNotifications.Types.pactJoinApproved);
 

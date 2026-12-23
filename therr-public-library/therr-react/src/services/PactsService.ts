@@ -168,6 +168,17 @@ class PactsService {
         data,
     });
 
+    /**
+     * "Done, I gave": record that the caller honoured the pledge they missed in the week starting
+     * `weekStartDate`. Answers 200 with `{ pactId, miss }`, the same for a repeated tap, and 404
+     * when no miss is recorded for that week.
+     */
+    honourPledge = (id: string, weekStartDate: string) => axios({
+        method: 'put',
+        url: `/users-service/habits/pacts/${id}/pledge/honour`,
+        data: { weekStartDate },
+    });
+
     /** Remove the caller's own pledge. Answers 200 with `{ pactId, pledge: null }`. */
     removePledge = (id: string) => axios({
         method: 'delete',

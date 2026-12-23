@@ -218,6 +218,15 @@ const Habits = {
             return response.data;
         }),
 
+    honourPactPledge: (id: string, userId: string, weekStartDate: string) => (dispatch: any) => PactsService
+        .honourPledge(id, weekStartDate).then((response) => {
+            dispatch({
+                type: HabitsActionTypes.HONOUR_PACT_PLEDGE,
+                data: { pactId: id, userId, miss: response.data?.miss ?? null },
+            });
+            return response.data;
+        }),
+
     // Open pacts. Only the two that change a pact already in the store are actions; the open-pact
     // list and a pact's join requests are screen-local reads (PactsService directly).
     setPactOpen: (id: string, isOpen: boolean) => (dispatch: any) => PactsService

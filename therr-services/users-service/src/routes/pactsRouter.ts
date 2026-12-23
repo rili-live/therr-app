@@ -18,6 +18,7 @@ import {
     continueSoloPact,
     setPactPledge,
     clearPactPledge,
+    honourPactPledge,
     deletePact,
 } from '../handlers/pacts';
 import {
@@ -71,6 +72,7 @@ router.put('/:id/continue-solo', continueSoloPact);
 // PLEDGE (the caller's own, per member)
 router.put('/:id/pledge', setPactPledge);
 router.delete('/:id/pledge', clearPactPledge);
+router.put('/:id/pledge/honour', honourPactPledge);
 
 // OPEN PACTS (opt-in; see handlers/pactJoinRequests.ts)
 router.put('/:id/open', setPactOpen);

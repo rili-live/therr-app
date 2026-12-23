@@ -316,7 +316,7 @@ What each line of the ticket's checklist came to, checked against the built apps
 | Location | The map now waits for permission before showing the person's dot. Turning the dot on was itself the request, so the system prompt covered our disclosure | Strings stay, Always included, and say it isn't used. `react-native-geolocation-service` throws at import without its native half, and it links the Always request |
 | Session recording | Off on iOS (§ Decisions) | Same |
 | Query schemes | 26 → 18, the map apps `react-native-map-link` looks for | None: Habits has no maps |
-| Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos stay in cloud storage: `TODO` in `deleteUser` | Same |
+| Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos go too, except ones a surviving space or group still uses (#3603). In production this needs the buckets' 2-year retention policy removed first (`WORK_IN_PROGRESS.md` § Account deletion removes uploaded photos) | Same |
 | Sign in with Apple | On sign-in and sign-up | Same screens, not gated by brand |
 | Paid features | IOS-14 | IOS-14 |
 | iPad | Stays, unchanged. If Therr was ever released with iPad support, Apple won't accept dropping it | iPhone only (§ Decisions) |

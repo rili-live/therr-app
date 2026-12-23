@@ -119,6 +119,13 @@
     because the app stores a capped referrer, and a long campaign must not push
     it past the cap.
 
+    A visitor who came from a friend's invite carries that the same way: the
+    inviter's username as invite, a magic invite link's token as invite_token, or
+    a pact invitation's token as pact (#3009). The installed app turns it back
+    into the link the friend sent (TherrMobile installReferrer.ts,
+    takeInstallInviteUrl), so sign-up still connects the two people. Without it
+    everyone who installed from an invite page arrived as a stranger.
+
     A separate script block from the capture above on purpose: the capture
     test runs that block with document shadowed down to document.referrer, and
     this one needs the real DOM.
@@ -156,6 +163,36 @@
             return null;
         }
 
+        // An invite path can carry the sharer's language, e.g. /es/invite/<user>.
+        // Same prefixes as INVITE_LOCALE_PREFIX_RE in utilities/habitsSubdomainRoutes.ts.
+        function withoutInviteLocale(path) {
+            return String(path || '/').replace(/^\/(es|fr|fr-ca)(?=\/(invite|claim-pact)\/)/, '');
+        }
+
+        var UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        var USERNAME = /^[a-z0-9._-]{1,64}$/i;
+        // Older app builds shared /invite/null; 'link' is a magic link that lost its token.
+        var NOT_A_USERNAME = /^(null|undefined|link)$/i;
+
+        // The invite this visitor followed, as [parameter, value]: the page on screen, or the
+        // one carried into the sign-up link. Every value here needs no URL encoding.
+        function invitation() {
+            var path = withoutInviteLocale(window.location.pathname);
+            var query = new URLSearchParams(window.location.search);
+            var onSignUp = /^\/register\/?$/.test(path);
+
+            var token = (path.match(/^\/invite\/link\/([^/]+)\/?$/) || [])[1] || (onSignUp && query.get('invite-token'));
+            if (token && UUID_V4.test(token)) { return ['invite_token', token]; }
+
+            var pact = (path.match(/^\/claim-pact\/([^/]+)\/?$/) || [])[1];
+            if (pact && UUID_V4.test(pact)) { return ['pact', pact]; }
+
+            var userName = (path.match(/^\/invite\/([^/]+)\/?$/) || [])[1] || (onSignUp && query.get('invite-code'));
+            if (userName && USERNAME.test(userName) && !NOT_A_USERNAME.test(userName)) { return ['invite', userName]; }
+
+            return null;
+        }
+
         function storeReferrer() {
             var stored = {};
             try {
@@ -177,7 +214,10 @@
                 params.set('utm_campaign', surfaceCampaign(stored.landingPath || window.location.pathname));
             }
             var challenge = challengeToken();
-            return (challenge ? 'challenge=' + challenge + '&' : '') + params.toString();
+            var invite = invitation();
+            return (challenge ? 'challenge=' + challenge + '&' : '')
+                + (invite ? invite.join('=') + '&' : '')
+                + params.toString();
         }
 
         // An untagged visit's install still says which page brought it: an invite
@@ -187,7 +227,7 @@
         // GA4 (firstUserCampaignName) or main."userAcquisition"."utmCampaign".
         // A tagged visit keeps its own campaign: this only fills a blank.
         function surfaceCampaign(path) {
-            var p = String(path || '/');
+            var p = withoutInviteLocale(path);
             if (/^\/invite\//.test(p)) { return 'web-invite'; }
             if (/^\/claim-pact\//.test(p)) { return 'web-pact-invite'; }
             if (/^\/c\//.test(p)) { return 'web-challenge'; }
