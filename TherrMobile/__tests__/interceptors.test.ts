@@ -485,6 +485,59 @@ describe('interceptors', () => {
         });
     });
 
+    describe('verifying a phone number', () => {
+        const respondFrom = (url: string) => (mockAdapter as jest.Mock).mockImplementationOnce((config) => Promise.resolve({
+            data: {}, status: 201, statusText: 'Created', headers: {}, config: { ...config, url },
+        }));
+
+        it('replaces the token before the caller continues, so the gateway sees the verified phone', async () => {
+            (SecureStorage.getItem as jest.Mock).mockImplementation((key) => Promise.resolve(
+                key === 'therrRefreshToken' ? 'refresh-1' : JSON.stringify({ id: 'user-1', idToken: 'valid-token' }),
+            ));
+            let finishRefresh: (value: any) => void = () => {};
+            mockRefreshToken.mockReturnValueOnce(new Promise((resolve) => { finishRefresh = resolve; }));
+            respondFrom('/phone/validate-code');
+
+            const onVerified = jest.fn();
+            axios.post('/phone/validate-code', { verificationCode: '123456' }).then(onVerified);
+            await flushAsync();
+
+            expect(mockRefreshToken).toHaveBeenCalledWith('refresh-1', false);
+            expect(onVerified).not.toHaveBeenCalled();
+
+            finishRefresh({ data: { idToken: 'verified-token', refreshToken: 'refresh-2' } });
+            await flushAsync();
+
+            expect(store.dispatch).toHaveBeenCalledWith({
+                type: SocketClientActionTypes.UPDATE_USER,
+                data: { details: { idToken: 'verified-token' } },
+            });
+            expect(onVerified).toHaveBeenCalledTimes(1);
+        });
+
+        it('still reports the phone as verified when the refresh fails', async () => {
+            (SecureStorage.getItem as jest.Mock).mockResolvedValue('refresh-1');
+            mockRefreshToken.mockRejectedValue({ message: 'Network Error' });
+            respondFrom('/phone/validate-code');
+
+            const onVerified = jest.fn();
+            axios.post('/phone/validate-code', {}).then(onVerified);
+            await jest.runAllTimersAsync();
+
+            expect(onVerified).toHaveBeenCalledTimes(1);
+            expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+            mockRefreshToken.mockReset();
+        });
+
+        it('does not refresh after other requests', async () => {
+            respondFrom('/phone/verify');
+
+            await axios.post('/phone/verify', {});
+
+            expect(mockRefreshToken).not.toHaveBeenCalled();
+        });
+    });
+
     describe('App Check token', () => {
         const sentHeaders = () => (mockAdapter as jest.Mock).mock.calls[0][0].headers;
 
