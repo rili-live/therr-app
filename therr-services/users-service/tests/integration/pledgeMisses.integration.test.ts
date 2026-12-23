@@ -12,6 +12,7 @@
 import { expect } from 'chai';
 import bcrypt from 'bcrypt';
 import { AccessLevels } from 'therr-js-utilities/constants';
+import { runPledgeVerdictPass } from '../../src/handlers/helpers/pledgeVerdictDigest';
 import Store from '../../src/store';
 import { ICreateUserParams } from '../../src/store/UsersStore';
 import { normalizeDateString } from '../../src/utilities/streakHelpers';
@@ -124,5 +125,45 @@ describe('Integration Tests - pledge misses (#2990)', () => {
 
         const rows = await Store.pledgeMisses.getRecentByPact(pactId, '2026-11-24');
         expect(rows.map((row) => normalizeDateString(row.weekStart))).to.deep.equal([WEEK, '2026-12-07']);
+    });
+
+    describe('the weekly verdict and a paused habit', () => {
+        // Monday 2026-12-21, midday in every US zone: the week of WEEK has just closed.
+        const NOW = new Date('2026-12-21T17:00:00.000Z');
+
+        const runForMember = async () => {
+            const queued: string[] = [];
+            await runPledgeVerdictPass(async (toUserId) => {
+                queued.push(toUserId);
+                return 'queued';
+            }, NOW);
+            const rows = await Store.pledgeMisses.getRecentByPact(pactId, WEEK);
+            return { pushes: queued.filter((id) => id === memberId).length, misses: rows.length };
+        };
+
+        beforeEach(async () => {
+            if (skipTests) return;
+            const { write } = getTestConnection();
+            await write.query('UPDATE habits.pacts SET "startDate" = $2, "endDate" = $3 WHERE id = $1', [pactId, '2026-12-01', '2026-12-31']);
+            await write.query(
+                `INSERT INTO habits.pact_members ("pactId", "userId", role, status, "joinedAt", pledge)
+                 VALUES ($1, $2, 'creator', 'active', '2026-12-01', $3)
+                 ON CONFLICT ("pactId", "userId") DO UPDATE SET status = 'active', pledge = EXCLUDED.pledge`,
+                [pactId, memberId, JSON.stringify({ amount: 5, charityKey: 'wwf', pledgedAt: '2026-12-01T12:00:00.000Z' })],
+            );
+        });
+
+        it('records and announces an empty week', async () => {
+            if (skipTests) return;
+            expect(await runForMember()).to.deep.equal({ pushes: 1, misses: 1 });
+        });
+
+        it('says nothing about the same week when the habit was paused', async () => {
+            if (skipTests) return;
+            await Store.habitPauses.create({
+                userId: memberId, habitGoalId: goalId, pausedOn: '2026-12-10', streakAtPause: 9,
+            });
+            expect(await runForMember()).to.deep.equal({ pushes: 0, misses: 0 });
+        });
     });
 });

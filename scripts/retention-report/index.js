@@ -20,6 +20,9 @@
  *                          leagues held 5+ members at the weekly league close
  *  11. Monetization gates  PASS / not yet per gate G0-G5 of the streak economy roadmap (#3490, #3493),
  *                          from sections 7 and 10; thresholds in GATE_CONFIG
+ *  12. Charity pledges     pact habits with a pledge vs without: share, day-30 retention and weekly
+ *                          hit rate (#2990)
+ *  13. Pledge honour rate  missed pledge weeks, and how many the member answered "Done, I gave"
  *
  * USAGE (from the repo root)
  *
@@ -81,6 +84,10 @@ const CHECKIN_DAYS_SQL = `
     JOIN cohort ON cohort.id = c."userId"
     WHERE c.status = 'completed'
 `;
+
+// The day the pledge column shipped (20260929000001_habits.pact_members.pledge). Section 12 starts
+// here, so habits from before anyone could pledge do not pad the comparison group.
+const PLEDGES_SINCE = '2026-09-29';
 
 const SECTIONS = [
     {
@@ -487,6 +494,157 @@ const SECTIONS = [
             ORDER BY s.wk
         `,
     },
+    {
+        // #2990: does a pledge keep people longer? The week rule follows judgePledgeWeek in users-service
+        // (utilities/pledgeVerdict.ts) except that a freeze does not rescue a week here: freezes are only
+        // weighed for pledged members, so counting them would favour one side of the comparison.
+        key: 'pledges',
+        title: '12. Charity pledges: pact habits with a pledge vs without (#2990)',
+        note: `Habits members held in a non-solo pact that ran on or after ${PLEDGES_SINCE}. \`pledged\` = a pledge is on the `
+            + 'membership now, so one that was removed counts as `no pledge`. `d30_retained` = checked in on that '
+            + 'habit 30-36 days after their first day in the pact, out of those who started since then and are past day 36. '
+            + '`weeks` = closed Mon-Sun weeks fully inside the pact; a week counts as pledged only if the pledge was '
+            + 'set by its Monday. `weeks_hit` = the weekly amount or the cadence was met (pact-carried days count, a '
+            + 'streak freeze does not). Weeks with a paused day or a mid-week cadence change are left out. People '
+            + 'choose to pledge, so a gap here is not proof that pledging caused it.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL}),
+            days AS (
+                SELECT c."userId", c."habitGoalId", COALESCE(c."localDate", c."scheduledDate") AS d,
+                       sum(c."savedAmount") AS amount
+                FROM habits.habit_checkins c
+                JOIN cohort ON cohort.id = c."userId"
+                WHERE c.status = 'completed'
+                GROUP BY 1, 2, 3
+            ),
+            seats AS (
+                SELECT pm."pactId", pm."userId", p."habitGoalId",
+                       GREATEST(p."startDate", pm."joinedAt")::date AS from_day,
+                       LEAST(p."endDate", pm."leftAt",
+                             CASE WHEN p.status = 'abandoned' THEN p."updatedAt" END)::date AS until_day,
+                       pm.pledge IS NOT NULL AS pledged,
+                       (pm.pledge->>'pledgedAt')::timestamptz::date AS pledged_on
+                FROM habits.pact_members pm
+                JOIN habits.pacts p ON p.id = pm."pactId"
+                JOIN cohort ON cohort.id = pm."userId"
+                WHERE NOT COALESCE(p."isSolo", false)
+                  AND pm."joinedAt" IS NOT NULL AND p."startDate" IS NOT NULL
+            ),
+            running AS (
+                SELECT * FROM seats WHERE until_day IS NULL OR until_day >= date '${PLEDGES_SINCE}'
+            ),
+            habits_held AS (
+                SELECT s."userId", s."habitGoalId", bool_or(r.pledged) AS pledged, min(s.from_day) AS started
+                FROM seats s
+                JOIN running r ON r."userId" = s."userId" AND r."habitGoalId" = s."habitGoalId"
+                GROUP BY 1, 2
+            ),
+            retention AS (
+                SELECT h.pledged,
+                       h.started >= date '${PLEDGES_SINCE}' AND h.started < CURRENT_DATE - 36 AS eligible,
+                       EXISTS (
+                           SELECT 1 FROM days
+                           WHERE days."userId" = h."userId" AND days."habitGoalId" = h."habitGoalId"
+                             AND days.d BETWEEN h.started + 30 AND h.started + 36
+                       ) AS retained
+                FROM habits_held h
+            ),
+            weeks AS (
+                SELECT wk::date AS wk
+                FROM generate_series(date_trunc('week', date '${PLEDGES_SINCE}' + 6), CURRENT_DATE - 8, interval '7 days') wk
+            ),
+            member_weeks AS (
+                SELECT r."userId", r."habitGoalId", w.wk,
+                       bool_or(r.pledged AND r.pledged_on <= w.wk) AS pledged,
+                       array_agg(r."pactId") AS pact_ids
+                FROM running r
+                JOIN weeks w ON r.from_day <= w.wk AND (r.until_day IS NULL OR r.until_day >= w.wk + 6)
+                GROUP BY 1, 2, 3
+            ),
+            judged AS (
+                SELECT mw.pledged,
+                       CASE
+                           WHEN g."amountUnit" IS NOT NULL AND g."goalType" IS DISTINCT FROM 'savings_goal'
+                                AND g."targetAmount" > 0
+                               THEN COALESCE((
+                                   SELECT sum(days.amount) FROM days
+                                   WHERE days."userId" = mw."userId" AND days."habitGoalId" = mw."habitGoalId"
+                                     AND days.d BETWEEN mw.wk AND mw.wk + 6
+                               ), 0) >= g."targetAmount"
+                           WHEN cardinality(g."targetDaysOfWeek") > 0
+                               THEN done.scheduled >= (
+                                   SELECT count(DISTINCT t) FROM unnest(g."targetDaysOfWeek") t WHERE t BETWEEN 0 AND 6
+                               )
+                           WHEN COALESCE(g."frequencyType", 'daily') = 'daily' THEN done.total >= 7
+                           ELSE done.total >= LEAST(7, GREATEST(1, COALESCE(g."frequencyCount", 1)))
+                       END AS hit
+                FROM member_weeks mw
+                JOIN habits.habit_goals g ON g.id = mw."habitGoalId"
+                CROSS JOIN LATERAL (
+                    -- targetDaysOfWeek is Sunday-first (0 = Sunday), as extract(dow) is.
+                    SELECT count(*) AS total,
+                           count(*) FILTER (WHERE extract(dow FROM u.d)::int = ANY (g."targetDaysOfWeek")) AS scheduled
+                    FROM (
+                        SELECT days.d FROM days
+                        WHERE days."userId" = mw."userId" AND days."habitGoalId" = mw."habitGoalId"
+                        UNION
+                        SELECT sd."streakDate" FROM habits.pact_streak_days sd
+                        WHERE sd."pactId" = ANY (mw.pact_ids)
+                    ) u
+                    WHERE u.d BETWEEN mw.wk AND mw.wk + 6
+                ) done
+                WHERE (g."cadenceEffectiveFrom" IS NULL OR g."cadenceEffectiveFrom" <= mw.wk)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM habits.habit_pauses hp
+                      WHERE hp."userId" = mw."userId" AND hp."habitGoalId" = mw."habitGoalId"
+                        AND hp."pausedOn" <= mw.wk + 6
+                        AND (hp."resumedOn" IS NULL OR hp."resumedOn" > mw.wk)
+                  )
+            ),
+            held AS (
+                SELECT pledged, count(*) AS n,
+                       count(*) FILTER (WHERE eligible) AS eligible,
+                       count(*) FILTER (WHERE eligible AND retained) AS retained
+                FROM retention GROUP BY pledged
+            ),
+            hits AS (
+                SELECT pledged, count(*) AS n, count(*) FILTER (WHERE hit) AS hit FROM judged GROUP BY pledged
+            )
+            SELECT grp.label AS "group",
+                   COALESCE(held.n, 0) AS habits,
+                   round(100.0 * COALESCE(held.n, 0) / NULLIF((SELECT sum(n) FROM held), 0), 1) AS share_pct,
+                   COALESCE(held.eligible, 0) AS d30_eligible,
+                   COALESCE(held.retained, 0) AS d30_retained,
+                   round(100.0 * held.retained / NULLIF(held.eligible, 0), 1) AS d30_pct,
+                   COALESCE(hits.n, 0) AS weeks,
+                   COALESCE(hits.hit, 0) AS weeks_hit,
+                   round(100.0 * hits.hit / NULLIF(hits.n, 0), 1) AS hit_pct
+            FROM (VALUES ('pledged', true), ('no pledge', false)) AS grp(label, pledged)
+            LEFT JOIN held ON held.pledged = grp.pledged
+            LEFT JOIN hits ON hits.pledged = grp.pledged
+            ORDER BY grp.pledged DESC
+        `,
+    },
+    {
+        // Its own section because the table is newer than the pledges: section 12 must still run on a
+        // database that does not have it yet.
+        key: 'pledgeHonour',
+        title: '13. Pledge honour rate (#2990)',
+        requiresTable: 'habits.pledge_misses',
+        note: '`misses` = pledged weeks the weekly verdict called missed. `honoured` = the member tapped "Done, I gave" '
+            + '(self-reported). `honour_pct` includes recent misses, which may still be answered.',
+        sql: `
+            WITH cohort AS (${COHORT_SQL})
+            SELECT count(*) AS misses,
+                   count(DISTINCT pm."userId") AS members_with_a_miss,
+                   count(pm."honouredAt") AS honoured,
+                   round(100.0 * count(pm."honouredAt") / NULLIF(count(*), 0), 1) AS honour_pct,
+                   count(*) FILTER (WHERE pm."honouredAt" IS NULL
+                       AND pm."createdAt" > now() - interval '14 days') AS unanswered_last_14d
+            FROM habits.pledge_misses pm
+            JOIN cohort ON cohort.id = pm."userId"
+        `,
+    },
 ];
 
 // ---------------------------------------------------------------------------
@@ -656,7 +814,7 @@ const evaluateGates = (weeks, { config = GATE_CONFIG, today = new Date().toISOSt
 
 /**
  * Section 11, derived from sections 7 and 10 rather than queried: the pass / not-yet line per gate.
- * Returns the sections unchanged when either input section is missing.
+ * Placed right after section 10, so the report prints in number order. Returns the sections unchanged when either input section is missing.
  */
 const appendGateSection = (sections, { config = GATE_CONFIG, today } = {}) => {
     const engaged = sections.find((section) => section.key === 'weeklyEngaged');
@@ -664,14 +822,16 @@ const appendGateSection = (sections, { config = GATE_CONFIG, today } = {}) => {
     if (!engaged || !inputs) {
         return sections;
     }
-    return [...sections, {
+    const gates = {
         key: 'gates',
         title: '11. Monetization gates (streak economy roadmap #3490)',
         note: `A gate passes when every criterion held in each of the last ${config.holdWeeks} complete ISO weeks `
             + '(leagues: the last 3 closes). Thresholds: GATE_CONFIG in scripts/retention-report/index.js. When a '
             + 'gate passes, post these numbers on #3490.',
         rows: evaluateGates(buildGateWeeks(engaged.rows, inputs.rows), { config, today }),
-    }];
+    };
+    const position = sections.indexOf(inputs) + 1;
+    return [...sections.slice(0, position), gates, ...sections.slice(position)];
 };
 
 // ---------------------------------------------------------------------------
@@ -846,6 +1006,21 @@ const runSections = async (client, { days, includeInternal }) => {
         const results = [];
         // Sequential on purpose: one transaction, one snapshot-consistent read per section.
         for (const section of SECTIONS) {
+            // A failed query aborts the whole transaction, so a table the database does not have yet is
+            // checked for rather than caught.
+            if (section.requiresTable) {
+                // eslint-disable-next-line no-await-in-loop
+                const probe = await client.query('SELECT to_regclass($1) IS NOT NULL AS found', [section.requiresTable]);
+                if (!probe.rows[0].found) {
+                    results.push({
+                        key: section.key,
+                        title: section.title,
+                        note: `Skipped: ${section.requiresTable} does not exist in this database yet.`,
+                        rows: [],
+                    });
+                    continue; // eslint-disable-line no-continue
+                }
+            }
             const params = sectionParams(section, { days, includeInternal });
             const { rows } = await client.query(section.sql, params); // eslint-disable-line no-await-in-loop
             results.push({
@@ -928,5 +1103,6 @@ module.exports = {
     renderReport,
     renderTable,
     resolveConnection,
+    runSections,
     sectionParams,
 };
