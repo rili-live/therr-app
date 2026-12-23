@@ -12,6 +12,7 @@ const feedbackLimitReachedMessage = 'Too many requests to send feedback.';
 const rewardRequestLimitReachedMessage = 'Too many requests to exchange coins.';
 const userConnectionLimitReachedMessage = 'Too many user connection requests';
 const multiInviteLimitReachedMessage = 'Too many invite requests';
+const findPeopleLimitReachedMessage = 'Too many contact lookup requests, please try again later.';
 const subscribeLimitReachedMessage = 'Too many requests to subscribe.';
 const unsubscribeLimitReachedMessage = 'Too many requests to unsubscribe.';
 const iosInterestLimitReachedMessage = 'Too many requests.';
@@ -49,6 +50,26 @@ const buildRateLimiter = (msg, count = 1, minutes = 1) => RateLimit({
     }),
 });
 
+// Contact lookup (#3632). The app sends one request per 500 contacts, all at once and up to 20 of them,
+// so this fits a full address book plus two retries. Keyed by the signed-in user, so people behind one
+// carrier IP do not use up each other's lookups. It stays capped because the route answers whether a
+// phone number or email has an account.
+const findPeopleLimiter = RateLimit({
+    store: createRateLimiterRedisStore('find-people'),
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 60, // the same in development, where the shared limit of 25 would refuse a second full sync
+    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
+    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+    statusCode: limitReachedStatusCode,
+    // `authenticate` sets x-userid on the request itself. The header is client-supplied, so it is never read here.
+    keyGenerator: (req) => `${req['x-userid'] || req.ip}`,
+    handler: (req, res) => handleHttpError({
+        res,
+        message: findPeopleLimitReachedMessage,
+        statusCode: limitReachedStatusCode,
+    }),
+});
+
 const registerAttemptLimiter = buildRateLimiter(registerLimitReachedMessage, 5, 60 * 12);
 const forgotPasswordLimiter = buildRateLimiter(forgotPasswordLimitReachedMessage, 3, 15); // 3 requests per 15 minutes
 const resendVerificationLimiter = buildRateLimiter(resendVerificationLimitReachedMessage, 3, 15); // 3 requests per 15 minutes
@@ -79,6 +100,7 @@ export {
     feedbackAttemptLimiter,
     userConnectionLimiter,
     multiInviteLimiter,
+    findPeopleLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,

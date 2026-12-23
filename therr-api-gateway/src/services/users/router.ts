@@ -68,6 +68,7 @@ import {
     rewardRequestAttemptLimiter,
     userConnectionLimiter,
     multiInviteLimiter,
+    findPeopleLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,
@@ -478,12 +479,14 @@ usersServiceRouter.post('/users/connections', userConnectionLimiter, createUserC
 // EMAIL_VERIFIED with just a username), gate bulk invites on MOBILE_VERIFIED so
 // only phone-verified accounts can fan out invitations. Single connection
 // requests (/users/connections) remain ungated as a core social action.
-usersServiceRouter.post('/users/connections/multi-invite', multiInviteLimiter, authorize(
+// The limiter runs after the gate: a refused attempt must not use up the one invite allowed per
+// 5 minutes, or someone who verifies their phone and retries straight away gets a 429 (#3633).
+usersServiceRouter.post('/users/connections/multi-invite', authorize(
     {
         type: AccessCheckType.ALL,
         levels: [AccessLevels.MOBILE_VERIFIED],
     },
-), inviteConnectionsValidation, handleServiceRequest({
+), multiInviteLimiter, inviteConnectionsValidation, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
@@ -491,7 +494,7 @@ usersServiceRouter.post('/users/connections/multi-invite', multiInviteLimiter, a
 // NOTE: Override size limit
 usersServiceRouter.post('/users/connections/find-people', express.json({
     limit: '1000kb',
-}), multiInviteLimiter, handleServiceRequest({
+}), findPeopleLimiter, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
