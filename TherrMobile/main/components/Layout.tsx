@@ -510,10 +510,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 [PermissionsAndroid.PERMISSIONS.CAMERA]: grantStatus,
                             });
                         });
-                } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
-                        updateLocationPermissions(statuses);
-                    });
+                } else {
+                    this.refreshIOSLocationPermissions();
                 }
 
                 // Silent token registration only — no OS prompt fires here.
@@ -749,6 +747,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         })
             .then((stageUp) => enqueueCompanionCelebration(userId, stageUp))
             .catch(() => {});
+    };
+
+    refreshIOSLocationPermissions = () => {
+        if (Platform.OS !== 'ios' || !isLocationServicesEnabled()) {
+            return;
+        }
+        checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE])
+            .then((statuses) => this.props.updateLocationPermissions(statuses))
+            .catch((err) => console.log(err));
     };
 
     handleAppStateChange = (nextAppState: AppStateStatus) => {

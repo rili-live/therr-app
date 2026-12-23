@@ -20,6 +20,7 @@ import redisAdapter from './store/redisAdapter';
 import redisSessions from './store/redisSessions';
 import { connectToRedis } from './store/redisClient';
 import authenticate from './utilities/authenticate';
+import createActionHandler from './utilities/createActionHandler';
 import { startRevokedSocketSweep } from './utilities/revokedSocketSweep';
 import notifyConnections from './utilities/notify-connections';
 import { UserStatus } from './constants';
@@ -154,7 +155,7 @@ const startExpressSocketIOServer = () => {
         });
 
         // Event sent from socket.io, redux store middleware
-        socket.on(SOCKET_MIDDLEWARE_ACTION, async (action: any) => {
+        socket.on(SOCKET_MIDDLEWARE_ACTION, createActionHandler(socket, async (action) => {
             // Skip JWT cache for actions that may carry a refreshed token
             const shouldSkipCache = action.type === SocketClientActionTypes.LOGIN
                 || action.type === SocketClientActionTypes.UPDATE_SESSION;
@@ -244,12 +245,12 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.SEND_DIRECT_MESSAGE:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.RELAY_DIRECT_MESSAGE_REACTION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.relayDirectMessageReaction(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.relayDirectMessageReaction(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.SEND_MESSAGE:
@@ -259,22 +260,22 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.UPDATE_NOTIFICATION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.updateNotification(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.updateNotification(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.LOAD_ACTIVE_CONNECTIONS:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.loadActiveConnections(socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.loadActiveConnections(socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.CREATE_USER_CONNECTION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.createConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.createConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.UPDATE_USER_CONNECTION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.updateConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.updateConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.CREATE_OR_UPDATE_REACTION:
@@ -285,7 +286,7 @@ const startExpressSocketIOServer = () => {
                 default:
                     break;
             }
-        });
+        }));
 
         socket.on('disconnecting', async (reason: string) => {
             // TODO: Use constants to mitigate disconnect reasons

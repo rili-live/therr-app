@@ -19,6 +19,7 @@ import {
     getSmsUnattestedRegions,
     SMS_DESTINATION_NOT_ALLOWED,
 } from 'therr-js-utilities/sms-destination-policy';
+import getIdentityHeaders from '../../utilities/getIdentityHeaders';
 import handleHttpError from '../../utilities/handleHttpError';
 import isBlacklisted from '../../utilities/isBlacklisted';
 import { validate } from '../../validation';
@@ -110,11 +111,7 @@ const buildInternalHeaders = (req: any) => ({
     'x-platform': req.headers['x-platform'] || '',
     'x-brand-variation': req.headers['x-brand-variation'] || '',
     'x-user-device-token': req.headers['x-user-device-token'] || '',
-    // (securely) Tacked on from JWT decode — the decoded value wins; see handleServiceRequest.
-    'x-userid': req['x-userid'] || req.headers['x-userid'] || '',
-    'x-username': req['x-username'] || req.headers['x-username'] || '',
-    'x-user-access-levels': req['x-user-access-levels'] || req.headers['x-user-access-levels'] || '',
-    'x-organizations': req['x-organizations'] || req.headers['x-organizations'] || '',
+    ...getIdentityHeaders(req),
     'x-therr-origin-host': req.headers.origin?.match(hostRegex)?.[1] || '',
 });
 
@@ -371,7 +368,7 @@ const phoneRouter = express.Router();
  * down are unauthenticated and key their codes on the phone number rather than the user id.
  */
 phoneRouter.post('/verify', verifyPhoneLimiter, validate, async (req, res) => {
-    const userId = req['x-userid'] || req.headers['x-userid'];
+    const userId = req['x-userid'];
     const userLocale = (req.headers['x-localecode'] || 'en-us') as string;
 
     try {
@@ -455,7 +452,7 @@ phoneRouter.post('/verify', verifyPhoneLimiter, validate, async (req, res) => {
 });
 
 phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req, res) => {
-    const userId = req['x-userid'] || req.headers['x-userid'];
+    const userId = req['x-userid'];
 
     try {
         const { verificationCode } = req.body;

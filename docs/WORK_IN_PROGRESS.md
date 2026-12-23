@@ -763,10 +763,10 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   ready to ship.** It lapsed; the team still exists (checked 2026-12-14). Friends with Habits is
   the reason to renew. After renewing, check whether App Store listing `id1569988763` survived.
   On-device testing, real push, App Attest, TestFlight and the store all wait on it. → IOS-17 (#3226)
-- [ ] **Re-test denied permissions on an iPhone simulator, and on one Android phone** (added
-  2026-12-22, #3409). Deny the camera, then add a photo to a moment: choosing an existing photo
+- [ ] **Re-test denied permissions on one Android phone** (added 2026-12-22, #3409; the iPhone
+  simulator half passed 2026-12-23 in both apps). Deny the camera, then add a photo to a moment: choosing an existing photo
   must work with no camera prompt, and the camera must show a message that opens Settings. Do the
-  same with contacts (Connect → sync) and location (the map's recenter button).
+  same with contacts (Connect → sync) and location (the map's recenter button, and adding a moment).
 - [ ] **Back up the Therr iOS Firebase plist in the password manager**
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
@@ -2417,6 +2417,10 @@ backend change needed — it refuses to treat Play's own
   `Failed to look up a social account` error in Honeycomb and read `error.responseBody`, or check the app in the X developer
   portal. Then replace `TWITTER_APP_BEARER_TOKEN`, move the app to an API tier that includes user lookup, or ask for the
   Twitter option to be removed from the apps. Until then linking Twitter/X always fails, but no longer affects other platforms.
+- [ ] (2026-12-23, /work-plan) **After the api-gateway deploy, check signed-in and signed-out reads.** Signed in, open your own
+  profile and your drafts in the Therr app: both load. Signed out, open a public space page on therr.com: it loads with its
+  events and moments. `curl -s -o /dev/null -w '%{http_code}' -X POST 'https://api.therr.com/v1/maps-service/moments/search/me?query=drafts-only&itemsPerPage=1&pageNumber=1'`
+  should print 401.
 
 <!-- skill-followups:end -->
 

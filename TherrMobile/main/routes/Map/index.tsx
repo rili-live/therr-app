@@ -783,7 +783,9 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             return;
         }
 
-        if (location?.settings?.isGpsEnabled) {
+        // On iOS `isGpsEnabled` turns true before the permission is answered. Without the second check
+        // a refused user could post, pinned to the map's fallback center instead of where they are.
+        if (location?.settings?.isGpsEnabled && !isLocationPermissionBlocked(location?.permissions)) {
             if (!this.isUserAuthenticated()) {
                 this.showPublicUserToast({
                     lottieLoader: createAMomentLoader,
@@ -971,6 +973,9 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                 alertMsg = this.translate('pages.map.areaAlerts.enableEventLocation');
             }
             this.showAreaAlert(alertMsg);
+            // The message alone led nowhere. Recenter asks for location, or, once the OS will not
+            // ask again, replaces the message with one that opens Settings (#3409).
+            this.handleGpsRecenterPress();
         }
     };
 

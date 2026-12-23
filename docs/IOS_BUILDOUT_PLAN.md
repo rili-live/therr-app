@@ -111,7 +111,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
 | IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one failure, #3409, is fixed in code and needs a re-test |
+| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one failure, #3409, was fixed and passed its simulator re-test 2026-12-23 |
 | IOS-07 | #3216 | G | ☑ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Google and Apple sign-in completed on the simulator against the local API, and Google against prod with a Release build (2026-12-14) |
 
 ### Phase 1b: device and push
@@ -256,7 +256,7 @@ stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats thi
 | Keyboard | pass after fixes | Action sheets opened behind the keyboard. Login and register hid the next field and the button. DM and thought reply were fine |
 | Dialogs and overlays | pass after fixes | Launch prompts stacked; the EULA opened at launch and again after every sign-in, but not when creating; empty panel under dialogs; disclosure text was black on dark and retro |
 | Map | pass | Tiles, clusters, user location and "Search this area" |
-| Permissions | **re-test: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing led to Settings, and choosing an existing photo asked for the camera. Fixed in code 2026-12-22 from a Linux session, so not yet seen on a simulator |
+| Permissions | pass after fixes | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing led to Settings, and choosing an existing photo asked for the camera (#3409). Re-tested 2026-12-23: with camera, contacts or location denied, a message opens Settings, and an existing photo needs only the photo library. The re-test found one more: adding a moment with location denied led nowhere, or opened the editor with the map's fallback position. Fixed the same day. The simulator opens Settings on its main page, not the app's own; check that on a real iPhone (IOS-08) |
 | Media | pass after fixes | Photo library and cropper work; YouTube previews needed the upgrade above. The `UserMedia` webview is not imported anywhere, so there was nothing to test |
 | Sound and haptics | pass | Every `rewardFeedback.ts` entry point runs without a crash. Real output is IOS-08 |
 | Android-only modules | pass | No-ops |
@@ -266,7 +266,7 @@ stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats thi
 No red box or error on cold start → login → map → feed → DM → settings. The notices left are
 library deprecations, listed in `LogBox.ignoreLogs` in `App.tsx`.
 
-Not covered: syncing contacts after allowing it, the map after denying location (in #3409), the
+Not covered: syncing contacts after allowing it, the
 event form past its group-role check, and iPad.
 
 ## Habits simulator smoke test (IOS-13, 2026-12-22)
@@ -279,14 +279,14 @@ and onboarding (`6ddd291ed`) fixes are on `general`. The rest are on `niche/HABI
 | Area | Result | Notes |
 |---|---|---|
 | Check-in, streak, pact | pass | Create from a template, invite, accept, check in on both sides, streak and celebrations. After the backend rebuild (§ Build log), check-in and the proof photo were repeated; create, invite and accept were not |
-| Proof photo | pass | Library, cropper, upload, content check, shared with the pact. The partner's pact chat shows the "Photo proof" label but not the picture, because `IMAGE_KIT_URL_PRIVATE` is not set in the local `.env`; production sets it. Choosing a library photo still asks for the camera: #3409 |
+| Proof photo | pass | Library, cropper, upload, content check, shared with the pact. The partner's pact chat shows the "Photo proof" label but not the picture, because `IMAGE_KIT_URL_PRIVATE` is not set in the local `.env`; production sets it. Choosing a library photo no longer asks for the camera (#3409, re-tested 2026-12-23) |
 | Billing | pass after fixes | iOS has no store, so the paywall, the free-limit screen and the upgrade nudge no longer offer a purchase. Free tier only for now (IOS-14) |
 | Widget, install referrer, App Check | pass | No entry point; no-ops in code |
 | Splash | pass | The logo keeps its size and place from launch screen to app |
 | Safe areas, status bar | pass | Both phones; light on both, dark on the SE. Retro not tried |
 | Keyboard | pass after fixes | Save and Cancel were behind the keyboard on the note form, and Next on the username step |
 | Dashboard | pass after fixes | An empty strip stayed above the first card after a celebration |
-| Permissions | pass | Notifications, camera and photos ask with the Habits name and text |
+| Permissions | pass | Notifications, camera, photos and contacts ask with the Habits name and text. With the camera or contacts denied, a message opens Settings (2026-12-23) |
 | Orientation | pass | Stays portrait on the SE |
 | Onboarding | pass after fixes | Username, picture, invite, first habit, day 1 check-in. Usernames were autocorrected, and "Share a Link" was a thin strip. Phone verification skipped: it sends a real SMS |
 | Account deletion | pass | Settings → Manage Account. The user row and habit data are gone, and the app returns to the landing screen. In the dialog a divider crosses the text and two icons show as "?" (their names are not in the icon font); not iOS-only, not fixed |
@@ -315,7 +315,7 @@ What each line of the ticket's checklist came to, checked against the built apps
 | Motion | Stays: background location uses it | Stays and says it isn't used: Reanimated links CoreMotion |
 | Location | The map now waits for permission before showing the person's dot. Turning the dot on was itself the request, so the system prompt covered our disclosure | Strings stay, Always included, and say it isn't used. `react-native-geolocation-service` throws at import without its native half, and it links the Always request |
 | Session recording | Off on iOS (§ Decisions) | Same |
-| Terms before posting (1.2) | Signing up records acceptance. An account the server creates for someone invited by email starts without it (102 such accounts had signed in to production by 2026-12-23), and only the map's create buttons asked. Now the app asks once at launch or after sign-in (`EulaPromptModal` in `Layout.tsx`), and declining signs out. Seen at launch on the iPhone 17 simulator 2026-12-23; Agree and Log Out are not yet tapped through. Still open: signing up with Google or Apple from the Login screen records acceptance without showing the terms | Same code, and the only check Habits has: it has no map. Not yet seen in the Habits app |
+| Terms before posting (1.2) | Signing up records acceptance. An account the server creates for someone invited by email starts without it (102 such accounts had signed in to production by 2026-12-23), and only the map's create buttons asked. Now the app asks once at launch or after sign-in (`EulaPromptModal` in `Layout.tsx`), and declining signs out. Checked on the iPhone 17 simulator 2026-12-23: shown after a fresh sign-in, tapping outside does not close it, Agree saves and it is not asked again after a relaunch. Not seen: the message when saving fails (unit test only). Still open: signing up with Google or Apple from the Login screen records acceptance without showing the terms | Same code, and the only check Habits has: it has no map. Same checks passed in the Habits app 2026-12-23, plus the prompt for a saved session at launch, and Log Out, which returns to sign-in. The text names Therr, not Friends with Habits |
 | Query schemes | 26 → 18, the map apps `react-native-map-link` looks for | None: Habits has no maps |
 | Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos go too, except ones a surviving space or group still uses (#3603). In production this needs the buckets' 2-year retention policy removed first (`WORK_IN_PROGRESS.md` § Account deletion removes uploaded photos) | Same |
 | Sign in with Apple | On sign-in and sign-up | Same screens, not gated by brand |

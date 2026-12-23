@@ -269,7 +269,7 @@ mapsServiceRouter.post(
 // and forward it as x-correction-identity-hash. Maps-service is internal-only,
 // so trusting that header is safe.
 const computeCorrectionIdentity = (req, res, next) => {
-    if (req['x-userid'] || req.headers['x-userid']) {
+    if (req['x-userid']) {
         return next();
     }
     const anonSessionId = (req.headers['x-anon-session-id'] || '').toString().trim();
