@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
+import { readApiError } from './apiErrorMessage';
 
 /**
  * Streak Shield repair (a Plus perk): a broken streak can be restored once, within
@@ -105,8 +106,10 @@ export const requestStreakRepair = (streakId: string) => axios({
 }).then((response) => response.data);
 
 /** A 409 means the break is gone (repaired elsewhere, or out of the window): stop offering it. */
-export const isNothingToRepairError = (err: any): boolean => err?.response?.status === 409
-    || err?.response?.data?.error === 'nothing-to-repair';
+export const isNothingToRepairError = (err: any): boolean => {
+    const { status, body } = readApiError(err);
+    return status === 409 || body?.error === 'nothing-to-repair';
+};
 
 /**
  * For check-in surfaces other than the dashboard (habit detail, check-in detail, a

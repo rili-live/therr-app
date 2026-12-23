@@ -19,6 +19,7 @@ import ReferralRewardCard from '../../components/Habits/ReferralRewardCard';
 import { shouldShowFounderCta } from '../../components/Habits/founderCtaState';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
+import { readApiError } from '../../utilities/apiErrorMessage';
 import { clearPendingStreakRepair, isNothingToRepairError, requestStreakRepair } from '../../utilities/streakRepair';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import { buildStyles } from '../../styles';
@@ -445,7 +446,7 @@ export class UpgradePaywall extends React.Component<IUpgradePaywallProps, IUpgra
                 // that another Friends with Habits account verified. Saying "could not
                 // verify" sends the user to retry something that cannot work; this says
                 // what is actually going on and what to do about it.
-                const isClaimedElsewhere = err?.response?.data?.error === 'subscription-already-claimed';
+                const isClaimedElsewhere = readApiError(err).body?.error === 'subscription-already-claimed';
                 showToast.error({
                     text1: this.translate(isClaimedElsewhere
                         ? 'pages.upgrade.errors.claimedElsewhereTitle'

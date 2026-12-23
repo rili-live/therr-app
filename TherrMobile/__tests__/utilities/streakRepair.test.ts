@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
     getRepairHoursLeft,
+    isNothingToRepairError,
     loadPendingStreakRepair,
     MIN_REPAIR_OFFER_STREAK,
     PENDING_STREAK_REPAIR_STORAGE_KEY,
@@ -54,6 +55,19 @@ describe('streakRepair', () => {
         const repair = readStreakBroken(broken({ repairableUntil: new Date(NOW + 30 * 60 * 1000).toISOString() }), 'user-1', 'Read', NOW)!;
         expect(getRepairHoursLeft(repair, NOW)).toBe(1);
         expect(getRepairHoursLeft(readStreakBroken(broken(), 'user-1', 'Read', NOW)!, NOW)).toBe(48);
+    });
+
+    // The response interceptor rejects with the response body, not the axios error.
+    it('recognises a refusal because there is nothing left to repair', () => {
+        expect(isNothingToRepairError({ statusCode: 409, error: 'nothing-to-repair', message: 'x' })).toBe(true);
+        expect(isNothingToRepairError({ statusCode: 409, message: 'x' })).toBe(true);
+    });
+
+    it('keeps the offer when the repair failed for any other reason', () => {
+        expect(isNothingToRepairError({ statusCode: 402, error: 'plus-required' })).toBe(false);
+        expect(isNothingToRepairError({ statusCode: 500, message: 'SQL:STREAKS_ROUTES:ERROR' })).toBe(false);
+        expect(isNothingToRepairError(new Error('Network Error'))).toBe(false);
+        expect(isNothingToRepairError(undefined)).toBe(false);
     });
 
     it('keeps the offer across a restart until it expires, then drops it', async () => {
