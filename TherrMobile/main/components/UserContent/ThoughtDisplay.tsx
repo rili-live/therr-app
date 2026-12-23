@@ -11,12 +11,12 @@ import { Button } from '../BaseButton';
 import { Image } from '../BaseImage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { canRepostThought } from 'therr-js-utilities/content';
-import { Content } from 'therr-js-utilities/constants';
 import { IUserState } from 'therr-react/types';
 import HashtagsContainer from './HashtagsContainer';
+import ThoughtMediaImage, { getThoughtMedia } from './ThoughtMediaImage';
 import { ITherrThemeColors } from '../../styles/themes';
 import spacingStyles from '../../styles/layouts/spacing';
-import { getUserContentUri, getUserImageUri } from '../../utilities/content';
+import { getUserImageUri } from '../../utilities/content';
 import TherrIcon from '../TherrIcon';
 import RichText from '../RichText';
 import handleMentionPress from '../../utilities/handleMentionPress';
@@ -183,7 +183,7 @@ class ThoughtDisplay extends React.Component<IThoughtDisplayProps, IThoughtDispl
         const { isLiked, isBookmarked, likeCount } = this.state;
 
         const likeColor = isLiked ? theme.colors.accentRed : (isDarkMode ? theme.colors.textWhite : theme.colors.tertiary);
-        const dateTime = formatDate(thought.createdAt);
+        const dateTime = formatDate(thought.createdAt, translate);
         const dateStr = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
 
         return (
@@ -427,7 +427,7 @@ const RepostEmbed = ({
         );
     }
 
-    const dateTime = formatDate(repostOf.createdAt);
+    const dateTime = formatDate(repostOf.createdAt, translate);
     const dateStr = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
 
     return (
@@ -496,26 +496,7 @@ const ThoughtContent = ({
         category: thought.category,
         translate,
     });
-    /**
-     * Attached image, if the post has one.
-     *
-     * `media` is normalized to an array by `ThoughtsStore` on every read path; the
-     * `medias` fallback covers a row shaped straight from the column (the journal feed
-     * selects it directly). Only the first image renders — the composer attaches one.
-     *
-     * Picked by `Array.isArray` rather than by truthiness, matching the web
-     * `getThoughtMediaUri`. `media` is the key the areas code uses for a path-keyed URL
-     * *object*, so a non-array reaching here is the plausible shape mistake — and it would
-     * throw on `.find` rather than degrade, on a client that cannot be force-updated.
-     *
-     * Resolved against the public ImageKit endpoint, the same way `AreaDisplay` renders
-     * moment and event media. Private-bucket thought media needs the extra signed-URL
-     * round trip the nearby feed makes and is not rendered here yet.
-     */
-    const thoughtMediaList = [thought.media, thought.medias].find((list) => Array.isArray(list)) || [];
-    const thoughtMedia = thoughtMediaList
-        .find((m) => m?.path && m?.type === Content.mediaTypes.USER_IMAGE_PUBLIC);
-    const thoughtMediaUri = thoughtMedia ? getUserContentUri(thoughtMedia) : undefined;
+    const thoughtMedia = getThoughtMedia(thought);
     const hasRepliableActions = !thought.isDraft && isRepliable;
     const totalReposts = thought.repostCount ?? 0;
     // Shared with the server's own gate (handlers/thoughts createThought) so the control is
@@ -544,13 +525,12 @@ const ThoughtContent = ({
                     numberOfLines={isExpanded ? undefined : 7}
                 />
                 {
-                    !!thoughtMediaUri &&
-                        <Image
-                            source={{ uri: thoughtMediaUri }}
+                    !!thoughtMedia &&
+                        <ThoughtMediaImage
+                            media={thoughtMedia}
                             style={isExpanded
                                 ? themeViewContent.styles.thoughtMediaImageExpanded
                                 : themeViewContent.styles.thoughtMediaImage}
-                            resizeMode="cover"
                         />
                 }
                 {

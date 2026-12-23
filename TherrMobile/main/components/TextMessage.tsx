@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { ActivityIndicator, StyleSheet, View, Text, Pressable } from 'react-native';
+import formatMessageTime from 'therr-react/utilities/formatMessageTime';
 import { Image } from './BaseImage';
 import { getUserImageUri } from '../utilities/content';
 import { getMyReaction, isReactableMessage, summarizeReactions } from '../utilities/messageReactions';
@@ -20,6 +21,7 @@ const TextMessage = ({
     userDetails,
     isLeft,
     isFirstOfMessage,
+    locale,
     message,
     theme,
     themeMessage,
@@ -34,6 +36,7 @@ const TextMessage = ({
     userDetails: any;
     isLeft: boolean;
     isFirstOfMessage: boolean;
+    locale: string;
     message: any;
     theme: any;
     themeMessage: any;
@@ -78,7 +81,7 @@ const TextMessage = ({
                     onMentionPress={(username) => handleMentionPress(username, goToUser)}
                 />
                 <Text style={isLeft ? themeMessage.styles.messageDateLeft : themeMessage.styles.messageDateRight}>
-                    {message.time}
+                    {formatMessageTime(message.createdAtUnformatted, message.time, locale)}
                 </Text>
             </Pressable>
             {
@@ -157,6 +160,8 @@ export default React.memo(TextMessage, (prev, next) => (
     prev.message?.id === next.message?.id
     && prev.message?.text === next.message?.text
     && prev.message?.time === next.message?.time
+    && prev.message?.createdAtUnformatted === next.message?.createdAtUnformatted
+    && prev.locale === next.locale
     && prev.message?.fromUserId === next.message?.fromUserId
     && prev.message?.reactions === next.message?.reactions
     && prev.isPickerOpen === next.isPickerOpen

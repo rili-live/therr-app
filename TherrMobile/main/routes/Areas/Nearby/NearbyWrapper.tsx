@@ -26,7 +26,13 @@ import getActiveCarouselData from '../../../utilities/getActiveCarouselData';
 import { CAROUSEL_TABS } from '../../../constants';
 import { handleAreaReaction, navToViewContent } from '../../../utilities/postViewHelpers';
 import requestLocationServiceActivation from '../../../utilities/requestLocationServiceActivation';
-import { checkAndroidPermission, isLocationPermissionGranted, requestOSMapPermissions } from '../../../utilities/requestOSPermissions';
+import {
+    checkAndroidPermission,
+    isLocationPermissionBlocked,
+    isLocationPermissionGranted,
+    requestOSMapPermissions,
+} from '../../../utilities/requestOSPermissions';
+import { showPermissionSettingsToast } from '../../../utilities/permissionSettings';
 import LocationActions from '../../../redux/actions/LocationActions';
 import { ILocationState } from '../../../types/redux/location';
 import LocationUseDisclosureModal from '../../../components/Modals/LocationUseDisclosureModal';
@@ -502,7 +508,6 @@ class NearbyWrapper extends React.PureComponent<INearbyWrapperProps, INearbyWrap
             translate: this.translate,
             shouldIgnoreRequirement: false,
         }).then((response: any) => {
-            // TODO: if location is set to never_ask_again, display modal to encourage enabling in settings
             if (response?.status || Platform.OS === 'ios') {
                 if (response?.alreadyEnabled && isLocationPermissionGranted(location.permissions)) {
                     // Ensure that the user sees location disclosure even if gps is already enabled (otherwise requestOSMapPermissions will handle it)
@@ -529,7 +534,6 @@ class NearbyWrapper extends React.PureComponent<INearbyWrapperProps, INearbyWrap
             }
 
             return requestOSMapPermissions(updateLocationPermissions).then((permissions) => {
-                // TODO: If permissions are never ask again, display instructions for user to go to app settings and allow
                 return new Promise((resolve, reject) => {
                     let extraPromise = Promise.resolve(false);
                     if (Platform.OS === 'android' && permissions[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] !== 'granted') {
@@ -568,7 +572,9 @@ class NearbyWrapper extends React.PureComponent<INearbyWrapperProps, INearbyWrap
             })
                 .catch((error) => {
                     console.log('requestOSPermissionsError', error);
-                    // TODO: Display message encouraging user to turn on location permissions in settings
+                    if (error === 'permissionDenied' && isLocationPermissionBlocked(perms)) {
+                        showPermissionSettingsToast(this.translate, 'location');
+                    }
                     // this.goToHome();
                 });
         }).catch((error) => {

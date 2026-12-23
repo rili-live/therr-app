@@ -31,9 +31,14 @@ export const translateNotification = (notification?: {
             messageParams.userName = messageParams.fromUserName;
         }
     }
+    // A row can be stored with an empty sender name (an account with no username), which rendered
+    // " asked to join your pact". Only the copy gets the fallback; the returned params stay as stored.
+    const copyParams = messageParams && typeof messageParams === 'object' && !messageParams.fromUserName?.trim()
+        ? { ...messageParams, fromUserName: translate(locale, 'notifications.unknownSender') }
+        : messageParams;
     return {
         ...notification,
-        message: translate(locale, notification.messageLocaleKey, messageParams),
+        message: translate(locale, notification.messageLocaleKey, copyParams),
     };
 };
 

@@ -1,8 +1,10 @@
+import { Pool } from 'pg';
 import { quoteTableName } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import { MOMENTS_TABLE_NAME } from './MomentsStore';
 import { SPACES_TABLE_NAME } from './SpacesStore';
 import { EVENTS_TABLE_NAME } from './EventsStore';
+import { MEDIA_TABLE_NAME } from './MediaStore';
 
 /**
  * Paths per query. Bounded so one request cannot become an unbounded OR chain;
@@ -23,6 +25,57 @@ export const MAX_REFERENCE_CHECK_PATHS = 100;
 export const MAX_REFERENCE_CHECK_TOTAL = 500;
 
 const REFERENCING_TABLES = [MOMENTS_TABLE_NAME, SPACES_TABLE_NAME, EVENTS_TABLE_NAME];
+
+const queryReferencedPaths = (candidates: string[], pool: Pool): Promise<string[]> => {
+    if (!candidates.length) {
+        return Promise.resolve([]);
+    }
+
+    const chunks: string[][] = [];
+    for (let i = 0; i < candidates.length; i += MAX_REFERENCE_CHECK_PATHS) {
+        chunks.push(candidates.slice(i, i + MAX_REFERENCE_CHECK_PATHS));
+    }
+
+    const queries = chunks.flatMap((chunk) => {
+        const params = chunk.map((p) => JSON.stringify([{ path: p }]));
+        const containment = chunk.map((_, index) => `c.medias @> $${index + 1}::jsonb`).join(' OR ');
+        const extraction = chunk.map((_, index) => `$${index + 1}::jsonb->0->>'path'`).join(', ');
+
+        return REFERENCING_TABLES.map((tableName) => pool.query(
+            `SELECT DISTINCT elem->>'path' AS path
+               FROM ${quoteTableName(tableName)} c, LATERAL jsonb_array_elements(c.medias) elem
+              WHERE (${containment})
+                AND elem->>'path' IN (${extraction})`,
+            params,
+        ).then((response) => response.rows.map((row) => row.path)));
+    });
+
+    return Promise.all(queries).then((results) => [...new Set(results.flat())]);
+};
+
+/**
+ * Paths that content still links to only through the older `mediaIds` column, a comma-separated
+ * list of `main.media` ids. A few rows were never copied over to `medias`, so a check of `medias`
+ * alone calls their photos unused.
+ */
+const queryLegacyReferencedPaths = (paths: string[], pool: Pool): Promise<string[]> => {
+    if (!paths.length) {
+        return Promise.resolve([]);
+    }
+
+    const linkedIds = REFERENCING_TABLES.map((tableName) => (
+        `SELECT unnest(string_to_array(c."mediaIds", ',')) FROM ${quoteTableName(tableName)} c WHERE c."mediaIds" <> ''`
+    )).join(' UNION ALL ');
+
+    // Ids are compared as text because the column can hold values that are not uuids, such as '[]'.
+    return pool.query(
+        `SELECT DISTINCT m.path
+           FROM ${quoteTableName(MEDIA_TABLE_NAME)} m
+          WHERE m.path = ANY($1::text[])
+            AND m.id::text IN (${linkedIds})`,
+        [paths],
+    ).then((response) => response.rows.map((row) => row.path));
+};
 
 /**
  * Answers one question: is this media path carried by a piece of maps-service content?
@@ -73,29 +126,24 @@ export default class ContentMediaStore {
             );
         }
 
-        if (!candidates.length) {
-            return Promise.resolve([]);
-        }
+        return queryReferencedPaths(candidates, this.db.read);
+    }
 
-        const chunks: string[][] = [];
-        for (let i = 0; i < candidates.length; i += MAX_REFERENCE_CHECK_PATHS) {
-            chunks.push(candidates.slice(i, i + MAX_REFERENCE_CHECK_PATHS));
-        }
+    /**
+     * The same question, asked by account deletion before it deletes the files nobody uses.
+     *
+     * A wrong "unreferenced" costs `getReferencedPaths` a missing image; here it destroys a
+     * photo a surviving space still shows. So nothing is ever truncated, and it reads from the
+     * write pool: the rows were deleted and reassigned just before this runs, and a
+     * lagging replica would answer from before that. It also counts the older `mediaIds` links,
+     * which `getReferencedPaths` can skip because no client displays them.
+     */
+    getReferencedPathsForDeletion(paths: string[]): Promise<string[]> {
+        const candidates = [...new Set(paths)];
 
-        const queries = chunks.flatMap((chunk) => {
-            const params = chunk.map((p) => JSON.stringify([{ path: p }]));
-            const containment = chunk.map((_, index) => `c.medias @> $${index + 1}::jsonb`).join(' OR ');
-            const extraction = chunk.map((_, index) => `$${index + 1}::jsonb->0->>'path'`).join(', ');
-
-            return REFERENCING_TABLES.map((tableName) => this.db.read.query(
-                `SELECT DISTINCT elem->>'path' AS path
-                   FROM ${quoteTableName(tableName)} c, LATERAL jsonb_array_elements(c.medias) elem
-                  WHERE (${containment})
-                    AND elem->>'path' IN (${extraction})`,
-                params,
-            ).then((response) => response.rows.map((row) => row.path)));
-        });
-
-        return Promise.all(queries).then((results) => [...new Set(results.flat())]);
+        return Promise.all([
+            queryReferencedPaths(candidates, this.db.write),
+            queryLegacyReferencedPaths(candidates, this.db.write),
+        ]).then((results) => [...new Set(results.flat())]);
     }
 }

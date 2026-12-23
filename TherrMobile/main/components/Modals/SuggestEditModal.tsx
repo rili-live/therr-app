@@ -138,13 +138,14 @@ const SuggestEditModal = ({
                 }
             })
             .catch((err: any) => {
-                // Rate-limit responses carry a prose message rather than a code,
-                // so they'd otherwise fall through to the generic "try again".
-                if (err?.response?.status === 429) {
+                // The response interceptor rejects with the response body, so `statusCode` and
+                // `message` sit on the error itself. Rate-limit responses carry a prose message
+                // rather than a code, so they'd otherwise fall through to the generic "try again".
+                if (Number(err?.statusCode) === 429) {
                     setError(translate(`${TRANSLATION_PREFIX}.rateLimited`));
                     return;
                 }
-                setError(translateErrorCode(err?.response?.data?.message));
+                setError(translateErrorCode(err?.message));
             })
             .finally(() => {
                 setIsSubmitting(false);

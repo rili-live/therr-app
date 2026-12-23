@@ -160,7 +160,7 @@ export default class AreaDisplayMedium extends React.Component<IAreaDisplayMediu
             themeForms,
             themeViewArea,
         } = this.props;
-        const dateTime = formatDate(area.createdAt);
+        const dateTime = formatDate(area.createdAt, this.props.translate);
         const dateStr = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
         const toggleOptions = () => toggleAreaOptions(area);
 

@@ -1,5 +1,5 @@
 /* eslint-disable class-methods-use-this */
-import axios from 'axios';
+import axios, { AxiosResponse } from 'axios';
 import { PledgeCharityKey } from 'therr-js-utilities/constants';
 
 export interface ICreatePactBody {
@@ -21,6 +21,15 @@ export interface ICreatePactBody {
 export interface ISetPactPledgeBody {
     amount: number;
     charityKey: PledgeCharityKey;
+}
+
+/** A share link that puts whoever claims it first into the pact. */
+export interface IPactLinkSeat {
+    pactId: string;
+    token: string;
+    /** habits.therr.com/claim-pact/<token> */
+    url: string;
+    expiresAt: string;
 }
 
 export interface IBulkInvitePactBody {
@@ -91,6 +100,16 @@ class PactsService {
     nudge = (id: string) => axios({
         method: 'put',
         url: `/users-service/habits/pacts/${id}/nudge`,
+    });
+
+    /**
+     * Reserve a seat behind a share link, for a friend with no account to invite. Creator only.
+     * Repeating it returns the same link with a later expiry; once someone has claimed the seat,
+     * it returns a new link.
+     */
+    createLinkSeat = (id: string): Promise<AxiosResponse<IPactLinkSeat>> => axios({
+        method: 'post',
+        url: `/users-service/habits/pacts/${id}/link-seat`,
     });
 
     accept = (id: string) => axios({
@@ -166,6 +185,17 @@ class PactsService {
         method: 'put',
         url: `/users-service/habits/pacts/${id}/pledge`,
         data,
+    });
+
+    /**
+     * "Done, I gave": record that the caller honoured the pledge they missed in the week starting
+     * `weekStartDate`. Answers 200 with `{ pactId, miss }`, the same for a repeated tap, and 404
+     * when no miss is recorded for that week.
+     */
+    honourPledge = (id: string, weekStartDate: string) => axios({
+        method: 'put',
+        url: `/users-service/habits/pacts/${id}/pledge/honour`,
+        data: { weekStartDate },
     });
 
     /** Remove the caller's own pledge. Answers 200 with `{ pactId, pledge: null }`. */

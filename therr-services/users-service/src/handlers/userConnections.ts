@@ -689,6 +689,7 @@ const findPeopleYouMayKnow: RequestHandler = async (req: any, res: any) => {
         contactsLimitedForPerformance,
         ['id', 'email', 'phoneNumber', 'firstName', 'lastName', 'userName'],
         brandVariation,
+        !isTestAccount(req.headers), // a real user is never matched with a store-review / QA account (#3073)
     ).then((users: { id: string; email?: string; phoneNumber?: string; firstName?: string; lastName?: string; userName?: string }[]) => {
         // TODO: Add db constraint to prevent requestingUserId equal to acceptingUserId
         const filteredUsers = users.filter((u) => u.id !== requestingUserId);

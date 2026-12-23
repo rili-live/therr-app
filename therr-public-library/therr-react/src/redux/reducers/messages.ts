@@ -3,8 +3,6 @@ import { SocketClientActionTypes, SocketServerActionTypes } from 'therr-js-utili
 import { IMessagesState, MessageActionTypes } from '../../types/redux/messages';
 import formatMessageTime from '../../utilities/formatMessageTime';
 
-const MAX_THREAD_MESSAGES = 200;
-
 const initialState: IMessagesState = {
     forums: [],
     dms: {},
@@ -14,10 +12,21 @@ const initialState: IMessagesState = {
 };
 
 // Socket messages carry `time` as text formatted in the server's zone (UTC) and, from current servers,
-// the raw `createdAt`. Show the reader's local time when the raw value is there (#3411).
+// the raw `createdAt`. Show the reader's local time when the raw value is there (#3411), and keep it as
+// `createdAtUnformatted`, the name loaded messages use, so screens can format it in the reader's locale.
 const withLocalTime = (message: any) => (message?.createdAt
-    ? { ...message, time: formatMessageTime(message.createdAt, message.time) }
+    ? { ...message, time: formatMessageTime(message.createdAt, message.time), createdAtUnformatted: message.createdAt }
     : message);
+
+// Threads are newest first, so an older page goes on the end. Pages are cut by offset: a message that
+// arrives after the thread was opened shifts them, and the next page starts with messages already
+// shown, so skip those. There is no size cap here. The old one cut from the front, which deleted the
+// newest messages once a reader had paged back past 200. Growth is limited to what the reader scrolls
+// through: messages are not persisted, and opening a thread starts again from page one.
+const appendOlderPage = (thread: any[], olderPage: any[]) => {
+    const loadedIds = new Set(thread.map((message) => message.id).filter(Boolean));
+    thread.push(...olderPage.filter((message) => !message.id || !loadedIds.has(message.id)));
+};
 
 const messages = produce((draft: IMessagesState, action: any) => {
     switch (action.type) {
@@ -48,10 +57,7 @@ const messages = produce((draft: IMessagesState, action: any) => {
                 draft.forumMsgs[action.data.roomId] = [] as any;
             }
             const prevMsgs = draft.forumMsgs[action.data.roomId] as any[];
-            prevMsgs.push(...(action.data.messages || []));
-            if (prevMsgs.length > MAX_THREAD_MESSAGES) {
-                prevMsgs.splice(0, prevMsgs.length - MAX_THREAD_MESSAGES);
-            }
+            appendOlderPage(prevMsgs, action.data.messages || []);
             if (action.data.isLastPage && prevMsgs.length) {
                 prevMsgs[prevMsgs.length - 1].isFirstMessage = true;
             }
@@ -72,10 +78,7 @@ const messages = produce((draft: IMessagesState, action: any) => {
                 draft.dms[action.data.contextUserId] = [] as any;
             }
             const prevDMs = draft.dms[action.data.contextUserId] as any[];
-            prevDMs.push(...(action.data.messages || []));
-            if (prevDMs.length > MAX_THREAD_MESSAGES) {
-                prevDMs.splice(0, prevDMs.length - MAX_THREAD_MESSAGES);
-            }
+            appendOlderPage(prevDMs, action.data.messages || []);
             if (action.data.isLastPage && prevDMs.length) {
                 prevDMs[prevDMs.length - 1].isFirstMessage = true;
             }

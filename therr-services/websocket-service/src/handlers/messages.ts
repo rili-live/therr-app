@@ -23,9 +23,53 @@ const getSender = (decodedAuthenticationToken: any) => ({
     userName: (decodedAuthenticationToken?.userName || '') as string,
 });
 
-const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
+const getBrand = (internalConfig: IInternalConfig) => (internalConfig.headers?.['x-brand-variation'] as string | undefined) || BrandVariations.THERR;
+
+/**
+ * The recipient's open sockets on this brand, looked up on the server.
+ *
+ * A socket id in the client's payload is only a hint: it is whatever the sender's app last saw, so
+ * it is missing or out of date more often than not, and it could name anyone's socket. The hint is
+ * used only when the session lookup finds nothing (a session expires after 30 minutes, an open
+ * socket does not), and only if that socket authenticated as the recipient.
+ *
+ * Never rejects. A failed lookup reads as offline, so the message is still stored and notified.
+ */
+const getRecipientSockets = async (socket: socketio.Socket, recipientId: string, brand: string, socketIdHint?: any) => {
+    const fetchBrandSockets = async (socketId: string) => (await socket.nsp.in(socketId).fetchSockets())
+        .filter((recipientSocket) => ((recipientSocket.handshake?.query?.brandVariation as string) || BrandVariations.THERR) === brand);
+
+    try {
+        const session = await redisHelper.getUserById(recipientId);
+        const sessionSockets = session?.socketId ? await fetchBrandSockets(session.socketId) : [];
+        if (sessionSockets.length || !socketIdHint || typeof socketIdHint !== 'string') {
+            return sessionSockets;
+        }
+
+        return (await fetchBrandSockets(socketIdHint))
+            .filter((recipientSocket) => recipientSocket.data?.decodedToken?.id === recipientId);
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'SOCKET_IO_LOGS',
+            messages: err?.toString(),
+            traceArgs: {
+                'error.message': err?.message,
+                source: 'messages.getRecipientSockets',
+            },
+        });
+        return [];
+    }
+};
+
+const sendDirectMessage = async (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
     const sender = getSender(decodedAuthenticationToken);
-    restRequest(internalConfig, {
+    const recipientSockets = await getRecipientSockets(socket, data.to.id, getBrand(internalConfig), data.to.socketId);
+    // An open socket is not proof that anyone is looking: a backgrounded app keeps its socket for a
+    // while. So the notification is skipped only when the sender's app also showed the recipient online.
+    const isRecipientActive = recipientSockets.length > 0 && !!data.to.socketId;
+
+    return restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/direct-messages`,
         // No `fromUserId`: messages-service takes the sender from `x-userid`, which restRequest sets
@@ -33,7 +77,7 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
         data: {
             message: data.message,
             toUserId: data.to.id,
-            isUnread: !data.to.socketId, // TODO: RSERV-36 - derive from frontend message
+            isUnread: !isRecipientActive,
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         // TODO: RFRONT-25 - localize dates
@@ -55,23 +99,22 @@ const sendDirectMessage = (internalConfig: IInternalConfig, socket: socketio.Soc
                 },
             },
         });
-        if (data.to.socketId) { // Null when user is not logged in
-            socket.broadcast.to(data.to.socketId).emit(SOCKET_MIDDLEWARE_ACTION, {
-                type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
-                data: {
-                    contextUserId: sender.id,
-                    message: {
-                        id: message.id,
-                        fromUserId: sender.id,
-                        fromUserName: sender.userName,
-                        fromUserImgSrc: data.userImgSrc,
-                        time: timeFormatted,
-                        createdAt,
-                        text: data.message,
-                    },
+        recipientSockets.forEach((recipientSocket) => recipientSocket.emit(SOCKET_MIDDLEWARE_ACTION, {
+            type: SocketServerActionTypes.SEND_DIRECT_MESSAGE,
+            data: {
+                contextUserId: sender.id,
+                message: {
+                    id: message.id,
+                    fromUserId: sender.id,
+                    fromUserName: sender.userName,
+                    fromUserImgSrc: data.userImgSrc,
+                    time: timeFormatted,
+                    createdAt,
+                    text: data.message,
                 },
-            });
-        } else {
+            },
+        }));
+        if (!isRecipientActive) {
             // Send new direct message notification
             redisHelper.throttleDmNotifications(data.to.id, sender.id)
                 .then((shouldCreateNotification) => {
@@ -150,17 +193,19 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
         data: {
             forumId: data.roomId,
             message: data.message,
-            isUnread: false, // TODO: RSERV-36 - derive from frontend message
         },
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         const timeFormatted = moment(message?.createdAt || Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
         const createdAt = new Date(message?.createdAt || Date.now()).toISOString(); // formatted on the device (#3411)
+        // The stored id, as in messages loaded over REST, so a client can tell when a page repeats this one
+        const messageKey = `${message?.id || Date.now()}`;
         socket.emit('action', {
             type: SocketServerActionTypes.SEND_MESSAGE,
             data: {
                 roomId: data.roomId,
                 message: {
-                    key: Date.now().toString(),
+                    id: message?.id,
+                    key: messageKey,
                     fromUserName: 'you',
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
@@ -174,7 +219,8 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
             data: {
                 roomId: data.roomId,
                 message: {
-                    key: Date.now().toString(),
+                    id: message?.id,
+                    key: messageKey,
                     fromUserName: sender.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
@@ -184,8 +230,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
             },
         });
 
-        // TODO: Send a push notification to each user who is a member of the room (excluding sender)
-        // DO NOT create a db notification unless user lacks a sockedId in Redis
+        // users-service pushes to each member of the group, except the sender
         return restRequest(internalConfig, {
             method: 'post',
             url: `${globalConfig[process.env.NODE_ENV || 'development'].baseUsersServiceRoute}/users-groups/notify-members`,
@@ -233,7 +278,6 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
 const relayDirectMessageReaction = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
     const sender = getSender(decodedAuthenticationToken);
     const directMessageId = typeof data?.directMessageId === 'string' ? data.directMessageId : '';
-    const brand = (internalConfig.headers?.['x-brand-variation'] as string | undefined) || BrandVariations.THERR;
 
     if (!sender.id || !directMessageId) {
         return Promise.resolve();
@@ -249,14 +293,8 @@ const relayDirectMessageReaction = (internalConfig: IInternalConfig, socket: soc
                 return;
             }
 
-            const recipient = await redisHelper.getUserById(recipientId);
-            if (!recipient?.socketId) {
-                return;
-            }
-
-            const recipientSockets = await socket.nsp.in(recipient.socketId).fetchSockets();
+            const recipientSockets = await getRecipientSockets(socket, recipientId, getBrand(internalConfig));
             recipientSockets
-                .filter((recipientSocket) => ((recipientSocket.handshake?.query?.brandVariation as string) || BrandVariations.THERR) === brand)
                 .forEach((recipientSocket) => recipientSocket.emit(SOCKET_MIDDLEWARE_ACTION, {
                     type: SocketServerActionTypes.DIRECT_MESSAGE_REACTIONS_UPDATED,
                     data: {

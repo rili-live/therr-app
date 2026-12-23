@@ -212,6 +212,20 @@ describe('CreateProfile (onboarding flow)', () => {
             expect(ref.current!.state.stage).toBe('contacts');
         });
 
+        it('saves the verified number, not the one the profile held before', async () => {
+            // Any other number counts as a phone change on the server, which revokes the verification.
+            const props = buildProps({
+                route: { params: { stage: 'phone' } },
+                user: { ...mockUser, details: { ...mockUser.details, phoneNumber: 'apple-sso' } },
+            });
+            const { ref } = renderCreateProfile(props);
+            act(() => { ref.current!.onPhoneInputChange('phoneNumber', '+15555555555', true); });
+
+            await act(async () => { await ref.current!.onSubmit('phone', false, '+15555555555'); });
+
+            expect(props.updateUser).toHaveBeenCalledWith('user-123', expect.objectContaining({ phoneNumber: '+15555555555' }));
+        });
+
         it('starts at the stage the profile checklist hands off', () => {
             const { ref } = renderCreateProfile(buildProps({
                 route: { params: { stage: 'contacts', isGuidedStep: true } },

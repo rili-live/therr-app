@@ -78,12 +78,45 @@ const socialPlatformApis = {
             }
 
             return response;
-        }).catch((err) => ({
-            data: {
-                errors: err.response?.data?.error,
-            },
-        })),
+        }),
     },
+};
+
+/**
+ * Never rejects: a lookup that failed resolves to `{ data: { errors } }`, so it costs only its own platform (#3628).
+ *
+ * `errors` is always set on a failure. Some lookups catch their own error and pass on whatever the platform
+ * answered, which is nothing when it could not be reached. Read as a success without a username, that would
+ * delete the account the user had already linked.
+ */
+const lookUpProfile = (platform: string, userId: string, params: any): Promise<any> => {
+    const failure = { data: { errors: { message: 'Failed to look up this social account' } } };
+
+    return socialPlatformApis[platform].getProfile(params)
+        .then((response) => {
+            const data = response?.data;
+            const isFailureWithoutDetails = !!data && typeof data === 'object' && 'errors' in data && !data.errors;
+
+            return isFailureWithoutDetails ? failure : response;
+        })
+        .catch((error) => {
+            const responseBody = error?.response?.data;
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: ['Failed to look up a social account'],
+                traceArgs: {
+                    'error.message': error?.message,
+                    // Why the platform refused. Never log error.config: it holds our API credentials.
+                    'error.responseStatus': error?.response?.status,
+                    'error.responseBody': responseBody ? JSON.stringify(responseBody).slice(0, 500) : undefined,
+                    'socialSync.platform': platform,
+                    'user.id': userId,
+                },
+            });
+
+            return failure;
+        });
 };
 
 const extractPlatformProfileDetails = (platform: IPlatform, responseData) => {
@@ -189,7 +222,7 @@ const createUpdateSocialSyncs: RequestHandler = (req: any, res: any) => {
                     userId,
                 });
             }
-            socialPlatformPromises.push(socialPlatformApis[key]?.getProfile(syncs[key]));
+            socialPlatformPromises.push(lookUpProfile(key, userId, syncs[key]));
         } else {
             socialPlatformPromises.push(Promise.resolve());
         }

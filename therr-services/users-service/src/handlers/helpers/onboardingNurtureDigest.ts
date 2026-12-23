@@ -101,7 +101,7 @@ export interface IOnboardingNurtureCounters {
     noHabitNudge: IOnboardingMessageCounters;
     inviterResend: IOnboardingMessageCounters;
     seatReminders: IOnboardingMessageCounters;
-    founderOffer: IOnboardingMessageCounters & { skippedSoldOut: boolean; skippedEntitled: number };
+    founderOffer: IOnboardingMessageCounters & { skippedSoldOut: boolean; skippedEntitled: number; skippedNoStore: number };
     newYearPact: IOnboardingMessageCounters & { missedWindow: number };
 }
 
@@ -120,7 +120,9 @@ export const emptyOnboardingNurtureCounters = (): IOnboardingNurtureCounters => 
     noHabitNudge: emptyMessageCounters(),
     inviterResend: emptyMessageCounters(),
     seatReminders: emptyMessageCounters(),
-    founderOffer: { ...emptyMessageCounters(), skippedSoldOut: false, skippedEntitled: 0 },
+    founderOffer: {
+        ...emptyMessageCounters(), skippedSoldOut: false, skippedEntitled: 0, skippedNoStore: 0,
+    },
     newYearPact: { ...emptyMessageCounters(), missedWindow: 0 },
 });
 
@@ -148,15 +150,23 @@ const outcomeCounter = (outcome: string): 'queued' | 'deduped' | 'errors' => {
 /** Users among `userIds` with a device on the brand, and their habit reminder settings. */
 const loadPushReach = async (brandVariation: BrandVariations, userIds: string[]) => {
     if (!userIds.length) {
-        return { preferencesByUserId: {} as Record<string, any>, withDevice: new Set<string>() };
+        return { preferencesByUserId: {} as Record<string, any>, withDevice: new Set<string>(), onIos: new Set<string>() };
     }
     const [preferencesByUserId, deviceTokens] = await Promise.all([
         Store.users.getHabitReminderPreferences(userIds),
         Store.userDeviceTokens.getTokensForUsers(brandVariation, userIds),
     ]);
+    // Rows come newest first, and the newest device is the one a push goes to.
+    const platformByUserId = new Map<string, string>();
+    (deviceTokens || []).forEach((row: any) => {
+        if (!platformByUserId.has(row.userId)) {
+            platformByUserId.set(row.userId, row.platform);
+        }
+    });
     return {
         preferencesByUserId: preferencesByUserId as Record<string, any>,
-        withDevice: new Set((deviceTokens || []).map((row: any) => row.userId)),
+        withDevice: new Set(platformByUserId.keys()),
+        onIos: new Set([...platformByUserId].filter(([, platform]) => platform === 'ios').map(([userId]) => userId)),
     };
 };
 
@@ -382,7 +392,9 @@ const runFounderOffer = async (
     context: IOnboardingNurtureContext,
     now: Date,
 ): Promise<IOnboardingNurtureCounters['founderOffer']> => {
-    const counters: IOnboardingNurtureCounters['founderOffer'] = { ...emptyMessageCounters(), skippedSoldOut: false, skippedEntitled: 0 };
+    const counters: IOnboardingNurtureCounters['founderOffer'] = {
+        ...emptyMessageCounters(), skippedSoldOut: false, skippedEntitled: 0, skippedNoStore: 0,
+    };
     // The Founder Pass also stops selling on a fixed date (#3275). GET /habits/lifetime reports
     // `isSoldOut` from then on, so a push after it would open an offer nobody can buy.
     if (!isFounderPassOnSale(now.getTime())) {
@@ -414,7 +426,7 @@ const runFounderOffer = async (
         }
         return true;
     });
-    const { preferencesByUserId, withDevice } = await loadPushReach(context.brandVariation, eligible.map((c) => c.userId));
+    const { preferencesByUserId, withDevice, onIos } = await loadPushReach(context.brandVariation, eligible.map((c) => c.userId));
 
     // eslint-disable-next-line no-restricted-syntax
     for (const candidate of eligible) {
@@ -425,6 +437,14 @@ const runFounderOffer = async (
                 || preferences.settingsPushHabitReminders === false
                 || candidate.settingsPushMarketing === false) {
                 counters.noChannel += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
+            // Nothing is for sale on iOS yet (#3223), and App Review rejects a push that sells through
+            // Google Play. Not claimed, so someone who moves to Android can still get the offer.
+            if (onIos.has(candidate.userId)) {
+                counters.skippedNoStore += 1;
                 // eslint-disable-next-line no-continue
                 continue;
             }
@@ -608,7 +628,9 @@ export const runOnboardingNurturePass = async (
         seatReminders: await runSeatReminders(context, now, names)
             .catch(failed('the onboarding seat reminders failed')),
         founderOffer: await runFounderOffer(queuePush, context, now)
-            .catch((err: any) => ({ ...failed('the onboarding founder offer failed')(err), skippedSoldOut: false, skippedEntitled: 0 })),
+            .catch((err: any) => ({
+                ...failed('the onboarding founder offer failed')(err), skippedSoldOut: false, skippedEntitled: 0, skippedNoStore: 0,
+            })),
         newYearPact: await runNewYearPact(queuePush, context, now)
             .catch((err: any) => ({ ...failed('the new year pact push failed')(err), missedWindow: 0 })),
     };

@@ -29,6 +29,9 @@ export const createUserValidation = [
         .isLength({ min: 8 }),
     // Short-lived proof of phone ownership minted by POST /v1/phone/register/verify.
     body('phoneVerificationToken').optional().isString(),
+    // Asks for the session in the response. users-service honours it only beside a valid token above.
+    body('shouldStartSession').optional().isBoolean(),
+    body('rememberMe').optional().isBoolean(),
     // Birthdate is optional at the API boundary because SSO providers do not return it
     // (those users are prompted later). When supplied it must meet the minimum signup age.
     body('settingsBirthdate')

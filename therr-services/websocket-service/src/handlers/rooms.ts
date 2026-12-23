@@ -62,7 +62,6 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         data: {
             forumId: data.roomId,
             message: dbMessage,
-            isUnread: false, // TODO: RSERV-36 - derive from frontend message
             isAnnouncement: true,
         },
     }, socket, decodedAuthenticationToken).then(({ data: createdMessage }) => {

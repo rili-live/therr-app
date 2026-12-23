@@ -7,6 +7,7 @@ import {
     MantineButton,
     MantineInput,
 } from 'therr-react/components/mantine';
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import GoogleSignInButtonWeb from './GoogleSignInButtonWeb';
 import withTranslation from '../../wrappers/withTranslation';
 
@@ -71,8 +72,7 @@ export class LoginFormComponent extends React.Component<ILoginFormProps, ILoginF
                             this.setState({
                                 prevLoginError: error.message,
                             });
-                        } else if (error.statusCode === 403
-                            && error.message === 'One-time password has expired') {
+                        } else if (error.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
                             this.setState({
                                 prevLoginError: this.props.translate(
                                     'components.loginForm.oneTimePasswordExpired',

@@ -6,6 +6,8 @@ import MapView from 'react-native-maps';
 import { bindActionCreators } from 'redux';
 import Toast from 'react-native-toast-message';
 import { showToast } from '../../utilities/toasts';
+import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
+import pickImage from '../../utilities/pickImage';
 import { MapsService, UsersService, PushNotificationsService } from 'therr-react/services';
 import { AccessCheckType, IMapState as IMapReduxState, IUserState } from 'therr-react/types';
 import { IAreaType } from 'therr-js-utilities/types';
@@ -15,7 +17,6 @@ import { AccessLevels, Location } from 'therr-js-utilities/constants';
 import Geolocation from 'react-native-geolocation-service';
 import EarthLoader from '../../components/Loaders/EarthLoader';
 import { distanceTo } from 'geolocation-utils';
-import ImageCropPicker from 'react-native-image-crop-picker';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { GOOGLE_APIS_ANDROID_KEY, GOOGLE_APIS_IOS_KEY } from 'react-native-dotenv';
 import { BottomSheetMethods } from '@gorhom/bottom-sheet/lib/typescript/types';
@@ -56,7 +57,7 @@ import { buildStyles as buildSearchStyles } from '../../styles/modal/typeAhead';
 import requestLocationServiceActivation from '../../utilities/requestLocationServiceActivation';
 import {
     requestOSMapPermissions,
-    requestOSCameraPermissions,
+    isLocationPermissionBlocked,
     isLocationPermissionGranted,
     checkAndroidPermission,
 } from '../../utilities/requestOSPermissions';
@@ -246,7 +247,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
 
     private bottomSheetRef: React.RefObject<BottomSheetMethods> | undefined;
     private scrollAnimationRef;
-    private localeShort = 'en-US'; // TODO: Derive from user locale
     private initialAuthorFilters;
     private initialCategoryFilters;
     private initialVisibilityFilters;
@@ -451,7 +451,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             setSearchDropdownVisibility(false);
 
             if (inScopeRoute?.params?.shouldInitiateLocation) {
-                this.handleGpsRecenterPress();
+                this.handleGpsRecenterPress(true);
             } else if (inScopeRoute?.params?.shouldShowPreview &&
                 ((map?.latitude && map?.longitude) || (location?.user?.latitude && location?.user?.longitude))) {
                 navigation.setParams({
@@ -812,8 +812,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                 });
                 return;
             }
-            // TODO: Store permissions in redux
-            const storePermissions = () => {};
 
             if (action === 'check-in') {
                 if (nearbySpaces?.length) {
@@ -962,44 +960,26 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                 return;
             }
 
-            return requestOSCameraPermissions(storePermissions).then((response) => {
-                const permissionsDenied = Object.keys(response).some((key) => {
-                    return response[key] !== 'granted';
-                });
-                const pickerOptions: any = {
-                    mediaType: 'photo',
-                    includeBase64: false,
-                    height: 4 * viewportWidth,
-                    width: 4 * viewportWidth,
-                    multiple: false,
-                    cropping: true,
-                };
-                if (!permissionsDenied) {
-                    if (action === 'camera') {
-                        return ImageCropPicker.openCamera(pickerOptions)
-                            .then((cameraResponse) => this.handleImageSelect(cameraResponse, circleCenter));
-                    } else if (action === 'upload') {
-                        return ImageCropPicker.openPicker(pickerOptions)
-                            .then((cameraResponse) => this.handleImageSelect(cameraResponse, circleCenter));
-                    } else {
-                        navigation.navigate('EditMoment', {
-                            ...circleCenter,
-                            imageDetails: {},
-                        });
-                    }
-                } else {
-                    throw new Error('permissions denied');
-                }
-            }).catch((e) => {
-                console.log(e);
-                // TODO: Handle Permissions denied
-                if (e?.message.toLowerCase().includes('cancel')) {
-                    this.handleImageSelect({
-                        didCancel: true,
-                    }, circleCenter);
-                }
-            });
+            if (action === 'camera' || action === 'upload') {
+                return pickImage({
+                    source: action,
+                    pickerOptions: {
+                        mediaType: 'photo',
+                        includeBase64: false,
+                        height: 4 * viewportWidth,
+                        width: 4 * viewportWidth,
+                        multiple: false,
+                        cropping: true,
+                    },
+                    translate: this.translate,
+                    userId: this.props.user?.details?.id,
+                }).then((imageResponse) => this.handleImageSelect(imageResponse, circleCenter));
+            }
 
+            navigation.navigate('EditMoment', {
+                ...circleCenter,
+                imageDetails: {},
+            });
         } else {
             let alertMsg = this.translate('pages.map.areaAlerts.enableMomentLocation');
             if (action === 'claim') {
@@ -1044,7 +1024,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
         this.handleGpsRecenter(coords, mapDelta, ANIMATE_TO_REGION_DURATION_FAST);
     };
 
-    handleGpsRecenterPress = () => {
+    handleGpsRecenterPress = (isAutomatic = false) => {
         const {
             location,
             map,
@@ -1120,7 +1100,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             }
 
             return requestOSMapPermissions(updateLocationPermissions).then((permissions) => {
-                // TODO: If permissions are never ask again, display instructions for user to go to app settings and allow
                 return new Promise((resolve, reject) => {
                     let extraPromise = Promise.resolve(false);
                     if (Platform.OS === 'android' && permissions[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] !== 'granted') {
@@ -1205,9 +1184,12 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                 })
                 .catch((error) => {
                     console.log('requestOSPermissionsError', error);
-                    // TODO: Display message encouraging user to turn on location permissions in settings
                     if (error === 'permissionDenied') {
                         updateLocationPermissions(perms);
+                        // Not on the automatic call, made when another screen opens the map.
+                        if (!isAutomatic && isLocationPermissionBlocked(perms)) {
+                            showPermissionSettingsToast(this.translate, 'location');
+                        }
                     }
                     // this.goToHome();
                 });
@@ -2251,7 +2233,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                                 hasNotifications={hasNotifications}
                                 handleCreate={this.handleCreate}
                                 handleMatchUp={this.handleMatchUpPress}
-                                handleGpsRecenter={this.handleGpsRecenterPress}
+                                handleGpsRecenter={() => this.handleGpsRecenterPress()}
                                 handleOpenMapFilters={this.handleOpenMapFiltersPress}
                                 toggleCreateActions={this.toggleCreateActions}
                                 toggleFollow={this.toggleMapFollow}

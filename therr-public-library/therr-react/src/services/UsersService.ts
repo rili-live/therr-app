@@ -15,7 +15,8 @@ interface ILoginCredentials {
 }
 
 interface ILogoutCredentials {
-    userName: string;
+    // Not needed: the server reads the user from the access token. Null until an SSO sign-up has a username.
+    userName?: string | null;
     // 'all' signs the user out on every device and every brand (it bumps the user's tokenVersion).
     // Omitted, logout ends only this device's session.
     scope?: 'all';
@@ -46,6 +47,10 @@ interface IRegisterCredentials {
     // Short-lived proof of phone ownership from POST /v1/phone/register/verify. When present,
     // the account is created already phone-verified and `password` may be omitted.
     phoneVerificationToken?: string;
+    // With a valid `phoneVerificationToken`, the response carries a session (`idToken`,
+    // `refreshToken`), so the new user is signed in without a second code. Ignored otherwise.
+    shouldStartSession?: boolean;
+    rememberMe?: boolean;
     // Where this signup came from — captured on first landing by
     // `utilities/attribution` and written to `main.userAcquisition`. Advisory
     // telemetry only: a malformed or absent value must never fail a

@@ -23,6 +23,8 @@ const Messages = {
                 text: directMessage.message,
                 // `createdAt` is the server's UTC text; format the raw timestamp in the reader's zone (#3411)
                 time: formatMessageTime(directMessage.createdAtUnformatted, `${directMessage.createdAt}`),
+                // Screens format this one, because only they know the reader's locale
+                createdAtUnformatted: directMessage.createdAtUnformatted,
                 reactions: Array.isArray(directMessage.reactions) ? directMessage.reactions : [],
             })),
             contextUserId: query.query,

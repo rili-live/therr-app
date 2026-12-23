@@ -240,6 +240,24 @@ describe('Notifications Handler', () => {
             expect(result.message).to.equal('zanselm5 replied to your post');
         });
 
+        [
+            ['en-us', 'Someone asked to join your pact: Read'],
+            ['es', 'Alguien pidió unirse a tu pacto: Read'],
+            ['fr-ca', "Quelqu'un a demandé à se joindre à ton pacte : Read"],
+        ].forEach(([locale, expected]) => {
+            it(`names an unnamed pact requester as someone (${locale})`, () => {
+                [{ fromUserName: '', habitName: 'Read' }, { habitName: 'Read' }].forEach((messageParams) => {
+                    const result: any = translateNotification({
+                        messageLocaleKey: 'notifications.pactJoinRequest',
+                        messageParams,
+                    }, locale);
+
+                    expect(result.message).to.equal(expected);
+                    expect(result.messageParams).to.deep.equal(messageParams);
+                });
+            });
+        });
+
         it('should interpolate {userName} for like notifications', () => {
             const mockNotification = {
                 messageLocaleKey: 'notifications.reactionLikeReceived',

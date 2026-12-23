@@ -38,6 +38,17 @@ const brandContainment = (brand: string, qualifier?: string) => (qualifier
     ));
 
 /**
+ * Leaves store-review / QA accounts (AccessLevels.TEST_ACCOUNT) out of a discovery query, so real
+ * users are never offered one as a person to connect with (docs/TEST_ACCOUNTS.md, #3073). Callers
+ * apply it only when the viewer is not a test account: two test accounts can still find each other.
+ * COALESCE because `NOT (NULL @> ...)` is NULL, which would drop every row without access levels.
+ */
+const excludeTestAccounts = () => knexBuilder.raw(
+    `NOT (COALESCE(${USERS_TABLE_NAME}."accessLevels", '[]'::jsonb) @> ?::jsonb)`,
+    [JSON.stringify([AccessLevels.TEST_ACCOUNT])],
+);
+
+/**
  * The single dialect this store writes: display format, e.g. `"+1 317-555-1234"`.
  *
  * Chosen because it is what the phone-verification flow already stored (the gateway normalizes
@@ -118,6 +129,8 @@ interface IFindUsersArgs {
     // pattern as searchUsers). Used by discovery / People-You-May-Know so niche apps do
     // not surface cross-brand accounts. Omit for brand-agnostic lookups (e.g. thought authors).
     brandVariation?: string;
+    // Set on discovery lookups made for a viewer who is not a test account (see excludeTestAccounts).
+    hideTestAccounts?: boolean;
 }
 
 interface ISearchUsersArgs {
@@ -130,6 +143,8 @@ interface ISearchUsersArgs {
     // pattern: main.users has no brand column, membership lives in the brandVariations
     // JSONB array). See docs/NICHE_APP_DATABASE_GUIDELINES.md.
     brandVariation?: string;
+    // Set for a viewer who is not a test account (see excludeTestAccounts).
+    hideTestAccounts?: boolean;
 }
 
 export interface IFindUsersByContactInfo {
@@ -280,6 +295,7 @@ export default class UsersStore {
     findUsers({
         ids,
         brandVariation,
+        hideTestAccounts,
     }: IFindUsersArgs, returning: any = ['id', 'userName', 'firstName', 'lastName', 'media', 'isSuperUser']) {
         let queryString: any = knexBuilder.select(returning).from(USERS_TABLE_NAME)
             .whereIn('id', ids || []);
@@ -288,6 +304,10 @@ export default class UsersStore {
             // Brand-scope discovery lookups so niche apps do not surface cross-brand users
             // (e.g. Habits showing pre-existing Therr accounts via People-You-May-Know).
             queryString = queryString.andWhere(brandContainment(brandVariation));
+        }
+
+        if (hideTestAccounts) {
+            queryString = queryString.andWhere(excludeTestAccounts());
         }
 
         queryString = queryString.toString();
@@ -425,6 +445,7 @@ export default class UsersStore {
             limit,
             offset,
             brandVariation,
+            hideTestAccounts,
         }: ISearchUsersArgs,
         withConnections = false,
         onlyVerified = false,
@@ -441,6 +462,10 @@ export default class UsersStore {
         if (brandVariation) {
             // Scope discovery to users enrolled in the requesting brand (see brandContainment).
             queryString = queryString.andWhere(brandContainment(brandVariation));
+        }
+
+        if (hideTestAccounts) {
+            queryString = queryString.andWhere(excludeTestAccounts());
         }
 
         if (onlyVerified) {
@@ -527,6 +552,7 @@ export default class UsersStore {
         limit,
         offset,
         brandVariation,
+        hideTestAccounts,
     }: ISearchUsersArgs, returning: any = [`${USERS_TABLE_NAME}.id`, 'userName', 'firstName', 'lastName', 'media', 'isSuperUser']) {
         const supportedSearchColumns = ['firstName', 'lastName', 'userName'];
         const MAX_LIMIT = 200;
@@ -556,6 +582,10 @@ export default class UsersStore {
             queryString = queryString.andWhere(brandContainment(brandVariation, USERS_TABLE_NAME));
         }
 
+        if (hideTestAccounts) {
+            queryString = queryString.andWhere(excludeTestAccounts());
+        }
+
         if (ids) {
             queryString = queryString.whereIn(`${USERS_TABLE_NAME}.id`, ids || []);
         }
@@ -581,6 +611,7 @@ export default class UsersStore {
         contacts: IFindUsersByContactInfo[],
         returning: any = ['id', 'email', 'phoneNumber', 'deviceMobileFirebaseToken', 'isUnclaimed', 'settingsEmailInvites', 'isSuperUser'],
         brandVariation: string | undefined = undefined,
+        hideTestAccounts = false,
     ) {
         const emails: string[] = [];
         const phoneNumbers: string[] = [];
@@ -609,6 +640,10 @@ export default class UsersStore {
             // Brand-scope contact matching so we neither suggest nor seed MIGHT_KNOW edges
             // to cross-brand accounts (e.g. a Therr-only contact surfacing inside Habits).
             queryString = queryString.andWhere(brandContainment(brandVariation));
+        }
+
+        if (hideTestAccounts) {
+            queryString = queryString.andWhere(excludeTestAccounts());
         }
 
         queryString = queryString.toString();

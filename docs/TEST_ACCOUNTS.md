@@ -38,6 +38,9 @@ The reviewer sees everything they post. Real users see none of it.
 | Open pacts | Real users never see a test account's open pact; a test account only sees other test accounts' | `PactsStore.getOpenPacts` |
 | Leaderboards (live and weekly snapshot) | Excluded | `UserLeaderboardScoresStore.applyEligibilityFilters`, `LeaderboardPeriodResultsStore.closePeriod` |
 | In-app notifications + push via `notifyUserOfUpdate` | Dropped when the recipient is not a test account | `users-service/src/utilities/notifyUserOfUpdate.ts` |
+| Likes, direct messages and accepted connections sent over the socket | Same as above: no notification or push to a real user. websocket-service forwards the token's access levels so users-service can tell | `websocket-service/src/utilities/restRequest.ts` |
+| Group message pushes | Sent only to other test accounts in the group | `users-service/src/handlers/userGroups.ts` `notifyGroupMembers` |
+| User search, people you may know, contact matching, influencer pairings | Real users never see a test account. A test account still sees everyone | `UsersStore` `excludeTestAccounts` |
 
 Test accounts can still see and notify **each other**, so a two-device review works.
 
@@ -72,14 +75,15 @@ every 6 hours. Each tick:
    they were flagged).
 3. **Purge**: only with `TEST_ACCOUNT_CLEANUP_ENABLED=true`. Deletes thoughts, moments, events,
    forums (their messages cascade), forum messages and the direct messages the account *sent*,
-   for anything older than `TEST_ACCOUNT_CONTENT_RETENTION_HOURS` (default 48, minimum 1).
+   for anything older than `TEST_ACCOUNT_CONTENT_RETENTION_HOURS` (default 48, minimum 1). Also
+   deletes its reactions on moments, spaces, events and thoughts, once untouched for that long.
    Spaces are only hidden, never deleted, because other users' moments and incentives can hang
    off them.
 
 The account itself is never deleted, and nor are its habits, pacts or check-ins (only it and
 its pact partners can see those). The super admin is never cleaned up, even if flagged. Steps 2
-and 3 go to the internal `DELETE /test-account-content` endpoint on maps-service and
-messages-service, which refuses any user whose forwarded access levels lack the flag.
+and 3 go to the internal `DELETE /test-account-content` endpoint on maps-service,
+messages-service and reactions-service, which refuses any user whose forwarded access levels lack the flag.
 
 Logs: `Test account content cleaned up` (per service, with counts) and `Test account cleanup
 failed`.
@@ -93,13 +97,14 @@ connection-request pushes. `dispatchPactInvitation` returns `undeliverableReason
 before choosing a channel, and contact invites (`handlers/userConnections.ts`) skip the email and
 SMS to people who are not on the app. Test accounts still reach each other.
 
+Blocked (2026-12-22): notifications from likes, direct messages and accepted connections sent over
+the socket; group message pushes; the test profile in search and suggestions; reactions, which the worker now purges.
+
 A test account can still reach a real user through these. Each needs a block-or-purge decision:
 
 - **Connection requests**: the pending row still lands in the real user's list (no push)
-- **Direct messages**: delivered live; purged only after the retention window
-- **Likes / super-likes**: counts and like notifications (websocket-service, reactions-service);
-  test reactions are never purged
-- **User search and suggestions**: still list the test profile
+- **Direct messages**: the message itself is delivered live (no push); purged after the retention window
+- **Likes / super-likes**: still add to the count on real content until the worker purges them
 - **Space claims, space requests and corrections**: land in the admin queue. Reject anything
   from the review account.
 - **Integrated (social-import) moments**: forced public

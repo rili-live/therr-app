@@ -220,6 +220,7 @@
       "bodyWithStreak": "Ta série de {streakCount} jours te suit. Lance {durationDays} jours de plus en un toucher."
     },
     "pactJoinRequested": {
+      "unknownRequester": "Quelqu'un",
       "title": "Nouvelle demande pour ton pacte",
       "body": "{userName} a demandé à se joindre à ton pacte {habitName}. Ouvre le pacte pour accepter ou refuser."
     },
@@ -234,8 +235,8 @@
       "titleBuddyMatched": "Tu as un partenaire de pacte",
       "bodyBuddyMatched": "{userName} vient aussi de commencer {habitName}, et vous êtes jumelés. Dis-lui bonjour dans le clavardage du pacte et fais ton suivi aujourd'hui.",
       "titleAwaitingCapacity": "Demande acceptée — il reste une étape",
-      "bodyAwaitingCapacity": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as atteint ta limite d'habitudes gratuites : passe à la version supérieure ou archive une habitude, puis accepte l'invitation pour te joindre.",
-      "bodyAwaitingCapacityStartLimit": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as utilisé tes débuts d'habitudes gratuits pour l'instant : passe à la version supérieure, puis accepte l'invitation pour te joindre."
+      "bodyAwaitingCapacity": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as atteint ta limite d'habitudes gratuites : archive une habitude, puis accepte l'invitation pour te joindre.",
+      "bodyAwaitingCapacityStartLimit": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as utilisé tes débuts d'habitudes gratuits pour l'instant. Ton invitation est conservée : ouvre-la pour voir comment te joindre."
     },
     "openPactSuggestion": {
       "title": "Toujours en attente d'un partenaire?",

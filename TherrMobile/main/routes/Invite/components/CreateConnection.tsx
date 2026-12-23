@@ -23,6 +23,7 @@ import spacingStyles from '../../../styles/layouts/spacing';
 import { DEFAULT_FIRSTNAME, DEFAULT_LASTNAME } from '../../../constants';
 import OrDivider from '../../../components/Input/OrDivider';
 import { synceMobileContacts } from '../../../utilities/contacts';
+import { showPermissionSettingsToast } from '../../../utilities/permissionSettings';
 
 interface ICreateConnectionDispatchProps {
     createUserConnection: Function;
@@ -311,6 +312,10 @@ class CreateConnection extends React.Component<ICreateConnectionProps, ICreateCo
             });
         }).catch((err) => {
             console.log('Sync contacts error:', err);
+            if (err?.isDeniedByOS) {
+                showPermissionSettingsToast(this.translate, 'contacts');
+                return;
+            }
             this.setState({
                 prevConnReqError: this.translate(
                     err?.message === 'permissions-denied'

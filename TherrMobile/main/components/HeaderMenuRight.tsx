@@ -161,7 +161,10 @@ export const DrawerOverlay: React.FC<IDrawerOverlayProps> = ({
 
                     return (
                         <Animated.View style={[{ flex: 1 }, backdropStyle]}>
-                            <Pressable onPress={onRequestClose} style={overlayStyle}>
+                            {/* Neither wrapper may be an accessibility element: on iOS it would swallow
+                                the whole menu, leaving VoiceOver one unlabelled item that opens whichever
+                                row sits at its center. */}
+                            <Pressable accessible={false} onPress={onRequestClose} style={overlayStyle}>
                                 <Animated.View
                                     style={[
                                         drawerContainerStyle,
@@ -169,7 +172,11 @@ export const DrawerOverlay: React.FC<IDrawerOverlayProps> = ({
                                         drawerStyle,
                                     ]}
                                 >
-                                    <Pressable style={drawerBodyStyle} onPress={() => { /* Prevent dismissal when tapping inside */ }}>
+                                    <Pressable
+                                        accessible={false}
+                                        style={drawerBodyStyle}
+                                        onPress={() => { /* Prevent dismissal when tapping inside */ }}
+                                    >
                                         {children}
                                     </Pressable>
                                 </Animated.View>

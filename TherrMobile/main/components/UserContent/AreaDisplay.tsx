@@ -231,7 +231,7 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
     };
 
     renderEventCard = ({ item: event }: { item: any }) => {
-        const { goToViewEvent, isDarkMode, theme } = this.props;
+        const { goToViewEvent, isDarkMode, theme, translate } = this.props;
         const onViewEvent = () => {
             if (goToViewEvent) {
                 goToViewEvent(event);
@@ -240,8 +240,8 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
         const eventMedia = event.medias?.length > 0
             ? getUserContentUri(event.medias[0], scrollerCardWidth, scrollerCardWidth)
             : undefined;
-        const start = formatDate(event.scheduleStartAt, 'short');
-        const stop = formatDate(event.scheduleStopAt, 'short');
+        const start = formatDate(event.scheduleStartAt, translate, 'short');
+        const stop = formatDate(event.scheduleStopAt, translate, 'short');
 
         return (
             <AreaScrollerCard
@@ -252,8 +252,8 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
                 areaType="events"
                 title={event?.notificationMsg}
                 metaLines={[
-                    start.date && `${start.date} • ${formatDate(event.scheduleStartAt).time}`,
-                    stop.date && `${stop.date} • ${formatDate(event.scheduleStopAt).time}`,
+                    start.date && `${start.date} • ${start.time}`,
+                    stop.date && `${stop.date} • ${stop.time}`,
                 ]}
                 onPress={onViewEvent}
                 isDarkMode={isDarkMode}
@@ -385,8 +385,10 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
         } = this.props;
         const { isLiked, isBookmarked, likeCount } = this.state;
 
-        const dateTime = formatDate(area.createdAt);
+        const dateTime = formatDate(area.createdAt, translate);
         const dateStr = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
+        const eventStart = formatDate(area.scheduleStartAt, translate, 'short');
+        const eventStop = formatDate(area.scheduleStopAt, translate, 'short');
         const mediaPadding = areaMediaPadding || 0;
         const likeColor = isLiked ? theme.colors.accentRed : (isDarkMode ? theme.colors.textWhite : theme.colors.tertiary);
         const shouldDisplayRewardsBanner = area.featuredIncentiveRewardValue
@@ -665,8 +667,7 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
                                 style={themeViewArea.styles.bannerTitleIcon}
                             />
                             <Text numberOfLines={1} style={themeViewArea.styles.bannerTitleText}>
-                                {/* eslint-disable-next-line max-len */}
-                                {formatDate(area.scheduleStartAt, 'short').date} {formatDate(area.scheduleStartAt).time} - {formatDate(area.scheduleStopAt, 'short').date} {formatDate(area.scheduleStopAt).time}
+                                {eventStart.date} {eventStart.time} - {eventStop.date} {eventStop.time}
                             </Text>
                         </View>
                     </View>
