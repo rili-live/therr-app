@@ -50,7 +50,7 @@ const ACCOUNT_TYPE_LABEL_KEYS: { [key in PhoneAccountType]: string } = {
 
 interface IPhoneSignupFormProps {
     register: Function;
-    onSuccess: (args: { email: string; phoneNumber: string; password?: string }) => void;
+    onSuccess: (args: { email: string; phoneNumber: string; password?: string; isSignedIn?: boolean }) => void;
     onSwitchToEmailSignup: () => void;
     onSwitchToSignIn: () => void;
     /**
@@ -343,6 +343,10 @@ export class PhoneSignupFormComponent extends React.Component<
                 password: password || undefined,
                 phoneNumber,
                 phoneVerificationToken,
+                // The number was verified a moment ago, so ask for the session with the account
+                // instead of a second SMS code at Login (#3012).
+                shouldStartSession: true,
+                rememberMe: true,
                 settingsBirthdate,
                 settingsLocale: this.props.userSettings?.locale || 'en-us',
                 // Omitted unless the picker was shown; a first account on a number keeps
@@ -357,7 +361,12 @@ export class PhoneSignupFormComponent extends React.Component<
                 // anything malformed rather than failing the signup.
                 userAcquisition: userAcquisition || undefined,
             })
-            .then(() => this.props.onSuccess({ email: email.trim(), phoneNumber, password: password || undefined }))
+            .then((result: any) => this.props.onSuccess({
+                email: email.trim(),
+                phoneNumber,
+                password: password || undefined,
+                isSignedIn: !!result?.isSignedIn,
+            }))
             // Shared with the e-mail sign-up form, so the two paths cannot drift. It maps
             // TOO_MANY_ACCOUNTS (the number filled its last slot between verification and
             // submit) and USER_EXISTS to real copy, and everything else to a message rather
