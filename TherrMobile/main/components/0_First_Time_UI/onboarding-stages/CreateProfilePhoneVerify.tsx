@@ -16,8 +16,8 @@ interface ICreateProfilePhoneVerifyProps {
     isFormDisabled: boolean | undefined;
     onInputChange: Function;
     onSubmit: (() => void) | undefined;
-    /** The code was accepted for this number. Must not reject. */
-    onVerified: (phoneNumber: string) => Promise<void>;
+    /** The code was accepted for this number. */
+    onVerified: (phoneNumber: string) => void;
     translate: Function;
     theme: {
         colors: ITherrThemeColors;
@@ -147,7 +147,7 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 showToast.success({
                     text1: translate('alertTitles.phoneVerifiedSuccess'),
                 });
-                return onVerified(phoneNumber);
+                onVerified(phoneNumber);
             })
             .catch((error) => {
                 if (

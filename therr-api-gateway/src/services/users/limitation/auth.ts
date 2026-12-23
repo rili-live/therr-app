@@ -35,37 +35,23 @@ const loginAttemptLimiter = RateLimit({
     }),
 });
 
-const buildRateLimiter = (msg, count = 1, minutes = 1) => RateLimit({
+const getIpKey = (req) => req.ip;
+
+// `x-userid` is read off the request, where `authenticate` puts it from the token. The header of the
+// same name is set by the client, so keying on it would let a caller pick a fresh bucket every time.
+const getUserOrIpKey = (req) => req['x-userid'] || req.ip;
+
+const buildRateLimiter = (msg, count = 1, minutes = 1, getCallerKey: (req) => string = getIpKey) => RateLimit({
     store: createRateLimiterRedisStore(`auth:${count}/${minutes}m`),
     windowMs: minutes * 60 * 1000, // 1 minutes
-    max: process.env.NODE_ENV !== 'development' ? count : 25, // limit each IP to x requests per windowMs
+    max: process.env.NODE_ENV !== 'development' ? count : Math.max(count, 25), // limit each caller to x requests per windowMs
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
     statusCode: limitReachedStatusCode,
-    keyGenerator: (req) => `${req.method}${req.path}${req.ip}`,
+    keyGenerator: (req) => `${req.method}${req.path}${getCallerKey(req)}`,
     handler: (req, res) => handleHttpError({
         res,
         message: msg,
-        statusCode: limitReachedStatusCode,
-    }),
-});
-
-// Contact lookup (#3632). The app sends one request per 500 contacts, all at once and up to 20 of them,
-// so this fits a full address book plus two retries. Keyed by the signed-in user, so people behind one
-// carrier IP do not use up each other's lookups. It stays capped because the route answers whether a
-// phone number or email has an account.
-const findPeopleLimiter = RateLimit({
-    store: createRateLimiterRedisStore('find-people'),
-    windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 60, // the same in development, where the shared limit of 25 would refuse a second full sync
-    standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-    legacyHeaders: false, // Disable the `X-RateLimit-*` headers
-    statusCode: limitReachedStatusCode,
-    // `authenticate` sets x-userid on the request itself. The header is client-supplied, so it is never read here.
-    keyGenerator: (req) => `${req['x-userid'] || req.ip}`,
-    handler: (req, res) => handleHttpError({
-        res,
-        message: findPeopleLimitReachedMessage,
         statusCode: limitReachedStatusCode,
     }),
 });
@@ -77,7 +63,12 @@ const refreshTokenLimiter = buildRateLimiter(refreshTokenLimitReachedMessage, 30
 const feedbackAttemptLimiter = buildRateLimiter(feedbackLimitReachedMessage);
 const rewardRequestAttemptLimiter = buildRateLimiter(rewardRequestLimitReachedMessage, 1, 3);
 const userConnectionLimiter = buildRateLimiter(userConnectionLimitReachedMessage, 10, 60); // 10 requests per hour (60 minutes)
-const multiInviteLimiter = buildRateLimiter(multiInviteLimitReachedMessage, 1, 5);
+// The contact list has an Invite button per row, so one person sends several of these in a row.
+const multiInviteLimiter = buildRateLimiter(multiInviteLimitReachedMessage, 5, 5); // 5 requests per 5 minutes
+// Contact lookup (#3632). The app sends one request per 500 contacts, all at once, for up to 10,000
+// contacts: 20 per tap. This leaves room for a few retries. It stays capped because the route
+// answers whether a phone number or email has an account.
+const findPeopleLimiter = buildRateLimiter(findPeopleLimitReachedMessage, 60, 15, getUserOrIpKey); // 60 per 15 minutes per user
 const subscribeAttemptLimiter = buildRateLimiter(subscribeLimitReachedMessage);
 const unsubscribeAttemptLimiter = buildRateLimiter(unsubscribeLimitReachedMessage, 3, 60);
 // iOS dialog opens (#3542): public and unauthenticated, so capped per IP to keep one visitor (or a

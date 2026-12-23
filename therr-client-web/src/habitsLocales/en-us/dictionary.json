@@ -372,6 +372,8 @@
       "errorForgotSend": "We could not send that just now. Try again in a moment.",
       "errorMissing": "Enter your email and password to sign in.",
       "errorCredentials": "Incorrect email or password.",
+      "errorOneTimeExpired": "That one-time password has expired. Tap “Forgot your password?” below to get a new one.",
+      "errorServer": "We could not sign you in just now. Try again in a moment.",
       "errorNetwork": "Network error. Try again in a moment."
     },
     "verifyAccount": {

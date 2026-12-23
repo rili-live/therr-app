@@ -6,6 +6,7 @@ import { mount, ReactWrapper } from 'enzyme';
 import { act } from 'react-test-renderer';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import { LoginFormComponent } from '../LoginForm';
 
 const mountWithProviders = (component: React.ReactElement) => mount(
@@ -258,5 +259,35 @@ describe('LoginForm', () => {
         const hrefs = links.map((l) => l.prop('href'));
         expect(hrefs).toContain('/register');
         expect(hrefs).toContain('/reset-password');
+    });
+});
+
+/** Submits the form against a rejected login and returns the error it shows. */
+const failWith = async (error: any): Promise<string> => {
+    const form = new LoginFormComponent({
+        login: () => Promise.reject(error),
+        translate: (key: string) => key,
+    });
+    form.state = { ...form.state, inputs: { userName: 'maya', password: 'one-time' } };
+    form.setState = ((update: any) => { form.state = { ...form.state, ...update }; }) as React.Component['setState'];
+
+    form.onSubmit({ preventDefault: () => undefined, target: { id: 'login_button' }, currentTarget: {} });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+    return form.state.prevLoginError;
+};
+
+describe('LoginForm: expired one-time password (#3629)', () => {
+    // The API translates its message, so matching on the English text missed Spanish and French users.
+    it('says so whatever language the API answered in', async () => {
+        expect(await failWith({
+            statusCode: 403,
+            errorCode: ErrorCodes.ONE_TIME_PASSWORD_EXPIRED,
+            message: 'La contraseña de un solo uso ha expirado',
+        })).toBe('components.loginForm.oneTimePasswordExpired');
+    });
+
+    it('keeps the generic message for any other 403', async () => {
+        expect(await failWith({ statusCode: 403, message: 'Forbidden' })).toBe('components.loginForm.backendErrorMessage');
     });
 });

@@ -177,7 +177,7 @@ describe('SuggestEditModal', () => {
         expect(renderedText(component)).toContain(copy.appliedMessage);
     });
 
-    // Rejections below have the shape main/interceptors.ts produces: the response body itself.
+    // These reject with the response body, which is what `interceptors.ts` hands to callers.
     it('translates a server rejection code rather than showing it raw', async () => {
         mockSubmitSpaceCorrection.mockRejectedValue({
             statusCode: 400, message: 'INVALID_VALUE:INVALID_PHONE',

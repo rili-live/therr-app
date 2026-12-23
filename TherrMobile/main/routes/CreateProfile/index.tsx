@@ -32,13 +32,11 @@ import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { getUserImageUri } from '../../utilities/content';
 import { synceMobileContacts } from '../../utilities/contacts';
 import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
-import refreshSession from '../../utilities/refreshSession';
 import { markContactsSkipped, markContactsSynced, markInterestsSelected } from '../../utilities/profileCompletion';
 
 const verifyPhoneLoader = require('../../assets/verify-phone-shield.json');
 
 interface ICreateProfileDispatchProps {
-    refreshSession: Function;
     updateUser: Function;
     updateUserInterests: Function;
 }
@@ -87,7 +85,6 @@ const mapStateToProps = (state) => ({
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
-    refreshSession,
     updateUser: UsersActions.update,
     updateUserInterests: UsersActions.updateUserInterests,
 }, dispatch);
@@ -259,16 +256,6 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                 });
             });
     };
-
-    /**
-     * The access token lists what the user may do and is only re-issued on a refresh, so without
-     * one the phone-gated action that sent them here (inviting contacts) would keep answering 403
-     * for up to a week after they verified (#3633). A failed refresh is not worth stopping for:
-     * the phone is verified, and the next refresh picks it up.
-     */
-    onPhoneVerified = (verifiedPhoneNumber: string) => this.props.refreshSession()
-        .catch((err) => console.log('Session refresh after phone verification failed:', err?.message))
-        .then(() => this.onSubmit('phone', false, verifiedPhoneNumber));
 
     onSubmit = (stage: StageType, shouldSkipAdvance: boolean = false, verifiedPhoneNumber?: string) => {
         const { isPhoneNumberValid } = this.state;
@@ -724,7 +711,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                                     isFormDisabled={this.isFormPhoneDisabled()}
                                     onInputChange={this.onPhoneInputChange}
                                     onSubmit={() => this.onSubmit(stage)}
-                                    onVerified={this.onPhoneVerified}
+                                    onVerified={(verifiedPhoneNumber) => this.onSubmit(stage, false, verifiedPhoneNumber)}
                                     translate={this.translate}
                                     theme={this.theme}
                                     themeAlerts={this.themeAlerts}

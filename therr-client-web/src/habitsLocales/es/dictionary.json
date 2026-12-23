@@ -372,6 +372,8 @@
       "errorForgotSend": "No pudimos enviarla en este momento. Inténtalo de nuevo en un momento.",
       "errorMissing": "Escribe tu correo y tu contraseña para iniciar sesión.",
       "errorCredentials": "El correo o la contraseña no son correctos.",
+      "errorOneTimeExpired": "Esa contraseña de un solo uso ya venció. Toca “¿Olvidaste tu contraseña?” abajo para recibir una nueva.",
+      "errorServer": "No pudimos iniciar tu sesión en este momento. Inténtalo de nuevo en un momento.",
       "errorNetwork": "Error de conexión. Inténtalo de nuevo en un momento."
     },
     "verifyAccount": {

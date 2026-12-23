@@ -291,7 +291,7 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
 
     it('CreateProfilePhoneVerify phone-entry and verification-code buttons use the primary height', async () => {
         const ref = React.createRef<any>();
-        const onVerified = jest.fn().mockResolvedValue(undefined);
+        const onVerified = jest.fn();
         const component = renderWithStore(
             <CreateProfilePhoneVerify
                 ref={ref}

@@ -479,8 +479,9 @@ usersServiceRouter.post('/users/connections', userConnectionLimiter, createUserC
 // EMAIL_VERIFIED with just a username), gate bulk invites on MOBILE_VERIFIED so
 // only phone-verified accounts can fan out invitations. Single connection
 // requests (/users/connections) remain ungated as a core social action.
-// The limiter runs after the gate: a refused attempt must not use up the one invite allowed per
-// 5 minutes, or someone who verifies their phone and retries straight away gets a 429 (#3633).
+//
+// `authorize` runs before the limiter so a refusal for an unverified phone does not use up an invite:
+// someone who verifies and retries straight away must not be met with a 429 (#3633).
 usersServiceRouter.post('/users/connections/multi-invite', authorize(
     {
         type: AccessCheckType.ALL,
