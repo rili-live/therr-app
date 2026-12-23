@@ -1,4 +1,5 @@
 import { PactsService } from 'therr-react/services';
+import { readApiError } from './apiErrorMessage';
 
 /**
  * Whether the API this build talks to supports open pacts.
@@ -51,7 +52,7 @@ export const checkOpenPactsSupported = (knownPacts: Array<IPactLike | null | und
             .catch((error: any) => {
                 // An older server routes `/habits/pacts/open` to `/habits/pacts/:id` and answers with
                 // an error. Any HTTP answer is a verdict; no answer at all (offline) is not.
-                if (error?.response) {
+                if (readApiError(error).status) {
                     isSupported = false;
                 }
                 return false;

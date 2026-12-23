@@ -1069,7 +1069,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 settle();
                 // CREATE_CHECKIN upserts by (habit, day), so this restores the row as it was.
                 markCheckinOptimistic?.(checkin);
-                const reason = err?.response?.data?.reason;
+                const reason = readApiError(err).body?.reason;
                 showToast.error({
                     text1: this.translate('pages.habits.doneRow.undoFailedTitle'),
                     text2: this.translate(reason === 'undoWindowClosed'

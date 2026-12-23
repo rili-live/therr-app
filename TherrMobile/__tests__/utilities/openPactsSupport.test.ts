@@ -59,7 +59,7 @@ describe('openPactsSupport', () => {
         });
 
         it('hides open pacts from an older server that answers the probe with an error', async () => {
-            mockGetOpenPacts.mockRejectedValue({ response: { status: 500 } });
+            mockGetOpenPacts.mockRejectedValue({ statusCode: 500, message: 'SQL:PACTS_ROUTES:ERROR' });
 
             await expect(checkOpenPactsSupported()).resolves.toBe(false);
             await expect(checkOpenPactsSupported()).resolves.toBe(false);
