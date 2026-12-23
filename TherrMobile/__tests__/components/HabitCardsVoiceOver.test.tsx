@@ -104,6 +104,23 @@ describe('habit cards with VoiceOver', () => {
         expect(findHidden(component)).toEqual([]);
     });
 
+    it('lets TalkBack read the streak and paused text on HabitCard, which a label would hide', () => {
+        const original = Platform.OS;
+        (Platform as any).OS = 'android';
+        try {
+            const component = render(
+                <HabitCard habitGoal={goal} onPress={jest.fn()} onCheckin={jest.fn()} themeHabits={themeHabits} translate={translate} />,
+            );
+            const labels = component.root
+                .findAll((node: any) => typeof node.type === 'string' && node.props?.accessibilityLabel)
+                .map((node: any) => node.props.accessibilityLabel);
+
+            expect(labels.filter((label: string) => label.startsWith('Drink water'))).toEqual([]);
+        } finally {
+            (Platform as any).OS = original;
+        }
+    });
+
     it('keeps the label on the card itself on Android, which reads nested buttons', () => {
         const original = Platform.OS;
         (Platform as any).OS = 'android';
