@@ -25,6 +25,7 @@ import { getStatusText } from '../../components/Habits/PactCard';
 import {
     isPactRenewable, canManagePactMembers, canRemovePactMember, getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
+import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
 import getConfig from '../../utilities/getConfig';
 import { pactShowsOpenPactSupport } from '../../utilities/openPactsSupport';
@@ -105,6 +106,7 @@ interface IPactDetailState {
     buddyRequest: IPactBuddyRequest | null;
     isBuddyCancelling: boolean;
     isOpenSaving: boolean;
+    isLinkLoading: boolean;
     answeringRequestId: string | null;
     /**
      * When the chat was last opened from here (ms). Hides the unread badge the pact still carries
@@ -167,6 +169,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             buddyRequest: null,
             isBuddyCancelling: false,
             isOpenSaving: false,
+            isLinkLoading: false,
             answeringRequestId: null,
             chatOpenedAt: null,
             rejoinRequest: 'idle',
@@ -745,6 +748,37 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         });
     };
 
+    /** Shares the link that puts the first friend to open it into this pact (#3009). */
+    handleShareLink = (pact: IPact) => {
+        const { user } = this.props;
+
+        this.setState({ isLinkLoading: true });
+
+        return sharePactLink({
+            pactId: pact.id,
+            habitName: pact.habitGoalName,
+            locale: user.settings?.locale || 'en-us',
+            translate: this.translate,
+        })
+            .then((isShared) => {
+                if (isShared) {
+                    logAppEvent('habit_invite_sent', {
+                        userId: user.details?.id,
+                        partnerCount: 1,
+                        via: 'link',
+                    });
+                }
+            })
+            .catch((error) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.linkInvite.linkError'),
+                });
+            })
+            .finally(() => this.setState({ isLinkLoading: false }));
+    };
+
     /**
      * Re-commit for another cycle of the same length. See
      * `Dashboard.handleRenewPact` for why the duration is not asked for and why
@@ -1113,6 +1147,24 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         )}
                         title={this.translate('pages.pacts.addMembers')}
                         onPress={() => this.goToAddMembers(pact)}
+                    />
+                )}
+                {canManageMembers && hasSeatForPactLink(pact) && (
+                    <Button
+                        buttonStyle={[this.themeButtons.styles.btnClear, { marginTop: 12 }]}
+                        titleStyle={this.themeButtons.styles.btnTitleBlack}
+                        icon={(
+                            <MaterialIcon
+                                name="link"
+                                size={20}
+                                color={this.themeHabits.colors.primary3}
+                                style={{ marginRight: 8 }}
+                            />
+                        )}
+                        title={this.translate('pages.pacts.outgoing.shareInviteButton')}
+                        onPress={() => this.handleShareLink(pact)}
+                        loading={this.state.isLinkLoading}
+                        disabled={this.state.isLinkLoading}
                     />
                 )}
             </View>

@@ -1,6 +1,6 @@
 import { it, describe, expect } from '@jest/globals';
 import { IPact } from 'therr-react/types';
-import isPactInviteAwaitingResponse, { getSentInviteState, isOpenPactAwaitingPartners } from '../../main/utilities/pactInviteState';
+import isPactInviteAwaitingResponse, { getSentInviteState, isOpenPactAwaitingPartners, isPactWithoutInvitee } from '../../main/utilities/pactInviteState';
 
 /**
  * Pact invite response-gating regression tests.
@@ -226,5 +226,26 @@ describe('isOpenPactAwaitingPartners', () => {
         expect(isOpenPactAwaitingPartners(buildPact({ isOpen: false }))).toBe(false);
         expect(isOpenPactAwaitingPartners(buildPact({ isOpen: true, status: 'active' }))).toBe(false);
         expect(isOpenPactAwaitingPartners(undefined)).toBe(false);
+    });
+});
+
+describe('isPactWithoutInvitee', () => {
+    const creator: any = { userId: 'me', role: 'creator', status: 'active' };
+    const pact = (overrides: any = {}): any => ({ id: 'p', status: 'pending', creatorUserId: 'me', members: [creator], ...overrides });
+
+    it('is true for a pending pact holding only its creator', () => {
+        expect(isPactWithoutInvitee(pact())).toBe(true);
+        expect(isPactWithoutInvitee(pact({ members: [creator, { userId: 'sam', role: 'partner', status: 'removed' }] }))).toBe(true);
+    });
+
+    it('is false once anyone is invited, or once the pact is running', () => {
+        expect(isPactWithoutInvitee(pact({ members: [creator, { userId: 'sam', role: 'partner', status: 'pending' }] }))).toBe(false);
+        expect(isPactWithoutInvitee(pact({ partnerUserId: 'sam' }))).toBe(false);
+        expect(isPactWithoutInvitee(pact({ status: 'active' }))).toBe(false);
+    });
+
+    it('is false while the member rows have not loaded', () => {
+        expect(isPactWithoutInvitee(pact({ members: undefined }))).toBe(false);
+        expect(isPactWithoutInvitee(undefined)).toBe(false);
     });
 });

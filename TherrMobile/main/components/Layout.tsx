@@ -110,7 +110,9 @@ import background1 from '../assets/landing-jungle.webp';
 import background2 from '../assets/landing-tree.webp';
 import background3 from '../assets/landing-chameleon.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
-import { drainPendingPactClaim, PENDING_PACT_CLAIM_TOKEN_KEY, shouldDrainPendingPactClaim } from '../utilities/pendingPactClaim';
+import {
+    drainPendingPactClaim, isFirstJoinByClaim, PENDING_PACT_CLAIM_TOKEN_KEY, shouldDrainPendingPactClaim,
+} from '../utilities/pendingPactClaim';
 import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilities/brandLandingRoute';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
@@ -436,7 +438,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         if (shouldDrainPendingPactClaim(prevProps.user, user)) {
             drainPendingPactClaim(
                 AsyncStorage,
-                (token) => axios.post('/users-service/habits/pacts/claim', { token }),
+                this.claimPact,
             ).then((isClaimed) => {
                 if (isClaimed) {
                     // Refresh active pacts so PactOnboardingGuard lifts immediately. Without
@@ -615,6 +617,16 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             this.handleAppUniversalLinkURL(inviteUrl);
         }
     });
+
+    /** Redeems a /claim-pact/<token> link, and counts it when it is how this user joined the pact. */
+    claimPact = (token: string) => axios.post('/users-service/habits/pacts/claim', { token })
+        .then((response) => {
+            const userId = this.props.user?.details?.id;
+            if (isFirstJoinByClaim(response?.data, userId)) {
+                logAppEvent('habit_pact_accept', { userId, source: 'claim-link' });
+            }
+            return response;
+        });
 
     /**
      * Open a challenge link (habits.therr.com/c/<token>) that arrived before the app could show it:
@@ -2518,7 +2530,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             const claimToken = (url.match(claimPactRegex) || [])[1];
             if (claimToken) {
                 if (isUserLoggedIn && !isUserMissingProps) {
-                    axios.post('/users-service/habits/pacts/claim', { token: claimToken })
+                    this.claimPact(claimToken)
                         .then(() => {
                             this.props.getActivePacts();
                             RootNavigation.navigate('Notifications');

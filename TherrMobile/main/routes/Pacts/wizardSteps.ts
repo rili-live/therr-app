@@ -30,7 +30,7 @@ export type WizardBackTarget = WizardStep | 'exit';
  * send invites — the button would either send none or fail, and both read as
  * broken.
  */
-export type WizardFinalAction = 'send' | 'startSolo' | 'postOpen' | 'findBuddy';
+export type WizardFinalAction = 'send' | 'startSolo' | 'postOpen' | 'findBuddy' | 'shareLink';
 
 export interface IWizardContext {
     /**
@@ -143,9 +143,12 @@ export const canAdvanceFromPartnerStep = (
  * lands in the same place as entering solo mode did. Nobody selected on an open
  * pact is not solo: it creates a pact, just one with no invite in it yet.
  */
-export const isSoloReview = (selectedPartnerCount: number, isOpenPact = false, isBuddyPact = false): boolean => (
-    selectedPartnerCount === 0 && !isOpenPact && !isBuddyPact
-);
+export const isSoloReview = (
+    selectedPartnerCount: number,
+    isOpenPact = false,
+    isBuddyPact = false,
+    isLinkPact = false,
+): boolean => selectedPartnerCount === 0 && !isOpenPact && !isBuddyPact && !isLinkPact;
 
 /**
  * `postOpen` creates a pact with no invitees, open to join requests. With
@@ -156,14 +159,21 @@ export const isSoloReview = (selectedPartnerCount: number, isOpenPact = false, i
  * habit (users-service handlers/pactBuddies.ts). It wins over `postOpen`: the
  * two are chosen from separate rows on the partner step, and choosing one clears
  * the other, so both being set means the buddy row was the later tap.
+ *
+ * `shareLink` creates a pact and shares a link that puts the first friend to open it into that
+ * pact (#3009). Its row clears the other two choices as well.
  */
 export const getFinalAction = (
     selectedPartnerCount: number,
     isOpenPact = false,
     isBuddyPact = false,
+    isLinkPact = false,
 ): WizardFinalAction => {
     if (selectedPartnerCount > 0) {
         return 'send';
+    }
+    if (isLinkPact) {
+        return 'shareLink';
     }
     if (isBuddyPact) {
         return 'findBuddy';
@@ -172,14 +182,14 @@ export const getFinalAction = (
 };
 
 /**
- * Whether the partner step offers its "no one to invite?" rows (find a pact buddy, post an open
- * pact). They answer a question that no longer applies once anyone is selected — and with friends
- * selected `getFinalAction` is `send`, so a tap on either would be silently ignored by the review.
+ * Whether the partner step offers its rows for someone with nobody here to pick (invite with a
+ * link, find a pact buddy, post an open pact). They answer a question that no longer applies once anyone is selected — and with friends
+ * selected `getFinalAction` is `send`, so a tap on any would be silently ignored by the review.
  */
 export const offersNoInviteeRoutes = (selectedPartnerCount: number): boolean => selectedPartnerCount === 0;
 
 /**
- * Whether a change of selection must drop a buddy / open-only choice. Crossing to or from nobody
+ * Whether a change of selection must drop a link / buddy / open-only choice. Crossing to or from nobody
  * selected changes which review the partner step leads to, so a choice made in the other state
  * must not come back: select friends, unselect them all, press Next, and the user would otherwise
  * land on a buddy or open-only review they did not tap in that state.

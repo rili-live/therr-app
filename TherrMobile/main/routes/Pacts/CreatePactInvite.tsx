@@ -52,7 +52,7 @@ import {
 } from './habitTemplates';
 import permissions from '../../utilities/permissionsOrchestrator';
 import UsersActions from '../../redux/actions/UsersActions';
-import { IUserState, IHabitsState, IHabitGoal } from 'therr-react/types';
+import { IUserState, IHabitsState, IHabitGoal, IPact } from 'therr-react/types';
 import translator from '../../utilities/translator';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonStyles } from '../../styles/buttons';
@@ -71,6 +71,8 @@ import {
     IAmountTrackingChoice,
 } from './amountTrackingOptions';
 import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
+import { sharePactLink } from '../../utilities/pactLinkShare';
+import { isPactRenewable } from '../Habits/pactState';
 import {
     WizardStep as Step,
     IWizardContext,
@@ -80,7 +82,6 @@ import {
     getFinalAction,
     getNextStep,
     isOpenPactShortcut,
-    isSoloReview,
     offersNoInviteeRoutes,
     selectionChangeClearsNoInviteeChoice,
 } from './wizardSteps';
@@ -198,6 +199,12 @@ interface ICreatePactInviteState {
      * the review it led to. With nobody selected it makes the final action `findBuddy`.
      */
     isBuddyPact: boolean;
+    /**
+     * "Invite with a link" (#3009): the pact is created with nobody in it but the user, and the
+     * link they share puts the first friend to open it into the pact. Set only from the partner
+     * step's row; with nobody selected it makes the final action `shareLink`.
+     */
+    isLinkPact: boolean;
     searchQuery: string;
     isSearching: boolean;
     /**
@@ -323,6 +330,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             isOpenPact: !existingHabit && props.route?.params?.mode === 'open',
             isOpenPactSupported: false,
             isBuddyPact: false,
+            isLinkPact: false,
             searchQuery: '',
             isSearching: false,
             contactMatches: null,
@@ -428,16 +436,24 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * it is a personal habit, whether they arrived via solo mode or simply
      * moved past the partner step without picking anyone.
      */
-    isSoloReview = (): boolean => isSoloReview(this.state.selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact);
+    isSoloReview = (): boolean => this.getReviewAction() === 'startSolo';
+
+    /** What the review's final button does, from everything chosen so far. */
+    getReviewAction = () => getFinalAction(
+        this.state.selectedPartnerIds.length,
+        this.isOpenPactChosen(),
+        this.state.isBuddyPact,
+        this.state.isLinkPact,
+    );
 
     /** The open-pact choice, counted only once the server is known to honor it. */
     isOpenPactChosen = (): boolean => this.state.isOpenPact && this.state.isOpenPactSupported;
 
     /** Nobody invited, posted for strangers on the same habit to ask to join. */
-    isOpenOnlyReview = (): boolean => getFinalAction(this.state.selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact) === 'postOpen';
+    isOpenOnlyReview = (): boolean => this.getReviewAction() === 'postOpen';
 
     /** Nobody invited; the server pairs the user with the next person on the same habit. */
-    isBuddyReview = (): boolean => getFinalAction(this.state.selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact) === 'findBuddy';
+    isBuddyReview = (): boolean => this.getReviewAction() === 'findBuddy';
 
     getStepTitle = (step: Step): string => {
         switch (step) {
@@ -699,11 +715,17 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         );
     };
 
-    // A buddy / open-only choice never outlives a selection crossing to or from nobody (#3308).
-    noInviteeChoiceAfterSelection = (previousCount: number, nextCount: number): Pick<ICreatePactInviteState, 'isOpenPact' | 'isBuddyPact'> => (
+    // A link / buddy / open-only choice never outlives a selection crossing to or from nobody (#3308).
+    noInviteeChoiceAfterSelection = (previousCount: number, nextCount: number): Pick<
+        ICreatePactInviteState, 'isOpenPact' | 'isBuddyPact' | 'isLinkPact'
+    > => (
         selectionChangeClearsNoInviteeChoice(previousCount, nextCount)
-            ? { isOpenPact: false, isBuddyPact: false }
-            : { isOpenPact: this.state.isOpenPact, isBuddyPact: this.state.isBuddyPact }
+            ? { isOpenPact: false, isBuddyPact: false, isLinkPact: false }
+            : {
+                isOpenPact: this.state.isOpenPact,
+                isBuddyPact: this.state.isBuddyPact,
+                isLinkPact: this.state.isLinkPact,
+            }
     );
 
     togglePartner = (partnerId: string, partnerDetails?: IConnectionDetails) => {
@@ -868,9 +890,10 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // selected would land on a review the user did not choose.
         // Open-pact mode is the exception: Back goes to configure, and the next Next comes straight
         // back here, so the choice the user entered with must still be set.
-        if (this.state.step === 'review' && !this.state.selectedPartnerIds.length && (this.state.isOpenPact || this.state.isBuddyPact)
+        const { isOpenPact, isBuddyPact, isLinkPact } = this.state;
+        if (this.state.step === 'review' && !this.state.selectedPartnerIds.length && (isOpenPact || isBuddyPact || isLinkPact)
             && !isOpenPactShortcut(this.getWizardContext())) {
-            this.setState({ isOpenPact: false, isBuddyPact: false });
+            this.setState({ isOpenPact: false, isBuddyPact: false, isLinkPact: false });
         }
 
         this.setStep(target);
@@ -883,7 +906,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      */
     choosePostOpenPact = () => {
         if (!offersNoInviteeRoutes(this.state.selectedPartnerIds.length)) return;
-        this.setState({ isOpenPact: true, isBuddyPact: false }, () => this.setStep('review'));
+        this.setState({ isOpenPact: true, isBuddyPact: false, isLinkPact: false }, () => this.setStep('review'));
     };
 
     /**
@@ -894,9 +917,23 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
     chooseFindPactBuddy = () => {
         if (!offersNoInviteeRoutes(this.state.selectedPartnerIds.length)) return;
         logAppEvent('habit_buddy_option_tap', { userId: this.props.user?.details?.id });
-        this.setState({ isBuddyPact: true, isOpenPact: false }, () => this.setStep('review'));
+        this.setState({ isBuddyPact: true, isOpenPact: false, isLinkPact: false }, () => this.setStep('review'));
     };
 
+    /**
+     * "Invite with a link": for a friend who is not on the app yet, so not in any list here. Exempt
+     * from the solo unlock like the two routes above, and the server counts the link toward it.
+     */
+    chooseShareLink = () => {
+        if (!offersNoInviteeRoutes(this.state.selectedPartnerIds.length)) return;
+        logAppEvent('habit_link_option_tap', { userId: this.props.user?.details?.id });
+        this.setState({ isLinkPact: true, isOpenPact: false, isBuddyPact: false }, () => this.setStep('review'));
+    };
+
+    /**
+     * Shares the user's own invite link, which connects a friend to them but to no pact. Only what
+     * is left when a pact cannot be made for them — see `handleCreateLinkPact`.
+     */
     onShareLink = () => {
         const { user } = this.props;
         const locale = user.settings?.locale || 'en-us';
@@ -1460,6 +1497,130 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                 Toast.show({
                     type: 'error',
                     text1: this.translate('pages.pacts.openPact.postError'),
+                });
+            }
+        } finally {
+            this.setState({ isSending: false });
+        }
+    };
+
+    /**
+     * The running pact this user already hosts on the habit the wizard was opened on, if any. A
+     * link shared from there belongs to that pact; a second one would split the habit in two.
+     */
+    getHostedPactOnExistingHabit = (): IPact | undefined => {
+        const habitGoalId = this.getExistingHabit()?.habitGoalId;
+        const currentUserId = this.props.user?.details?.id;
+        if (!habitGoalId || !currentUserId) {
+            return undefined;
+        }
+        const { pacts, activePacts } = this.props.habits;
+
+        return [...(activePacts || []), ...(pacts || [])].find((pact) => pact.habitGoalId === habitGoalId
+            && pact.creatorUserId === currentUserId
+            && (pact.status === 'active' || pact.status === 'pending')
+            && !isPactRenewable(pact));
+    };
+
+    /** Creates the pact a link will lead to. Resolves undefined when the user was sent elsewhere. */
+    createPactForLink = async (): Promise<string | undefined> => {
+        const { createPact } = this.props;
+        const existingHabit = this.getExistingHabit();
+
+        // The check exists to avoid an orphaned goal, and an existing habit creates none.
+        if (!existingHabit && !(await this.confirmHabitCapacity())) {
+            return undefined;
+        }
+
+        const habitGoalId = await this.resolveHabitGoalId();
+
+        if (!habitGoalId) throw new Error('missing habitGoalId');
+
+        try {
+            const pact = await createPact({
+                habitGoalId,
+                pactType: 'accountability',
+                durationDays: DEFAULT_PACT_DURATION_DAYS,
+            });
+
+            if (!pact?.id) throw new Error('missing pactId');
+
+            // Same activation event as every other pact the wizard creates, told apart by `via`.
+            logAppEvent('habit_pact_create', {
+                userId: this.props.user?.details?.id,
+                partnerCount: 0,
+                pactType: 'accountability',
+                via: 'link',
+            });
+
+            return pact.id;
+        } catch (err: any) {
+            // The server counts a habit already tracked against the cap, so someone with a full
+            // free account cannot turn it into a pact. Their own invite link still brings the
+            // friend in, and keeps a first solo habit (#3267), so it beats a paywall here.
+            if (existingHabit && readApiError(err).status === 402) {
+                this.onShareLink();
+                return undefined;
+            }
+            throw err;
+        }
+    };
+
+    /**
+     * "Invite with a link": creates the pact, then shares the link that puts the first friend to
+     * open it into that pact (#3009). Lands on the pact whatever happens to the share, because the
+     * pact exists by then and is where the link is shared again.
+     */
+    handleCreateLinkPact = async () => {
+        const { navigation, user } = this.props;
+
+        this.setState({ isSending: true });
+
+        try {
+            const pactId = this.getHostedPactOnExistingHabit()?.id || await this.createPactForLink();
+
+            if (!pactId) {
+                return;
+            }
+
+            try {
+                const isShared = await sharePactLink({
+                    pactId,
+                    habitName: this.getSelectedHabitDisplay().habitName,
+                    locale: user.settings?.locale || 'en-us',
+                    translate: this.translate,
+                });
+
+                if (isShared) {
+                    logAppEvent('habit_invite_sent', {
+                        userId: user?.details?.id,
+                        partnerCount: 1,
+                        via: 'link',
+                    });
+                }
+
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.linkInvite.readyToast'),
+                    text2: this.translate('pages.pacts.linkInvite.readyToastHint'),
+                });
+            } catch {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.linkInvite.linkError'),
+                    text2: this.translate('pages.pacts.linkInvite.linkErrorHint'),
+                });
+            }
+
+            // The link counts toward the solo unlock as soon as the server has made it.
+            Promise.resolve(this.props.getUserHabitEligibility()).catch(() => {});
+            permissions.requestIfAppropriate('notifications', { trigger: 'pactCreate' });
+            navigation.replace('PactDetail', { pactId });
+        } catch (err: any) {
+            if (!this.handlePossiblePaywall(err)) {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.linkInvite.createError'),
                 });
             }
         } finally {
@@ -2075,6 +2236,36 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         );
     };
 
+    /** The link route on the partner step, first: a friend beats a stranger, on the app or not. */
+    renderShareLinkOption = () => (
+        <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={this.translate('pages.pacts.linkInvite.wizardOptionTitle')}
+            accessibilityHint={this.translate('pages.pacts.linkInvite.wizardOptionHint')}
+            onPress={this.chooseShareLink}
+            style={({ pressed }) => [
+                this.themeHabits.styles.habitCardContainer,
+                { flexDirection: 'row', alignItems: 'center' },
+                pressed && this.themeHabits.styles.pactPressedSurface,
+            ]}
+        >
+            <MaterialIcon name="link" size={24} color={this.themeHabits.colors.brand} />
+            <View style={{ flex: 1, marginLeft: 12, marginRight: 8 }}>
+                <Text style={this.themeHabits.styles.pactPartnerName}>
+                    {this.translate('pages.pacts.linkInvite.wizardOptionTitle')}
+                </Text>
+                <Text style={this.themeHabits.styles.habitCardSubtitle}>
+                    {this.translate('pages.pacts.linkInvite.wizardOptionHint')}
+                </Text>
+            </View>
+            <MaterialIcon
+                name="chevron-right"
+                size={24}
+                color={this.themeHabits.colors.primary3}
+            />
+        </Pressable>
+    );
+
     /**
      * The open-pact route on the partner step, near the top so it is seen before the list: for
      * someone with nobody to invite, it is the way to find a partner at all.
@@ -2195,6 +2386,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                     {this.translate('pages.pacts.wizard.multiSelectCounter', { count: selectedPartnerIds.length })}
                 </Text>
 
+                {offersNoInviteeRoutes(selectedPartnerIds.length) && this.renderShareLinkOption()}
                 {offersNoInviteeRoutes(selectedPartnerIds.length) && this.renderFindPactBuddyOption()}
                 {offersNoInviteeRoutes(selectedPartnerIds.length) && this.renderPostOpenPactOption()}
 
@@ -2274,15 +2466,6 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                     />
                 </View>
 
-                <Pressable
-                    onPress={this.onShareLink}
-                    style={{ paddingHorizontal: 20, marginTop: 16, paddingVertical: 12 }}
-                >
-                    <Text style={[this.themeButtons.styles.btnTitleBlack, { textAlign: 'center' }]}>
-                        {this.translate('forms.createConnection.shareLink.title')}
-                    </Text>
-                </Pressable>
-
                 {/*
                   * Non-default by design: the app is called Friends with Habits,
                   * so the solo route sits below the partner list rather than
@@ -2318,9 +2501,13 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         const isSolo = this.isSoloReview();
         const isOpenOnly = this.isOpenOnlyReview();
         const isBuddy = this.isBuddyReview();
+        const isLink = this.getReviewAction() === 'shareLink';
         let subtitleKey = 'pages.pacts.wizard.step3Subtitle';
         let membersKey = 'pages.pacts.wizard.multiSelectCounter';
-        if (isBuddy) {
+        if (isLink) {
+            subtitleKey = 'pages.pacts.linkInvite.reviewSubtitle';
+            membersKey = 'pages.pacts.linkInvite.reviewMembers';
+        } else if (isBuddy) {
             subtitleKey = 'pages.pacts.buddy.reviewSubtitle';
             membersKey = 'pages.pacts.buddy.reviewMembers';
         } else if (isOpenOnly) {
@@ -2336,6 +2523,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // how they change their mind.
         const showOpenPactSwitch = this.state.isOpenPactSupported
             && !isBuddy
+            && !isLink
             && (partnerCount > 0 || (this.getSoloProgress().isUnlocked && !this.getExistingHabit()));
 
         return (
@@ -2429,7 +2617,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         // With nobody selected the final action starts a personal habit rather
         // than sending invites, so the label and the handler move together —
         // a "Send invite" button that sends none reads as a broken button.
-        const finalAction = getFinalAction(selectedPartnerIds.length, this.isOpenPactChosen(), this.state.isBuddyPact);
+        const finalAction = this.getReviewAction();
         const sendKey = selectedPartnerIds.length > 1
             ? 'pages.pacts.wizard.sendMultiple'
             : 'pages.pacts.wizard.send';
@@ -2445,6 +2633,9 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             } else if (finalAction === 'findBuddy') {
                 primaryTitle = this.translate('pages.pacts.buddy.findCta');
                 onPrimaryPress = this.handleFindPactBuddy;
+            } else if (finalAction === 'shareLink') {
+                primaryTitle = this.translate('pages.pacts.linkInvite.createCta');
+                onPrimaryPress = this.handleCreateLinkPact;
             } else {
                 primaryTitle = this.translate(sendKey, { count: selectedPartnerIds.length });
                 onPrimaryPress = this.handleSend;

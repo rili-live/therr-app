@@ -4,6 +4,7 @@ import {
 } from '@jest/globals';
 import {
     drainPendingPactClaim,
+    isFirstJoinByClaim,
     PENDING_PACT_CLAIM_TOKEN_KEY,
     shouldDrainPendingPactClaim,
 } from '../../main/utilities/pendingPactClaim';
@@ -85,5 +86,18 @@ describe('drainPendingPactClaim', () => {
 
         await expect(drainPendingPactClaim(storage, claim)).resolves.toBe(false);
         expect(claim).not.toHaveBeenCalled();
+    });
+});
+
+describe('isFirstJoinByClaim', () => {
+    it('counts a join once, however often the link is opened again', () => {
+        const pact = { id: 'joined', creatorUserId: 'maya' };
+        expect(isFirstJoinByClaim(pact, 'me')).toBe(true);
+        expect(isFirstJoinByClaim(pact, 'me')).toBe(false);
+    });
+
+    it('does not count the creator opening their own link, or an empty answer', () => {
+        expect(isFirstJoinByClaim({ id: 'own', creatorUserId: 'me' }, 'me')).toBe(false);
+        expect(isFirstJoinByClaim(undefined, 'me')).toBe(false);
     });
 });
