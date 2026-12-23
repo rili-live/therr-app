@@ -71,6 +71,7 @@
             "invalidPledgeAmount": "Elige una promesa en dólares enteros, entre 1 y 500 US$",
             "invalidPledgeCharity": "Elige una organización benéfica de la lista",
             "pledgeNotAllowed": "Solo puedes hacer una promesa en un pacto pendiente o en curso",
+            "pledgeMissNotFound": "No encontramos una semana sin cumplir para marcar como donada",
             "invalidOpenFlag": "Elige si este pacto acepta solicitudes para unirse",
             "openCreatorOnly": "Solo quien creó este pacto puede cambiar quién puede pedir unirse",
             "openNotAllowed": "Solo un pacto pendiente o en curso puede abrirse a solicitudes",

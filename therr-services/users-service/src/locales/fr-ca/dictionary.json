@@ -71,6 +71,7 @@
             "invalidPledgeAmount": "Choisis un engagement en dollars entiers, entre 1 $ et 500 $ US",
             "invalidPledgeCharity": "Choisis un organisme de bienfaisance dans la liste",
             "pledgeNotAllowed": "Tu peux seulement prendre un engagement dans un pacte en attente ou en cours",
+            "pledgeMissNotFound": "Aucune semaine manquée à marquer comme donnée",
             "invalidOpenFlag": "Choisis si ce pacte accepte les demandes pour s'y joindre",
             "openCreatorOnly": "Seule la personne qui a créé ce pacte peut changer qui peut demander à s'y joindre",
             "openNotAllowed": "Seul un pacte en attente ou en cours peut être ouvert aux demandes",

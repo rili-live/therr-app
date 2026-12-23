@@ -54,6 +54,8 @@ export interface IPledgeVerdictCounters {
     pledgeVerdictsCovered: number;
     /** The pledge did not govern the whole week (set mid-week, pact or cadence started mid-week). */
     pledgeVerdictsNotJudged: number;
+    /** Misses newly written to habits.pledge_misses. A second run of the week writes none. */
+    pledgeMissesRecorded: number;
     pledgeMissesQueued: number;
     /** A miss already queued for the same week. A second run of the week lands entirely here. */
     pledgeMissesDeduped: number;
@@ -70,6 +72,7 @@ export const EMPTY_PLEDGE_VERDICT_COUNTERS: IPledgeVerdictCounters = {
     pledgeVerdictsKept: 0,
     pledgeVerdictsCovered: 0,
     pledgeVerdictsNotJudged: 0,
+    pledgeMissesRecorded: 0,
     pledgeMissesQueued: 0,
     pledgeMissesDeduped: 0,
     pledgeMissesMutedByPreference: 0,
@@ -166,6 +169,30 @@ export const runPledgeVerdictPass = async (
             if (verdict !== 'missed') {
                 counters[VERDICT_COUNTER[verdict]] += 1;
                 return;
+            }
+
+            // Recorded before the push, and whatever the push settings: the miss is what the pact
+            // screen shows and what "Done, I gave" answers. A failed write is counted and the
+            // reminder still goes out, because this week is only ever judged today.
+            try {
+                const recorded = await Store.pledgeMisses.create({
+                    pactId: member.pactId,
+                    userId: member.userId,
+                    weekStart,
+                    amount: member.pledge.amount,
+                    charityKey: member.pledge.charityKey,
+                });
+                if (recorded) {
+                    counters.pledgeMissesRecorded += 1;
+                }
+            } catch (err: any) {
+                counters.pledgeErrors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Habits digest: failed to record a missed pledge week'],
+                    traceArgs: { 'user.id': member.userId, 'pact.id': member.pactId },
+                });
             }
 
             // The account-wide habits switch, honoured here so the row is never written — the

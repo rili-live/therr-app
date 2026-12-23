@@ -2,7 +2,8 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { PushNotifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
-import { clearPactPledge, setPactPledge } from '../../src/handlers/pacts';
+import { clearPactPledge, honourPactPledge, setPactPledge } from '../../src/handlers/pacts';
+import { withPledgeOutcomes } from '../../src/handlers/helpers/pledgeMisses';
 import { runPledgeVerdictPass } from '../../src/handlers/helpers/pledgeVerdictDigest';
 
 /**
@@ -113,10 +114,85 @@ describe('PUT /habits/pacts/:id/pledge', () => {
     });
 });
 
+describe('PUT /habits/pacts/:id/pledge/honour', () => {
+    afterEach(() => sinon.restore());
+
+    it('records the caller\'s own week and answers with the miss', async () => {
+        const honour = sinon.stub(Store.pledgeMisses, 'honour').resolves({
+            id: 'miss-1',
+            pactId: PACT_ID,
+            userId: MEMBER,
+            weekStart: '2026-09-21',
+            amount: 5,
+            charityKey: 'wwf',
+            honouredAt: new Date('2026-09-28T16:00:00.000Z'),
+            createdAt: new Date('2026-09-28T15:00:00.000Z'),
+        });
+        const result = await call(honourPactPledge, { weekStartDate: '2026-09-21', userId: 'someone-else' });
+
+        expect(honour.firstCall.args).to.deep.equal([PACT_ID, MEMBER, '2026-09-21']);
+        expect(result.statusCode).to.equal(200);
+        expect(result.body).to.deep.equal({
+            pactId: PACT_ID,
+            miss: {
+                weekStartDate: '2026-09-21', amount: 5, charityKey: 'wwf', honouredAt: '2026-09-28T16:00:00.000Z',
+            },
+        });
+    });
+
+    it('answers 404 for a week with no recorded miss', async () => {
+        sinon.stub(Store.pledgeMisses, 'honour').resolves(undefined);
+        const result = await call(honourPactPledge, { weekStartDate: '2026-09-21' });
+
+        expect(result.statusCode).to.equal(404);
+    });
+
+    it('never sends an unusable date to the database', async () => {
+        const honour = sinon.stub(Store.pledgeMisses, 'honour').resolves(undefined);
+        const results = await Promise.all([undefined, 'last week', 20260921].map((weekStartDate) => call(honourPactPledge, { weekStartDate })));
+
+        results.forEach((result) => expect(result.statusCode).to.equal(404));
+        expect(honour.called).to.equal(false);
+    });
+});
+
+describe('withPledgeOutcomes', () => {
+    const PARTNER = 'bbbbbbbb-0000-4000-8000-00000000000b';
+    const pact = { id: PACT_ID, members: [{ userId: MEMBER }, { userId: PARTNER }] };
+    const row = (userId: string, weekStart: string, honouredAt: Date | null) => ({
+        id: `${userId}-${weekStart}`, pactId: PACT_ID, userId, weekStart, amount: 5, charityKey: 'wwf', honouredAt, createdAt: new Date(),
+    }) as any;
+
+    afterEach(() => sinon.restore());
+
+    it('shows the viewer their latest open miss, and partners only what was honoured', async () => {
+        sinon.stub(Store.pledgeMisses, 'getRecentByPact').resolves([
+            row(MEMBER, '2026-09-21', null),
+            row(PARTNER, '2026-09-21', null),
+            row(MEMBER, '2026-09-14', null),
+            row(PARTNER, '2026-09-14', new Date('2026-09-22T10:00:00.000Z')),
+        ]);
+        const result = await withPledgeOutcomes(pact, MEMBER);
+
+        expect(result.myPledgeMiss).to.include({ weekStartDate: '2026-09-21', honouredAt: null });
+        expect(result.members[0].honouredPledge).to.equal(null);
+        expect(result.members[1].honouredPledge).to.include({ weekStartDate: '2026-09-14', honouredAt: '2026-09-22T10:00:00.000Z' });
+        // The partner's unanswered week must appear nowhere in what the viewer receives.
+        expect(JSON.stringify(result.members)).to.not.contain('2026-09-21');
+    });
+
+    it('returns the pact unchanged when the read fails', async () => {
+        sinon.stub(Store.pledgeMisses, 'getRecentByPact').rejects(new Error('relation does not exist'));
+
+        expect(await withPledgeOutcomes(pact, MEMBER)).to.equal(pact);
+    });
+});
+
 describe('runPledgeVerdictPass', () => {
     // Monday 2026-09-28, 15:00 UTC — Monday morning in Chicago. The closed week is 09-21 → 09-27.
     const MONDAY = new Date('2026-09-28T15:00:00.000Z');
     const TUESDAY = new Date('2026-09-29T15:00:00.000Z');
+    let recordMiss: sinon.SinonStub;
 
     const pledgedMember = {
         pactMemberId: 'pm-1',
@@ -145,6 +221,7 @@ describe('runPledgeVerdictPass', () => {
         sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set<string>());
         sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(streak as any);
         sinon.stub(Store.streaks, 'getHistoryByStreakId').resolves([]);
+        recordMiss = sinon.stub(Store.pledgeMisses, 'create').resolves({ id: 'miss-1' } as any);
     };
 
     afterEach(() => sinon.restore());
@@ -183,6 +260,7 @@ describe('runPledgeVerdictPass', () => {
 
         expect(counters.pledgeVerdictsCovered).to.equal(1);
         expect(queue.called).to.equal(false);
+        expect(recordMiss.called).to.equal(false);
     });
 
     it('stays silent for a kept week', async () => {
@@ -215,6 +293,30 @@ describe('runPledgeVerdictPass', () => {
 
         expect(counters.pledgeMissesMutedByPreference).to.equal(1);
         expect(queue.called).to.equal(false);
+        // Muting the push does not hide the miss: the pact screen still has to show it.
+        expect(recordMiss.calledOnce).to.equal(true);
+    });
+
+    it('records the miss with the pledge as it stood that week', async () => {
+        stub({ checkins: [] });
+        const counters = await runPledgeVerdictPass(sinon.stub().resolves('queued'), MONDAY);
+
+        expect(counters.pledgeMissesRecorded).to.equal(1);
+        expect(recordMiss.firstCall.args[0]).to.deep.equal({
+            pactId: PACT_ID, userId: MEMBER, weekStart: '2026-09-21', amount: 5, charityKey: 'direct_relief',
+        });
+    });
+
+    it('still sends the reminder when the miss cannot be recorded', async () => {
+        stub({ checkins: [] });
+        recordMiss.rejects(new Error('relation does not exist'));
+        const queue = sinon.stub().resolves('queued');
+
+        const counters = await runPledgeVerdictPass(queue, MONDAY);
+
+        expect(queue.calledOnce).to.equal(true);
+        expect(counters.pledgeMissesQueued).to.equal(1);
+        expect(counters.pledgeErrors).to.equal(1);
     });
 
     it('counts a duplicate as a dedupe and a failed enqueue as an error, never the other way round', async () => {
