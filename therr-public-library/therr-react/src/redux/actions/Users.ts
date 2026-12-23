@@ -612,9 +612,14 @@ class UsersActions {
         // NOTE: Socket will disconnect in reducer after event response from server (SESSION_CLOSED)
     };
 
-    register = (data: any) => (dispatch: any) => UsersService.create(data).then((response) => {
+    /**
+     * Resolves with `isSignedIn: true` when the response carried a session, which only a phone-first
+     * sign-up that sent `shouldStartSession` can get. The user is then already logged in; otherwise
+     * the caller still has to send them to sign in.
+     */
+    register = (data: any) => (dispatch: any) => UsersService.create(data).then(async (response) => {
         const {
-            accessLevels, email, id, userName,
+            accessLevels, email, id, idToken, userName,
         } = response && response.data;
         // TODO: Determine if it is necessary to dispatch anything after user registers
         // set current user?
@@ -627,7 +632,12 @@ class UsersActions {
                 userName,
             },
         });
-        return { email, id, userName };
+        if (idToken) {
+            await this.establishSession(response.data, data, undefined, dispatch);
+        }
+        return {
+            email, id, userName, isSignedIn: !!idToken,
+        };
     });
 
     update = (id: string, data: any) => (dispatch: any) => UsersService.update(id, data).then(async (response) => {
