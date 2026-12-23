@@ -55,6 +55,19 @@ describe('session recording', () => {
         expect(network.responseSanitizer({ body: '{"idToken":"x"}' })).toEqual({ body: '' });
     });
 
+    it('strips refresh tokens and phone codes, and keeps ordinary bodies', () => {
+        Platform.OS = 'android';
+        startSessionRecording();
+        const { network } = mockInit.mock.calls[0][1] as any;
+        const sanitizedBody = (body: any) => network.requestSanitizer({ headers: {}, body }).body;
+
+        expect(sanitizedBody('{"refreshToken":"x","rememberMe":true}')).toBe('');
+        expect(sanitizedBody('{"verificationCode":"123456"}')).toBe('');
+        expect(network.responseSanitizer({ body: '{"refreshToken":"x"}' }).body).toBe('');
+        expect(sanitizedBody('{"message":"hello"}')).toBe('{"message":"hello"}');
+        expect(sanitizedBody(undefined)).toBeUndefined();
+    });
+
     it('does nothing in development', () => {
         Platform.OS = 'android';
         (global as any).__DEV__ = true;
