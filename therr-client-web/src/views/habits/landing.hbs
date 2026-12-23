@@ -1327,7 +1327,7 @@
                         {{/each}}
                     </ul>
                 </details>
-                <a class="sign-in" id="header-sign-in" href="/login" data-signed-in-label="{{t.header.myHabits}}">{{{t.header.signIn}}}</a>
+                <a class="sign-in" id="header-sign-in" href="{{loginHref}}" data-signed-in-label="{{t.header.myHabits}}">{{{t.header.signIn}}}</a>
                 <a class="cta cta--small cta--store" id="header-store-cta" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">
                     <svg aria-hidden="true"><use href="#fwh-play"/></svg>
                     {{{t.header.getTheApp}}}
@@ -1355,7 +1355,7 @@
                             <svg aria-hidden="true"><use href="#fwh-play"/></svg>
                             {{{t.hero.googlePlayCta}}}
                         </a>
-                        <a class="cta cta--secondary cta--web" id="hero-register-cta" href="/register">{{{t.hero.registerCta}}}</a>
+                        <a class="cta cta--secondary cta--web" id="hero-register-cta" href="{{registerHref}}">{{{t.hero.registerCta}}}</a>
                         <!--
                             No iOS build exists yet, so this deliberately does not link to the
                             App Store. It is a <button> because it opens a dialog rather than
@@ -1711,7 +1711,7 @@
                     <svg class="closer-mascot" viewBox="0 0 800 580" aria-hidden="true"><use href="#fwh-face"/></svg>
                     {{#if isNewYearSeason}}
                     <h2>{{{t.newYear.closerHeading}}}</h2>
-                    <p>{{{t.newYear.closerBody}}}</p>
+                    <p>{{#if isNewYearStarted}}{{{t.newYear.closerBodyStarted}}}{{else}}{{{t.newYear.closerBody}}}{{/if}}</p>
                     {{else}}
                     <h2>{{{t.closer.heading}}}</h2>
                     <p>{{{t.closer.body}}}</p>
@@ -1721,7 +1721,7 @@
                             <svg aria-hidden="true"><use href="#fwh-play"/></svg>
                             {{{t.hero.googlePlayCta}}}
                         </a>
-                        <a class="cta cta--secondary cta--web" id="closer-register-cta" href="/register">{{{t.hero.registerCta}}}</a>
+                        <a class="cta cta--secondary cta--web" id="closer-register-cta" href="{{registerHref}}">{{{t.hero.registerCta}}}</a>
                         <button type="button" class="cta cta--ghost" id="closer-ios-cta" aria-haspopup="dialog">
                             <svg aria-hidden="true"><use href="#fwh-apple"/></svg>
                             {{{t.hero.iosCta}}}

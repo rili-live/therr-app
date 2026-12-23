@@ -21,9 +21,10 @@ import {
     getHabitsLandingLocaleConfig,
     parseHabitsAcceptLanguage,
     readHabitsLocaleCookie,
+    withHabitsLang,
 } from './habitsLanding';
 import {
-    CARD_HEIGHT, CARD_WIDTH, cardText, escapeXml,
+    CARD_HEIGHT, CARD_WIDTH, cardText, escapeXml, fill,
 } from './habitsChallenge';
 
 const HABIT_NAME_MAX_CHARS = 60;
@@ -75,10 +76,6 @@ export const resolveHabitsInviteLocale = ({
     || 'en-us'
 );
 
-/** Single pass, so a name that itself contains "{habit}" is never substituted into. */
-const fill = (template: string, vars: Record<string, string>): string => template
-    .replace(/\{(\w+)\}/g, (whole, name) => (name in vars ? vars[name] : whole));
-
 const getInviteCopy = (locale: HabitsLandingLocale) => getHabitsLandingLocaleConfig(locale).copy.invite;
 
 interface IInviteCopyInput {
@@ -123,9 +120,10 @@ export const buildHabitsInviteCardUrl = ({
 };
 
 /**
- * Where "Join on the web" goes. A pact invitation only goes to someone who already has an account,
- * and it is waiting in the web app's invitation list, so it signs them in; everyone else needs an
- * account first.
+ * Where "Join on the web" goes. A pact invitation signs the invitee in (someone already signed in
+ * goes straight through to the web app); everyone else needs an account first. The pact token is
+ * not in this URL: the page remembers it when the link is tapped, and the web app redeems it. See
+ * views/habits/invite.hbs.
  *
  * The invite rides along to sign-up (#3013), under the same `invite-code` name www.therr.com uses.
  * views/habits/register.hbs sends it with the registration, which is what connects the new account
@@ -189,8 +187,13 @@ export const buildHabitsInviteViewContext = ({
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
         // The path for an invitee with no Android phone.
-        webCtaHref: buildHabitsInviteWebCtaHref(kind, inviteValue),
+        webCtaHref: withHabitsLang(buildHabitsInviteWebCtaHref(kind, inviteValue), locale),
         webCtaLabel: isClaim ? copy.webAccept : copy.webJoin,
+        // A pact link can reach a friend who has no account yet (#3009), so it offers both.
+        webCreateAccountLabel: isClaim ? copy.webCreateAccount : '',
+        webCreateAccountHref: withHabitsLang('/register', locale),
+        // Only a well-formed token is worth remembering; the API knows no other kind.
+        pactToken: isClaim && UUID_V4_RE.test(inviteValue) ? inviteValue : '',
         stepsHeading: copy.stepsHeading,
         stepOne: isClaim ? copy.stepAcceptSignIn : copy.stepAcceptJoin,
         stepTwo: copy.stepCheckIn,
@@ -219,7 +222,7 @@ export const buildHabitsChallengeNotFoundViewContext = (locale: HabitsLandingLoc
         ctaNote: copy.ctaNote,
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
-        webCtaHref: '/register',
+        webCtaHref: withHabitsLang('/register', locale),
         webCtaLabel: copy.webJoin,
         stepsHeading: copy.stepsHeading,
         stepOne: copy.stepAcceptJoin,

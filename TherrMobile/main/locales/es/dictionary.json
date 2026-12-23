@@ -46,7 +46,7 @@
         "coinsReceived": "Recibiste monedas",
         "connectionAccepted": "¡Solicitud de conexión aceptada!",
         "invalidCode": "Código inválido",
-        "invalidRegionCode": "Región inválida",
+        "invalidRegionCode": "No podemos enviar SMS a este número",
         "phoneVerifiedSuccess": "Verificación de teléfono exitosa",
         "backendErrorMessage": "¡Ups! Algo salió mal.",
         "permissionsDenied": "Permisos denegados",
@@ -97,7 +97,8 @@
         "codeSent": "Revisa tu teléfono para un nuevo código de verificación.",
         "coinsReceived": "🎁 Ganaste {total} TherrCoin(s) 🎁",
         "invalidCode": "El código es inválido o ha expirado. Intenta de nuevo o reenvía.",
-        "invalidRegionCode": "La aplicación aún no está disponible en esta región",
+        "invalidRegionCode": "No podemos enviar un código a este número. Revisa el código de país e inténtalo de nuevo.",
+        "invalidRegionCodeVerify": "Revisa el código de país. Puedes seguir usando la app y compartir tu enlace de invitación.",
         "backendErrorMessage": "Por favor, inténtalo de nuevo más tarde.",
         "duplicatePost": "Publicación duplicada",
         "cameraOrFilePermissionsDenied": "El acceso a la cámara o a las fotos está desactivado. Toca aquí para activarlo en Configuración.",
@@ -641,6 +642,7 @@
             },
             "backendErrorMessage": "Error de conexión. Por favor, inténtalo de nuevo más tarde.",
             "invalidUsernamePassword": "Combinación de usuario/contraseña inválida.",
+            "oneTimePasswordExpired": "Tu contraseña de un solo uso ha vencido. Usa “¿Olvidaste tu contraseña?” para recibir una nueva.",
             "missingEmail": "Por favor, ingresa un correo, teléfono o usuario válido.",
             "missingPassword": "Por favor, ingresa tu contraseña.",
             "sso": {
@@ -1086,7 +1088,8 @@
             "errorMessages": {
                 "accountExists": "Ya existe una cuenta con este número. Intenta iniciar sesión.",
                 "accountTypeTaken": "Este número ya tiene una cuenta de ese tipo. Elige otro tipo o inicia sesión.",
-                "accountLimitReached": "Este número ya tiene el número máximo de cuentas. Intenta iniciar sesión."
+                "accountLimitReached": "Este número ya tiene el número máximo de cuentas. Intenta iniciar sesión.",
+                "cannotTextNumber": "No podemos enviar un código a este número. Revisa el código de país o regístrate con tu correo."
             }
         },
         "passwordInput": {
@@ -2098,7 +2101,10 @@
                 "invite": "Invitar",
                 "inviteSelected": "Invitar seleccionados",
                 "invited": "Invitado",
-                "inviteSelectedCount": "Invitar seleccionados ({count})"
+                "inviteSelectedCount": "Invitar seleccionados ({count})",
+                "close": "Cerrar",
+                "sendMyself": "Enviarla yo",
+                "verifyPhone": "Verificar teléfono"
             },
             "empty": {
                 "onApp": "Ninguno de tus contactos está en {appName} todavía",
@@ -2113,7 +2119,8 @@
                 "noContactInfo": "Sin datos de contacto",
                 "tooManySelected": "Demasiados seleccionados",
                 "inviteFailed": "Invitación no enviada",
-                "phoneVerificationRequired": "Verifica tu teléfono"
+                "phoneVerificationRequired": "Verifica tu teléfono",
+                "tooManyInvites": "Demasiadas invitaciones"
             },
             "alertMessages": {
                 "contactInvitesSent": "Tus invitaciones están en camino",
@@ -2122,7 +2129,8 @@
                 "noContactInfo": "Este contacto no tiene un número de teléfono ni un correo electrónico al que enviar la invitación",
                 "tooManySelected": "Solo se invitó a los primeros {count} contactos. Selecciona menos para invitar al resto.",
                 "inviteFailed": "No pudimos enviar tus invitaciones. Inténtalo de nuevo.",
-                "phoneVerificationRequired": "Toca aquí para verificar tu número de teléfono y vuelve a enviar las invitaciones"
+                "phoneVerificationRequired": "Podemos enviar invitaciones por ti cuando verifiques tu número de teléfono. También puedes enviar tú el enlace de invitación.",
+                "tooManyInvites": "Enviaste varias invitaciones seguidas. Espera unos minutos y vuelve a intentarlo."
             }
         },
         "register": {
@@ -3454,6 +3462,7 @@
                 "shareMessage": "Mira mi lista \"{listName}\" en Therr: {url}",
                 "publicToggleErrorTitle": "No se pudo actualizar la lista",
                 "publicToggleErrorBody": "Algo salió mal. Inténtalo de nuevo.",
+                "publicLinkTakenBody": "Otra de tus listas públicas ya usa el mismo enlace para compartir. Primero haz privada esa lista.",
                 "privateConfirmTitle": "¿Hacer esta lista privada?",
                 "privateConfirmBody": "El enlace para compartir dejará de funcionar para quienes se lo enviaste y los motores de búsqueda pueden eliminar esta página. Puedes volver a hacerla pública más tarde.",
                 "privateConfirmAction": "Hacer privada"

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, SectionList, Text, View } from 'react-native';
+import { Alert, AlertButton, Linking, SectionList, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import 'react-native-gesture-handler';
 import { Button } from 'react-native-paper';
@@ -9,8 +9,7 @@ import { UserConnectionsActions } from 'therr-react/redux/actions';
 import { IUserState, IUserConnectionsState } from 'therr-react/types';
 import { UserConnectionsService } from 'therr-react/services';
 import FontAwesomeIcon from 'react-native-vector-icons/FontAwesome5';
-import Toast from 'react-native-toast-message';
-import { showToast, DURATION } from '../../utilities/toasts';
+import { showToast } from '../../utilities/toasts';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import { buildStyles as buildFormsStyles } from '../../styles/forms';
@@ -107,6 +106,7 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
     private themeButtons = buildButtonsStyles();
     private themeForms = buildFormsStyles();
     private themeMenu = buildMenuStyles();
+    private isSendingInvites = false;
 
     constructor(props) {
         super(props);
@@ -201,7 +201,6 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
     goToPhoneVerification = () => {
         const { navigation } = this.props;
 
-        Toast.hide();
         navigation.navigate('CreateProfile', { stage: 'phone' });
     };
 
@@ -278,14 +277,11 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
             return;
         }
 
-        if (invitableContacts.length > MAX_BATCH_INVITE) {
-            showToast.warn({
-                text1: this.translate('pages.phoneContacts.alertTitles.tooManySelected'),
-                text2: this.translate('pages.phoneContacts.alertMessages.tooManySelected', {
-                    count: MAX_BATCH_INVITE,
-                }),
-            });
+        // Contacts stay tappable until the server answers, so ignore a repeat tap meanwhile.
+        if (this.isSendingInvites) {
+            return;
         }
+        this.isSendingInvites = true;
 
         const invitees = invitableContacts.slice(0, MAX_BATCH_INVITE);
         const locale = user.settings?.locale || 'en-us';
@@ -314,68 +310,106 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
                 return normalizedContact;
             }),
         }).then(() => {
-            showToast.success({
-                text1: this.translate('pages.phoneContacts.alertTitles.contactInvitesSent'),
-                text2: this.translate('pages.phoneContacts.alertMessages.contactInvitesSent'),
-            });
-        }).catch((error) => {
-            // The gateway gates bulk invites on MOBILE_VERIFIED, so an account that
-            // signed up without verifying a phone gets a 403 here. Swallowing it made
-            // the button look dead; the SMS composer below still opens either way.
-            const isPhoneUnverified = error?.response?.status === 403;
+            this.markContactsInvited(invitees);
 
-            if (isPhoneUnverified) {
-                // The toast used to be the end of the road: it named the problem but the
-                // only phone-verification UI lives inside the CreateProfile stack, which
-                // nothing outside onboarding linked to. Tapping now resumes that flow at
-                // its phone stage, which is the same target the profile checklist uses.
-                showToast.error({
-                    text1: this.translate('pages.phoneContacts.alertTitles.phoneVerificationRequired'),
-                    text2: this.translate('pages.phoneContacts.alertMessages.phoneVerificationRequired'),
-                    duration: DURATION.LONG,
-                    onPress: this.goToPhoneVerification,
+            if (invitableContacts.length > MAX_BATCH_INVITE) {
+                showToast.warn({
+                    text1: this.translate('pages.phoneContacts.alertTitles.tooManySelected'),
+                    text2: this.translate('pages.phoneContacts.alertMessages.tooManySelected', {
+                        count: MAX_BATCH_INVITE,
+                    }),
                 });
-                return;
+            } else {
+                showToast.success({
+                    text1: this.translate('pages.phoneContacts.alertTitles.contactInvitesSent'),
+                    text2: this.translate('pages.phoneContacts.alertMessages.contactInvitesSent'),
+                });
             }
 
-            showToast.error({
-                text1: this.translate('pages.phoneContacts.alertTitles.inviteFailed'),
-                text2: this.translate('pages.phoneContacts.alertMessages.inviteFailed'),
-            });
+            this.openInviteComposer(invitees, inviteMessage);
+        }, (error) => {
+            this.showInviteRefused(error, invitees, inviteMessage);
+        }).finally(() => {
+            this.isSendingInvites = false;
         });
-
-        this.markContactsInvited(invitees);
-        this.openInviteComposer(invitees, inviteMessage);
     };
 
     /**
-     * Opens the OS composer prefilled with the invite so the user can send a personal
-     * message alongside the server-sent invite.
+     * Says why the server refused the invites, and offers what the person can still do.
+     *
+     * A dialog rather than a toast: a toast lasts four seconds, and the composer would cover it.
+     * "Send it myself" is always worth offering, because the prefilled message carries the invite
+     * link and needs nothing from the server. For someone whose region gets no verification texts it
+     * is the only way to invite.
      */
-    openInviteComposer = (invitees: any[], inviteMessage: string) => {
+    showInviteRefused = (error: any, invitees: any[], inviteMessage: string) => {
+        // The response interceptor rejects with the response *body*, so the status is
+        // `error.statusCode`. There is no `error.response` here (#3633).
+        const statusCode = Number(error?.statusCode);
+        // The gateway gates bulk invites on MOBILE_VERIFIED, which sign-up does not require.
+        const isPhoneUnverified = statusCode === 403;
+        let reason = 'inviteFailed';
+        if (isPhoneUnverified) {
+            reason = 'phoneVerificationRequired';
+        } else if (statusCode === 429) {
+            reason = 'tooManyInvites';
+        }
+
+        const buttons: AlertButton[] = [
+            { text: this.translate('pages.phoneContacts.buttons.close'), style: 'cancel' },
+        ];
+        if (this.getComposerUrl(invitees, inviteMessage)) {
+            buttons.push({
+                text: this.translate('pages.phoneContacts.buttons.sendMyself'),
+                onPress: () => this.openInviteComposer(invitees, inviteMessage),
+            });
+        }
+        if (isPhoneUnverified) {
+            buttons.push({
+                text: this.translate('pages.phoneContacts.buttons.verifyPhone'),
+                onPress: this.goToPhoneVerification,
+            });
+        }
+
+        Alert.alert(
+            this.translate(`pages.phoneContacts.alertTitles.${reason}`),
+            this.translate(`pages.phoneContacts.alertMessages.${reason}`),
+            buttons,
+            { cancelable: true },
+        );
+    };
+
+    /** The `sms:` or `mailto:` link that opens the prefilled invite, or null when neither can carry it. */
+    getComposerUrl = (invitees: any[], inviteMessage: string): string | null => {
         const smsUrl = buildSmsUrl(invitees.map(getContactPhoneNumber), inviteMessage);
 
         if (smsUrl) {
-            Linking.openURL(smsUrl).catch(() => {
-                // The server-side invite already went out, so a device with no SMS
-                // handler is not a failure worth interrupting the user over.
-            });
-            return;
+            return smsUrl;
         }
 
         // Email-only selection: a mailto composer only accepts one invite message, so
         // fall back to it just for a single contact. Larger email-only batches are
         // fully covered by the server-side invite.
-        if (invitees.length === 1) {
-            const mailToUrl = buildMailToUrl(
+        return invitees.length === 1
+            ? buildMailToUrl(
                 getContactEmail(invitees[0]),
                 this.translate('pages.phoneContacts.inviteSubject'),
                 inviteMessage,
-            );
+            )
+            : null;
+    };
 
-            if (mailToUrl) {
-                Linking.openURL(mailToUrl).catch(() => {});
-            }
+    /**
+     * Opens the OS composer prefilled with the invite so the user can send a personal
+     * message alongside, or instead of, the server-sent invite.
+     */
+    openInviteComposer = (invitees: any[], inviteMessage: string) => {
+        const composerUrl = this.getComposerUrl(invitees, inviteMessage);
+
+        if (composerUrl) {
+            Linking.openURL(composerUrl).catch(() => {
+                // A device with no SMS or mail handler is not a failure worth interrupting over.
+            });
         }
     };
 

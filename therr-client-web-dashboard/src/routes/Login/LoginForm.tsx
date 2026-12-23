@@ -18,6 +18,7 @@ import {
     InputGroup,
     ToastProps,
 } from 'react-bootstrap';
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import translator from '../../services/translator';
 
 // Regular component props
@@ -77,7 +78,7 @@ export class LoginFormComponent extends React.Component<ILoginFormProps, ILoginF
                     }).catch((error: any) => {
                         if (error.statusCode === 401 || error.statusCode === 404) {
                             toggleAlert(true, 'Error Authenticating', 'danger', error.message);
-                        } else if (error.statusCode === 403 && error.message === 'One-time password has expired') {
+                        } else if (error.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
                             toggleAlert(true, 'Token Expired', 'danger', this.translate('components.loginForm.oneTimePasswordExpired'));
                         } else if (error.statusCode === 429 && error.message === 'Too many login attempts, please try again later.') {
                             toggleAlert(true, 'Too Many Requests', 'danger', this.translate('components.loginForm.tooManyRequests'));

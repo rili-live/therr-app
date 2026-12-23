@@ -197,8 +197,9 @@ const createThought = async (req, res) => {
 
                 if (thought.parentId) {
                     // Reward users for replying to thoughts
-                    Store.thoughts.getById(brand, thought.parentId, {}).then(({ thoughts }) => {
-                        if (thoughts.length) {
+                    Store.thoughts.getById(brand, thought.parentId, {}, { withUser: true }).then(({ thoughts }) => {
+                        // Nobody to reward or notify when the parent's author deleted their account
+                        if (thoughts.length && !thoughts[0].fromUserIsDeleted) {
                             const parentThought = thoughts[0];
                             if (parentThought.fromUserId !== userId) {
                                 createOrUpdateAchievement({
@@ -416,7 +417,7 @@ const createThought = async (req, res) => {
                 // The same hydration every read path applies, so a freshly created repost comes
                 // back with its embed already attached instead of rendering as an empty card
                 // until the next feed fetch replaces it.
-                const [hydratedThought] = await Store.thoughts.attachRepostDetails(brand, [{ ...thought }])
+                const [hydratedThought] = await Store.thoughts.attachRepostDetails(brand, [{ ...thought }], locale)
                     .catch(() => [thought]);
 
                 return res.status(201).send({
@@ -460,6 +461,7 @@ const getThoughtDetails = (req, res) => {
             withUser: shouldFetchUser,
             withReplies: shouldFetchReplies,
             withParent: shouldFetchParent,
+            locale,
             shouldHideMatureContent: true, // TODO: Check the user settings to determine if mature content should be hidden
             hideTestAccountReplies: !isTestAccount(req.headers),
         }),
@@ -748,6 +750,7 @@ const findThoughts: RequestHandler = async (req: any, res: any) => {
     }, {
         withUser: !!withUser,
         withReplies: !!withReplies,
+        locale: parseHeaders(req.headers).locale,
         shouldHideMatureContent: true, // TODO: Check the user settings to determine if mature content should be hidden
         hideTestAccountReplies: !isTestAccount(req.headers),
         isMe: userId === authorId,

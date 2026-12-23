@@ -1,4 +1,6 @@
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import { getDistanceInMeters, getReadableDistance } from 'therr-js-utilities/location';
+import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 
 /**
  * Small, pure display helpers shared by the Drops screens (docs/DROPS.md).
@@ -38,3 +40,22 @@ export const getDistanceToDropMeters = (
 };
 
 export const formatDropDistance = (meters: number): string => getReadableDistance(meters / METERS_PER_MILE);
+
+/** The codes users-service `handlers/drops.ts` answers with, each beside a translated message. */
+const DROP_REFUSAL_CODES: string[] = [
+    ErrorCodes.ACCESS_DENIED,
+    ErrorCodes.BAD_REQUEST,
+    ErrorCodes.NOT_FOUND,
+    ErrorCodes.NOT_PERMITTED,
+    'expired',
+    'tooFar',
+];
+
+/**
+ * The server's reason for refusing a drop, or '' when the screen should use its own copy.
+ * Only the drops handlers translate their messages. The gateway's rate limiter answers in
+ * English whatever the locale, with no code of its own, so an unrecognized code is withheld.
+ */
+export const getDropErrorMessage = (error: any): string => (
+    DROP_REFUSAL_CODES.includes(error?.errorCode) ? getApiErrorMessage(error) : ''
+);

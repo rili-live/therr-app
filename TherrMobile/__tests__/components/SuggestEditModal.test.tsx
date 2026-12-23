@@ -177,9 +177,10 @@ describe('SuggestEditModal', () => {
         expect(renderedText(component)).toContain(copy.appliedMessage);
     });
 
+    // These reject with the response body, which is what `interceptors.ts` hands to callers.
     it('translates a server rejection code rather than showing it raw', async () => {
         mockSubmitSpaceCorrection.mockRejectedValue({
-            response: { status: 400, data: { message: 'INVALID_VALUE:INVALID_PHONE' } },
+            statusCode: 400, message: 'INVALID_VALUE:INVALID_PHONE',
         });
         const component = await renderModal();
 
@@ -193,7 +194,7 @@ describe('SuggestEditModal', () => {
 
     it('falls back to the generic message for an unrecognized server code', async () => {
         mockSubmitSpaceCorrection.mockRejectedValue({
-            response: { status: 400, data: { message: 'MISSING_ANON_IDENTITY' } },
+            statusCode: 400, message: 'MISSING_ANON_IDENTITY',
         });
         const component = await renderModal();
 
@@ -207,7 +208,7 @@ describe('SuggestEditModal', () => {
 
     it('shows a rate-limit message when the gateway throttles the submission', async () => {
         mockSubmitSpaceCorrection.mockRejectedValue({
-            response: { status: 429, data: { message: 'Submissions are limited. Try again later.' } },
+            statusCode: 429, message: 'Submissions are limited. Try again later.',
         });
         const component = await renderModal();
 

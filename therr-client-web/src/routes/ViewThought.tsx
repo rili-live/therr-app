@@ -30,7 +30,7 @@ import EmbeddedThought from '../components/EmbeddedThought';
 import RepostModal from '../components/RepostModal';
 import { formatTimeAgo } from '../utilities/formatDate';
 import getRepostErrorKey from '../utilities/repostErrors';
-import getThoughtMediaUri from '../utilities/getThoughtMediaUri';
+import useThoughtMediaUri from '../hooks/useThoughtMediaUri';
 
 const ViewThought: React.FC = () => {
     const { t: translate, locale } = useTranslation();
@@ -52,6 +52,7 @@ const ViewThought: React.FC = () => {
     const [isReposting, setIsReposting] = useState(false);
     const [repostError, setRepostError] = useState('');
     const repliesEndRef = useRef<HTMLDivElement>(null);
+    const mediaUri = useThoughtMediaUri(thought);
 
     useEffect(() => {
         if (!thoughtId) {
@@ -291,7 +292,6 @@ const ViewThought: React.FC = () => {
     }
 
     const hashtags = thought.hashTags ? thought.hashTags.split(',').filter(Boolean) : [];
-    const mediaUri = getThoughtMediaUri(thought);
     const isLiked = thought.reaction?.userHasLiked;
     const isBookmarked = thought.reaction?.userBookmarkCategory;
 

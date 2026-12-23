@@ -1,0 +1,5 @@
+Nouveautés :
+• Tu as installé l'appli à partir de l'invitation d'un ami ? Elle s'ouvre maintenant sur cette invitation
+• Tu as manqué une semaine avec un engagement caritatif ? Ton pacte affiche une carte pour donner, puis le dire à tes partenaires
+• Inscris-toi avec ton numéro de téléphone et entre directement, sans deuxième code
+• Ajoute une photo de ta galerie sans activer la caméra

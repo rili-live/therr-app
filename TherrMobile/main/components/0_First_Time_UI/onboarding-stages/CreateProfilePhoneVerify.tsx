@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '../../BaseButton';
 import { ApiService } from 'therr-react/services';
 import { ErrorCodes } from 'therr-js-utilities/constants';
-import { showToast } from '../../../utilities/toasts';
+import { DURATION, showToast } from '../../../utilities/toasts';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import SquareInput from '../../Input/Square';
 import PhoneNumberInput from '../../Input/PhoneNumberInput';
@@ -16,6 +16,8 @@ interface ICreateProfilePhoneVerifyProps {
     isFormDisabled: boolean | undefined;
     onInputChange: Function;
     onSubmit: (() => void) | undefined;
+    /** The code was accepted for this number. */
+    onVerified: (phoneNumber: string) => void;
     translate: Function;
     theme: {
         colors: ITherrThemeColors;
@@ -111,7 +113,8 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 } else if (error?.errorCode === ErrorCodes.INVALID_REGION) {
                     showToast.error({
                         text1: translate('alertTitles.invalidRegionCode'),
-                        text2: translate('alertMessages.invalidRegionCode'),
+                        text2: translate('alertMessages.invalidRegionCodeVerify'),
+                        duration: DURATION.LONG,
                     });
                 } else {
                     logEvent(getAnalytics(),'phone_verify_error', {
@@ -131,8 +134,8 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
     };
 
     onSubmitCode = () => {
-        const { onSubmit, translate, user } = this.props;
-        const { verificationCode } = this.state;
+        const { onVerified, translate, user } = this.props;
+        const { phoneNumber, verificationCode } = this.state;
         this.setState({
             isSubmitting: true,
         });
@@ -142,10 +145,10 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                     userId: user?.details?.id,
                     platform: 'mobile',
                 }).catch((err) => console.log(err));
-                onSubmit && onSubmit();
                 showToast.success({
                     text1: translate('alertTitles.phoneVerifiedSuccess'),
                 });
+                onVerified(phoneNumber);
             })
             .catch((error) => {
                 if (

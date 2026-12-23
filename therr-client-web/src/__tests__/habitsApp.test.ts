@@ -351,6 +351,78 @@ describe('habits web app: in the browser', () => {
         expect(view.querySelectorAll('button.checkin-btn')).toHaveLength(1);
     });
 
+    describe('a pact link accepted before signing in (#3009)', () => {
+        const TOKEN = '2a8f9c1e-7b3d-4a2e-9f11-6c5d4e3b2a10';
+        const DAY_MS = 24 * 60 * 60 * 1000;
+        const pending = () => window.localStorage.getItem('habitsPendingPact');
+        const claims = () => fetchMock.mock.calls.filter(([url]) => url.endsWith('/habits/pacts/claim'));
+
+        const bootWith = async (stored: string, claimResponse: () => Promise<unknown>) => {
+            window.localStorage.setItem('therrUser', JSON.stringify({ id: 'me', idToken: 'token', userName: 'maya' }));
+            window.localStorage.setItem('habitsPendingPact', stored);
+            const inner = fetchMock.getMockImplementation() as (url: string, options?: any) => any;
+            fetchMock.mockImplementation((url: string, options: any = {}) => (
+                url.endsWith('/habits/pacts/claim') ? claimResponse() : inner(url, options)));
+            boot();
+            await flush();
+        };
+        const fresh = () => JSON.stringify({ token: TOKEN, at: Date.now() - DAY_MS });
+        const viewText = () => (document.getElementById('app-view') as HTMLElement).textContent;
+        const toastText = () => (document.getElementById('app-toast') as HTMLElement).textContent;
+
+        it('joins the pact before loading the habits, once', async () => {
+            await bootWith(fresh(), () => respond(200, { id: 'pact-1' }));
+
+            expect(claims()).toHaveLength(1);
+            expect(JSON.parse(claims()[0][1].body)).toEqual({ token: TOKEN });
+            // First, so the new habit and pact are in the lists the view then reads.
+            expect(fetchMock.mock.calls[0][0]).toContain('/habits/pacts/claim');
+            expect(toastText()).toBe(enUs.invites.accepted);
+            expect(viewText()).toContain('Morning run');
+            expect(pending()).toBeNull();
+        });
+
+        it.each([402, 403, 404, 410])('says why on a %i, forgets the link and still shows the habits', async (status) => {
+            await bootWith(fresh(), () => respond(status, { message: 'The reason' }));
+
+            expect(toastText()).toBe('The reason');
+            expect(viewText()).toContain('Morning run');
+            expect(pending()).toBeNull();
+        });
+
+        it.each([
+            ['the network is down', () => Promise.reject(new Error('offline'))],
+            ['the server errors', () => respond(503, {})],
+            ['the caller is rate-limited', () => respond(429, {})],
+        ])('keeps the link for the next visit when %s', async (label, claimResponse) => {
+            await bootWith(fresh(), claimResponse);
+
+            expect(viewText()).toContain('Morning run');
+            expect(pending()).not.toBeNull();
+        });
+
+        it.each([
+            ['older than the link lasts', JSON.stringify({ token: TOKEN, at: Date.now() - 15 * DAY_MS })],
+            ['unstamped', JSON.stringify({ token: TOKEN })],
+            ['malformed', '{not json'],
+            ['not a token', JSON.stringify({ token: '../users/me', at: Date.now() })],
+        ])('drops a stored value that is %s without calling the API', async (label, stored) => {
+            await bootWith(stored, () => respond(200, {}));
+
+            expect(claims()).toHaveLength(0);
+            expect(pending()).toBeNull();
+        });
+
+        it('ignores a token in the URL: only a tap on the invite page accepts a pact', async () => {
+            window.history.replaceState({}, '', `/app?claim-pact=${TOKEN}&token=${TOKEN}`);
+            window.localStorage.setItem('therrUser', JSON.stringify({ id: 'me', idToken: 'token', userName: 'maya' }));
+            boot();
+            await flush();
+
+            expect(claims()).toHaveLength(0);
+        });
+    });
+
     it('refreshes an expired token once and retries, rather than signing the user out', async () => {
         window.localStorage.setItem('therrUser', JSON.stringify({ id: 'me', idToken: 'stale', userName: 'maya' }));
         window.localStorage.setItem('therrRefreshToken', 'refresh-1');

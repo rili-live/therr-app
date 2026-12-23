@@ -287,6 +287,9 @@ const HabitCard: React.FC<IHabitCardProps> = ({
     return (
         <Pressable
             {...cardAccessibility.card}
+            // Unlabelled on Android, so TalkBack reads the whole card. A label would replace the
+            // streak, "at risk" and paused text, which are nowhere else on the card.
+            accessibilityLabel={undefined}
             style={[
                 themeHabits.styles.habitCardContainer,
                 isCompleted && themeHabits.styles.habitCardContainerDone,

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US">
+<html lang="{{htmlLang}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -201,33 +201,33 @@
 
     <main class="wrap">
         <div class="container">
-            <h1>Create your account</h1>
-            <p class="lede" id="signup-lede">Free to start. Check in from any browser, or pact up with a friend in the Android app.</p>
+            <h1>{{t.heading}}</h1>
+            <p class="lede" id="signup-lede">{{t.lede}}</p>
 
             <div class="alert alert--success" id="signup-done" hidden>
-                <span id="signup-done-text">Account created. Check your email to verify it, then sign in here or in the Friends with Habits app.</span>
+                <span id="signup-done-text">{{t.done}}</span>
                 <div style="margin-top:0.875rem">
-                    <a class="cta" id="challenge-signin-link" href="/login">I verified it, sign me in</a>
-                    <a class="cta cta--outline" id="store-cta-done" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">Get it on Google Play</a>
+                    <a class="cta" id="challenge-signin-link" href="{{loginHref}}">{{t.doneSignIn}}</a>
+                    <a class="cta cta--outline" id="store-cta-done" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">{{t.storeCta}}</a>
                 </div>
             </div>
 
             <form class="signup-form" id="signup-form" novalidate>
                 <div class="alert alert--error" id="signup-error" hidden></div>
 
-                <label for="email">Email</label>
+                <label for="email">{{t.email}}</label>
                 <input id="email" type="email" name="email" autocomplete="email" required>
 
-                <label for="password">Password</label>
+                <label for="password">{{t.password}}</label>
                 <input id="password" type="password" name="password" autocomplete="new-password" required>
-                <p class="field-hint">At least 8 characters.</p>
+                <p class="field-hint">{{t.passwordHint}}</p>
 
-                <label for="repeat_password">Repeat password</label>
+                <label for="repeat_password">{{t.repeatPassword}}</label>
                 <input id="repeat_password" type="password" name="repeatPassword" autocomplete="new-password" required>
 
-                <label for="birthdate">Date of birth</label>
+                <label for="birthdate">{{t.birthdate}}</label>
                 <input id="birthdate" type="date" name="settingsBirthdate" autocomplete="bday" required>
-                <p class="field-hint">Friends with Habits is not for under-13s, so we have to ask.</p>
+                <p class="field-hint">{{t.birthdateHint}}</p>
 
                 {{!
                     Honeypot. The server rejects any registration carrying a
@@ -236,27 +236,24 @@
                     a screen reader does not read it to a real person.
                 }}
                 <div class="hp-field" aria-hidden="true">
-                    <label for="sweety_pie">Leave this field empty</label>
+                    <label for="sweety_pie">{{t.honeypot}}</label>
                     <input id="sweety_pie" type="text" name="website" tabindex="-1" autocomplete="off">
                 </div>
 
                 <div class="checkline">
                     <input id="agree" type="checkbox" required>
-                    <label for="agree">
-                        I agree to the <a href="/terms-of-service">Terms of Service</a>
-                        and <a href="/privacy-policy">Privacy Policy</a>.
-                    </label>
+                    <label for="agree">{{{t.termsHtml}}}</label>
                 </div>
 
                 <div class="checkline">
                     <input id="marketing" type="checkbox" checked>
-                    <label for="marketing">Email me habit tips and product updates.</label>
+                    <label for="marketing">{{t.marketing}}</label>
                 </div>
 
-                <button class="cta" type="submit" id="signup-submit">Create account</button>
+                <button class="cta" type="submit" id="signup-submit">{{t.submit}}</button>
 
                 <div class="helper">
-                    Already have an account? <a href="/login">Sign in</a>.
+                    {{t.haveAccount}} <a href="{{loginHref}}">{{t.signIn}}</a>.
                 </div>
             </form>
         </div>
@@ -267,6 +264,10 @@
     <script>
         (function () {
             var API_BASE = {{{apiBaseJson}}};
+            // The page's language: the strings this script shows, and what the API answers in.
+            var LOCALE = {{{localeJson}}};
+            var COPY = {{{scriptCopyJson}}};
+            var LANG_QUERY = {{{langQueryJson}}};
             var STORE_URL = 'https://play.google.com/store/apps/details?id=com.therr.habits';
             var form = document.getElementById('signup-form');
             var emailInput = document.getElementById('email');
@@ -295,8 +296,7 @@
             if (!templateName) { templateKey = null; }
             var templateDays = parseInt(qs.get('days') || '', 10) || undefined;
             if (templateName) {
-                document.getElementById('signup-lede').textContent = 'Free to start. Next, open the app, tap New Pact, pick “'
-                    + templateName + '” and invite the friend who\'s doing it with you.';
+                document.getElementById('signup-lede').textContent = COPY.ledeTemplate.split('{template}').join(templateName);
             }
 
             // Arrived from a challenge link (habits.therr.com/c/:token). Remember it so signing in
@@ -309,6 +309,11 @@
             } else {
                 pendingChallenge = null;
             }
+
+            // Arrived from a pact link (habits.therr.com/claim-pact/:token), which left the pact for
+            // the web app to join after sign-in. Only the wording depends on it here.
+            var hasPendingPact = false;
+            try { hasPendingPact = !!localStorage.getItem('habitsPendingPact'); } catch (e) { /* fine */ }
 
             // Arrived from a friend's invite page (habits/invite.hbs). Sent with the registration,
             // which connects the new account to whoever invited them. Checked here because a
@@ -371,38 +376,39 @@
                 var password = passwordInput.value;
 
                 if (!email || !password || !birthdateInput.value) {
-                    showError('Fill in your email, a password and your date of birth.');
+                    showError(COPY.errorMissing);
                     return;
                 }
                 if (password.length < 8) {
-                    showError('Passwords need to be at least 8 characters.');
+                    showError(COPY.errorPasswordLength);
                     return;
                 }
                 if (password !== repeatInput.value) {
-                    showError('Those passwords do not match.');
+                    showError(COPY.errorPasswordMatch);
                     return;
                 }
                 if (!isOldEnough(birthdateInput.value)) {
-                    showError('You need to be at least 13 to use Friends with Habits.');
+                    showError(COPY.errorAge);
                     return;
                 }
                 if (!agreeInput.checked) {
-                    showError('Please accept the Terms of Service and Privacy Policy.');
+                    showError(COPY.errorTerms);
                     return;
                 }
 
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Creating account…';
+                submitBtn.textContent = COPY.submitting;
 
                 fetch(API_BASE + '/users-service/users', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits' },
+                    headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits', 'x-localecode': LOCALE },
                     body: JSON.stringify({
                         email: email,
                         password: password,
                         settingsBirthdate: birthdateInput.value,
                         hasAgreedToTerms: true,
                         settingsEmailMarketing: !!marketingInput.checked,
+                        settingsLocale: LOCALE,
                         website: honeypotInput.value,
                         userAcquisition: storedAttribution(),
                         inviteCode: inviteCode,
@@ -413,7 +419,11 @@
                         .catch(function () { return { res: res, body: {} }; });
                 }).then(function (out) {
                     if (!out.res.ok) {
-                        showError((out.body && out.body.message) || 'We could not create that account. Try again.');
+                        // Mirrors ErrorCodes.USER_EXISTS in therr-js-utilities. The API's message for
+                        // it is English whatever x-localecode says; the others are translated.
+                        showError(out.body && out.body.errorCode === 'UserAlreadyExists'
+                            ? COPY.errorExists
+                            : (out.body && out.body.message) || COPY.errorGeneric);
                         return;
                     }
                     // The conversion the Search campaign optimises toward. Mark
@@ -423,29 +433,32 @@
                         ? { method: 'habits_web', template_key: templateKey, duration_days: templateDays }
                         : { method: 'habits_web' });
                     if (pendingChallenge) {
-                        document.getElementById('signup-done-text').textContent =
-                            'Account created. Check your email to verify it, then sign in to join the challenge.';
+                        document.getElementById('signup-done-text').textContent = COPY.doneChallenge;
                         var challengeLink = document.getElementById('challenge-signin-link');
                         challengeLink.setAttribute('href', '/login?email=' + encodeURIComponent(email)
-                            + '&returnTo=' + encodeURIComponent('/c/' + pendingChallenge));
+                            + '&returnTo=' + encodeURIComponent('/c/' + pendingChallenge + (LANG_QUERY && '?' + LANG_QUERY))
+                            + (LANG_QUERY && '&' + LANG_QUERY));
                         challengeLink.hidden = false;
                     } else {
                         // Straight into the web app once verified, with the email filled in.
                         document.getElementById('challenge-signin-link').setAttribute(
-                            'href', '/login?email=' + encodeURIComponent(email) + '&returnTo=' + encodeURIComponent('/app'));
+                            'href', '/login?email=' + encodeURIComponent(email) + '&returnTo=' + encodeURIComponent('/app')
+                                + (LANG_QUERY && '&' + LANG_QUERY));
+                        if (hasPendingPact) {
+                            document.getElementById('signup-done-text').textContent = COPY.donePact;
+                        }
                     }
                     if (!pendingChallenge && templateName) {
-                        document.getElementById('signup-done-text').textContent = 'Account created. Check your email to verify it, '
-                            + 'then open Friends with Habits, tap New Pact, pick “' + templateName + '” and invite your friend.';
+                        document.getElementById('signup-done-text').textContent = COPY.doneTemplate.split('{template}').join(templateName);
                     }
                     form.hidden = true;
                     doneBox.hidden = false;
                     doneBox.scrollIntoView({ block: 'center' });
                 }).catch(function () {
-                    showError('Network error. Try again in a moment.');
+                    showError(COPY.errorNetwork);
                 }).then(function () {
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Create account';
+                    submitBtn.textContent = COPY.submit;
                 });
             });
 

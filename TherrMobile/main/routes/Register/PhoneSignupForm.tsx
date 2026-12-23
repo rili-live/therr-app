@@ -214,7 +214,7 @@ export class PhoneSignupFormComponent extends React.Component<
                     );
                 } else if (error?.errorCode === ErrorCodes.INVALID_REGION) {
                     this.showFormError(
-                        this.translate('alertMessages.invalidRegionCode'),
+                        this.translate('forms.phoneSignupForm.errorMessages.cannotTextNumber'),
                         this.translate('alertTitles.invalidRegionCode'),
                     );
                 } else if (error?.statusCode === 429) {

@@ -1,6 +1,6 @@
 ---
 name: work-plan
-description: Read docs/WORK_IN_PROGRESS.md AND the open GitHub issues, then propose a contained, near-term batch of highest-priority items to tackle next. Verifies every candidate against the current code, git history and product direction before proposing it — dropping work that already shipped, no longer applies, or is no longer worth doing. De-dupes the two trackers against each other, reconciles tier priority with the current git branch's deploy reality, surfaces unchecked Manual Operational Follow-ups, clusters related TODOs into one coherent commit/PR, and either starts implementation or asks the user the few decisions needed first. After the batch lands it closes or comments on the issues it touched.
+description: Read docs/WORK_IN_PROGRESS.md AND the open GitHub issues, then propose a contained, near-term batch of highest-priority items to tackle next. Production bugs that hurt users now come first, then `priority: P0` issues, other confirmed bugs, dated work, and features by tier. Verifies every candidate against the current code, git history and product direction before proposing it — dropping work that already shipped, no longer applies, or is no longer worth doing. De-dupes the two trackers against each other, reconciles tier priority with the current git branch's deploy reality, surfaces unchecked Manual Operational Follow-ups, clusters related TODOs into one coherent commit/PR, and either starts implementation or asks the user the few decisions needed first. After the batch lands it closes or comments on the issues it touched.
 user-invocable: true
 allowed-tools: Bash(git branch*), Bash(git status*), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Bash(git fetch*), Bash(git rev-list*), Bash(git merge-base*), Bash(grep*), Bash(rg*), Bash(find *), Bash(gh api*), mcp__github__list_issues, mcp__github__issue_read, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Edit, Write, Glob, Grep, AskUserQuestion
 argument-hint: [--tier <1-5>] [--niche <TAG>] [--ops-only] [--issues-only] [--no-issues] [--dry-run]
@@ -18,7 +18,8 @@ The point of this skill is to:
 
 1. Surface the **highest-value** unchecked work without re-reading the whole
    backlog every time — from **both** trackers, `docs/WORK_IN_PROGRESS.md` and
-   the open GitHub issues, de-duped against each other.
+   the open GitHub issues, de-duped against each other. **Bugs that hurt users now come
+   first** (Step 4 § Priority order); features compete only for what is left.
 2. **Propose only work that is still real.** A backlog bullet or issue is a claim
    about the code *on the day it was written*. Before an item enters a batch,
    check that it has not already shipped, that the code it points at still
@@ -65,9 +66,9 @@ The calls this skill makes:
 ```bash
 R=repos/rili-live/therr-app
 
-# Open issues, titles only (one line per issue; count the lines for a total)
+# Open issues, labels and titles only (one line per issue; count the lines for a total)
 gh api -X GET $R/issues -f state=open -f per_page=100 --paginate \
-  --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.updated_at[0:10])\t\(.comments)\t\(.title)"'
+  --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.updated_at[0:10])\t\(.comments)\t\([.labels[].name] | join(","))\t\(.title)"'
 
 # One issue's body, then its comments
 gh api $R/issues/<n> --jq '"#\(.number) [\(.state)] \(.title)\n\n\(.body)"'
@@ -191,7 +192,7 @@ Use `gh api` (§ Talking to GitHub). List titles first and leave the bodies behi
 ```bash
 R=repos/rili-live/therr-app
 gh api -X GET $R/issues -f state=open -f per_page=100 --paginate \
-  --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.updated_at[0:10])\t\(.comments)\t\(.title)"'
+  --jq '.[] | select(.pull_request | not) | "\(.number)\t\(.updated_at[0:10])\t\(.comments)\t\([.labels[].name] | join(","))\t\(.title)"'
 ```
 
 Count the lines for the plan's `issues:` figure. A `--jq length` under `--paginate` gives
@@ -212,7 +213,9 @@ window, so scale the read to the tracker:
 - **Under ~15 open issues**, after setting tracking-issue children aside: read them all.
   The whole point is that a deferred issue gets seen. (The tracker held 114 open issues on
   2026-12-09, so expect the shortlist path below.)
-- **More than that**: shortlist on title alone first, then read only the shortlist.
+- **More than that**: shortlist on labels and title first, then read only the shortlist.
+  Every open issue labelled `bug` or `priority: P0` is on the shortlist, as is any title
+  that describes something broken (labels are often missing).
   Note in the plan how many you did not open, so the user knows the sweep was
   partial. Do **not** try to branch-filter before reading — `## Branch` lives in
   the body, and guessing it from a title is how a `general`-only fix gets planned
@@ -297,7 +300,8 @@ user at `/github-issues sync`.
 `not tracked in the backlog` is a deferral that has never been tiered. That is a
 normal state, not a defect — do not promote it into the backlog file just to tidy up.
 Score it as **Tier 3** unless its body argues for higher (data loss, a silent failure,
-a revenue path — the Tier 1/2 criteria in the backlog's own preamble). If it earns a
+a revenue path — the Tier 1/2 criteria in the backlog's own preamble). The tier orders it
+within its rung of Step 4's priority order; it does not hold a live bug back. If it earns a
 tier and the batch takes it on, write it into the right tier section *and* cross-link
 it, in the batch's commit; if the batch does not take it, leave it where it is.
 
@@ -471,7 +475,41 @@ Ground rules:
 
 ---
 
-## Step 4: Score and cluster
+## Step 4: Rank, score and cluster
+
+### Priority order (decide this first)
+
+Put every surviving candidate, backlog bullet or issue, on the first rung it fits:
+
+| Rung | What belongs here | Order within the rung |
+|---|---|---|
+| **1. Live bug** | Broken in production and hurting users now: crashes, data loss, security or privacy, sign-in, payments, or a failure draining users' phones or blocking a core flow | Severity, then users affected |
+| **2. Priority P0** | Anything else labelled `priority: P0` | Tier |
+| **3. Other confirmed bug** | A defect confirmed in the code, with a smaller or rarer effect | Users affected, then `priority:` label |
+| **4. Dated work** | Needed by a stated date | Nearest date |
+| **5. Everything else** | Features, polish, refactors | Tier, then `priority:` label P1 → P3, then cluster signal |
+
+Plan from the highest rung that has a candidate you can finish. The rules that make this work:
+
+- **One bug is a batch.** On rungs 1–3 there is no three-item minimum. Add other items only
+  when they share the bug's files or cause. Never pass over a bug because it stands alone.
+- **A close deadline jumps the queue.** Dated work that would miss its date if it waited for
+  the next run or two goes ahead of everything but a rung 1 bug. Count the time to merge and
+  deploy, not only to write it.
+- **Judge by effect, not by label.** `bug` marks a candidate for rungs 1 and 3; the evidence
+  in the issue (error counts, users affected, traces) picks between them. An unlabelled
+  defect ranks the same as a labelled one. A feature described as a "problem" is not a bug.
+- **A `needs-triage` draft can be planned** once the Step 3b deep check confirms its cause in
+  the code. Say in the plan that it was an untriaged draft. If the cause does not hold up,
+  its verdict is **unclear**.
+- **Skip what cannot move.** Leave out anything labelled `blocked: gate`, already covered by
+  an open PR, or waiting only on a person (a console change, a release, a decision). Go to the
+  next candidate, and name a skipped rung 1–3 item in the plan's `Top bug passed over` line.
+- **Flags win.** `--tier <N>` and `--ops-only` are explicit choices, so they skip this order.
+  `--niche <TAG>` breaks ties inside a rung. It never lifts a feature over a live bug, and a
+  live bug in shared code that affects that niche counts as that niche's bug.
+
+### Score
 
 For each surviving candidate, compute:
 
@@ -502,14 +540,16 @@ For each surviving candidate, compute:
   and surface the ops step instead. Running an unran migration unlocks the
   code work that already shipped; that almost always beats writing more code.
 
-Pick a **target tier**: the lowest-numbered tier that still has at least 3
+On rung 5, pick a **target tier**: the lowest-numbered tier that still has at least 3
 branch-eligible candidates. If `--tier <N>` is set, use it directly even if
 sparse. Under `--issues-only`, skip tier targeting — the candidate pool is the
-open issues, ordered by their Step 2c tier and then by cluster signal.
+open issues, in the priority order above. Rungs 1–4 have no target tier.
 
-Build candidate **batches** from clusters within the target tier:
+Build candidate **batches** from clusters within the chosen rung (and, on rung 5, the
+target tier):
 
-- A batch is 3–6 items that touch overlapping files / share a ticket prefix.
+- A batch is 3–6 items that touch overlapping files / share a ticket prefix. On rungs 1–4
+  a single item is enough.
 - Reject batches that mix backend and frontend in a way that violates the
   "Commit separation (non-negotiable)" rule in `CLAUDE.md` — a single batch
   must be landable on a single branch.
@@ -524,7 +564,7 @@ Score only candidates the Step 3b screen left as viable, moved or partly done.
 Leave out done, obsolete and unclear candidates. They appear in the plan's Retire
 and out-of-scope sections instead.
 
-Pick the **single best batch**. If two are tied, pick the one whose paths
+Pick the **single best batch** from the highest rung. If two are tied, pick the one whose paths
 overlap with files that are already in the staged/unstaged diff, or whose
 tier is lower (more revenue-blocking).
 
@@ -591,7 +631,7 @@ Pending ops follow-ups (top 1–3, related to current state):
         why now: <one line — what it unblocks>
         risk if skipped: <one line>
 
-Proposed batch — Tier <N>: <theme/cluster name>
+Proposed batch — Rung <1-5> (<rung name>), Tier <N>: <theme/cluster name>
   Branch fit: <on this branch> | <must move to general first> | <split commit>
   Effort:     <S | M | L> · ~<estimated LOC range>
   Items:
@@ -614,6 +654,10 @@ Retire (verified, no code to write):
 Why this batch (near-term value):
   - <one sentence: how it moves the needle on revenue / growth / risk>
   - <one sentence: which downstream items it unblocks (if any)>
+
+Top bug passed over:
+  #<n> <title> — <why: open PR #n | needs a person | cause not confirmed | lower rung>
+                                # the highest-ranked bug not in this batch, or "none"
 
 Explicitly out of scope (do not include now):
   - <related-but-bigger item the user might expect>: <one-line reason to defer>
@@ -774,6 +818,8 @@ Backlog:  § <n.n>, § <n.n> deleted · § <n.n> cross-linked to #<n>
 - **Prefer items whose path is already touched** in the working tree — if the
   user is mid-edit on `firebaseAdmin.ts`, batch the firebaseAdmin TODOs and
   skip the unrelated reaction-store items.
+- **Bugs before features.** Follow Step 4's priority order, and fill in the plan's
+  `Top bug passed over` line every time, so the user can see what a different choice was.
 - **Do not invent priorities.** The tier comes from the file. If you think a
   Tier 4 item should be Tier 1, say so in "Why this batch", but do not
   silently re-rank the file. An untiered issue is the one exception — it has no

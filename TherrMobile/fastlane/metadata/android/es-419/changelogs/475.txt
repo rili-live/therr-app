@@ -1,0 +1,8 @@
+Novedades de esta actualización:
+• Puedes agregar una foto de tu galería aunque la cámara no tenga permiso
+• Si falta un permiso, la app te lleva a Ajustes para activarlo
+• Si una invitación no se puede enviar, la app te dice por qué y puedes enviarla tú
+• Las fechas y horas de los mensajes siguen tu idioma
+• Corregimos fotos que faltaban en publicaciones privadas
+
+¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.

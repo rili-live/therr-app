@@ -687,7 +687,7 @@ describe('ThoughtsStore brand filtering', () => {
                 withParent: true,
             });
 
-            expect(thoughts[0].fromUserName).to.equal(undefined);
+            expect(thoughts[0].fromUserName).to.equal('Deleted account');
             expect(thoughts[0].parent.fromUserName).to.equal('original-poster');
         });
     });
@@ -1220,6 +1220,51 @@ describe('ThoughtsStore reposts', () => {
 
             expect(sql).to.include(`main.thoughts."createdAt" < '2026-08-12T00:00:00.000Z'::timestamptz`);
             expect(sql).to.not.include('COLLATE "C" <');
+        });
+    });
+});
+
+describe('ThoughtsStore deleted authors (#3625)', () => {
+    const GONE = 'gone-user';
+    const FRIEND = { id: 'friend-user', userName: 'friend' };
+    const row = {
+        id: 'root',
+        fromUserId: GONE,
+        message: '',
+        'replies[].id': 'reply',
+        'replies[].fromUserId': FRIEND.id,
+        'replies[].message': 'still here',
+    };
+    const buildStore = (rows: any[], findUsers: any) => {
+        const { connection, readStub } = buildMockConnection();
+        readStub.onFirstCall().resolves({ rows });
+        return { store: new ThoughtsStore(connection, { findUsers } as any), readStub };
+    };
+
+    ['getById', 'find'].forEach((method) => {
+        it(`${method} names the missing author and still names the people who replied`, async () => {
+            const { store } = buildStore([{ ...row }], () => Promise.resolve([FRIEND]));
+            const options = { withUser: true, withReplies: true, locale: 'fr-ca' };
+            const { thoughts: [thought] } = method === 'getById'
+                ? await store.getById(BrandVariations.THERR, 'root', {}, options)
+                : await store.find(BrandVariations.THERR, ['root'], { limit: 1 }, options);
+
+            expect(thought.fromUserName).to.equal('Compte supprimé');
+            expect(thought.fromUserIsDeleted).to.equal(true);
+            expect(thought.replies[0].fromUserName).to.equal('friend');
+            expect(thought.replies[0].fromUserIsDeleted).to.equal(undefined);
+        });
+    });
+
+    [
+        { name: 'labels the embed when the original author is gone', findUsers: () => Promise.resolve([]), expected: 'Deleted account' },
+        { name: 'does not label the embed when the author lookup failed', findUsers: () => Promise.reject(new Error('down')), expected: undefined },
+    ].forEach(({ name, findUsers, expected }) => {
+        it(name, async () => {
+            const { store } = buildStore([{ id: 'original', fromUserId: GONE }], findUsers);
+            const [repost] = await store.attachRepostDetails(BrandVariations.THERR, [{ id: 'repost', repostThoughtId: 'original' }]);
+
+            expect(repost.repostOf.fromUserName).to.equal(expected);
         });
     });
 });
