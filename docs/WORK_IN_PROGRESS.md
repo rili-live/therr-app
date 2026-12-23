@@ -1244,6 +1244,11 @@ backend change needed — it refuses to treat Play's own
   `20261222000001_habits.pledge_misses` runs with the deploy. After the next Monday digest, the
   `pledgeVerdicts` attribute on the digest's completion log should show `pledgeMissesRecorded` equal to
   `pledgeMissesQueued` plus `pledgeMissesMutedByPreference`, with `pledgeErrors` at 0. Do not cut a Habits release with the miss card before this is on `main`.
+- [ ] (2026-12-23, /work-plan #3009) **After users-service and the gateway deploy, claim one pact share link.**
+  `20261223000001_habits.pact_link_seats` runs with the deploy. With a test account's pact, call
+  `POST /users-service/habits/pacts/<id>/link-seat`, open the returned `/claim-pact/<token>` link in the app as a
+  second test account, and check that account is an active member and a third one gets "already used". Do not ship the
+  wizard's share button on this route before it is on `main`.
 - [ ] (2026-12-22, /work-plan #3009) **After client-web deploys and a Friends with Habits release carries the app
   half, install from an invite.** On an Android phone that has never had the app, open
   `https://habits.therr.com/invite/<a test account's username>`, tap the Google Play button, install and open the
