@@ -36,6 +36,11 @@ jest.mock('../../main/utilities/profileCompletion', () => ({
     markContactsSynced: (...args: any[]) => mockMarkContactsSynced(...args),
 }));
 
+const mockShowPermissionSettingsToast = jest.fn();
+jest.mock('../../main/utilities/permissionSettings', () => ({
+    showPermissionSettingsToast: (...args: any[]) => mockShowPermissionSettingsToast(...args),
+}));
+
 // Imported after the mocks above deliberately — the screen pulls in a chain of
 // native modules at import time.
 import { CreatePactInvite } from '../../main/routes/Pacts/CreatePactInvite';
@@ -160,7 +165,7 @@ describe('finding friends from contacts on the partner step', () => {
         expect(texts).toContain(instance.translate('pages.pacts.wizard.contactsNoMatches'));
     });
 
-    it('keeps the row and explains a denied permission', async () => {
+    it('keeps the row and explains itself after "Not now" on our own explainer', async () => {
         mockSyncMobileContacts.mockRejectedValueOnce(new Error('permissions-denied'));
         const { instance } = buildWizard();
 
@@ -170,6 +175,20 @@ describe('finding friends from contacts on the partner step', () => {
         expect(instance.state.contactMatches).toBeNull();
         expect(instance.state.contactsErrorKey).toBe('pages.createProfile.syncContacts.permissionsDenied');
         expect(mockMarkContactsSynced).not.toHaveBeenCalled();
+        expect(mockShowPermissionSettingsToast).not.toHaveBeenCalled();
+        expect(findContactsRow(instance)).toBeDefined();
+    });
+
+    it('leads to Settings once the OS has refused, and keeps the row (#3409)', async () => {
+        mockSyncMobileContacts.mockRejectedValueOnce(Object.assign(new Error('permissions-denied'), { isDeniedByOS: true }));
+        const { instance } = buildWizard();
+
+        findContactsRow(instance).props.onPress();
+        await flushPromises();
+
+        expect(mockShowPermissionSettingsToast).toHaveBeenCalledWith(instance.translate, 'contacts');
+        expect(instance.state.contactsErrorKey).toBe('');
+        expect(instance.state.isSyncingContacts).toBe(false);
         expect(findContactsRow(instance)).toBeDefined();
     });
 
