@@ -12,7 +12,9 @@ const createMockStore = (rowsFor: (sql: string, params: string[]) => { path: str
     },
 });
 
-const pathsFromParams = (params: string[]) => params.map((p) => JSON.parse(p)[0].path);
+// The `medias` queries send one JSON fragment per path; the `mediaIds` query sends a single array of paths.
+const pathsFromParams = (params: (string | string[])[]) => params
+    .flatMap((p) => (Array.isArray(p) ? p : [JSON.parse(p)[0].path]));
 
 describe('ContentMediaStore', () => {
     describe('getReferencedPaths', () => {
@@ -138,7 +140,26 @@ describe('ContentMediaStore', () => {
             await store.getReferencedPathsForDeletion(['a/b.jpeg']);
 
             expect(mockStore.read.query.called).to.equal(false);
-            expect(mockStore.write.query.callCount).to.equal(REFERENCING_TABLE_COUNT);
+            // One more than the display check: the `mediaIds` lookup.
+            expect(mockStore.write.query.callCount).to.equal(REFERENCING_TABLE_COUNT + 1);
+        });
+
+        // Regression: a space with a photo in `mediaIds` and an empty `medias` was reported as unused, so its file could be deleted.
+        it('counts a photo linked only through mediaIds', async () => {
+            const mockStore = createWriteStore((sql) => (sql.includes('"mediaIds"') ? [{ path: 'a/legacy.jpeg' }] : []));
+            const store = new ContentMediaStore(mockStore);
+
+            const result = await store.getReferencedPathsForDeletion(['a/legacy.jpeg', 'a/orphan.jpeg']);
+
+            expect(result).to.deep.equal(['a/legacy.jpeg']);
+        });
+
+        it('does not query when there are no candidates', async () => {
+            const mockStore = createWriteStore();
+            const store = new ContentMediaStore(mockStore);
+
+            expect(await store.getReferencedPathsForDeletion([])).to.deep.equal([]);
+            expect(mockStore.write.query.called).to.equal(false);
         });
     });
 });
