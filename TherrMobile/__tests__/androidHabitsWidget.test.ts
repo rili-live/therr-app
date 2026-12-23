@@ -135,6 +135,26 @@ describe('Android habits widget background refresh', () => {
         expect(worker).toMatch(/HeadlessJsTaskConfig\(TASK_KEY, data, TASK_TIMEOUT_MS, true\)/);
     });
 
+    it('waits between attempts whatever their outcome, so a failing refresh cannot loop (#3627)', () => {
+        const requestRefresh = provider.match(/fun requestRefresh\([\s\S]*?\n {8}\}\n/)?.[0] || '';
+        const minutes = Number(provider.match(/MIN_ATTEMPT_INTERVAL_MS = (\d+) \* MINUTE_MS/)?.[1]);
+
+        // Long enough to stop a loop, short enough that the 30-minute tick always gets through.
+        expect(minutes).toBeGreaterThanOrEqual(15);
+        expect(minutes).toBeLessThan(30);
+
+        // The guard sits inside the "not a tap" branch, and the attempt is recorded before the
+        // work is queued.
+        expect(requestRefresh).toMatch(
+            /if \(reason != HabitsWidgetRefreshWorker\.REASON_TAP\) \{[^}]*KEY_LAST_ATTEMPT_AT[^}]*MIN_ATTEMPT_INTERVAL_MS\) return\s*\}/,
+        );
+        expect(requestRefresh).toMatch(/putLong\(KEY_LAST_ATTEMPT_AT, now\)[\s\S]*HabitsWidgetRefreshWorker\.enqueue\(/);
+
+        // Ending a refresh must leave the attempt on record, or the next onUpdate asks again.
+        expect(provider).not.toContain('remove(KEY_LAST_ATTEMPT_AT)');
+        expect(nativeModule).not.toContain('KEY_LAST_ATTEMPT_AT');
+    });
+
     it('lets the module end the refreshing state the provider starts', () => {
         expect(provider).toContain('const val KEY_REFRESHING_SINCE');
         expect(nativeModule).toMatch(/fun setSnapshot[\s\S]*?remove\(HabitsWidgetProvider\.KEY_REFRESHING_SINCE\)/);

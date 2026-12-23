@@ -46,7 +46,9 @@ import {
  * board is better than a blank one, and better than a wrong one (a leaderboard that loaded next
  * to a goals list that did not would render "Start a habit →" at a user with three). An expired
  * token is a failure like any other — there is no refresh flow here (see `storedSession.ts`),
- * so the widget waits for the next app session, and its freshness label says how long.
+ * so the widget waits for the next app session, and its freshness label says how long. A token
+ * whose own expiry has passed is not sent at all, except on a tap: the gateway can only refuse
+ * it, eight times per refresh, and the user may not open the app for days (#3627).
  */
 
 export type HabitsWidgetRefreshReason = 'periodic' | 'placed' | 'tap' | 'push' | 'foreground-push';
@@ -59,6 +61,20 @@ export interface IHabitsWidgetRefreshResult {
 }
 
 const REQUEST_TIMEOUT_MS = 10 * 1000;
+
+/**
+ * Whether the token's own `exp` claim has passed. A token that cannot be read counts as not
+ * expired, so the gateway stays the judge of anything unusual.
+ */
+const isTokenExpired = (idToken: string): boolean => {
+    try {
+        const payload = idToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        const { exp } = JSON.parse(atob(payload.padEnd(Math.ceil(payload.length / 4) * 4, '=')));
+        return typeof exp === 'number' && exp * 1000 <= Date.now();
+    } catch {
+        return false;
+    }
+};
 
 /**
  * Push types after which the board or today's count has plausibly moved for this user. Anything
@@ -176,6 +192,11 @@ const refreshHabitsWidgetInBackground = async (
     if (!id || !idToken) {
         finishHabitsWidgetRefresh();
         return { published: false, reason, skipped: 'no-session' };
+    }
+    // A tap still asks: the phone's clock may be the thing that is wrong.
+    if (reason !== 'tap' && isTokenExpired(idToken)) {
+        finishHabitsWidgetRefresh();
+        return { published: false, reason, skipped: 'unauthorized' };
     }
     const session = { id, idToken, locale };
 
