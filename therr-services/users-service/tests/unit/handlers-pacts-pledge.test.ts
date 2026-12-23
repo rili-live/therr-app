@@ -212,6 +212,7 @@ describe('runPledgeVerdictPass', () => {
             id: 'streak-1', currentStreak: 10, gracePeriodDays: 0, graceDaysUsed: 0,
         },
         preferences = {},
+        pauses = [],
     }: any = {}) => {
         sinon.stub(Store.pactMembers, 'getPledgedMembersForVerdict').resolves([pledgedMember] as any);
         sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: HABIT_GOAL_ID, name: 'Morning run', frequencyType: 'daily' }] as any);
@@ -221,6 +222,7 @@ describe('runPledgeVerdictPass', () => {
         sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set<string>());
         sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(streak as any);
         sinon.stub(Store.streaks, 'getHistoryByStreakId').resolves([]);
+        sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses);
         recordMiss = sinon.stub(Store.pledgeMisses, 'create').resolves({ id: 'miss-1' } as any);
     };
 
@@ -259,6 +261,34 @@ describe('runPledgeVerdictPass', () => {
         const counters = await runPledgeVerdictPass(queue, MONDAY);
 
         expect(counters.pledgeVerdictsCovered).to.equal(1);
+        expect(queue.called).to.equal(false);
+        expect(recordMiss.called).to.equal(false);
+    });
+
+    it('stays silent for a week the habit was paused', async () => {
+        stub({
+            checkins: [],
+            pauses: [{
+                userId: MEMBER, habitGoalId: HABIT_GOAL_ID, pausedOn: '2026-09-18', resumedOn: null,
+            }],
+        });
+        const queue = sinon.stub().resolves('queued');
+
+        const counters = await runPledgeVerdictPass(queue, MONDAY);
+
+        expect(counters.pledgeVerdictsNotJudged).to.equal(1);
+        expect(queue.called).to.equal(false);
+        expect(recordMiss.called).to.equal(false);
+    });
+
+    it('calls no miss when the pauses cannot be read, and counts the error', async () => {
+        stub({ checkins: [] });
+        (Store.habitPauses.getOverlapping as sinon.SinonStub).rejects(new Error('connection terminated'));
+        const queue = sinon.stub().resolves('queued');
+
+        const counters = await runPledgeVerdictPass(queue, MONDAY);
+
+        expect(counters.pledgeErrors).to.equal(1);
         expect(queue.called).to.equal(false);
         expect(recordMiss.called).to.equal(false);
     });
