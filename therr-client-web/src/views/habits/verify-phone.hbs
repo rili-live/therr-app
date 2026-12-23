@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US">
+<html lang="{{htmlLang}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -180,14 +180,14 @@
 
     <main class="wrap">
         <div class="container">
-            <h1>Verify your phone</h1>
-            <p class="lede" id="page-lede">We&rsquo;ll text you a code to confirm this number belongs to you.</p>
+            <h1>{{t.heading}}</h1>
+            <p class="lede" id="page-lede">{{t.lede}}</p>
 
             <!-- Signed out. Verification is per-account, so there is nothing to do without a session. -->
             <div id="signed-out" hidden>
                 <form class="login-form" novalidate onsubmit="return false;">
-                    <div class="alert alert--error">Sign in first so we know which account to verify.</div>
-                    <a class="cta" id="signin-link" href="/login">Sign in</a>
+                    <div class="alert alert--error">{{t.signedOut}}</div>
+                    <a class="cta" id="signin-link" href="{{loginHref}}">{{t.signIn}}</a>
                 </form>
             </div>
 
@@ -195,31 +195,31 @@
             <form class="login-form" id="phone-form" novalidate hidden>
                 <div class="alert alert--error" id="phone-error" hidden></div>
 
-                <label for="phone">Mobile phone</label>
+                <label for="phone">{{t.phone}}</label>
                 <input id="phone" type="tel" name="phone" autocomplete="tel" inputmode="tel"
                     placeholder="+1 317 555 1234" required>
-                <div class="field-hint">Include your country code, e.g. +1 for the US.</div>
+                <div class="field-hint">{{t.phoneHint}}</div>
 
-                <button class="cta" type="submit" id="phone-submit">Send code</button>
+                <button class="cta" type="submit" id="phone-submit">{{t.send}}</button>
             </form>
 
             <!-- Step 2: code entry -->
             <form class="login-form" id="code-form" novalidate hidden>
                 <div class="alert alert--error" id="code-error" hidden></div>
 
-                <label for="code">Verification code</label>
+                <label for="code">{{t.code}}</label>
                 <input id="code" type="text" name="code" autocomplete="one-time-code" inputmode="numeric" required>
 
-                <button class="cta" type="submit" id="code-submit">Verify</button>
-                <button class="link-btn" type="button" id="resend-btn">Send a new code</button>
+                <button class="cta" type="submit" id="code-submit">{{t.verify}}</button>
+                <button class="link-btn" type="button" id="resend-btn">{{t.resend}}</button>
             </form>
 
             <!-- Done -->
             <div id="done" hidden>
                 <form class="login-form" novalidate onsubmit="return false;">
-                    <div class="alert alert--success">Your phone number is verified.</div>
-                    <a class="cta" href="/">Done</a>
-                    <div class="helper">You can head back to the app — the change takes effect on your next launch.</div>
+                    <div class="alert alert--success">{{t.done}}</div>
+                    <a class="cta" href="/">{{t.doneCta}}</a>
+                    <div class="helper">{{t.doneHint}}</div>
                 </form>
             </div>
         </div>
@@ -230,6 +230,10 @@
     <script>
         (function () {
             var API_BASE = {{{apiBaseJson}}};
+            // The page's language: the strings this script shows, and what the API answers in.
+            var LOCALE = {{{localeJson}}};
+            var COPY = {{{scriptCopyJson}}};
+            var LANG_QUERY = {{{langQueryJson}}};
 
             var signedOut = document.getElementById('signed-out');
             var signinLink = document.getElementById('signin-link');
@@ -271,9 +275,11 @@
             if (!storedUser || !storedUser.idToken || !storedUser.id) {
                 // Come back here after signing in rather than dropping the user on their
                 // profile with no hint that they were mid-verification.
-                signinLink.setAttribute('href', '/login?returnTo=' + encodeURIComponent('/verify-phone'));
+                signinLink.setAttribute('href', '/login?returnTo='
+                    + encodeURIComponent('/verify-phone' + (LANG_QUERY && '?' + LANG_QUERY))
+                    + (LANG_QUERY && '&' + LANG_QUERY));
                 signedOut.hidden = false;
-                lede.textContent = 'Verification is tied to your account.';
+                lede.textContent = COPY.signedOutLede;
                 return;
             }
 
@@ -283,7 +289,7 @@
                     'authorization': 'Bearer ' + storedUser.idToken,
                     'x-userid': storedUser.id,
                     'x-brand-variation': 'habits',
-                    'x-localecode': 'en-us',
+                    'x-localecode': LOCALE,
                 };
             }
 
@@ -325,7 +331,7 @@
                 return postJson('/phone/verify', { phoneNumber: phoneNumber }).then(function (out) {
                     if (!out.res.ok) {
                         if (out.res.status === 401 || out.res.status === 403) {
-                            showError(errorBox, 'Your session expired. Sign in again to continue.');
+                            showError(errorBox, COPY.errorSession);
                             return false;
                         }
                         var code = out.body && out.body.errorCode;
@@ -333,18 +339,19 @@
                         // TOO_MANY_ACCOUNTS, INVALID_REGION). Inlined because this template
                         // ships no bundle — keep them in sync if that enum changes.
                         if (code === 'UserAlreadyExists' || code === 'OnlyThreeAccountsPerPhoneNumber') {
-                            showError(errorBox, 'That phone number is already in use for this account type.');
+                            showError(errorBox, COPY.errorInUse);
                         } else if (code === 'InvalidRegion') {
-                            showError(errorBox, 'SMS verification is not available for your region. Try a different number.');
+                            showError(errorBox, COPY.errorRegion);
                         } else {
-                            showError(errorBox, (out.body && out.body.message) || 'Could not send the code. Try again in a moment.');
+                            // Not the API's `message`: it is English whatever the locale.
+                            showError(errorBox, out.res.status === 429 ? COPY.errorTooMany : COPY.errorSend);
                         }
                         return false;
                     }
                     pendingPhoneNumber = phoneNumber;
                     return true;
                 }).catch(function () {
-                    showError(errorBox, 'Network error. Try again in a moment.');
+                    showError(errorBox, COPY.errorNetwork);
                     return false;
                 }).then(function (ok) {
                     button.disabled = false;
@@ -362,22 +369,22 @@
 
                 var phoneNumber = phoneInput.value.trim();
                 if (!isPlausiblePhone(phoneNumber)) {
-                    showError(phoneError, 'Enter a valid phone number, including the country code.');
+                    showError(phoneError, COPY.errorPhone);
                     return;
                 }
 
-                sendCode(phoneNumber, phoneError, phoneSubmit, 'Sending…', 'Send code').then(function (ok) {
+                sendCode(phoneNumber, phoneError, phoneSubmit, COPY.sending, COPY.send).then(function (ok) {
                     if (!ok) { return; }
                     phoneForm.hidden = true;
                     codeForm.hidden = false;
-                    lede.textContent = 'Enter the code we texted to ' + phoneNumber + '.';
+                    lede.textContent = COPY.codeSent.split('{phone}').join(phoneNumber);
                     codeInput.focus();
                 });
             });
 
             resendBtn.addEventListener('click', function () {
                 clearError(codeError);
-                sendCode(pendingPhoneNumber, codeError, resendBtn, 'Sending…', 'Send a new code');
+                sendCode(pendingPhoneNumber, codeError, resendBtn, COPY.sending, COPY.resend);
             });
 
             codeForm.addEventListener('submit', function (e) {
@@ -386,19 +393,19 @@
 
                 var verificationCode = codeInput.value.trim();
                 if (!verificationCode) {
-                    showError(codeError, 'Enter the code we texted you.');
+                    showError(codeError, COPY.errorCodeMissing);
                     return;
                 }
 
                 codeSubmit.disabled = true;
-                codeSubmit.textContent = 'Verifying…';
+                codeSubmit.textContent = COPY.verifying;
 
                 postJson('/phone/validate-code', { verificationCode: verificationCode }).then(function (out) {
                     if (!out.res.ok) {
                         if (out.res.status === 401 || out.res.status === 403) {
-                            showError(codeError, 'Your session expired. Sign in again to continue.');
+                            showError(codeError, COPY.errorSession);
                         } else {
-                            showError(codeError, 'That code is invalid or expired. Try again, or send a new one.');
+                            showError(codeError, COPY.errorCode);
                         }
                         return;
                     }
@@ -426,10 +433,10 @@
                     doneBox.hidden = false;
                     lede.textContent = '';
                 }).catch(function () {
-                    showError(codeError, 'Network error. Try again in a moment.');
+                    showError(codeError, COPY.errorNetwork);
                 }).then(function () {
                     codeSubmit.disabled = false;
-                    codeSubmit.textContent = 'Verify';
+                    codeSubmit.textContent = COPY.verify;
                 });
             });
         })();

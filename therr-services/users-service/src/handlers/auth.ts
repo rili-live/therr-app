@@ -62,8 +62,9 @@ const basicHash = (input: string) => {
  * Everything that happens *after* a caller has proven who they are: mint the id/refresh
  * tokens, run the first-login side effects, bump the audit columns, and shape the response.
  *
- * Factored out of `login` so the passwordless phone flow (`loginWithVerifiedPhone` below)
- * produces a byte-identical session payload instead of a near-copy that drifts. Credential
+ * Factored out of `login` so the passwordless phone flow (`loginWithVerifiedPhone` below) and
+ * phone-first registration (`createUser`) produce a byte-identical session payload instead of a
+ * near-copy that drifts. Credential
  * checking stays with the callers — this function assumes it has already happened.
  *
  * `userSearchResults` is the pre-auth DB lookup and may be empty (first-time SSO, where the
@@ -991,6 +992,7 @@ const cancelHandoff: RequestHandler = async (req: any, res: any) => {
 };
 
 export {
+    issueUserSession,
     login,
     logout,
     refreshToken,

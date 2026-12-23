@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en-US">
+<html lang="{{htmlLang}}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -116,6 +116,7 @@
             outline: 2px solid var(--fwh-purple);
             outline-offset: 1px;
         }
+        .helper { margin-top: 1rem; font-size: 0.875rem; color: var(--fwh-text-muted); }
         .stack { display: flex; flex-direction: column; gap: 0.75rem; align-items: stretch; }
         .pending {
             display: inline-block;
@@ -162,41 +163,43 @@
     <main class="wrap">
         <div class="container">
             <div id="state-pending">
-                <h1>Verifying your email&hellip;</h1>
-                <p class="lede"><span class="pending" aria-hidden="true"></span>Hang tight while we confirm your account.</p>
+                <h1>{{t.pendingHeading}}</h1>
+                <p class="lede"><span class="pending" aria-hidden="true"></span>{{t.pendingBody}}</p>
             </div>
 
             <div id="state-success" hidden>
-                <h1>You&rsquo;re in.</h1>
-                <div class="alert alert--success">Email verified. Open the Friends with Habits app to start your first pact.</div>
-                <p class="lede">Already installed? Open the app and sign in &mdash; you&rsquo;re all set.</p>
+                <h1>{{t.successHeading}}</h1>
+                <div class="alert alert--success">{{t.successBody}}</div>
+                <p class="lede">{{t.successInstalled}}</p>
                 <!--
                     Friends with Habits applicationId — NOT app.therrmobile. The Therr
                     listing installs an app that cannot open the account just verified
                     here. Hardcoded rather than interpolated because Handlebars escapes
                     '=' in an attribute to &#x3D;.
                 -->
-                <a class="cta" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">Get the app</a>
+                <a class="cta" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">{{t.storeCta}}</a>
+                <p class="helper">{{t.webPrompt}} <a href="{{loginHref}}">{{t.signIn}}</a></p>
             </div>
 
             <div id="state-already-verified" hidden>
-                <h1>Already verified</h1>
-                <div class="alert alert--info">This account&rsquo;s email is already confirmed. Open the app and sign in.</div>
-                <a class="cta" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">Get the app</a>
+                <h1>{{t.alreadyHeading}}</h1>
+                <div class="alert alert--info">{{t.alreadyBody}}</div>
+                <a class="cta" href="https://play.google.com/store/apps/details?id=com.therr.habits" rel="noopener">{{t.storeCta}}</a>
+                <p class="helper">{{t.webPrompt}} <a href="{{loginHref}}">{{t.signIn}}</a></p>
             </div>
 
             <div id="state-failed" hidden>
-                <h1>That link didn&rsquo;t work</h1>
-                <div class="alert alert--error" id="error-message">The link is invalid or expired.</div>
-                <p class="lede">Enter your email and we&rsquo;ll send a fresh verification link.</p>
+                <h1>{{t.failedHeading}}</h1>
+                <div class="alert alert--error" id="error-message">{{t.errorLink}}</div>
+                <p class="lede">{{t.failedBody}}</p>
                 <form class="resend" id="resend-form" novalidate>
-                    <label for="resend-email">Email</label>
+                    <label for="resend-email">{{t.email}}</label>
                     <input id="resend-email" type="email" name="email" autocomplete="email" required>
                     <div class="stack">
-                        <button class="cta" type="submit" id="resend-submit">Send a new link</button>
+                        <button class="cta" type="submit" id="resend-submit">{{t.resend}}</button>
                     </div>
                 </form>
-                <div class="alert alert--success" id="resend-success" hidden>Check your inbox &mdash; a new verification link is on the way.</div>
+                <div class="alert alert--success" id="resend-success" hidden>{{t.resendDone}}</div>
             </div>
         </div>
     </main>
@@ -206,6 +209,9 @@
     <script>
         (function () {
             var API_BASE = {{{apiBaseJson}}};
+            // The page's language: the strings this script shows, and what the API answers in.
+            var LOCALE = {{{localeJson}}};
+            var COPY = {{{scriptCopyJson}}};
             var qs = new URLSearchParams(window.location.search);
             var token = qs.get('token');
 
@@ -216,20 +222,32 @@
                 });
             }
 
-            function parseError(res, body) {
-                if (body && typeof body.message === 'string') return body.message;
-                return 'Verification failed. Try again or request a new link.';
+            // Chosen by status, not from the API's `message`: that is English whatever the
+            // locale, and for a server error it is an internal code.
+            function verifyError(res) {
+                return res.status >= 500 ? COPY.errorVerify : COPY.errorLink;
+            }
+
+            function resendError(res) {
+                if (res.status === 404) return COPY.errorNoAccount;
+                if (res.status === 429) return COPY.errorTooMany;
+                return COPY.errorResend;
+            }
+
+            // Matched against the API's text, which users-service sends in English in every locale.
+            function isAlreadyVerified(body) {
+                return !!body && body.message === 'Email already verified';
             }
 
             function verify() {
                 if (!token) {
                     show('state-failed');
-                    document.getElementById('error-message').textContent = 'No verification token in the link.';
+                    document.getElementById('error-message').textContent = COPY.errorNoToken;
                     return;
                 }
                 fetch(API_BASE + '/users-service/users/verify/' + encodeURIComponent(token), {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits' },
+                    headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits', 'x-localecode': LOCALE },
                     body: JSON.stringify({ type: 'email' }),
                 }).then(function (res) {
                     return res.json().then(function (body) { return { res: res, body: body }; });
@@ -238,16 +256,15 @@
                         show('state-success');
                         return;
                     }
-                    var msg = (out.body && out.body.message) || '';
-                    if (msg === 'Email already verified') {
+                    if (isAlreadyVerified(out.body)) {
                         show('state-already-verified');
                         return;
                     }
                     show('state-failed');
-                    document.getElementById('error-message').textContent = parseError(out.res, out.body);
+                    document.getElementById('error-message').textContent = verifyError(out.res);
                 }).catch(function () {
                     show('state-failed');
-                    document.getElementById('error-message').textContent = 'Network error. Check your connection and try again.';
+                    document.getElementById('error-message').textContent = COPY.errorNetwork;
                 });
             }
 
@@ -261,10 +278,10 @@
                     if (!email) return;
                     var btn = document.getElementById('resend-submit');
                     btn.disabled = true;
-                    btn.textContent = 'Sending…';
+                    btn.textContent = COPY.resending;
                     fetch(API_BASE + '/users-service/users/verify/resend', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits' },
+                        headers: { 'Content-Type': 'application/json', 'x-brand-variation': 'habits', 'x-localecode': LOCALE },
                         body: JSON.stringify({ email: email, type: 'email' }),
                     }).then(function (res) {
                         return res.json().then(function (body) { return { res: res, body: body }; }).catch(function () { return { res: res, body: {} }; });
@@ -274,16 +291,16 @@
                             success.hidden = false;
                             return;
                         }
-                        if (out.body && out.body.message === 'Email already verified') {
+                        if (isAlreadyVerified(out.body)) {
                             show('state-already-verified');
                             return;
                         }
-                        document.getElementById('error-message').textContent = parseError(out.res, out.body);
+                        document.getElementById('error-message').textContent = resendError(out.res);
                     }).catch(function () {
-                        document.getElementById('error-message').textContent = 'Network error. Try again in a moment.';
+                        document.getElementById('error-message').textContent = COPY.errorNetwork;
                     }).then(function () {
                         btn.disabled = false;
-                        btn.textContent = 'Send a new link';
+                        btn.textContent = COPY.resend;
                     });
                 });
             });

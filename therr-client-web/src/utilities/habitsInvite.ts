@@ -21,9 +21,10 @@ import {
     getHabitsLandingLocaleConfig,
     parseHabitsAcceptLanguage,
     readHabitsLocaleCookie,
+    withHabitsLang,
 } from './habitsLanding';
 import {
-    CARD_HEIGHT, CARD_WIDTH, cardText, escapeXml,
+    CARD_HEIGHT, CARD_WIDTH, cardText, escapeXml, fill,
 } from './habitsChallenge';
 
 const HABIT_NAME_MAX_CHARS = 60;
@@ -74,10 +75,6 @@ export const resolveHabitsInviteLocale = ({
     || parseHabitsAcceptLanguage(acceptLanguage)
     || 'en-us'
 );
-
-/** Single pass, so a name that itself contains "{habit}" is never substituted into. */
-const fill = (template: string, vars: Record<string, string>): string => template
-    .replace(/\{(\w+)\}/g, (whole, name) => (name in vars ? vars[name] : whole));
 
 const getInviteCopy = (locale: HabitsLandingLocale) => getHabitsLandingLocaleConfig(locale).copy.invite;
 
@@ -189,7 +186,7 @@ export const buildHabitsInviteViewContext = ({
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
         // The path for an invitee with no Android phone.
-        webCtaHref: buildHabitsInviteWebCtaHref(kind, inviteValue),
+        webCtaHref: withHabitsLang(buildHabitsInviteWebCtaHref(kind, inviteValue), locale),
         webCtaLabel: isClaim ? copy.webAccept : copy.webJoin,
         stepsHeading: copy.stepsHeading,
         stepOne: isClaim ? copy.stepAcceptSignIn : copy.stepAcceptJoin,
@@ -219,7 +216,7 @@ export const buildHabitsChallengeNotFoundViewContext = (locale: HabitsLandingLoc
         ctaNote: copy.ctaNote,
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
-        webCtaHref: '/register',
+        webCtaHref: withHabitsLang('/register', locale),
         webCtaLabel: copy.webJoin,
         stepsHeading: copy.stepsHeading,
         stepOne: copy.stepAcceptJoin,

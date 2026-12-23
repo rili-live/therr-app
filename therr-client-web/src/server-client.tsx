@@ -62,7 +62,13 @@ import {
     isHabitsBlogListPath,
     matchHabitsBlogPost,
 } from './utilities/habitsBlog';
-import { HabitsLandingResolution, buildHabitsLandingViewContext, resolveHabitsLandingRequest } from './utilities/habitsLanding';
+import {
+    HabitsLandingResolution,
+    buildHabitsLandingViewContext,
+    getHabitsLandingLocaleByCode,
+    resolveHabitsLandingRequest,
+} from './utilities/habitsLanding';
+import { HabitsAuthPage, buildHabitsAuthViewContext, resolveHabitsAuthLocale } from './utilities/habitsAuth';
 import { renderHabitsLlmsTxt } from './utilities/habitsLlmsTxt';
 import {
     buildHabitsAppViewContext,
@@ -80,7 +86,6 @@ import {
     renderSvgToPng,
 } from './utilities/habitsChallenge';
 import {
-    HABITS_CHALLENGE_TEMPLATE_NAMES,
     buildHabitsChallengeHubViewContext,
     buildHabitsChallengePageViewContext,
     getHabitsChallengeLinksByTemplate,
@@ -321,8 +326,9 @@ interface IHabitsRendererEntry {
     // Pages that hit the API from inline JS need the gateway base URL injected
     // into the template (Handlebars triple-stash safe-string for raw JSON).
     needsApiBase?: boolean;
-    // Extra, request-independent values for the view.
-    extraContext?: Record<string, unknown>;
+    // The account pages are localized: their title, description and copy come from
+    // utilities/habitsAuth.ts, in the visitor's language.
+    authPage?: HabitsAuthPage;
 }
 /**
  * Measurement ids for the habits views, as a JSON string for the analytics partial.
@@ -386,6 +392,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Confirm your Friends with Habits email address.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'verifyAccount',
     },
     // The paid web arm's conversion page. Until this existed, habits.therr.com
     // had no registration route at all: every ad click landed on a page whose
@@ -399,11 +406,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
             + 'then pact up with a friend and keep each other on streak.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
-        // A challenge guide's CTA links here with `?template=<templateKey>`; the page names that
-        // template so the visitor knows what to pick once they are in the app.
-        extraContext: {
-            challengeTemplateNamesJson: serialize(HABITS_CHALLENGE_TEMPLATE_NAMES, { isJSON: true }),
-        },
+        authPage: 'register',
     },
     '/login': {
         view: 'habits/login',
@@ -411,6 +414,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Sign in to your Friends with Habits account.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'login',
     },
     '/logout': {
         view: 'habits/logout',
@@ -418,6 +422,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Sign out of your Friends with Habits account.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'logout',
     },
     '/emails/unsubscribe': {
         view: 'habits/unsubscribe',
@@ -436,6 +441,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Confirm your phone number for Friends with Habits.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'verifyPhone',
     },
 };
 // Public profile path on the Habits subdomain — used by user-profile QR codes.
@@ -607,6 +613,7 @@ const renderHabitsInviteCard = async (req, res, invitePath: string) => {
 // Standings move with every check-in, so both are cached briefly. A share card is fetched once
 // by each unfurler and then held by that platform anyway.
 const HABITS_CHALLENGE_PAGE_CACHE = 'public, max-age=60, s-maxage=60, stale-while-revalidate=300';
+const HABITS_CHALLENGE_PAGE_PRIVATE_CACHE = 'private, max-age=60';
 const HABITS_CHALLENGE_CARD_CACHE = 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600';
 const HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS = 4000;
 
@@ -623,6 +630,9 @@ const fetchPublicChallenge = async (token: string): Promise<IPublicChallenge | n
     }
 };
 
+/** The language a URL names with `?lang=`, or null when it leaves the choice to the visitor. */
+const getRequestedHabitsLocale = (req) => getHabitsLandingLocaleByCode(typeof req.query?.lang === 'string' ? req.query.lang : null);
+
 const renderHabitsChallengeView = async (req, res, token: string) => {
     const challenge = await fetchPublicChallenge(token);
 
@@ -635,18 +645,29 @@ const renderHabitsChallengeView = async (req, res, token: string) => {
         });
     }
 
-    res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE);
+    // Without `?lang=` the language depends on who is asking, and Cloudflare ignores Vary on HTML:
+    // a shared copy would hand one visitor's language to everyone. See renderHabitsLandingView.
+    const context = buildChallengeViewContext(challenge, resolveInviteRequestLocale(req, null));
+    if (getRequestedHabitsLocale(req)) {
+        res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE);
+    } else {
+        res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_PRIVATE_CACHE);
+        res.setHeader('Vary', 'Accept-Language, Cookie');
+    }
     // Handlebars escapes `{{value}}`; the JSON values go into a <script> via triple-stash, so
     // they are serialized (which escapes <, > and &) rather than interpolated raw.
     return res.render('habits/challenge', {
-        ...buildChallengeViewContext(challenge),
+        ...context,
         apiBaseJson: serialize(
             (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute,
             { isJSON: true },
         ),
         joinTokenJson: serialize(challenge.joinToken, { isJSON: true }),
         habitGoalIdJson: serialize(challenge.habitGoalId, { isJSON: true }),
-        isJoinableJson: serialize(!challenge.hasEnded && !challenge.isFull, { isJSON: true }),
+        isJoinableJson: serialize(context.isJoinable, { isJSON: true }),
+        shareUrlJson: serialize(context.shareUrl, { isJSON: true }),
+        localeJson: serialize(context.locale, { isJSON: true }),
+        scriptCopyJson: serialize(context.scriptCopy, { isJSON: true }),
     });
 };
 
@@ -657,7 +678,9 @@ const renderHabitsChallengeCard = async (req, res, token: string) => {
         if (!challenge) {
             throw new Error('challenge not found');
         }
-        const png = await renderSvgToPng(buildChallengeCardSvg(challenge), HABITS_CARD_FONTS_DIR);
+        // Only the URL picks the card's language, because the image is cached for everyone.
+        const svg = buildChallengeCardSvg(challenge, getRequestedHabitsLocale(req) || 'en-us');
+        const png = await renderSvgToPng(svg, HABITS_CARD_FONTS_DIR);
         res.setHeader('Cache-Control', HABITS_CHALLENGE_CARD_CACHE);
         res.type('image/png');
         return res.send(png);
@@ -981,8 +1004,16 @@ app.use(async (req, res, next) => {
         description: renderer.description,
         canonicalUrl: `https://habits.therr.com${req.path === '/' ? '' : req.path}`,
     };
-    if (renderer.extraContext) {
-        Object.assign(renderContext, renderer.extraContext);
+    if (renderer.authPage) {
+        const { locale, setCookie } = resolveHabitsAuthLocale({
+            langParam: req.query?.lang,
+            cookieHeader: req.headers.cookie,
+            acceptLanguage: req.headers['accept-language'],
+        });
+        if (setCookie) {
+            res.setHeader('Set-Cookie', setCookie);
+        }
+        Object.assign(renderContext, buildHabitsAuthViewContext(renderer.authPage, locale));
     }
     if (renderer.needsApiBase) {
         // serialize-javascript escapes <, >, &, etc. so it's safe to interpolate

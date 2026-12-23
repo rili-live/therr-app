@@ -517,10 +517,11 @@ usersServiceRouter.put('/users/connections/type', updateUserConnectionTypeValida
 }));
 
 // Users
+// A phone-first sign-up can answer with a session (`shouldStartSession`), so record its refresh token
 usersServiceRouter.post('/users', registerAttemptLimiter, createUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}));
+}, trackIssuedRefreshToken));
 
 // NOTE: `POST /users/:id` is deliberately registered at the BOTTOM of this file,
 // after every literal `POST /users/<name>` route. Express matches in registration
