@@ -2622,9 +2622,6 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNBackgroundFetch (4.3.0):
-    - React-Core
-    - TSBackgroundFetch (~> 4.0.0)
   - RNBootSplash (6.3.12):
     - hermes-engine
     - RCTRequired
@@ -3235,7 +3232,6 @@ PODS:
     - ReactNativeDependencies
     - Yoga
   - TOCropViewController (2.8.0)
-  - TSBackgroundFetch (4.0.6)
   - Yoga (0.0.0)
 
 DEPENDENCIES:
@@ -3353,7 +3349,6 @@ DEPENDENCIES:
   - RecaptchaInterop
   - "RNAppleAuthentication (from `../node_modules/@invertase/react-native-apple-authentication`)"
   - RNAudioAPI (from `../node_modules/react-native-audio-api`)
-  - RNBackgroundFetch (from `../node_modules/react-native-background-fetch`)
   - RNBootSplash (from `../node_modules/react-native-bootsplash`)
   - "RNCAsyncStorage (from `../node_modules/@react-native-async-storage/async-storage`)"
   - "RNCClipboard (from `../node_modules/@react-native-clipboard/clipboard`)"
@@ -3414,7 +3409,6 @@ SPEC REPOS:
     - PromisesSwift
     - RecaptchaInterop
     - TOCropViewController
-    - TSBackgroundFetch
 
 EXTERNAL SOURCES:
   BVLinearGradient:
@@ -3604,8 +3598,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@invertase/react-native-apple-authentication"
   RNAudioAPI:
     :path: "../node_modules/react-native-audio-api"
-  RNBackgroundFetch:
-    :path: "../node_modules/react-native-background-fetch"
   RNBootSplash:
     :path: "../node_modules/react-native-bootsplash"
   RNCAsyncStorage:
@@ -3783,7 +3775,6 @@ SPEC CHECKSUMS:
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
   RNAppleAuthentication: a89c9804592b38ed4ab11f0aee68d05ba12ad432
   RNAudioAPI: 2b32302dd10791682b13b6552e6a71d0d234b0c3
-  RNBackgroundFetch: a5c9975c270d869a666364ade366d92f7435dd74
   RNBootSplash: 67a557f5ffaa50ef4d75376408682233449f04fd
   RNCAsyncStorage: 10bc74ee47a3901f6a93857367bf60ecc020a0ba
   RNCClipboard: 7a7d4557bfd3370b35c99dfecd92ae7b9fc4948a
@@ -3810,7 +3801,6 @@ SPEC CHECKSUMS:
   RNVectorIcons: bd88db8836a8611aff4b44f061364c07002a6c2a
   RNWorklets: 0000755d812f23d0fc703319e2b1f65d9204c954
   TOCropViewController: 797deaf39c90e6e9ddd848d88817f6b9a8a09888
-  TSBackgroundFetch: 0afbeaae4e1132866e1d4b6e55265af26b5958ae
   Yoga: 269d501078efa6b25cd57f7f326fc3da213580be
 
 PODFILE CHECKSUM: ba2ee47f861e89a065bde5ad01246fa9d84051d4
