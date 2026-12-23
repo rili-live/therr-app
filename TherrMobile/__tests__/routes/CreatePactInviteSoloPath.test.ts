@@ -194,6 +194,15 @@ describe('create-habit wizard — pact buddy', () => {
     });
 });
 
+/** "Invite with a link" (#3009): for a friend who is not on the app, so it needs nobody selected. */
+describe('create-habit wizard — invite with a link', () => {
+    it('shares a link rather than starting solo, and sends invites once someone is selected', () => {
+        expect(getFinalAction(0, false, false, true)).toBe('shareLink');
+        expect(isSoloReview(0, false, false, true)).toBe(false);
+        expect(getFinalAction(1, false, false, true)).toBe('send');
+    });
+});
+
 // #3308: with friends selected the review always sends invites, so the "no one to invite?" rows
 // must not be offered, and a buddy / open-only choice must not outlive a change of selection.
 describe('create-habit wizard — no-invitee routes vs a selection', () => {

@@ -3380,6 +3380,18 @@
                 "requestSentToast": "Demande envoyée à {name}",
                 "rejoinError": "Impossible d'envoyer ta demande. Réessaie."
             },
+            "linkInvite": {
+                "wizardOptionTitle": "Invite un ami avec un lien",
+                "wizardOptionHint": "Pas besoin d'avoir déjà l'application. Le lien l'amène directement dans ce pacte.",
+                "reviewSubtitle": "Envoie le lien à un ami. La première personne qui l'accepte se joint à ce pacte, et tu peux faire ton suivi en attendant.",
+                "reviewMembers": "Toi + l'ami à qui tu l'envoies",
+                "createCta": "Créer le pacte et partager le lien",
+                "readyToast": "Ton pacte est prêt",
+                "readyToastHint": "Tu peux partager le lien de nouveau à partir de ce pacte.",
+                "createError": "Impossible de créer ton pacte. Réessaie.",
+                "linkError": "Impossible d'obtenir le lien de ton pacte",
+                "linkErrorHint": "Ton pacte est enregistré. Partage le lien à partir de cet écran."
+            },
             "inviteShare": {
                 "message": "Tu embarques avec moi pour {habitName}? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}",
                 "messageNoHabit": "Tu embarques avec moi pour une habitude? On fait notre suivi chaque jour et on partage la même série. Rejoins mon pacte : {shareUrl}"

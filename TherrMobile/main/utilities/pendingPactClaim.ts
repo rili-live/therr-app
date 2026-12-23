@@ -33,6 +33,21 @@ export const shouldDrainPendingPactClaim = (prevUser: any, user: any): boolean =
     return !isUserEmailVerified(prevUser) && isUserEmailVerified(user);
 };
 
+const joinedPactIds = new Set<string>();
+
+/**
+ * Whether a successful claim is this user joining the pact, for counting `habit_pact_accept`. The
+ * server also answers 200 to the creator opening their own link, and to a member opening theirs
+ * again, so the creator is left out and each pact counts once per app run.
+ */
+export const isFirstJoinByClaim = (pact: { id?: string; creatorUserId?: string } | undefined, currentUserId?: string): boolean => {
+    if (!pact?.id || !currentUserId || pact.creatorUserId === currentUserId || joinedPactIds.has(pact.id)) {
+        return false;
+    }
+    joinedPactIds.add(pact.id);
+    return true;
+};
+
 /**
  * Redeems the stored claim token, if any, and forgets it whatever the outcome, so a token the
  * server rejects (expired, already used) is not retried on every later sign-in.

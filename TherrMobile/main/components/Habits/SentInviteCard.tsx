@@ -7,7 +7,8 @@ import { IPact } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
 import { buildPactInviteShareMessage, buildPactInviteShareUrl } from '../../utilities/pactInviteShare';
 import { hoursDaysOrYearsSince } from '../../utilities/formatDate';
-import { getSentInviteState } from '../../utilities/pactInviteState';
+import { getSentInviteState, isPactWithoutInvitee } from '../../utilities/pactInviteState';
+import { sharePactLink } from '../../utilities/pactLinkShare';
 import NudgePoke from './NudgePoke';
 
 /** A poke older than this is history, not a moment. */
@@ -80,7 +81,11 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
     const isFirst = groupPosition === 'first' || groupPosition === 'only';
     const isLast = groupPosition === 'last' || groupPosition === 'only';
 
-    const handleShareInvite = () => {
+    // Waiting on a share link (#3009) or a join request: there is nobody to nudge, and the link
+    // worth sharing is the pact's own rather than an invite to the app.
+    const hasNoInvitee = isPactWithoutInvitee(pact);
+
+    const shareAppInvite = () => {
         const shareUrl = buildPactInviteShareUrl(locale, userName, pact.habitGoalName);
         Share.share({
             message: buildPactInviteShareMessage(translate, { habitName: pact.habitGoalName, shareUrl }),
@@ -89,7 +94,20 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
         }).catch(() => {});
     };
 
+    const handleShareInvite = () => {
+        if (hasNoInvitee) {
+            sharePactLink({ pactId: pact.id, habitName: pact.habitGoalName, locale, translate })
+                .catch(() => shareAppInvite());
+            return;
+        }
+        shareAppInvite();
+    };
+
     const renderAction = () => {
+        if (hasNoInvitee) {
+            return null;
+        }
+
         if (canNudge && !!onNudge) {
             return (
                 <Pressable

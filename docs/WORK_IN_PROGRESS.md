@@ -1246,6 +1246,11 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #3009) **On a handset, before the Friends with Habits release that carries the link invite:**
+  start a new habit, choose "Invite a friend with a link", and send the link to a phone with a second test account. The
+  second account opens it and is in the pact without typing a code, and GA4 DebugView shows `habit_pact_accept` with
+  `source: claim-link`. Then share again from the pact screen: it is a new link, because the first was claimed. Only unit
+  tests cover this so far. Four weeks after the release, compare `habit_invite_sent` with `via: link` against it.
 - [ ] (2026-12-23, /work-plan #3378) **Two weeks after the gateway and users-service deploy, check that logout stopped
   answering 400.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `POST /v1/users-service/auth/logout`. It was 11 of 48 active app users; the target is 0. If some remain, the missing

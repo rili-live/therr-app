@@ -3380,6 +3380,18 @@
                 "requestSentToast": "Request sent to {name}",
                 "rejoinError": "Could not send your request. Please try again."
             },
+            "linkInvite": {
+                "wizardOptionTitle": "Invite a friend with a link",
+                "wizardOptionHint": "They don't need the app yet. The link puts them straight into this pact.",
+                "reviewSubtitle": "Send the link to a friend. The first person to accept it joins this pact, and you can check in while you wait.",
+                "reviewMembers": "You + the friend you send it to",
+                "createCta": "Create pact and share link",
+                "readyToast": "Your pact is ready",
+                "readyToastHint": "You can share the link again from this pact.",
+                "createError": "We couldn't create your pact. Try again.",
+                "linkError": "We couldn't get your pact link",
+                "linkErrorHint": "Your pact is saved. Share the link from this screen."
+            },
             "inviteShare": {
                 "message": "Want to do {habitName} with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}",
                 "messageNoHabit": "Want to build a habit with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}"
