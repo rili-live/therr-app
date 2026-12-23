@@ -25,7 +25,9 @@ import serialize from 'serialize-javascript';
 import enUsDictionary from '../habitsChallengeLocales/en-us/dictionary.json';
 import esDictionary from '../habitsChallengeLocales/es/dictionary.json';
 import frCaDictionary from '../habitsChallengeLocales/fr-ca/dictionary.json';
-import { HABITS_LANDING_LOCALES, HABITS_ORIGIN, HabitsLandingLocale } from './habitsLanding';
+import {
+    HABITS_LANDING_LOCALES, HABITS_ORIGIN, HabitsLandingLocale, withHabitsLang,
+} from './habitsLanding';
 
 type HabitsChallengeCopy = typeof enUsDictionary;
 interface IQuestion { question: string; answer: string }
@@ -316,7 +318,7 @@ export const buildHabitsChallengePageViewContext = (
 
     // The register page is English-only today. `template` lets it name the template to pick in
     // the app; `days` rides along for the sign_up event.
-    const registerHref = `/register?template=${encodeURIComponent(template.templateKey)}&days=${days}`;
+    const registerHref = withHabitsLang(`/register?template=${encodeURIComponent(template.templateKey)}&days=${days}`, locale);
 
     const jsonLd = {
         '@context': 'https://schema.org',
@@ -508,7 +510,7 @@ export const buildHabitsChallengeHubViewContext = (locale: HabitsLandingLocale) 
         canonicalUrl,
         hreflangAlternates: hreflangAlternates((other) => HABITS_CHALLENGE_HUB_PATHS[other]),
         categories,
-        registerHref: '/register',
+        registerHref: withHabitsLang('/register', locale),
         storeUrl: PLAY_STORE_URL,
         pageDataJson: serialize({ pagePath: hubPath, locale: getLocaleConfig(locale).code }, { isJSON: true }),
         jsonLd: serialize(jsonLd, { isJSON: true, space: 2 }),
@@ -537,11 +539,11 @@ export const getHabitsChallengeLinksByTemplate = (locale: HabitsLandingLocale): 
     }, {} as Record<string, string>);
 
 /**
- * templateKey → the template's English in-app name, for /register. That page is English-only,
- * and it tells someone arriving from a guide which template to pick once they are in the app.
+ * templateKey → the template's in-app name in the page's language, for /register, which tells
+ * someone arriving from a guide which template to pick once they are in the app.
  */
-export const HABITS_CHALLENGE_TEMPLATE_NAMES: Record<string, string> = HABITS_CHALLENGE_TEMPLATES
+export const getHabitsChallengeTemplateNames = (locale: HabitsLandingLocale): Record<string, string> => HABITS_CHALLENGE_TEMPLATES
     .reduce((acc, template) => {
-        acc[template.templateKey] = getChallengeCopy(DEFAULT_LOCALE, template.templateKey).inAppName;
+        acc[template.templateKey] = getChallengeCopy(locale, template.templateKey).inAppName;
         return acc;
     }, {} as Record<string, string>);

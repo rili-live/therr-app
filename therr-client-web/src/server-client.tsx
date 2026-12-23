@@ -68,6 +68,7 @@ import {
     getHabitsLandingLocaleByCode,
     resolveHabitsLandingRequest,
 } from './utilities/habitsLanding';
+import { HabitsAuthPage, buildHabitsAuthViewContext, resolveHabitsAuthLocale } from './utilities/habitsAuth';
 import { renderHabitsLlmsTxt } from './utilities/habitsLlmsTxt';
 import {
     buildHabitsAppViewContext,
@@ -85,7 +86,6 @@ import {
     renderSvgToPng,
 } from './utilities/habitsChallenge';
 import {
-    HABITS_CHALLENGE_TEMPLATE_NAMES,
     buildHabitsChallengeHubViewContext,
     buildHabitsChallengePageViewContext,
     getHabitsChallengeLinksByTemplate,
@@ -326,8 +326,9 @@ interface IHabitsRendererEntry {
     // Pages that hit the API from inline JS need the gateway base URL injected
     // into the template (Handlebars triple-stash safe-string for raw JSON).
     needsApiBase?: boolean;
-    // Extra, request-independent values for the view.
-    extraContext?: Record<string, unknown>;
+    // The account pages are localized: their title, description and copy come from
+    // utilities/habitsAuth.ts, in the visitor's language.
+    authPage?: HabitsAuthPage;
 }
 /**
  * Measurement ids for the habits views, as a JSON string for the analytics partial.
@@ -391,6 +392,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Confirm your Friends with Habits email address.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'verifyAccount',
     },
     // The paid web arm's conversion page. Until this existed, habits.therr.com
     // had no registration route at all: every ad click landed on a page whose
@@ -404,11 +406,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
             + 'then pact up with a friend and keep each other on streak.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
-        // A challenge guide's CTA links here with `?template=<templateKey>`; the page names that
-        // template so the visitor knows what to pick once they are in the app.
-        extraContext: {
-            challengeTemplateNamesJson: serialize(HABITS_CHALLENGE_TEMPLATE_NAMES, { isJSON: true }),
-        },
+        authPage: 'register',
     },
     '/login': {
         view: 'habits/login',
@@ -416,6 +414,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Sign in to your Friends with Habits account.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'login',
     },
     '/logout': {
         view: 'habits/logout',
@@ -423,6 +422,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Sign out of your Friends with Habits account.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'logout',
     },
     '/emails/unsubscribe': {
         view: 'habits/unsubscribe',
@@ -441,6 +441,7 @@ const HABITS_ROUTE_RENDERERS: Record<string, IHabitsRendererEntry> = {
         description: 'Confirm your phone number for Friends with Habits.',
         cacheControl: HABITS_NO_STORE,
         needsApiBase: true,
+        authPage: 'verifyPhone',
     },
 };
 // Public profile path on the Habits subdomain — used by user-profile QR codes.
@@ -1003,8 +1004,16 @@ app.use(async (req, res, next) => {
         description: renderer.description,
         canonicalUrl: `https://habits.therr.com${req.path === '/' ? '' : req.path}`,
     };
-    if (renderer.extraContext) {
-        Object.assign(renderContext, renderer.extraContext);
+    if (renderer.authPage) {
+        const { locale, setCookie } = resolveHabitsAuthLocale({
+            langParam: req.query?.lang,
+            cookieHeader: req.headers.cookie,
+            acceptLanguage: req.headers['accept-language'],
+        });
+        if (setCookie) {
+            res.setHeader('Set-Cookie', setCookie);
+        }
+        Object.assign(renderContext, buildHabitsAuthViewContext(renderer.authPage, locale));
     }
     if (renderer.needsApiBase) {
         // serialize-javascript escapes <, >, &, etc. so it's safe to interpolate

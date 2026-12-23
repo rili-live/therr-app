@@ -98,6 +98,11 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Photos on private posts (added 2026-12-22, #2840)
+
+- [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
+      from the Journal. The photo shows on the post. Repeat with a public goal.
+
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
 - [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
@@ -172,7 +177,7 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 ## Brand truth and the invite (added 2026-11-29, #3268 #3270 #3278 #3279 #3280 #3281)
 
 - [ ] (2026-11-29, #3278) **Check the study link before merging.** The habits landing's "Why it works" paragraph cites Matthews (2015) at `https://www.dominican.edu/sites/default/files/2020-02/gailmatthews-harvard-goals-researchsummary.pdf`. The session couldn't reach dominican.edu, so it is unverified. If it 404s, replace the link in `views/habits/landing.hbs` (`.why-source`) with the study's current home.
-- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), the French challenge guides (`habitsChallengeLocales/fr-ca`, moved to *tu* on 2026-12-22), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
+- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), sign-up, sign-in, email and phone verification and sign-out (`auth` keys), the French challenge guides (`habitsChallengeLocales/fr-ca`, moved to *tu* on 2026-12-22), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
 - [ ] (2026-11-29, #3268) **After the client-web deploy, check the localized invite and its link preview.** Open `https://habits.therr.com/es/invite/<a real username>?habit=Correr`: it should render in Spanish and say "<name> quiere hacer Correr contigo". `/og/es/invite/<username>?lang=es&habit=Correr` should return a 1200x630 PNG. Paste the invite link into WhatsApp and check the preview shows the card. The app's new share text (on `niche/HABITS-general`) adds `?habit=` and `?lang=` to the link, so this full check needs that release.
 - [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. In Spanish communities add `&lang=es` (French: `&lang=fr`): it sets the page and the link preview, but only once the 2026-12-23 change that localizes `/c/<token>` is on production. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
 - [ ] (deploy by 2026-12-29, #3296) **Ship the New Year pact push to production before the Dec 30 14:00 UTC digest run.** It is `general`-only (`therr-js-utilities` enum, push-notifications-service, users-service) and needs no app release. Deploy push-notifications-service before or with users-service: rows queued for a type the push service doesn't know are dropped as unsendable. Then run `./_bin/push-debug.sh --user <a test habits user> --token <jwt> --brand habits --production-path` with type `habits-new-year-pact` and check that the title and body render with the year. After the Dec 30 run, read `onboardingNurture.newYearPact` in the digest response or logs: `queued` should be about the number of reachable users, `capped` should be false, and `errors` should be 0. To stop it, set `HABIT_NEW_YEAR_PACT_ENABLED=false` on users-service.
@@ -2884,7 +2889,7 @@ Current state, so the closed ones can be skipped:
 | 2.6.4 announce the streak freeze | closed 2026-08-26 |
 | **2.6.5 keep the score tied to the behaviour** | **open — and it is a product decision, not a patch** |
 | 2.6.6 proof media read path | shipped 2026-09-01 |
-| **2.6.7 thoughts drop images (#2840)** | **code half shipped; two follow-ons open** |
+| **2.6.7 thoughts drop images (#2840)** | **code shipped; one decision open (orphaned uploads)** |
 | 2.6.8 share a check-in (#2841) | closed 2026-09-23 — shipped on `general` |
 
 ---
@@ -3210,15 +3215,13 @@ Two decisions worth not re-deriving:
   recognize — an unfiltered spread is how a private image ends up resolved publicly.
 
 Rendering is in place on `ThoughtDisplay` (mobile) and `ViewThought` / `ThoughtCard` (web,
-via `utilities/getThoughtMediaUri`).
+via `hooks/useThoughtMediaUri`). A photo on a private thought is fetched through
+`POST /maps-service/media/signed-urls` (2026-12-22). That endpoint resolves a private path only for
+its author, so a friend who can read a private thought on the author's profile sees it without the
+photo.
 
 Still open:
 
-- [ ] **Private-bucket thought media does not render.** All three surfaces resolve against
-      the public ImageKit endpoint, the way `AreaDisplay` renders moment and event media. A
-      thought posted with `isPublic: false` gets `USER_IMAGE_PRIVATE` and needs the extra
-      `POST /maps-service/media/signed-urls` round trip the nearby feed makes; until then
-      the image is skipped rather than rendered broken.
 - [ ] Decide what happens to already-orphaned uploads. They are unreferenced
       objects in both buckets with no row pointing at them; a bucket-side
       lifecycle rule is probably cheaper than a reconciliation script.

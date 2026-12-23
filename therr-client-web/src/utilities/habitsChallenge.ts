@@ -1,7 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
-import { HABITS_ORIGIN, HabitsLandingLocale, getHabitsLandingLocaleConfig } from './habitsLanding';
+import {
+    HABITS_ORIGIN, HabitsLandingLocale, getHabitsLandingLocaleConfig, withHabitsLang,
+} from './habitsLanding';
 
 /**
  * habits.therr.com/c/:token — a Friends with Habits challenge's public page and its share card.
@@ -147,8 +149,12 @@ export const buildChallengeViewContext = (challenge: IPublicChallenge, locale: H
         canonicalUrl: `${HABITS_ORIGIN}${challengePath}`,
         shareUrl: `${HABITS_ORIGIN}${challengePath}${langQuery}`,
         cardUrl: `${HABITS_ORIGIN}${challengePath}/card.png${langQuery}`,
-        // Where sign-in returns to; encoded, because the path can carry its own `?lang=`.
-        returnToParam: langQuery ? encodeURIComponent(`${challengePath}${langQuery}`) : challengePath,
+        registerHref: withHabitsLang(`/register?challenge=${challenge.joinToken}`, locale),
+        // The return path is encoded when it carries its own `?lang=`.
+        signInHref: withHabitsLang(
+            `/login?returnTo=${langQuery ? encodeURIComponent(`${challengePath}${langQuery}`) : challengePath}`,
+            locale,
+        ),
         challengeTitle: challenge.title,
         goalEmoji: challenge.goal.emoji || '',
         eyebrow: fill(copy.eyebrow, vars),

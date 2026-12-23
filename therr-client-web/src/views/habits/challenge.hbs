@@ -129,8 +129,8 @@
                 -->
                 <div class="action-row" id="signed-out-actions">
                     {{#if isJoinable}}
-                        <a class="cta" id="join-link" href="/register?challenge={{joinToken}}">{{t.join}}</a>
-                        <a class="cta secondary" id="signin-link" href="/login?returnTo={{returnToParam}}">{{t.haveAccount}}</a>
+                        <a class="cta" id="join-link" href="{{registerHref}}">{{t.join}}</a>
+                        <a class="cta secondary" id="signin-link" href="{{signInHref}}">{{t.haveAccount}}</a>
                     {{else}}
                         {{#if isFull}}<p class="status">{{t.full}}</p>{{/if}}
                         {{#if hasEnded}}<p class="status">{{t.ended}}</p>{{/if}}

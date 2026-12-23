@@ -10,13 +10,13 @@ import {
     HABITS_CHALLENGE_PAGES_UPDATED,
     HABITS_CHALLENGE_PATHS,
     HABITS_CHALLENGE_TEMPLATES,
-    HABITS_CHALLENGE_TEMPLATE_NAMES,
     HabitsChallengeLength,
     buildHabitsChallengeHubViewContext,
     buildHabitsChallengePageViewContext,
     getHabitsChallengeLinksByTemplate,
     getHabitsChallengePagePath,
     getHabitsChallengeSitemapEntries,
+    getHabitsChallengeTemplateNames,
     getPhaseRanges,
     matchHabitsChallengePath,
 } from '../utilities/habitsChallengePages';
@@ -220,7 +220,7 @@ describe('habits challenge guides: catalog', () => {
     });
 
     it('names every catalog template for /register, and nothing else', () => {
-        expect(Object.keys(HABITS_CHALLENGE_TEMPLATE_NAMES).sort())
+        expect(Object.keys(getHabitsChallengeTemplateNames('es')).sort())
             .toEqual(HABITS_CHALLENGE_TEMPLATES.map((template) => template.templateKey).sort());
     });
 
@@ -297,7 +297,8 @@ describe.each(PAGES.map((page) => [pageLabel(page), page] as const))('challenge 
 
     it('sends the primary CTA to /register with the template, and the secondary to the Habits Play listing', () => {
         // Handlebars entity-escapes `=` and `&` in attributes; browsers decode both.
-        expect(html).toContain(`href="/register?template&#x3D;${page.template.templateKey}&amp;days&#x3D;${page.days}"`);
+        const lang = { 'en-us': '', es: '&amp;lang&#x3D;es', 'fr-ca': '&amp;lang&#x3D;fr' }[page.locale];
+        expect(html).toContain(`href="/register?template&#x3D;${page.template.templateKey}&amp;days&#x3D;${page.days}${lang}"`);
         expect(html).toContain('href="https://play.google.com/store/apps/details?id=com.therr.habits"');
         expect(html).not.toContain('app.therrmobile');
     });
