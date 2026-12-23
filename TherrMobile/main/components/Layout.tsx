@@ -76,6 +76,7 @@ import permissions, { PermType } from '../utilities/permissionsOrchestrator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PermissionPrimerModal from './Modals/PermissionPrimerModal';
 import AppReviewPromptModal, { AppReviewPromptOutcome } from './Modals/AppReviewPromptModal';
+import EulaPromptModal from './Modals/EulaPromptModal';
 import AppUpdatePromptModal, { AppUpdatePromptOutcome } from './Modals/AppUpdatePromptModal';
 import {
     markReviewPromptCompleted,
@@ -112,6 +113,7 @@ import background3 from '../assets/landing-chameleon.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
 import { drainPendingPactClaim, PENDING_PACT_CLAIM_TOKEN_KEY, shouldDrainPendingPactClaim } from '../utilities/pendingPactClaim';
 import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilities/brandLandingRoute';
+import { isEulaAgreementNeeded } from '../utilities/eulaAgreement';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
@@ -800,6 +802,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             && !appUpdatePromptType
             && !isSplashSpinnerVisible
             && !permissionPrimerType
+            && !isEulaAgreementNeeded(this.props.user)
             && !this.props.user?.settings?.isTouring;
     };
 
@@ -2948,6 +2951,23 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         return logout(userDetails);
     };
 
+    handleEulaAgree = () => {
+        const { updateUser, user } = this.props;
+
+        return updateUser(user.details.id, { hasAgreedToTerms: true });
+    };
+
+    /** Declining the terms signs the person out, and drops the prompt that was waiting behind them. */
+    handleEulaDecline = () => {
+        if (this.permissionPrimerResolve) {
+            this.handlePermissionPrimerNotNow();
+        }
+
+        return this.logout(this.props.user?.details)
+            .then(() => RootNavigation.reset({ index: 0, routes: [{ name: 'Login' }] }))
+            .catch((err) => console.log(err));
+    };
+
     handlePermissionPrimerAllow = () => {
         const resolve = this.permissionPrimerResolve;
         this.permissionPrimerResolve = null;
@@ -2980,6 +3000,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             isSplashSpinnerVisible,
             shouldSpinSplashLogo,
         } = this.state;
+        const isEulaNeeded = isEulaAgreementNeeded(user);
 
         return (
             <>
@@ -3283,7 +3304,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 return <Stack.Screen key={route.name} {...route} />;
                             })}
                     </Stack.Navigator>
-                    {permissionPrimerType ? (
+                    {/* One prompt at a time: the terms come before every other prompt except an app update. */}
+                    <EulaPromptModal
+                        isVisible={isEulaNeeded && !isSplashSpinnerVisible && !appUpdatePromptType}
+                        onAgree={this.handleEulaAgree}
+                        onDecline={this.handleEulaDecline}
+                        translate={this.translate}
+                        themeButtons={this.themeButtons}
+                    />
+                    {permissionPrimerType && !isEulaNeeded ? (
                         <PermissionPrimerModal
                             permissionType={permissionPrimerType}
                             isVisible={!!permissionPrimerType}

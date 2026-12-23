@@ -142,7 +142,7 @@ export interface ITherrMapViewProps extends IStoreProps {
     onPreviewBottomSheetClose: any;
     onPreviewBottomSheetOpen: any;
     onMapLayout: any;
-    /** Routed through Map.handleCreate so the prompt card inherits its EULA/GPS/auth gating. */
+    /** Routed through Map.handleCreate so the prompt card inherits its GPS/auth gating. */
     onCreatePromptPress: () => any;
     mapRef: any;
     /** Title of the closest space, used to make the create prompt name a real place. */
