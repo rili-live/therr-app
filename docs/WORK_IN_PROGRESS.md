@@ -100,8 +100,8 @@ append new items here rather than only printing them once.
 
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
-- [ ] **Before the first iOS submission:** remove the retention policy from `therr-public-user-data` and `therr-private-user-data`. `therr-infra-terraform` (`production/projects/therr-app/StorageBucket/US/`) sets `retention_period = 63115200` (2 years) on both, and Cloud Storage refuses to delete a younger object whatever the permissions. Check the live value first: `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy,soft_delete_policy)'`. If `isLocked` is true it cannot be removed. Deleting a drop's photo is blocked by the same policy.
-- [ ] Confirm the credentials in the `maps-service-google-app-credentials` secret have `storage.objects.list` and `storage.objects.delete` on both buckets.
+- [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
+- [x] (2026-12-22) The production storage credentials can list and delete: the secret holds `therr-cloud-storage`, which has `roles/storage.objectAdmin`.
 - [ ] After users-service, maps-service and messages-service deploy, delete a throwaway production account that has a profile photo and a moment photo. Check that `gcloud storage ls 'gs://therr-public-user-data/<userId>/**'` finds nothing, and that users-service logs no `Failed to delete user media` or `Failed to list user media`.
 
 ## Open-pact approval held for capacity (2026-12-18)
@@ -197,7 +197,7 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 
 - [ ] After the users-service deploy, confirm migration `20261121000001_main.drops.js` ran (`main.drops` exists). New table, read by neither automator.
 - [ ] Confirm the users-service pod has `IMAGE_KIT_URL_PRIVATE` (added to `k8s/prod/users-service-deployment.yaml`). Without it an opened drop's photo comes back with `mediaUrl: null` — the drop still opens, the picture just never shows.
-- [ ] (2026-11-22, /quality-peer-review) Confirm the users-service storage credentials (`MAPS_SERVICE_GOOGLE_CREDENTIALS_BASE64`) can delete objects in `therr-private-user-data` (`storage.objects.delete`). Without it, deleting a drop logs "Error while deleting a deleted drop's photo" and leaves the photo behind — the drop itself still deletes.
+- [x] (2026-12-22) The users-service storage credentials can delete objects in `therr-private-user-data`. The bucket's retention policy still blocks it until rili-live/therr-infra-terraform#17 is merged; see § Account deletion removes uploaded photos.
 - [ ] Mirror `main.drops` into therr-messaging-automator's `src/store/brandScoped.ts` (CLAUDE.md § Sibling Repos rule 2), even though it does not read the table today.
 - [ ] On `niche/TEEM-general`, set `ENABLE_DROPS: false` in that brand's feature-flag overrides when `general` is next merged down — `general`'s env-config turns it on. (HABITS done 2026-11-24 in the general merge-down, ab9aae5b3.)
 - [ ] On two Therr handsets that are connected to each other: leave a drop with a photo, confirm the recipient's `dropReceived` push lands in the **Therr** app and its tap opens the drop locked, walk to the spot and open it, and confirm the sender's `dropOpened` push and that "Let them know" unticked sends nothing. Check the screens in light, dark and retro themes.
