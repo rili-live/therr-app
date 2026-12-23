@@ -83,4 +83,19 @@ describe('Socket message sender identity (#3349)', () => {
         expect(broadcastEmit.args[0][1].data.message.fromUserName).to.equal('caller');
         expect(rest.args[1][1].data.excludedMembers).to.deep.equal(['caller-id']);
     });
+
+    it('sendForumMessage sends the stored message id to the sender and the room, so a loaded page can be matched to it', async () => {
+        sinon.stub(restRequestModule, 'default').resolves({ data: { id: 'fm-1' } } as any);
+        const { socket, broadcastEmit } = buildSocket();
+
+        sendForumMessage(internalConfig, socket, {
+            ...forged, message: 'hello group', roomId: 'forum-1', roomName: 'Group',
+        }, token);
+        await flush();
+
+        [socket.emit.args[0][1], broadcastEmit.args[0][1]].forEach((action) => {
+            expect(action.data.message.id).to.equal('fm-1');
+            expect(action.data.message.key).to.equal('fm-1');
+        });
+    });
 });
