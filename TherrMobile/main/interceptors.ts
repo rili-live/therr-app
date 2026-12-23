@@ -193,6 +193,21 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
         });
 };
 
+// The gateway reads access levels from the idToken, so a phone verified a moment ago does not count
+// until the token is replaced: up to 7 days with "remember me". Without this, someone who verifies
+// their phone in order to invite a friend is told to verify it again (#3633).
+const PHONE_VERIFIED_PATH = '/phone/validate-code';
+
+/** Replaces the session's tokens now. Always resolves: the request that asked for it has already succeeded. */
+const refreshSessionTokens = (store) => new Promise<void>((resolve) => {
+    subscribeToTokenRefresh(() => resolve(), () => resolve());
+
+    if (!isRefreshing) {
+        isRefreshing = true;
+        attemptRefresh(store);
+    }
+});
+
 const initInterceptors = (
     store,
     baseUrl = getConfig().baseApiGatewayRoute,
@@ -263,15 +278,19 @@ const initInterceptors = (
         (response) => {
             logoutAttemptCount = 0;
             isLoggingOut = false;
-            if (numLoadings === 0) {
-                return response;
+            if (numLoadings > 0) {
+                if (numLoadings < 2) {
+                    clearTimeout(timer);
+                    // store.dispatch(LoaderActions.hideLoader());
+                }
+                numLoadings -= 1;
             }
 
-            if (numLoadings < 2) {
-                clearTimeout(timer);
-                // store.dispatch(LoaderActions.hideLoader());
+            // Waited for, because the profile save that follows writes the stored user back whole and
+            // would put the old token back over the new one.
+            if (response?.config?.url === PHONE_VERIFIED_PATH) {
+                return refreshSessionTokens(store).then(() => response);
             }
-            numLoadings -= 1;
 
             return response;
         },

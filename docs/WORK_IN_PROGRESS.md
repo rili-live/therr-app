@@ -1246,6 +1246,14 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #3632) **On 2027-01-19, check that contact lookups are no longer refused.** Needs the
+  gateway deployed by 2027-01-04. In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 429 on
+  `find-people` against everyone who used it. It was 7 of 10; the target is 1 of 10 or fewer. If it has not moved, look
+  at the general per-IP limiter, or at syncs the app starts by itself.
+- [ ] (2026-12-23, /work-plan #3633) **After the gateway deploys and the next Friends with Habits release, invite a phone
+  contact from an unverified account.** The "Verify Your Phone" dialog shows and the contact stays "Invite". Verify, go
+  back and invite again straight away: it is accepted. On 2027-02-02, check in Honeycomb how many people refused with a
+  403 on `multi-invite` later sent one (it was 0 of 5; the target is 2 of 5).
 - [ ] (2026-12-23, /work-plan #2990) **First charity pledge read-out, then again after 6-8 weeks of pledges.** Run
   `npm run report:retention -- --env-file <path>` (a local script, no deploy) and read sections 12 and 13. Post them on
   #2990. Section 13 says "Skipped" until `20261222000001_habits.pledge_misses` has run. The rule in § 2.8 is to stop at
@@ -1748,7 +1756,7 @@ backend change needed — it refuses to treat Play's own
   the `Print Google Play release notes (copy/paste)` step (or run
   `npm --prefix TherrMobile run play:release-notes` locally). Skipping it means
   users see the *previous* release's notes — Play does not clear them.
-- [ ] (2026-07-03, deferred-phone-verification) Frontend follow-up: add a contextual re-prompt when a phone-unverified user hits a `MOBILE_VERIFIED`-gated action (currently only bulk `multi-invite` returns 403). **Resolved 2026-08-12** for the reachable-entry-point half — four routes into verification now exist: the `PhoneContacts` 403 toast is tappable and resumes `CreateProfile` at its `phone` stage; the profile checklist treats an *unverified* number as an unfinished step (`isPhoneVerified` in `TherrMobile/main/utilities/profileCompletion.ts`) so it permanently surfaces the same entry point; `therr.com/verify-phone` is handled in `Layout.handleAppUniversalLinkURL` and deep-links to that stage; and `/verify-phone` on therr-client-web is the standalone web equivalent for users without the app. **Still open:** audit any other action that assumes phone presence — `multi-invite` is the only one that 403s today, so any *new* `MOBILE_VERIFIED` gate needs the same treatment. Note this still hits the *already-deployed* app, which cannot be force-updated, so the web route is the only path that reaches existing installs.
+- [ ] (2026-07-03, deferred-phone-verification) Frontend follow-up: add a contextual re-prompt when a phone-unverified user hits a `MOBILE_VERIFIED`-gated action (currently only bulk `multi-invite` returns 403). **Resolved 2026-08-12** for the reachable-entry-point half — four routes into verification now exist: the `PhoneContacts` 403 opens a dialog that resumes `CreateProfile` at its `phone` stage (built 2026-08-12 as a toast that never showed, because it looked for the status on `error.response`; fixed 2026-12-23, #3633); the profile checklist treats an *unverified* number as an unfinished step (`isPhoneVerified` in `TherrMobile/main/utilities/profileCompletion.ts`) so it permanently surfaces the same entry point; `therr.com/verify-phone` is handled in `Layout.handleAppUniversalLinkURL` and deep-links to that stage; and `/verify-phone` on therr-client-web is the standalone web equivalent for users without the app. **Still open:** audit any other action that assumes phone presence — `multi-invite` is the only one that 403s today, so any *new* `MOBILE_VERIFIED` gate needs the same treatment. Note this still hits the *already-deployed* app, which cannot be force-updated, so the web route is the only path that reaches existing installs.
 - [ ] (2026-06-11, /memory-management) Activate MemSearch recall — on your local machine, run `pip install 'memsearch[onnx]'` then `scripts/memsearch-index.sh`. First run downloads the bge-m3-onnx-int8 model (~558 MB, HuggingFace, cached permanently at `~/.cache/memsearch/`). No API key needed — fully local ONNX inference on CPU. Re-run after `git pull` to pick up new session logs and external docs. See `docs/MEMORY_SYSTEM_SETUP.md` for team-sharing and Notion/Confluence ingestion setup.
 - [ ] (2026-04-27, /quality-peer-review; corrected 2026-08-07) Per-brand Firebase
   service account env vars

@@ -1960,7 +1960,10 @@
         "invite": "Inviter",
         "inviteSelected": "Inviter la sélection",
         "invited": "Invité",
-        "inviteSelectedCount": "Inviter la sélection ({count})"
+        "inviteSelectedCount": "Inviter la sélection ({count})",
+        "close": "Fermer",
+        "sendMyself": "L'envoyer moi-même",
+        "verifyPhone": "Vérifier le téléphone"
       },
       "empty": {
         "onApp": "Aucun de vos contacts n'est encore sur Therr",
@@ -1975,7 +1978,8 @@
         "noContactInfo": "Aucune coordonnée",
         "tooManySelected": "Trop de sélections",
         "inviteFailed": "Invitation non envoyée",
-        "phoneVerificationRequired": "Vérifiez votre téléphone"
+        "phoneVerificationRequired": "Vérifiez votre téléphone",
+        "tooManyInvites": "Trop d'invitations"
       },
       "alertMessages": {
         "contactInvitesSent": "Vos invitations sont en route",
@@ -1984,7 +1988,8 @@
         "noContactInfo": "Ce contact n'a ni numéro de téléphone ni adresse courriel pour recevoir une invitation",
         "tooManySelected": "Seuls les {count} premiers contacts ont été invités. Sélectionnez-en moins pour inviter les autres.",
         "inviteFailed": "Nous n'avons pas pu envoyer vos invitations. Veuillez réessayer.",
-        "phoneVerificationRequired": "Touchez ici pour vérifier votre numéro de téléphone, puis renvoyez les invitations"
+        "phoneVerificationRequired": "Nous pourrons envoyer des invitations pour vous une fois votre numéro de téléphone vérifié. Vous pouvez aussi envoyer le lien d'invitation vous-même.",
+        "tooManyInvites": "Vous avez envoyé plusieurs invitations de suite. Attendez quelques minutes, puis réessayez."
       }
     },
     "register": {
