@@ -38,6 +38,7 @@ import {
 } from './helpers/usernameReferral';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
+import deleteUserMedia from './helpers/deleteUserMedia';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
 import { checkIsMediaSafeForWork } from './helpers';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
@@ -1388,8 +1389,11 @@ const deleteUser = (req, res) => {
             // Deliberately not awaited before responding: the account row is already gone,
             // so the user's deletion has taken effect regardless of how long the fan-out
             // takes. Failures are logged per-service rather than surfaced to the client.
-            // TODO: Delete user media data from cloud storage
-            localDeletes.then(() => requestToDeleteUserData(req.headers));
+            // Media goes last: files still used by a surviving space or group are kept, and that
+            // can only be told once the person's own content is gone.
+            localDeletes
+                .then(() => requestToDeleteUserData(req.headers))
+                .then(() => deleteUserMedia(req.headers));
 
             sendUserDeletedEmail({
                 subject: '😞 User Account Deleted',

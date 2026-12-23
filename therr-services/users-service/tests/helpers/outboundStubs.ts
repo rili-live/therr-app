@@ -1,6 +1,7 @@
 /**
- * Test doubles for the three transports in this service that reach a third
- * party: AWS SES (email), Twilio (SMS), and Stripe (payments).
+ * Test doubles for the transports in this service that reach a third party:
+ * AWS SES (email), Twilio (SMS), Stripe (payments), and Google Cloud Storage
+ * (listing and deleting uploads).
  *
  * Installed once from `tests/setup.ts`, so no test — present or future — can
  * send a real email or SMS, or call the live Stripe API. This matters because
@@ -29,6 +30,10 @@
  * attempt is still recorded in `stripeAttempts` so the failure message can name
  * the exact call that needs stubbing.
  *
+ * Storage listing and deletion reject for the same reason, and because the root
+ * `.env` can hold credentials for a bucket with real photos in it. Stub
+ * `storage.bucket` in tests that need them.
+ *
  * Individual tests may still `sinon.stub(awsSES, 'sendEmail')` or
  * `sinon.stub(stripe.customers, 'retrieve')` — an instance stub shadows the
  * prototype patch, and `sinon.restore()` uncovers the patch again rather than
@@ -39,6 +44,7 @@
 // them here would couple these doubles to SDK internals for no test benefit.
 
 import { SESv2 } from '@aws-sdk/client-sesv2';
+import { Bucket, File } from '@google-cloud/storage';
 import twilio from 'twilio';
 import Stripe from 'stripe';
 
@@ -116,6 +122,15 @@ export const installOutboundTransportStubs = () => {
             },
         });
     } as any;
+
+    const blockStorageCall = (label: string) => function blockedStorageCall() {
+        return Promise.reject(new Error(
+            `Blocked a live Cloud Storage ${label} from the test suite. Stub \`storage.bucket\` instead.`,
+        ));
+    } as any;
+    Bucket.prototype.getFiles = blockStorageCall('listing');
+    Bucket.prototype.deleteFiles = blockStorageCall('bulk delete');
+    File.prototype.delete = blockStorageCall('delete');
 
     // `StripeResource` is exposed on the client instance, not on `Stripe`
     // itself, so reach it through a throwaway client. Every resource namespace
