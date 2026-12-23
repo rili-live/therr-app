@@ -1255,6 +1255,11 @@ backend change needed — it refuses to treat Play's own
   `20261222000001_habits.pledge_misses` runs with the deploy. After the next Monday digest, the
   `pledgeVerdicts` attribute on the digest's completion log should show `pledgeMissesRecorded` equal to
   `pledgeMissesQueued` plus `pledgeMissesMutedByPreference`, with `pledgeErrors` at 0. Do not cut a Habits release with the miss card before this is on `main`.
+- [ ] (2026-12-23, /work-plan #3009) **After users-service and the gateway deploy, claim one pact share link.**
+  `20261223000001_habits.pact_link_seats` runs with the deploy. With a test account's pact, call
+  `POST /users-service/habits/pacts/<id>/link-seat`, open the returned `/claim-pact/<token>` link in the app as a
+  second test account, and check that account is an active member and a third one gets "already used". Do not ship the
+  wizard's share button on this route before it is on `main`.
 - [ ] (2026-12-22, /work-plan #2990) **Try the missed-pledge card on a handset before the Habits release that carries
   it (#3615).** For an account with an unanswered `habits.pledge_misses` row: tap the push (it opens the pact), tap
   the donate button (the charity's page opens), tap "Done, I gave" (the card goes away), then check that the

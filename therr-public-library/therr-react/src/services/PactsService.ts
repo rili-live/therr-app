@@ -1,5 +1,5 @@
 /* eslint-disable class-methods-use-this */
-import axios from 'axios';
+import axios, { AxiosResponse } from 'axios';
 import { PledgeCharityKey } from 'therr-js-utilities/constants';
 
 export interface ICreatePactBody {
@@ -21,6 +21,15 @@ export interface ICreatePactBody {
 export interface ISetPactPledgeBody {
     amount: number;
     charityKey: PledgeCharityKey;
+}
+
+/** A share link that puts whoever claims it first into the pact. */
+export interface IPactLinkSeat {
+    pactId: string;
+    token: string;
+    /** habits.therr.com/claim-pact/<token> */
+    url: string;
+    expiresAt: string;
 }
 
 export interface IBulkInvitePactBody {
@@ -91,6 +100,16 @@ class PactsService {
     nudge = (id: string) => axios({
         method: 'put',
         url: `/users-service/habits/pacts/${id}/nudge`,
+    });
+
+    /**
+     * Reserve a seat behind a share link, for a friend with no account to invite. Creator only.
+     * Repeating it returns the same link with a later expiry; once someone has claimed the seat,
+     * it returns a new link.
+     */
+    createLinkSeat = (id: string): Promise<AxiosResponse<IPactLinkSeat>> => axios({
+        method: 'post',
+        url: `/users-service/habits/pacts/${id}/link-seat`,
     });
 
     accept = (id: string) => axios({

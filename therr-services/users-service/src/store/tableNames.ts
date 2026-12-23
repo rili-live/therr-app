@@ -16,6 +16,7 @@ export const PACT_MEMBERS_TABLE_NAME = 'habits.pact_members';
 export const PLEDGE_MISSES_TABLE_NAME = 'habits.pledge_misses';
 export const PACT_STREAK_DAYS_TABLE_NAME = 'habits.pact_streak_days';
 export const PACT_JOIN_REQUESTS_TABLE_NAME = 'habits.pact_join_requests';
+export const PACT_LINK_SEATS_TABLE_NAME = 'habits.pact_link_seats';
 export const PACT_BUDDY_REQUESTS_TABLE_NAME = 'habits.pact_buddy_requests';
 export const ONBOARDING_MESSAGES_TABLE_NAME = 'habits.onboarding_messages';
 export const HABIT_CHECKINS_TABLE_NAME = 'habits.habit_checkins';

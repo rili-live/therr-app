@@ -14,7 +14,7 @@ import sendEmailAndOrPushNotification from '../utilities/sendEmailAndOrPushNotif
 import {
     getHabitMatchKey,
     isPactJoinable,
-    JOINABLE_PACT_STATUSES,
+    isPactRunning,
     MAX_OPEN_PACT_MEMBERS,
     MAX_PENDING_JOIN_REQUESTS_PER_USER,
 } from '../utilities/openPacts';
@@ -39,9 +39,6 @@ const notFound = (res: any, locale: string) => handleHttpError({
     statusCode: 404,
     errorCode: ErrorCodes.NOT_FOUND,
 });
-
-const isPactRunning = (pact: any, now = new Date()) => JOINABLE_PACT_STATUSES.includes(pact.status)
-    && (!pact.endDate || new Date(pact.endDate).getTime() > now.getTime());
 
 // READ — open pacts the caller could ask to join. With `habitGoalId`, only those on the same habit
 // as that goal (the "your invite went unanswered" path); without it, any open pact.

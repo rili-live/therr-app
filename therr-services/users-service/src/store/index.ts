@@ -34,6 +34,7 @@ import PactMembersStore from './PactMembersStore';
 import PactStreakDaysStore from './PactStreakDaysStore';
 import PledgeMissesStore from './PledgeMissesStore';
 import PactJoinRequestsStore from './PactJoinRequestsStore';
+import PactLinkSeatsStore from './PactLinkSeatsStore';
 import PactBuddyRequestsStore from './PactBuddyRequestsStore';
 import OnboardingMessagesStore from './OnboardingMessagesStore';
 import HabitCheckinsStore from './HabitCheckinsStore';
@@ -129,6 +130,8 @@ class Store {
 
     pactJoinRequests: PactJoinRequestsStore;
 
+    pactLinkSeats: PactLinkSeatsStore;
+
     pactBuddyRequests: PactBuddyRequestsStore;
 
     onboardingMessages: OnboardingMessagesStore;
@@ -215,6 +218,7 @@ class Store {
         this.pactStreakDays = new PactStreakDaysStore(this.db);
         this.pledgeMisses = new PledgeMissesStore(this.db);
         this.pactJoinRequests = new PactJoinRequestsStore(this.db);
+        this.pactLinkSeats = new PactLinkSeatsStore(this.db);
         this.pactBuddyRequests = new PactBuddyRequestsStore(this.db);
         this.onboardingMessages = new OnboardingMessagesStore(this.db);
         this.habitCheckins = new HabitCheckinsStore(this.db);
