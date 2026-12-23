@@ -123,9 +123,10 @@ export const buildHabitsInviteCardUrl = ({
 };
 
 /**
- * Where "Join on the web" goes. A pact invitation only goes to someone who already has an account,
- * and it is waiting in the web app's invitation list, so it signs them in; everyone else needs an
- * account first.
+ * Where "Join on the web" goes. A pact invitation signs the invitee in (someone already signed in
+ * goes straight through to the web app); everyone else needs an account first. The pact token is
+ * not in this URL: the page remembers it when the link is tapped, and the web app redeems it. See
+ * views/habits/invite.hbs.
  *
  * The invite rides along to sign-up (#3013), under the same `invite-code` name www.therr.com uses.
  * views/habits/register.hbs sends it with the registration, which is what connects the new account
@@ -191,6 +192,10 @@ export const buildHabitsInviteViewContext = ({
         // The path for an invitee with no Android phone.
         webCtaHref: buildHabitsInviteWebCtaHref(kind, inviteValue),
         webCtaLabel: isClaim ? copy.webAccept : copy.webJoin,
+        // A pact link can reach a friend who has no account yet (#3009), so it offers both.
+        webCreateAccountLabel: isClaim ? copy.webCreateAccount : '',
+        // Only a well-formed token is worth remembering; the API knows no other kind.
+        pactToken: isClaim && UUID_V4_RE.test(inviteValue) ? inviteValue : '',
         stepsHeading: copy.stepsHeading,
         stepOne: isClaim ? copy.stepAcceptSignIn : copy.stepAcceptJoin,
         stepTwo: copy.stepCheckIn,

@@ -26,6 +26,10 @@
     const SESSION_KEYS = ['therrSession', 'therrUser', 'therrRefreshToken'];
     const CALENDAR_WEEKS = 5;
     const TEMPLATE_LIMIT = 12;
+    const PENDING_PACT_KEY = 'habitsPendingPact';
+    // How long a pact link lasts (CLAIM_TOKEN_TTL_DAYS in users-service). The server has the last word.
+    const PENDING_PACT_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
     // ---------------------------------------------------------------------------------
     // Pure helpers
@@ -195,6 +199,20 @@
         })
         .map((entry) => entry.habit);
 
+    /**
+     * The pact token left by the invite page (views/habits/invite.hbs) when its visitor tapped to
+     * accept, or null when there is none, it is malformed, or it is older than the link can be.
+     */
+    const parsePendingPact = (raw, now) => {
+        try {
+            const pending = JSON.parse(raw);
+            return pending && UUID_RE.test(pending.token) && now - pending.at < PENDING_PACT_MAX_AGE_MS
+                ? pending.token : null;
+        } catch (e) {
+            return null;
+        }
+    };
+
     const isIosDevice = (userAgent, maxTouchPoints) => /iPhone|iPad|iPod/.test(userAgent || '')
         || (/Macintosh/.test(userAgent || '') && maxTouchPoints > 1);
 
@@ -206,6 +224,7 @@
         greetingKey,
         isIosDevice,
         isSafeReturnPath,
+        parsePendingPact,
         parseRoute,
         sortHabitsForToday,
         toDateKey,
@@ -1230,6 +1249,40 @@
 
     // ---- start ----
 
+    /**
+     * Joins the pact whose link the visitor accepted before signing in (#3009). Always resolves, so
+     * the habits render whatever happened. The token is dropped once the server has answered, and
+     * kept when it could not (offline, rate-limited, a server error) so the next load tries again.
+     */
+    const redeemPendingPact = () => {
+        let raw = null;
+        try { raw = root.localStorage.getItem(PENDING_PACT_KEY); } catch (e) { /* storage disabled */ }
+        if (!raw) {
+            return Promise.resolve();
+        }
+        const forget = () => {
+            try { root.localStorage.removeItem(PENDING_PACT_KEY); } catch (e) { /* storage disabled */ }
+        };
+        const token = parsePendingPact(raw, Date.now());
+        if (!token) {
+            forget();
+            return Promise.resolve();
+        }
+        renderLoading();
+        return request('POST', '/users-service/habits/pacts/claim', { token }).then((out) => {
+            if (out.ok) {
+                forget();
+                track('pact_invite_accept', { source: 'link' });
+                toast(t('invites.accepted'));
+                return;
+            }
+            if (out.status >= 400 && out.status < 500 && out.status !== 401 && out.status !== 429) {
+                forget();
+            }
+            toast(errorMessage(out), 'error');
+        }).catch(() => toast(t('common.networkError'), 'error'));
+    };
+
     views.renderRoute = () => {
         const route = parseRoute(root.location.pathname);
         if (route.name === 'habit') {
@@ -1256,7 +1309,7 @@
             });
         });
         root.addEventListener('popstate', views.renderRoute);
-        views.renderRoute();
+        redeemPendingPact().then(views.renderRoute);
     };
 
     start();
