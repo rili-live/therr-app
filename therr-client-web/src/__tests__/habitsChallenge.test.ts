@@ -161,7 +161,9 @@ describe('challenge page and card in Spanish and French', () => {
         const es = buildChallengeViewContext(challenge(), 'es');
         expect(es.shareUrl).toBe(`https://habits.therr.com/c/${TOKEN}?lang=es`);
         expect(es.cardUrl).toBe(`https://habits.therr.com/c/${TOKEN}/card.png?lang=es`);
-        expect(decodeURIComponent(es.returnToParam)).toBe(`/c/${TOKEN}?lang=es`);
+        // Sign-up and sign-in keep the language too (#3622).
+        expect(es.registerHref).toBe(`/register?challenge=${TOKEN}&lang=es`);
+        expect(es.signInHref).toBe(`/login?returnTo=${encodeURIComponent(`/c/${TOKEN}?lang=es`)}&lang=es`);
         expect(es.canonicalUrl).toBe(`https://habits.therr.com/c/${TOKEN}`);
         expect(buildChallengeViewContext(challenge(), 'fr-ca').shareUrl).toContain('?lang=fr');
         expect(buildChallengeViewContext(challenge()).shareUrl).toBe(`https://habits.therr.com/c/${TOKEN}`);

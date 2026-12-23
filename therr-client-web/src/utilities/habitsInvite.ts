@@ -21,6 +21,7 @@ import {
     getHabitsLandingLocaleConfig,
     parseHabitsAcceptLanguage,
     readHabitsLocaleCookie,
+    withHabitsLang,
 } from './habitsLanding';
 import {
     CARD_HEIGHT, CARD_WIDTH, cardText, escapeXml, fill,
@@ -185,7 +186,7 @@ export const buildHabitsInviteViewContext = ({
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
         // The path for an invitee with no Android phone.
-        webCtaHref: buildHabitsInviteWebCtaHref(kind, inviteValue),
+        webCtaHref: withHabitsLang(buildHabitsInviteWebCtaHref(kind, inviteValue), locale),
         webCtaLabel: isClaim ? copy.webAccept : copy.webJoin,
         stepsHeading: copy.stepsHeading,
         stepOne: isClaim ? copy.stepAcceptSignIn : copy.stepAcceptJoin,
@@ -215,7 +216,7 @@ export const buildHabitsChallengeNotFoundViewContext = (locale: HabitsLandingLoc
         ctaNote: copy.ctaNote,
         storeCta: copy.storeCta,
         noAndroidLabel: copy.noAndroid,
-        webCtaHref: '/register',
+        webCtaHref: withHabitsLang('/register', locale),
         webCtaLabel: copy.webJoin,
         stepsHeading: copy.stepsHeading,
         stepOne: copy.stepAcceptJoin,

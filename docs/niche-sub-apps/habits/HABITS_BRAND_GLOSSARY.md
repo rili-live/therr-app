@@ -57,6 +57,7 @@ change.*
 | Challenge guides (`habitsChallengeLocales`) | `general` | Applied 2026-12-22 (partner term 2026-11-29) |
 | Web app `habitsAppLocales/{es,fr-ca}` (`/app`) | `general` | Applied 2026-12-22 |
 | Challenge page and card `/c/<token>` (`habitsLocales` → `challengePage`) | `general` | Applied 2026-12-23 |
+| Sign-up and sign-in `/register`, `/login` (`habitsLocales` → `auth`) | `general` | Applied 2026-12-23 |
 | App strings, Fastlane listing | `niche/HABITS-general` | Separate PR |
 
 ## Sign-off
