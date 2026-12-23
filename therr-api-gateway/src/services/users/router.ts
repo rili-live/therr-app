@@ -947,6 +947,11 @@ usersServiceRouter.post('/habits/pacts/:id/members', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));
+// HABITS — a pact seat behind a share link, redeemed through '/habits/pacts/claim'.
+usersServiceRouter.post('/habits/pacts/:id/link-seat', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
 usersServiceRouter.delete('/habits/pacts/:id/members/:userId', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',

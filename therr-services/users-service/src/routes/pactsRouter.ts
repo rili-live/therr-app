@@ -9,6 +9,7 @@ import {
     nudgePact,
     acceptPact,
     claimPactInvite,
+    createPactLinkSeat,
     declinePact,
     abandonPact,
     completePact,
@@ -86,6 +87,7 @@ router.delete('/buddies/:requestId', cancelBuddyRequest);
 
 // MEMBERS
 router.post('/:id/members', addPactMembers);
+router.post('/:id/link-seat', createPactLinkSeat);
 router.delete('/:id/members/:userId', removePactMember);
 
 // DELETE
