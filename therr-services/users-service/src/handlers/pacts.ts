@@ -285,7 +285,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
                     toUserId: partnerUserId,
                     pactId: pact.id,
                     fromUserId: userId,
-                    fromUserName: userName,
+                    fromUserName: userName || inviterName,
                     habitName: habitGoal.name,
                 });
 
@@ -483,7 +483,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                     toUserId,
                     pactId: pact.id,
                     fromUserId: userId,
-                    fromUserName: userName,
+                    fromUserName: userName || inviterName,
                     habitName: habitGoal.name,
                 });
                 // Mirror createPact's recovery: a dispatch error must still
@@ -1474,7 +1474,7 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                         toUserId,
                         pactId: renewed.id,
                         fromUserId: userId,
-                        fromUserName: userName,
+                        fromUserName: userName || inviterName,
                         habitName: habitGoal.name,
                     });
                     dispatchPactInvitation({
@@ -1630,7 +1630,7 @@ const addPactMembers: RequestHandler = async (req: any, res: any) => {
                 toUserId,
                 pactId: id,
                 fromUserId: userId,
-                fromUserName: userName,
+                fromUserName: userName || inviterName,
                 habitName,
             });
             dispatchPactInvitation({

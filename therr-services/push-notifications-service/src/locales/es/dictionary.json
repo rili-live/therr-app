@@ -220,6 +220,7 @@
       "bodyWithStreak": "Tu racha de {streakCount} días viene contigo. Empieza otros {durationDays} días con un toque."
     },
     "pactJoinRequested": {
+      "unknownRequester": "Alguien",
       "title": "Nueva solicitud para unirse a tu pacto",
       "body": "{userName} pidió unirse a tu pacto de {habitName}. Abre el pacto para aceptar o rechazar."
     },

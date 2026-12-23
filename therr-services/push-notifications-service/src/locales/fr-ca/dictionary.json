@@ -220,6 +220,7 @@
       "bodyWithStreak": "Ta série de {streakCount} jours te suit. Lance {durationDays} jours de plus en un toucher."
     },
     "pactJoinRequested": {
+      "unknownRequester": "Quelqu'un",
       "title": "Nouvelle demande pour ton pacte",
       "body": "{userName} a demandé à se joindre à ton pacte {habitName}. Ouvre le pacte pour accepter ou refuser."
     },
