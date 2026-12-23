@@ -33,6 +33,17 @@ const isLocationPermissionGranted = (permissions) => {
 };
 
 /**
+ * Whether the OS will no longer show its location prompt, so only Settings can turn it on.
+ * iOS says `blocked` after one refusal, Android `never_ask_again` after two.
+ */
+const isLocationPermissionBlocked = (permissions): boolean => !isLocationPermissionGranted(permissions || {}) && [
+    PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+    PERMISSIONS.IOS.LOCATION_ALWAYS,
+    PERMISSIONS.IOS.LOCATION_WHEN_IN_USE,
+].some((key) => ['blocked', 'never_ask_again'].includes(permissions?.[key]));
+
+/**
  * Whether the map may show the user's own position. On iOS turning the dot on is itself the
  * request: the system prompt appears as soon as the map mounts, on top of our own disclosure
  * and before the user has asked for anything (#3228).
@@ -128,6 +139,7 @@ const requestOSMapPermissions = (storePermissionsResponse, useFineAccurracy = tr
 export {
     canShowOwnLocationOnMap,
     checkAndroidPermission,
+    isLocationPermissionBlocked,
     isLocationPermissionGranted,
     requestOSCameraPermissions,
     requestOSContactsPermissions,

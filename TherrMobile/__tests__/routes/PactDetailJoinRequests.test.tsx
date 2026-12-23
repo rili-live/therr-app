@@ -13,6 +13,8 @@ import {
  */
 
 const mockAxios: any = jest.fn();
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
+
 jest.mock('axios', () => ({ __esModule: true, default: (...args: any[]) => mockAxios(...args) }));
 
 jest.mock('react-native-toast-message', () => ({

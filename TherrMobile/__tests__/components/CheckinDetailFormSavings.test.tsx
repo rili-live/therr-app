@@ -19,6 +19,8 @@ import { Provider as PaperProvider } from 'react-native-paper';
  * quick-reply. The draft must carry a number or nothing.
  */
 
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn(), hide: jest.fn() },

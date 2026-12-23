@@ -30,6 +30,7 @@ import {
 } from 'therr-js-utilities/constants';
 import getConfig from '../../utilities/getConfig';
 import { logAppEvent } from '../../utilities/analyticsEvents';
+import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
 import { streakFreezeRuleParams } from '../../utilities/streakFreezes';
 import CadencePicker from '../../components/Habits/CadencePicker';
 import HabitGlyph from '../../components/Habits/HabitGlyph';
@@ -625,6 +626,11 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             })
             .catch((err: any) => {
                 if (this.isUnmounted) {
+                    return;
+                }
+                // Once the OS has refused, only Settings can undo it, so lead there (#3409).
+                if (err?.isDeniedByOS) {
+                    showPermissionSettingsToast(this.translate, 'contacts');
                     return;
                 }
                 this.setState({

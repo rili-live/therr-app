@@ -3,15 +3,13 @@ import {
     Image, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { Switch } from 'react-native-paper';
-import ImageCropPicker, { Image as CroppedImage } from 'react-native-image-crop-picker';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { isHabitAmountUnit, parseSavingsAmount } from 'therr-js-utilities/constants';
 import { CHECKIN_PROOF_XP } from '../../constants/checkinProofXp';
 import { ITherrThemeColors } from '../../styles/themes';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
-import { requestOSCameraPermissions } from '../../utilities/requestOSPermissions';
-import { showToast } from '../../utilities/toasts';
+import pickImage, { ImageSource } from '../../utilities/pickImage';
 import { ISelectedProofImage } from '../../utilities/checkinProofUpload';
 import SavingsAmountInput from './SavingsAmountInput';
 import { getHabitAmountUnitShort } from '../../utilities/habitAmountFormat';
@@ -177,46 +175,38 @@ const CheckinDetailForm: React.FC<ICheckinDetailFormProps> = ({
         });
     }, [notes, selectedImage, sharePublicly, canShare, tracksAmount, hasSeededAmount, savedAmountText, onChange]);
 
-    const pickImage = async (source: 'camera' | 'library') => {
-        const pickerOptions: any = {
-            mediaType: 'photo',
-            includeBase64: false,
-            width: 1200,
-            height: 1200,
-            cropping: true,
-            multiple: false,
-        };
+    const attachPhoto = async (source: ImageSource) => {
+        const result = await pickImage({
+            source,
+            pickerOptions: {
+                mediaType: 'photo',
+                includeBase64: false,
+                width: 1200,
+                height: 1200,
+                cropping: true,
+                multiple: false,
+            },
+            translate,
+            userId,
+        });
 
-        try {
-            const granted = await requestOSCameraPermissions(() => {});
-            const permissionsDenied = Object.keys(granted).some((key) => granted[key] !== 'granted');
-            if (permissionsDenied) {
-                showToast.error({
-                    text1: translate('alertTitles.permissionsDenied'),
-                    text2: translate('alertMessages.cameraOrFilePermissionsDenied'),
-                });
-                return;
-            }
-
-            const result = (source === 'camera'
-                ? await ImageCropPicker.openCamera(pickerOptions)
-                : await ImageCropPicker.openPicker(pickerOptions)) as CroppedImage;
-
-            setSelectedImage({
-                path: result.path,
-                mime: result.mime,
-                size: result.size,
-            });
-            setImagePreviewPath(getImagePreviewPath(result.path));
-        } catch (err: any) {
-            if (err?.message?.toLowerCase().includes('cancel')) {
-                return;
-            }
+        if (result.errorCode === 'failed') {
             logEvent(getAnalytics(), 'checkin_proof_picker_error', {
                 platform: Platform.OS,
                 userId,
             }).catch(() => {});
         }
+        // Cancelled, denied or failed: keep the photo that is already attached, if any.
+        if (!result.path) {
+            return;
+        }
+
+        setSelectedImage({
+            path: result.path,
+            mime: result.mime,
+            size: result.size,
+        });
+        setImagePreviewPath(getImagePreviewPath(result.path));
     };
 
     const removeImage = () => {
@@ -304,7 +294,7 @@ const CheckinDetailForm: React.FC<ICheckinDetailFormProps> = ({
                 ) : (
                     <View style={localStyles.photoButtonRow}>
                         <Pressable
-                            onPress={() => pickImage('camera')}
+                            onPress={() => attachPhoto('camera')}
                             disabled={isSubmitting}
                             style={({ pressed }) => [
                                 localStyles.photoButton,
@@ -324,7 +314,7 @@ const CheckinDetailForm: React.FC<ICheckinDetailFormProps> = ({
                             </Text>
                         </Pressable>
                         <Pressable
-                            onPress={() => pickImage('library')}
+                            onPress={() => attachPhoto('upload')}
                             disabled={isSubmitting}
                             style={({ pressed }) => [
                                 localStyles.photoButton,

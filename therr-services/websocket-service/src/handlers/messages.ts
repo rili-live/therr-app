@@ -197,12 +197,15 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         const timeFormatted = moment(message?.createdAt || Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
         const createdAt = new Date(message?.createdAt || Date.now()).toISOString(); // formatted on the device (#3411)
+        // The stored id, as in messages loaded over REST, so a client can tell when a page repeats this one
+        const messageKey = `${message?.id || Date.now()}`;
         socket.emit('action', {
             type: SocketServerActionTypes.SEND_MESSAGE,
             data: {
                 roomId: data.roomId,
                 message: {
-                    key: Date.now().toString(),
+                    id: message?.id,
+                    key: messageKey,
                     fromUserName: 'you',
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
@@ -216,7 +219,8 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
             data: {
                 roomId: data.roomId,
                 message: {
-                    key: Date.now().toString(),
+                    id: message?.id,
+                    key: messageKey,
                     fromUserName: sender.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,

@@ -19,6 +19,8 @@ import ImageCropPicker from 'react-native-image-crop-picker';
  * photo, and starts in the position the caller passes from the user's profile visibility.
  */
 
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn(), hide: jest.fn() },
