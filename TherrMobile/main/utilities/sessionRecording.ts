@@ -10,6 +10,12 @@ import { Platform } from 'react-native';
  */
 export const isSessionRecordingEnabled = (): boolean => !__DEV__ && Platform.OS === 'android';
 
+/**
+ * Whether a body may hold a credential, in which case none of it is recorded. "token" covers the
+ * refresh token too: whoever holds one can sign in as the user.
+ */
+const hasCredentials = (body: any): boolean => /password|token|verificationCode/i.test(body?.toString() || '');
+
 const getLogRocket = () => require('@logrocket/react-native').default;
 
 export const startSessionRecording = () => {
@@ -23,14 +29,14 @@ export const startSessionRecording = () => {
                 if (request.headers.authorization) {
                     request.headers.authorization = '';
                 }
-                if (request.body?.toString().includes('password')) {
+                if (hasCredentials(request.body)) {
                     request.body = '';
                 }
 
                 return request;
             },
             responseSanitizer: response => {
-                if (response.body?.toString().includes('password') || response.body?.toString().includes('idToken')) {
+                if (hasCredentials(response.body)) {
                     response.body = '';
                 }
 

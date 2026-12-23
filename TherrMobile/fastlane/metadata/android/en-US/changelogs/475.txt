@@ -1,0 +1,8 @@
+What's new in this update:
+• You can add a photo from your library even if camera access is off
+• If a permission is off, the app now takes you to Settings to turn it on
+• When an invite can't be sent, the app says why and lets you send it yourself
+• Dates and message times now follow your language
+• Fixed photos missing on private posts
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

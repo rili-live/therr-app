@@ -4,6 +4,7 @@ import { IConnection } from './connection';
 import { MOMENTS_TABLE_NAME } from './MomentsStore';
 import { SPACES_TABLE_NAME } from './SpacesStore';
 import { EVENTS_TABLE_NAME } from './EventsStore';
+import { MEDIA_TABLE_NAME } from './MediaStore';
 
 /**
  * Paths per query. Bounded so one request cannot become an unbounded OR chain;
@@ -50,6 +51,30 @@ const queryReferencedPaths = (candidates: string[], pool: Pool): Promise<string[
     });
 
     return Promise.all(queries).then((results) => [...new Set(results.flat())]);
+};
+
+/**
+ * Paths that content still links to only through the older `mediaIds` column, a comma-separated
+ * list of `main.media` ids. A few rows were never copied over to `medias`, so a check of `medias`
+ * alone calls their photos unused.
+ */
+const queryLegacyReferencedPaths = (paths: string[], pool: Pool): Promise<string[]> => {
+    if (!paths.length) {
+        return Promise.resolve([]);
+    }
+
+    const linkedIds = REFERENCING_TABLES.map((tableName) => (
+        `SELECT unnest(string_to_array(c."mediaIds", ',')) FROM ${quoteTableName(tableName)} c WHERE c."mediaIds" <> ''`
+    )).join(' UNION ALL ');
+
+    // Ids are compared as text because the column can hold values that are not uuids, such as '[]'.
+    return pool.query(
+        `SELECT DISTINCT m.path
+           FROM ${quoteTableName(MEDIA_TABLE_NAME)} m
+          WHERE m.path = ANY($1::text[])
+            AND m.id::text IN (${linkedIds})`,
+        [paths],
+    ).then((response) => response.rows.map((row) => row.path));
 };
 
 /**
@@ -110,9 +135,15 @@ export default class ContentMediaStore {
      * A wrong "unreferenced" costs `getReferencedPaths` a missing image; here it destroys a
      * photo a surviving space still shows. So nothing is ever truncated, and it reads from the
      * write pool: the rows were deleted and reassigned just before this runs, and a
-     * lagging replica would answer from before that.
+     * lagging replica would answer from before that. It also counts the older `mediaIds` links,
+     * which `getReferencedPaths` can skip because no client displays them.
      */
     getReferencedPathsForDeletion(paths: string[]): Promise<string[]> {
-        return queryReferencedPaths([...new Set(paths)], this.db.write);
+        const candidates = [...new Set(paths)];
+
+        return Promise.all([
+            queryReferencedPaths(candidates, this.db.write),
+            queryLegacyReferencedPaths(candidates, this.db.write),
+        ]).then((results) => [...new Set(results.flat())]);
     }
 }
