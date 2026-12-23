@@ -170,3 +170,47 @@ describe('habits login: where a password sign-in lands', () => {
         expect(window.localStorage.getItem('habitsPendingChallenge')).toBeNull();
     });
 });
+
+describe('habits login: what a failed sign-in says (#3629)', () => {
+    beforeAll((done) => {
+        hbs.registerPartials(path.join(VIEWS_DIR, 'partials'), () => done());
+    });
+
+    const failWith = async (locale: HabitsLandingLocale, status: number, responseBody: any) => {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+        (window as any).fetch = jest.fn(() => Promise.resolve({
+            ok: false, status, json: () => Promise.resolve(responseBody),
+        }));
+        const body = renderLogin(locale).match(/<body>([\s\S]*)<\/body>/) as RegExpMatchArray;
+        const script = body[1].match(/<script>([\s\S]*?)<\/script>/) as RegExpMatchArray;
+        document.body.innerHTML = body[1];
+        // eslint-disable-next-line no-new-func
+        new Function(script[1])();
+        (document.getElementById('email') as HTMLInputElement).value = 'maya@example.com';
+        (document.getElementById('password') as HTMLInputElement).value = 'secret-password';
+        (document.getElementById('login-form') as HTMLFormElement)
+            .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        for (let i = 0; i < 6; i += 1) {
+            // eslint-disable-next-line no-await-in-loop
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+        }
+        return (document.getElementById('login-error') as HTMLElement).textContent;
+    };
+
+    it.each(['en-us', 'es', 'fr-ca'] as HabitsLandingLocale[])('says the one-time password expired and how to get another (%s)', async (locale) => {
+        const { t } = buildHabitsAuthViewContext('login', locale) as any;
+
+        expect(await failWith(locale, 403, { errorCode: 'OneTimePasswordExpired', message: 'from the API' })).toBe(t.errorOneTimeExpired);
+    });
+
+    it('never shows the internal label of a server error', async () => {
+        const { t } = buildHabitsAuthViewContext('login', 'es') as any;
+
+        expect(await failWith('es', 500, { message: 'SQL:AUTH_ROUTES:ERROR' })).toBe(t.errorServer);
+    });
+
+    it('still shows the API message for wrong credentials', async () => {
+        expect(await failWith('en-us', 401, { message: 'Incorrect user/password combination' })).toBe('Incorrect user/password combination');
+    });
+});

@@ -615,6 +615,7 @@
       },
       "backendErrorMessage": "Connection error. Please try again later.",
       "invalidUsernamePassword": "Invalid username/password combination.",
+      "oneTimePasswordExpired": "Your one-time password has expired. Use “Forgot Password?” to get a new one.",
       "missingEmail": "Please enter a valid email, phone, or username.",
       "missingPassword": "Please enter your password.",
       "sso": {

@@ -23,6 +23,13 @@ describe('getLoginErrorCopy', () => {
         expect(copy.message).toEqual('forms.loginForm.accountNotVerified');
     });
 
+    it('says a one-time password has expired instead of calling it wrong (#3629)', () => {
+        const copy = getLoginErrorCopy({ statusCode: 403, errorCode: ErrorCodes.ONE_TIME_PASSWORD_EXPIRED }, translate);
+
+        expect(copy.title).toEqual('alertTitles.loginError');
+        expect(copy.message).toEqual('forms.loginForm.oneTimePasswordExpired');
+    });
+
     it('does not reveal whether an account exists for an unknown identifier', () => {
         // A 404 has to be indistinguishable from a wrong password, or the form becomes an
         // oracle for which e-mails and phone numbers are registered.
