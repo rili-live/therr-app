@@ -1,4 +1,5 @@
 import * as bcrypt from 'bcrypt';
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import translate from './translator';
 import handleHttpError from './handleHttpError';
@@ -49,7 +50,11 @@ const validatePassword = async ({
             isOtPasswordValid = false;
         }
         if (isOtPasswordValid && msExpiresAt <= Date.now()) {
-            return Promise.reject(new Error(translate(locale, 'errorMessages.auth.oneTimeExpired')));
+            // The code lets the login handler answer 403 instead of a generic 500 (#3629)
+            return Promise.reject(Object.assign(
+                new Error(translate(locale, 'errorMessages.auth.oneTimeExpired')),
+                { errorCode: ErrorCodes.ONE_TIME_PASSWORD_EXPIRED },
+            ));
         }
     }
 
