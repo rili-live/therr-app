@@ -1240,6 +1240,12 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #2990) **First charity pledge read-out, then again after 6-8 weeks of pledges.** Run
+  `npm run report:retention -- --env-file <path>` (a local script, no deploy) and read sections 12 and 13. Post them on
+  #2990. Section 13 says "Skipped" until `20261222000001_habits.pledge_misses` has run. The rule in § 2.8 is to stop at
+  Phase A if pledged habits do not keep people longer, so #2991 waits on this. With under about 20 `d30_eligible`
+  pledged habits, treat the numbers as too small to decide on. The SQL was checked on a hand-counted local fixture,
+  not on production.
 - [ ] (2026-12-22, /work-plan #2990) **After users-service deploys, confirm missed pledge weeks are recorded.**
   `20261222000001_habits.pledge_misses` runs with the deploy. After the next Monday digest, the
   `pledgeVerdicts` attribute on the digest's completion log should show `pledgeMissesRecorded` equal to
@@ -1249,6 +1255,10 @@ backend change needed — it refuses to treat Play's own
   `POST /users-service/habits/pacts/<id>/link-seat`, open the returned `/claim-pact/<token>` link in the app as a
   second test account, and check that account is an active member and a third one gets "already used". Do not ship the
   wizard's share button on this route before it is on `main`.
+- [ ] (2026-12-22, /work-plan #2990) **Try the missed-pledge card on a handset before the Habits release that carries
+  it (#3615).** For an account with an unanswered `habits.pledge_misses` row: tap the push (it opens the pact), tap
+  the donate button (the charity's page opens), tap "Done, I gave" (the card goes away), then check that the
+  partner's phone shows the "Gave ..." line. Only unit tests cover this so far.
 - [ ] (2026-12-22, /work-plan #3009) **After client-web deploys and a Friends with Habits release carries the app
   half, install from an invite.** On an Android phone that has never had the app, open
   `https://habits.therr.com/invite/<a test account's username>`, tap the Google Play button, install and open the
@@ -3436,21 +3446,23 @@ The rules are in `utilities/pledgeVerdict.ts` and pinned by `tests/unit/pledgeVe
 - Pact-carried days count as done, as they do for the streak.
 - A week that a freeze saved, or will save at the next check-in, is `covered` and never
   notifies.
+- A paused day is not required (added 2026-12-23), so a pause never becomes a miss. A weekly quota or
+  amount in a week holding a paused day can be kept but not missed, as for the streak.
 
 Still open (#2990):
 
-- **The miss card, "Done, I gave", the partner view, and routing the `pledgeMissed` tap to the
-  pact** (mobile, on `niche/HABITS-general`). The server half is on `general` (2026-12-22, below).
-  On `PactDetail`, show the card while `pact.myPledgeMiss` is set, link out to the charity's
-  `donateUrl`, and dispatch `honourPactPledge(pactId, userId, miss.weekStartDate)`. Show a
-  partner's `member.honouredPledge` on their `PactMemberRow`. Today the push has no
-  `clickAction`, so a tap opens the app, which is safe on every installed build. Add the
-  `clickAction` only in the same release that declares its intent action.
 - **The analytics in the "Measure" list below.** The client now fires `habit_pledge_set`,
-  `habit_pledge_update` and `habit_pledge_remove`. Adoption can also be read from
+  `habit_pledge_update` and `habit_pledge_remove`, and #3615 adds `habit_pledge_donate_open` and
+  `habit_pledge_honour`. Adoption can also be read from
   `habits.pact_members."pledge"`, and the honour rate from `habits.pledge_misses` (rows with
   `"honouredAt"` over all rows). D30 retention and the hit rate for pledged vs unpledged habits
   still need a report.
+
+**Miss card, app half: PR #3615 into `niche/HABITS-general`, 2026-12-22 (/work-plan).**
+`PledgeMissCard` on `PactDetail`, the "Gave ..." line on a partner's `PactMemberRow`, and a
+`pledgeMissed` case in `Layout.tsx` that opens the pact. The push needs no `clickAction`: it already
+carries `pactId` and `type`, and a display push without one routes by type. Leave it without one,
+because a `clickAction` that an installed build does not declare turns the tap into a no-op.
 
 **Missed weeks are recorded, 2026-12-22 (/work-plan), server half.** The verdict writes each miss
 to `habits.pledge_misses`, with the amount and charity as they stood that week, whether or not the
@@ -3462,6 +3474,11 @@ member's latest answered one as `honouredPledge`, for weeks that started in the 
   digest run and a repeated tap harmless, and any pact member can write any activity through the API.
 - **Partners see a kept promise, never an unkept one.** A partner's unanswered miss is left out of
   the response, so no client can show it.
+
+**Pledged vs unpledged report, 2026-12-23 (/work-plan).** `npm run report:retention` sections 12 and 13
+cover the "Measure" list below: share of pact habits with a pledge, day-30 retention and weekly hit rate
+for both groups, and the honour rate. What is left is the read-out (§ Skill-generated items). People
+choose to pledge, so read a gap between the groups as a hint, not as proof.
 
 **Pledge picker shipped on `niche/HABITS-general` 2026-09-29 (/work-plan).** The client calls
 are `PactsService.setPledge` and `removePledge` in `therr-react`, on `general`. The mobile side
