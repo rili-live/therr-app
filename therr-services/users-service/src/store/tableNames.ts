@@ -13,6 +13,7 @@ export const USER_ORGANIZATIONS_TABLE_NAME = 'main.userOrganizations';
 export const HABIT_GOALS_TABLE_NAME = 'habits.habit_goals';
 export const PACTS_TABLE_NAME = 'habits.pacts';
 export const PACT_MEMBERS_TABLE_NAME = 'habits.pact_members';
+export const PLEDGE_MISSES_TABLE_NAME = 'habits.pledge_misses';
 export const PACT_STREAK_DAYS_TABLE_NAME = 'habits.pact_streak_days';
 export const PACT_JOIN_REQUESTS_TABLE_NAME = 'habits.pact_join_requests';
 export const PACT_BUDDY_REQUESTS_TABLE_NAME = 'habits.pact_buddy_requests';

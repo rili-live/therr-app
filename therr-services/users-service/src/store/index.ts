@@ -32,6 +32,7 @@ import HabitGoalsStore from './HabitGoalsStore';
 import PactsStore from './PactsStore';
 import PactMembersStore from './PactMembersStore';
 import PactStreakDaysStore from './PactStreakDaysStore';
+import PledgeMissesStore from './PledgeMissesStore';
 import PactJoinRequestsStore from './PactJoinRequestsStore';
 import PactBuddyRequestsStore from './PactBuddyRequestsStore';
 import OnboardingMessagesStore from './OnboardingMessagesStore';
@@ -124,6 +125,8 @@ class Store {
 
     pactStreakDays: PactStreakDaysStore;
 
+    pledgeMisses: PledgeMissesStore;
+
     pactJoinRequests: PactJoinRequestsStore;
 
     pactBuddyRequests: PactBuddyRequestsStore;
@@ -210,6 +213,7 @@ class Store {
         this.pacts = new PactsStore(this.db);
         this.pactMembers = new PactMembersStore(this.db);
         this.pactStreakDays = new PactStreakDaysStore(this.db);
+        this.pledgeMisses = new PledgeMissesStore(this.db);
         this.pactJoinRequests = new PactJoinRequestsStore(this.db);
         this.pactBuddyRequests = new PactBuddyRequestsStore(this.db);
         this.onboardingMessages = new OnboardingMessagesStore(this.db);

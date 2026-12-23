@@ -25,6 +25,7 @@ import { resolveUserDisplayName } from '../utilities/notificationNames';
 import { checkHabitCapacity } from './helpers/habitCapacity';
 import { activatePactMembership } from './helpers/pactMembership';
 import { attachMemberStatsToPact, attachPactMemberStats } from './helpers/pactMemberStats';
+import { toPledgeMiss, withPledgeOutcomes } from './helpers/pledgeMisses';
 import { attachUnreadMessageCounts } from './pactChat';
 import { withAmountProgress, withSavingsProgress } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
@@ -39,6 +40,7 @@ import {
     selectRenewalInvitees,
     shouldExpirePact,
 } from '../utilities/pactHelpers';
+import { isDateString } from '../utilities/dailyStreak';
 import { canContinueSolo, canRemoveMember } from '../utilities/pactStreak';
 import {
     awardPactPioneerCreatedAchievement,
@@ -595,7 +597,7 @@ const getPact: RequestHandler = async (req: any, res: any) => {
                 : await resolveWeekBounds(userId, req.query?.timeZone);
             const withAmounts = await withAmountProgress(withSavings, members, userId, weekBounds);
             const [withUnread] = await attachUnreadMessageCounts([withAmounts], userId);
-            return res.status(200).send(withUnread);
+            return res.status(200).send(await withPledgeOutcomes(withUnread, userId));
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
@@ -1915,6 +1917,33 @@ const clearPactPledge: RequestHandler = async (req: any, res: any) => {
     }
 };
 
+// "Done, I gave": the member answers for a week the verdict recorded as missed. Self-reported, and
+// the only proof is that they said so. The miss row is the permission: it exists only for the
+// caller's own week, so it needs no active pact. A pact often ends the day its last week is judged.
+const honourPactPledge: RequestHandler = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+    const { weekStartDate } = req.body || {};
+
+    try {
+        const miss = isDateString(weekStartDate)
+            ? await Store.pledgeMisses.honour(id, userId, weekStartDate)
+            : undefined;
+        if (!miss) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.pacts.pledgeMissNotFound'),
+                statusCode: 404,
+                errorCode: ErrorCodes.NOT_FOUND,
+            });
+        }
+
+        return res.status(200).send({ pactId: id, miss: toPledgeMiss(miss) });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
+};
+
 const deletePact: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
@@ -2104,5 +2133,6 @@ export {
     continueSoloPact,
     setPactPledge,
     clearPactPledge,
+    honourPactPledge,
     deletePact,
 };
