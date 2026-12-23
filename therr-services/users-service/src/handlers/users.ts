@@ -1418,6 +1418,22 @@ const deleteUser = (req, res) => {
                 });
             });
 
+            // A thought that is still there still shows its photo, so a failure here also skips the
+            // storage cleanup below.
+            const thoughtsErased = Store.thoughts.eraseByUserId(userId).then(() => true).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [`Failed to erase user thoughts, so their media is kept (deleted user: ${userId})`],
+                    traceArgs: {
+                        'error.message': err?.message,
+                        'error.origin': 'deleteUser',
+                        'user.deletedId': userId,
+                    },
+                });
+                return false;
+            });
+
             // Deliberately not awaited before responding: the account row is already gone,
             // so the user's deletion has taken effect regardless of how long the fan-out
             // takes. Failures are logged per-service rather than surfaced to the client.
@@ -1425,7 +1441,8 @@ const deleteUser = (req, res) => {
             // can only be told once the person's own content is gone.
             localDeletes
                 .then(() => requestToDeleteUserData(req.headers))
-                .then(() => deleteUserMedia(req.headers));
+                .then(() => thoughtsErased)
+                .then((isErased) => (isErased ? deleteUserMedia(req.headers) : undefined));
 
             sendUserDeletedEmail({
                 subject: '😞 User Account Deleted',

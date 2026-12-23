@@ -243,6 +243,7 @@ describe('deleteUserMedia', () => {
             sinon.stub(Store.users, 'deleteUsers').resolves([{ id: USER_ID }]);
             sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
+            const eraseThoughts = sinon.stub(Store.thoughts, 'eraseByUserId').resolves({ blanked: 0, deleted: 1 });
             sinon.stub(Store.blacklistedEmails, 'get').resolves([]); // read by the admin notice email
             const { deleted } = stubStorage({ [PUBLIC_BUCKET]: [`${USER_ID}/content/a.jpg`] });
             const requestStub = stubReferences();
@@ -257,7 +258,27 @@ describe('deleteUserMedia', () => {
             expect(res.status.firstCall.args[0]).to.equal(200);
             expect(lastRowDelete).to.equal(3);
             expect(firstMediaCheck).to.be.greaterThan(lastRowDelete);
+            expect(eraseThoughts.calledOnceWithExactly(USER_ID)).to.equal(true);
             expect(deleted).to.deep.equal([`${PUBLIC_BUCKET}:${USER_ID}/content/a.jpg`]);
+        });
+
+        // A thought that could not be erased would be left pointing at a missing image.
+        it('keeps the media when the thoughts could not be erased', async () => {
+            sinon.stub(Store.users, 'deleteUsers').resolves([{ id: USER_ID }]);
+            sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
+            sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
+            sinon.stub(Store.thoughts, 'eraseByUserId').rejects(new Error('timeout'));
+            sinon.stub(Store.blacklistedEmails, 'get').resolves([]);
+            const { bucketStub } = stubStorage({ [PUBLIC_BUCKET]: [`${USER_ID}/content/a.jpg`] });
+            stubReferences();
+            const res = mockRes();
+
+            await (deleteUser as any)({ headers: headersFor(USER_ID), params: { id: USER_ID } }, res);
+            await flush();
+
+            expect(res.status.firstCall.args[0]).to.equal(200);
+            expect(bucketStub.called).to.equal(false);
+            expect(loggedMessages().some((line) => line.includes('Failed to erase user thoughts') && line.includes(USER_ID))).to.equal(true);
         });
 
         it('does nothing to storage when the requester is not the account being deleted', async () => {

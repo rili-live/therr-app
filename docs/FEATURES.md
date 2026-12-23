@@ -154,7 +154,7 @@
 - **Email preferences** — unsubscribe page for marketing, activity, likes, invites, mentions, messages, reminders
 - **App feedback survey** — feature feedback form (social health, loyalty rewards, missing features)
 - **Child safety page** — CSAE prevention policy and reporting information
-- **Delete account page** — self-service account and data deletion, including uploaded photos (except ones a space or group that outlives the account still uses)
+- **Delete account page** — self-service account and data deletion, including uploaded photos (except ones a space or group that outlives the account still uses) and posts. A post someone else replied to is emptied and shown as "Deleted account", so their replies stay
 - **Invite landing pages** — referral URLs with bonus coin redemption
 - **iOS waitlist** — neither app has a published iOS build, so the App Store CTA on the
   therr.com home page and the habits.therr.com landing page opens a dialog explaining that
