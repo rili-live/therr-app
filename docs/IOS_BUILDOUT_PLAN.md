@@ -111,7 +111,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
 | IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
+| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one failure, #3409, is fixed in code and needs a re-test |
 | IOS-07 | #3216 | G | ☑ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Google and Apple sign-in completed on the simulator against the local API, and Google against prod with a Release build (2026-12-14) |
 
 ### Phase 1b: device and push
@@ -256,7 +256,7 @@ stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats thi
 | Keyboard | pass after fixes | Action sheets opened behind the keyboard. Login and register hid the next field and the button. DM and thought reply were fine |
 | Dialogs and overlays | pass after fixes | Launch prompts stacked; the EULA opened at launch and again after every sign-in, but not when creating; empty panel under dialogs; disclosure text was black on dark and retro |
 | Map | pass | Tiles, clusters, user location and "Search this area" |
-| Permissions | **fail: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing leads to Settings, and choosing an existing photo asks for the camera |
+| Permissions | **re-test: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing led to Settings, and choosing an existing photo asked for the camera. Fixed in code 2026-12-22 from a Linux session, so not yet seen on a simulator |
 | Media | pass after fixes | Photo library and cropper work; YouTube previews needed the upgrade above. The `UserMedia` webview is not imported anywhere, so there was nothing to test |
 | Sound and haptics | pass | Every `rewardFeedback.ts` entry point runs without a crash. Real output is IOS-08 |
 | Android-only modules | pass | No-ops |
