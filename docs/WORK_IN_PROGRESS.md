@@ -3778,16 +3778,13 @@ websocket-service (`messages.ts`, `rooms.ts`) still send is only a fallback, for
 and messages cached without a raw timestamp. **Do not localize it**: delete it, and its
 `RFRONT-25` comments, once no supported app reads it.
 
+Mobile dates are done too: `formatDate` and `formatRelativeOrAbsolute` take `translate` and read the
+order, month names and clock from `dateTime.*` in the dictionaries.
+
 Still open:
 
-- `TherrMobile/main/utilities/formatDate.ts` — `formatDate` writes English month names and
-  AM/PM in every locale (thoughts, areas, notifications older than a week, open-pact cards).
-  `utilities/formatCalendarDate.ts` and the `dateTime.months` / `dateTime.monthDayYear` keys
-  already do this, but only on `niche/HABITS-general`: bring them to `general` first
 - `therr-services/websocket-service/src/index.ts:44` and `src/handlers/auth.ts:50, 133` —
   session messages carry the server's English text and no raw timestamp
-- `TherrMobile/main/routes/Map/index.tsx:249` and `routes/Map/TherrMapView.tsx:198` —
-  `localeShort` is hardcoded to `en-US`, and nothing reads it: delete it
 
 ### 4.3 Phone-number internationalization
 

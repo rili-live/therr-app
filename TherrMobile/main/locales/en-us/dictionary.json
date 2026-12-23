@@ -160,6 +160,23 @@
             "october": "October",
             "november": "November",
             "december": "December"
+        },
+        "clockTime": "{hour12}:{minute} {amPm}",
+        "numericDate": "{month}/{day}/{year}",
+        "shortDate": "{month} {day}, {year}",
+        "monthsShort": {
+            "jan": "Jan",
+            "feb": "Feb",
+            "mar": "Mar",
+            "apr": "Apr",
+            "may": "May",
+            "jun": "Jun",
+            "jul": "Jul",
+            "aug": "Aug",
+            "sep": "Sep",
+            "oct": "Oct",
+            "nov": "Nov",
+            "dec": "Dec"
         }
     },
     "quoteOfTheDay": "Quote of the Day",

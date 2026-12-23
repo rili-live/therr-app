@@ -183,7 +183,7 @@ class ThoughtDisplay extends React.Component<IThoughtDisplayProps, IThoughtDispl
         const { isLiked, isBookmarked, likeCount } = this.state;
 
         const likeColor = isLiked ? theme.colors.accentRed : (isDarkMode ? theme.colors.textWhite : theme.colors.tertiary);
-        const dateTime = formatDate(thought.createdAt);
+        const dateTime = formatDate(thought.createdAt, translate);
         const dateStr = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
 
         return (
@@ -427,7 +427,7 @@ const RepostEmbed = ({
         );
     }
 
-    const dateTime = formatDate(repostOf.createdAt);
+    const dateTime = formatDate(repostOf.createdAt, translate);
     const dateStr = !dateTime.date ? '' : `${dateTime.date} | ${dateTime.time}`;
 
     return (

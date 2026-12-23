@@ -247,7 +247,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
 
     private bottomSheetRef: React.RefObject<BottomSheetMethods> | undefined;
     private scrollAnimationRef;
-    private localeShort = 'en-US'; // TODO: Derive from user locale
     private initialAuthorFilters;
     private initialCategoryFilters;
     private initialVisibilityFilters;

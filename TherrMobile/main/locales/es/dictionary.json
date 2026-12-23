@@ -160,6 +160,23 @@
             "october": "Octubre",
             "november": "Noviembre",
             "december": "Diciembre"
+        },
+        "clockTime": "{hour24}:{minute}",
+        "numericDate": "{day}/{month}/{year}",
+        "shortDate": "{day} {month} {year}",
+        "monthsShort": {
+            "jan": "ene",
+            "feb": "feb",
+            "mar": "mar",
+            "apr": "abr",
+            "may": "may",
+            "jun": "jun",
+            "jul": "jul",
+            "aug": "ago",
+            "sep": "sep",
+            "oct": "oct",
+            "nov": "nov",
+            "dec": "dic"
         }
     },
     "quoteOfTheDay": "Frase del día",
