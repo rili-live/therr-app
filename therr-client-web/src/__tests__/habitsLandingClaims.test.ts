@@ -75,6 +75,13 @@ describe.each(HABITS_LANDING_LOCALES.map((config) => config.locale))('habits lan
         expect(html).not.toContain('id="hero-season"');
         expect(render(locale, new Date('2026-12-26T00:00:00Z'))).toContain('id="hero-season"');
     });
+
+    it('stops saying "from January 1" once January 1 is here', () => {
+        const fromJan1 = /from January 1|desde el 1 de enero|dès le 1er janvier/;
+        expect(render(locale, new Date('2026-12-31T23:59:59Z'))).toMatch(fromJan1);
+        expect(render(locale, new Date('2027-01-01T00:00:00Z'))).not.toMatch(fromJan1);
+        expect(render(locale, new Date('2027-01-10T12:00:00Z'))).toMatch(/starting today|desde hoy|dès aujourd'hui/);
+    });
 });
 
 // A check-in is saved on the first tap; a photo or note is something you can add (#3587).
