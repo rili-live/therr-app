@@ -641,6 +641,7 @@
             },
             "backendErrorMessage": "Connection error. Please try again later.",
             "invalidUsernamePassword": "Invalid username/password combination.",
+            "oneTimePasswordExpired": "Your one-time password has expired. Use “Forgot Password?” to get a new one.",
             "missingEmail": "Please enter a valid email, phone, or username.",
             "missingPassword": "Please enter your password.",
             "sso": {
@@ -2098,7 +2099,10 @@
                 "invite": "Invite",
                 "inviteSelected": "Invite Selected",
                 "invited": "Invited",
-                "inviteSelectedCount": "Invite Selected ({count})"
+                "inviteSelectedCount": "Invite Selected ({count})",
+                "close": "Close",
+                "sendMyself": "Send it myself",
+                "verifyPhone": "Verify phone"
             },
             "empty": {
                 "onApp": "None of your contacts are on {appName} yet",
@@ -2113,7 +2117,8 @@
                 "noContactInfo": "No Contact Info",
                 "tooManySelected": "Too Many Selected",
                 "inviteFailed": "Invite Not Sent",
-                "phoneVerificationRequired": "Verify Your Phone"
+                "phoneVerificationRequired": "Verify Your Phone",
+                "tooManyInvites": "Too Many Invites"
             },
             "alertMessages": {
                 "contactInvitesSent": "Your invites are on the way",
@@ -2122,7 +2127,8 @@
                 "noContactInfo": "This contact has no phone number or email address to send an invite to",
                 "tooManySelected": "Only the first {count} contacts were invited. Select fewer to invite the rest.",
                 "inviteFailed": "We could not send your invites. Please try again.",
-                "phoneVerificationRequired": "Tap here to verify your phone number, then try sending invites again"
+                "phoneVerificationRequired": "We can send invites for you once your phone number is verified. You can also send the invite link yourself.",
+                "tooManyInvites": "You've sent several invites in a row. Wait a few minutes, then try again."
             }
         },
         "register": {

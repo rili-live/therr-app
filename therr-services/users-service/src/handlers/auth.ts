@@ -62,8 +62,9 @@ const basicHash = (input: string) => {
  * Everything that happens *after* a caller has proven who they are: mint the id/refresh
  * tokens, run the first-login side effects, bump the audit columns, and shape the response.
  *
- * Factored out of `login` so the passwordless phone flow (`loginWithVerifiedPhone` below)
- * produces a byte-identical session payload instead of a near-copy that drifts. Credential
+ * Factored out of `login` so the passwordless phone flow (`loginWithVerifiedPhone` below) and
+ * phone-first registration (`createUser`) produce a byte-identical session payload instead of a
+ * near-copy that drifts. Credential
  * checking stays with the callers — this function assumes it has already happened.
  *
  * `userSearchResults` is the pre-auth DB lookup and may be empty (first-time SSO, where the
@@ -434,7 +435,26 @@ const login: RequestHandler = (req: any, res: any) => {
                 });
             });
         })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' }));
+        .catch((err) => {
+            if (err?.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
+                logSpan({
+                    level: 'warn',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['user auth failed: one-time password expired'],
+                    traceArgs: {
+                        'user.hash': userHash,
+                    },
+                });
+                return handleHttpError({
+                    res,
+                    message: err.message,
+                    statusCode: 403,
+                    errorCode: ErrorCodes.ONE_TIME_PASSWORD_EXPIRED,
+                });
+            }
+
+            return handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' });
+        });
 };
 
 // PASSWORDLESS PHONE AUTH
@@ -601,8 +621,20 @@ const loginWithVerifiedPhone: RequestHandler = (req: any, res: any) => {
 // refuse every refresh token minted before it, on every device and brand. The user is the one the
 // gateway decoded from the access token (`x-userid`), never the `userName` in the body, so a
 // signed-in user cannot sign someone else out. A default (per-device) logout changes nothing here.
-const logout: RequestHandler = (req: any, res: any) => Store.users.getUserByConditions({ userName: req.body.userName })
-    .then(async (results) => {
+// The user is the one the gateway read from the access token, never the body: `userName` is empty until
+// an SSO sign-up finishes its profile, and it is the caller's word (#3378).
+const logout: RequestHandler = async (req: any, res: any) => {
+    const userId = req.headers['x-userid'];
+    if (!userId) {
+        return handleHttpError({
+            res,
+            message: 'User not found',
+            statusCode: 404,
+        });
+    }
+
+    try {
+        const results = await Store.users.getByIdSimple(userId);
         if (!results.length) {
             return handleHttpError({
                 res,
@@ -611,8 +643,7 @@ const logout: RequestHandler = (req: any, res: any) => Store.users.getUserByCond
             });
         }
 
-        const userId = req.headers['x-userid'];
-        if (req.body?.scope === 'all' && userId) {
+        if (req.body?.scope === 'all') {
             const [revoked] = await Store.users.revokeAllSessions(userId);
             if (revoked) {
                 return res.status(200).send({ userId: revoked.id, tokenVersion: revoked.tokenVersion });
@@ -620,8 +651,10 @@ const logout: RequestHandler = (req: any, res: any) => Store.users.getUserByCond
         }
 
         return res.status(204).send(req.request);
-    })
-    .catch((err) => handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' }));
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' });
+    }
+};
 
 // Refresh access token using a refresh token
 const refreshToken: RequestHandler = async (req: any, res: any) => {
@@ -991,6 +1024,7 @@ const cancelHandoff: RequestHandler = async (req: any, res: any) => {
 };
 
 export {
+    issueUserSession,
     login,
     logout,
     refreshToken,

@@ -218,6 +218,7 @@
         }
     },
     "thoughts": {
+        "deletedAccount": "Deleted account",
         "notFound": "Thought not found",
         "repostRestricted": "This post cannot be reposted",
         "parentAccessRestricted": "This user is not permitted to reply to a thought they cannot access"

@@ -172,6 +172,8 @@
             color: var(--fwh-plum);
             text-decoration: none;
         }
+        .web-option__signup { margin: 0.75rem 0 0; }
+        .web-option__signup a { color: var(--fwh-purple); text-decoration: underline; }
         .step-list {
             list-style: none;
             margin: 0;
@@ -271,6 +273,9 @@
                 <div class="web-option">
                     <span class="web-option__label">{{noAndroidLabel}}</span>
                     <a class="web-option__link" href="{{webCtaHref}}">{{webCtaLabel}}</a>
+                    {{#if webCreateAccountLabel}}
+                        <p class="web-option__signup"><a href="{{webCreateAccountHref}}">{{webCreateAccountLabel}}</a></p>
+                    {{/if}}
                 </div>
                 <div class="cta-note">{{ctaNote}}</div>
                 {{#if inviteCodeLabel}}
@@ -303,5 +308,21 @@
     </main>
 
     {{> habitsFooter}}
+    {{#if pactToken}}
+    <script>
+        // Tapping either web link accepts the pact. Remembered here because signing up, verifying
+        // the email and signing in can span days and tabs; the web app redeems it on its next load
+        // (_static/habits/app.js). Kept in storage and never in a URL the app reads, so a crafted
+        // link cannot put a signed-in visitor into a pact they did not tap to accept.
+        (function () {
+            var TOKEN = '{{pactToken}}';
+            Array.prototype.forEach.call(document.querySelectorAll('.web-option a'), function (link) {
+                link.addEventListener('click', function () {
+                    try { localStorage.setItem('habitsPendingPact', JSON.stringify({ token: TOKEN, at: Date.now() })); } catch (e) { /* storage disabled */ }
+                });
+            });
+        })();
+    </script>
+    {{/if}}
 </body>
 </html>

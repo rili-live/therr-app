@@ -557,7 +557,7 @@ const createUserHelper = (
             });
         })
         // TODO: RSERV-53 - Create userResource with default values (from library constant DefaultUserResources)
-        .then((results) => {
+        .then(async (results) => {
             user = results[0];
             // Remove credentials from object
             redactUserCreds(user);
@@ -583,12 +583,14 @@ const createUserHelper = (
 
             // Magic invite-link acceptance: mark the invite accepted, connect
             // the two users so the invitee lands in-app already connected, and
-            // reward the inviter. Fire-and-forget — a failure here must not
-            // break the registration response. This sets isAccepted=true up
-            // front, so the auth.ts first-login reward block (which only acts
-            // on isAccepted=false invites) is skipped: no double reward.
+            // reward the inviter. A failure here must not break the
+            // registration response. This sets isAccepted=true up front, so the
+            // auth.ts first-login reward block (which only acts on
+            // isAccepted=false invites) is skipped: no double reward. That
+            // block can run in this same request (SSO and phone sign-ups), so
+            // this one write is awaited; the rest are fire-and-forget.
             if (matchedInvite) {
-                Store.invites.updateInvite({ id: matchedInvite.id }, { isAccepted: true }).catch((err) => {
+                await Store.invites.updateInvite({ id: matchedInvite.id }, { isAccepted: true }).catch((err) => {
                     logSpan({
                         level: 'error',
                         messageOrigin: 'API_SERVER',

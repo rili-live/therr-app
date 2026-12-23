@@ -30,6 +30,14 @@ export const getLoginErrorCopy = (error: any, translate: Translate): IAuthErrorC
         };
     }
 
+    if (error?.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
+        // Only sent when the one-time password was right, so this gives nothing away.
+        return {
+            title: translate('alertTitles.loginError'),
+            message: translate('forms.loginForm.oneTimePasswordExpired'),
+        };
+    }
+
     if (statusCode === 429) {
         return {
             title: translate('alertTitles.tooManyAttempts'),

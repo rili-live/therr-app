@@ -98,11 +98,17 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Photos on private posts (added 2026-12-22, #2840)
+
+- [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
+      from the Journal. The photo shows on the post. Repeat with a public goal.
+
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
 - [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
 - [x] (2026-12-22) The production storage credentials can list and delete: the secret holds `therr-cloud-storage`, which has `roles/storage.objectAdmin`.
 - [ ] After users-service, maps-service and messages-service deploy, delete a throwaway production account that has a profile photo and a moment photo. Check that `gcloud storage ls 'gs://therr-public-user-data/<userId>/**'` finds nothing, and that users-service logs no `Failed to delete user media` or `Failed to list user media`.
+- [ ] After users-service deploys with the #3625 fix: run `npx ts-node scripts/erase-orphaned-thoughts` with the production credentials. It only reports, by running the cleanup and rolling it back. If every listed id is a deleted account and none is a bot, run it again with `--apply`. **Save the output:** afterwards it is the only list of those ids, and their photos in cloud storage sit under `<id>/`. Then delete a throwaway account whose post has a reply from someone else, and check on a phone that the thread shows "Deleted account" and the reply.
 
 ## Open-pact approval held for capacity (2026-12-18)
 
@@ -172,9 +178,9 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 ## Brand truth and the invite (added 2026-11-29, #3268 #3270 #3278 #3279 #3280 #3281)
 
 - [ ] (2026-11-29, #3278) **Check the study link before merging.** The habits landing's "Why it works" paragraph cites Matthews (2015) at `https://www.dominican.edu/sites/default/files/2020-02/gailmatthews-harvard-goals-researchsummary.pdf`. The session couldn't reach dominican.edu, so it is unverified. If it 404s, replace the link in `views/habits/landing.hbs` (`.why-source`) with the study's current home.
-- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), the French challenge guides (`habitsChallengeLocales/fr-ca`, moved to *tu* on 2026-12-22), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
+- [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), sign-up, sign-in, email and phone verification and sign-out (`auth` keys), the French challenge guides (`habitsChallengeLocales/fr-ca`, moved to *tu* on 2026-12-22), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
 - [ ] (2026-11-29, #3268) **After the client-web deploy, check the localized invite and its link preview.** Open `https://habits.therr.com/es/invite/<a real username>?habit=Correr`: it should render in Spanish and say "<name> quiere hacer Correr contigo". `/og/es/invite/<username>?lang=es&habit=Correr` should return a 1200x630 PNG. Paste the invite link into WhatsApp and check the preview shows the card. The app's new share text (on `niche/HABITS-general`) adds `?habit=` and `?lang=` to the link, so this full check needs that release.
-- [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
+- [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. In Spanish communities add `&lang=es` (French: `&lang=fr`): it sets the page and the link preview, but only once the 2026-12-23 change that localizes `/c/<token>` is on production. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
 - [ ] (deploy by 2026-12-29, #3296) **Ship the New Year pact push to production before the Dec 30 14:00 UTC digest run.** It is `general`-only (`therr-js-utilities` enum, push-notifications-service, users-service) and needs no app release. Deploy push-notifications-service before or with users-service: rows queued for a type the push service doesn't know are dropped as unsendable. Then run `./_bin/push-debug.sh --user <a test habits user> --token <jwt> --brand habits --production-path` with type `habits-new-year-pact` and check that the title and body render with the year. After the Dec 30 run, read `onboardingNurture.newYearPact` in the digest response or logs: `queued` should be about the number of reachable users, `capped` should be false, and `errors` should be 0. To stop it, set `HABIT_NEW_YEAR_PACT_ENABLED=false` on users-service.
 - [ ] (2026-12-31, #3296) **Handset check:** with a test account on a device, confirm the push arrives in the Friends with Habits app (not Therr) on the morning of Dec 31, and that tapping it opens the app.
 - [ ] (2026-12-26, #3279) **Play Console promotional content:** check whether Store presence → Promotional content is offered for `com.therr.habits`. If it is, add a "New year, new pact" card for Dec 26 – Jan 15, with no outcome claims.
@@ -1240,10 +1246,37 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #3378) **Two weeks after the gateway and users-service deploy, check that logout stopped
+  answering 400.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
+  `POST /v1/users-service/auth/logout`. It was 11 of 48 active app users; the target is 0. If some remain, the missing
+  username was not the only cause. Do this before turning on `REFRESH_TOKEN_REVOCATION_ENFORCED`.
+- [ ] (2026-12-23, /work-plan #3632) **On 2027-01-19, check that contact lookups are no longer refused.** Needs the
+  gateway deployed by 2027-01-04. In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 429 on
+  `find-people` against everyone who used it. It was 7 of 10; the target is 1 of 10 or fewer. If it has not moved, look
+  at the general per-IP limiter, or at syncs the app starts by itself.
+- [ ] (2026-12-23, /work-plan #3633) **After the gateway deploys and the next Friends with Habits release, invite a phone
+  contact from an unverified account.** The "Verify Your Phone" dialog shows and the contact stays "Invite". Verify, go
+  back and invite again straight away: it is accepted. On 2027-02-02, check in Honeycomb how many people refused with a
+  403 on `multi-invite` later sent one (it was 0 of 5; the target is 2 of 5).
+- [ ] (2026-12-23, /work-plan #2990) **First charity pledge read-out, then again after 6-8 weeks of pledges.** Run
+  `npm run report:retention -- --env-file <path>` (a local script, no deploy) and read sections 12 and 13. Post them on
+  #2990. Section 13 says "Skipped" until `20261222000001_habits.pledge_misses` has run. The rule in § 2.8 is to stop at
+  Phase A if pledged habits do not keep people longer, so #2991 waits on this. With under about 20 `d30_eligible`
+  pledged habits, treat the numbers as too small to decide on. The SQL was checked on a hand-counted local fixture,
+  not on production.
 - [ ] (2026-12-22, /work-plan #2990) **After users-service deploys, confirm missed pledge weeks are recorded.**
   `20261222000001_habits.pledge_misses` runs with the deploy. After the next Monday digest, the
   `pledgeVerdicts` attribute on the digest's completion log should show `pledgeMissesRecorded` equal to
   `pledgeMissesQueued` plus `pledgeMissesMutedByPreference`, with `pledgeErrors` at 0. Do not cut a Habits release with the miss card before this is on `main`.
+- [ ] (2026-12-23, /work-plan #3009) **After users-service and the gateway deploy, claim one pact share link.**
+  `20261223000001_habits.pact_link_seats` runs with the deploy. With a test account's pact, call
+  `POST /users-service/habits/pacts/<id>/link-seat`, open the returned `/claim-pact/<token>` link in the app as a
+  second test account, and check that account is an active member and a third one gets "already used". Do not ship the
+  wizard's share button on this route before it is on `main`.
+- [ ] (2026-12-22, /work-plan #2990) **Try the missed-pledge card on a handset before the Habits release that carries
+  it (#3615).** For an account with an unanswered `habits.pledge_misses` row: tap the push (it opens the pact), tap
+  the donate button (the charity's page opens), tap "Done, I gave" (the card goes away), then check that the
+  partner's phone shows the "Gave ..." line. Only unit tests cover this so far.
 - [ ] (2026-12-22, /work-plan #3009) **After client-web deploys and a Friends with Habits release carries the app
   half, install from an invite.** On an Android phone that has never had the app, open
   `https://habits.therr.com/invite/<a test account's username>`, tap the Google Play button, install and open the
@@ -1257,6 +1290,10 @@ backend change needed — it refuses to treat Play's own
   apps open, open the thread from the list of online connections, force-close the other phone's app,
   then send without leaving the thread: the closed phone gets the push. Pushes are limited to one per sender every 20 minutes, so wait that out after (a), or use
   a different sender.
+- [ ] (2026-12-23, /work-plan #3009) **After client-web deploys, accept a pact link in a browser.** With a test
+  account that has a pending pact invitation, open its `/claim-pact/<token>` link signed out, tap "Accept it on the
+  web" and sign in: the web app should say the pact has started and list the habit. Once the link seats in #3618 are
+  live, repeat with a new account through "Create your account", on an iPhone if you can.
 - [ ] (2026-12-21, /work-plan, #3015) **Mark the onboarding events as GA4 key events, then read the
   corrected funnel once.** In property `267810693` → Admin → Key events, mark `sign_up_complete`,
   `onboarding_complete` and `phone_verify_code_success`, and check `habit_pact_accept` is marked.
@@ -1723,7 +1760,7 @@ backend change needed — it refuses to treat Play's own
   the `Print Google Play release notes (copy/paste)` step (or run
   `npm --prefix TherrMobile run play:release-notes` locally). Skipping it means
   users see the *previous* release's notes — Play does not clear them.
-- [ ] (2026-07-03, deferred-phone-verification) Frontend follow-up: add a contextual re-prompt when a phone-unverified user hits a `MOBILE_VERIFIED`-gated action (currently only bulk `multi-invite` returns 403). **Resolved 2026-08-12** for the reachable-entry-point half — four routes into verification now exist: the `PhoneContacts` 403 toast is tappable and resumes `CreateProfile` at its `phone` stage; the profile checklist treats an *unverified* number as an unfinished step (`isPhoneVerified` in `TherrMobile/main/utilities/profileCompletion.ts`) so it permanently surfaces the same entry point; `therr.com/verify-phone` is handled in `Layout.handleAppUniversalLinkURL` and deep-links to that stage; and `/verify-phone` on therr-client-web is the standalone web equivalent for users without the app. **Still open:** audit any other action that assumes phone presence — `multi-invite` is the only one that 403s today, so any *new* `MOBILE_VERIFIED` gate needs the same treatment. Note this still hits the *already-deployed* app, which cannot be force-updated, so the web route is the only path that reaches existing installs.
+- [ ] (2026-07-03, deferred-phone-verification) Frontend follow-up: add a contextual re-prompt when a phone-unverified user hits a `MOBILE_VERIFIED`-gated action (currently only bulk `multi-invite` returns 403). **Resolved 2026-08-12** for the reachable-entry-point half — four routes into verification now exist: the `PhoneContacts` 403 opens a dialog that resumes `CreateProfile` at its `phone` stage (built 2026-08-12 as a toast that never showed, because it looked for the status on `error.response`; fixed 2026-12-23, #3633); the profile checklist treats an *unverified* number as an unfinished step (`isPhoneVerified` in `TherrMobile/main/utilities/profileCompletion.ts`) so it permanently surfaces the same entry point; `therr.com/verify-phone` is handled in `Layout.handleAppUniversalLinkURL` and deep-links to that stage; and `/verify-phone` on therr-client-web is the standalone web equivalent for users without the app. **Still open:** audit any other action that assumes phone presence — `multi-invite` is the only one that 403s today, so any *new* `MOBILE_VERIFIED` gate needs the same treatment. Note this still hits the *already-deployed* app, which cannot be force-updated, so the web route is the only path that reaches existing installs.
 - [ ] (2026-06-11, /memory-management) Activate MemSearch recall — on your local machine, run `pip install 'memsearch[onnx]'` then `scripts/memsearch-index.sh`. First run downloads the bge-m3-onnx-int8 model (~558 MB, HuggingFace, cached permanently at `~/.cache/memsearch/`). No API key needed — fully local ONNX inference on CPU. Re-run after `git pull` to pick up new session logs and external docs. See `docs/MEMORY_SYSTEM_SETUP.md` for team-sharing and Notion/Confluence ingestion setup.
 - [ ] (2026-04-27, /quality-peer-review; corrected 2026-08-07) Per-brand Firebase
   service account env vars
@@ -2371,6 +2408,11 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-22, /work-plan) **After the client-web deploy, check the city pages and signed-in hydration (#3538, #3556).** `curl -sI https://www.therr.com/locations/chicago-il` should be a 301 to `/locations/city/chicago-il`, and the H1 of `/locations/city/chicago-il/restaurants` should read "Restaurants in Chicago, IL" (`/es`: "Restaurantes en Chicago, IL"). Signed in, reload a space page: the console should show no React error #418 or #423. From about 2027-01-12, export Search Console for `/locations/*` and record it on #3538, with a decision on which pages get unique text. Note the deploy date there: the headings changed later than the server-rendered bodies (#3530).
 - [ ] (2026-12-22, /quality-peer-review) **A week after maps, messages, reactions and push-notifications deploy, confirm the gateway's connection resets stopped (3446a7882).** Those four services now keep idle sockets for 30s, as users-service does. In Honeycomb, count api-gateway errors containing `ECONNRESET` or `socket hang up`, by target service, for the 7 days after the deploy. Calls to maps and reactions had 44 in the week before the fix; expect close to 0. Resets clustered on the deploy itself are pods restarting, not this bug.
 - [ ] (2026-12-22, /work-plan) **After api-gateway and users-service deploy, name our SES bounce topic, then check a bounce end to end.** `POST /v1/users-service/emails/bounced` now refuses anything Amazon SNS didn't sign, but Amazon signs every customer's messages, so until the topic is named someone with their own AWS account can still turn off a user's email. (a) Read the topic ARN: SES console → the sending identity → Notifications, or `sns.topicArn` on an `SNS message verified` log line. (b) Add it as `AWS_SES_SNS_TOPIC_ARNS` (comma-separated if bounces and complaints use two topics) on api-gateway in `k8s/prod/api-gateway-service-deployment.yaml`, on `general`. (c) From the SES console, send test emails to `bounce@simulator.amazonses.com` and `complaint@simulator.amazonses.com`: each should log `SNS message verified`. `SNS message refused` with `unexpected-topic` means the ARN is wrong; `could not be verified` means the gateway can't reach `sns.<region>.amazonaws.com`. (d) Check that complaints are published to the topic at all: they were ignored in code until now, so nobody would have noticed.
+- [ ] **(2026-12-23) Find out why Twitter/X refuses our profile lookups (#3628).** After the users-service deploy, open a
+  `Failed to look up a social account` error in Honeycomb and read `error.responseBody`, or check the app in the X developer
+  portal. Then replace `TWITTER_APP_BEARER_TOKEN`, move the app to an API tier that includes user lookup, or ask for the
+  Twitter option to be removed from the apps. Until then linking Twitter/X always fails, but no longer affects other platforms.
+
 <!-- skill-followups:end -->
 
 ---
@@ -2449,7 +2491,7 @@ Still open in this area:
 - `therr-api-gateway/src/services/maps/router.ts:144` — Backend logic to
   prevent location spoofing (rapid-change detection)
 
-### 1.3 User deletion completeness (GDPR / app-store compliance) (#3603)
+### 1.3 User deletion completeness (GDPR / app-store compliance) (#3603) (#3625)
 
 The user-deletion path drops the row in users-service but left orphans in
 notifications, messages, forums, websocket sessions, and cloud media. This
@@ -2475,6 +2517,11 @@ messages-service (`POST /media/referenced-paths`) and deletes nothing if either 
 answer. Events are now deleted with the account, like moments; before, they stayed behind
 under the deleted id. Checked against production on 2026-12-22: every path on a moment,
 event, space, profile, proof or thought starts with a user id.
+
+Closed 2026-12-23 (#3625): the person's thoughts are erased with the account
+(`ThoughtsStore.eraseByUserId`). A thought somebody else replied to is emptied and shown as
+"Deleted account", so the replies survive (user decision); the rest are deleted. If that fails,
+their media is kept. Accounts deleted earlier need `scripts/erase-orphaned-thoughts`.
 
 **Not effective until the buckets allow it.** See § Account deletion removes uploaded
 photos under Manual Operational Follow-ups.
@@ -2874,7 +2921,7 @@ Current state, so the closed ones can be skipped:
 | 2.6.4 announce the streak freeze | closed 2026-08-26 |
 | **2.6.5 keep the score tied to the behaviour** | **open — and it is a product decision, not a patch** |
 | 2.6.6 proof media read path | shipped 2026-09-01 |
-| **2.6.7 thoughts drop images (#2840)** | **code half shipped; two follow-ons open** |
+| **2.6.7 thoughts drop images (#2840)** | **code shipped; one decision open (orphaned uploads)** |
 | 2.6.8 share a check-in (#2841) | closed 2026-09-23 — shipped on `general` |
 
 ---
@@ -3200,15 +3247,13 @@ Two decisions worth not re-deriving:
   recognize — an unfiltered spread is how a private image ends up resolved publicly.
 
 Rendering is in place on `ThoughtDisplay` (mobile) and `ViewThought` / `ThoughtCard` (web,
-via `utilities/getThoughtMediaUri`).
+via `hooks/useThoughtMediaUri`). A photo on a private thought is fetched through
+`POST /maps-service/media/signed-urls` (2026-12-22). That endpoint resolves a private path only for
+its author, so a friend who can read a private thought on the author's profile sees it without the
+photo.
 
 Still open:
 
-- [ ] **Private-bucket thought media does not render.** All three surfaces resolve against
-      the public ImageKit endpoint, the way `AreaDisplay` renders moment and event media. A
-      thought posted with `isPublic: false` gets `USER_IMAGE_PRIVATE` and needs the extra
-      `POST /maps-service/media/signed-urls` round trip the nearby feed makes; until then
-      the image is skipped rather than rendered broken.
 - [ ] Decide what happens to already-orphaned uploads. They are unreferenced
       objects in both buckets with no row pointing at them; a bucket-side
       lifecycle rule is probably cheaper than a reconciliation script.
@@ -3431,21 +3476,23 @@ The rules are in `utilities/pledgeVerdict.ts` and pinned by `tests/unit/pledgeVe
 - Pact-carried days count as done, as they do for the streak.
 - A week that a freeze saved, or will save at the next check-in, is `covered` and never
   notifies.
+- A paused day is not required (added 2026-12-23), so a pause never becomes a miss. A weekly quota or
+  amount in a week holding a paused day can be kept but not missed, as for the streak.
 
 Still open (#2990):
 
-- **The miss card, "Done, I gave", the partner view, and routing the `pledgeMissed` tap to the
-  pact** (mobile, on `niche/HABITS-general`). The server half is on `general` (2026-12-22, below).
-  On `PactDetail`, show the card while `pact.myPledgeMiss` is set, link out to the charity's
-  `donateUrl`, and dispatch `honourPactPledge(pactId, userId, miss.weekStartDate)`. Show a
-  partner's `member.honouredPledge` on their `PactMemberRow`. Today the push has no
-  `clickAction`, so a tap opens the app, which is safe on every installed build. Add the
-  `clickAction` only in the same release that declares its intent action.
 - **The analytics in the "Measure" list below.** The client now fires `habit_pledge_set`,
-  `habit_pledge_update` and `habit_pledge_remove`. Adoption can also be read from
+  `habit_pledge_update` and `habit_pledge_remove`, and #3615 adds `habit_pledge_donate_open` and
+  `habit_pledge_honour`. Adoption can also be read from
   `habits.pact_members."pledge"`, and the honour rate from `habits.pledge_misses` (rows with
   `"honouredAt"` over all rows). D30 retention and the hit rate for pledged vs unpledged habits
   still need a report.
+
+**Miss card, app half: PR #3615 into `niche/HABITS-general`, 2026-12-22 (/work-plan).**
+`PledgeMissCard` on `PactDetail`, the "Gave ..." line on a partner's `PactMemberRow`, and a
+`pledgeMissed` case in `Layout.tsx` that opens the pact. The push needs no `clickAction`: it already
+carries `pactId` and `type`, and a display push without one routes by type. Leave it without one,
+because a `clickAction` that an installed build does not declare turns the tap into a no-op.
 
 **Missed weeks are recorded, 2026-12-22 (/work-plan), server half.** The verdict writes each miss
 to `habits.pledge_misses`, with the amount and charity as they stood that week, whether or not the
@@ -3457,6 +3504,11 @@ member's latest answered one as `honouredPledge`, for weeks that started in the 
   digest run and a repeated tap harmless, and any pact member can write any activity through the API.
 - **Partners see a kept promise, never an unkept one.** A partner's unanswered miss is left out of
   the response, so no client can show it.
+
+**Pledged vs unpledged report, 2026-12-23 (/work-plan).** `npm run report:retention` sections 12 and 13
+cover the "Measure" list below: share of pact habits with a pledge, day-30 retention and weekly hit rate
+for both groups, and the honour rate. What is left is the read-out (§ Skill-generated items). People
+choose to pledge, so read a gap between the groups as a hint, not as proof.
 
 **Pledge picker shipped on `niche/HABITS-general` 2026-09-29 (/work-plan).** The client calls
 are `PactsService.setPledge` and `removePledge` in `therr-react`, on `general`. The mobile side

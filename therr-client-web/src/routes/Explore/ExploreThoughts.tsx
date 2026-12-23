@@ -30,7 +30,7 @@ import { Categories } from 'therr-js-utilities/constants';
 import { canRepostThought } from 'therr-js-utilities/content';
 import { formatTimeAgo } from '../../utilities/formatDate';
 import getUserImageUri from '../../utilities/getUserImageUri';
-import getThoughtMediaUri from '../../utilities/getThoughtMediaUri';
+import useThoughtMediaUri from '../../hooks/useThoughtMediaUri';
 import {
     getRepliesLabelKey, getReplyCount, getTopReply, shouldAutoExpandThread,
 } from '../../utilities/threadPreview';
@@ -133,10 +133,10 @@ const ThoughtCard: React.FC<IThoughtCardProps> = ({
     const topReply = shouldAutoExpandThread(thought) ? getTopReply(thought) : undefined;
     const repliesLabel = translate(getRepliesLabelKey(replyCount), { count: replyCount });
     const repostCount = thought.repostCount || 0;
-    // Attached image, if the post has a renderable public one — a shared Friends with
+    // Attached image, if the post has one — a shared Friends with
     // Habits check-in carries its proof photo here, and composed posts can attach one.
-    // Mirrors ViewThought and the mobile ThoughtDisplay; private media is not rendered.
-    const mediaUri = getThoughtMediaUri(thought, 600, 600);
+    // Mirrors ViewThought and the mobile ThoughtDisplay.
+    const mediaUri = useThoughtMediaUri(thought, 600, 600);
     // Shared with the server's own gate (handlers/thoughts createThought) so the control is
     // only ever offered where a repost would actually be accepted.
     const canRepost = canRepostThought(thought, currentUserId);

@@ -291,6 +291,7 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
 
     it('CreateProfilePhoneVerify phone-entry and verification-code buttons use the primary height', async () => {
         const ref = React.createRef<any>();
+        const onVerified = jest.fn();
         const component = renderWithStore(
             <CreateProfilePhoneVerify
                 ref={ref}
@@ -299,6 +300,7 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
                 isFormDisabled={false}
                 onInputChange={jest.fn()}
                 onSubmit={jest.fn()}
+                onVerified={onVerified}
                 translate={translate}
                 theme={theme}
                 themeAlerts={themeAlerts}
@@ -319,5 +321,15 @@ describe('Onboarding CTAs render at the full touch-target height', () => {
 
         const submitCodeButton = findButtonByTitle(component, 'forms.createProfile.buttons.submitCode');
         expect(resolvedHeight(submitCodeButton)).toBe(EXPECTED_BUTTON_HEIGHT);
+
+        // An accepted code hands the verified number up.
+        await act(async () => {
+            ref.current.onPhoneInputChange('+15555555555', true);
+        });
+        await act(async () => {
+            ref.current.onSubmitCode();
+            await Promise.resolve();
+        });
+        expect(onVerified).toHaveBeenCalledWith('+15555555555');
     });
 });

@@ -30,6 +30,7 @@ import {
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
 import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import { issueUserSession } from './auth';
 import {
     asUsernameReferralCode,
     connectReferralInviter,
@@ -438,6 +439,37 @@ const createUser: RequestHandler = (req: any, res: any) => {
                         });
                     }
                 }
+
+                // Phone-first sign-up signs straight in: the texted code already proved the
+                // number, so a second code at Login bought nothing (#3012, B7). Only for the
+                // account this request just created, and never for an e-mail sign-up, which must
+                // verify its address first. Opt-in, so an app that would ignore the tokens
+                // doesn't leave a session behind.
+                if (verifiedPhoneNumber && req.body.shouldStartSession === true) {
+                    try {
+                        return await issueUserSession({
+                            headers: req.headers,
+                            // Not the whole body: the session step also reads `isSSO` and
+                            // `billingEmail`, which a registration has no business setting.
+                            body: { rememberMe: req.body.rememberMe === true },
+                        }, res, {
+                            userDetails: user,
+                            userSearchResults: [user],
+                            brandVariation,
+                            platform,
+                        });
+                    } catch (err: any) {
+                        // The account exists either way. Answer without tokens and the app
+                        // falls back to its sign-in screen.
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to start a session for a phone sign-up'],
+                            traceArgs: { 'error.message': err?.message, 'user.id': user.id },
+                        });
+                    }
+                }
+
                 return res.status(201).send(user);
             });
         })
@@ -1386,6 +1418,22 @@ const deleteUser = (req, res) => {
                 });
             });
 
+            // A thought that is still there still shows its photo, so a failure here also skips the
+            // storage cleanup below.
+            const thoughtsErased = Store.thoughts.eraseByUserId(userId).then(() => true).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [`Failed to erase user thoughts, so their media is kept (deleted user: ${userId})`],
+                    traceArgs: {
+                        'error.message': err?.message,
+                        'error.origin': 'deleteUser',
+                        'user.deletedId': userId,
+                    },
+                });
+                return false;
+            });
+
             // Deliberately not awaited before responding: the account row is already gone,
             // so the user's deletion has taken effect regardless of how long the fan-out
             // takes. Failures are logged per-service rather than surfaced to the client.
@@ -1393,7 +1441,8 @@ const deleteUser = (req, res) => {
             // can only be told once the person's own content is gone.
             localDeletes
                 .then(() => requestToDeleteUserData(req.headers))
-                .then(() => deleteUserMedia(req.headers));
+                .then(() => thoughtsErased)
+                .then((isErased) => (isErased ? deleteUserMedia(req.headers) : undefined));
 
             sendUserDeletedEmail({
                 subject: '😞 User Account Deleted',

@@ -27,6 +27,7 @@ import {
     formatTimeLeft,
     truncate,
 } from '../utilities/habitsChallenge';
+import { HABITS_LANDING_LOCALES, HabitsLandingLocale } from '../utilities/habitsLanding';
 
 const VIEW_PATH = path.join(__dirname, '../views/habits/challenge.hbs');
 const SERVER_CLIENT_PATH = path.join(__dirname, '../server-client.tsx');
@@ -134,6 +135,73 @@ describe('habitsChallenge helpers', () => {
     });
 });
 
+describe('challenge page and card in Spanish and French', () => {
+    it('writes the unfurl text, score and time left in the page language', () => {
+        const es = buildChallengeViewContext(challenge(), 'es');
+        expect(es.title).toBe('October miles: reto de 30 días de Casey | Friends with Habits');
+        expect(es.description).toContain('Casey va primero con 12 días. Quedan 8 días.');
+        expect(es.members).toBe('3 participantes');
+        expect(buildChallengeViewContext(challenge({ memberCount: 1 }), 'es').members).toBe('1 participante');
+        expect(es.standings.map((row) => row.score)).toEqual(['12 días', '1 día']);
+
+        const fr = buildChallengeViewContext(challenge({ standings: [] }), 'fr-ca');
+        expect(fr.description).toContain('Casey a lancé un défi de 30 jours : Run.');
+        expect(formatTimeLeft({ hasEnded: false, daysLeft: 1 }, 'fr-ca')).toBe('Dernier jour');
+    });
+
+    it('translates the unit of a measured goal', () => {
+        const measured = challenge({ rankedBy: 'amount', goal: { name: 'Leer', emoji: null, amountUnit: 'pages' } });
+        expect(buildChallengeViewContext(measured, 'es').rankedByLabel).toBe('Ordenado por total de páginas');
+        expect(formatScore({ checkinDays: 3, totalAmount: 40 }, 'amount', 'pages', 'es')).toBe('40 páginas');
+        // A unit added to the API before this page knows its name.
+        expect(formatScore({ checkinDays: 3, totalAmount: 40 }, 'amount', 'laps', 'es')).toBe('40 laps');
+    });
+
+    it('puts the language on the links an unfurler or a friend will open, and leaves English links alone', () => {
+        const es = buildChallengeViewContext(challenge(), 'es');
+        expect(es.shareUrl).toBe(`https://habits.therr.com/c/${TOKEN}?lang=es`);
+        expect(es.cardUrl).toBe(`https://habits.therr.com/c/${TOKEN}/card.png?lang=es`);
+        // Sign-up and sign-in keep the language too (#3622).
+        expect(es.registerHref).toBe(`/register?challenge=${TOKEN}&lang=es`);
+        expect(es.signInHref).toBe(`/login?returnTo=${encodeURIComponent(`/c/${TOKEN}?lang=es`)}&lang=es`);
+        expect(es.canonicalUrl).toBe(`https://habits.therr.com/c/${TOKEN}`);
+        expect(buildChallengeViewContext(challenge(), 'fr-ca').shareUrl).toContain('?lang=fr');
+        expect(buildChallengeViewContext(challenge()).shareUrl).toBe(`https://habits.therr.com/c/${TOKEN}`);
+    });
+
+    it('never substitutes into a name that looks like a placeholder', () => {
+        const context = buildChallengeViewContext(challenge({ title: '{creator} {days}', standings: [] }), 'es');
+        expect(context.title).toContain('{creator} {days}: reto de 30 días de Casey');
+    });
+
+    it.each(HABITS_LANDING_LOCALES.map((config) => config.locale))('fills every placeholder on the page and card (%s)', (locale) => {
+        [challenge(), challenge({ standings: [] }), challenge({ hasEnded: true }), challenge({ isFull: true })].forEach((data) => {
+            const { t, footerCopy, ...values } = buildChallengeViewContext(data, locale);
+            expect(JSON.stringify(values)).not.toMatch(/\{\w+\}/);
+            expect(buildChallengeCardSvg(data, locale).replace(/<style>.*<\/style>/, '')).not.toMatch(/\{\w+\}/);
+        });
+    });
+
+    it('draws the card in the language it is asked for', () => {
+        const svg = buildChallengeCardSvg(challenge({ standings: [] }), 'es');
+        expect(svg).toContain('FRIENDS WITH HABITS · RETO');
+        expect(svg).toContain('Nadie ha hecho su registro todavía.');
+        expect(svg).toContain('Quedan 8 días');
+    });
+
+    it('shares a cached copy only when the URL names the language', () => {
+        // Cloudflare ignores Vary on HTML, so a shared copy of a page whose language came from the
+        // visitor's headers would be served to everyone.
+        const source = fs.readFileSync(SERVER_CLIENT_PATH, 'utf8');
+        const view = source.slice(source.indexOf('const renderHabitsChallengeView'), source.indexOf('const renderHabitsChallengeCard'));
+        expect(view).toMatch(/if \(getRequestedHabitsLocale\(req\)\) \{\s*res\.setHeader\('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE\)/);
+        expect(source).toMatch(/HABITS_CHALLENGE_PAGE_PRIVATE_CACHE = 'private/);
+        const card = source.slice(source.indexOf('const renderHabitsChallengeCard'), source.indexOf('const renderHabitsLandingView'));
+        expect(card).toContain("getRequestedHabitsLocale(req) || 'en-us'");
+        expect(card).not.toContain('resolveInviteRequestLocale');
+    });
+});
+
 describe('challenge page', () => {
     let fetchMock: jest.Mock;
 
@@ -143,15 +211,22 @@ describe('challenge page', () => {
 
     const flushPromises = () => new Promise((resolve) => { setTimeout(resolve, 0); });
 
-    const mountAndRun = (overrides: Partial<IPublicChallenge> = {}) => {
-        const data = challenge(overrides);
-        const rendered = hbs.handlebars.compile(fs.readFileSync(VIEW_PATH, 'utf8'))({
-            ...buildChallengeViewContext(data),
+    const renderPage = (data: IPublicChallenge, locale: HabitsLandingLocale = 'en-us') => {
+        const context = buildChallengeViewContext(data, locale);
+        return hbs.handlebars.compile(fs.readFileSync(VIEW_PATH, 'utf8'))({
+            ...context,
             apiBaseJson: JSON.stringify(API_BASE),
             joinTokenJson: JSON.stringify(data.joinToken),
             habitGoalIdJson: JSON.stringify(data.habitGoalId),
             isJoinableJson: JSON.stringify(!data.hasEnded && !data.isFull),
+            shareUrlJson: JSON.stringify(context.shareUrl),
+            localeJson: JSON.stringify(context.locale),
+            scriptCopyJson: JSON.stringify(context.scriptCopy),
         });
+    };
+
+    const mountAndRun = (overrides: Partial<IPublicChallenge> = {}, locale: HabitsLandingLocale = 'en-us') => {
+        const rendered = renderPage(challenge(overrides), locale);
         const body = rendered.match(/<body>([\s\S]*)<\/body>/) as string[];
         const scripts = body[1].match(/<script>([\s\S]*?)<\/script>/g) as string[];
         const pageScript = scripts.find((s) => s.includes('habitsPendingChallenge')) as string;
@@ -189,6 +264,31 @@ describe('challenge page', () => {
     it('keeps the hidden attribute stronger than the action rows\' display:flex', () => {
         // Without this rule every action row (join, check in, join again) shows at once.
         expect(fs.readFileSync(VIEW_PATH, 'utf8')).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;?\s*\}/);
+    });
+
+    it('leaves no English on the Spanish page', () => {
+        const html = renderPage(challenge(), 'es');
+        expect(html).toContain('<html lang="es">');
+        const visible = html.replace(/<(style|script)[\s\S]*?<\/\1>/g, ' ').replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ');
+        expect(visible).toContain('Unirme al reto');
+        expect(visible).toContain('Tabla de posiciones');
+        expect(visible).not.toMatch(/\b(challenge|join|check in|leaderboard|share|started by|people|days?|how it works|account|my habits)\b/i);
+    });
+
+    it('confirms a Spanish check-in in Spanish and asks the API for Spanish errors', async () => {
+        signIn();
+        fetchMock
+            .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ hasEnded: false, viewer: { isMember: true } }) })
+            .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ id: 'checkin-1' }) });
+
+        mountAndRun({}, 'es');
+        await flushPromises();
+        expect((document.getElementById('join-note') as HTMLElement).textContent).toContain('Ya estás dentro.');
+        (document.getElementById('checkin-btn') as HTMLButtonElement).click();
+        await flushPromises();
+
+        expect(fetchMock.mock.calls[1][1].headers['x-localecode']).toBe('es');
+        expect((document.getElementById('checkin-btn') as HTMLButtonElement).textContent).toBe('Registro de hoy hecho');
     });
 
     it('offers no join on an ended challenge', () => {

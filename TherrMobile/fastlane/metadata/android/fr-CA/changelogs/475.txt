@@ -1,0 +1,8 @@
+Nouveautés de cette mise à jour :
+• Ajoutez une photo de votre galerie même sans accès à la caméra
+• S'il manque une autorisation, l'appli vous mène aux réglages pour l'activer
+• Si une invitation ne peut pas être envoyée, l'appli dit pourquoi et vous pouvez l'envoyer vous-même
+• Les dates et heures suivent votre langue
+• Photos manquantes corrigées dans les publications privées
+
+Merci d'utiliser Therr! Des commentaires? Écrivez-nous dans les réglages.

@@ -78,6 +78,25 @@ describe('UsersActions.logout', () => {
             expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'CLIENT:LOGOUT' }));
         });
 
+        it('works for an SSO sign-up that has no username yet (#3378)', async () => {
+            nativeStorage.getItem.mockImplementation(async (key: string) => (
+                key === 'therrUser' ? JSON.stringify({ id: 'u2', userName: null, idToken: 'token-2' }) : '{}'
+            ));
+            (UsersService.logout as jest.Mock).mockResolvedValue({});
+
+            await createActions().logout(undefined, { scope: 'all' })(jest.fn());
+
+            expect(UsersService.logout).toHaveBeenCalledWith({ userName: null, scope: 'all' });
+        });
+
+        it('rejects without sending anything when nobody is signed in', async () => {
+            nativeStorage.getItem.mockResolvedValue('{}');
+
+            await expect(createActions().logout(undefined, { scope: 'all' })(jest.fn())).rejects.toThrow('signed-in user');
+
+            expect(UsersService.logout).not.toHaveBeenCalled();
+        });
+
         it('rejects and stays signed in when the request fails', async () => {
             (UsersService.logout as jest.Mock).mockRejectedValue(new Error('network'));
             const dispatch = jest.fn();

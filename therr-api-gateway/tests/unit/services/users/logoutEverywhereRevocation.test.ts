@@ -133,4 +133,27 @@ describe('POST /auth/logout, before users-service answers', () => {
 
         expect(blacklistedKeys).to.deep.eq([]);
     });
+
+    // Regression (#3378): the route required a string userName, so an SSO sign-up that had not picked one
+    // yet got a 400 before this step ran, and the tokens stayed live.
+    it('revokes the token of someone who has no username, through every step before the proxy', async () => {
+        const { route } = (usersServiceRouter as any).stack.find((layer: any) => layer.route?.path === '/auth/logout');
+        const token = jwt.sign({ jti: 'no-username', id: 'user-2', brand: 'habits' }, 'test-secret', { expiresIn: '1d' });
+
+        // eslint-disable-next-line no-restricted-syntax
+        for (const body of [{}, { userName: null }]) {
+            blacklistedKeys = [];
+            const req = { headers: { authorization: `Bearer ${token}` }, body };
+            const res: any = { status: sandbox.stub().returnsThis(), send: sandbox.stub().returnsThis() };
+            // eslint-disable-next-line no-restricted-syntax
+            for (const layer of route.stack.slice(0, -1)) {
+                const next = sandbox.stub();
+                // eslint-disable-next-line no-await-in-loop
+                await layer.handle(req, res, next);
+                expect(next.calledOnceWithExactly(), 'a step refused the logout').to.be.eq(true);
+            }
+
+            expect(blacklistedKeys.some((key) => /token-blacklist:no-username$/.test(key))).to.be.eq(true);
+        }
+    });
 });
