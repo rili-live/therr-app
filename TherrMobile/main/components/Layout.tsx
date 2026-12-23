@@ -115,7 +115,7 @@ import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilitie
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
-import { takeInstallChallengeToken } from '../utilities/installReferrer';
+import { takeInstallChallengeToken, takeInstallInviteUrl } from '../utilities/installReferrer';
 import { clearHabitsWidget, getWidgetActionRoute } from '../utilities/habitsWidget';
 import { JOIN_TOKEN_RE, parseChallengeUrl } from '../routes/Challenges/challengeFormat';
 import { isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
@@ -326,7 +326,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.handleNotifeeForegroundNotificationEvent();
 
         // The link that started the app, if one did. 'url' events only cover an app already running.
-        Linking.getInitialURL().then(this.handleAppUniversalLinkURL);
+        Linking.getInitialURL().then((url) => {
+            this.handleAppUniversalLinkURL(url);
+            this.openInstallInvite(url);
+        });
 
         if (Platform.OS === 'android') {
             // App-shortcut cold-start: a shortcut tapped while the app is killed
@@ -600,6 +603,18 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.hasResetToHabitsLanding = true;
         this.drainPendingChallenge();
     };
+
+    /**
+     * A friend who installed from an invite page gets here with no link: the Play Store swallowed
+     * it. Open the one the install referrer carried, exactly as if they had tapped it now (#3009).
+     * Taken even when it is not used, so it never resurfaces after a later sign-out. A link that
+     * started the app wins, and a signed-in user has an account the invite can no longer join.
+     */
+    openInstallInvite = (initialUrl?: string | null) => takeInstallInviteUrl().then((inviteUrl) => {
+        if (inviteUrl && !initialUrl && !isUserAuthenticated(this.props.user)) {
+            this.handleAppUniversalLinkURL(inviteUrl);
+        }
+    });
 
     /**
      * Open a challenge link (habits.therr.com/c/<token>) that arrived before the app could show it:

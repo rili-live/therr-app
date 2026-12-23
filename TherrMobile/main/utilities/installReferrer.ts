@@ -47,6 +47,8 @@ const STORAGE_KEY = 'therrInstallReferrer';
 const STORAGE_READ_FLAG = 'therrInstallReferrerRead';
 /** Set once the challenge in the referrer has been handed over, so a later launch never re-opens it. */
 const STORAGE_CHALLENGE_TAKEN_FLAG = 'therrInstallReferrerChallengeTaken';
+/** The invite link rebuilt from the referrer, until takeInstallInviteUrl hands it over. */
+const STORAGE_INVITE_URL_KEY = 'therrInstallReferrerInviteUrl';
 
 /**
  * How long to wait on Play before treating the read as a failure.
@@ -103,6 +105,43 @@ const UTM_KEYS: [keyof IMobileUserAcquisition, string][] = [
 
 /** GA4/Play's "no value" placeholder, raw, unparenthesized or still URL-encoded. */
 const NOT_SET_RE = /^\(?not( |%20|\+)set\)?$/i;
+
+const HABITS_ORIGIN = 'https://habits.therr.com';
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const INVITE_USER_NAME_RE = /^[a-z0-9._-]{1,64}$/i;
+
+/**
+ * Parameters that let whoever holds them redeem an invite. They are kept out of the acquisition
+ * record, which is sent to the server and stored as marketing data.
+ */
+const INVITE_SECRET_PARAM_RE = /^(invite_token|pact)=/;
+
+const withoutInviteSecrets = (raw: string): string => raw
+    .split('&')
+    .filter((pair) => !INVITE_SECRET_PARAM_RE.test(pair))
+    .join('&');
+
+/**
+ * The invite link this install came from, rebuilt from the referrer, or null.
+ *
+ * habits.therr.com's invite pages put the invite in their store link (therr-client-web
+ * `views/partials/habitsAttribution.hbs`), because the link itself is gone once the friend is in the
+ * Play Store. Handing back a link rather than its parts means Layout's link handler decides what an
+ * invite does, once, however it arrived. Anyone can write a store link, so each value has to have
+ * the shape the site mints.
+ */
+export const parseInstallInviteUrl = (referrer?: string | null): string | null => {
+    const params = new URLSearchParams(typeof referrer === 'string' ? referrer.trim() : '');
+    const inviteToken = params.get('invite_token') || '';
+    const pactToken = params.get('pact') || '';
+    const userName = params.get('invite') || '';
+
+    if (UUID_V4_RE.test(inviteToken)) return `${HABITS_ORIGIN}/invite/link/${inviteToken}`;
+    if (UUID_V4_RE.test(pactToken)) return `${HABITS_ORIGIN}/claim-pact/${pactToken}`;
+    if (INVITE_USER_NAME_RE.test(userName)) return `${HABITS_ORIGIN}/invite/${userName}`;
+
+    return null;
+};
 
 const truncate = (value: string | null | undefined, max: number): string | undefined => {
     if (!value) return undefined;
@@ -162,7 +201,7 @@ export const parseInstallReferrer = (referrer?: string | null): IMobileUserAcqui
 
     // Kept whether or not a campaign was found. An unrecognised referrer is
     // still evidence about where installs come from, and the column exists.
-    acquisition.referrer = truncate(raw, MAX_REFERRER_LENGTH);
+    acquisition.referrer = truncate(withoutInviteSecrets(raw), MAX_REFERRER_LENGTH);
 
     return acquisition;
 };
@@ -187,6 +226,7 @@ export const getInstallAcquisition = async (): Promise<IMobileUserAcquisition | 
         const pendingRead = NativeModules.InstallReferrer?.getInstallReferrer?.();
         const result = pendingRead ? await readWithTimeout(Promise.resolve(pendingRead)) : null;
         const acquisition = parseInstallReferrer(result?.referrer);
+        const inviteUrl = parseInstallInviteUrl(result?.referrer);
 
         // Value first, flag second. The flag is what makes this read happen once
         // ever, so writing it before the value it vouches for means a process
@@ -196,6 +236,9 @@ export const getInstallAcquisition = async (): Promise<IMobileUserAcquisition | 
         // again, which is the cheap half of the pair.
         if (acquisition) {
             await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(acquisition));
+        }
+        if (inviteUrl) {
+            await AsyncStorage.setItem(STORAGE_INVITE_URL_KEY, inviteUrl);
         }
         await AsyncStorage.setItem(STORAGE_READ_FLAG, 'true');
 
@@ -229,6 +272,27 @@ export const takeInstallChallengeToken = async (): Promise<string | null> => {
         await AsyncStorage.setItem(STORAGE_CHALLENGE_TAKEN_FLAG, 'true');
 
         return new URLSearchParams(acquisition?.referrer || '').get('challenge');
+    } catch {
+        return null;
+    }
+};
+
+/**
+ * The friend's invite link this install came from, handed over at most once: on a later launch the
+ * user may be signing in to some other account.
+ */
+export const takeInstallInviteUrl = async (): Promise<string | null> => {
+    if (Platform.OS !== 'android') return null;
+
+    try {
+        await getInstallAcquisition();
+
+        const inviteUrl = await AsyncStorage.getItem(STORAGE_INVITE_URL_KEY);
+        if (inviteUrl) {
+            await AsyncStorage.removeItem(STORAGE_INVITE_URL_KEY);
+        }
+
+        return inviteUrl;
     } catch {
         return null;
     }
