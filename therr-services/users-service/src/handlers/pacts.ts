@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { RequestHandler } from 'express';
 import {
     ErrorCodes,
@@ -13,7 +14,7 @@ import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import sendEmailAndOrPushNotification from '../utilities/sendEmailAndOrPushNotification';
-import { dispatchPactInvitation } from '../utilities/dispatchPactInvitation';
+import { buildPactClaimUrl, dispatchPactInvitation } from '../utilities/dispatchPactInvitation';
 import {
     INudgeOutcome,
     classifyDispatchResult,
@@ -24,7 +25,9 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { resolveUserDisplayName } from '../utilities/notificationNames';
 import { checkHabitCapacity } from './helpers/habitCapacity';
 import { activatePactMembership } from './helpers/pactMembership';
+import { claimLinkSeat, getLinkSeatExpiry } from './helpers/pactLinkSeats';
 import { attachMemberStatsToPact, attachPactMemberStats } from './helpers/pactMemberStats';
+import { toPledgeMiss, withPledgeOutcomes } from './helpers/pledgeMisses';
 import { attachUnreadMessageCounts } from './pactChat';
 import { withAmountProgress, withSavingsProgress } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
@@ -39,6 +42,8 @@ import {
     selectRenewalInvitees,
     shouldExpirePact,
 } from '../utilities/pactHelpers';
+import { isPactRunning, MAX_OPEN_PACT_MEMBERS } from '../utilities/openPacts';
+import { isDateString } from '../utilities/dailyStreak';
 import { canContinueSolo, canRemoveMember } from '../utilities/pactStreak';
 import {
     awardPactPioneerCreatedAchievement,
@@ -595,7 +600,7 @@ const getPact: RequestHandler = async (req: any, res: any) => {
                 : await resolveWeekBounds(userId, req.query?.timeZone);
             const withAmounts = await withAmountProgress(withSavings, members, userId, weekBounds);
             const [withUnread] = await attachUnreadMessageCounts([withAmounts], userId);
-            return res.status(200).send(withUnread);
+            return res.status(200).send(await withPledgeOutcomes(withUnread, userId));
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
@@ -794,11 +799,21 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
 
+const LINK_SEAT_ERRORS: { [outcome: string]: { messageKey: string; statusCode: number; errorCode: string } } = {
+    'not-found': { messageKey: 'errorMessages.pacts.invitationNotFound', statusCode: 404, errorCode: ErrorCodes.NOT_FOUND },
+    expired: { messageKey: 'errorMessages.pacts.invitationExpired', statusCode: 410, errorCode: ErrorCodes.BAD_REQUEST },
+    'not-redeemable': { messageKey: 'errorMessages.pacts.invitationNotRedeemable', statusCode: 400, errorCode: ErrorCodes.BAD_REQUEST },
+    'not-accepting': { messageKey: 'errorMessages.pacts.notAcceptingMembers', statusCode: 400, errorCode: ErrorCodes.BAD_REQUEST },
+};
+
 // Redeem a cross-app pact invitation that was delivered via email/SMS as a
 // long claimToken (deep link) or short claimCode (manual entry on Register).
 // We trust pact_members.userId — it was written at invite time from the
 // inviter's connection list. This endpoint simply maps the claim back to
 // the pending pact and runs the same activation flow as acceptPact.
+//
+// A token that names no member may be a share link's unclaimed seat (#3009),
+// which belongs to whoever claims it first — see helpers/pactLinkSeats.
 const claimPactInvite: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { token, code } = req.body || {};
@@ -812,14 +827,33 @@ const claimPactInvite: RequestHandler = async (req: any, res: any) => {
         });
     }
 
+    const acceptPactById = (id: string) => {
+        const delegatedReq = Object.assign(Object.create(Object.getPrototypeOf(req)), req, {
+            params: { ...(req.params || {}), id },
+        });
+        return acceptPact(delegatedReq, res, () => undefined);
+    };
+
     const member = await Store.pactMembers.findByClaim({ token, code });
     if (!member) {
-        return handleHttpError({
-            res,
-            message: translate(locale, 'errorMessages.pacts.invitationNotFound'),
-            statusCode: 404,
-            errorCode: ErrorCodes.NOT_FOUND,
-        });
+        try {
+            const { outcome, pactId } = await claimLinkSeat(String(token || ''), userId);
+            if (outcome === 'invited' && pactId) {
+                return acceptPactById(pactId);
+            }
+            if (outcome === 'already-in' && pactId) {
+                return res.status(200).send(await Store.pacts.getByIdWithDetails(pactId));
+            }
+            const { messageKey, statusCode, errorCode } = LINK_SEAT_ERRORS[outcome] || LINK_SEAT_ERRORS['not-found'];
+            return handleHttpError({
+                res,
+                message: translate(locale, messageKey),
+                statusCode,
+                errorCode,
+            });
+        } catch (err: any) {
+            return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+        }
     }
 
     if (member.userId !== userId) {
@@ -855,10 +889,65 @@ const claimPactInvite: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    const delegatedReq = Object.assign(Object.create(Object.getPrototypeOf(req)), req, {
-        params: { ...(req.params || {}), id: member.pactId },
-    });
-    return acceptPact(delegatedReq, res, () => undefined);
+    return acceptPactById(member.pactId);
+};
+
+// CREATE — reserve a seat behind a share link, for a friend with no account to invite (#3009).
+// Idempotent: a pact has one unclaimed link seat, so a repeat returns the same link with a later
+// expiry, and only a new seat counts as an invite sent.
+const createPactLinkSeat: RequestHandler = async (req: any, res: any) => {
+    const {
+        locale,
+        userId,
+        whiteLabelOrigin,
+        brandVariation,
+    } = parseHeaders(req.headers);
+    const { id } = req.params;
+
+    try {
+        const pact = await Store.pacts.getById(id);
+        if (!pact) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.pacts.notFound'),
+                statusCode: 404,
+                errorCode: ErrorCodes.NOT_FOUND,
+            });
+        }
+        if (pact.creatorUserId !== userId) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.pacts.addMembersCreatorOnly'),
+                statusCode: 403,
+                errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
+        if (!isPactRunning(pact) || await Store.pacts.countSeats(id) >= MAX_OPEN_PACT_MEMBERS) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.pacts.notAcceptingMembers'),
+                statusCode: 400,
+                errorCode: ErrorCodes.BAD_REQUEST,
+            });
+        }
+
+        const seat = await Store.pactLinkSeats.reserve(id, randomUUID(), getLinkSeatExpiry());
+        if (seat.wasCreated) {
+            recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_SENT, userId, {
+                brandVariation: brandVariation || '',
+                via: 'link',
+            });
+        }
+
+        return res.status(seat.wasCreated ? 201 : 200).send({
+            pactId: id,
+            token: seat.token,
+            url: buildPactClaimUrl(whiteLabelOrigin, brandVariation, seat.token),
+            expiresAt: seat.expiresAt,
+        });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
 };
 
 const declinePact: RequestHandler = async (req: any, res: any) => {
@@ -1915,6 +2004,33 @@ const clearPactPledge: RequestHandler = async (req: any, res: any) => {
     }
 };
 
+// "Done, I gave": the member answers for a week the verdict recorded as missed. Self-reported, and
+// the only proof is that they said so. The miss row is the permission: it exists only for the
+// caller's own week, so it needs no active pact. A pact often ends the day its last week is judged.
+const honourPactPledge: RequestHandler = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+    const { weekStartDate } = req.body || {};
+
+    try {
+        const miss = isDateString(weekStartDate)
+            ? await Store.pledgeMisses.honour(id, userId, weekStartDate)
+            : undefined;
+        if (!miss) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.pacts.pledgeMissNotFound'),
+                statusCode: 404,
+                errorCode: ErrorCodes.NOT_FOUND,
+            });
+        }
+
+        return res.status(200).send({ pactId: id, miss: toPledgeMiss(miss) });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
+};
+
 const deletePact: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
@@ -2095,6 +2211,7 @@ export {
     nudgePact,
     acceptPact,
     claimPactInvite,
+    createPactLinkSeat,
     declinePact,
     abandonPact,
     completePact,
@@ -2104,5 +2221,6 @@ export {
     continueSoloPact,
     setPactPledge,
     clearPactPledge,
+    honourPactPledge,
     deletePact,
 };

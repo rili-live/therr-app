@@ -6,7 +6,7 @@ import {
 import { formatDate } from '../../utilities/formatDate';
 import EmbeddedThought from '../EmbeddedThought';
 import useTranslation from '../../hooks/useTranslation';
-import getThoughtMediaUri from '../../utilities/getThoughtMediaUri';
+import useThoughtMediaUri from '../../hooks/useThoughtMediaUri';
 
 interface IThoughtCardProps {
     locale: string;
@@ -18,7 +18,7 @@ const ThoughtCard: React.FC<IThoughtCardProps> = ({ locale, thought, onThoughtCl
     const { t: translate } = useTranslation();
     const hashTags = thought.hashTags ? thought.hashTags.split(',').filter(Boolean) : [];
     const thoughtUrl = `/thoughts/${thought.id}`;
-    const mediaUri = getThoughtMediaUri(thought, 400, 400);
+    const mediaUri = useThoughtMediaUri(thought, 400, 400);
 
     const handleClick = (e: React.MouseEvent) => {
         if (onThoughtClick) {

@@ -517,10 +517,11 @@ usersServiceRouter.put('/users/connections/type', updateUserConnectionTypeValida
 }));
 
 // Users
+// A phone-first sign-up can answer with a session (`shouldStartSession`), so record its refresh token
 usersServiceRouter.post('/users', registerAttemptLimiter, createUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}));
+}, trackIssuedRefreshToken));
 
 // NOTE: `POST /users/:id` is deliberately registered at the BOTTOM of this file,
 // after every literal `POST /users/<name>` route. Express matches in registration
@@ -912,6 +913,10 @@ usersServiceRouter.delete('/habits/pacts/:id/pledge', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
 }));
+usersServiceRouter.put('/habits/pacts/:id/pledge/honour', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
 // HABITS — Open pacts: the creator opens a pact to join requests and answers them; anyone
 // else may ask to join an open one. Bodies are validated in users-service.
 usersServiceRouter.put('/habits/pacts/:id/open', handleServiceRequest({
@@ -940,6 +945,11 @@ usersServiceRouter.put('/habits/pacts/:id/join-requests/:requestId/decline', han
 }));
 // HABITS — Pact members (add/remove people from an existing pact)
 usersServiceRouter.post('/habits/pacts/:id/members', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'post',
+}));
+// HABITS — a pact seat behind a share link, redeemed through '/habits/pacts/claim'.
+usersServiceRouter.post('/habits/pacts/:id/link-seat', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));

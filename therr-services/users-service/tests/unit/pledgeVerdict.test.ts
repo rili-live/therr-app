@@ -240,6 +240,78 @@ describe('judgePledgeWeek — streak freezes are never a miss', () => {
     });
 });
 
+describe('judgePledgeWeek — a paused habit asks nothing, so a pause is never a miss', () => {
+    const noFreezes = { currentStreak: 20, gracePeriodDays: 0, graceDaysUsed: 0 };
+    const quota = {
+        cadence: getCadence({ frequencyType: 'weekly', frequencyCount: 4 }),
+        goal: { frequencyType: 'weekly', frequencyCount: 4, isMeasured: false },
+        streak: noFreezes,
+    };
+    const measured = { goal: { frequencyType: 'daily', isMeasured: true, targetAmount: 20 } };
+
+    it('does not judge a week that was paused from end to end', () => {
+        const verdict = judgePledgeWeek(base({ completedDates: new Set(), excusedDates: ALL_WEEK, streak: noFreezes }));
+        expect(verdict).to.equal('notJudged');
+    });
+
+    it('is kept when every day outside the pause was done, with no freeze to lean on', () => {
+        const verdict = judgePledgeWeek(base({
+            completedDates: dates(1, 2, 3),
+            excusedDates: dates(4, 5, 6, 7),
+            streak: noFreezes,
+        }));
+        expect(verdict).to.equal('kept');
+    });
+
+    it('still misses for a required day outside the pause', () => {
+        const verdict = judgePledgeWeek(base({
+            completedDates: dates(1),
+            excusedDates: dates(4, 5, 6, 7),
+            streak: noFreezes,
+        }));
+        expect(verdict).to.equal('missed');
+    });
+
+    it('spends held freezes only on days outside the pause', () => {
+        const verdict = judgePledgeWeek(base({
+            completedDates: dates(1, 2),
+            excusedDates: dates(4, 5, 6, 7),
+            streak: { currentStreak: 20, gracePeriodDays: 1, graceDaysUsed: 0 },
+        }));
+        expect(verdict).to.equal('covered');
+    });
+
+    it('does not judge fixed weekdays when the pause took all of them', () => {
+        const verdict = judgePledgeWeek(base({
+            cadence: getCadence({ targetDaysOfWeek: [1, 3] }),
+            goal: { targetDaysOfWeek: [1, 3], isMeasured: false },
+            completedDates: new Set(),
+            excusedDates: dates(1, 2, 3),
+            streak: noFreezes,
+        }));
+        expect(verdict).to.equal('notJudged');
+    });
+
+    it('never misses a weekly quota or a weekly amount in a week holding a paused day', () => {
+        expect(judgePledgeWeek(base({ ...quota, completedDates: dates(1), excusedDates: dates(5, 6, 7) }))).to.equal('notJudged');
+        expect(judgePledgeWeek(base({ ...measured, weekAmount: 5, excusedDates: dates(7) }))).to.equal('notJudged');
+    });
+
+    it('still credits a quota or an amount met despite the pause', () => {
+        expect(judgePledgeWeek(base({ ...quota, completedDates: dates(1, 2, 3, 4), excusedDates: dates(5, 6, 7) }))).to.equal('kept');
+        expect(judgePledgeWeek(base({ ...measured, weekAmount: 20, excusedDates: dates(7) }))).to.equal('kept');
+    });
+
+    it('ignores a pause outside the week', () => {
+        const verdict = judgePledgeWeek(base({
+            completedDates: dates(1),
+            excusedDates: new Set(['2026-09-19', '2026-09-28']),
+            streak: noFreezes,
+        }));
+        expect(verdict).to.equal('missed');
+    });
+});
+
 describe('pledgeMissedDedupeKey', () => {
     it('is stamped with the pact and the week, and holds no clock', () => {
         expect(pledgeMissedDedupeKey('pact-1', WEEK)).to.equal('pledge-missed:pact-1:2026-09-21');

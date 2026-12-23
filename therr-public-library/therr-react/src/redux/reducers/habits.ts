@@ -212,6 +212,26 @@ const habits = produce((draft: IHabitsState, action: any) => {
             });
             break;
         }
+        case HabitsActionTypes.HONOUR_PACT_PLEDGE: {
+            const { pactId, userId, miss } = action.data || {};
+            if (!pactId || !userId || !miss) {
+                break;
+            }
+            (['pacts', 'activePacts', 'pendingInvites'] as const).forEach((key) => {
+                const pact = draft[key].find((p) => p.id === pactId);
+                if (!pact) {
+                    return;
+                }
+                if (pact.myPledgeMiss?.weekStartDate === miss.weekStartDate) {
+                    pact.myPledgeMiss = null;
+                }
+                const member = pact.members?.find((m) => m.userId === userId);
+                if (member) {
+                    member.honouredPledge = miss;
+                }
+            });
+            break;
+        }
 
         // Checkins
         case HabitsActionTypes.GET_TODAY_CHECKINS:

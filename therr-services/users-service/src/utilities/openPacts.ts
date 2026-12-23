@@ -48,19 +48,18 @@ export const getHabitMatchKey = (goal: {
     normalizedName: normalizeHabitName(goal.name),
 });
 
+/** Whether a pact can still take a new member at all, open to strangers or not. */
+export const isPactRunning = (pact: {
+    status?: string;
+    endDate?: Date | string | null;
+}, now: Date = new Date()): boolean => JOINABLE_PACT_STATUSES.includes(pact.status || '')
+    && (!pact.endDate || new Date(pact.endDate).getTime() > now.getTime());
+
 export const isPactJoinable = (pact: {
     isOpen?: boolean | null;
     status?: string;
     endDate?: Date | string | null;
-}, now: Date = new Date()): boolean => {
-    if (!pact.isOpen || !JOINABLE_PACT_STATUSES.includes(pact.status || '')) {
-        return false;
-    }
-    if (!pact.endDate) {
-        return true;
-    }
-    return new Date(pact.endDate).getTime() > now.getTime();
-};
+}, now: Date = new Date()): boolean => !!pact.isOpen && isPactRunning(pact, now);
 
 /**
  * The open-pact handoff (handlers/helpers/openPactHandoff.ts): when a request has waited this long
