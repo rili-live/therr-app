@@ -74,4 +74,15 @@ describe('synceMobileContacts', () => {
         expect(result.isMatchingFailed).toBe(true);
         expect(result.matchedUsers).toEqual([{ id: 'friend' }]);
     });
+
+    it.each([
+        [{ status: 'blocked', source: 'cached' }, true],
+        [{ status: 'denied', source: 'os' }, true],
+        [{ status: 'denied', source: 'soft' }, false],
+    ])('says whether the OS or the user\'s "Not now" refused: %j', async (result, isDeniedByOS) => {
+        const permissions = require('../../main/utilities/permissionsOrchestrator').default;
+        permissions.request.mockResolvedValueOnce(result);
+
+        await expect(sync()).rejects.toMatchObject({ message: 'permissions-denied', isDeniedByOS });
+    });
 });

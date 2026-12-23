@@ -30,6 +30,11 @@ jest.mock('../../main/utilities/contacts', () => ({
     synceMobileContacts: (...args: any[]) => mockSyncMobileContacts(...args),
 }));
 
+const mockShowPermissionSettingsToast = jest.fn();
+jest.mock('../../main/utilities/permissionSettings', () => ({
+    showPermissionSettingsToast: (...args: any[]) => mockShowPermissionSettingsToast(...args),
+}));
+
 import PeopleYouMayKnow from '../../main/routes/Connect/components/PeopleYouMayKnow';
 import { getProfileCompletionFlags, markContactsSynced } from '../../main/utilities/profileCompletion';
 import { buildStyles } from '../../main/styles';
@@ -165,6 +170,23 @@ describe('PeopleYouMayKnow contact-sync prompt', () => {
         expect(afterSync.props.title).toBe('pages.contacts.buttons.syncFailed');
         await expect(getProfileCompletionFlags('user-123'))
             .resolves.toEqual(expect.objectContaining({ hasSyncedContacts: false }));
+    });
+
+    it('leads to Settings when the OS denied access, and can be pressed again on return', async () => {
+        mockSyncMobileContacts.mockRejectedValue(Object.assign(new Error('permissions-denied'), { isDeniedByOS: true }));
+
+        const component = await render(buildProps());
+        const [syncButton] = findSyncButton(component);
+
+        await act(async () => {
+            syncButton.props.onPress();
+            await new Promise((resolve) => setImmediate(resolve));
+        });
+
+        expect(mockShowPermissionSettingsToast).toHaveBeenCalledWith(translate, 'contacts');
+        const [afterDenial] = findSyncButton(component);
+        expect(afterDenial.props.title).toBe('pages.contacts.buttons.syncContacts');
+        expect(afterDenial.props.disabled).toBe(false);
     });
 
     it('does not prompt at all when there are already people to show', async () => {

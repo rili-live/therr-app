@@ -13,10 +13,10 @@ jest.mock('../../main/redux/actions/UsersActions', () => ({ __esModule: true, de
 jest.mock('../../main/utilities/pushNotifications', () => ({ sendForegroundNotification: jest.fn() }));
 jest.mock('@notifee/react-native', () => ({ __esModule: true, default: {}, AndroidImportance: {} }));
 jest.mock('../../main/utilities/requestOSPermissions', () => ({}));
+jest.mock('../../main/utilities/pickImage', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../main/utilities/requestLocationServiceActivation', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('react-native-permissions', () => ({ PERMISSIONS: { IOS: {}, ANDROID: {} }, RESULTS: {} }));
 jest.mock('react-native-geolocation-service', () => ({ __esModule: true, default: {} }));
-jest.mock('react-native-image-crop-picker', () => ({ __esModule: true, default: {} }));
 jest.mock('react-native-maps', () => ({ __esModule: true, default: 'MapView' }));
 
 /**

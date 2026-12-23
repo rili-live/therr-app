@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import {
     afterEach, describe, expect, it, jest,
 } from '@jest/globals';
-import { canShowOwnLocationOnMap } from '../../main/utilities/requestOSPermissions';
+import { canShowOwnLocationOnMap, isLocationPermissionBlocked } from '../../main/utilities/requestOSPermissions';
 
 jest.mock('react-native-permissions', () => ({
     PERMISSIONS: {
@@ -41,5 +41,21 @@ describe('canShowOwnLocationOnMap', () => {
         Platform.OS = 'android';
 
         expect(canShowOwnLocationOnMap({})).toBe(true);
+    });
+});
+
+// Only a permission the OS will not ask for again should send people to Settings (#3409).
+describe('isLocationPermissionBlocked', () => {
+    const ANDROID_FINE = 'android.permission.ACCESS_FINE_LOCATION';
+
+    it('is true once the OS stops asking', () => {
+        expect(isLocationPermissionBlocked({ 'ios.always': 'blocked', 'ios.whenInUse': 'blocked' })).toBe(true);
+        expect(isLocationPermissionBlocked({ [ANDROID_FINE]: 'never_ask_again' })).toBe(true);
+    });
+
+    it('is false while the OS can still ask, or one kind of access is allowed', () => {
+        expect(isLocationPermissionBlocked({ [ANDROID_FINE]: 'denied' })).toBe(false);
+        expect(isLocationPermissionBlocked({ 'ios.always': 'blocked', 'ios.whenInUse': 'granted' })).toBe(false);
+        expect(isLocationPermissionBlocked(undefined)).toBe(false);
     });
 });

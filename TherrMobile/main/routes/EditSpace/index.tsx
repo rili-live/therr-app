@@ -16,7 +16,6 @@ import { MapActions } from 'therr-react/redux/actions';
 import { MapsService } from 'therr-react/services';
 import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import { Categories, Content, FilePaths, IncentiveRewardKeys, IncentiveRequirementKeys } from 'therr-js-utilities/constants';
-import ImageCropPicker from 'react-native-image-crop-picker';
 import OctIcon from 'react-native-vector-icons/Octicons';
 import YoutubePlayer from 'react-native-youtube-iframe';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
@@ -53,7 +52,7 @@ import HashtagsContainer from '../../components/UserContent/HashtagsContainer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { addAddressParams, getImagePreviewPath } from '../../utilities/areaUtils';
 import { getUserContentUri, signImageUrl } from '../../utilities/content';
-import { requestOSCameraPermissions } from '../../utilities/requestOSPermissions';
+import pickImage, { ImageSource } from '../../utilities/pickImage';
 import { SheetManager } from 'react-native-actions-sheet';
 import TherrIcon from '../../components/TherrIcon';
 import SearchTypeAheadResults from '../../components/SearchTypeAheadResults';
@@ -806,39 +805,22 @@ export class EditSpace extends React.PureComponent<IEditSpaceProps, IEditSpaceSt
         }
     };
 
-    onAddImage = (action: string) => {
-        // TODO: Store permissions in redux
-        const storePermissions = () => {};
+    onAddImage = (action: ImageSource) => {
+        const { user } = this.props;
 
-        return requestOSCameraPermissions(storePermissions).then((response) => {
-            const permissionsDenied = Object.keys(response).some((key) => {
-                return response[key] !== 'granted';
-            });
-            const pickerOptions: any = {
+        return pickImage({
+            source: action,
+            pickerOptions: {
                 mediaType: 'photo',
                 includeBase64: false,
                 height: 4 * viewportWidth,
                 width: 4 * viewportWidth,
                 multiple: false,
                 cropping: true,
-            };
-            if (!permissionsDenied) {
-                if (action === 'camera') {
-                    return ImageCropPicker.openCamera(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                } else {
-                    return ImageCropPicker.openPicker(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                }
-            } else {
-                throw new Error('permissions denied');
-            }
-        }).catch((e) => {
-            // TODO: Handle Permissions denied
-            if (e?.message.toLowerCase().includes('cancel')) {
-                console.log('canceled');
-            }
-        });
+            },
+            translate: this.translate,
+            userId: user?.details?.id,
+        }).then(this.handleImageSelect);
     };
 
     handleHashtagPress = (tag) => {
