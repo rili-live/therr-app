@@ -41,6 +41,7 @@ const call = async (handler: any, {
     body = {},
     query = {},
     accessLevels = [],
+    userName = userId === CREATOR ? 'creator_name' : 'requester_name',
 }: any = {}) => {
     const captured: { statusCode?: number; body?: any } = {};
     const res = {
@@ -52,7 +53,7 @@ const call = async (handler: any, {
     await handler({
         headers: {
             'x-userid': userId,
-            'x-username': userId === CREATOR ? 'creator_name' : 'requester_name',
+            'x-username': userName,
             'x-localecode': 'en-us',
             'x-brand-variation': 'habits',
             'x-user-access-levels': JSON.stringify(accessLevels),
@@ -116,6 +117,24 @@ describe('open pacts — endpoints', () => {
                 associationId: PACT_ID,
             });
             expect(notification.messageParams).to.include({ fromUserName: 'requester_name', habitName: 'Read' });
+        });
+
+        it('names a requester with no username by first name', async () => {
+            stub();
+            (Store.users.findUser as sinon.SinonStub)
+                .resolves([{ accessLevels: [], isUnclaimed: true, firstName: 'Dana' }] as any);
+            await call(requestToJoinPact, { userName: '' });
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(createNotification.firstCall.args[1].messageParams.fromUserName).to.equal('Dana');
+        });
+
+        it('leaves the name empty, not "Your partner", when the requester has neither', async () => {
+            stub();
+            await call(requestToJoinPact, { userName: '' });
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(createNotification.firstCall.args[1].messageParams.fromUserName).to.equal('');
         });
 
         it('refuses a pact that is not open', async () => {

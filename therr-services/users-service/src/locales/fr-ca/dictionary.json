@@ -203,7 +203,8 @@
         "dropReceived": "{userName} t'a laissé un drop à {placeName}. Vas-y pour l'ouvrir",
         "dropReceivedNoPlace": "{userName} t'a laissé un drop. Rends-toi sur place pour l'ouvrir",
         "dropOpened": "{userName} a ouvert le drop que tu as laissé à {placeName}",
-        "dropOpenedNoPlace": "{userName} a ouvert le drop que tu lui as laissé"
+        "dropOpenedNoPlace": "{userName} a ouvert le drop que tu lui as laissé",
+        "unknownSender": "Quelqu'un"
     },
     "invites": {
         "phone": "{name} t'a invité sur {brandName}{brandTagline}. Inscris-toi ici pour te connecter : {inviteUrl}",
