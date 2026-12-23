@@ -212,10 +212,10 @@
             // This is the same ordering UsersActions.logout uses.
             clearStoredSession();
 
-            // /auth/logout requires a bearer token (to blacklist its jti) and a userName body
-            // field (logoutUserValidation). With neither there is nothing for the server to
-            // revoke, so skip straight to the confirmation.
-            if (!user || !user.idToken || !user.userName) {
+            // /auth/logout reads the user from the bearer token and blacklists its jti. Without a
+            // token there is nothing for the server to revoke, so skip straight to the
+            // confirmation. A missing userName is fine: an unfinished SSO sign-up has none.
+            if (!user || !user.idToken) {
                 showDone();
                 return;
             }
