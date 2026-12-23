@@ -16,7 +16,6 @@ import { IUserState, IContentState } from 'therr-react/types';
 import { ReactionActions, MapActions } from 'therr-react/redux/actions';
 import { MapsService } from 'therr-react/services';
 import { Categories, Content, ErrorCodes, FilePaths, PushNotifications } from 'therr-js-utilities/constants';
-import ImageCropPicker from 'react-native-image-crop-picker';
 import OctIcon from 'react-native-vector-icons/Octicons';
 import YoutubePlayer from 'react-native-youtube-iframe';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
@@ -54,6 +53,7 @@ import formatHashtags from '../../utilities/formatHashtags';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { getUserContentUri, signImageUrl } from '../../utilities/content';
 import permissions from '../../utilities/permissionsOrchestrator';
+import pickImage, { ImageSource } from '../../utilities/pickImage';
 import { sendForegroundNotification, sendTriggerNotification } from '../../utilities/pushNotifications';
 import { SheetManager } from 'react-native-actions-sheet';
 import TherrIcon from '../../components/TherrIcon';
@@ -581,57 +581,27 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
         }
     };
 
-    onAddImage = (action: string) => {
+    onAddImage = (action: ImageSource) => {
         const { user } = this.props;
-        // TODO: Store permissions in redux
-        const storePermissions = () => {};
 
-        return permissions.request('camera', {
-            trigger: 'capturePress',
-            storePermissionsResponse: storePermissions,
-        }).then((result) => {
-            const pickerOptions: any = {
+        return pickImage({
+            source: action,
+            pickerOptions: {
                 mediaType: 'photo',
                 includeBase64: false,
                 height: 4 * viewportWidth,
                 width: 4 * viewportWidth,
                 multiple: false,
                 cropping: true,
-            };
-            if (result.status === 'granted') {
-                if (action === 'camera') {
-                    return ImageCropPicker.openCamera(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                } else {
-                    return ImageCropPicker.openPicker(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                }
-            } else {
-                // Soft-ask dismissals stay quiet — the user explicitly chose
-                // "Not now" and the toast would feel like a scolding. Only
-                // surface an error toast when the OS itself denied/blocked.
-                if (result.source === 'os' || result.status === 'blocked') {
-                    logEvent(getAnalytics(),'permissions_denied_issue', {
-                        platform: Platform.OS,
-                        userId: user?.details?.id,
-                    }).catch((err) => console.log(err));
-                    showToast.error({
-                        text1: this.translate('alertTitles.permissionsDenied'),
-                        text2: this.translate('alertMessages.cameraOrFilePermissionsDenied'),
-                    });
-                }
-                throw new Error('permissions denied');
-            }
-        }).catch((e) => {
-            logEvent(getAnalytics(),'camera_permissions_error', {
-                platform: Platform.OS,
-                userId: user?.details?.id,
-            }).catch((err) => console.log(err));
-            // TODO: Handle Permissions denied
-            if (e?.message?.toLowerCase().includes('cancel')) {
-                console.log('canceled');
-            }
-        });
+            },
+            translate: this.translate,
+            userId: user?.details?.id,
+            // Explains why before the system prompt; the other editors go straight to it.
+            requestCameraAccess: () => permissions.request('camera', { trigger: 'capturePress' }).then((result) => ({
+                isGranted: result.status === 'granted',
+                isDeniedByOS: result.source === 'os' || result.status === 'blocked',
+            })),
+        }).then(this.handleImageSelect);
     };
 
     onSetVisibility = (isPublic: boolean) => {

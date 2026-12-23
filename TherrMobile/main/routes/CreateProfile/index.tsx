@@ -31,6 +31,7 @@ import { DEFAULT_FIRSTNAME, DEFAULT_LASTNAME } from '../../constants';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { getUserImageUri } from '../../utilities/content';
 import { synceMobileContacts } from '../../utilities/contacts';
+import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
 import { markContactsSkipped, markContactsSynced, markInterestsSelected } from '../../utilities/profileCompletion';
 
 const verifyPhoneLoader = require('../../assets/verify-phone-shield.json');
@@ -503,6 +504,10 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
             });
         }).catch((err) => {
             console.log('Sync contacts error:', err);
+            if (err?.isDeniedByOS) {
+                showPermissionSettingsToast(this.translate, 'contacts');
+                return;
+            }
             this.setState({
                 errorMsg: this.translate(
                     err?.message === 'permissions-denied'

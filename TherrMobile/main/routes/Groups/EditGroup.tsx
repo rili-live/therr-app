@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dimensions, Keyboard, Platform, Text, View } from 'react-native';
+import { Dimensions, Keyboard, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import 'react-native-gesture-handler';
@@ -11,7 +11,6 @@ import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { ForumActions } from 'therr-react/redux/actions';
 import { Content, ErrorCodes, FilePaths } from 'therr-js-utilities/constants';
 import { IContentState, IForumsState, IUserState } from 'therr-react/types';
-import ImageCropPicker from 'react-native-image-crop-picker';
 import OctIcon from 'react-native-vector-icons/Octicons';
 import { SheetManager } from 'react-native-actions-sheet';
 import translator from '../../utilities/translator';
@@ -37,7 +36,7 @@ import InputGroupName from './InputGroupName';
 import CityAutocompleteInput from '../../components/Input/CityAutocompleteInput';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { signImageUrl } from '../../utilities/content';
-import { requestOSCameraPermissions } from '../../utilities/requestOSPermissions';
+import pickImage, { ImageSource } from '../../utilities/pickImage';
 
 const { width: viewportWidth } = Dimensions.get('window');
 
@@ -174,46 +173,22 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
         }
     };
 
-    onAddImage = (action: string) => {
+    onAddImage = (action: ImageSource) => {
         const { user } = this.props;
-        const storePermissions = () => {};
 
-        return requestOSCameraPermissions(storePermissions).then((response) => {
-            const permissionsDenied = Object.keys(response).some((key) => {
-                return response[key] !== 'granted';
-            });
-            const pickerOptions: any = {
+        return pickImage({
+            source: action,
+            pickerOptions: {
                 mediaType: 'photo',
                 includeBase64: false,
                 height: 4 * viewportWidth,
                 width: 4 * viewportWidth,
                 multiple: false,
                 cropping: true,
-            };
-            if (!permissionsDenied) {
-                if (action === 'camera') {
-                    return ImageCropPicker.openCamera(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                } else {
-                    return ImageCropPicker.openPicker(pickerOptions)
-                        .then((cameraResponse) => this.handleImageSelect(cameraResponse));
-                }
-            } else {
-                logEvent(getAnalytics(), 'permissions_denied_issue', {
-                    platform: Platform.OS,
-                    userId: user?.details?.id,
-                }).catch((err) => console.log(err));
-                showToast.error({
-                    text1: this.translate('alertTitles.permissionsDenied'),
-                    text2: this.translate('alertMessages.cameraOrFilePermissionsDenied'),
-                });
-                throw new Error('permissions denied');
-            }
-        }).catch((e) => {
-            if (e?.message.toLowerCase().includes('cancel')) {
-                console.log('canceled');
-            }
-        });
+            },
+            translate: this.translate,
+            userId: user?.details?.id,
+        }).then(this.handleImageSelect);
     };
 
     handleHashtagPress = (tag) => {

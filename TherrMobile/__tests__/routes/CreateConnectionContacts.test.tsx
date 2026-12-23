@@ -31,6 +31,11 @@ jest.mock('../../main/utilities/contacts', () => ({
     synceMobileContacts: (...args: any[]) => mockSyncMobileContacts(...args),
 }));
 
+const mockShowPermissionSettingsToast = jest.fn();
+jest.mock('../../main/utilities/permissionSettings', () => ({
+    showPermissionSettingsToast: (...args: any[]) => mockShowPermissionSettingsToast(...args),
+}));
+
 import CreateConnection from '../../main/routes/Invite/components/CreateConnection';
 
 const user = {
@@ -130,5 +135,15 @@ describe('CreateConnection: invite phone contacts', () => {
         expect(navigation.navigate).not.toHaveBeenCalled();
         const [alert] = findErrorAlert(component);
         expect(alert.props.message).toContain('Contact access is off');
+    });
+
+    it('leads to Settings when the OS denied contact access', async () => {
+        mockSyncMobileContacts.mockRejectedValueOnce(Object.assign(new Error('permissions-denied'), { isDeniedByOS: true }));
+        const component = await render({ navigate: jest.fn(), setOptions: jest.fn() });
+
+        await pressInviteContacts(component);
+
+        expect(mockShowPermissionSettingsToast).toHaveBeenCalledWith(expect.any(Function), 'contacts');
+        expect(findErrorAlert(component)).toHaveLength(0);
     });
 });
