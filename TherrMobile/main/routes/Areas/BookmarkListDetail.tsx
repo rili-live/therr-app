@@ -108,9 +108,15 @@ class BookmarkListDetail extends React.Component<IListDetailProps, IListDetailSt
         this.setState({ isTogglingPublic: true });
         updateUserList(list.id, { isPublic: nextValue })
             .catch((err: any) => {
+                // The response interceptor rejects with the response body (#3637). Its message is
+                // English only, so the reason comes from the status. Only `isPublic` is sent, so a
+                // 409 always means another public list already uses this list's share link.
+                const isLinkTaken = Number(err?.statusCode) === 409;
                 Alert.alert(
                     this.translate('pages.bookmarks.lists.publicToggleErrorTitle'),
-                    err?.response?.data?.message || this.translate('pages.bookmarks.lists.publicToggleErrorBody'),
+                    this.translate(isLinkTaken
+                        ? 'pages.bookmarks.lists.publicLinkTakenBody'
+                        : 'pages.bookmarks.lists.publicToggleErrorBody'),
                 );
             })
             .finally(() => this.setState({ isTogglingPublic: false }));

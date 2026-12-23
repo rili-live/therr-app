@@ -46,7 +46,7 @@
         "coinsReceived": "You Received Coins",
         "connectionAccepted": "Connection request accepted!",
         "invalidCode": "Invalid Code",
-        "invalidRegionCode": "Invalid Region",
+        "invalidRegionCode": "Can't Text This Number",
         "phoneVerifiedSuccess": "Phone Verification Success",
         "backendErrorMessage": "Oops! Something went wrong.",
         "permissionsDenied": "Permissions Denied",
@@ -97,7 +97,8 @@
         "codeSent": "Check your phone for a new verification code.",
         "coinsReceived": "🎁 You earned {total} TherrCoin(s) 🎁",
         "invalidCode": "Code is invalid or expired. Try again or resend.",
-        "invalidRegionCode": "The app is not yet available in this region",
+        "invalidRegionCode": "We can't text a code to this number. Check the country code and try again.",
+        "invalidRegionCodeVerify": "Check the country code. You can still use the app and share your invite link.",
         "backendErrorMessage": "Please try again later.",
         "duplicatePost": "Duplicate post",
         "cameraOrFilePermissionsDenied": "Camera or photo access is off. Tap here to turn it on in Settings.",
@@ -1087,7 +1088,8 @@
             "errorMessages": {
                 "accountExists": "An account already uses this number. Try signing in.",
                 "accountTypeTaken": "This number already has an account of that type. Pick another type or sign in instead.",
-                "accountLimitReached": "This number already has the maximum number of accounts. Try signing in."
+                "accountLimitReached": "This number already has the maximum number of accounts. Try signing in.",
+                "cannotTextNumber": "We can't text a code to this number. Check the country code, or sign up with e-mail instead."
             }
         },
         "passwordInput": {
@@ -3460,6 +3462,7 @@
                 "shareMessage": "Check out my list \"{listName}\" on Therr: {url}",
                 "publicToggleErrorTitle": "Couldn't update list",
                 "publicToggleErrorBody": "Something went wrong. Please try again.",
+                "publicLinkTakenBody": "Another of your public lists already uses the same share link. Make that one private first.",
                 "privateConfirmTitle": "Make this list private?",
                 "privateConfirmBody": "The share link will stop working for anyone you've sent it to, and search engines may remove this page. You can make the list public again later.",
                 "privateConfirmAction": "Make private"

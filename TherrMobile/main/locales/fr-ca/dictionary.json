@@ -46,7 +46,7 @@
         "coinsReceived": "Vous avez reçu des pièces",
         "connectionAccepted": "Demande de connexion acceptée!",
         "invalidCode": "Code invalide",
-        "invalidRegionCode": "Région invalide",
+        "invalidRegionCode": "Impossible de texter ce numéro",
         "phoneVerifiedSuccess": "Vérification téléphonique réussie",
         "backendErrorMessage": "Oups! Une erreur est survenue.",
         "permissionsDenied": "Permissions refusées",
@@ -97,7 +97,8 @@
         "codeSent": "Vérifiez votre téléphone pour un nouveau code de vérification.",
         "coinsReceived": "🎁 Vous avez gagné {total} TherrCoin(s) 🎁",
         "invalidCode": "Le code est invalide ou expiré. Réessayez ou renvoyez-le.",
-        "invalidRegionCode": "L'application n'est pas encore disponible dans cette région",
+        "invalidRegionCode": "Nous ne pouvons pas texter de code à ce numéro. Vérifiez l'indicatif de pays et réessayez.",
+        "invalidRegionCodeVerify": "Vérifiez l'indicatif de pays. Vous pouvez quand même utiliser l'appli et partager votre lien d'invitation.",
         "backendErrorMessage": "Veuillez réessayer plus tard.",
         "duplicatePost": "Publication en double",
         "cameraOrFilePermissionsDenied": "L’accès à la caméra ou aux photos est désactivé. Touchez ici pour l’activer dans les réglages.",
@@ -1087,7 +1088,8 @@
             "errorMessages": {
                 "accountExists": "Un compte utilise déjà ce numéro. Essayez de vous connecter.",
                 "accountTypeTaken": "Ce numéro a déjà un compte de ce type. Choisissez un autre type ou connectez-vous.",
-                "accountLimitReached": "Ce numéro a déjà le nombre maximal de comptes. Essayez de vous connecter."
+                "accountLimitReached": "Ce numéro a déjà le nombre maximal de comptes. Essayez de vous connecter.",
+                "cannotTextNumber": "Nous ne pouvons pas texter de code à ce numéro. Vérifiez l'indicatif de pays, ou inscrivez-vous avec un courriel."
             }
         },
         "passwordInput": {
@@ -3460,6 +3462,7 @@
                 "shareMessage": "Découvrez ma liste « {listName} » sur Therr : {url}",
                 "publicToggleErrorTitle": "Impossible de mettre à jour la liste",
                 "publicToggleErrorBody": "Un problème est survenu. Veuillez réessayer.",
+                "publicLinkTakenBody": "Une autre de vos listes publiques utilise déjà le même lien de partage. Rendez d'abord cette liste privée.",
                 "privateConfirmTitle": "Rendre cette liste privée ?",
                 "privateConfirmBody": "Le lien de partage cessera de fonctionner pour les personnes à qui vous l'avez envoyé, et les moteurs de recherche pourraient retirer cette page. Vous pourrez la rendre publique à nouveau plus tard.",
                 "privateConfirmAction": "Rendre privée"
