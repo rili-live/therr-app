@@ -98,6 +98,11 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Photos on private posts (added 2026-12-22, #2840)
+
+- [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
+      from the Journal. The photo shows on the post. Repeat with a public goal.
+
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
 - [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
@@ -2870,7 +2875,7 @@ Current state, so the closed ones can be skipped:
 | 2.6.4 announce the streak freeze | closed 2026-08-26 |
 | **2.6.5 keep the score tied to the behaviour** | **open — and it is a product decision, not a patch** |
 | 2.6.6 proof media read path | shipped 2026-09-01 |
-| **2.6.7 thoughts drop images (#2840)** | **code half shipped; two follow-ons open** |
+| **2.6.7 thoughts drop images (#2840)** | **code shipped; one decision open (orphaned uploads)** |
 | 2.6.8 share a check-in (#2841) | closed 2026-09-23 — shipped on `general` |
 
 ---
@@ -3196,15 +3201,13 @@ Two decisions worth not re-deriving:
   recognize — an unfiltered spread is how a private image ends up resolved publicly.
 
 Rendering is in place on `ThoughtDisplay` (mobile) and `ViewThought` / `ThoughtCard` (web,
-via `utilities/getThoughtMediaUri`).
+via `hooks/useThoughtMediaUri`). A photo on a private thought is fetched through
+`POST /maps-service/media/signed-urls` (2026-12-22). That endpoint resolves a private path only for
+its author, so a friend who can read a private thought on the author's profile sees it without the
+photo.
 
 Still open:
 
-- [ ] **Private-bucket thought media does not render.** All three surfaces resolve against
-      the public ImageKit endpoint, the way `AreaDisplay` renders moment and event media. A
-      thought posted with `isPublic: false` gets `USER_IMAGE_PRIVATE` and needs the extra
-      `POST /maps-service/media/signed-urls` round trip the nearby feed makes; until then
-      the image is skipped rather than rendered broken.
 - [ ] Decide what happens to already-orphaned uploads. They are unreferenced
       objects in both buckets with no row pointing at them; a bucket-side
       lifecycle rule is probably cheaper than a reconciliation script.
