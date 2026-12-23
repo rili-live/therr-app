@@ -86,7 +86,11 @@ const synceMobileContacts = ({
             userId: user.details.id,
         }).catch((err) => console.log(err));
 
-        throw new Error('permissions-denied');
+        // `isDeniedByOS` separates a system refusal, which only Settings can undo, from "Not now"
+        // on our own explainer.
+        throw Object.assign(new Error('permissions-denied'), {
+            isDeniedByOS: result.source === 'os' || result.status === 'blocked',
+        });
     }
 });
 
