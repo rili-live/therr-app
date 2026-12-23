@@ -2445,7 +2445,7 @@ Still open in this area:
 - `therr-api-gateway/src/services/maps/router.ts:144` — Backend logic to
   prevent location spoofing (rapid-change detection)
 
-### 1.3 User deletion completeness (GDPR / app-store compliance) (#3603)
+### 1.3 User deletion completeness (GDPR / app-store compliance) (#3603) (#3625)
 
 The user-deletion path drops the row in users-service but left orphans in
 notifications, messages, forums, websocket sessions, and cloud media. This
@@ -2471,6 +2471,10 @@ messages-service (`POST /media/referenced-paths`) and deletes nothing if either 
 answer. Events are now deleted with the account, like moments; before, they stayed behind
 under the deleted id. Checked against production on 2026-12-22: every path on a moment,
 event, space, profile, proof or thought starts with a user id.
+
+**Still open (#3625):** the person's rows in `main.thoughts` are not deleted, and
+`deleteUserMedia` does not count them as using a photo. Needs a decision, because deleting a
+thought cascades to other people's replies.
 
 **Not effective until the buckets allow it.** See § Account deletion removes uploaded
 photos under Manual Operational Follow-ups.
