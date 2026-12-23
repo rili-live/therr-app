@@ -372,6 +372,8 @@
       "errorForgotSend": "Impossible de l'envoyer pour l'instant. Réessaie dans un instant.",
       "errorMissing": "Entre ton courriel et ton mot de passe pour te connecter.",
       "errorCredentials": "Courriel ou mot de passe incorrect.",
+      "errorOneTimeExpired": "Ce mot de passe à usage unique est expiré. Touche « Mot de passe oublié? » ci-dessous pour en recevoir un nouveau.",
+      "errorServer": "On n'a pas pu te connecter pour l'instant. Réessaie dans un instant.",
       "errorNetwork": "Erreur de connexion. Réessaie dans un instant."
     },
     "verifyAccount": {
