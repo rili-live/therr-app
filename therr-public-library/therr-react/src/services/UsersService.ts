@@ -15,7 +15,8 @@ interface ILoginCredentials {
 }
 
 interface ILogoutCredentials {
-    userName: string;
+    // Not needed: the server reads the user from the access token. Null until an SSO sign-up has a username.
+    userName?: string | null;
     // 'all' signs the user out on every device and every brand (it bumps the user's tokenVersion).
     // Omitted, logout ends only this device's session.
     scope?: 'all';

@@ -160,10 +160,19 @@ describe('habits logout page', () => {
             const [url, init] = fetchMock.mock.calls[0];
             expect(url).toBe(`${API_BASE}/users-service/auth/logout`);
             expect(init.method).toBe('POST');
-            // logoutUserValidation requires a string userName; the gateway reads the
-            // bearer token to blacklist its jti.
+            // The gateway reads the bearer token to know who this is and to blacklist its jti.
             expect(JSON.parse(init.body).userName).toBe(A_SESSION.userName);
             expect(init.headers.authorization).toBe(`Bearer ${A_SESSION.idToken}`);
+        });
+
+        it('revokes the session of someone who has no username yet', () => {
+            // Regression (#3378): the request was skipped, so the tokens stayed live.
+            seedSession({ id: A_SESSION.id, idToken: A_SESSION.idToken });
+
+            mountAndRun();
+
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(fetchMock.mock.calls[0][1].headers.authorization).toBe(`Bearer ${A_SESSION.idToken}`);
         });
 
         it('identifies itself as the habits brand', () => {
@@ -188,10 +197,8 @@ describe('habits logout page', () => {
         it.each([
             ['no stored session at all', undefined],
             ['a session with no idToken', { userName: 'streakqueen' }],
-            ['a session with no userName', { idToken: 'header.payload.signature' }],
         ])('skips the request when there is %s', (_label, user) => {
-            // Nothing for the server to revoke without both halves, and the request would
-            // fail validation anyway.
+            // Without a token there is nothing for the server to revoke.
             if (user) {
                 seedSession(user);
             }

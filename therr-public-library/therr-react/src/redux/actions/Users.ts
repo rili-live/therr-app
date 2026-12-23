@@ -562,7 +562,7 @@ class UsersActions {
             );
         const isLogoutEverywhere = options?.scope === 'all';
         if (isLogoutEverywhere) {
-            if (!userDetails?.userName) {
+            if (!userDetails?.id) {
                 throw new Error('Cannot log out of all devices without a signed-in user');
             }
             // Before storage is cleared: the request needs this device's access token
