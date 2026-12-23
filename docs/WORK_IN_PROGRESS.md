@@ -1246,6 +1246,10 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #3378) **Two weeks after the gateway and users-service deploy, check that logout stopped
+  answering 400.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
+  `POST /v1/users-service/auth/logout`. It was 11 of 48 active app users; the target is 0. If some remain, the missing
+  username was not the only cause. Do this before turning on `REFRESH_TOKEN_REVOCATION_ENFORCED`.
 - [ ] (2026-12-23, /work-plan #3632) **On 2027-01-19, check that contact lookups are no longer refused.** Needs the
   gateway deployed by 2027-01-04. In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 429 on
   `find-people` against everyone who used it. It was 7 of 10; the target is 1 of 10 or fewer. If it has not moved, look
