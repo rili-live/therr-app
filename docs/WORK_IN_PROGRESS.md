@@ -2428,7 +2428,7 @@ Still open in this area:
 - `therr-api-gateway/src/services/maps/router.ts:144` — Backend logic to
   prevent location spoofing (rapid-change detection)
 
-### 1.3 User deletion completeness (GDPR / app-store compliance)
+### 1.3 User deletion completeness (GDPR / app-store compliance) (#3603)
 
 The user-deletion path drops the row in users-service but left orphans in
 notifications, messages, forums, websocket sessions, and cloud media. This
@@ -2448,11 +2448,10 @@ and the row cannot be re-derived afterwards.
 
 Still open:
 
-- `therr-services/users-service/src/handlers/users.ts:1367` — Delete user
-  media from cloud storage. Greenfield: no `deleteObject` / `DeleteObjectCommand`
-  call exists anywhere in the monorepo, so this needs both an S3 delete path and a
-  decision on how to enumerate a user's media keys (uploads are named from the
-  message text, not from a per-user prefix). Deferred as its own batch
+- `therr-services/users-service/src/handlers/users.ts:1391` — Delete user
+  media from cloud storage. Uploads are stored under `<userId>/`, and `drops.ts`
+  and `shareCheckinMedia.ts` already delete objects. Open decision: photos on
+  spaces that are reassigned to the super admin. Details in the issue
 
 ### 1.4 Auth / billing-email integrity
 
