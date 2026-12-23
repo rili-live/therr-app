@@ -137,6 +137,7 @@ const buildProps = (overrides: any = {}) => ({
     },
     route: { params: {} },
     user: mockUser,
+    refreshSession: jest.fn().mockResolvedValue(undefined),
     updateUser: jest.fn().mockResolvedValue({}),
     updateUserInterests: jest.fn().mockResolvedValue({}),
     ...overrides,
@@ -210,6 +211,45 @@ describe('CreateProfile (onboarding flow)', () => {
                 await Promise.resolve();
             });
             expect(ref.current!.state.stage).toBe('contacts');
+        });
+
+        it('renews the session once the phone is verified, so inviting contacts is allowed right away (#3633)', async () => {
+            const props = buildProps({ route: { params: { stage: 'phone' } } });
+            const { ref } = renderCreateProfile(props);
+            act(() => { ref.current!.onPhoneInputChange('phoneNumber', '+15555555555', true); });
+
+            await act(async () => { await ref.current!.onPhoneVerified('+15555555555'); });
+
+            expect(props.refreshSession).toHaveBeenCalledTimes(1);
+            expect(props.refreshSession.mock.invocationCallOrder[0])
+                .toBeLessThan(props.updateUser.mock.invocationCallOrder[0]);
+            expect(ref.current!.state.stage).toBe('contacts');
+        });
+
+        it('still moves on when the session cannot be renewed', async () => {
+            const { ref } = renderCreateProfile(buildProps({
+                route: { params: { stage: 'phone' } },
+                refreshSession: jest.fn().mockRejectedValue(new Error('offline')),
+            }));
+            act(() => { ref.current!.onPhoneInputChange('phoneNumber', '+15555555555', true); });
+
+            await act(async () => { await ref.current!.onPhoneVerified('+15555555555'); });
+
+            expect(ref.current!.state.stage).toBe('contacts');
+        });
+
+        it('saves the verified number, not the one the profile held before', async () => {
+            // Any other number counts as a phone change on the server, which revokes the verification.
+            const props = buildProps({
+                route: { params: { stage: 'phone' } },
+                user: { ...mockUser, details: { ...mockUser.details, phoneNumber: 'apple-sso' } },
+            });
+            const { ref } = renderCreateProfile(props);
+            act(() => { ref.current!.onPhoneInputChange('phoneNumber', '+15555555555', true); });
+
+            await act(async () => { await ref.current!.onPhoneVerified('+15555555555'); });
+
+            expect(props.updateUser).toHaveBeenCalledWith('user-123', expect.objectContaining({ phoneNumber: '+15555555555' }));
         });
 
         it('starts at the stage the profile checklist hands off', () => {

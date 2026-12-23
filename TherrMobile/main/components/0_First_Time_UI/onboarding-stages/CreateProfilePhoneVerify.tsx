@@ -16,6 +16,8 @@ interface ICreateProfilePhoneVerifyProps {
     isFormDisabled: boolean | undefined;
     onInputChange: Function;
     onSubmit: (() => void) | undefined;
+    /** The code was accepted for this number. Must not reject. */
+    onVerified: (phoneNumber: string) => Promise<void>;
     translate: Function;
     theme: {
         colors: ITherrThemeColors;
@@ -131,8 +133,8 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
     };
 
     onSubmitCode = () => {
-        const { onSubmit, translate, user } = this.props;
-        const { verificationCode } = this.state;
+        const { onVerified, translate, user } = this.props;
+        const { phoneNumber, verificationCode } = this.state;
         this.setState({
             isSubmitting: true,
         });
@@ -142,10 +144,10 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                     userId: user?.details?.id,
                     platform: 'mobile',
                 }).catch((err) => console.log(err));
-                onSubmit && onSubmit();
                 showToast.success({
                     text1: translate('alertTitles.phoneVerifiedSuccess'),
                 });
+                return onVerified(phoneNumber);
             })
             .catch((error) => {
                 if (

@@ -56,6 +56,7 @@ interface IPhoneContactsState {
     contactsNotOnApp: any[];
     filteredContactsOnApp: any[];
     filteredContactsNotOnApp: any[];
+    isSendingInvites: boolean;
     searchInputValue: string;
 }
 
@@ -133,6 +134,7 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
             contactsNotOnApp: notOnApp,
             filteredContactsOnApp: onApp,
             filteredContactsNotOnApp: notOnApp,
+            isSendingInvites: false,
             searchInputValue: '',
         };
 
@@ -268,6 +270,10 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
     sendInvites = (contacts: any[]) => {
         const { user } = this.props;
 
+        // The server takes one request per 5 minutes, so a second tap while the first is
+        // still on its way would only be refused.
+        if (this.state.isSendingInvites) { return; }
+
         const invitableContacts = contacts.filter(isContactInvitable);
 
         if (!invitableContacts.length) {
@@ -294,6 +300,8 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
             shareUrl: buildInviteUrl(locale, user.details.userName),
         });
 
+        this.setState({ isSendingInvites: true });
+
         UserConnectionsService.invite({
             requestingUserId: user.details.id,
             requestingUserEmail: user.details.email,
@@ -314,6 +322,8 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
                 return normalizedContact;
             }),
         }).then(() => {
+            // Only now: a refused invite was never recorded, so the contact stays invitable.
+            this.markContactsInvited(invitees);
             showToast.success({
                 text1: this.translate('pages.phoneContacts.alertTitles.contactInvitesSent'),
                 text2: this.translate('pages.phoneContacts.alertMessages.contactInvitesSent'),
@@ -322,7 +332,9 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
             // The gateway gates bulk invites on MOBILE_VERIFIED, so an account that
             // signed up without verifying a phone gets a 403 here. Swallowing it made
             // the button look dead; the SMS composer below still opens either way.
-            const isPhoneUnverified = error?.response?.status === 403;
+            // The response interceptor rejects with the response body, not the axios error,
+            // so the status is on `statusCode` and `error.response` does not exist (#3633).
+            const isPhoneUnverified = error?.statusCode === 403;
 
             if (isPhoneUnverified) {
                 // The toast used to be the end of the road: it named the problem but the
@@ -342,9 +354,10 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
                 text1: this.translate('pages.phoneContacts.alertTitles.inviteFailed'),
                 text2: this.translate('pages.phoneContacts.alertMessages.inviteFailed'),
             });
+        }).finally(() => {
+            this.setState({ isSendingInvites: false });
         });
 
-        this.markContactsInvited(invitees);
         this.openInviteComposer(invitees, inviteMessage);
     };
 
@@ -416,7 +429,7 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
                     <Button
                         mode="contained"
                         onPress={this.onInviteSelected}
-                        disabled={!selectedCount}
+                        disabled={!selectedCount || this.state.isSendingInvites}
                         style={{ marginTop: 8, alignSelf: 'flex-start' }}
                         labelStyle={{ fontSize: 12 }}
                         compact
@@ -449,7 +462,7 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
                 key={contact.recordID}
                 contactDetails={contact}
                 isCheckable
-                isActionDisabled={contact.isInvited}
+                isActionDisabled={contact.isInvited || this.state.isSendingInvites}
                 onPress={this.onContactPress}
                 onActionPress={() => this.onInvitePress(contact)}
                 theme={this.theme}
