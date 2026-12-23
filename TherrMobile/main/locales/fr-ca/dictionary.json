@@ -3266,7 +3266,15 @@
                 "removeSuccess": "Engagement retiré",
                 "error": "Impossible de mettre à jour ton engagement. Réessaie.",
                 "memberPledge": "S'est engagé·e à donner {amount} à {charity}",
-                "renewNotCarried": "Ton engagement reste avec ce pacte. Ajoute-le de nouveau au nouveau pacte si tu veux le garder."
+                "renewNotCarried": "Ton engagement reste avec ce pacte. Ajoute-le de nouveau au nouveau pacte si tu veux le garder.",
+                "missTitle": "Tu as manqué ta semaine",
+                "missSummary": "Tu t'es engagé·e à donner {amount} à {charity} si tu manquais une semaine. C'est pour la semaine du {date}.",
+                "missPrivacy": "Toi seul·e peux voir ceci. Tes partenaires de pacte le verront une fois que tu auras donné.",
+                "donate": "Donner à {charity}",
+                "honour": "C'est fait, j'ai donné",
+                "honourSuccess": "Merci d'avoir tenu ton engagement",
+                "donateError": "Impossible d'ouvrir la page de don. Réessaie.",
+                "memberHonoured": "A donné {amount} à {charity} pour la semaine du {date}"
             },
             "openPact": {
                 "toggleLabel": "Ouvert au public",

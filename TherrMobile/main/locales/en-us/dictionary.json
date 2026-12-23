@@ -3266,7 +3266,15 @@
                 "removeSuccess": "Pledge removed",
                 "error": "Could not update your pledge. Please try again.",
                 "memberPledge": "Pledged {amount} to {charity}",
-                "renewNotCarried": "Your pledge stays with this pact. Add it again on the new one if you want to keep it."
+                "renewNotCarried": "Your pledge stays with this pact. Add it again on the new one if you want to keep it.",
+                "missTitle": "You missed your week",
+                "missSummary": "You pledged {amount} to {charity} if you missed a week. This is for the week of {date}.",
+                "missPrivacy": "Only you can see this. Your partners see it once you've given.",
+                "donate": "Give to {charity}",
+                "honour": "Done, I gave",
+                "honourSuccess": "Thank you for keeping your pledge",
+                "donateError": "Could not open the donation page. Please try again.",
+                "memberHonoured": "Gave {amount} to {charity} for the week of {date}"
             },
             "openPact": {
                 "toggleLabel": "Open to the public",

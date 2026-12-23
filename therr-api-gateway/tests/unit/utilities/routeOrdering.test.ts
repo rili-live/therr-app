@@ -175,6 +175,7 @@ describe('routeOrdering utility', () => {
             expect(paths).to.include('/users-service/habits/user-habits/:id/archive');
             expect(paths).to.include('/users-service/habits/user-habits/:id/restore');
             expect(paths).to.include('/users-service/habits/user-habits/:id/continue-solo');
+            expect(paths).to.include('/users-service/habits/pacts/:id/pledge/honour');
         });
 
         it('exposes no unreachable routes', () => {

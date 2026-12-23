@@ -294,6 +294,67 @@ describe('habits attribution capture', () => {
             });
         });
 
+        describe('a visitor who came from a friend\'s invite', () => {
+            const TOKEN = '2b1f6a52-6f8e-4d3c-9a43-5d6c0b8b7e11';
+            const INVITE_PARAMS = ['invite', 'invite_token', 'pact'];
+
+            afterEach(() => {
+                window.history.replaceState({}, '', '/');
+            });
+
+            /** The one invite parameter the store link carries for a page, as 'name=value'. */
+            const inviteFor = (url: string): string | null => {
+                window.history.replaceState({}, '', url);
+                const referrer = referrerFor(null);
+                const found = INVITE_PARAMS.filter((name) => referrer?.has(name)).map((name) => `${name}=${referrer?.get(name)}`);
+                expect(found.length).toBeLessThan(2);
+                return found[0] || null;
+            };
+
+            // Regression (#3009): the invite died at the Play Store, so a friend who installed
+            // from an invite link signed up with no connection to the person who asked them.
+            it.each([
+                ['/invite/maya', 'invite=maya'],
+                ['/invite/Maya.R-1/?lang=es&habit=Run', 'invite=Maya.R-1'],
+                ['/es/invite/maya', 'invite=maya'],
+                ['/fr-ca/invite/maya', 'invite=maya'],
+                [`/invite/link/${TOKEN}`, `invite_token=${TOKEN}`],
+                [`/fr/invite/link/${TOKEN}`, `invite_token=${TOKEN}`],
+                [`/claim-pact/${TOKEN}`, `pact=${TOKEN}`],
+                ['/register?invite-code=maya', 'invite=maya'],
+                [`/register?invite-token=${TOKEN}`, `invite_token=${TOKEN}`],
+            ])('carries the invite on %s', (url, expected) => {
+                expect(inviteFor(url)).toBe(expected);
+            });
+
+            it.each([
+                ['/'],
+                ['/invite'],
+                ['/invite/link'],
+                ['/invite/null'],
+                ['/invite/link/not-a-token'],
+                ['/claim-pact/not-a-token'],
+                ['/register?invite-code=%22%3E%3Cscript%3E'],
+                ['/register?invite-code=maya%26utm_source%3Dspoofed'],
+                ['/blog/why-streaks-work?invite-code=maya'],
+            ])('carries none on %s', (url) => {
+                expect(inviteFor(url)).toBeNull();
+            });
+
+            it('goes ahead of the campaign, which stays intact', () => {
+                window.history.replaceState({}, '', '/invite/maya');
+                const referrer = referrerFor({ utmSource: 'reddit', utmCampaign: 'x'.repeat(255), surface: 'habits' });
+
+                expect(referrer?.toString().startsWith('invite=maya&')).toBe(true);
+                expect(referrer?.get('utm_source')).toBe('reddit');
+            });
+
+            it('counts an invite link with a language prefix as an invite', () => {
+                expect(referrerFor({ surface: 'habits', landingPath: '/es/invite/maya' })?.get('utm_campaign')).toBe('web-invite');
+                expect(referrerFor({ surface: 'habits', landingPath: `/fr-ca/claim-pact/${TOKEN}` })?.get('utm_campaign')).toBe('web-pact-invite');
+            });
+        });
+
         it('leaves other apps\' store links and already-decorated links alone', () => {
             expect(referrerFor({ surface: 'habits' }, 'https://play.google.com/store/apps/details?id=com.therr.mobile.Therr'))
                 .toBeNull();

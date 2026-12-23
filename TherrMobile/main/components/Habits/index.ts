@@ -18,6 +18,7 @@ import PactMemberRow from './PactMemberRow';
 import PactOnboardingGuard from './PactOnboardingGuard';
 import PactPreviewOverlay, { HABITS_PRESTAGED_TEMPLATE_ID } from './PactPreviewOverlay';
 import PledgeCard from './PledgeCard';
+import PledgeMissCard from './PledgeMissCard';
 import ReferralRewardCard from './ReferralRewardCard';
 import SavingsAmountInput from './SavingsAmountInput';
 import SavingsProgressCard from './SavingsProgressCard';
@@ -49,6 +50,7 @@ export {
     PactOnboardingGuard,
     PactPreviewOverlay,
     PledgeCard,
+    PledgeMissCard,
     ReferralRewardCard,
     SavingsAmountInput,
     SavingsProgressCard,

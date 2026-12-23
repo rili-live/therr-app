@@ -3266,7 +3266,15 @@
                 "removeSuccess": "Compromiso quitado",
                 "error": "No se pudo actualizar tu compromiso. Inténtalo de nuevo.",
                 "memberPledge": "Se comprometió a donar {amount} a {charity}",
-                "renewNotCarried": "Tu compromiso se queda con este pacto. Añádelo de nuevo en el nuevo si quieres mantenerlo."
+                "renewNotCarried": "Tu compromiso se queda con este pacto. Añádelo de nuevo en el nuevo si quieres mantenerlo.",
+                "missTitle": "No cumpliste tu semana",
+                "missSummary": "Te comprometiste a donar {amount} a {charity} si fallabas una semana. Corresponde a la semana del {date}.",
+                "missPrivacy": "Solo tú puedes ver esto. Tus compañeros de pacto lo ven cuando hayas donado.",
+                "donate": "Donar a {charity}",
+                "honour": "Listo, ya doné",
+                "honourSuccess": "Gracias por cumplir tu compromiso",
+                "donateError": "No se pudo abrir la página de donación. Inténtalo de nuevo.",
+                "memberHonoured": "Donó {amount} a {charity} por la semana del {date}"
             },
             "openPact": {
                 "toggleLabel": "Abierto al público",

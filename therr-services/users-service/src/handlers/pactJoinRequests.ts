@@ -24,6 +24,7 @@ import { activatePactMembership } from './helpers/pactMembership';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
+import { resolveUserDisplayName } from '../utilities/notificationNames';
 
 /**
  * Open pacts: a creator may let people outside their contacts ask to join a pact, and answers each
@@ -209,6 +210,9 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
 
         const habitGoal = await Store.habitGoals.getById(pact.habitGoalId).catch(() => undefined);
         const habitName = habitGoal?.name || '';
+        // The header `userName` is empty for an account with no handle. Left empty when there is no
+        // first name either: both channels then say "Someone" in the creator's own language.
+        const requesterName = userName || await resolveUserDisplayName(userId, '');
 
         // In-app row first: it is what routes the creator to the pact, push or no push. Deferred
         // into the promise because `createNotification` can throw synchronously on a bad brand.
@@ -221,7 +225,7 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
             messageParams: {
                 pactId: id,
                 userId,
-                fromUserName: userName,
+                fromUserName: requesterName,
                 habitName,
             },
         })).catch((err) => {
@@ -235,7 +239,7 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
 
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
             authorization,
-            fromUser: { id: userId, userName },
+            fromUser: { id: userId, userName: requesterName },
             locale,
             toUserId: pact.creatorUserId,
             type: PushNotifications.Types.pactJoinRequested,
@@ -408,6 +412,7 @@ const holdApprovalForCapacity = async (req: any, res: any, {
 
     const habitGoal = await Store.habitGoals.getById(pact.habitGoalId).catch(() => undefined);
     const habitName = habitGoal?.name || '';
+    const approverName = userName || await resolveUserDisplayName(userId);
 
     // The in-app invitation is what routes the requester to Accept, push or no push. Deferred into
     // the promise because `createNotification` can throw synchronously on a bad brand.
@@ -420,7 +425,7 @@ const holdApprovalForCapacity = async (req: any, res: any, {
         messageParams: {
             pactId: pact.id,
             userId,
-            fromUserName: userName,
+            fromUserName: approverName,
             habitName,
         },
     })).catch((err) => {
@@ -437,7 +442,7 @@ const holdApprovalForCapacity = async (req: any, res: any, {
     const reason = capacityDenial.error === 'habit-start-limit-reached' ? 'awaitingCapacityStartLimit' : 'awaitingCapacity';
     sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
         authorization,
-        fromUser: { id: userId, userName },
+        fromUser: { id: userId, userName: approverName },
         locale,
         toUserId: requesterUserId,
         type: PushNotifications.Types.pactJoinApproved,

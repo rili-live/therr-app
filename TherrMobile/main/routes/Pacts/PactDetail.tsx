@@ -1,10 +1,14 @@
 import React from 'react';
-import { View, Text, ScrollView, ActivityIndicator, Pressable } from 'react-native';
+import {
+    View, Text, ScrollView, ActivityIndicator, Linking, Pressable,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
-import { FeatureFlags, PledgeCharityKey } from 'therr-js-utilities/constants';
+import {
+    FeatureFlags, IPledgeMiss, PledgeCharityKey, getPledgeCharity,
+} from 'therr-js-utilities/constants';
 import { HabitActions } from 'therr-react/redux/actions';
 import { PactsService } from 'therr-react/services';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
@@ -13,7 +17,9 @@ import { logAppEvent } from '../../utilities/analyticsEvents';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
 import permissions from '../../utilities/permissionsOrchestrator';
 import isPactInviteAwaitingResponse, { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
-import { canAddPactPledge, canEditPactPledge, getValidPledge } from '../../utilities/pactPledge';
+import {
+    canAddPactPledge, canEditPactPledge, getValidPledge, getValidPledgeMiss,
+} from '../../utilities/pactPledge';
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
 import {
@@ -30,7 +36,8 @@ import Toast from 'react-native-toast-message';
 import translator from '../../utilities/translator';
 import { Button } from '../../components/BaseButton';
 import {
-    AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, SavingsProgressCard,
+    AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, PledgeMissCard,
+    SavingsProgressCard,
 } from '../../components/Habits';
 import HabitGlyph from '../../components/Habits/HabitGlyph';
 import PactTogetherBadge from '../../components/Habits/PactTogetherBadge';
@@ -58,6 +65,7 @@ interface IPactDetailDispatchProps {
     removePactMember: Function;
     setPactPledge: Function;
     removePactPledge: Function;
+    honourPactPledge: Function;
     setPactOpen: Function;
     approvePactJoinRequest: Function;
 }
@@ -129,6 +137,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     removePactMember: HabitActions.removePactMember,
     setPactPledge: HabitActions.setPactPledge,
     removePactPledge: HabitActions.removePactPledge,
+    honourPactPledge: HabitActions.honourPactPledge,
     setPactOpen: HabitActions.setPactOpen,
     approvePactJoinRequest: HabitActions.approvePactJoinRequest,
 }, dispatch);
@@ -861,6 +870,62 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             });
     };
 
+    /** Out to the charity's own page. Opening it proves nothing, so the card stays until answered. */
+    handleDonate = (miss: IPledgeMiss) => {
+        const donateUrl = getPledgeCharity(miss.charityKey)?.donateUrl;
+        if (!donateUrl) {
+            return;
+        }
+
+        logAppEvent('habit_pledge_donate_open', {
+            userId: this.props.user.details?.id,
+            amount: miss.amount,
+            charityKey: miss.charityKey,
+        });
+        Linking.openURL(donateUrl).catch(() => {
+            Toast.show({
+                type: 'error',
+                text1: this.translate('pages.pacts.errorTitle'),
+                text2: this.translate('pages.pacts.pledge.donateError'),
+                visibilityTime: 3000,
+            });
+        });
+    };
+
+    /** "Done, I gave". The reducer clears the card; a repeated tap is harmless on the server. */
+    handleHonourPledge = (miss: IPledgeMiss) => {
+        const { honourPactPledge, route, user } = this.props;
+        const { pactId } = route.params;
+        const userId = user.details?.id;
+
+        this.setState({ isPledgeSaving: true });
+
+        return honourPactPledge(pactId, userId, miss.weekStartDate)
+            .then(() => {
+                logAppEvent('habit_pledge_honour', {
+                    userId,
+                    amount: miss.amount,
+                    charityKey: miss.charityKey,
+                });
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.pledge.honourSuccess'),
+                    visibilityTime: 2500,
+                });
+            })
+            .catch((error: any) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.pledge.error'),
+                    visibilityTime: 3000,
+                });
+            })
+            .finally(() => {
+                this.setState({ isPledgeSaving: false });
+            });
+    };
+
     handleCancelConfirm = () => {
         this.setState({ showConfirmModal: false, confirmAction: null, memberToRemove: null });
     };
@@ -1199,6 +1264,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const isActive = pact?.status === 'active' && !isRenewable;
         const linkableHabitGoalId = pact && this.getLinkableHabitGoalId(pact);
         const currentUserPledge = getValidPledge(currentUserMember);
+        // Shown whatever state the pact is in: a week is often answered after the cycle has ended.
+        const pledgeMiss = getValidPledgeMiss(pact?.myPledgeMiss);
         const canEditPledge = !formerMember && canEditPactPledge(pact, currentUserMember, isRenewable);
         const partnerName = partnerMember?.firstName
             || partnerMember?.userName
@@ -1311,6 +1378,20 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         </View>
 
                         {formerMember && this.renderFormerMemberCard(pact, formerMember)}
+
+                        {/* High on the screen: it is what the `pledgeMissed` push opens this pact for. */}
+                        {pledgeMiss && (
+                            <PledgeMissCard
+                                miss={pledgeMiss}
+                                isSaving={isPledgeSaving}
+                                onDonate={() => this.handleDonate(pledgeMiss)}
+                                onHonour={() => this.handleHonourPledge(pledgeMiss)}
+                                locale={user.settings?.locale}
+                                themeHabits={this.themeHabits}
+                                themeButtons={this.themeButtons}
+                                translate={this.translate}
+                            />
+                        )}
 
                         {!formerMember && this.renderChatCard(pact, isInvitedUser)}
 
