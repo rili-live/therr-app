@@ -39,15 +39,12 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string></string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>about</string>
-		<string>fbapi</string>
-		<string>fb-messenger-api</string>
-		<string>fbauth2</string>
-		<string>fbshareextension</string>
 		<string>comgooglemaps</string>
 		<string>citymapper</string>
 		<string>uber</string>
@@ -64,11 +61,8 @@
 		<string>mapsme</string>
 		<string>osmandmaps</string>
 		<string>gett</string>
-		<string>nmap</string>
 		<string>dgis</string>
 		<string>lftgpas</string>
-		<string>tel</string>
-		<string>telprompt</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
@@ -79,8 +73,6 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSAppleMusicUsageDescription</key>
-	<string>Friends with Habits does not use your media library.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos for your habit check-ins and your profile picture.</string>
 	<key>NSContactsUsageDescription</key>
@@ -97,14 +89,6 @@
 	<string>Friends with Habits does not use motion data.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose photos for your habit check-ins and your profile picture.</string>
-	<key>NSPrivacyAccessedAPICategoryDiskSpace</key>
-	<string>DDA9.1: This permission allows the app to access disk space to prevent memory overuse.</string>
-	<key>NSPrivacyAccessedAPICategoryFileTimestamp</key>
-	<string>DDA9.1: This permission allows the app to access timestamp for displaying a datetime picker.</string>
-	<key>NSPrivacyAccessedAPICategorySystemBootTime</key>
-	<string>DDA9.1: This permission allows the app to access timestamp for scheduling push notifications.</string>
-	<key>NSPrivacyAccessedAPICategoryUserDefaults</key>
-	<string>DDA9.1: This permission allows the app to access timestamp for scheduling push notifications.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>

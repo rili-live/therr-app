@@ -139,7 +139,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-14 | #3223 | H + G | ◐ | mac to verify | IOS-13 | Free tier only on iOS (§ Decisions). Written and tested: app `6d9d0e652` and `6c88daa93`, server `f28d42e82`. Left: look at the upgrade screen and Settings on a simulator |
+| IOS-14 | #3223 | H + G | ☑ | mac | IOS-13 | Free tier only on iOS (§ Decisions). App `6d9d0e652` and `6c88daa93`, server `f28d42e82`. Seen on the iPhone SE simulator 2026-12-22 with the server reporting a store: no price or offer in Settings, the side menu, the weekly recap or the limit screens. StoreKit has no ticket yet |
 | IOS-15 | #3224 | G (+H) | ☐ | account + mac | IOS-17 (Habits half: IOS-11) | App Attest for App Check, so iOS phone sign-in leaves the strict lane |
 | IOS-16 | #3225 | H | ☐ | mac | IOS-13, IOS-17 | WidgetKit widget (post-launch; create the App Group with the App ID in IOS-17) |
 

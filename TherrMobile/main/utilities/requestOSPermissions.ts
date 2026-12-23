@@ -32,6 +32,14 @@ const isLocationPermissionGranted = (permissions) => {
         || permissions[PERMISSIONS.IOS.LOCATION_WHEN_IN_USE] === 'granted';
 };
 
+/**
+ * Whether the map may show the user's own position. On iOS turning the dot on is itself the
+ * request: the system prompt appears as soon as the map mounts, on top of our own disclosure
+ * and before the user has asked for anything (#3228).
+ */
+const canShowOwnLocationOnMap = (permissions): boolean => Platform.OS !== 'ios'
+    || isLocationPermissionGranted(permissions || {});
+
 const requestAndroidPermission = (requestedPermissions: any[], storePermissionsResponse) => PermissionsAndroid.requestMultiple(requestedPermissions)
     .then((grantedPermissions) => {
         storePermissionsResponse(makePermissionsUniform(grantedPermissions));
@@ -118,6 +126,7 @@ const requestOSMapPermissions = (storePermissionsResponse, useFineAccurracy = tr
 };
 
 export {
+    canShowOwnLocationOnMap,
     checkAndroidPermission,
     isLocationPermissionGranted,
     requestOSCameraPermissions,

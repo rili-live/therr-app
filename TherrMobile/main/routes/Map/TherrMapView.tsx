@@ -45,6 +45,7 @@ import { hasUsableCoords, isUsableCoordinate } from '../../utilities/coordinates
 import AreaDisplayCard from '../../components/UserContent/AreaDisplayCard';
 import AreaCreatePromptCard from '../../components/UserContent/AreaCreatePromptCard';
 import { isUserAuthenticated } from '../../utilities/authUtils';
+import { canShowOwnLocationOnMap } from '../../utilities/requestOSPermissions';
 
 const { width: viewPortWidth } = Dimensions.get('window');
 
@@ -1014,7 +1015,7 @@ class TherrMapView extends React.PureComponent<ITherrMapViewProps, ITherrMapView
                     onRegionChange={this.props.onRegionChange}
                     onRegionChangeComplete={this.props.onRegionChangeComplete}
                     onUserLocationChange={this.onUserLocationChange}
-                    showsUserLocation={true}
+                    showsUserLocation={canShowOwnLocationOnMap(this.props.location?.permissions)}
                     showsBuildings={true}
                     showsMyLocationButton={false}
                     showsCompass={false}
