@@ -45,6 +45,13 @@
  * Only weeks the pledge governed from their first day. A pledge set on Wednesday first applies
  * the following Monday; a pact that started mid-week, or a cadence changed mid-week, likewise
  * waits for the next full week. Every miss must be something the member saw coming.
+ *
+ * PAUSED DAYS
+ *
+ * A paused habit asks nothing of its member, so a pause never turns into a miss. The rules are the
+ * streak's own (`countMissedPeriods` in habitCadence.ts): on a daily or fixed-weekday habit a
+ * paused day is simply not required, and the rest of the week still is. A weekly quota or a
+ * weekly amount cannot be split by day, so a week holding a paused day can be kept but never missed.
  */
 
 import {
@@ -86,6 +93,8 @@ export interface IPledgeWeekInput {
     completedDates: Set<string>;
     /** Local dates in the week the pact carried (pact_streak_days). */
     coveredDates: Set<string>;
+    /** Local dates in the week the member had this habit paused (habit_pauses). */
+    excusedDates?: Set<string>;
     /** Sum of the week's recorded amounts on this habit. */
     weekAmount: number;
     /** The member's streak on this habit, or null when none exists. */
@@ -110,11 +119,10 @@ const getPledgeLocalDate = (pledgedAt: string, timeZone: string): string | null 
 /** The dedupe key for one member's pledge verdict on one week. Period-stamped, no clock. */
 export const pledgeMissedDedupeKey = (pactId: string, weekStart: string): string => `pledge-missed:${pactId}:${weekStart}`;
 
-/** Required days of a day-unit cadence (daily or fixed weekdays) that the week left undone. */
-const getUnmetRequiredDays = (cadence: Cadence, weekStart: string, done: Set<string>): string[] => getWeekDates(weekStart)
+/** The days of the week a day-unit cadence (daily or fixed weekdays) asks for. */
+const getRequiredDays = (cadence: Cadence, weekStart: string): string[] => getWeekDates(weekStart)
     .filter((date) => cadence.kind === 'daily'
-        || (cadence.kind === 'weekdays' && cadence.days.includes(getDayOfWeekSundayFirst(date))))
-    .filter((date) => !done.has(date));
+        || (cadence.kind === 'weekdays' && cadence.days.includes(getDayOfWeekSundayFirst(date))));
 
 export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
     const {
@@ -140,13 +148,31 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
         return 'notJudged';
     }
 
+    const excused = input.excusedDates || new Set<string>();
+    const weekHasExcusedDay = getWeekDates(weekStart).some((date) => excused.has(date));
+
     const targetAmount = Number(goal.targetAmount);
     if (goal.isMeasured && Number.isFinite(targetAmount) && targetAmount > 0) {
-        return input.weekAmount >= targetAmount ? 'kept' : 'missed';
+        if (input.weekAmount >= targetAmount) {
+            return 'kept';
+        }
+        return weekHasExcusedDay ? 'notJudged' : 'missed';
     }
 
     const done = new Set<string>([...input.completedDates, ...input.coveredDates]);
     if (isPeriodSatisfied(cadence, weekStart, done)) {
+        return 'kept';
+    }
+
+    if (cadence.kind === 'weeklyQuota' && weekHasExcusedDay) {
+        return 'notJudged';
+    }
+    const required = getRequiredDays(cadence, weekStart).filter((date) => !excused.has(date));
+    if (weekHasExcusedDay && !required.length) {
+        return 'notJudged';
+    }
+    const unmet = required.filter((date) => !done.has(date));
+    if (weekHasExcusedDay && !unmet.length) {
         return 'kept';
     }
 
@@ -188,7 +214,6 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
         .filter((date) => date >= weekStart && date <= weekEnd)
         .sort()
         .pop();
-    const unmet = getUnmetRequiredDays(cadence, weekStart, done);
     const settled = lastCompleted ? unmet.filter((date) => date < lastCompleted) : [];
     const trailing = lastCompleted ? unmet.filter((date) => date > lastCompleted) : unmet;
 

@@ -133,6 +133,7 @@ import {
     MIN_PLEDGE_AMOUNT,
     MAX_PLEDGE_AMOUNT,
     IHabitPledge,
+    IPledgeMiss,
     PledgeInputError,
     getPledgeInputError,
 } from './habitPledges';
@@ -241,6 +242,7 @@ export {
     MIN_PLEDGE_AMOUNT,
     MAX_PLEDGE_AMOUNT,
     IHabitPledge,
+    IPledgeMiss,
     PledgeInputError,
     getPledgeInputError,
     CampaignTypes,

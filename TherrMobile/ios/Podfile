@@ -18,8 +18,6 @@ setup_permissions([
   'LocationAccuracy',
   'LocationAlways',
   'LocationWhenInUse',
-  'MediaLibrary',
-  'Microphone',
   'Notifications',
   'PhotoLibrary',
 ])

@@ -112,4 +112,33 @@ describe('ContentMediaStore', () => {
             );
         });
     });
+
+    describe('getReferencedPathsForDeletion', () => {
+        const createWriteStore = (rowsFor: (sql: string, params: string[]) => { path: string }[] = () => []) => ({
+            read: { query: sinon.stub().rejects(new Error('must not read from the replica')) },
+            write: { query: sinon.stub().callsFake((sql: string, params: string[]) => Promise.resolve({ rows: rowsFor(sql, params) })) },
+        });
+
+        // A path left out of the answer gets deleted, so the overall ceiling must not apply here.
+        it('checks every path past the display ceiling', async () => {
+            const paths = Array.from({ length: MAX_REFERENCE_CHECK_TOTAL + 1 }, (_, i) => `user-1/content/photo_${i}.jpeg`);
+            const target = paths[paths.length - 1];
+            const mockStore = createWriteStore((_sql, params) => (pathsFromParams(params).includes(target) ? [{ path: target }] : []));
+            const store = new ContentMediaStore(mockStore);
+
+            const result = await store.getReferencedPathsForDeletion(paths);
+
+            expect(result).to.deep.equal([target]);
+        });
+
+        it('reads from the write pool, so a lagging replica cannot answer', async () => {
+            const mockStore = createWriteStore();
+            const store = new ContentMediaStore(mockStore);
+
+            await store.getReferencedPathsForDeletion(['a/b.jpeg']);
+
+            expect(mockStore.read.query.called).to.equal(false);
+            expect(mockStore.write.query.callCount).to.equal(REFERENCING_TABLE_COUNT);
+        });
+    });
 });

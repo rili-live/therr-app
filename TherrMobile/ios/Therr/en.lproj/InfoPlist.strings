@@ -1,0 +1,9 @@
+/* Permission prompts. Keep en, es and fr in step, and en in step with Info.plist. */
+"NSCameraUsageDescription" = "Take photos to share in your posts and on your profile.";
+"NSContactsUsageDescription" = "Your contacts are used to find friends who already use Therr and to help you invite others.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "If you turn on background location, Therr can tell you about places and posts near you while the app is closed.";
+"NSLocationAlwaysUsageDescription" = "If you turn on background location, Therr can tell you about places and posts near you while the app is closed.";
+"NSLocationWhenInUseUsageDescription" = "Your location is used to show people, places and events near you, and to add a place to what you post.";
+"NSMicrophoneUsageDescription" = "Therr does not use the microphone.";
+"NSMotionUsageDescription" = "Motion data shows when you start or stop moving, so background location uses less battery.";
+"NSPhotoLibraryUsageDescription" = "Choose photos to share in your posts and on your profile.";

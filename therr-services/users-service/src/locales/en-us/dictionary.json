@@ -71,6 +71,7 @@
             "invalidPledgeAmount": "Pick a whole-dollar pledge between $1 and $500",
             "invalidPledgeCharity": "Pick a charity from the list",
             "pledgeNotAllowed": "Pledges can only be set on a pact that is pending or running",
+            "pledgeMissNotFound": "We couldn't find a missed week to mark as given",
             "invalidOpenFlag": "Choose whether this pact is open to join requests",
             "openCreatorOnly": "Only the person who created this pact can change who can ask to join",
             "openNotAllowed": "Only a pact that is pending or running can be opened to join requests",
@@ -203,7 +204,8 @@
         "dropReceived": "{userName} left you a drop at {placeName}. Go there to open it",
         "dropReceivedNoPlace": "{userName} left you a drop. Go to the spot to open it",
         "dropOpened": "{userName} opened the drop you left at {placeName}",
-        "dropOpenedNoPlace": "{userName} opened the drop you left for them"
+        "dropOpenedNoPlace": "{userName} opened the drop you left for them",
+        "unknownSender": "Someone"
     },
     "invites": {
         "phone": "{name} invited you to {brandName}{brandTagline}. Sign up here to connect: {inviteUrl}",

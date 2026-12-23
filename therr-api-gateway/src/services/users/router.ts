@@ -913,6 +913,10 @@ usersServiceRouter.delete('/habits/pacts/:id/pledge', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
 }));
+usersServiceRouter.put('/habits/pacts/:id/pledge/honour', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
 // HABITS — Open pacts: the creator opens a pact to join requests and answers them; anyone
 // else may ask to join an open one. Bodies are validated in users-service.
 usersServiceRouter.put('/habits/pacts/:id/open', handleServiceRequest({

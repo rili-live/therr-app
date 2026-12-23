@@ -111,7 +111,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | IOS-03 | #3212 | G | ☑ | mac | IOS-01 | Regenerate Pods with the pinned CocoaPods, clean up Podfile and pbxproj (Flipper, configs, `ONLY_ACTIVE_ARCH`, Folly patch). The Xcode 26 RNFB settings are left to IOS-05, which can prove them with a build |
 | IOS-04 | #3213 | G | ☑ | mac | IOS-01 | `RCTReactNativeFactory` AppDelegate; BootSplash moved to `customizeRootView`. Universal links confirmed in IOS-07 |
 | IOS-05 | #3214 | G | ☑ | mac | IOS-01, IOS-03, IOS-04 | First green Debug simulator build; record every fix in § Build log |
-| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one open failure is #3409 |
+| IOS-06 | #3215 | G | ☑ | mac | IOS-05 | Simulator smoke test on iPhone 17 and iPhone SE. Results in § Simulator smoke test; the one failure, #3409, is fixed in code and needs a re-test |
 | IOS-07 | #3216 | G | ☑ | mac + human (Google and Apple sign-in) | IOS-05 | Debug entitlements; explicit Google web and iOS clients; links that start the app. Google and Apple sign-in completed on the simulator against the local API, and Google against prod with a Release build (2026-12-14) |
 
 ### Phase 1b: device and push
@@ -149,7 +149,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 |---|---|---|---|---|---|---|
 | IOS-17 | #3226 | n/a | ☐ | account (human) | — | Membership, App IDs and capabilities, APNs key into both Firebase projects, ASC API key |
 | IOS-18 | #3227 | G (+H) | ☐ | any to write; account to run + decision | IOS-17 | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
-| IOS-19 | #3228 | G + H | ☐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
+| IOS-19 | #3228 | G + H | ◐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
 | IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
 
 ### Dependencies
@@ -242,6 +242,7 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-16 | Habits app identity | None | The bundle id, version and localized permission texts (`ios/Therr/{en,es,fr}.lproj/InfoPlist.strings`) were added with the `xcodeproj` gem (`bundle exec ruby`), which rewrites `project.pbxproj` with no unrelated changes. `PRODUCT_NAME` stays `Therr`: it names the binary and the Swift module, and users never see it | IOS-11 |
 | 2026-12-22 | Habits Debug build | None | Built first time after `npm install` and `pod install` on the niche branch, with no native fix and no lockfile change | IOS-13 |
 | 2026-12-22 | Local backend: `users-service` container | None in the app; a proof photo was saved as hidden from the pact | The container's webpack watcher had been killed on 2026-12-10 while the service kept serving that build. If the app and the backend disagree, compare the date of `build/server.js` first. `npm run build:dev` in the service rebuilds it and nodemon restarts it | IOS-13 |
+| 2026-12-22 | Both apps, Debug build | None | Therr without LogRocket, Habits also without background fetch: `ios: null` in `react-native.config.js`, then `pod install`. A library left out this way must not be imported on iOS if it touches its native half at import | IOS-19 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -255,7 +256,7 @@ stack. Fixes are in `25a494a24` and `a3392749e` unless noted. IOS-13 repeats thi
 | Keyboard | pass after fixes | Action sheets opened behind the keyboard. Login and register hid the next field and the button. DM and thought reply were fine |
 | Dialogs and overlays | pass after fixes | Launch prompts stacked; the EULA opened at launch and again after every sign-in, but not when creating; empty panel under dialogs; disclosure text was black on dark and retro |
 | Map | pass | Tiles, clusters, user location and "Search this area" |
-| Permissions | **fail: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing leads to Settings, and choosing an existing photo asks for the camera |
+| Permissions | **re-test: #3409** | The prompts all work: location while using, then always; camera, photos, contacts, notifications. After a denial nothing led to Settings, and choosing an existing photo asked for the camera. Fixed in code 2026-12-22 from a Linux session, so not yet seen on a simulator |
 | Media | pass after fixes | Photo library and cropper work; YouTube previews needed the upgrade above. The `UserMedia` webview is not imported anywhere, so there was nothing to test |
 | Sound and haptics | pass | Every `rewardFeedback.ts` entry point runs without a crash. Real output is IOS-08 |
 | Android-only modules | pass | No-ops |
@@ -299,6 +300,29 @@ Not covered: claiming a pact from a link, which needs universal links. `ClaimPac
 the app claims in `Layout.tsx`. Habits has no local reminders to test: they are server pushes, so
 they belong to IOS-09.
 
+## App Review audit (IOS-19, 2026-12-22)
+
+What each line of the ticket's checklist came to, checked against the built apps.
+
+| Item | Therr (`general`) | Habits (`niche/HABITS-general`) |
+|---|---|---|
+| Privacy keys in Info.plist | Removed; they did nothing there | Same |
+| `PrivacyInfo.xcprivacy` | `NSPrivacyTracking` = false added. `pod install` merges the pods' reasons into this file, so don't trim them by hand | Same |
+| Background modes | `location` stays: "background location" in Settings uses it. Explain it in the review notes | Push notifications only. Background fetch is left out of the iOS app (`react-native.config.js`); nothing used it |
+| Usage strings | Rewritten to say why, and localized (`ios/Therr/{en,es,fr}.lproj`) | Already done in IOS-11 |
+| Apple Music | Removed, with the `MediaLibrary` permission handler that needed it | Same |
+| Microphone | Stays and says it isn't used: `react-native-audio-api` links the recording API, and Apple rejects an upload that links it with no string | Same |
+| Motion | Stays: background location uses it | Stays and says it isn't used: Reanimated links CoreMotion |
+| Location | The map now waits for permission before showing the person's dot. Turning the dot on was itself the request, so the system prompt covered our disclosure | Strings stay, Always included, and say it isn't used. `react-native-geolocation-service` throws at import without its native half, and it links the Always request |
+| Session recording | Off on iOS (§ Decisions) | Same |
+| Query schemes | 26 → 18, the map apps `react-native-map-link` looks for | None: Habits has no maps |
+| Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos go too, except ones a surviving space or group still uses (#3603). In production this needs the buckets' 2-year retention policy removed first (`WORK_IN_PROGRESS.md` § Account deletion removes uploaded photos) | Same |
+| Sign in with Apple | On sign-in and sign-up | Same screens, not gated by brand |
+| Paid features | IOS-14 | IOS-14 |
+| iPad | Stays, unchanged. If Therr was ever released with iPad support, Apple won't accept dropping it | iPhone only (§ Decisions) |
+| Export compliance | `ITSAppUsesNonExemptEncryption` = false | Same |
+| Archive → Validate | Not run: it needs the Apple membership (IOS-17) | Same |
+
 ## Decisions
 
 Record each decision with its date and the reason, as the tickets resolve them.
@@ -316,6 +340,8 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | (recommended EAS) | | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
+| Session recording on iOS | Off. LogRocket recorded release builds with no consent and no visible indicator, which guideline 2.5.14 requires. Its pod is left out of the iOS app; Android still records | 2026-12-22 | IOS-19 |
+| Habits on iPad | iPhone only. iPad owners can still run it in a phone-sized window. iPad can be added later, but Apple does not allow removing it once released | 2026-12-22 | IOS-19 |
 | Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |
 
 ## Related

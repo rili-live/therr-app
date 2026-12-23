@@ -98,6 +98,12 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Account deletion removes uploaded photos (added 2026-12-22, #3603)
+
+- [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
+- [x] (2026-12-22) The production storage credentials can list and delete: the secret holds `therr-cloud-storage`, which has `roles/storage.objectAdmin`.
+- [ ] After users-service, maps-service and messages-service deploy, delete a throwaway production account that has a profile photo and a moment photo. Check that `gcloud storage ls 'gs://therr-public-user-data/<userId>/**'` finds nothing, and that users-service logs no `Failed to delete user media` or `Failed to list user media`.
+
 ## Open-pact approval held for capacity (2026-12-18)
 
 - [ ] After users-service and push-notifications-service deploy: on a handset with Friends with Habits, approve a join request from a free account at its habit limit. Check the requester gets the "You're approved — one step left" push in the Habits app (not Therr), sees the pact under invites, gets the paywall on Accept, and joins with the same Accept after archiving a habit. Check the creator sees the requester as invited.
@@ -191,7 +197,7 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 
 - [ ] After the users-service deploy, confirm migration `20261121000001_main.drops.js` ran (`main.drops` exists). New table, read by neither automator.
 - [ ] Confirm the users-service pod has `IMAGE_KIT_URL_PRIVATE` (added to `k8s/prod/users-service-deployment.yaml`). Without it an opened drop's photo comes back with `mediaUrl: null` — the drop still opens, the picture just never shows.
-- [ ] (2026-11-22, /quality-peer-review) Confirm the users-service storage credentials (`MAPS_SERVICE_GOOGLE_CREDENTIALS_BASE64`) can delete objects in `therr-private-user-data` (`storage.objects.delete`). Without it, deleting a drop logs "Error while deleting a deleted drop's photo" and leaves the photo behind — the drop itself still deletes.
+- [x] (2026-12-22) The users-service storage credentials can delete objects in `therr-private-user-data`. The bucket's retention policy still blocks it until rili-live/therr-infra-terraform#17 is merged; see § Account deletion removes uploaded photos.
 - [ ] Mirror `main.drops` into therr-messaging-automator's `src/store/brandScoped.ts` (CLAUDE.md § Sibling Repos rule 2), even though it does not read the table today.
 - [ ] On `niche/TEEM-general`, set `ENABLE_DROPS: false` in that brand's feature-flag overrides when `general` is next merged down — `general`'s env-config turns it on. (HABITS done 2026-11-24 in the general merge-down, ab9aae5b3.)
 - [ ] On two Therr handsets that are connected to each other: leave a drop with a photo, confirm the recipient's `dropReceived` push lands in the **Therr** app and its tap opens the drop locked, walk to the spot and open it, and confirm the sender's `dropOpened` push and that "Let them know" unticked sends nothing. Check the screens in light, dark and retro themes.
@@ -751,6 +757,10 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   ready to ship.** It lapsed; the team still exists (checked 2026-12-14). Friends with Habits is
   the reason to renew. After renewing, check whether App Store listing `id1569988763` survived.
   On-device testing, real push, App Attest, TestFlight and the store all wait on it. → IOS-17 (#3226)
+- [ ] **Re-test denied permissions on an iPhone simulator, and on one Android phone** (added
+  2026-12-22, #3409). Deny the camera, then add a photo to a moment: choosing an existing photo
+  must work with no camera prompt, and the camera must show a message that opens Settings. Do the
+  same with contacts (Connect → sync) and location (the map's recenter button).
 - [ ] **Back up the Therr iOS Firebase plist in the password manager**
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
@@ -1230,6 +1240,27 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #2990) **First charity pledge read-out, then again after 6-8 weeks of pledges.** Run
+  `npm run report:retention -- --env-file <path>` (a local script, no deploy) and read sections 12 and 13. Post them on
+  #2990. Section 13 says "Skipped" until `20261222000001_habits.pledge_misses` has run. The rule in § 2.8 is to stop at
+  Phase A if pledged habits do not keep people longer, so #2991 waits on this. With under about 20 `d30_eligible`
+  pledged habits, treat the numbers as too small to decide on. The SQL was checked on a hand-counted local fixture,
+  not on production.
+- [ ] (2026-12-22, /work-plan #2990) **After users-service deploys, confirm missed pledge weeks are recorded.**
+  `20261222000001_habits.pledge_misses` runs with the deploy. After the next Monday digest, the
+  `pledgeVerdicts` attribute on the digest's completion log should show `pledgeMissesRecorded` equal to
+  `pledgeMissesQueued` plus `pledgeMissesMutedByPreference`, with `pledgeErrors` at 0. Do not cut a Habits release with the miss card before this is on `main`.
+- [ ] (2026-12-22, /work-plan #2990) **Try the missed-pledge card on a handset before the Habits release that carries
+  it (#3615).** For an account with an unanswered `habits.pledge_misses` row: tap the push (it opens the pact), tap
+  the donate button (the charity's page opens), tap "Done, I gave" (the card goes away), then check that the
+  partner's phone shows the "Gave ..." line. Only unit tests cover this so far.
+- [ ] (2026-12-22, /work-plan #3009) **After client-web deploys and a Friends with Habits release carries the app
+  half, install from an invite.** On an Android phone that has never had the app, open
+  `https://habits.therr.com/invite/<a test account's username>`, tap the Google Play button, install and open the
+  app from Play. It should open sign-up with the invite code filled in, and the new account should be connected to
+  the inviter. Install referrers only exist for a real Play install, so a sideloaded build cannot show this. Ship
+  the app release first if you can: an older app saves the whole referrer, including a magic link's token, in
+  `main."userAcquisition"."referrer"`; the new one leaves those tokens out.
 - [ ] (2026-12-22, /work-plan) **After websocket-service deploys, check direct messages on two
   handsets with Friends with Habits.** (a) Both open the thread from the pact's message button and
   send: each message appears on the other phone without leaving the screen. (b) With both
@@ -2428,7 +2459,7 @@ Still open in this area:
 - `therr-api-gateway/src/services/maps/router.ts:144` — Backend logic to
   prevent location spoofing (rapid-change detection)
 
-### 1.3 User deletion completeness (GDPR / app-store compliance)
+### 1.3 User deletion completeness (GDPR / app-store compliance) (#3603)
 
 The user-deletion path drops the row in users-service but left orphans in
 notifications, messages, forums, websocket sessions, and cloud media. This
@@ -2446,13 +2477,17 @@ brand under which the rows should survive. The fan-out moved from `Promise.all` 
 deleted user id, since one unreachable service must not cancel erasure at the rest
 and the row cannot be re-derived afterwards.
 
-Still open:
+Closed 2026-12-22 (#3603): `deleteUserMedia` in users-service now deletes everything under
+`<userId>/` in both buckets once the fan-out has finished. Files that a surviving space or
+group still uses are kept (user decision), wherever that space came from: 165 photos on
+production spaces sit under someone other than the owner. It asks maps-service and
+messages-service (`POST /media/referenced-paths`) and deletes nothing if either cannot
+answer. Events are now deleted with the account, like moments; before, they stayed behind
+under the deleted id. Checked against production on 2026-12-22: every path on a moment,
+event, space, profile, proof or thought starts with a user id.
 
-- `therr-services/users-service/src/handlers/users.ts:1367` — Delete user
-  media from cloud storage. Greenfield: no `deleteObject` / `DeleteObjectCommand`
-  call exists anywhere in the monorepo, so this needs both an S3 delete path and a
-  decision on how to enumerate a user's media keys (uploads are named from the
-  message text, not from a per-user prefix). Deferred as its own batch
+**Not effective until the buckets allow it.** See § Account deletion removes uploaded
+photos under Manual Operational Follow-ups.
 
 ### 1.4 Auth / billing-email integrity
 
@@ -3406,19 +3441,39 @@ The rules are in `utilities/pledgeVerdict.ts` and pinned by `tests/unit/pledgeVe
 - Pact-carried days count as done, as they do for the streak.
 - A week that a freeze saved, or will save at the next check-in, is `covered` and never
   notifies.
+- A paused day is not required (added 2026-12-23), so a pause never becomes a miss. A weekly quota or
+  amount in a week holding a paused day can be kept but not missed, as for the streak.
 
 Still open (#2990):
 
-- **"Done, I gave" + the partner view.** The server needs a way to record it, most likely a
-  `pledge_honoured` pact activity. Nothing records a miss's outcome yet.
-- **The miss card, and routing the `pledgeMissed` tap to the pact** (mobile, on
-  `niche/HABITS-general`). Build it with the "Done, I gave" record above. Today the push has no
-  `clickAction`, so a tap opens the app, which is safe on every installed build. Add the
-  `clickAction` only in the same release that declares its intent action.
 - **The analytics in the "Measure" list below.** The client now fires `habit_pledge_set`,
-  `habit_pledge_update` and `habit_pledge_remove`. Adoption can also be read from
-  `habits.pact_members."pledge"`. D30 retention and the hit rate for pledged vs unpledged
-  habits, and the honour rate, still need a report.
+  `habit_pledge_update` and `habit_pledge_remove`, and #3615 adds `habit_pledge_donate_open` and
+  `habit_pledge_honour`. Adoption can also be read from
+  `habits.pact_members."pledge"`, and the honour rate from `habits.pledge_misses` (rows with
+  `"honouredAt"` over all rows). D30 retention and the hit rate for pledged vs unpledged habits
+  still need a report.
+
+**Miss card, app half: PR #3615 into `niche/HABITS-general`, 2026-12-22 (/work-plan).**
+`PledgeMissCard` on `PactDetail`, the "Gave ..." line on a partner's `PactMemberRow`, and a
+`pledgeMissed` case in `Layout.tsx` that opens the pact. The push needs no `clickAction`: it already
+carries `pactId` and `type`, and a display push without one routes by type. Leave it without one,
+because a `clickAction` that an installed build does not declare turns the tap into a no-op.
+
+**Missed weeks are recorded, 2026-12-22 (/work-plan), server half.** The verdict writes each miss
+to `habits.pledge_misses`, with the amount and charity as they stood that week, whether or not the
+member has pushes on. `PUT /habits/pacts/:id/pledge/honour` (`{ weekStartDate }`) records "Done, I
+gave". `GET /habits/pacts/:id` returns the viewer's own unanswered miss as `myPledgeMiss` and each
+member's latest answered one as `honouredPledge`, for weeks that started in the last 28 days. Two decisions:
+
+- **A table, not a `pledge_honoured` pact activity.** One row per member per week makes a second
+  digest run and a repeated tap harmless, and any pact member can write any activity through the API.
+- **Partners see a kept promise, never an unkept one.** A partner's unanswered miss is left out of
+  the response, so no client can show it.
+
+**Pledged vs unpledged report, 2026-12-23 (/work-plan).** `npm run report:retention` sections 12 and 13
+cover the "Measure" list below: share of pact habits with a pledge, day-30 retention and weekly hit rate
+for both groups, and the honour rate. What is left is the read-out (§ Skill-generated items). People
+choose to pledge, so read a gap between the groups as a hint, not as proof.
 
 **Pledge picker shipped on `niche/HABITS-general` 2026-09-29 (/work-plan).** The client calls
 are `PactsService.setPledge` and `removePledge` in `therr-react`, on `general`. The mobile side
@@ -3956,9 +4011,6 @@ post-onboarding feel is the sum of them.
 - `TherrMobile/main/routes/Login/LoginForm.tsx:133`,
   `routes/Register/RegisterForm.tsx:294` — RMOBILE-26: UI alert for
   registration failures
-- `TherrMobile/main/routes/Areas/Nearby/NearbyWrapper.tsx:505, 532, 571`,
-  `routes/Map/index.tsx:1087, 1172` — Display modal/instructions for
-  enabling location after `never_ask_again`
 - `TherrMobile/main/components/Input/HeaderSearchUsersInput.tsx:95` — Red
   dot to show filters enabled (blocked: user-search has no filter UI yet)
 - `TherrMobile/main/components/UserContent/UserImage.tsx:33` — Image

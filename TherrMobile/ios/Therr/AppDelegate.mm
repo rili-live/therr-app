@@ -9,7 +9,11 @@
 #import <Firebase.h>
 #import <GoogleMaps/GoogleMaps.h>
 #import <RNCConfig.h>
+// Not linked in every brand's app (react-native.config.js).
+#if __has_include(<TSBackgroundFetch/TSBackgroundFetch.h>)
 #import <TSBackgroundFetch/TSBackgroundFetch.h>
+#define HAS_BACKGROUND_FETCH 1
+#endif
 #import "RNBootSplash.h"
 
 @interface ReactNativeDelegate : RCTDefaultReactNativeFactoryDelegate
@@ -66,8 +70,10 @@
 #endif
   [GMSServices provideAPIKey:googleMapsApiKey];
 
+#ifdef HAS_BACKGROUND_FETCH
   // [REQUIRED] Register BackgroundFetch
   [[TSBackgroundFetch sharedInstance] didFinishLaunching];
+#endif
 
   self.reactNativeDelegate = [ReactNativeDelegate new];
   self.reactNativeDelegate.dependencyProvider = [RCTAppDependencyProvider new];
