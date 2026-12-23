@@ -32,7 +32,7 @@ const createConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
             'socket.id': socket.id,
         },
     });
-    redisSessions.getUserById(data.connection.acceptingUserId).then((response) => {
+    return redisSessions.getUserById(data.connection.acceptingUserId).then((response) => {
         const socketId = response?.socketId;
         if (socketId) {
             const connection = { ...data.connection };
@@ -193,7 +193,7 @@ const loadActiveConnections = (socket: socketio.Socket, data: any, decodedAuthen
             return connection.users.find((user) => user.id === contextUserId);
         });
 
-    redisSessions.getUsersByIds(users).then((cachedActiveUsers) => {
+    return redisSessions.getUsersByIds(users).then((cachedActiveUsers) => {
         const activeUsers: any[] = [];
         users.forEach((u) => {
             const mappedMatch = cachedActiveUsers.find((activeUser) => activeUser.id === u.id);
