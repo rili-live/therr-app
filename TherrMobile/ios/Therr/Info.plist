@@ -49,15 +49,12 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSApplicationCategoryType</key>
 	<string></string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>about</string>
-		<string>fbapi</string>
-		<string>fb-messenger-api</string>
-		<string>fbauth2</string>
-		<string>fbshareextension</string>
 		<string>comgooglemaps</string>
 		<string>citymapper</string>
 		<string>uber</string>
@@ -74,11 +71,8 @@
 		<string>mapsme</string>
 		<string>osmandmaps</string>
 		<string>gett</string>
-		<string>nmap</string>
 		<string>dgis</string>
 		<string>lftgpas</string>
-		<string>tel</string>
-		<string>telprompt</string>
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
@@ -89,32 +83,22 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSAppleMusicUsageDescription</key>
-	<string>This permission allows the user to access and share audio files from their library to the social space of the app.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Camera usage is needed for taking photos of various locations and sharing with social connections.</string>
+	<string>Take photos to share in your posts and on your profile.</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Contact permissions are need to fetch a list of contacts, allowing users to invite friends to the app.</string>
+	<string>Your contacts are used to find friends who already use Therr and to help you invite others.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>This allows querying the user's current location to find nearby content shared by a user's connections</string>
+	<string>If you turn on background location, Therr can tell you about places and posts near you while the app is closed.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
-	<string>This allows querying the user's current location to find nearby content shared by a user's connections</string>
+	<string>If you turn on background location, Therr can tell you about places and posts near you while the app is closed.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Location is used to allow content sharing and activation while a user is traveling. Other users can discover content by proximity.</string>
+	<string>Your location is used to show people, places and events near you, and to add a place to what you post.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Microphone usage is needed for recording audio in various locations and sharing with social connections.</string>
+	<string>Therr does not use the microphone.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Motion updates help increase battery efficiency by toggling between location services when movement is detected</string>
+	<string>Motion data shows when you start or stop moving, so background location uses less battery.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>This permission allows the user to access and share photos from their library to the social space of the app.</string>
-	<key>NSPrivacyAccessedAPICategoryDiskSpace</key>
-	<string>DDA9.1: This permission allows the app to access disk space to prevent memory overuse.</string>
-	<key>NSPrivacyAccessedAPICategoryFileTimestamp</key>
-	<string>DDA9.1: This permission allows the app to access timestamp for displaying a datetime picker.</string>
-	<key>NSPrivacyAccessedAPICategorySystemBootTime</key>
-	<string>DDA9.1: This permission allows the app to access timestamp for scheduling push notifications.</string>
-	<key>NSPrivacyAccessedAPICategoryUserDefaults</key>
-	<string>DDA9.1: This permission allows the app to access timestamp for scheduling push notifications.</string>
+	<string>Choose photos to share in your posts and on your profile.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>

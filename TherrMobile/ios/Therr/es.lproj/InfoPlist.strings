@@ -1,0 +1,9 @@
+/* Permission prompts. Keep en, es and fr in step, and en in step with Info.plist. */
+"NSCameraUsageDescription" = "Toma fotos para compartir en tus publicaciones y en tu perfil.";
+"NSContactsUsageDescription" = "Tus contactos se usan para encontrar amigos que ya usan Therr y para ayudarte a invitar a otros.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Si activas la ubicación en segundo plano, Therr puede avisarte de lugares y publicaciones cerca de ti con la app cerrada.";
+"NSLocationAlwaysUsageDescription" = "Si activas la ubicación en segundo plano, Therr puede avisarte de lugares y publicaciones cerca de ti con la app cerrada.";
+"NSLocationWhenInUseUsageDescription" = "Tu ubicación se usa para mostrarte personas, lugares y eventos cerca de ti, y para añadir un lugar a lo que publicas.";
+"NSMicrophoneUsageDescription" = "Therr no usa el micrófono.";
+"NSMotionUsageDescription" = "Los datos de movimiento indican cuándo empiezas o dejas de moverte, para que la ubicación en segundo plano gaste menos batería.";
+"NSPhotoLibraryUsageDescription" = "Elige fotos para compartir en tus publicaciones y en tu perfil.";

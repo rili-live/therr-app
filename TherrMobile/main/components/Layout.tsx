@@ -27,7 +27,6 @@ import {
     registerDeviceForRemoteMessages,
     AuthorizationStatus,
 } from '@react-native-firebase/messaging';
-import LogRocket from '@logrocket/react-native';
 import SplashScreen from 'react-native-bootsplash';
 import notifee, { Event, EventType } from '@notifee/react-native';
 import DeviceInfo from 'react-native-device-info';
@@ -90,6 +89,7 @@ import {
 } from '../utilities/appUpdatePrompt';
 import { openSupportEmail } from '../utilities/supportContact';
 import { reportPushOpen } from '../utilities/pushOpenTracking';
+import { identifySessionUser } from '../utilities/sessionRecording';
 import { getIntentNavigation } from '../utilities/intentNavigation';
 import { navigationRef, RootNavigation } from './RootNavigation';
 import PlatformNativeEventEmitter from '../PlatformNativeEventEmitter';
@@ -422,14 +422,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
                 if (user.details?.id) {
                     setCrashlyticsUserId(getCrashlytics(), user.details?.id?.toString());
-                    if (!__DEV__) {
-                        LogRocket.identify(user.details?.id, {
-                            name: `${user.details?.firstName} ${user.details?.lastName}`,
-                            email: user.details?.email,
-
-                            // Add your own custom user variables here, ie:
-                        });
-                    }
+                    identifySessionUser(user.details);
                 }
 
                 if (targetRouteView) {
@@ -474,7 +467,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                             });
                         });
                 } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS]).then((statuses) => {
+                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
                         updateLocationPermissions(statuses);
                     });
                 }
