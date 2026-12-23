@@ -16,6 +16,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import hbs from 'hbs';
+import { buildHabitsAuthViewContext } from '../utilities/habitsAuth';
 
 const VIEW_PATH = path.join(__dirname, '../views/habits/logout.hbs');
 const PARTIALS_DIR = path.join(__dirname, '../views/partials');
@@ -31,8 +32,7 @@ beforeAll((done) => {
 const API_BASE = 'https://api.test.therr.com/v1';
 
 const renderLogoutView = (): string => hbs.handlebars.compile(fs.readFileSync(VIEW_PATH, 'utf8'))({
-    title: 'Sign out — Friends with Habits',
-    description: 'description',
+    ...buildHabitsAuthViewContext('logout', 'en-us'),
     canonicalUrl: 'https://habits.therr.com/logout',
     apiBaseJson: JSON.stringify(API_BASE),
 });

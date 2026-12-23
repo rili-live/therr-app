@@ -20,6 +20,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import hbs from 'hbs';
+import { ErrorCodes } from 'therr-js-utilities/constants';
+import { buildHabitsAuthViewContext } from '../utilities/habitsAuth';
+import { HabitsLandingLocale } from '../utilities/habitsLanding';
 
 const VIEW_PATH = path.join(__dirname, '../views/habits/register.hbs');
 const LANDING_PATH = path.join(__dirname, '../views/habits/landing.hbs');
@@ -33,10 +36,9 @@ beforeAll((done) => {
     hbs.registerPartials(PARTIALS_DIR, () => done());
 });
 
-const mountAndRun = (): void => {
+const mountAndRun = (locale: HabitsLandingLocale = 'en-us'): void => {
     const rendered = hbs.handlebars.compile(fs.readFileSync(VIEW_PATH, 'utf8'))({
-        title: 'Create your account — Friends with Habits',
-        description: 'description',
+        ...buildHabitsAuthViewContext('register', locale),
         canonicalUrl: 'https://habits.therr.com/register',
         apiBaseJson: JSON.stringify(API_BASE),
     });
@@ -215,6 +217,64 @@ describe('habits register page', () => {
         });
     });
 
+    describe('in Spanish and French (#3622)', () => {
+        afterEach(() => window.history.replaceState({}, '', '/'));
+
+        const text = (id: string) => document.getElementById(id)?.textContent;
+
+        it('registers in the page language, so the emails and pushes that follow use it too', async () => {
+            mountAndRun('es');
+            fillForm();
+            submit();
+            await flushPromises();
+
+            expect(fetchMock.mock.calls[0][1].headers['x-localecode']).toBe('es');
+            expect(lastRequestBody(fetchMock).settingsLocale).toBe('es');
+            expect(text('signup-done-text')).toContain('Cuenta creada.');
+            expect(document.getElementById('challenge-signin-link')?.getAttribute('href'))
+                .toBe('/login?email=streakqueen%40example.com&returnTo=%2Fapp&lang=es');
+        });
+
+        it('keeps the language through a challenge sign-up', async () => {
+            window.history.replaceState({}, '', '/register?challenge=AbCdEf123456&lang=fr');
+            mountAndRun('fr-ca');
+            fillForm();
+            submit();
+            await flushPromises();
+
+            expect(text('signup-done-text')).toContain('rejoindre le défi');
+            const link = new URL(
+                document.getElementById('challenge-signin-link')?.getAttribute('href') as string,
+                'https://habits.therr.com',
+            );
+            expect(link.searchParams.get('returnTo')).toBe('/c/AbCdEf123456?lang=fr');
+            expect(link.searchParams.get('lang')).toBe('fr');
+        });
+
+        it('names the guide template as the app does in that language', async () => {
+            window.history.replaceState({}, '', '/register?template=meditate&days=30&lang=es');
+            mountAndRun('es');
+            expect(text('signup-lede')).toContain('toca Nuevo pacto, elige “Meditación”');
+        });
+
+        it('translates the duplicate-account error, which the API only sends in English', async () => {
+            fetchMock.mockResolvedValueOnce({
+                ok: false,
+                json: () => Promise.resolve({
+                    errorCode: ErrorCodes.USER_EXISTS,
+                    message: 'Username and e-mail must be unique. A user already exists.',
+                }),
+            });
+            mountAndRun('es');
+            fillForm();
+            submit();
+            await flushPromises();
+
+            expect(text('signup-error')).toBe('Ese correo ya tiene una cuenta. Inicia sesión.');
+            expect(text('signup-submit')).toBe('Crear cuenta');
+        });
+    });
+
     describe('client-side gates', () => {
         it.each([
             ['mismatched passwords', { repeatPassword: 'something-else' }],
@@ -313,6 +373,18 @@ describe('signing up from a pact link (#3009)', () => {
         // The web app is what redeems it, so sign-in has to end there.
         expect(document.getElementById('challenge-signin-link')?.getAttribute('href')).toContain('returnTo=%2Fapp');
     });
+
+    it('says it in the page language, and keeps that language through sign-in', async () => {
+        (window as any).fetch = jest.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'u1' }) }));
+        localStorage.setItem('habitsPendingPact', JSON.stringify({ token: 't', at: Date.now() }));
+        mountAndRun('es');
+        fillForm();
+        submit();
+        await flushPromises();
+
+        expect(document.getElementById('signup-done-text')?.textContent).toContain('unirte al pacto');
+        expect(document.getElementById('challenge-signin-link')?.getAttribute('href')).toContain('returnTo=%2Fapp&lang=es');
+    });
 });
 
 describe('the route and the path to it', () => {
@@ -335,7 +407,7 @@ describe('the route and the path to it', () => {
     });
 
     it('is reachable from the landing page, or no ad click can ever reach it', () => {
-        expect(landing).toContain('href="/register"');
+        expect(landing).toContain('id="hero-register-cta" href="{{registerHref}}"');
     });
 
     it('stays out of the sitemap, being noindex', () => {

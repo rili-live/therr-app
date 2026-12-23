@@ -99,6 +99,17 @@ const getLocaleConfig = (locale: HabitsLandingLocale): IHabitsLandingLocaleConfi
 
 export const getHabitsLandingLocaleConfig = getLocaleConfig;
 
+/**
+ * `path` with this page's language on it, for links into /register and /login, whose URLs carry no
+ * language of their own. English adds nothing: it is those pages' last resort, and the bare URL is
+ * what ads and emails already use.
+ */
+export const withHabitsLang = (path: string, locale: HabitsLandingLocale): string => (
+    locale === DEFAULT_LOCALE_CONFIG.locale
+        ? path
+        : `${path}${path.includes('?') ? '&' : '?'}lang=${getLocaleConfig(locale).code}`
+);
+
 /** The locale a `?lang=` value or cookie code names ('en' | 'es' | 'fr'), or null. */
 export const getHabitsLandingLocaleByCode = (code: string | null | undefined): HabitsLandingLocale | null => {
     const config = getLocaleConfigByCode(code);
@@ -147,6 +158,11 @@ const safeDecodeURIComponent = (value: string): string | null => {
         return null;
     }
 };
+
+/** The Set-Cookie value that remembers a visitor's language. */
+export const buildHabitsLocaleCookie = (locale: HabitsLandingLocale): string => (
+    `${HABITS_LOCALE_COOKIE}=${getLocaleConfig(locale).code}; Path=/; Max-Age=${HABITS_LOCALE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`
+);
 
 /**
  * The locale a visitor picked with the switcher on an earlier visit, if any.
@@ -202,7 +218,7 @@ export const resolveHabitsLandingRequest = ({
             return {
                 action: 'redirect',
                 location: buildLocation(picked.path, params),
-                setCookie: `${HABITS_LOCALE_COOKIE}=${picked.code}; Path=/; Max-Age=${HABITS_LOCALE_COOKIE_MAX_AGE_SECONDS}; SameSite=Lax`,
+                setCookie: buildHabitsLocaleCookie(picked.locale),
             };
         }
         // An unrecognised value is ignored rather than 404'd; drop it so the URL is clean.
@@ -403,6 +419,9 @@ export const isHabitsNewYearSeason = (now: Date): boolean => {
     return (month === 11 && day >= 26) || (month === 0 && day <= 15);
 };
 
+/** From January 1 the closer says "starting today": "from January 1" would be a date already past. */
+export const isHabitsNewYearStarted = (now: Date): boolean => isHabitsNewYearSeason(now) && now.getUTCMonth() === 0;
+
 /**
  * Everything the habits/landing view needs to render one locale.
  *
@@ -435,7 +454,10 @@ export const buildHabitsLandingViewContext = (
 
     return {
         t: copy,
+        registerHref: withHabitsLang('/register', locale),
+        loginHref: withHabitsLang('/login', locale),
         isNewYearSeason: isHabitsNewYearSeason(now),
+        isNewYearStarted: isHabitsNewYearStarted(now),
         founderOnSale,
         // The shared footer partial reads this; every other habits view omits it and
         // gets the partial's English fallback.

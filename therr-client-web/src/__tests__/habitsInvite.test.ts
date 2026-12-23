@@ -149,10 +149,10 @@ describe('habits invite landings (#3268)', () => {
 
     describe('accepting a pact link on the web (#3009)', () => {
         const TOKEN = '2a8f9c1e-7b3d-4a2e-9f11-6c5d4e3b2a10';
-        const mount = (kind: 'claim-pact' | 'invite-username', inviteValue: string) => {
+        const mount = (kind: 'claim-pact' | 'invite-username', inviteValue: string, locale: HabitsLandingLocale = 'en-us') => {
             window.localStorage.clear();
             const html = inviteTemplate(buildHabitsInviteViewContext({
-                kind, locale: 'en-us', inviterName: 'Maya', habitName: '', inviteValue, requestPath: '/x',
+                kind, locale, inviterName: 'Maya', habitName: '', inviteValue, requestPath: '/x',
             }));
             document.body.innerHTML = (html.match(/<body>([\s\S]*)<\/body>/) as RegExpMatchArray)[1];
             document.body.querySelectorAll('script').forEach((script) => {
@@ -173,9 +173,13 @@ describe('habits invite landings (#3268)', () => {
             expect(JSON.parse(pending() as string)).toEqual({ token: TOKEN, at: expect.any(Number) });
         });
 
-        it('sends a friend with no account to sign up', () => {
-            mount('claim-pact', TOKEN);
-            expect(document.querySelector('.web-option__signup a')?.getAttribute('href')).toBe('/register');
+        it.each<[HabitsLandingLocale, string]>([
+            ['en-us', '/register'],
+            ['es', '/register?lang=es'],
+            ['fr-ca', '/register?lang=fr'],
+        ])('sends a friend with no account to sign up, in their language (%s)', (locale, href) => {
+            mount('claim-pact', TOKEN, locale);
+            expect(document.querySelector('.web-option__signup a')?.getAttribute('href')).toBe(href);
         });
 
         it('remembers nothing for a malformed token or an ordinary invite', () => {
