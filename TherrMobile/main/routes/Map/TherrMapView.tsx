@@ -195,7 +195,6 @@ class TherrMapView extends React.PureComponent<ITherrMapViewProps, ITherrMapView
     // MapActionButtons handles the crowding with its compact mode instead. Closing on
     // navigation blur (see componentDidMount) already covers the case this guarded.
 
-    private localeShort = 'en-US'; // TODO: Derive from user locale
     private mapViewRef: any;
     private scrollViewRef: any;
     private theme = buildStyles();
