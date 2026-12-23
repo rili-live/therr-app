@@ -435,7 +435,26 @@ const login: RequestHandler = (req: any, res: any) => {
                 });
             });
         })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' }));
+        .catch((err) => {
+            if (err?.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
+                logSpan({
+                    level: 'warn',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['user auth failed: one-time password expired'],
+                    traceArgs: {
+                        'user.hash': userHash,
+                    },
+                });
+                return handleHttpError({
+                    res,
+                    message: err.message,
+                    statusCode: 403,
+                    errorCode: ErrorCodes.ONE_TIME_PASSWORD_EXPIRED,
+                });
+            }
+
+            return handleHttpError({ err, res, message: 'SQL:AUTH_ROUTES:ERROR' });
+        });
 };
 
 // PASSWORDLESS PHONE AUTH

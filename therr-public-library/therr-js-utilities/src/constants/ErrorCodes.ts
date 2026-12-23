@@ -8,6 +8,9 @@ const ErrorCodes = {
     // credential rejection so clients can point the user at their inbox instead of at a
     // password reset they don't need.
     NOT_VERIFIED: 'AccountNotVerified',
+    // The one-time password was right but is past its expiry. The person needs a new one, not another
+    // try. Clients match on this code, because the message is translated.
+    ONE_TIME_PASSWORD_EXPIRED: 'OneTimePasswordExpired',
     USER_EXISTS: 'UserAlreadyExists',
     INVALID_REGION: 'InvalidRegion',
     INSUFFICIENT_THERR_COIN_FUNDS: 'InsufficientTherrCoinFunds',

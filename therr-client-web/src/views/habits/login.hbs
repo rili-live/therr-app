@@ -360,8 +360,15 @@
                     return res.json().then(function (body) { return { res: res, body: body }; }).catch(function () { return { res: res, body: {} }; });
                 }).then(function (out) {
                     if (!out.res.ok) {
-                        var msg = (out.body && out.body.message) || COPY.errorCredentials;
-                        showError(msg);
+                        // The API's message is in this page's language, except on a 5xx: that one is an
+                        // internal label ("SQL:AUTH_ROUTES:ERROR").
+                        if (out.body && out.body.errorCode === 'OneTimePasswordExpired') {
+                            showError(COPY.errorOneTimeExpired);
+                        } else if (out.res.status >= 500) {
+                            showError(COPY.errorServer);
+                        } else {
+                            showError((out.body && out.body.message) || COPY.errorCredentials);
+                        }
                         return;
                     }
                     persistSession(out.body);
