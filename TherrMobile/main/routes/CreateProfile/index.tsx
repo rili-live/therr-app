@@ -257,7 +257,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
             });
     };
 
-    onSubmit = (stage: StageType, shouldSkipAdvance: boolean = false) => {
+    onSubmit = (stage: StageType, shouldSkipAdvance: boolean = false, verifiedPhoneNumber?: string) => {
         const { isPhoneNumberValid } = this.state;
         const {
             firstName,
@@ -270,7 +270,9 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
 
         const updateArgs: any = {
             email: user.details.email,
-            phoneNumber: user.details.phoneNumber || phoneNumber,
+            // The profile can hold another number, or the placeholder Apple sign-in writes. Saving that
+            // over the number just verified would count as a phone change and undo the verification.
+            phoneNumber: verifiedPhoneNumber || user.details.phoneNumber || phoneNumber,
             firstName,
             lastName,
             userName,
@@ -709,6 +711,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                                     isFormDisabled={this.isFormPhoneDisabled()}
                                     onInputChange={this.onPhoneInputChange}
                                     onSubmit={() => this.onSubmit(stage)}
+                                    onVerified={(verifiedPhoneNumber) => this.onSubmit(stage, false, verifiedPhoneNumber)}
                                     translate={this.translate}
                                     theme={this.theme}
                                     themeAlerts={this.themeAlerts}
