@@ -1240,6 +1240,13 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-22, /work-plan #3009) **After client-web deploys and a Friends with Habits release carries the app
+  half, install from an invite.** On an Android phone that has never had the app, open
+  `https://habits.therr.com/invite/<a test account's username>`, tap the Google Play button, install and open the
+  app from Play. It should open sign-up with the invite code filled in, and the new account should be connected to
+  the inviter. Install referrers only exist for a real Play install, so a sideloaded build cannot show this. Ship
+  the app release first if you can: an older app saves the whole referrer, including a magic link's token, in
+  `main."userAcquisition"."referrer"`; the new one leaves those tokens out.
 - [ ] (2026-12-22, /work-plan) **After websocket-service deploys, check direct messages on two
   handsets with Friends with Habits.** (a) Both open the thread from the pact's message button and
   send: each message appears on the other phone without leaving the screen. (b) With both
