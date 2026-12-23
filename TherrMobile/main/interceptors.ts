@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { Platform } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
-import { SocketClientActionTypes } from 'therr-js-utilities/constants';
+import { ErrorCodes, SocketClientActionTypes } from 'therr-js-utilities/constants';
 import { UsersService } from 'therr-react/services';
 import { isOfflineError } from 'therr-react/utilities/cacheHelpers';
 import SecureStorage from './utilities/SecureStorage';
@@ -349,7 +349,9 @@ const initInterceptors = (
                 // or 403 on auth-specific endpoints (blocked user, invalid token type)
                 if (is401 && originalRequest._isRetry) {
                     handleLogout(store);
-                } else if (is403 && url.includes('/auth')) {
+                } else if (is403 && url.includes('/auth')
+                    && error.response.data?.errorCode !== ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
+                    // An expired one-time password is the sign-in form's to explain; there is no session to end
                     handleLogout(store);
                 }
             } else if (error) {

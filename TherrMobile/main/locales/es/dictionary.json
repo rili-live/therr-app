@@ -615,6 +615,7 @@
       },
       "backendErrorMessage": "Error de conexión. Por favor, inténtalo de nuevo más tarde.",
       "invalidUsernamePassword": "Combinación de usuario/contraseña inválida.",
+      "oneTimePasswordExpired": "Tu contraseña de un solo uso ha vencido. Usa “¿Olvidaste tu contraseña?” para recibir una nueva.",
       "missingEmail": "Por favor, ingresa un correo, teléfono o usuario válido.",
       "missingPassword": "Por favor, ingresa tu contraseña.",
       "sso": {

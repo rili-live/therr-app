@@ -615,6 +615,7 @@
       },
       "backendErrorMessage": "Erreur de connexion. Veuillez réessayer plus tard.",
       "invalidUsernamePassword": "Combinaison nom d'utilisateur/mot de passe invalide.",
+      "oneTimePasswordExpired": "Votre mot de passe à usage unique est expiré. Utilisez « Mot de passe oublié? » pour en recevoir un nouveau.",
       "missingEmail": "Veuillez entrer un courriel, téléphone ou nom d'utilisateur valide.",
       "missingPassword": "Veuillez entrer votre mot de passe.",
       "sso": {

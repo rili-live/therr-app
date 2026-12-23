@@ -49,7 +49,7 @@ jest.mock('../main/utilities/appCheck', () => ({
     getAppCheckToken: (...args: any[]) => mockGetAppCheckToken(...args),
 }));
 
-import { SocketClientActionTypes } from 'therr-js-utilities/constants';
+import { ErrorCodes, SocketClientActionTypes } from 'therr-js-utilities/constants';
 import initInterceptors from '../main/interceptors';
 import SecureStorage from '../main/utilities/SecureStorage';
 
@@ -290,6 +290,18 @@ describe('interceptors', () => {
 
             expect(store.dispatch).toHaveBeenCalledWith(mockLogoutAction);
         });
+    });
+
+    it('leaves an expired one-time password to the sign-in form, without a logout (#3629)', async () => {
+        const body = { statusCode: 403, errorCode: ErrorCodes.ONE_TIME_PASSWORD_EXPIRED, message: 'expired' };
+
+        await expect(responseInterceptorError({
+            config: { url: '/users-service/auth', _isRetry: false, headers: {} },
+            response: { status: 403, data: body },
+            message: 'Forbidden',
+        })).rejects.toEqual(body);
+
+        expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
     });
 
     describe('retry on retried 401', () => {
