@@ -30,6 +30,7 @@ import {
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
 import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import { issueUserSession } from './auth';
 import {
     asUsernameReferralCode,
     connectReferralInviter,
@@ -437,6 +438,37 @@ const createUser: RequestHandler = (req: any, res: any) => {
                         });
                     }
                 }
+
+                // Phone-first sign-up signs straight in: the texted code already proved the
+                // number, so a second code at Login bought nothing (#3012, B7). Only for the
+                // account this request just created, and never for an e-mail sign-up, which must
+                // verify its address first. Opt-in, so an app that would ignore the tokens
+                // doesn't leave a session behind.
+                if (verifiedPhoneNumber && req.body.shouldStartSession === true) {
+                    try {
+                        return await issueUserSession({
+                            headers: req.headers,
+                            // Not the whole body: the session step also reads `isSSO` and
+                            // `billingEmail`, which a registration has no business setting.
+                            body: { rememberMe: req.body.rememberMe === true },
+                        }, res, {
+                            userDetails: user,
+                            userSearchResults: [user],
+                            brandVariation,
+                            platform,
+                        });
+                    } catch (err: any) {
+                        // The account exists either way. Answer without tokens and the app
+                        // falls back to its sign-in screen.
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to start a session for a phone sign-up'],
+                            traceArgs: { 'error.message': err?.message, 'user.id': user.id },
+                        });
+                    }
+                }
+
                 return res.status(201).send(user);
             });
         })
