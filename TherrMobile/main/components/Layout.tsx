@@ -1720,6 +1720,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             case PushNotifications.Types.partnerCheckedIn:
             case PushNotifications.Types.partnerMissedDay:
             case PushNotifications.Types.partnerCelebrated:
+            // A missed pledge week: the card to give or say "Done, I gave" is on the pact.
+            case PushNotifications.Types.pledgeMissed:
                 return buildPactRoute();
 
             // Pact chat: open the thread the message is in. Without a pact id there is no thread

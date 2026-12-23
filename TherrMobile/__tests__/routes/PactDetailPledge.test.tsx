@@ -56,9 +56,15 @@ import Toast from 'react-native-toast-message';
 import { PactDetail } from '../../main/routes/Pacts/PactDetail';
 import { logEvent } from '@react-native-firebase/analytics';
 import PledgeCard from '../../main/components/Habits/PledgeCard';
+import PledgeMissCard from '../../main/components/Habits/PledgeMissCard';
+import { Linking } from 'react-native';
 
 const CURRENT_USER_ID = 'me';
 const PLEDGE = { amount: 10, charityKey: 'wwf', pledgedAt: '2026-09-01T12:00:00.000Z' };
+
+const MISS = {
+    weekStartDate: '2026-12-14', amount: 10, charityKey: 'wwf', honouredAt: null,
+};
 
 const member = (userId: string, overrides: any = {}): any => ({
     id: `member-${userId}`,
@@ -101,6 +107,7 @@ const buildInstance = (pact: any, dispatchOverrides: any = {}) => {
         getUserGoals: jest.fn(() => Promise.resolve([])),
         setPactPledge: jest.fn(() => Promise.resolve({ pactId: 'pact-1', pledge: PLEDGE })),
         removePactPledge: jest.fn(() => Promise.resolve({ pactId: 'pact-1', pledge: null })),
+        honourPactPledge: jest.fn(() => Promise.resolve({ pactId: 'pact-1', miss: MISS })),
         ...dispatchOverrides,
     };
 
@@ -200,6 +207,61 @@ describe('PactDetail — saving a pledge', () => {
             type: 'error',
             text2: 'This pact has ended',
         }));
+        expect(logEvent).not.toHaveBeenCalled();
+    });
+});
+
+describe('PactDetail — a missed pledge week', () => {
+    const findMissCard = (instance: any) => flattenElements(instance.render())
+        .find((el) => el.type === PledgeMissCard);
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('shows the card for the viewer\'s own miss, also once the pact has ended', () => {
+        const running = buildPact({ myPledgeMiss: MISS });
+        expect(findMissCard(buildInstance(running).instance).props.miss).toEqual(MISS);
+
+        const ended = buildPact({ myPledgeMiss: MISS, status: 'completed', endDate: '2026-12-20T00:00:00.000Z' });
+        expect(findMissCard(buildInstance(ended).instance)).toBeDefined();
+    });
+
+    it('shows no card without a miss, from an older server, or for a charity this build lacks', () => {
+        expect(findMissCard(buildInstance(buildPact({ myPledgeMiss: null })).instance)).toBeUndefined();
+        expect(findMissCard(buildInstance(buildPact()).instance)).toBeUndefined();
+        const unknown = buildPact({ myPledgeMiss: { ...MISS, charityKey: 'not_a_charity' } });
+        expect(findMissCard(buildInstance(unknown).instance)).toBeUndefined();
+    });
+
+    it('opens the charity\'s own page and does not count that as giving', () => {
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as any);
+        const { instance, props } = buildInstance(buildPact({ myPledgeMiss: MISS }));
+
+        findMissCard(instance).props.onDonate();
+
+        expect(openURL).toHaveBeenCalledWith('https://www.worldwildlife.org/donate');
+        expect(props.honourPactPledge).not.toHaveBeenCalled();
+        openURL.mockRestore();
+    });
+
+    it('records "Done, I gave" for the missed week', async () => {
+        const { instance, props } = buildInstance(buildPact({ myPledgeMiss: MISS }));
+
+        await findMissCard(instance).props.onHonour();
+
+        expect(props.honourPactPledge).toHaveBeenCalledWith('pact-1', CURRENT_USER_ID, '2026-12-14');
+        expect(logEvent).toHaveBeenCalledWith(expect.anything(), 'habit_pledge_honour', expect.anything());
+    });
+
+    it('shows the server\'s message and records nothing when it refuses', async () => {
+        const { instance } = buildInstance(buildPact({ myPledgeMiss: MISS }), {
+            honourPactPledge: jest.fn(() => Promise.reject({ statusCode: 404, message: 'No missed week' })),
+        });
+
+        await findMissCard(instance).props.onHonour();
+
+        expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', text2: 'No missed week' }));
         expect(logEvent).not.toHaveBeenCalled();
     });
 });

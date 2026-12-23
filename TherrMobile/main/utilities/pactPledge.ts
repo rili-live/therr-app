@@ -1,10 +1,12 @@
 import {
     IHabitPledge,
+    IPledgeMiss,
     MAX_PLEDGE_AMOUNT,
     MIN_PLEDGE_AMOUNT,
     getPledgeCharity,
 } from 'therr-js-utilities/constants';
 import { IPact, IPactMember } from 'therr-react/types';
+import { formatCalendarDate } from './formatCalendarDate';
 import { formatSavingsAmount } from './savingsFormat';
 
 /**
@@ -54,6 +56,37 @@ export const getValidPledge = (member: IPactMember | undefined): IHabitPledge | 
         return null;
     }
     return pledge;
+};
+
+const LOCAL_DAY_RE = /^(\d{4})-(\d{2})-(\d{2})/;
+
+/**
+ * A missed week as recorded, or null when absent, malformed, or naming a charity this build lacks.
+ * Used for both `pact.myPledgeMiss` and a member's `honouredPledge`. Both are absent from a
+ * users-service that predates them.
+ */
+export const getValidPledgeMiss = (miss: IPledgeMiss | null | undefined): IPledgeMiss | null => {
+    if (!miss
+        || !Number.isFinite(Number(miss.amount))
+        || !getPledgeCharity(miss.charityKey)
+        || !LOCAL_DAY_RE.test(String(miss.weekStartDate))) {
+        return null;
+    }
+    return miss;
+};
+
+/**
+ * The missed week's Monday, for copy. Built from the parts rather than `new Date(string)`, which
+ * reads a bare date as UTC midnight and names the Sunday before anywhere west of Greenwich.
+ */
+export const formatPledgeWeek = (
+    weekStartDate: string,
+    translate: (key: string, params?: any) => string,
+): string => {
+    const parts = LOCAL_DAY_RE.exec(weekStartDate);
+    return parts
+        ? formatCalendarDate(new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])), translate)
+        : '';
 };
 
 /**

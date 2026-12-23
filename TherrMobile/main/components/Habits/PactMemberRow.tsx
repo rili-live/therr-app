@@ -14,7 +14,9 @@ import { IPactMember } from 'therr-react/types';
 import { Avatar } from '../BaseAvatar';
 import { getUserImageUri } from '../../utilities/content';
 import { ITherrThemeColors } from '../../styles/themes';
-import { formatPledgeAmount, getValidPledge } from '../../utilities/pactPledge';
+import {
+    formatPledgeAmount, formatPledgeWeek, getValidPledge, getValidPledgeMiss,
+} from '../../utilities/pactPledge';
 import useReduceMotion from '../Motion/useReduceMotion';
 import {
     ease, FADE_MS, POP_IN_MS, POP_SCALE, POP_SPRING,
@@ -106,6 +108,11 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
     // A partner's pledge is what makes it a pledge: someone they chose can see it. Shown only
     // while they are in the pact, like the streak.
     const pledge = member.status === 'active' ? getValidPledge(member) : null;
+    // The latest missed week they gave for. Kept after the pact ends, when the answer often comes, but
+    // not for someone who left or was removed.
+    const honouredPledge = ['active', 'completed'].includes(member.status)
+        ? getValidPledgeMiss(member.honouredPledge)
+        : null;
     const checkedInToday = getCheckedInToday(member);
     // Only meaningful for someone actually in the pact today.
     const showTodayState = member.status === 'active' && checkedInToday !== undefined;
@@ -190,6 +197,15 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                             {translate('pages.pacts.pledge.memberPledge', {
                                 amount: formatPledgeAmount(pledge.amount, locale),
                                 charity: getPledgeCharity(pledge.charityKey)?.name,
+                            })}
+                        </Text>
+                    )}
+                    {honouredPledge && (
+                        <Text style={themeHabits.styles.pactMemberMeta}>
+                            {translate('pages.pacts.pledge.memberHonoured', {
+                                amount: formatPledgeAmount(honouredPledge.amount, locale),
+                                charity: getPledgeCharity(honouredPledge.charityKey)?.name,
+                                date: formatPledgeWeek(honouredPledge.weekStartDate, translate),
                             })}
                         </Text>
                     )}
