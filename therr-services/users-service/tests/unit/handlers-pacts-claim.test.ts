@@ -484,12 +484,15 @@ describe('Pacts handler — claimPactInvite endpoint', () => {
 
     it('returns 404 when no pact_members row matches the supplied claim', async () => {
         sinon.stub(Store.pactMembers, 'findByClaim').resolves(undefined);
+        // A token that names no member is then looked up as a share link's seat (#3009).
+        const getSeat = sinon.stub(Store.pactLinkSeats, 'getByToken').resolves(undefined);
 
         const req = buildReq({ token: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa' });
         const res = buildRes();
         await claimPactInvite(req, res);
 
         expect(res.status.firstCall.args[0]).to.equal(404);
+        expect(getSeat.calledOnceWithExactly('aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa')).to.equal(true);
     });
 
     it('returns 403 when the caller is not the pact_members.userId on the row', async () => {
