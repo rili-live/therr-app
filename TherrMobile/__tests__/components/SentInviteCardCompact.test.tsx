@@ -4,7 +4,10 @@ import renderer, { act } from 'react-test-renderer';
 import { it, describe, expect, jest } from '@jest/globals';
 
 import SentInviteCard from '../../main/components/Habits/SentInviteCard';
+import { sharePactLink } from '../../main/utilities/pactLinkShare';
 import { buildStyles as buildHabitsStyles } from '../../main/styles/habits';
+
+jest.mock('../../main/utilities/pactLinkShare', () => ({ sharePactLink: jest.fn(() => Promise.resolve(true)) }));
 
 const themeHabits = buildHabitsStyles('light') as any;
 const translate = (key: string, params?: any) => (params ? `${key}(${Object.values(params).join(',')})` : key);
@@ -97,6 +100,17 @@ describe('SentInviteCard (compact row)', () => {
             row.props.onPress();
         });
         expect(onPress).toHaveBeenCalledTimes(1);
+    });
+
+    // #3009: a pact made by "invite with a link" has nobody on it to nudge until the link is opened.
+    it('shares the pact link and offers no nudge while nobody has been invited', () => {
+        const pact = { ...buildPact(), creatorUserId: 'me', members: [{ userId: 'me', role: 'creator', status: 'active' }] };
+        const component = render({ pact, onNudge: jest.fn() });
+        expect(pressables(component, 'pages.pacts.outgoing.sendNudge')).toHaveLength(0);
+        act(() => {
+            pressables(component, 'pages.pacts.outgoing.shareInviteButton')[0].props.onPress();
+        });
+        expect(sharePactLink).toHaveBeenCalledWith(expect.objectContaining({ pactId: 'pact-1', habitName: 'Run 3x a week' }));
     });
 
     it('rounds only the outer corners of a group', () => {

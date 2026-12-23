@@ -87,11 +87,26 @@ const isOpenPactAwaitingPartners = (pact?: IPact): boolean => {
         && (m.status === 'pending' || m.status === 'active'));
 };
 
+/**
+ * A pending pact with no invitee on it, so there is nobody to nudge: it waits for whoever opens its
+ * share link (#3009), or for a join request. False while the member rows have not loaded, because
+ * then an invitee may exist that we cannot see.
+ */
+const isPactWithoutInvitee = (pact?: IPact): boolean => {
+    if (!pact || pact.status !== 'pending' || pact.partnerUserId || !pact.members?.length) {
+        return false;
+    }
+
+    return !pact.members.some((m) => m.userId !== pact.creatorUserId
+        && (m.status === 'pending' || m.status === 'active'));
+};
+
 export default isPactInviteAwaitingResponse;
 
 export {
     isOpenPactAwaitingPartners,
     isPactInviteAwaitingResponse,
+    isPactWithoutInvitee,
     getSentInviteState,
     NUDGE_RECOVERY_AFTER_MS,
 };

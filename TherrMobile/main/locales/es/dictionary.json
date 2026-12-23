@@ -3381,6 +3381,18 @@
                 "requestSentToast": "Solicitud enviada a {name}",
                 "rejoinError": "No se pudo enviar tu solicitud. Inténtalo de nuevo."
             },
+            "linkInvite": {
+                "wizardOptionTitle": "Invita a un amigo con un enlace",
+                "wizardOptionHint": "No hace falta que ya tenga la app. El enlace lo lleva directo a este pacto.",
+                "reviewSubtitle": "Envía el enlace a un amigo. La primera persona que lo acepte se une a este pacto, y tú puedes registrar tu avance mientras esperas.",
+                "reviewMembers": "Tú + el amigo a quien se lo envíes",
+                "createCta": "Crear pacto y compartir enlace",
+                "readyToast": "Tu pacto está listo",
+                "readyToastHint": "Puedes volver a compartir el enlace desde este pacto.",
+                "createError": "No pudimos crear tu pacto. Inténtalo de nuevo.",
+                "linkError": "No pudimos obtener el enlace de tu pacto",
+                "linkErrorHint": "Tu pacto está guardado. Comparte el enlace desde esta pantalla."
+            },
             "inviteShare": {
                 "message": "¿Le entras conmigo a {habitName}? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}",
                 "messageNoHabit": "¿Le entras conmigo a un hábito? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}"
