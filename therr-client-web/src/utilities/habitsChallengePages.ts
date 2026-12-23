@@ -316,8 +316,8 @@ export const buildHabitsChallengePageViewContext = (
         })),
     });
 
-    // The register page is English-only today. `template` lets it name the template to pick in
-    // the app; `days` rides along for the sign_up event.
+    // `template` lets the register page name the template to pick in the app; `days` rides along
+    // for the sign_up event.
     const registerHref = withHabitsLang(`/register?template=${encodeURIComponent(template.templateKey)}&days=${days}`, locale);
 
     const jsonLd = {
