@@ -227,11 +227,21 @@ truth for the exact thresholds. In summary:
 
 | Filed (red flag) | Skipped (noise) |
 |---|---|
-| 5xx with a code-bug message (TypeError, SQL `relation/column does not exist`, library misuse such as FCM `Exactly one of topic, token or condition is required`) | Expected client 4xx: `jwt expired` 401 (~20k/week, the bulk of all volume), 400 validation, `invalid-password`, 404, 409 |
+| 5xx with a code-bug message (TypeError, SQL `relation/column does not exist`, library misuse such as FCM `Exactly one of topic, token or condition is required`) | Expected client 4xx: `jwt expired` 401 (only after the loop check below), 400 validation, `invalid-password`, 404, 409 |
 | DB pool / connection exhaustion (`remaining connection slots are reserved`, connection timeouts), at any count | One-off ECONNRESET / socket hang up / ECONNREFUSED blips |
 | Sustained service-to-service ECONNREFUSED / 502 / 503 (crash loop or bad rollout) | FCM `NotRegistered` (stale tokens), SMS region restrictions |
 | New message with ≥5 occurrences, or ≥3× growth to ≥20 | A 4xx, unless it is >5× baseline and starts at a deploy marker |
 | Anything on auth, check-ins/pacts, notification queue/push, payments, or that hit ≥3 users | |
+
+**`jwt expired` loop check.** Never skip `jwt expired` on its total alone. Every run,
+break it down on `therr-api-gateway` by `http.user_agent`, `request.headers.userid` and
+path (`http.target` without the query string). Treat it as a red flag when one user sends
+more than 1,000 in the week, or the total is ≥3× the week before. A client retrying with
+a dead token looks like this, and it drains the user's battery and data. The Android
+widget loop (rili-live/therr-app#3627) sat in this bucket for weeks: three phones sent
+355k of one week's 358k. Without that loop the normal volume is about 3k/week. File it
+under the fingerprint `therr-api-gateway|401|jwt expired` plus the user agent and path,
+so a different loop is not taken for #3627.
 
 How the issues look:
 
