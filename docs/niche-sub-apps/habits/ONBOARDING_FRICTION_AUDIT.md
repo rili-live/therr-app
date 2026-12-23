@@ -96,8 +96,8 @@ Lever: **T** = time delay, **E** = effort/sacrifice, **L** = perceived likelihoo
 | B4 | Google/Apple sign-in only on the secondary email path, not the default phone screen | `RegisterForm.tsx:542-563` | E | 🟠 | Put SSO buttons above "Use your phone" — SSO skips email verification *and* SMS | P1 | 📋 |
 | B5 | SSO with unverified email fails silently (`console.log` only) | `RegisterForm.tsx:338-341` | L | 🟡 | Toast with next step | P1 | 📋 |
 | B6 | DOB required at signup | `PhoneSignupForm.tsx:292-300` | E | 🟡 | Keep — it is the age gate (Play / COPPA). Pre-focus a year picker to make it one gesture | — | kept |
-| B7 | Phone signup ends on Login → **second SMS code** before any value | `Register/index.tsx` `onPhoneSignupSuccess` | T,E | 🔴 | Signed straight in when they set a password. Without one, needs a backend "register returns session" (the `phoneVerificationToken` is scoped to `register`) | P0 / P1 | ✅ w/ password, 📋 passwordless |
-| B8 | Email signup: login blocked until the email link is clicked | `auth.ts:354-371` | T | 🟠 | Let email signups in with a 7-day grace, verify-banner in app; block only outbound actions (invites) until verified | P1 (backend, `general`) | 📋 |
+| B7 | Phone signup ends on Login → **second SMS code** before any value | `Register/index.tsx` `onPhoneSignupSuccess` | T,E | 🔴 | Registration returns a session (`shouldStartSession`), so the user is signed straight in with or without a password. Login is only the fallback when no session comes back | P0 / P1 | ✅ |
+| B8 | Email signup: login blocked until the email link is clicked | `auth.ts:354-371` | T | 🟠 | Let email signups in with a 7-day grace, verify-banner in app; block only outbound actions (invites) until verified. **Declined 2026-12-22 (#3012):** the e-mail is verified first, with no grace period | P1 (backend, `general`) | ❌ declined |
 
 ### 3c. Profile setup (CreateProfile)
 
