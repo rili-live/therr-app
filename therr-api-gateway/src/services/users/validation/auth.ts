@@ -46,8 +46,3 @@ export const authenticateUserValidation = [
         ],
     ]),
 ];
-
-// TODO: RMOBILE-26: Handle SSO logout
-export const logoutUserValidation = [
-    body('userName').exists().isString(),
-];

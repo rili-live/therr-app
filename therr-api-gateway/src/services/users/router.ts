@@ -21,7 +21,6 @@ import {
 import { validate } from '../../validation';
 import {
     authenticateUserValidation,
-    logoutUserValidation,
     authenticateUserTokenValidation,
 } from './validation/auth';
 import {
@@ -298,7 +297,9 @@ export const recordLogoutEverywhereRevocation = (responseData) => {
     }
 };
 
-usersServiceRouter.post('/auth/logout', logoutUserValidation, validate, async (req, res, next) => {
+// No body validation: the access token says who is logging out. Requiring `userName` refused everyone who
+// has none yet (an SSO sign-up that logs out before finishing the profile) and left their tokens live (#3378).
+usersServiceRouter.post('/auth/logout', async (req, res, next) => {
     // Blacklist the current access token on server-side logout
     try {
         const token = req.headers.authorization?.split(' ')[1];
