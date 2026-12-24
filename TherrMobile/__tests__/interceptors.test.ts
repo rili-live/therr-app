@@ -50,7 +50,7 @@ jest.mock('../main/utilities/appCheck', () => ({
 }));
 
 import { ErrorCodes, SocketClientActionTypes } from 'therr-js-utilities/constants';
-import initInterceptors from '../main/interceptors';
+import initInterceptors, { refreshSession } from '../main/interceptors';
 import SecureStorage from '../main/utilities/SecureStorage';
 
 // Mock adapter so retried requests don't hit the network
@@ -535,6 +535,23 @@ describe('interceptors', () => {
             await axios.post('/phone/verify', {});
 
             expect(mockRefreshToken).not.toHaveBeenCalled();
+        });
+    });
+
+    it('refreshes for a refused request outside axios, once for concurrent callers', async () => {
+        (SecureStorage.getItem as jest.Mock).mockImplementation((key) => Promise.resolve(
+            key === 'therrRefreshToken' ? 'refresh-1' : JSON.stringify({ id: 'user-1', idToken: 'expired' }),
+        ));
+        mockRefreshToken.mockReset().mockResolvedValueOnce({ data: { idToken: 'new-token', refreshToken: 'refresh-2' } });
+
+        const refreshes = Promise.all([refreshSession(), refreshSession()]);
+        await flushAsync();
+        await refreshes;
+
+        expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+        expect(store.dispatch).toHaveBeenCalledWith({
+            type: SocketClientActionTypes.UPDATE_USER,
+            data: { details: { idToken: 'new-token' } },
         });
     });
 
