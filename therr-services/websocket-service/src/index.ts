@@ -159,7 +159,7 @@ const startExpressSocketIOServer = () => {
         });
 
         // Event sent from socket.io, redux store middleware
-        socket.on(SOCKET_MIDDLEWARE_ACTION, createActionHandler(socket, async (action) => {
+        socket.on(SOCKET_MIDDLEWARE_ACTION, createActionHandler(socket, async (action, myTurn) => {
             // Skip JWT cache for actions that may carry a refreshed token
             const shouldSkipCache = action.type === SocketClientActionTypes.LOGIN
                 || action.type === SocketClientActionTypes.UPDATE_SESSION;
@@ -230,6 +230,7 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.SEND_DIRECT_MESSAGE:
                     if (decodedAuthenticationToken) {
+                        await myTurn;
                         await socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
@@ -240,7 +241,8 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.SEND_MESSAGE:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await myTurn;
+                        await socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.UPDATE_NOTIFICATION:

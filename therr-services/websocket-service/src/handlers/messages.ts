@@ -184,9 +184,10 @@ const sendDirectMessage = async (internalConfig: IInternalConfig, socket: socket
     });
 };
 
+/** Settles once the message is stored and relayed. The notifications to the group's members are not waited for. */
 const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Socket, data: any, decodedAuthenticationToken: any) => {
     const sender = getSender(decodedAuthenticationToken);
-    restRequest(internalConfig, {
+    return restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
         // No `fromUserId`: messages-service takes the sender from `x-userid` (#3349, #3363).
@@ -231,7 +232,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
         });
 
         // users-service pushes to each member of the group, except the sender
-        return restRequest(internalConfig, {
+        restRequest(internalConfig, {
             method: 'post',
             url: `${globalConfig[process.env.NODE_ENV || 'development'].baseUsersServiceRoute}/users-groups/notify-members`,
             data: {

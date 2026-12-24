@@ -3,6 +3,7 @@ import axios, { AxiosAdapter, AxiosResponse } from 'axios';
 // Mock SecureStorage
 jest.mock('../main/utilities/SecureStorage', () => {
     const store: Record<string, jest.Mock> = {
+        getRefreshTokenVersion: jest.fn(() => 0),
         getItem: jest.fn(),
         setItem: jest.fn().mockResolvedValue(undefined),
         removeItem: jest.fn().mockResolvedValue(undefined),
@@ -71,6 +72,10 @@ const flushAsync = async () => {
         await jest.advanceTimersByTimeAsync(0);
     }
 };
+
+const mockStoredSession = (refreshToken: string | null) => (SecureStorage.getItem as jest.Mock).mockImplementation(
+    (key: string) => Promise.resolve(key === 'therrRefreshToken' ? refreshToken : JSON.stringify({ id: '1' })),
+);
 
 describe('interceptors', () => {
     let store: any;
@@ -353,9 +358,7 @@ describe('interceptors', () => {
                 message: 'Unauthorized',
             };
 
-            (SecureStorage.getItem as jest.Mock)
-                .mockResolvedValueOnce('old-refresh-token')
-                .mockResolvedValueOnce(JSON.stringify({ id: '1' }));
+            mockStoredSession('old-refresh-token');
 
             (SecureStorage.setItem as jest.Mock).mockResolvedValue(undefined);
 
@@ -401,9 +404,7 @@ describe('interceptors', () => {
                 message: 'Unauthorized',
             };
 
-            (SecureStorage.getItem as jest.Mock)
-                .mockResolvedValueOnce('old-refresh-token')
-                .mockResolvedValueOnce(JSON.stringify({ id: '1' }));
+            mockStoredSession('old-refresh-token');
             (SecureStorage.setItem as jest.Mock).mockResolvedValue(undefined);
             mockRefreshToken.mockResolvedValueOnce({
                 data: { idToken: 'new-id-token', refreshToken: 'new-refresh-token' },
@@ -452,6 +453,139 @@ describe('interceptors', () => {
             // And we must not log the user out on a malformed (non-auth) response
             expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
             expect(mockReconnectSocketWithToken).not.toHaveBeenCalled();
+        });
+    });
+
+    // #3701: storing the answer would put the old session's tokens back on the phone
+    describe('a session that ends during the refresh', () => {
+        let stored: Record<string, string>;
+        let version: number;
+        let answerRefresh: { resolve: (value: any) => void; reject: (err: any) => void };
+        let onRejected: jest.Mock;
+
+        const logout = () => {
+            version += 1;
+            stored = { therrUser: JSON.stringify({ id: 'user-1' }) };
+        };
+        const newTokens = { data: { idToken: 'new-id-token', refreshToken: 'refresh-2' } };
+
+        beforeEach(async () => {
+            version = 0;
+            stored = { therrUser: JSON.stringify({ id: 'user-1', idToken: 'expired' }), therrRefreshToken: 'refresh-1' };
+            (SecureStorage as any).getRefreshTokenVersion.mockImplementation(() => version);
+            (SecureStorage.getItem as jest.Mock).mockImplementation((key: string) => Promise.resolve(stored[key] ?? null));
+            (SecureStorage.setItem as jest.Mock).mockImplementation((key: string, value: string) => {
+                version += key === 'therrRefreshToken' ? 1 : 0;
+                stored[key] = value;
+                return Promise.resolve();
+            });
+            (SecureStorage.removeItem as jest.Mock).mockImplementation((key: string) => {
+                version += 1;
+                delete stored[key];
+                return Promise.resolve();
+            });
+            mockRefreshToken.mockReset().mockReturnValueOnce(new Promise((resolve, reject) => {
+                answerRefresh = { resolve, reject };
+            }));
+            onRejected = jest.fn();
+            responseInterceptorError({
+                config: { url: '/api/data', _isRetry: false, headers: {}, adapter: mockAdapter },
+                response: { status: 401, data: {} },
+                message: 'Unauthorized',
+            }).catch(onRejected);
+            await flushAsync();
+        });
+
+        afterEach(() => {
+            (SecureStorage as any).getRefreshTokenVersion.mockImplementation(() => 0);
+            (SecureStorage.removeItem as jest.Mock).mockReset().mockResolvedValue(undefined);
+        });
+
+        const expectSessionStaysEnded = () => {
+            expect(store.dispatch).not.toHaveBeenCalled();
+            expect(mockReconnectSocketWithToken).not.toHaveBeenCalled();
+            expect(mockAdapter).not.toHaveBeenCalled();
+            expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+            expect(onRejected).toHaveBeenCalledTimes(1);
+        };
+
+        it('drops the new tokens after a logout, and rejects the waiting requests', async () => {
+            logout();
+            answerRefresh.resolve(newTokens);
+            // Past the retry delays too: the answer must not start another refresh
+            await jest.runAllTimersAsync();
+
+            expect(stored).toEqual({ therrUser: JSON.stringify({ id: 'user-1' }) });
+            expectSessionStaysEnded();
+        });
+
+        it('leaves the tokens of the next person who signed in alone, and can refresh them', async () => {
+            logout();
+            version += 1;
+            const nextSession = { therrUser: JSON.stringify({ id: 'user-2', idToken: 'theirs' }), therrRefreshToken: 'their-refresh' };
+            stored = { ...nextSession };
+            answerRefresh.resolve(newTokens);
+            await jest.runAllTimersAsync();
+
+            expect(stored).toEqual(nextSession);
+            expectSessionStaysEnded();
+
+            mockRefreshToken.mockResolvedValueOnce({ data: { idToken: 'their-new-token', refreshToken: 'their-refresh-2' } });
+            refreshSession();
+            await flushAsync();
+            expect(stored.therrRefreshToken).toBe('their-refresh-2');
+        });
+
+        describe('while the new tokens are being written', () => {
+            let pendingWrites: (() => void)[];
+            const finishWrites = async () => {
+                pendingWrites.forEach((finish) => finish());
+                pendingWrites = [];
+                await flushAsync();
+            };
+
+            beforeEach(async () => {
+                pendingWrites = [];
+                (SecureStorage.setItem as jest.Mock).mockImplementation((key: string, value: string) => {
+                    version += key === 'therrRefreshToken' ? 1 : 0;
+                    return new Promise<void>((resolve) => {
+                        pendingWrites.push(() => { stored[key] = value; resolve(); });
+                    });
+                });
+                answerRefresh.resolve(newTokens);
+                await flushAsync();
+                expect(pendingWrites).toHaveLength(2);
+            });
+
+            it('takes the tokens back after a logout', async () => {
+                logout();
+                await finishWrites(); // they land after the logout
+                await finishWrites();
+
+                expect(stored).toEqual({ therrUser: JSON.stringify({ id: 'user-1' }) });
+                expectSessionStaysEnded();
+            });
+
+            it('keeps the person signed in after a password change', async () => {
+                SecureStorage.setItem('therrRefreshToken', 'adopted-refresh-token');
+                await finishWrites();
+                await finishWrites();
+
+                expect(stored.therrRefreshToken).toBe('adopted-refresh-token');
+                expect(JSON.parse(stored.therrUser).idToken).toBeTruthy();
+                expectSessionStaysEnded();
+            });
+        });
+
+        it.each([
+            ['has cleared the storage', () => logout()],
+            ['is still clearing the storage', () => { version += 1; }],
+        ])('does not log out a second time when the refresh is refused and the logout %s', async (_name, startLogout) => {
+            startLogout();
+            answerRefresh.reject({ response: { status: 401 }, statusCode: 401 });
+            await jest.runAllTimersAsync();
+
+            expectSessionStaysEnded();
         });
     });
 
