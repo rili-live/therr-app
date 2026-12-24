@@ -589,6 +589,55 @@ describe('interceptors', () => {
         });
     });
 
+    // #3704: a failed refresh is tried again with whichever refresh token is stored by then
+    describe('a request that waits for a second refresh attempt', () => {
+        let stored: Record<string, string>;
+        let onResolved: jest.Mock;
+        let onRejected: jest.Mock;
+
+        const signIn = (id: string, refreshToken: string) => {
+            stored = { therrUser: JSON.stringify({ id, idToken: `${refreshToken}-id-token` }), therrRefreshToken: refreshToken };
+        };
+        const failures: [string, any][] = [
+            ['on the network', new Error('Network Error')],
+            ['because its token was revoked', { response: { status: 401 }, statusCode: 401 }],
+        ];
+        const failRefreshThen = async (failure: any, changeSession: () => void) => {
+            signIn('user-1', 'refresh-1');
+            (SecureStorage.getItem as jest.Mock).mockImplementation((key: string) => Promise.resolve(stored[key] ?? null));
+            mockRefreshToken.mockReset()
+                .mockImplementationOnce(() => {
+                    changeSession();
+                    return Promise.reject(failure);
+                })
+                .mockResolvedValueOnce({ data: { idToken: 'new-id-token', refreshToken: 'rotated' } });
+            onResolved = jest.fn();
+            onRejected = jest.fn();
+            responseInterceptorError({
+                config: { url: '/api/data', _isRetry: false, headers: { 'x-userid': 'user-1' }, adapter: mockAdapter },
+                response: { status: 401, data: {} },
+                message: 'Unauthorized',
+            }).then(onResolved, onRejected);
+            await jest.runAllTimersAsync();
+            expect(mockRefreshToken).toHaveBeenCalledTimes(2);
+        };
+
+        it.each(failures)('is not sent once another person has signed in (first attempt failed %s)', async (_name, failure) => {
+            await failRefreshThen(failure, () => signIn('user-2', 'their-refresh'));
+
+            expect(mockAdapter).not.toHaveBeenCalled();
+            expect(onRejected).toHaveBeenCalledTimes(1);
+            expect(store.dispatch).not.toHaveBeenCalledWith(mockLogoutAction);
+        });
+
+        it.each(failures)('is sent after a password change (first attempt failed %s)', async (_name, failure) => {
+            await failRefreshThen(failure, () => signIn('user-1', 'adopted'));
+
+            expect(mockAdapter).toHaveBeenCalledTimes(1);
+            expect(onResolved).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('retry backoff', () => {
         it('keeps isRefreshing true during retry delay to prevent duplicate refreshes', async () => {
             const error401First = {

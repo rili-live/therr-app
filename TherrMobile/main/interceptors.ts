@@ -23,7 +23,7 @@ let logoutAttemptCount = 0;
 let isRefreshing = false;
 let isLoggingOut = false;
 let refreshRetryCount = 0;
-let refreshSubscribers: { resolve: (token: string) => void; reject: (err: any) => void }[] = [];
+let refreshSubscribers: { resolve: (token: string, userId?: string) => void; reject: (err: any) => void }[] = [];
 const _timeout = 350;
 
 // Returns true if the error is a definitive auth failure (expired/invalid tokens, blocked user)
@@ -56,12 +56,12 @@ const isTransientNetworkError = (err: any): boolean => {
     return false;
 };
 
-const subscribeToTokenRefresh = (resolve: (token: string) => void, reject: (err: any) => void) => {
+const subscribeToTokenRefresh = (resolve: (token: string, userId?: string) => void, reject: (err: any) => void) => {
     refreshSubscribers.push({ resolve, reject });
 };
 
-const onTokenRefreshed = (newToken: string) => {
-    refreshSubscribers.forEach((sub) => sub.resolve(newToken));
+const onTokenRefreshed = (newToken: string, userId?: string) => {
+    refreshSubscribers.forEach((sub) => sub.resolve(newToken, userId));
     refreshSubscribers = [];
 };
 
@@ -186,7 +186,8 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
 
             isRefreshing = false;
             refreshRetryCount = 0;
-            onTokenRefreshed(newIdToken);
+            // The stored user, not the one in Redux: a sign-in reaches storage first
+            onTokenRefreshed(newIdToken, userDetails.id);
 
             // The socket's handshake still carries the expired token; re-open it with the new one.
             // Isolated, and after the queue is released: the HTTP refresh has already succeeded, so a
@@ -412,7 +413,14 @@ const initInterceptors = (
                     // Queue the original request to retry after refresh
                     return new Promise((resolve, reject) => {
                         subscribeToTokenRefresh(
-                            (newToken: string) => {
+                            (newToken: string, userId?: string) => {
+                                // The refresh may be a retry that ran after someone else signed in. This
+                                // request must not go out in their name (#3704).
+                                const senderId = originalRequest.headers['x-userid'];
+                                if (senderId && userId && String(senderId) !== String(userId)) {
+                                    reject(new Error('Another person signed in during the token refresh'));
+                                    return;
+                                }
                                 originalRequest.headers.authorization = `Bearer ${newToken}`;
                                 resolve(axios(originalRequest));
                             },
