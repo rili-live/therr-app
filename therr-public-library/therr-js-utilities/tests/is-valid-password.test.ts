@@ -20,6 +20,10 @@ rules.forEach(([name, isAccepted]) => {
             expect(isAccepted('tyqmax-3sepXe-nobxyw')).to.equal(true);
         });
 
+        it('accepts capitals only, since no message asks for a lowercase letter', () => {
+            expect(isAccepted('ABCDEFG1!')).to.equal(true);
+        });
+
         it('still needs a symbol, a number, an uppercase letter and 8 characters', () => {
             ['Abcdefg12', 'Abcdefg1 ', 'Abcdefg--', 'abcdefg1-', 'Abcde1-', ''].forEach((password) => {
                 expect(isAccepted(password), password).to.equal(false);

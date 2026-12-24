@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import {
-    REDACTED, redactEventSecrets, redactSpanUrls, redactUrlSecrets,
+    REDACTED, redactEventSecrets, redactQuerySecrets, redactSpanUrls, redactUrlSecrets,
 } from '../src/redact-trace-secrets';
 
 const JWT = 'eyJhbGciOiJIUzI1NiJ9.eyJpZCI6InVzZXItMSJ9.c2lnbmF0dXJl';
@@ -74,6 +74,16 @@ describe('redactSpanUrls', () => {
 
     it('accepts a span that is not recording', () => {
         expect(() => redactSpanUrls({ setAttribute: () => undefined })).to.not.throw();
+    });
+});
+
+describe('redactQuerySecrets', () => {
+    it('hides OAuth codes and tokens, and leaves the request\'s own query alone', () => {
+        const query = { code: 'oauth-code', token: 'secret', lang: 'es' };
+
+        expect(redactQuerySecrets(query)).to.deep.equal({ code: REDACTED, token: REDACTED, lang: 'es' });
+        expect(query.code).to.equal('oauth-code');
+        expect(redactQuerySecrets(undefined)).to.deep.equal({});
     });
 });
 

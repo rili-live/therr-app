@@ -38,6 +38,8 @@ const QUERY_PARAM = /(^|[?&])([^=&?#/\s]+)=([^&#\s]+)/g;
 
 // Routes that carry the credential as a path segment. The length check leaves ordinary sub-routes alone.
 // `:` ends the segment because Google Play appends its verb there (`/tokens/<token>:acknowledge`).
+// A challenge's join token (`/challenges/by-token/<token>`, `/c/<token>`) is left readable on purpose: it is
+// the address of a public page that people post openly, and anyone who has it is meant to be able to join.
 const PATH_TOKEN = /(\/(?:verify|tokens|invites|invite\/link|claim-pact)\/)[^/?#:\s]{16,}/g;
 
 const JWT = /eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g;
@@ -79,6 +81,11 @@ const redactValue = (name: string, value: unknown): unknown => {
     return value;
 };
 
+/** A copy of a parsed query (`req.query`) that is safe to put on a span. */
+export const redactQuerySecrets = (query?: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(
+    Object.entries(query || {}).map(([name, param]) => [name, redactValue(name, param)]),
+);
+
 /** `presendHook` for `honeycomb-beeline`, which the web servers use. */
 export const redactEventSecrets = (event: { data?: Record<string, unknown> }): void => {
     const { data } = event;
@@ -91,9 +98,7 @@ export const redactEventSecrets = (event: { data?: Record<string, unknown> }): v
         const value = data[name];
         if (name === 'request.query' && value && typeof value === 'object') {
             // A copy: this is the live `req.query` that the route handler still reads
-            data[name] = Object.fromEntries(
-                Object.entries(value).map(([key, param]) => [key, redactValue(key, param)]),
-            );
+            data[name] = redactQuerySecrets(value as Record<string, unknown>);
             return;
         }
         data[name] = redactValue(name, value);

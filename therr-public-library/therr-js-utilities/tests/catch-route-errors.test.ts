@@ -45,6 +45,21 @@ describe('catchRouteErrors', () => {
         expect(statuses).to.deep.equal([500, 500, 500]);
     });
 
+    it('covers a nested router that instrumentation has wrapped', async () => {
+        const inner = express.Router();
+        inner.get('/handler', async () => { throw new Error('handler'); });
+        const router: any = express.Router();
+        router.use('/inner', inner);
+        // What `@opentelemetry/instrumentation-express` leaves on the layer
+        router.stack[0].handle = Object.assign(
+            (req: any, res: any, next: any) => (inner as any)(req, res, next),
+            { __original: inner },
+        );
+        const response = await fetch(`${await serve(router)}/inner/handler`);
+
+        expect(response.status).to.equal(500);
+    });
+
     it('handles a rejection that carries no error', async () => {
         const router = express.Router();
         router.get('/empty', () => Promise.reject()); // eslint-disable-line prefer-promise-reject-errors

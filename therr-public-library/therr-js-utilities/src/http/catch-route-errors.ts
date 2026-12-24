@@ -39,12 +39,17 @@ const catchRouteErrors = <T>(router: T, onError: HandleHttpError = handleHttpErr
 
     const wrapStack = (stack: any[]) => {
         stack.forEach((layer) => {
+            // OpenTelemetry's Express instrumentation, when active, puts a plain function in front of a
+            // nested router and keeps the router in `__original`.
+            // eslint-disable-next-line no-underscore-dangle
+            const nested = [layer.handle, layer.handle?.__original].find((handle) => Array.isArray(handle?.stack));
+
             if (layer.route) {
                 wrapStack(layer.route.stack);
-            } else if (Array.isArray(layer.handle?.stack)) {
-                if (!visited.has(layer.handle)) {
-                    visited.add(layer.handle);
-                    wrapStack(layer.handle.stack);
+            } else if (nested) {
+                if (!visited.has(nested)) {
+                    visited.add(nested);
+                    wrapStack(nested.stack);
                 }
             } else if (layer.handle.length < 4) { // Express tells error handlers apart by their 4 arguments
                 layer.handle = wrapHandler(layer.handle); // eslint-disable-line no-param-reassign
