@@ -1,5 +1,6 @@
 import configureHandleHttpError, { IErrorArgs } from './configure-handle-http-error';
 import handleHttpError, { asyncHandler, HandleHttpError } from './async-handler';
+import catchRouteErrors from './catch-route-errors';
 import getBrandContext, { IBrandContext } from './get-brand-context';
 import getSearchQueryArgs, { IReqQuery } from './get-search-query-args';
 import getSearchQueryString from './get-search-query-string';
@@ -18,6 +19,7 @@ export {
     configureHandleHttpError,
     handleHttpError,
     asyncHandler,
+    catchRouteErrors,
     HandleHttpError,
     IErrorArgs,
     IReqQuery,
