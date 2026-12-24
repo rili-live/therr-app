@@ -8,7 +8,7 @@
             "noUserFound": "No user found with the entered username/e-mail",
             "oneTimeExpired": "One-time password has expired",
             "incorrectUserPass": "Incorrect username/password combination",
-            "invalidPassword": "Your password needs at least 8 characters, an uppercase letter, a number and one of these symbols: ! @ # $ % ^ & *",
+            "invalidPassword": "Your password needs at least 8 characters, an uppercase letter, a number and a symbol, such as ! or -",
             "invalidBirthdate": "You must be at least 13 years old to create an account"
         },
         "posts": {
