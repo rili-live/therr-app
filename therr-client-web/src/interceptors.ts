@@ -28,15 +28,15 @@ let logoutAttemptCount = 0;
 let isRefreshing = false;
 let lastSocketRefreshAt = 0;
 let onSocketAction: ((action: any) => void) | undefined;
-let refreshSubscribers: { resolve: (token: string) => void; reject: (err: any) => void }[] = [];
+let refreshSubscribers: { resolve: (token: string, userId?: string) => void; reject: (err: any) => void }[] = [];
 const _timeout = 350; // eslint-disable-line no-underscore-dangle
 
-const subscribeToTokenRefresh = (resolve: (token: string) => void, reject: (err: any) => void) => {
+const subscribeToTokenRefresh = (resolve: (token: string, userId?: string) => void, reject: (err: any) => void) => {
     refreshSubscribers.push({ resolve, reject });
 };
 
-const onTokenRefreshed = (newToken: string) => {
-    refreshSubscribers.forEach((sub) => sub.resolve(newToken));
+const onTokenRefreshed = (newToken: string, userId?: string) => {
+    refreshSubscribers.forEach((sub) => sub.resolve(newToken, userId));
     refreshSubscribers = [];
 };
 
@@ -47,6 +47,20 @@ const onRefreshFailed = (err: any) => {
 
 const readRefreshToken = () => sessionStorage.getItem('therrRefreshToken')
     || localStorage.getItem('therrRefreshToken');
+
+const parseStoredUser = (storage: Storage): any => {
+    try {
+        return JSON.parse(storage.getItem('therrUser') || '{}') || {};
+    } catch (parseErr) {
+        return {};
+    }
+};
+
+const readStoredUser = (): any => {
+    const tabUser = parseStoredUser(sessionStorage);
+    // In a tab that has only the remembered login, a password change leaves sessionStorage with a token and no id
+    return tabUser.id ? tabUser : { ...parseStoredUser(localStorage), ...tabUser };
+};
 
 const signOut = (navigate: NavigateFunction) => {
     if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
@@ -69,6 +83,20 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
     isRefreshing = true;
     const expiredIdToken = store.getState().user?.details?.idToken;
     const rememberMe = store.getState().user?.settings?.rememberMe;
+    const ownerId = readStoredUser().id;
+    let usedRefreshToken = refreshToken;
+
+    // A logout, a sign-in or a password change since the refresh was sent. Its outcome is then about tokens
+    // nobody uses any more, and must not touch the newer ones (#3703).
+    const hasSessionEnded = () => {
+        const currentRefreshToken = readRefreshToken();
+        if (!currentRefreshToken || readStoredUser().id !== ownerId) {
+            return true;
+        }
+        // Changes made in this tab always reach sessionStorage. A tab that has only the remembered copy sees it
+        // change whenever another tab refreshes, which doesn't end the session.
+        return currentRefreshToken !== usedRefreshToken && currentRefreshToken === sessionStorage.getItem('therrRefreshToken');
+    };
 
     // A password change revokes this tab's tokens too, and hands it new ones that
     // `adoptSessionTokens` stores a moment later. A 401 landing in that window
@@ -77,7 +105,9 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
     const refreshWithNewerTokenOnAuthFailure = (refreshErr) => {
         const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
         const currentRefreshToken = readRefreshToken();
-        if ((status === 401 || status === 403) && currentRefreshToken && currentRefreshToken !== refreshToken) {
+        const isSamePerson = readStoredUser().id === ownerId;
+        if ((status === 401 || status === 403) && isSamePerson && currentRefreshToken && currentRefreshToken !== refreshToken) {
+            usedRefreshToken = currentRefreshToken;
             return UsersService.refreshToken(currentRefreshToken, rememberMe);
         }
         return Promise.reject(refreshErr);
@@ -95,22 +125,12 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
                 throw new Error('Refresh response missing tokens');
             }
 
-            // Logging out clears the stored token first. Storing the new ones now would bring the session back.
-            if (!readRefreshToken()) {
-                isRefreshing = false;
-                onRefreshFailed(new Error('Signed out during the token refresh'));
-                return;
+            if (hasSessionEnded()) {
+                throw new Error('The session ended during the token refresh');
             }
 
             // Update stored tokens
-            let userDetails: any = {};
-            try {
-                const storedUserStr = sessionStorage.getItem('therrUser') || localStorage.getItem('therrUser');
-                userDetails = storedUserStr ? JSON.parse(storedUserStr) : {};
-            } catch (parseErr) {
-                userDetails = {};
-            }
-            userDetails.idToken = newIdToken;
+            const userDetails = { ...readStoredUser(), idToken: newIdToken };
             sessionStorage.setItem('therrUser', JSON.stringify(userDetails));
             sessionStorage.setItem('therrRefreshToken', newRefreshToken);
             if (rememberMe) {
@@ -132,7 +152,7 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
             });
 
             isRefreshing = false;
-            onTokenRefreshed(newIdToken);
+            onTokenRefreshed(newIdToken, userDetails.id);
 
             // The socket still holds the expired token (#3695). Isolated, because the refresh has already
             // succeeded: an error reaching the catch below would sign the visitor out.
@@ -146,6 +166,11 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
             const isRequestWaiting = refreshSubscribers.length > 0;
             isRefreshing = false;
             onRefreshFailed(refreshErr);
+
+            if (hasSessionEnded()) {
+                // Signing out now would end the session that came after it
+                return;
+            }
 
             if (isRequestWaiting) {
                 signOut(navigate);
@@ -279,7 +304,13 @@ const initInterceptors = (
                 // Queue the original request to retry after refresh
                 return new Promise((resolve, reject) => {
                     subscribeToTokenRefresh(
-                        (newToken: string) => {
+                        (newToken: string, userId?: string) => {
+                            // Someone else signed in while it waited: it must not go out in their name (#3704)
+                            const senderId = originalRequest.headers['x-userid'];
+                            if (senderId && userId && String(senderId) !== String(userId)) {
+                                reject(new Error('Another person signed in during the token refresh'));
+                                return;
+                            }
                             originalRequest.headers.authorization = `Bearer ${newToken}`;
                             resolve(axios(originalRequest));
                         },

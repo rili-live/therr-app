@@ -312,3 +312,123 @@ describe('web interceptors — the live connection after the login token expires
         expect(reconnectSocketWithToken).not.toHaveBeenCalled();
     });
 });
+
+// #3703: the outcome of a refresh is about the tokens it was sent with, not the ones stored since
+describe('web interceptors — the stored tokens change during a refresh', () => {
+    const USER_KEY = 'therrUser';
+    const navigate = jest.fn();
+    let onResponseError: (error: any) => Promise<any>;
+    let refreshToken: jest.SpyInstance;
+    let answer: { resolve: (value: any) => void; reject: (err: any) => void };
+
+    const signIn = (id: string, token: string, storages: Storage[] = [sessionStorage]) => storages.forEach((storage) => {
+        storage.setItem(USER_KEY, JSON.stringify({ id, idToken: `${token}-id-token` }));
+        storage.setItem(REFRESH_KEY, token);
+    });
+    const readStorage = () => JSON.stringify([{ ...sessionStorage }, { ...localStorage }]);
+    const send401 = (userId = 'user-1') => {
+        const request = build401();
+        (request.config.headers as any)['x-userid'] = userId;
+        return onResponseError(request);
+    };
+
+    beforeAll(() => {
+        const use = jest.spyOn(axios.interceptors.response, 'use');
+        initInterceptors(navigate, 'https://api.example.com');
+        onResponseError = use.mock.calls[0][1] as any;
+        use.mockRestore();
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        sessionStorage.clear();
+        localStorage.clear();
+        signIn('user-1', 'first');
+        refreshToken = jest.spyOn(UsersService, 'refreshToken').mockImplementationOnce(() => new Promise((resolve, reject) => {
+            answer = { resolve, reject };
+        }));
+    });
+
+    afterEach(() => refreshToken.mockRestore());
+
+    const outcomes: [string, () => void][] = [
+        ['succeeds', () => answer.resolve(newTokens)],
+        ['is refused', () => answer.reject(refused)],
+        ['fails on the network', () => answer.reject(new Error('Network Error'))],
+    ];
+
+    it.each(outcomes)('leaves the next person signed in when the refresh %s', async (_name, finish) => {
+        const request = send401();
+        signIn('user-2', 'theirs', [sessionStorage, localStorage]);
+        const stored = readStorage();
+        finish();
+
+        await expect(request).rejects.toBeTruthy();
+        expect(readStorage()).toBe(stored);
+        expect(refreshToken).toHaveBeenCalledTimes(1);
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([outcomes[0], outcomes[2]])('keeps the tokens of a password change when the refresh %s', async (_name, finish) => {
+        const request = send401();
+        signIn('user-1', 'adopted');
+        const stored = readStorage();
+        finish();
+
+        await expect(request).rejects.toBeTruthy();
+        expect(readStorage()).toBe(stored);
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+    });
+
+    // `adoptSessionTokens` copies the user from sessionStorage, which is empty after a browser restart
+    it('retries after a password change in a tab that had only the remembered login (#3388)', async () => {
+        sessionStorage.clear();
+        signIn('user-1', 'first', [localStorage]);
+        const request = send401();
+        sessionStorage.setItem(USER_KEY, JSON.stringify({ idToken: 'adopted-id-token' }));
+        sessionStorage.setItem(REFRESH_KEY, 'adopted');
+        refreshToken.mockResolvedValueOnce(newTokens);
+        answer.reject(refused);
+
+        await expect(request).resolves.toMatchObject({ data: 'retried' });
+        expect(refreshToken.mock.calls.map(([token]) => token)).toEqual(['first', 'adopted']);
+        expect(JSON.parse(sessionStorage.getItem(USER_KEY) as string)).toEqual({ id: 'user-1', idToken: 'new-id-token' });
+    });
+
+    it('drops the answer to the second attempt too when the tokens change again (#3388)', async () => {
+        const request = send401();
+        signIn('user-1', 'adopted');
+        refreshToken.mockImplementationOnce(() => {
+            signIn('user-2', 'theirs');
+            return Promise.resolve(newTokens);
+        });
+        answer.reject(refused);
+
+        await expect(request).rejects.toBeTruthy();
+        expect(refreshToken).toHaveBeenCalledTimes(2);
+        expect(sessionStorage.getItem(REFRESH_KEY)).toBe('theirs');
+        expect(store.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('still finishes when another tab with the same remembered login refreshed first', async () => {
+        sessionStorage.clear();
+        signIn('user-1', 'first', [localStorage]);
+        const request = send401();
+        signIn('user-1', 'other-tab', [localStorage]);
+        answer.resolve(newTokens);
+
+        await expect(request).resolves.toMatchObject({ data: 'retried' });
+        expect(sessionStorage.getItem(REFRESH_KEY)).toBe('rotated');
+    });
+
+    it('does not repeat a request of the previous person as the one signed in now (#3704)', async () => {
+        signIn('user-2', 'theirs');
+        const [late, own] = [send401('user-1'), send401('user-2')];
+        answer.resolve(newTokens);
+
+        await expect(late).rejects.toThrow('Another person signed in');
+        await expect(own).resolves.toMatchObject({ data: 'retried' });
+    });
+});
