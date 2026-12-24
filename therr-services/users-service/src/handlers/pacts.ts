@@ -679,6 +679,12 @@ const getPendingInvites: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
 
+/**
+ * This person already said no, or was removed. Checked on the member row because
+ * `pacts.partnerUserId` can still name them while the pact waits for somebody else.
+ */
+const isInviteClosed = (member?: { status?: string }) => ['left', 'removed'].includes(member?.status || '');
+
 // UPDATE
 const acceptPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -720,7 +726,7 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
     // prior acceptance may have already activated the pact, but this
     // member's invite must still be pending.
     const memberInvitePending = !member || member.status === 'pending';
-    if (pact.status !== 'pending' && !memberInvitePending) {
+    if ((pact.status !== 'pending' && !memberInvitePending) || isInviteClosed(member)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notPending'),
@@ -987,7 +993,7 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     }
 
     const memberInvitePending = !member || member.status === 'pending';
-    if (pact.status !== 'pending' && !memberInvitePending) {
+    if ((pact.status !== 'pending' && !memberInvitePending) || isInviteClosed(member)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notPending'),
@@ -1010,21 +1016,7 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
         return res.status(200).send(pact);
     }
 
-    // Group pact decline (someone else has accepted, or can still accept):
-    // only mark this member as left, leave the pact to the others.
-    let isPactLeftToOthers = pact.status !== 'pending';
-    if (!isPactLeftToOthers && member) {
-        try {
-            const members = await Store.pactMembers.getByPactId(id);
-            isPactLeftToOthers = members.some((other: any) => other.userId !== userId
-                && other.role === 'partner' && other.status === 'pending');
-        } catch (err: any) {
-            return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
-        }
-    }
-    if (isPactLeftToOthers && member) {
-        await Store.pactMembers.leave(id, userId);
-        markPactInvitationRead(brandVariation, userId, id);
+    const notifyCreator = () => {
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
             authorization,
             fromUser: { id: userId, userName },
@@ -1041,48 +1033,69 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
                 traceArgs: { 'error.message': err?.message },
             });
         });
-        return res.status(200).send(pact);
-    }
+    };
 
-    return Store.pacts.update(id, { status: 'abandoned', endReason: 'abandoned_partner' })
-        .then(async (updatedPact) => {
-            // The member row has to close with the pact. Left `pending`, it reads as an open invite,
-            // and installed apps go on offering Accept on a pact that refuses it. The pact has
-            // already ended, so a failure here must not fail the decline.
-            if (member) {
-                await Store.pactMembers.leave(id, userId).catch((err) => {
-                    logSpan({
-                        level: 'error',
-                        messageOrigin: 'API_SERVER',
-                        messages: ['Failed to close the member row of a declined pact invite'],
-                        traceArgs: { 'error.message': err?.message, pactId: id },
-                    });
-                });
-            }
-
-            markPactInvitationRead(brandVariation, userId, id);
-
-            // Notify creator
-            sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
-                authorization,
-                fromUser: { id: userId, userName },
-                locale,
-                toUserId: pact.creatorUserId,
-                type: PushNotifications.Types.pactDeclined,
-                whiteLabelOrigin,
-                brandVariation,
-            }).catch((err) => {
+    // Marks only this member as left, and leaves the pact to the others.
+    const leavePactToOthers = async () => {
+        await Store.pactMembers.leave(id, userId);
+        if (pact.partnerUserId === userId) {
+            // Installed apps offer Accept to whoever this column names while the pact is pending. The
+            // member row above is what the server goes by, so a failure here must not fail the decline.
+            await Store.pacts.update(id, { partnerUserId: null }).catch((err) => {
                 logSpan({
                     level: 'error',
                     messageOrigin: 'API_SERVER',
-                    messages: ['Error sending pact declined notification'],
-                    traceArgs: { 'error.message': err?.message },
+                    messages: ['Failed to clear the partner of a declined pact invite'],
+                    traceArgs: { 'error.message': err?.message, pactId: id },
                 });
             });
+        }
+        markPactInvitationRead(brandVariation, userId, id);
+        notifyCreator();
+        return res.status(200).send(pact);
+    };
 
-            return res.status(200).send(updatedPact);
-        })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
+    try {
+        // Someone else has accepted, or still can: another invitee, whoever opens an unclaimed share
+        // link, or anyone at all on an open pact.
+        let isPactLeftToOthers = pact.status !== 'pending' || !!pact.isOpen;
+        if (!isPactLeftToOthers && member) {
+            const members = await Store.pactMembers.getByPactId(id);
+            isPactLeftToOthers = members.some((other: any) => other.userId !== userId
+                && other.role === 'partner' && ['pending', 'active'].includes(other.status))
+                || !!(await Store.pactLinkSeats.getOpenByPactId(id));
+        }
+        if (isPactLeftToOthers && member) {
+            return await leavePactToOthers();
+        }
+
+        const endedPact = await Store.pacts.abandonDeclined(id, pact.status);
+        if (!endedPact && member) {
+            // Someone accepted after the pact was read, so it has started without this person.
+            return await leavePactToOthers();
+        }
+
+        // The member row has to close with the pact. Left `pending`, it reads as an open invite,
+        // and installed apps go on offering Accept on a pact that refuses it. The pact has
+        // already ended, so a failure here must not fail the decline.
+        if (member) {
+            await Store.pactMembers.leave(id, userId).catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to close the member row of a declined pact invite'],
+                    traceArgs: { 'error.message': err?.message, pactId: id },
+                });
+            });
+        }
+
+        markPactInvitationRead(brandVariation, userId, id);
+        notifyCreator();
+
+        return res.status(200).send(endedPact || pact);
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
 };
 
 const abandonPact: RequestHandler = async (req: any, res: any) => {

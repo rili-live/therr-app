@@ -3,7 +3,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { BrandVariations } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
-import { declinePact } from '../../src/handlers/pacts';
+import { acceptPact, declinePact } from '../../src/handlers/pacts';
 
 /**
  * Declining an invite nobody had accepted yet ended the pact but left the member row `pending`.
@@ -19,7 +19,7 @@ const PACT_ID = 'eeeeeeee-0000-4000-8000-00000000000e';
 
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 
-const decline = async () => {
+const call = async (handler: any) => {
     const captured: { statusCode?: number; body?: any } = {};
     const res: any = {
         status: (statusCode: number) => {
@@ -27,13 +27,15 @@ const decline = async () => {
             return { send: (payload: any) => { captured.body = payload; return payload; } };
         },
     };
-    await declinePact({
+    await handler({
         headers: { 'x-userid': INVITEE, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
         params: { id: PACT_ID },
     } as any, res, (() => undefined) as any);
     await flush();
     return captured;
 };
+
+const decline = () => call(declinePact);
 
 const member = (userId: string, role: string, status: string) => ({
     userId, role, status, pactId: PACT_ID,
@@ -42,6 +44,10 @@ const member = (userId: string, role: string, status: string) => ({
 describe('declinePact — an invite on a pact nobody has joined yet', () => {
     let leave: sinon.SinonStub;
     let updatePact: sinon.SinonStub;
+    let endPact: sinon.SinonStub;
+    let getPact: sinon.SinonStub;
+    let getMember: sinon.SinonStub;
+    let getLinkSeat: sinon.SinonStub;
     let getMembers: sinon.SinonStub;
     let findUser: sinon.SinonStub;
 
@@ -50,14 +56,16 @@ describe('declinePact — an invite on a pact nobody has joined yet', () => {
         // Creator pushes are fire-and-forget; an empty lookup ends them without a send.
         findUser = sinon.stub(Store.users, 'findUser').resolves([] as any);
         sinon.stub(Store.pactJoinRequests, 'getAwaitingCapacityByPactAndRequester').resolves(undefined);
-        sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(member(INVITEE, 'partner', 'pending') as any);
+        getMember = sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(member(INVITEE, 'partner', 'pending') as any);
         leave = sinon.stub(Store.pactMembers, 'leave').resolves({} as any);
-        updatePact = sinon.stub(Store.pacts, 'update').resolves({ id: PACT_ID, status: 'abandoned' } as any);
+        updatePact = sinon.stub(Store.pacts, 'update').resolves({ id: PACT_ID } as any);
+        endPact = sinon.stub(Store.pacts, 'abandonDeclined').resolves({ id: PACT_ID, status: 'abandoned' } as any);
+        getLinkSeat = sinon.stub(Store.pactLinkSeats, 'getOpenByPactId').resolves(undefined);
         getMembers = sinon.stub(Store.pactMembers, 'getByPactId').resolves([
             member(CREATOR, 'creator', 'pending'),
             member(INVITEE, 'partner', 'pending'),
         ] as any);
-        sinon.stub(Store.pacts, 'getById').resolves({
+        getPact = sinon.stub(Store.pacts, 'getById').resolves({
             id: PACT_ID, creatorUserId: CREATOR, partnerUserId: INVITEE, status: 'pending',
         } as any);
     });
@@ -70,7 +78,7 @@ describe('declinePact — an invite on a pact nobody has joined yet', () => {
         const captured = await decline();
 
         expect(captured.statusCode).to.equal(200);
-        expect(updatePact.calledOnceWithExactly(PACT_ID, { status: 'abandoned', endReason: 'abandoned_partner' })).to.equal(true);
+        expect(endPact.calledOnceWithExactly(PACT_ID, 'pending')).to.equal(true);
         expect(leave.calledOnceWithExactly(PACT_ID, INVITEE)).to.equal(true);
     });
 
@@ -93,9 +101,42 @@ describe('declinePact — an invite on a pact nobody has joined yet', () => {
         const captured = await decline();
 
         expect(captured.statusCode).to.equal(200);
-        expect(updatePact.called).to.equal(false);
+        expect(endPact.called).to.equal(false);
         expect(leave.calledOnceWithExactly(PACT_ID, INVITEE)).to.equal(true);
         expect(findUser.called, 'the creator is told').to.equal(true);
+        // Installed apps offer Accept to whoever this column names
+        expect(updatePact.calledOnceWithExactly(PACT_ID, { partnerUserId: null })).to.equal(true);
+    });
+
+    it('keeps the pact while a share link is unclaimed, or while it is open to anyone', async () => {
+        getLinkSeat.resolves({ id: 'seat-1' } as any);
+        expect((await decline()).statusCode).to.equal(200);
+        expect(endPact.called).to.equal(false);
+
+        getLinkSeat.resolves(undefined);
+        getPact.resolves({
+            id: PACT_ID, creatorUserId: CREATOR, partnerUserId: null, status: 'pending', isOpen: true,
+        });
+        expect((await decline()).statusCode).to.equal(200);
+        expect(endPact.called).to.equal(false);
+        expect(leave.calledTwice).to.equal(true);
+    });
+
+    it('does not end a pact that someone accepted while this decline was running', async () => {
+        endPact.resolves(undefined);
+
+        const captured = await decline();
+
+        expect(captured.statusCode).to.equal(200);
+        expect(leave.calledOnceWithExactly(PACT_ID, INVITEE)).to.equal(true);
+    });
+
+    it('refuses a second answer from someone who already declined, though the pact still names them', async () => {
+        getMember.resolves(member(INVITEE, 'partner', 'left'));
+
+        expect((await decline()).statusCode).to.equal(400);
+        expect((await call(acceptPact)).statusCode).to.equal(400);
+        expect(findUser.called, 'the creator is not told again').to.equal(false);
     });
 
     it('ends the pact when the other invitees have already said no', async () => {
@@ -107,7 +148,7 @@ describe('declinePact — an invite on a pact nobody has joined yet', () => {
 
         await decline();
 
-        expect(updatePact.calledOnce).to.equal(true);
+        expect(endPact.calledOnce).to.equal(true);
         expect(leave.calledOnceWithExactly(PACT_ID, INVITEE)).to.equal(true);
     });
 
@@ -117,7 +158,7 @@ describe('declinePact — an invite on a pact nobody has joined yet', () => {
         const captured = await decline();
 
         expect(captured.statusCode).to.equal(500);
-        expect(updatePact.called).to.equal(false);
+        expect(endPact.called).to.equal(false);
         expect(leave.called).to.equal(false);
     });
 });

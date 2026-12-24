@@ -87,7 +87,7 @@ describe('pact invitation notification is marked read on accept/decline (#3025)'
                 id: PACT_ID, creatorUserId: CREATOR, partnerUserId: PARTNER, status: 'pending',
             } as any);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(undefined);
-            sinon.stub(Store.pacts, 'update').resolves({ id: PACT_ID, status: 'abandoned' } as any);
+            sinon.stub(Store.pacts, 'abandonDeclined').resolves({ id: PACT_ID, status: 'abandoned' } as any);
 
             const captured = await call(declinePact, PARTNER);
 
@@ -113,7 +113,7 @@ describe('pact invitation notification is marked read on accept/decline (#3025)'
                 id: PACT_ID, creatorUserId: CREATOR, partnerUserId: PARTNER, status: 'pending',
             } as any);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(undefined);
-            sinon.stub(Store.pacts, 'update').resolves({ id: PACT_ID, status: 'abandoned' } as any);
+            sinon.stub(Store.pacts, 'abandonDeclined').resolves({ id: PACT_ID, status: 'abandoned' } as any);
             markRead.rejects(new Error('db down'));
 
             const captured = await call(declinePact, PARTNER);

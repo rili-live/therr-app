@@ -43,4 +43,13 @@ describe('PactsStore.getPendingInvitesForUser', () => {
         expect(queryString).to.contain('"partnerUserId" = \'user-1\'');
         expect(queryString).to.contain('"role" = \'partner\'');
     });
+
+    it('drops an invite the viewer has declined, though the pact still names them as partner', async () => {
+        const { store, mockConnection } = buildStore();
+
+        await store.getPendingInvitesForUser('user-1');
+
+        const queryString: string = mockConnection.read.query.args[0][0];
+        expect(queryString).to.match(/"partnerUserId" = 'user-1' and [^()]*"status" = 'pending' and \([^()]*"id" is null or [^()]*"status" = 'pending'\)/);
+    });
 });
