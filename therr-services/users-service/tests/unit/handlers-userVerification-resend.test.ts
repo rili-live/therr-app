@@ -38,7 +38,7 @@ describe('resendVerification', () => {
         sinon.stub(Store.blacklistedEmails, 'get').resolves([]);
         createCodeStub = sinon.stub(Store.verificationCodes, 'createCode').resolves([]);
         deleteStub = sinon.stub(Store.users, 'deleteUsers').resolves([]);
-        sendStub = sinon.stub(awsSES, 'sendEmail').resolves({} as any);
+        sendStub = sinon.stub(awsSES, 'sendEmail').resolves({ MessageId: 'ses-1' } as any);
     });
 
     afterEach(() => {
@@ -63,6 +63,16 @@ describe('resendVerification', () => {
             expect(createCodeStub.called).to.equal(false);
             expect(sendStub.called).to.equal(false);
         });
+    });
+
+    it('does not claim an e-mail was sent when SES refuses it or the address is on the bounce list', async () => {
+        sendStub.rejects(new Error('MessageRejected'));
+        expect((await run()).statusCode).to.equal(500);
+
+        sendStub.resolves({ MessageId: 'ses-1' } as any);
+        (Store.blacklistedEmails.get as sinon.SinonStub).resolves([{ email: 'sam@example.com' }]);
+        expect((await run()).statusCode).to.equal(500);
+        expect(deleteStub.called).to.equal(false);
     });
 
     it('keeps the account when the e-mail cannot be built or sent', async () => {
