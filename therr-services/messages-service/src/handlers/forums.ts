@@ -458,7 +458,9 @@ const searchForums: RequestHandler = (req: any, res: any) => {
         searchArgs[1],
         {
             ...sharedSearchOptions,
-            usersInvitedForumIds: req.body.usersInvitedForumIds,
+            // Public groups only. Private ones are added below, from the caller's own memberships and
+            // never from ids in the body: this answer carries each group's latest message.
+            usersInvitedForumIds: undefined,
             excludeForumIds,
             rankByActivity: !isMyGroupsRequest,
         },

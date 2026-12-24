@@ -4,6 +4,7 @@ import { GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/const
 import * as internalRestRequestModule from 'therr-js-utilities/internal-rest-request';
 import Store from '../../src/store';
 import { createUserGroup, updateUserGroup } from '../../src/handlers/userGroups';
+import UserGroupsStore from '../../src/store/UserGroupsStore';
 import * as notifyModule from '../../src/utilities/notifyUserOfUpdate';
 
 const CALLER_ID = 'caller';
@@ -28,6 +29,7 @@ describe('updateUserGroup authorization', () => {
         sinon.stub(Store.userGroups, 'getById').resolves(target && { id: ROW_ID, groupId: GROUP_ID, ...target });
         const get = sinon.stub(Store.userGroups, 'get').resolves(caller ? [caller] : []);
         const write = sinon.stub(Store.userGroups, 'update').resolves([{ id: ROW_ID }]);
+        sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: { id: GROUP_ID, authorId: 'author' } } as any);
         const result = await run(updateUserGroup, { params: { id: ROW_ID }, body });
         return { ...result, get, write };
     };
@@ -85,6 +87,12 @@ describe('updateUserGroup authorization', () => {
         const creator = await update({ ...member, role: GroupMemberRoles.CREATOR }, admin, { role: GroupMemberRoles.MEMBER });
         expect(creator.status).to.equal(403);
         expect(creator.write.called).to.be.eq(false);
+        sinon.restore();
+
+        // How the creator's row really looks: `admin`, like any other admin's
+        const author = await update({ ...member, userId: 'author', role: GroupMemberRoles.ADMIN }, admin, { status: GroupRequestStatuses.REMOVED });
+        expect(author.status).to.equal(403);
+        expect(author.write.called).to.be.eq(false);
     });
 
     it('answers 404 for an unknown row and 400 for an unknown role, status or an empty change', async () => {
@@ -140,5 +148,15 @@ describe('createUserGroup on an existing membership', () => {
         const invited = await join({ groupId: GROUP_ID, status: GroupRequestStatuses.PENDING });
         expect(invited.status).to.equal(201);
         expect(invited.create.calledOnce).to.be.eq(true);
+    });
+});
+
+describe('leaving a group', () => {
+    it('keeps the row of someone who was removed, so leaving is not a way back in', async () => {
+        const query = sinon.stub().resolves({ rows: [] });
+        await new UserGroupsStore({ read: { query }, write: { query } } as any).delete(GROUP_ID, CALLER_ID);
+
+        expect(query.args[0][0]).to.contain(`"groupId" = '${GROUP_ID}'`);
+        expect(query.args[0][0]).to.contain("not \"status\" = 'denied'");
     });
 });

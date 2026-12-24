@@ -184,11 +184,26 @@ const internalCreateUserGroups = (req, res) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 };
 
+const fetchGroup = (headers: any, groupId: string) => {
+    const { locale, userId, whiteLabelOrigin } = parseHeaders(headers);
+
+    return internalRestRequest({
+        headers,
+    }, {
+        method: 'get',
+        url: `${globalConfig[process.env.NODE_ENV].baseMessagesServiceRoute}/forums/${groupId}`,
+        headers: {
+            'x-localecode': locale,
+            'x-userid': userId,
+            'x-therr-origin-host': whiteLabelOrigin,
+        },
+    }).then((response) => response.data);
+};
+
 /** Joins the caller to a group they are not in yet, or accepts an invite they already have. */
 const createUserGroup = async (req, res) => {
     const {
         locale,
-        whiteLabelOrigin,
         userId,
     } = parseHeaders(req.headers);
     const {
@@ -214,18 +229,7 @@ const createUserGroup = async (req, res) => {
         return handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' });
     }
 
-    return internalRestRequest({
-        headers: req.headers,
-    }, {
-        method: 'get',
-        url: `${globalConfig[process.env.NODE_ENV].baseMessagesServiceRoute}/forums/${groupId}`,
-        headers: {
-            'x-localecode': locale,
-            'x-userid': userId,
-            'x-therr-origin-host': whiteLabelOrigin,
-        },
-    }).then((response) => {
-        const group = response.data;
+    return fetchGroup(req.headers, groupId).then((group) => {
         // TODO: Check if group requires approval
         const status = GroupRequestStatuses.APPROVED;
 
@@ -299,7 +303,8 @@ const ASSIGNABLE_ROLES: string[] = Object.values(GroupMemberRoles).filter((role)
  * - The member may answer their own pending invite (`approved` or `denied`), and nothing else:
  *   not their role, and not a status an admin has already settled.
  * - An approved admin of the same group may change another member's role and status, but not
- *   the creator's.
+ *   the creator's. The creator's own row says `admin` (messages-service `createUserForum`), so who
+ *   made the group is read from the group itself.
  */
 const updateUserGroup = async (req, res) => {
     const { locale, userId } = parseHeaders(req.headers);
@@ -329,7 +334,8 @@ const updateUserGroup = async (req, res) => {
         } else if (userId && membership.role !== GroupMemberRoles.CREATOR) {
             const [callerMembership] = await Store.userGroups.get({ userId, groupId: membership.groupId });
             isPermitted = callerMembership?.status === GroupRequestStatuses.APPROVED
-                && GROUP_MANAGER_ROLES.includes(callerMembership.role);
+                && GROUP_MANAGER_ROLES.includes(callerMembership.role)
+                && (await fetchGroup(req.headers, membership.groupId))?.authorId !== membership.userId;
         }
 
         if (!isPermitted) {
@@ -344,14 +350,11 @@ const updateUserGroup = async (req, res) => {
     }
 };
 
+/** DELETE /users-groups/:id, where `id` is the group. The caller leaves it. */
 const deleteUserGroup = (req, res) => {
     const {
         userId,
     } = parseHeaders(req.headers);
-    const {
-        role,
-        status,
-    } = req.body;
 
     return Store.userGroups.delete(req.params.id, userId)
         .then((results) => res.status(201).send({
