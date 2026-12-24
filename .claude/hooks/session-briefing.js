@@ -225,6 +225,18 @@ const listStaleWorktrees = (commonDir, root) => {
     }
 };
 
+// This checkout's last memory-sync result, when it left something for a person.
+const readMemorySync = (commonDir, root) => {
+    if (!commonDir) return null;
+    try {
+        const all = JSON.parse(fs.readFileSync(path.join(path.resolve(root, commonDir), 'therr-memory-sync.json'), 'utf8'));
+        const last = all[fs.realpathSync(root)];
+        return last && ['held', 'commit-failed', 'push-failed', 'behind'].includes(last.status) ? last : null;
+    } catch (e) {
+        return null;
+    }
+};
+
 const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
     const out = [];
     out.push('# Session briefing');
@@ -300,6 +312,14 @@ const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
         staleWts.slice(0, 5).forEach((w) => out.push(`- \`${w.path}\` (${w.branch || 'detached'}), idle ${w.idleDays}d: ${w.reason}`));
     }
 
+    // scripts/memory-sync commits and pushes context/ in the background when a session ends.
+    // Nobody sees it run, so what it could not finish is said here.
+    const unsynced = readMemorySync(gitFn(['rev-parse', '--git-common-dir'], root), root);
+    if (unsynced) {
+        out.push('', `**Session memory was not synced** (last try ${String(unsynced.ranAt || '').slice(0, 16).replace('T', ' ')} UTC, `
+            + `${unsynced.branch || 'unknown branch'}): ${oneLine(unsynced.reason, 200)}. Tell the user once; \`npm run memory:sync\` retries.`);
+    }
+
     // The promotion step of the memory loop only happens if someone runs it.
     let distillState = null;
     try {
@@ -327,7 +347,7 @@ const buildBriefing = ({ root, now = new Date(), gitFn = git }) => {
 };
 
 module.exports = {
-    buildBriefing, classifyBranch, parseFollowUps, statusPath, listOpenRuns, listStaleWorktrees, rankFollowUps, workKeywords, hasContent,
+    buildBriefing, classifyBranch, parseFollowUps, statusPath, listOpenRuns, listStaleWorktrees, readMemorySync, rankFollowUps, workKeywords, hasContent,
 };
 
 if (require.main === module) {
