@@ -39,24 +39,11 @@ if (__DEV__) {
         console.log('socket.io connect_error', error);
     });
 
-    socketIO.on('reconnect', (error) => {
-        console.log('socket.io reconnect', error);
-    });
-
-    socketIO.on('reconnect_attempt', (error) => {
-        console.log('socket.io reconnect_attempt', error);
-    });
-
-    socketIO.on('reconnecting', (error) => {
-        console.log('socket.io reconnecting', error);
-    });
-
-    socketIO.on('reconnect_error', (error) => {
-        console.log('socket.io reconnect_error', error);
-    });
-
-    socketIO.on('reconnect_failed', (error) => {
-        console.log('socket.io reconnect_failed', error);
+    // The reconnect events come from the manager, never from the socket itself
+    ['reconnect', 'reconnect_attempt', 'reconnect_error', 'reconnect_failed'].forEach((event: any) => {
+        socketIO.io.on(event, (detail?: any) => {
+            console.log(`socket.io ${event}`, detail);
+        });
     });
 }
 

@@ -59,6 +59,9 @@ class UsersActions {
 
     private socketIO;
 
+    /** Stops a sign-in whose connection is still pending, so it can't finish after a logout or for someone else. */
+    private cancelPendingSignIn?: () => void;
+
     private GoogleSignin;
 
     private NativeStorage;
@@ -434,8 +437,20 @@ class UsersActions {
                 },
             });
         };
+        // Both listeners complete this sign-in and nothing more, so each runs once. On a later connection
+        // they would put `userData` back in the store, and with it the token from this sign-in, which may
+        // have been replaced since. A dropped connection is `subscribeToSocketReconnect`'s to restore.
+        let hasCompletedSignIn = false;
+        const completeSignIn = () => {
+            this.socketIO.off('connect_error', onIOConnectErrorListener); // eslint-disable-line @typescript-eslint/no-use-before-define
+            if (!hasCompletedSignIn) {
+                hasCompletedSignIn = true;
+                afterIOConnectAttempt();
+            }
+        };
         // Connect and get socketIO.id
         const onIOConnectListener = async () => {
+            this.socketIO.off('connect', onIOConnectListener);
             const sessionData = { id: this.socketIO.id, idTokens: idTokens || {} };
             // NOTE: Native Storage methods return a promise, but in this case we don't need to await
             await (this.NativeStorage || sessionStorage)
@@ -444,16 +459,27 @@ class UsersActions {
                 localStorage.setItem('therrSession', JSON.stringify(sessionData));
             }
 
-            afterIOConnectAttempt();
+            completeSignIn();
         };
         // TODO: Send event to Google Analytics and/or Datadog
         const onIOConnectErrorListener = (error: any) => {
             // We still need to let the user login when websocket service is down or not available
             console.warn(error);
-            afterIOConnectAttempt();
+            completeSignIn();
+        };
+        this.cancelPendingSignIn?.();
+        this.cancelPendingSignIn = () => {
+            hasCompletedSignIn = true;
+            this.socketIO.off('connect', onIOConnectListener);
+            this.socketIO.off('connect_error', onIOConnectErrorListener);
         };
         this.socketIO.on('connect', onIOConnectListener);
         this.socketIO.on('connect_error', onIOConnectErrorListener);
+        // Whatever is still waiting was sent while nobody was signed in: a group screen closing after
+        // a logout says "left the room", for instance. It must not go out as this person (#3691).
+        if (this.socketIO.sendBuffer) {
+            this.socketIO.sendBuffer = [];
+        }
         this.socketIO.connect();
         (this.NativeStorage || sessionStorage).setItem('therrUser', JSON.stringify(userData));
         (this.NativeStorage || sessionStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
@@ -568,6 +594,7 @@ class UsersActions {
             // Before storage is cleared: the request needs this device's access token
             await UsersService.logout({ userName: userDetails.userName, scope: 'all' });
         }
+        this.cancelPendingSignIn?.();
         const userSettings = JSON.parse(
             await (this.NativeStorage || sessionStorage).getItem('therrUserSettings')
             || await (this.NativeStorage || localStorage).getItem('therrUserSettings')

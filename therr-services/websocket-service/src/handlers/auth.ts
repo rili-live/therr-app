@@ -236,7 +236,50 @@ const logout = (internalConfig: IInternalConfig, {
     });
 };
 
+/**
+ * Marks the person as away when their socket closes, and tells their connections.
+ *
+ * Only for the socket the session is on. After a network change the app is back on a new connection
+ * before the server gives up on the old one, and that late disconnect must not mark someone who is
+ * online as away (#3690).
+ *
+ * Never rejects: it runs in a socket listener, where an unhandled rejection would stop the service.
+ */
+const markAwayOnDisconnect = async (internalConfig: IInternalConfig, socket: socketio.Socket) => {
+    try {
+        const user = await redisSessions.getUserBySocketId(socket.id);
+        if (!user || user.socketId !== socket.id) {
+            return;
+        }
+
+        // Started together: telling the connections does not depend on the status being stored
+        await Promise.all([
+            redisSessions.updateStatus(user, UserStatus.AWAY),
+            notifyConnections(
+                internalConfig,
+                socket,
+                { ...user, status: UserStatus.AWAY },
+                SocketServerActionTypes.ACTIVE_CONNECTION_DISCONNECTED,
+                false,
+                socket.data?.decodedToken || {},
+            ),
+        ]);
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'REDIS_SESSION_ERROR',
+            messages: err?.toString(),
+            traceArgs: {
+                'error.message': err?.message,
+                'socket.id': socket.id,
+                source: 'auth.markAwayOnDisconnect',
+            },
+        });
+    }
+};
+
 export {
     login,
     logout,
+    markAwayOnDisconnect,
 };

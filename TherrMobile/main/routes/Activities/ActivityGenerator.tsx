@@ -53,6 +53,7 @@ import {
     requestOSMapPermissions,
 } from '../../utilities/requestOSPermissions';
 import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
+import { isConnectionOnline } from '../../utilities/connectionPresence';
 
 const { width: screenWidth } = Dimensions.get('window');
 const DEFAULT_SPACES_LIST_SIZE = 3;
@@ -572,7 +573,7 @@ export class ActivityGenerator extends React.Component<IActivityGeneratorProps, 
         const hasLocation = this.hasUserLocation();
         const topConnections = (map?.activityGeneration?.topConnections || []).map((connection: any) => ({
             ...connection,
-            isActive: userConnections?.activeConnections?.find((activeC) => activeC.id === connection.user.id),
+            isActive: isConnectionOnline(userConnections?.activeConnections?.find((activeC) => activeC.id === connection.user.id)),
         }));
         const topSpaces: any[] = map?.activityGeneration?.topSpaces || [];
         const topSpacesSorted = [...topSpaces].sort((a, b) => {
