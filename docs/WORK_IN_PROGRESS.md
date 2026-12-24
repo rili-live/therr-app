@@ -1250,6 +1250,10 @@ backend change needed — it refuses to treat Play's own
   gateway.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `PUT /v1/users-service/users/<id>` and no `error.message` (the gateway refused it, not users-service). It was 9 of 133
   people in 30 days. `validation.parameters` on those spans now names the refused fields, so any that are left say why.
+- [ ] (2026-12-23, /work-plan) **After users-service deploys and the next Friends with Habits release, decline a pact
+  invite.** Under "All pacts" the pact shows as an ended row with no Accept or Decline. Then invite two people to one
+  pact and decline as the first: the second can still accept. Two weeks after the release, check in Honeycomb
+  (`therr-api-gateway`) that `PUT …/habits/pacts/*/accept` answers no more 400s from the new version.
 - [ ] (2026-12-23, /work-plan #3378) **Two weeks after the gateway and users-service deploy, check that logout stopped
   answering 400.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `POST /v1/users-service/auth/logout`. It was 11 of 48 active app users; the target is 0. If some remain, the missing
