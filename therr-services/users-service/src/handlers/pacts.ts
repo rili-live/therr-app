@@ -972,8 +972,8 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     }
 
     // For group pacts, decline marks just this member as 'left' without
-    // ending the pact for everyone else. For 1:1 pacts, the pact itself
-    // is abandoned (existing behavior).
+    // ending the pact for everyone else. When nobody else is left to answer,
+    // the pact itself is abandoned too.
     const member = await Store.pactMembers.getByPactAndUser(id, userId);
     const isInvitedPartner = pact.partnerUserId === userId
         || (member && member.role === 'partner' && member.status === 'pending');
@@ -1010,9 +1010,19 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
         return res.status(200).send(pact);
     }
 
-    // Group pact decline (pact already active because someone else
-    // accepted): only mark this member as left, leave the pact running.
-    if (pact.status !== 'pending' && member) {
+    // Group pact decline (someone else has accepted, or can still accept):
+    // only mark this member as left, leave the pact to the others.
+    let isPactLeftToOthers = pact.status !== 'pending';
+    if (!isPactLeftToOthers && member) {
+        try {
+            const members = await Store.pactMembers.getByPactId(id);
+            isPactLeftToOthers = members.some((other: any) => other.userId !== userId
+                && other.role === 'partner' && other.status === 'pending');
+        } catch (err: any) {
+            return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+        }
+    }
+    if (isPactLeftToOthers && member) {
         await Store.pactMembers.leave(id, userId);
         markPactInvitationRead(brandVariation, userId, id);
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
@@ -1035,7 +1045,21 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     }
 
     return Store.pacts.update(id, { status: 'abandoned', endReason: 'abandoned_partner' })
-        .then((updatedPact) => {
+        .then(async (updatedPact) => {
+            // The member row has to close with the pact. Left `pending`, it reads as an open invite,
+            // and installed apps go on offering Accept on a pact that refuses it. The pact has
+            // already ended, so a failure here must not fail the decline.
+            if (member) {
+                await Store.pactMembers.leave(id, userId).catch((err) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Failed to close the member row of a declined pact invite'],
+                        traceArgs: { 'error.message': err?.message, pactId: id },
+                    });
+                });
+            }
+
             markPactInvitationRead(brandVariation, userId, id);
 
             // Notify creator
