@@ -5,6 +5,7 @@ import {
     createUserGroup,
     countGroupMembers,
     internalCreateUserGroups,
+    internalEndNonMemberAccess,
     updateUserGroup,
     deleteUserGroup,
     notifyGroupMembers,
@@ -23,5 +24,6 @@ router.post('/count-members', countGroupMembers);
 
 // PRIVATE
 router.post('/privileged', internalCreateUserGroups);
+router.post('/privileged/end-non-member-access', internalEndNonMemberAccess);
 
 export default router;

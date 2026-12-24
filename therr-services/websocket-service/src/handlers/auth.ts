@@ -125,11 +125,19 @@ const login = (internalConfig: IInternalConfig, {
  * the user is; a payload id is never trusted to announce someone else as logged out.
  *
  * The token may be revoked (a per-device logout revokes it over HTTP first) but must be genuine.
+ *
+ * A logout that names someone other than the token's user is ignored. socket.io-client holds back
+ * what it could not send, so when the server has already closed the socket (an account deletion,
+ * #3684), that LOGOUT goes out on the connection of whoever signs in next on the device.
  */
 const logout = (internalConfig: IInternalConfig, {
     socket,
     data,
 }: ILogoutArgs, decodedAuthenticationToken?: any) => {
+    if (decodedAuthenticationToken?.id && data?.id && `${data.id}` !== `${decodedAuthenticationToken.id}`) {
+        return;
+    }
+
     // TODO: RFRONT-25 - localize dates
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT);
     const promises: any[] = [];

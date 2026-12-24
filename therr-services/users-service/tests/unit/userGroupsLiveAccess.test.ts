@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import { GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import * as internalRestRequestModule from 'therr-js-utilities/internal-rest-request';
 import Store from '../../src/store';
-import { deleteUserGroup, updateUserGroup } from '../../src/handlers/userGroups';
+import { deleteUserGroup, internalEndNonMemberAccess, updateUserGroup } from '../../src/handlers/userGroups';
 import * as publishModule from '../../src/store/publishGroupAccessEnded';
 
 const CALLER_ID = 'caller';
@@ -85,6 +85,26 @@ describe('ending live chat access when a membership ends (#3682)', () => {
 
         await leave([]);
         await updateMember({ role: GroupMemberRoles.READ_ONLY });
+        expect(publish.called).to.be.eq(false);
+    });
+
+    it('keeps the members, the invited and the creator when a group is made private (#3684)', async () => {
+        const get = sinon.stub(Store.userGroups, 'get').resolves([{ userId: 'member' }, { userId: 'invited' }, { userId: CALLER_ID }]);
+
+        expect(await run(internalEndNonMemberAccess, { body: { groupId: GROUP_ID } })).to.equal(202);
+        expect(get.args[0]).to.deep.equal([
+            { groupId: GROUP_ID, status: GroupRequestStatuses.APPROVED },
+            { returning: 'simple', shouldIncludePending: true },
+        ]);
+        expect(publish.args).to.deep.equal([[{
+            brandVariation: 'habits', groupId: GROUP_ID, keepUserIds: [CALLER_ID, 'member', 'invited'],
+        }]]);
+    });
+
+    it('takes nobody out when the members can\'t be read', async () => {
+        sinon.stub(Store.userGroups, 'get').rejects(new Error('timeout'));
+
+        expect(await run(internalEndNonMemberAccess, { body: { groupId: GROUP_ID } })).to.equal(500);
         expect(publish.called).to.be.eq(false);
     });
 });

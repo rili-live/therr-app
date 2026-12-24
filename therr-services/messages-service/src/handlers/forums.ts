@@ -17,6 +17,7 @@ import {
     countForumMembers,
     createUserForum,
     createUserForums,
+    endNonMemberAccess,
     findUsers,
     getMe,
     getUserForums,
@@ -759,7 +760,23 @@ const updateForum = (req, res) => {
         id: forumId,
         authorId: userId,
     }, updateParams)
-        .then(([forum]) => res.status(202).send(forum))
+        .then(([forum]) => {
+            // The group may have been public until now, with people reading along who are not in it.
+            // Not awaited: the group is already private, and a failure must not fail the edit.
+            if (forum && updateParams.isPublic === false) {
+                endNonMemberAccess(req.headers, forum.id).catch((err) => logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to end live chat access to a private group for people who are not in it'],
+                    traceArgs: {
+                        'error.message': err?.message,
+                        'group.id': forum.id,
+                    },
+                }));
+            }
+
+            return res.status(202).send(forum);
+        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:FORUMS_ROUTES:ERROR' }));
 };
 
