@@ -219,10 +219,10 @@
                 <input id="email" type="email" name="email" autocomplete="email" required>
 
                 <label for="password">{{t.password}}</label>
-                {{! passwordrules: Safari's suggested passwords only use hyphens, which the server refuses. }}
+                {{! passwordrules: some password managers suggest no symbol without it. The hyphen must come first in the list. }}
                 <input id="password" type="password" name="password" autocomplete="new-password" required
                     aria-describedby="password-hint"
-                    passwordrules="minlength: 8; required: lower; required: upper; required: digit; required: [!@#$%^&*];">
+                    passwordrules="minlength: 8; required: lower; required: upper; required: digit; required: [-!@#$%^&*];">
                 <p class="field-hint" id="password-hint">{{t.passwordHint}}</p>
 
                 <label for="repeat_password">{{t.repeatPassword}}</label>
@@ -379,7 +379,7 @@
                 return value.length >= 8
                     && /[0-9]/.test(value)
                     && /[A-Z]/.test(value)
-                    && /[!@#$%^&*]/.test(value);
+                    && /[^A-Za-z0-9\s]/.test(value);
             }
 
             form.addEventListener('submit', function (e) {

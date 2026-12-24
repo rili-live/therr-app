@@ -820,7 +820,7 @@
       "registerError": "Oups, une erreur est survenue",
       "passwordRequirements1": "Contient un mélange de lettres et de chiffres",
       "passwordRequirements2": "Au moins une lettre majuscule",
-      "passwordRequirements3": "Au moins un caractère spécial !@#$%^&*",
+      "passwordRequirements3": "Au moins un symbole, comme ! ou -",
       "passwordRequirements4": "Au moins 8 caractères"
     },
     "template": {
