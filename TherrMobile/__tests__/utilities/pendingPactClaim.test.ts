@@ -6,6 +6,7 @@ import {
     drainPendingPactClaim,
     isFirstJoinByClaim,
     PENDING_PACT_CLAIM_TOKEN_KEY,
+    refreshAfterPactClaim,
     shouldDrainPendingPactClaim,
 } from '../../main/utilities/pendingPactClaim';
 
@@ -86,6 +87,18 @@ describe('drainPendingPactClaim', () => {
 
         await expect(drainPendingPactClaim(storage, claim)).resolves.toBe(false);
         expect(claim).not.toHaveBeenCalled();
+    });
+});
+
+describe('refreshAfterPactClaim', () => {
+    it('loads every list, and one failing does not stop the others or reject', async () => {
+        const goals = jest.fn(() => Promise.resolve([]));
+        const pacts = jest.fn(() => Promise.reject(new Error('offline')));
+        const habits = jest.fn(() => Promise.resolve([]));
+
+        await expect(refreshAfterPactClaim([goals, pacts, habits])).resolves.toBeUndefined();
+        expect(goals).toHaveBeenCalledTimes(1);
+        expect(habits).toHaveBeenCalledTimes(1);
     });
 });
 

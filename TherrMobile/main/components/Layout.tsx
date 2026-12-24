@@ -113,7 +113,7 @@ import background2 from '../assets/landing-tree.webp';
 import background3 from '../assets/landing-chameleon.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
 import {
-    drainPendingPactClaim, isFirstJoinByClaim, PENDING_PACT_CLAIM_TOKEN_KEY, shouldDrainPendingPactClaim,
+    drainPendingPactClaim, isFirstJoinByClaim, PENDING_PACT_CLAIM_TOKEN_KEY, refreshAfterPactClaim, shouldDrainPendingPactClaim,
 } from '../utilities/pendingPactClaim';
 import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilities/brandLandingRoute';
 import { isEulaAgreementNeeded } from '../utilities/eulaAgreement';
@@ -147,6 +147,10 @@ interface ILayoutDispatchProps {
     createUserGroup: Function;
     deleteUserGroup: Function;
     getActivePacts: Function;
+    getPendingInvites: Function;
+    getUserGoals: Function;
+    getUserHabits: Function;
+    getUserPacts: Function;
     acceptPact: Function;
     renewPact: Function;
     createCheckin: Function;
@@ -234,6 +238,10 @@ const mapDispatchToProps = (dispatch: any) =>
             createUserGroup: UsersActions.createUserGroup,
             deleteUserGroup: UsersActions.deleteUserGroup,
             getActivePacts: HabitActions.getActivePacts,
+            getPendingInvites: HabitActions.getPendingInvites,
+            getUserGoals: HabitActions.getUserGoals,
+            getUserHabits: HabitActions.getUserHabits,
+            getUserPacts: HabitActions.getUserPacts,
             acceptPact: HabitActions.acceptPact,
             renewPact: HabitActions.renewPact,
             createCheckin: HabitActions.createCheckin,
@@ -445,9 +453,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 this.claimPact,
             ).then((isClaimed) => {
                 if (isClaimed) {
-                    // Refresh active pacts so PactOnboardingGuard lifts immediately. Without
-                    // this the invitee's first screen is an empty gate until a manual refresh.
-                    this.props.getActivePacts();
+                    // Lifts PactOnboardingGuard and lists the joined habit. Without this the
+                    // invitee's first screen is empty until a manual refresh.
+                    this.refreshClaimedPact();
                 }
             });
         }
@@ -629,6 +637,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             }
             return response;
         });
+
+    /** The dashboard may already be mounted, and it only loads these itself on focus or on a pull. */
+    refreshClaimedPact = () => refreshAfterPactClaim([
+        () => this.props.getActivePacts(),
+        () => this.props.getUserGoals(),
+        () => this.props.getUserPacts(),
+        () => this.props.getUserHabits(undefined, getDeviceTimeZone() || undefined),
+        () => this.props.getPendingInvites(),
+    ]);
 
     /**
      * Open a challenge link (habits.therr.com/c/<token>) that arrived before the app could show it:
@@ -2544,7 +2561,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 if (isUserLoggedIn && !isUserMissingProps) {
                     this.claimPact(claimToken)
                         .then(() => {
-                            this.props.getActivePacts();
+                            this.refreshClaimedPact();
                             RootNavigation.navigate('Notifications');
                         })
                         .catch((err) => {

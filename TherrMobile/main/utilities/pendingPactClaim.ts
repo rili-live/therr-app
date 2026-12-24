@@ -74,3 +74,15 @@ export const drainPendingPactClaim = (
             .catch(() => undefined)
             .then(() => false);
     });
+
+/**
+ * Loads everything the dashboard draws a joined pact from. The active pacts alone lift the
+ * onboarding gate but leave the list saying "No habits yet", because its rows come from the goals.
+ *
+ * Never rejects: each list that fails to load keeps what it had until the next refresh.
+ */
+export const refreshAfterPactClaim = (loaders: Array<() => Promise<unknown>>): Promise<void> => Promise.all(
+    loaders.map((load) => load().catch((err) => {
+        console.log('PACT_CLAIM_REFRESH_ERROR', err?.message);
+    })),
+).then(() => undefined);
