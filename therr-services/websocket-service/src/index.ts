@@ -23,8 +23,6 @@ import authenticate from './utilities/authenticate';
 import createActionHandler from './utilities/createActionHandler';
 import { startRevokedSocketSweep } from './utilities/revokedSocketSweep';
 import subscribeToGroupAccessEnded from './store/groupAccessEvents';
-import notifyConnections from './utilities/notify-connections';
-import { UserStatus } from './constants';
 import { FORUM_PREFIX } from './handlers/rooms';
 import config, { validateEnv } from './config';
 
@@ -299,18 +297,7 @@ const startExpressSocketIOServer = () => {
 
             // TODO: RSERV-34 - Lower expire ttl of associated redis cache (socket, userId)
             // Consider implications for "remember me?" localStorage
-            const user = await redisSessions.getUserBySocketId(socket.id);
-            if (user) {
-                redisSessions.updateStatus(user, UserStatus.AWAY);
-                notifyConnections(
-                    internalRestConfig,
-                    socket,
-                    { ...user, status: UserStatus.AWAY },
-                    SocketServerActionTypes.ACTIVE_CONNECTION_DISCONNECTED,
-                    false,
-                    socket.data?.decodedToken || {},
-                );
-            }
+            await socketHandlers.markAwayOnDisconnect(internalRestConfig, socket);
         });
     });
 };
