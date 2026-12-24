@@ -300,7 +300,9 @@ describe('habits register page', () => {
             'Abcdefgh!',
             'Abcdefg12',
             'Abcde1!',
-            // The shape Safari suggests when the page gives it no rules.
+            'Abcdefg1?',
+            'Abcdefg1 ',
+            // The shape Safari suggests.
             'tyqmax-3sepXe-nobxyw',
         ])('accepts %s exactly when the server does', async (password) => {
             mountAndRun();
@@ -318,7 +320,7 @@ describe('habits register page', () => {
         ])('states the whole password rule before and after a refusal (%s)', async (locale, rule) => {
             mountAndRun(locale);
             expect(document.getElementById('password-hint')?.textContent).toContain(rule);
-            expect(document.getElementById('password-hint')?.textContent).toContain('! @ # $ % ^ & *');
+            expect(document.getElementById('password-hint')?.textContent).toMatch(/! (or|o|ou) -/);
 
             fillForm({ password: 'longenoughbutplain' });
             submit();
