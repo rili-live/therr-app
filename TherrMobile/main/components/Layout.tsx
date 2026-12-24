@@ -73,6 +73,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import BackgroundLocationDisclosureModal from './Modals/BackgroundLocationDisclosureModal';
 import PermissionPrimerModal from './Modals/PermissionPrimerModal';
 import AppReviewPromptModal, { AppReviewPromptOutcome } from './Modals/AppReviewPromptModal';
+import EulaPromptModal from './Modals/EulaPromptModal';
 import AppUpdatePromptModal, { AppUpdatePromptOutcome } from './Modals/AppUpdatePromptModal';
 import {
     markReviewPromptCompleted,
@@ -105,6 +106,7 @@ import background1 from '../assets/dinner-burgers.webp';
 import background2 from '../assets/dinner-overhead.webp';
 import background3 from '../assets/dinner-overhead-2.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
+import { isEulaAgreementNeeded } from '../utilities/eulaAgreement';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
@@ -370,6 +372,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // LocationManager.PROVIDERS_CHANGED_ACTION (Android) and authorization
                 // changes (iOS). Reducer checks status === 'enabled'.
                 this.props.updateGpsStatus(event.enabled ? 'enabled' : 'disabled');
+                // `enabled` only means location is on for the phone. It also fires at launch, when an
+                // already signed-in user's own answer has not been read yet (#3409).
+                this.refreshIOSLocationPermissions();
             }));
         }
 
@@ -466,10 +471,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 [PermissionsAndroid.PERMISSIONS.CAMERA]: grantStatus,
                             });
                         });
-                } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
-                        updateLocationPermissions(statuses);
-                    });
+                } else {
+                    this.refreshIOSLocationPermissions();
                 }
 
                 // Silent token registration only — no OS prompt fires here.
@@ -523,6 +526,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         if (this.props.user && this.props.user.isAuthenticated) {
             this.props.refreshConnection(this.props.user);
         }
+    };
+
+    refreshIOSLocationPermissions = () => {
+        if (Platform.OS !== 'ios' || !isLocationServicesEnabled()) {
+            return;
+        }
+        checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE])
+            .then((statuses) => this.props.updateLocationPermissions(statuses))
+            .catch((err) => console.log(err));
     };
 
     checkAndShowBackgroundLocationDisclosure = () => {
@@ -614,6 +626,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             && !isBackgroundLocationDisclosureVisible
             && !isSplashSpinnerVisible
             && !permissionPrimerType
+            && !isEulaAgreementNeeded(this.props.user)
             && !this.props.user?.settings?.isTouring;
     };
 
@@ -2316,6 +2329,24 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         return logout(userDetails);
     };
 
+    handleEulaAgree = () => {
+        const { updateUser, user } = this.props;
+
+        return updateUser(user.details.id, { hasAgreedToTerms: true });
+    };
+
+    /** Declining the terms signs the person out, and drops the prompts that were waiting behind them. */
+    handleEulaDecline = () => {
+        this.setState({ isBackgroundLocationDisclosureVisible: false });
+        if (this.permissionPrimerResolve) {
+            this.handlePermissionPrimerNotNow();
+        }
+
+        return this.logout(this.props.user?.details)
+            .then(() => RootNavigation.reset({ index: 0, routes: [{ name: 'Login' }] }))
+            .catch((err) => console.log(err));
+    };
+
     handlePermissionPrimerAllow = () => {
         const resolve = this.permissionPrimerResolve;
         this.permissionPrimerResolve = null;
@@ -2349,6 +2380,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             isSplashSpinnerVisible,
             shouldSpinSplashLogo,
         } = this.state;
+        const isEulaNeeded = isEulaAgreementNeeded(user);
 
         return (
             <>
@@ -2643,15 +2675,23 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 return <Stack.Screen key={route.name} {...route} />;
                             })}
                     </Stack.Navigator>
+                    {/* One prompt at a time: the terms come before every other prompt except an app update. */}
+                    <EulaPromptModal
+                        isVisible={isEulaNeeded && !isSplashSpinnerVisible && !appUpdatePromptType}
+                        onAgree={this.handleEulaAgree}
+                        onDecline={this.handleEulaDecline}
+                        translate={this.translate}
+                        themeButtons={this.themeButtons}
+                    />
                     <BackgroundLocationDisclosureModal
-                        isVisible={isBackgroundLocationDisclosureVisible}
+                        isVisible={isBackgroundLocationDisclosureVisible && !isEulaNeeded}
                         onAccept={this.handleBackgroundLocationDisclosureAccept}
                         onDecline={this.handleBackgroundLocationDisclosureDecline}
                         translate={this.translate}
                         themeDisclosure={this.themeDisclosure}
                     />
-                    {/* One prompt at a time: the primer waits until the location disclosure is answered. */}
-                    {permissionPrimerType && !isBackgroundLocationDisclosureVisible ? (
+                    {/* The primer also waits until the location disclosure is answered. */}
+                    {permissionPrimerType && !isBackgroundLocationDisclosureVisible && !isEulaNeeded ? (
                         <PermissionPrimerModal
                             permissionType={permissionPrimerType}
                             isVisible={!!permissionPrimerType}
