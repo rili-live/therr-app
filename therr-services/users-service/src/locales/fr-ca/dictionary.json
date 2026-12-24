@@ -15,6 +15,12 @@
             "duplicatePost": "Les publications en double ne sont pas autorisées",
             "duplicateRepost": "Tu as déjà republié cette publication"
         },
+        "userGroups": {
+            "cannotRejoin": "Tu ne peux pas rejoindre ce groupe à nouveau",
+            "invalidUpdate": "Cette modification de l'adhésion au groupe n'est pas valide",
+            "notFound": "Nous n'avons pas trouvé cette adhésion au groupe",
+            "notPermitted": "Tu n'as pas la permission de modifier cette adhésion au groupe"
+        },
         "challenges": {
             "alreadyRunning": "Tu participes déjà à un défi sur cette habitude. Partage plutôt celui-là.",
             "creatorCannotLeave": "Tu as lancé ce défi, tu ne peux donc pas le quitter. Tu peux plutôt y mettre fin.",

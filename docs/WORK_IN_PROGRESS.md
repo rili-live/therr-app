@@ -2443,6 +2443,7 @@ backend change needed — it refuses to treat Play's own
   page now checks the whole rule before sending. Then open the page on an iPhone and take Safari's suggested password:
   it should be accepted.
 - [ ] (2026-12-23, /work-plan) **After the next app release, check e-mail verification on a phone.** Sign up with an e-mail address, open the link in the app, then open the same link again: the second time lands on sign-in with "Your e-mail is already verified", not an error. Then use an expired link and tap "Resend E-mail": sign-in says a new e-mail was sent, not that the account is verified. In Honeycomb (api-gateway, `POST /users/verify/resend`), a resend should now be followed by a successful `POST /users/verify/<token>`.
+- [ ] (2026-12-23, /work-plan) **After users-service, messages-service and websocket-service deploy, check group chat with two accounts.** In a public group, both see each other's messages live. In a private plan from the activity planner, an invited account opens the chat and reads it, accepts, and then posts. An account that was not invited sees no messages.
 <!-- skill-followups:end -->
 
 ---

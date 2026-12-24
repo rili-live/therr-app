@@ -15,6 +15,12 @@
             "duplicatePost": "No se permiten publicaciones duplicadas",
             "duplicateRepost": "Ya republicaste esta publicación"
         },
+        "userGroups": {
+            "cannotRejoin": "No puedes volver a unirte a este grupo",
+            "invalidUpdate": "Ese cambio en la membresía del grupo no es válido",
+            "notFound": "No encontramos esa membresía del grupo",
+            "notPermitted": "No tienes permiso para cambiar esta membresía del grupo"
+        },
         "challenges": {
             "alreadyRunning": "Ya estás en un reto de este hábito. Comparte ese en su lugar.",
             "creatorCannotLeave": "Tú iniciaste este reto, así que no puedes abandonarlo. Puedes terminarlo.",

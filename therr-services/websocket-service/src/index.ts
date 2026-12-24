@@ -127,10 +127,12 @@ const startExpressSocketIOServer = () => {
         });
     });
 
-    const fetchAndEmitRoomsList = (emitFn: (roomsList: any) => void) => {
-        (io.of('/').adapter as any).allRooms()
-            .then((allRooms) => getSocketRoomsList(io, allRooms))
-            .then(emitFn)
+    const fetchAndEmitRoomsList = (socket: Socket) => {
+        getSocketRoomsList(io, socket)
+            .then((roomsList) => socket.emit(SOCKET_MIDDLEWARE_ACTION, {
+                type: SocketServerActionTypes.SEND_ROOMS_LIST,
+                data: roomsList,
+            }))
             .catch((err) => {
                 logSpan({
                     level: 'error',
@@ -181,37 +183,18 @@ const startExpressSocketIOServer = () => {
             switch (action.type) {
                 case SocketClientActionTypes.REQUEST_ROOMS_LIST:
                     if (decodedAuthenticationToken) {
-                        fetchAndEmitRoomsList((roomsList) => {
-                            socket.emit(SOCKET_MIDDLEWARE_ACTION, {
-                                type: SocketServerActionTypes.SEND_ROOMS_LIST,
-                                data: roomsList,
-                            });
-                        });
+                        fetchAndEmitRoomsList(socket);
                     }
                     break;
                 case SocketClientActionTypes.JOIN_ROOM:
                     if (decodedAuthenticationToken) {
                         socketHandlers.joinRoom(internalRestConfig, socket, action.data, decodedAuthenticationToken);
-                        // Notify all users with fresh rooms list
-                        fetchAndEmitRoomsList((roomsList) => {
-                            socket.broadcast.emit(SOCKET_MIDDLEWARE_ACTION, {
-                                type: SocketServerActionTypes.SEND_ROOMS_LIST,
-                                data: roomsList,
-                            });
-                        });
                     }
 
                     break;
                 case SocketClientActionTypes.EXIT_ROOM:
                     if (decodedAuthenticationToken) {
                         socketHandlers.leaveRoom(internalRestConfig, socket, action.data, decodedAuthenticationToken);
-                        // Notify all users with fresh rooms list
-                        fetchAndEmitRoomsList((roomsList) => {
-                            socket.broadcast.emit(SOCKET_MIDDLEWARE_ACTION, {
-                                type: SocketServerActionTypes.SEND_ROOMS_LIST,
-                                data: roomsList,
-                            });
-                        });
                     }
 
                     break;
