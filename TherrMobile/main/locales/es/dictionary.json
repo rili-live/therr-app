@@ -38,6 +38,8 @@
     "edit": "Editar"
   },
   "alertTitles": {
+    "joinGroupFailed": "No se pudo unir al grupo",
+    "connectRequestFailed": "Solicitud no enviada",
     "activityCreated": "Actividad creada",
     "backgroundLocation": "¿Permitir acceso limitado a la ubicación del dispositivo en segundo plano?",
     "backgroundLocationNotification": "Buscando ofertas locales que coincidan con tus tendencias de estilo de vida",
@@ -46,7 +48,7 @@
     "coinsReceived": "Recibiste monedas",
     "connectionAccepted": "¡Solicitud de conexión aceptada!",
     "invalidCode": "Código inválido",
-    "invalidRegionCode": "Región inválida",
+    "invalidRegionCode": "No podemos enviar SMS a este número",
     "phoneVerifiedSuccess": "Verificación de teléfono exitosa",
     "backendErrorMessage": "¡Ups! Algo salió mal.",
     "permissionsDenied": "Permisos denegados",
@@ -88,12 +90,15 @@
     "repostSuccess": "Republicado"
   },
   "alertMessages": {
+    "tooManyGroupJoins": "Te uniste a muchos grupos en poco tiempo. Espera una hora e inténtalo de nuevo.",
+    "tooManyConnectRequests": "Has enviado muchas solicitudes de amistad en poco tiempo. Espera una hora e inténtalo de nuevo.",
     "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",
     "backgroundLocation": "Para ganar recompensas y descuentos locales, por favor habilita el permiso 'Permitir siempre'",
     "codeSent": "Revisa tu teléfono para un nuevo código de verificación.",
     "coinsReceived": "🎁 Ganaste {total} TherrCoin(s) 🎁",
     "invalidCode": "El código es inválido o ha expirado. Intenta de nuevo o reenvía.",
-    "invalidRegionCode": "La aplicación aún no está disponible en esta región",
+    "invalidRegionCode": "No podemos enviar un código a este número. Revisa el código de país e inténtalo de nuevo.",
+    "invalidRegionCodeVerify": "Revisa el código de país. Puedes seguir usando la app y compartir tu enlace de invitación.",
     "backendErrorMessage": "Por favor, inténtalo de nuevo más tarde.",
     "duplicatePost": "Publicación duplicada",
     "cameraOrFilePermissionsDenied": "El acceso a la cámara o a las fotos está desactivado. Toca aquí para activarlo en Configuración.",
@@ -1053,6 +1058,7 @@
         "usePhoneInstead": "Registrarse con tu teléfono"
       },
       "errorMessages": {
+        "cannotTextNumber": "No podemos enviar un código a este número. Revisa el código de país o regístrate con tu correo.",
         "accountExists": "Ya existe una cuenta con este número. Intenta iniciar sesión.",
         "accountTypeTaken": "Este número ya tiene una cuenta de ese tipo. Elige otro tipo o inicia sesión.",
         "accountLimitReached": "Este número ya tiene el número máximo de cuentas. Intenta iniciar sesión."
@@ -1758,6 +1764,7 @@
       "failedMessageExpired": "No se pudo verificar tu correo electrónico. El código de verificación ha expirado.",
       "failedMessageAlreadyVerified": "Tu correo electrónico ya está verificado. Inicia sesión para continuar.",
       "failedMessageVerificationResent": "Se ha enviado un nuevo código de verificación a {email}.",
+      "failedMessageResend": "No pudimos enviar el correo electrónico. Inténtalo de nuevo en unos minutos.",
       "failedMessageUserNotFound": "No se encontró ningún usuario. Prueba con otro correo electrónico o crea una cuenta para continuar.",
       "labels": {
         "email": "Correo electrónico"
@@ -1847,8 +1854,7 @@
         "unknownError": "¡Ups! Algo salió mal. Inténtalo de nuevo más tarde",
         "ownSpaceCheckIn": "No puedes registrarte en tus propios espacios",
         "lowFunds": "El propietario del negocio no tiene fondos suficientes. Nos comunicaremos con él para solicitar una recarga",
-        "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación.",
-        "eulaSaveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
+        "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación."
       },
       "bottomSheet": {
         "noResults": "Sin resultados"
@@ -2000,7 +2006,7 @@
       "pageSubtitleMapPreviewLink": "mapa público",
       "passwordRequirements1": "Contiene una combinación de letras y números",
       "passwordRequirements2": "Al menos una letra mayúscula",
-      "passwordRequirements3": "Al menos un carácter especial !@#$%^&*",
+      "passwordRequirements3": "Al menos un símbolo, como ! o -",
       "passwordRequirements4": "Al menos 8 caracteres"
     },
     "settings": {
@@ -2181,6 +2187,7 @@
         "shareMessage": "Mira mi lista \"{listName}\" en Therr: {url}",
         "publicToggleErrorTitle": "No se pudo actualizar la lista",
         "publicToggleErrorBody": "Algo salió mal. Inténtalo de nuevo.",
+        "publicLinkTakenBody": "Otra de tus listas públicas ya usa el mismo enlace para compartir. Primero haz privada esa lista.",
         "privateConfirmTitle": "¿Hacer esta lista privada?",
         "privateConfirmBody": "El enlace para compartir dejará de funcionar para quienes se lo enviaste y los motores de búsqueda pueden eliminar esta página. Puedes volver a hacerla pública más tarde.",
         "privateConfirmAction": "Hacer privada"
@@ -2468,6 +2475,10 @@
         "sendFeedback": "Enviar comentarios"
       },
       "emailSubject": "Comentarios sobre {appName}"
+    },
+    "eulaPrompt": {
+      "logOut": "Cerrar sesión",
+      "saveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
     },
     "confirmModal": {
       "agree": "Aceptar",

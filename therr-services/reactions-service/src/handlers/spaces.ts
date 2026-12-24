@@ -25,7 +25,6 @@ const searchActiveSpaces = async (req: any, res: any) => {
         withBookmark,
         userLatitude,
         userLongitude, // TODO: Fetch coords from user redis store instead?
-        lastContentCreatedAt,
     } = req.body;
 
     const conditions: any = {
@@ -71,7 +70,8 @@ const searchActiveSpaces = async (req: any, res: any) => {
                     order,
                     withMedia,
                     withUser,
-                    lastContentCreatedAt,
+                    // No `lastContentCreatedAt`: the lookup is limited to this page's ids, which are paged by
+                    // activation date. A `createdAt <` filter would drop spaces newer than the last page's end (#3608).
                     isDraft: false,
                 },
             })

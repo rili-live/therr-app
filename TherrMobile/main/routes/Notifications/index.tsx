@@ -267,7 +267,7 @@ class Notifications extends React.Component<
             const groupId = notification.associationId || notification.messageParams?.groupId;
             if (groupId) {
                 navigation.navigate('ViewGroup', {
-                    id: notification.associationId,
+                    id: groupId,
                 });
             } else {
                 navigation.navigate('Groups', {

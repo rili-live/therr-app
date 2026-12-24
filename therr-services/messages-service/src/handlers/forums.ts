@@ -175,7 +175,7 @@ const createForum = async (req, res) => {
         doesExpire: req.body.doesExpire || true,
         // Store-review / QA accounts' forums stay out of public discovery; the test account
         // cleanup worker purges them (DELETE /test-account-content).
-        isPublic: isTestAccount(req.headers) ? false : (req.body.isPublic || true),
+        isPublic: isTestAccount(req.headers) ? false : (req.body.isPublic ?? true),
         media: JSON.stringify(media),
         city: req.body.city,
         region: req.body.region,
@@ -458,7 +458,9 @@ const searchForums: RequestHandler = (req: any, res: any) => {
         searchArgs[1],
         {
             ...sharedSearchOptions,
-            usersInvitedForumIds: req.body.usersInvitedForumIds,
+            // Public groups only. Private ones are added below, from the caller's own memberships and
+            // never from ids in the body: this answer carries each group's latest message.
+            usersInvitedForumIds: undefined,
             excludeForumIds,
             rankByActivity: !isMyGroupsRequest,
         },

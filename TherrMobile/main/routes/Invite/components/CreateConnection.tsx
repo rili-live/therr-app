@@ -13,6 +13,7 @@ import isEmail from 'validator/es/lib/isEmail';
 import Alert from '../../../components/Alert';
 import UsersActions from '../../../redux/actions/UsersActions';
 import translator from '../../../utilities/translator';
+import { getConnectRequestError } from '../../../utilities/connectRequestErrors';
 import { buildInviteUrl } from '../../../utilities/shareUrls';
 import RoundInput from '../../../components/Input/Round';
 import PhoneNumberInput from '../../../components/Input/PhoneNumberInput';
@@ -255,11 +256,9 @@ class CreateConnection extends React.Component<ICreateConnectionProps, ICreateCo
                 });
             })
             .catch((error) => {
-                if (error.statusCode === 400 || error.statusCode === 404 || error.statusCode === 429) {
-                    this.setState({
-                        prevConnReqError: error.message,
-                    });
-                }
+                this.setState({
+                    prevConnReqError: getConnectRequestError(error, this.translate),
+                });
             })
             .finally(() => {
                 this.setState({ isSubmitting: false });

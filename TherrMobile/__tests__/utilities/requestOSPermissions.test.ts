@@ -1,8 +1,12 @@
-import { Platform } from 'react-native';
+import { PermissionsAndroid, Platform } from 'react-native';
 import {
     afterEach, describe, expect, it, jest,
 } from '@jest/globals';
-import { canShowOwnLocationOnMap, isLocationPermissionBlocked } from '../../main/utilities/requestOSPermissions';
+import {
+    canShowOwnLocationOnMap,
+    isLocationPermissionBlocked,
+    recheckBlockedAndroidLocation,
+} from '../../main/utilities/requestOSPermissions';
 
 jest.mock('react-native-permissions', () => ({
     PERMISSIONS: {
@@ -57,5 +61,39 @@ describe('isLocationPermissionBlocked', () => {
         expect(isLocationPermissionBlocked({ [ANDROID_FINE]: 'denied' })).toBe(false);
         expect(isLocationPermissionBlocked({ 'ios.always': 'blocked', 'ios.whenInUse': 'granted' })).toBe(false);
         expect(isLocationPermissionBlocked(undefined)).toBe(false);
+    });
+});
+
+describe('recheckBlockedAndroidLocation', () => {
+    const FINE = 'android.permission.ACCESS_FINE_LOCATION';
+    const originalOS = Platform.OS;
+
+    afterEach(() => {
+        Platform.OS = originalOS;
+        jest.restoreAllMocks();
+    });
+
+    it('learns that location was allowed in Settings, and keeps a refusal that still stands', async () => {
+        Platform.OS = 'android';
+        const check = jest.spyOn(PermissionsAndroid, 'check').mockImplementation(async (permission) => permission === FINE);
+        const store = jest.fn();
+
+        await recheckBlockedAndroidLocation({ [FINE]: 'never_ask_again' }, store);
+        expect(store.mock.calls).toEqual([[{ [FINE]: 'granted' }]]);
+
+        check.mockImplementation(async () => false);
+        store.mockClear();
+        await recheckBlockedAndroidLocation({ [FINE]: 'never_ask_again' }, store);
+        expect(store).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing when location is not blocked, or on iOS', async () => {
+        const check = jest.spyOn(PermissionsAndroid, 'check');
+        Platform.OS = 'android';
+        await recheckBlockedAndroidLocation({ [FINE]: 'granted' }, jest.fn());
+        Platform.OS = 'ios';
+        await recheckBlockedAndroidLocation({ 'ios.always': 'blocked' }, jest.fn());
+
+        expect(check).not.toHaveBeenCalled();
     });
 });

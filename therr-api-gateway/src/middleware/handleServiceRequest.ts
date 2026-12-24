@@ -1,7 +1,9 @@
 import { v4 as uuidv4 } from 'uuid';
 // import opentelemetry from '@opentelemetry/api';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { getClientIp } from '../utilities/clientIp';
 import handleHttpError from '../utilities/handleHttpError';
+import getIdentityHeaders from '../utilities/getIdentityHeaders';
 import restRequest from '../utilities/restRequest';
 import isBlacklisted, { isBlacklistedEmail } from '../utilities/isBlacklisted';
 import { hostRegex } from '../utilities/patterns';
@@ -16,7 +18,7 @@ const handleServiceRequest = ({
     basePath,
     method,
     overrideUrl,
-}: IHandleServiceRequestArgs, updateCache?: (result: any, reqBody?: any) => void) => (req, res) => {
+}: IHandleServiceRequestArgs, updateCache?: (result: any, reqBody?: any, req?: any) => void) => (req, res) => {
     const config: any = {
         headers: {
             authorization: req.headers.authorization || '',
@@ -27,13 +29,7 @@ const handleServiceRequest = ({
             'x-app-version': req.headers['x-app-version'] || '',
             'x-app-os': req.headers['x-app-os'] || '',
             'x-user-device-token': req.headers['x-user-device-token'] || '',
-            // (securely) Tacked on from JWT decode. The decoded value must win: every client also
-            // sends its own `x-userid`, and preferring the request header let any signed-in user
-            // act as another account (or claim another's access levels) just by setting it.
-            'x-userid': req['x-userid'] || req.headers['x-userid'] || '',
-            'x-username': req['x-username'] || req.headers['x-username'] || '',
-            'x-user-access-levels': req['x-user-access-levels'] || req.headers['x-user-access-levels'] || '',
-            'x-organizations': req['x-organizations'] || req.headers['x-organizations'] || '',
+            ...getIdentityHeaders(req),
             'x-therr-origin-host': req.headers.origin?.match(hostRegex)?.[1] || '',
             'x-auth-type': req['x-auth-type'] || '',
             'x-correction-identity-hash': req.headers['x-correction-identity-hash'] || '',
@@ -55,7 +51,7 @@ const handleServiceRequest = ({
         });
     }
 
-    if (isBlacklisted(req.ip)) {
+    if (isBlacklisted(getClientIp(req))) {
         return handleHttpError({
             err: new Error('IP address is blacklisted'),
             res,
@@ -67,7 +63,7 @@ const handleServiceRequest = ({
     return restRequest(config)
         .then((response) => {
             if (updateCache) {
-                updateCache(response.data, req.body);
+                updateCache(response.data, req.body, req);
             }
             return res.send(response.data);
         })

@@ -25,7 +25,6 @@ const searchActiveEvents = async (req: any, res: any) => {
         withBookmark,
         userLatitude,
         userLongitude, // TODO: Fetch coords from user redis store instead?
-        lastContentCreatedAt,
         authorId,
     } = req.body;
 
@@ -78,7 +77,8 @@ const searchActiveEvents = async (req: any, res: any) => {
                     order,
                     withMedia,
                     withUser,
-                    lastContentCreatedAt,
+                    // No `lastContentCreatedAt`: the lookup is limited to this page's ids, which are paged by
+                    // activation date. A `createdAt <` filter would drop events newer than the last page's end (#3608).
                     authorId,
                     isDraft: false,
                 },

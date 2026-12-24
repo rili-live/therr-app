@@ -51,6 +51,8 @@ import {
     buildHabitsChallengeNotFoundViewContext,
     buildHabitsInviteCardSvg,
     buildHabitsInviteViewContext,
+    getInviterNameFromLookupError,
+    isPrivateProfileError,
     resolveHabitsInviteLocale,
     sanitizeInviteHabitName,
 } from './utilities/habitsInvite';
@@ -515,7 +517,7 @@ const resolveHabitsInviter = async (match: IHabitsInviteRouteMatch): Promise<{
             };
         }
     } catch (err) {
-        return empty;
+        return { ...empty, inviterName: getInviterNameFromLookupError(match, err) };
     }
 
     return empty;
@@ -942,6 +944,16 @@ app.use(async (req, res, next) => {
                 therrProfileUrl: `https://www.therr.com/u/${userInView.userName}`,
             });
         } catch (err) {
+            if (isPrivateProfileError(err)) {
+                // Still a 404 to crawlers and link previews: there is no public page here.
+                return res.status(404).render('habits/profile-not-found', {
+                    title: 'Private profile — Friends with Habits',
+                    description: 'This Friends with Habits profile is private.',
+                    canonicalUrl: `https://habits.therr.com/u/${userName}`,
+                    userName,
+                    isPrivate: true,
+                });
+            }
             return res.status(404).render('habits/profile-not-found', {
                 title: 'User not found — Friends with Habits',
                 description: 'This Friends with Habits profile could not be found.',

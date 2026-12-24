@@ -44,6 +44,25 @@ const isLocationPermissionBlocked = (permissions): boolean => !isLocationPermiss
 ].some((key) => ['blocked', 'never_ask_again'].includes(permissions?.[key]));
 
 /**
+ * Android reports nothing when location is allowed in Settings, so a "never ask again" we stored goes on
+ * refusing people. Call when the app returns to the foreground. iOS has `onProviderChange` for this.
+ */
+const recheckBlockedAndroidLocation = (permissions, storePermissionsResponse): Promise<any> => {
+    if (Platform.OS === 'ios' || !isLocationServicesEnabled() || !isLocationPermissionBlocked(permissions)) {
+        return Promise.resolve();
+    }
+
+    return Promise.all([
+        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+        PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+    ].map((permission) => PermissionsAndroid.check(permission).then((isGranted) => {
+        if (isGranted) {
+            storePermissionsResponse({ [permission]: 'granted' });
+        }
+    })));
+};
+
+/**
  * Whether the map may show the user's own position. On iOS turning the dot on is itself the
  * request: the system prompt appears as soon as the map mounts, on top of our own disclosure
  * and before the user has asked for anything (#3228).
@@ -137,6 +156,7 @@ export {
     checkAndroidPermission,
     isLocationPermissionBlocked,
     isLocationPermissionGranted,
+    recheckBlockedAndroidLocation,
     requestOSCameraPermissions,
     requestOSContactsPermissions,
     requestOSMapPermissions,

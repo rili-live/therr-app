@@ -88,30 +88,6 @@ describe('handleServiceRequest middleware', () => {
             expect(config.headers['x-brand-variation']).to.equal('therr');
         });
 
-        it('should forward user context from JWT decode', () => {
-            const req: Record<string, any> = {
-                headers: {} as Record<string, string>,
-                'x-userid': 'user-123',
-                'x-username': 'testuser',
-                'x-user-access-levels': '["user.default"]',
-                'x-organizations': '{"org-1":["admin"]}',
-            };
-
-            const config = {
-                headers: {
-                    'x-userid': req.headers['x-userid'] || req['x-userid'] || '',
-                    'x-username': req.headers['x-username'] || req['x-username'] || '',
-                    'x-user-access-levels': req.headers['x-user-access-levels'] || req['x-user-access-levels'] || '',
-                    'x-organizations': req.headers['x-organizations'] || req['x-organizations'] || '',
-                },
-            };
-
-            expect(config.headers['x-userid']).to.equal('user-123');
-            expect(config.headers['x-username']).to.equal('testuser');
-            expect(config.headers['x-user-access-levels']).to.equal('["user.default"]');
-            expect(config.headers['x-organizations']).to.equal('{"org-1":["admin"]}');
-        });
-
         it('should extract origin host from origin header', () => {
             const hostRegex = /^https?:\/\/([^/]+)/;
             const origin = 'https://app.therr.com';
@@ -309,33 +285,6 @@ describe('handleServiceRequest middleware', () => {
 
             // No error means success
             expect(updateCache).to.be.eq(undefined);
-        });
-    });
-
-    describe('Header Precedence', () => {
-        it('should prefer headers over request properties', () => {
-            const req = {
-                headers: {
-                    'x-userid': 'from-header',
-                },
-                'x-userid': 'from-property',
-            };
-
-            const userid = req.headers['x-userid'] || req['x-userid'] || '';
-
-            // Headers take precedence (using ||)
-            expect(userid).to.equal('from-header');
-        });
-
-        it('should fall back to request properties when headers missing', () => {
-            const req = {
-                headers: {},
-                'x-userid': 'from-property',
-            };
-
-            const userid = (req.headers as any)['x-userid'] || req['x-userid'] || '';
-
-            expect(userid).to.equal('from-property');
         });
     });
 });

@@ -52,6 +52,7 @@ const utilities = [
     'normalize-correction-value',
     'phone-verification-token',
     'print-logs',
+    'redact-trace-secrets',
     'log-or-update-span',
     'slugify',
     'sms-destination-policy',

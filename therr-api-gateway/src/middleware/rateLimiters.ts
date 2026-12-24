@@ -6,6 +6,10 @@ const limitReachedStatusCode = 429;
 const limitReachedMessage = 'Too many requests, please try again later.';
 const serviceLimitReachedMessage = 'Too many service requests, please try again later.';
 
+// Both limiters below key on `req.ip`, the Cloudflare server's address, and not on the visitor's
+// (`getClientIpKey`). therr.com renders its pages through this API from one or two cluster addresses,
+// at up to 370 requests a minute, so a true per-address limit would refuse our own pages (#3674).
+
 // TODO: Add store fallback to prevent single source of failure
 const genericRateLimiter = RateLimit({
     store: createRateLimiterRedisStore('generic'),

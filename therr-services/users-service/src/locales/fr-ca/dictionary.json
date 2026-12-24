@@ -8,12 +8,18 @@
             "noUserFound": "Aucun utilisateur trouvé avec le nom d'utilisateur ou le courriel saisi",
             "oneTimeExpired": "Le mot de passe à usage unique a expiré",
             "incorrectUserPass": "Combinaison nom d'utilisateur/mot de passe incorrecte",
-            "invalidPassword": "Le mot de passe est invalide",
+            "invalidPassword": "Le mot de passe doit contenir au moins 8 caractères, une lettre majuscule, un chiffre et un symbole, comme ! ou -",
             "invalidBirthdate": "Tu dois avoir au moins 13 ans pour créer un compte"
         },
         "posts": {
             "duplicatePost": "Les publications en double ne sont pas autorisées",
             "duplicateRepost": "Tu as déjà republié cette publication"
+        },
+        "userGroups": {
+            "cannotRejoin": "Tu ne peux pas rejoindre ce groupe à nouveau",
+            "invalidUpdate": "Cette modification de l'adhésion au groupe n'est pas valide",
+            "notFound": "Nous n'avons pas trouvé cette adhésion au groupe",
+            "notPermitted": "Tu n'as pas la permission de modifier cette adhésion au groupe"
         },
         "challenges": {
             "alreadyRunning": "Tu participes déjà à un défi sur cette habitude. Partage plutôt celui-là.",

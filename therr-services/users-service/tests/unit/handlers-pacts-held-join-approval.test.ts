@@ -126,13 +126,13 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
             } as any);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ role: 'partner', status: 'pending' } as any);
             const leave = sinon.stub(Store.pactMembers, 'leave').resolves({} as any);
-            const updatePact = sinon.stub(Store.pacts, 'update').resolves({} as any);
+            const endPact = sinon.stub(Store.pacts, 'abandonDeclined').resolves({} as any);
 
             const captured = await call(declinePact);
 
             expect(captured.statusCode).to.equal(200);
             expect(leave.calledOnceWithExactly(PACT_ID, REQUESTER)).to.equal(true);
-            expect(updatePact.called).to.equal(false);
+            expect(endPact.called).to.equal(false);
             expect(resolveHeld.firstCall.args).to.deep.equal([REQUEST_ID, 'cancelled']);
         });
     });
