@@ -65,6 +65,7 @@ src/
 | `isValidPassword()` | Password strength checker |
 | `normalizePhoneNumber()` | Phone normalization |
 | `MetricsService` | Honeycomb observability wrapper |
+| `redactSpanUrls()`, `redactEventSecrets()` | Keep credentials in URLs out of traces. A new secret parameter or token route goes in `redact-trace-secrets.ts` |
 
 ### Types
 

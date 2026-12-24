@@ -1246,6 +1246,9 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #3394) After the services and both web servers deploy, check in Honeycomb that no new
+  span has a credential in its URL: over the last hour, `http.target` contains `token=` should return only values with
+  `XXREDACTEDXX`, and `user.deviceToken` should have stopped being written.
 - [ ] (2026-12-23, /work-plan) **Two weeks after the gateway deploys, check that profile saves are no longer refused at the
   gateway.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `PUT /v1/users-service/users/<id>` and no `error.message` (the gateway refused it, not users-service). It was 9 of 133
