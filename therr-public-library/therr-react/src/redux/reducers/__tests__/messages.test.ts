@@ -58,6 +58,25 @@ describe('messages reducer', () => {
         expect(result.forumMsgs.room1.length).toBe(2);
     });
 
+    it('keeps a message that arrived live while page one was loading, and nothing older or repeated', () => {
+        const at = (minute: number) => `2026-12-24T10:0${minute}:00.000Z`;
+        const live = (state: any, message: any) => reducer(state, {
+            type: SocketServerActionTypes.SEND_MESSAGE, data: { roomId: 'room1', message },
+        } as any);
+        let state: any = live(initialState, { id: 'old', createdAt: at(1) });
+        state = live(state, { id: 'on-page', createdAt: at(3) });
+        state = live(state, { id: 'joined', createdAt: at(4), isAnnouncement: true });
+        state = live(state, { id: 'live', createdAt: at(5) });
+        const load = (messages: any[]) => reducer(state, {
+            type: MessageActionTypes.GET_FORUM_MESSAGES, data: { roomId: 'room1', messages, isLastPage: false },
+        } as any) as any;
+
+        const result = load([{ id: 'on-page', createdAtUnformatted: at(3) }, { id: 'missed', createdAtUnformatted: at(2) }]);
+
+        expect(result.forumMsgs.room1.map((message) => message.id)).toEqual(['live', 'on-page', 'missed']);
+        expect(load([]).forumMsgs.room1).toEqual([]);
+    });
+
     // DMs
     it('handles GET_DIRECT_MESSAGES', () => {
         const result = reducer(initialState, {
