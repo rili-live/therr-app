@@ -198,16 +198,53 @@ Set the review base:
 
 #### Build the review diff (drives Steps 3–7)
 
-Get the committed log:
+**Start the coverage list.** List every non-merge commit in scope. It becomes the Coverage section of
+the final report, where each commit ends up **read**, **skimmed** or **skipped**, with a reason for
+the last two:
+
 ```bash
-git log --oneline <REVIEW_BASE>..HEAD 2>&1
+git log --no-merges --reverse --format='%h | %(trailers:key=Change-Reviewed,valueonly,separator=%x2C) | %s' <REVIEW_BASE>..HEAD
 ```
 
-Get the full working-tree diff (committed + staged + unstaged tracked files):
+The middle column is filled when `/work-plan` had the change reviewed before its PR.
+
+**Look at `--stat` before any content, and never read the diff unfiltered.** A niche release carries
+everything merged down from `general`. The 2026-12-23 Habits release was 1.2 MB of raw diff, far more
+than one context can review. Filtering and narrowing as below cut it to about 0.7 MB, which is still a
+job for Step 4a's split:
+
 ```bash
-git diff <REVIEW_BASE> --stat 2>&1
-git diff <REVIEW_BASE> 2>&1
+git diff <REVIEW_BASE> --stat -- . \
+  ':(exclude)**/package-lock.json' \
+  ':(exclude)therr-public-library/*/lib/**' \
+  ':(exclude)**/*.png' ':(exclude)**/*.jpg' ':(exclude)**/*.jpeg' ':(exclude)**/*.gif' \
+  ':(exclude)**/*.svg' ':(exclude)**/*.jsbundle' ':(exclude)**/*.aab' ':(exclude)**/*.apk' \
+  ':(exclude)context/**' ':(exclude)docs/**' \
+  2>&1
 ```
+
+Keep the compiled-library filter scoped to `therr-public-library/*/lib/**`. A bare `**/lib/**` also
+hides `_bin/lib/**`.
+
+Then narrow by what the Play build can run:
+
+- **Backend paths this niche did not change** (`therr-services/**`, `therr-api-gateway/**`): don't read
+  them here. The app doesn't bundle them, and they belong to the `/quality-peer-review` run on `general`.
+  Compare with the last merge from `general` to tell. No output means nothing was changed here, and any
+  file listed gets a full review:
+  ```bash
+  git diff --name-only $(git merge-base origin/general HEAD) -- therr-services therr-api-gateway
+  ```
+  Mark commits that touch only unchanged backend paths `skipped: backend, belongs to the general review`. Step 3 still
+  checks whether they are live on `main`.
+- **App and shared-library commits already on `origin/stage`** have been through `/quality-peer-review`
+  (`git fetch origin stage`, then `git merge-base --is-ancestor <sha> origin/stage`). Read them for what
+  is different *in this brand*: brand conditionals, hidden routes and menus, copy, theme, and
+  features this app has and Therr doesn't.
+- **Everything else** gets a full review.
+
+If what's left is under ~2,000 changed lines and 25 commits, read it now with the same filters and no
+`--stat`. Otherwise leave the reading to Step 4a.
 
 Note any untracked files:
 ```bash
@@ -495,9 +532,44 @@ If no breaking risks are found, note that explicitly.
 
 ---
 
-## Step 4: Identify low-risk, high-reward improvements
+## Step 4: Review the diff
 
-Review the **non-leak** portion of the **review diff** (the changes between `<REVIEW_BASE>` and `HEAD`, excluding files already handled in Step 2). Classify findings into these categories. Only flag genuine issues — do not invent problems.
+### 4a: Read it
+
+Review the **non-leak** portion of the **review diff**: the changes between `<REVIEW_BASE>` and `HEAD`, as
+narrowed in Step 1d, excluding files already handled in Step 2.
+
+**Small** (25 or fewer non-merge commits **and** under ~2,000 changed lines after the filters):
+review it yourself. Read the "Method" and "Checklist" sections of
+`.claude/agents/change-reviewer.md` first and apply them to each feature in the diff.
+
+**Large** (over either limit): split the review by **feature, not by package**. A bug that
+crosses app, gateway and service is invisible to a reviewer who only holds one of them.
+
+1. **Group the commits.** Start from the merged PRs (`git log --merges --oneline <REVIEW_BASE>..HEAD`)
+   and the `(#issue)` numbers in subjects. Commits that share an issue, or that change the same
+   function, belong together whichever packages they touch. Aim for at most ~10 commits or
+   ~1,500 changed lines per group. Uncommitted changes are a group of their own.
+2. **Check that nothing fell out.** Every commit and every file in the filtered diff must be in at
+   least one group. List the leftovers and place them.
+3. **Launch one `change-reviewer` agent per group**, up to four at a time, with the base, commits,
+   files, brand and intent. If that agent type isn't available, give a general-purpose agent the
+   same brief and tell it to follow `.claude/agents/change-reviewer.md`.
+4. **Review the seams yourself** once the reports are in. Look at files that appear in more than one
+   group, and at any payload, table, event or shared-library export that one group writes and another
+   reads. Each group can be right alone and wrong together.
+5. **Send someone back** for any commit a report marks skimmed or skipped without a good reason.
+
+Tell each reviewer the brand, and which of its commits are already on `origin/stage`, so it spends its
+time on what is new or behaves differently in this app.
+
+### 4b: Confirm and classify
+
+Before you act on a finding, open the code it cites and confirm it yourself. A confirmed finding
+goes into a category below. One you can't confirm goes into Suggestions, with the check that would
+settle it. Don't fix a bug on an agent's word alone.
+
+Classify findings into these categories. Only flag genuine issues — do not invent problems.
 
 ### Category A: Bugs
 - Logic errors, off-by-one issues, incorrect conditionals
@@ -581,13 +653,39 @@ If no tests were added, drop "add regression tests" from the commit message. If 
 
 ## Step 6: Run tests
 
-Determine which packages were modified based on:
-1. Files changed by Step 5 (committed to the niche branch)
+**Skip this step under `--dry-run`**, and say in the report that nothing was run.
+
+Test **everything the review diff ships**, whether or not the review changed anything. A review that
+finds no bugs still has to show that the build it is approving passes. Packages come from:
+1. The review diff (`git diff --name-only <REVIEW_BASE>`), plus anything Step 5 edited
 2. Files cherry-picked to `general` in Step 2d
 
-For (1): run tests on the niche branch (current branch) for each affected package.
+### On the niche branch
 
-For (2): if the cherry-picks touched a backend service, run that service's tests against `general`. Switch branches, run, switch back:
+If the review diff touches `therr-public-library/**`, or `general` was merged down since the last build,
+rebuild the shared libraries first. The app and its tests read the compiled `lib/`, which may have
+been built from another branch:
+
+```bash
+npm run pr:build:shared-libs 2>&1
+```
+
+| Review diff touches | Run |
+|---|---|
+| `TherrMobile/**` or `therr-public-library/**` | `npm run pr:test:unit:mobile` |
+| `therr-public-library/therr-js-utilities/**` | `npm run pr:test:unit:js-utils` |
+| `therr-public-library/therr-react/**` | `npm run pr:test:unit:therr-react` |
+| `therr-client-web/**` / `therr-client-web-dashboard/**` | `npm run pr:test:unit:web` / `npm run pr:test:unit:dashboard` |
+| `**/locales/**` or any user-facing string | `npm run locales:check` |
+| A file in `scripts/mirrored-files/mirror-targets.json` | `npm run mirrors:check` |
+| `therr-services/**`, `therr-api-gateway/**` | That service's `pr:test:unit:*` and `pr:test:integration:*`, **only if** Step 1d found the niche line changed it. Otherwise report "unchanged from general" |
+
+Run them from the repo root, and never `cd` in a batched call: the working directory carries over to
+every later command.
+
+### On `general`, for cherry-picks
+
+If the cherry-picks touched a backend service, run that service's tests against `general`. Switch branches, run, switch back:
 
 ```bash
 ORIGINAL_BRANCH=$(git branch --show-current)
@@ -597,7 +695,7 @@ npm run pr:test:integration:<service-short-name> 2>&1
 git checkout $ORIGINAL_BRANCH
 ```
 
-Available wrappers: `pr:test:unit:gateway`, `pr:test:unit:users`, `pr:test:unit:maps`, `pr:test:unit:messages`, `pr:test:unit:reactions`, `pr:test:unit:push`, `pr:test:unit:websocket`, plus the `pr:test:integration:*` equivalents.
+Service wrappers: `pr:test:unit:gateway`, `pr:test:unit:users`, `pr:test:unit:maps`, `pr:test:unit:messages`, `pr:test:unit:reactions`, `pr:test:unit:push`, `pr:test:unit:websocket`, plus the `pr:test:integration:*` equivalents.
 
 ### Test failure handling
 
@@ -613,11 +711,16 @@ If a failure cannot be resolved without a large refactor or domain knowledge you
 
 ## Step 7: Quality check
 
-Run linting and type-checking on:
-1. Files you modified in Step 5 (on the niche branch)
+**Skip this step under `--dry-run`.** Otherwise run linting and type-checking on:
+1. Every source file in the review diff, plus files you modified in Steps 5 and 6 (on the niche branch)
 2. Files cherry-picked to `general` in Step 2d (on `general`)
 
+As in Step 6, leave out backend packages the niche line didn't change.
+
 ### Rebuild shared libraries first (when applicable)
+
+On the niche branch, Step 6 already did this. Rebuild again only if you edited a library since, or
+after switching back from `general`.
 
 Dependent packages consume the **compiled `lib/`** output of `therr-react` and `therr-js-utilities`, not the TypeScript sources. If those libraries were touched by the cherry-picks in Step 2d, rebuild them on `general` before running per-package `tsc`:
 
@@ -634,10 +737,16 @@ Build `therr-js-utilities` first when both changed — `therr-react` consumes it
 For each affected package:
 ```bash
 npx eslint <file1> <file2> ... --fix-type problem,suggestion,layout --fix --no-error-on-unmatched-pattern 2>&1
-npm run pr:typecheck:<pkg-short-name> 2>&1
+npm run pr:typecheck:<pkg-short-name> 2>&1   # every package except mobile
+npm run pr:tsc-baseline:mobile 2>&1          # TherrMobile
 ```
 
-Available typecheck wrappers: `pr:typecheck:gateway`, `pr:typecheck:users`, `pr:typecheck:maps`, `pr:typecheck:messages`, `pr:typecheck:reactions`, `pr:typecheck:push`, `pr:typecheck:websocket`, `pr:typecheck:js-utils`, `pr:typecheck:therr-react`, `pr:typecheck:web`, `pr:typecheck:dashboard`, `pr:typecheck:mobile`.
+**Mobile is a baseline gate, not a zero-error gate.** `TherrMobile` carries old type errors, so
+`pr:typecheck:mobile` always fails and proves nothing. `pr:tsc-baseline:mobile` fails only on errors
+that aren't in `TherrMobile/.tsc-baseline`. Treat a new one as a Category A finding. Never pass
+`--update` to make it green.
+
+Available typecheck wrappers: `pr:typecheck:gateway`, `pr:typecheck:users`, `pr:typecheck:maps`, `pr:typecheck:messages`, `pr:typecheck:reactions`, `pr:typecheck:push`, `pr:typecheck:websocket`, `pr:typecheck:js-utils`, `pr:typecheck:therr-react`, `pr:typecheck:web`, `pr:typecheck:dashboard`.
 
 `--fix-type` is required, not cosmetic: `reportUnusedDisableDirectives` in
 `eslint-config/base.js` makes stale `eslint-disable` comments auto-fixable, so a bare
@@ -649,7 +758,17 @@ Switch back to the niche branch when finished:
 git checkout $ORIGINAL_BRANCH
 ```
 
-Do not consider the review complete until both ESLint and tsc pass with zero errors on all in-scope files.
+Do not consider the review complete until ESLint passes with zero errors on all in-scope files, the mobile baseline shows no new errors, and every other in-scope package type-checks with zero errors.
+
+### Commit fixes made while testing
+
+If Steps 6 or 7 led to more edits on the niche branch, commit them now as a second commit. Don't amend
+the Step 5 commit. Stage only those files:
+
+```bash
+git add <file1> <file2> ...
+git commit -m "peer-review: fix failures found while testing <NICHE_BRANCH>"
+```
 
 ---
 
@@ -724,6 +843,11 @@ Output a structured summary:
   Niche packages affected:           <list>
   Unstaged/staged local changes:     <yes/no>
 
+### Coverage
+  Commits: <N> read · <N> skimmed · <N> skipped   (reviewed in <n> groups | by one reader)
+  Not fully read: <sha "subject": why, or "none">
+  Seams checked: <files or contracts shared between groups, or "n/a, one reader">
+
 ### Backend / Shared-Library Leaks
   Actionable (introduced in review scope):
     Cherry-picked to general (clean commits):
@@ -753,8 +877,13 @@ Output a structured summary:
   Tests fixed:
     - <description>
 
-### Quality Check
-  <"✓ Passed — 0 lint errors, 0 type errors" or list of remaining issues>
+### Verification
+  Unit tests:        <each package in the review diff: pass/fail>
+  Integration tests: <pass/fail, or "backend unchanged from general">
+  Locales / mirrors: <pass/fail/not in scope>
+  Lint:              <"✓ 0 errors" or remaining issues>
+  Type-check:        <"✓ 0 errors" per package; mobile: "✓ no new baseline errors" or the new ones>
+  <Or: "Not run (--dry-run)">
 
 ### Manual Steps Required After This Review
   - Merge to trigger the Android Play build (only after backend deps ship):
@@ -811,6 +940,10 @@ Never file for something this run already fixed. The commit is the record.
 
 ## Rules
 
+- **"No bugs found" needs the Coverage section to back it.** If any commit was skimmed or skipped, say
+  which and why in the same sentence. A review that ran out of room is not a clean review.
+- **Always test what ships.** Steps 6 and 7 cover the whole review diff, even when the review changed nothing.
+- **Never update the mobile tsc baseline to make a check pass.**
 - **Never push** — commits and cherry-picks stay local; the user decides when to push and merge.
 - **Never rewrite niche branch history** — no `rebase`, no `commit --amend`, no `reset --hard`, no `cherry-pick` followed by removal. The niche branch is treated as if it has been pushed.
 - **Cherry-picks to `general` are additive and safe** — duplicates left on the niche branch will be subsumed when `general` is later merged into niche.

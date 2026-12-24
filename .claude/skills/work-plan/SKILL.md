@@ -2,7 +2,7 @@
 name: work-plan
 description: Read docs/WORK_IN_PROGRESS.md AND the open GitHub issues, then propose a contained, near-term batch of highest-priority items to tackle next. Production bugs that hurt users now come first, then `priority: P0` issues, other confirmed bugs, dated work, and features by tier. Verifies every candidate against the current code, git history and product direction before proposing it — dropping work that already shipped, no longer applies, or is no longer worth doing. De-dupes the two trackers against each other, reconciles tier priority with the current git branch's deploy reality, surfaces unchecked Manual Operational Follow-ups, clusters related TODOs into one coherent commit/PR, and either starts implementation or asks the user the few decisions needed first. After the batch lands it closes or comments on the issues it touched.
 user-invocable: true
-allowed-tools: Bash(git branch*), Bash(git status*), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Bash(git fetch*), Bash(git rev-list*), Bash(git merge-base*), Bash(grep*), Bash(rg*), Bash(find *), Bash(gh api*), mcp__github__list_issues, mcp__github__issue_read, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Edit, Write, Glob, Grep, AskUserQuestion
+allowed-tools: Bash(git branch*), Bash(git status*), Bash(git log*), Bash(git diff*), Bash(git show*), Bash(git grep*), Bash(git fetch*), Bash(git rev-list*), Bash(git merge-base*), Bash(grep*), Bash(rg*), Bash(find *), Bash(gh api*), mcp__github__list_issues, mcp__github__issue_read, mcp__github__search_issues, mcp__github__issue_write, mcp__github__add_issue_comment, Read, Edit, Write, Glob, Grep, Agent, AskUserQuestion
 argument-hint: [--tier <1-5>] [--niche <TAG>] [--ops-only] [--issues-only] [--no-issues] [--dry-run]
 ---
 
@@ -721,10 +721,28 @@ Once approved:
    two branches per `CLAUDE.md`'s "Commit separation (non-negotiable)"
    rules. Never bundle them.
 5. **Run `quality-check`** after edits, before declaring the batch done.
-6. **Append new ops follow-ups** to the `<!-- skill-followups:start --> ...
+6. **Have the batch reviewed by someone who didn't write it.** `quality-check` only covers lint and
+   types, and your own tests share your assumptions. Launch the `change-reviewer` agent
+   (`.claude/agents/change-reviewer.md`) with the base, the changed files, the brand and the issue.
+   For the base, use `git merge-base origin/<target branch> HEAD`, so commits that landed there since
+   don't show up as removals. If that agent type isn't available, give a general-purpose agent the
+   same brief and tell it to follow that file.
+   - **Do this before committing or opening a PR**, on scheduled runs too. This is the cheapest point
+     to catch a bug: the change is small and its purpose is clear. By the release review it is one of
+     dozens.
+   - **Confirm each finding in the code**, then fix it with a regression test where one is worth
+     having. Re-run `quality-check` and the affected tests. If the fix changed behavior beyond the
+     finding, review it once more.
+   - **A real finding outside the batch** goes to `/github-issues defer`, as in item 8.
+   - **Record it** with a trailer on the batch's code commits, `Change-Reviewed: change-reviewer`,
+     beside the other trailers at the end of the message. The release reviews read it. Never add it
+     to a change that wasn't reviewed, or that was edited afterwards without another look.
+   - In the PR's checks section, say what the review found and what you did about it.
+   - **Skip it only** when the batch has no code: docs, memory or backlog edits. Say so.
+7. **Append new ops follow-ups** to the `<!-- skill-followups:start --> ...
    <!-- skill-followups:end -->` block if the batch creates a post-deploy
    step (e.g. a new migration that needs `npm run migrations:run`).
-7. **Defer, don't drift.** Work you uncover mid-batch that is real but outside
+8. **Defer, don't drift.** Work you uncover mid-batch that is real but outside
    the approved scope goes to `/github-issues defer` in one line, immediately —
    not into the batch, and not into the final report only. The batch stays the
    size the user approved; nothing found gets lost. Mention what you deferred in
@@ -830,6 +848,8 @@ Backlog:  § <n.n>, § <n.n> deleted · § <n.n> cross-linked to #<n>
 - **One record per job.** Before adding anything to the backlog file, check
   whether an issue already covers it; before filing an issue, grep the backlog.
   Two records of one job is how work gets done twice.
+- **No code leaves without a second reader.** Step 8's `change-reviewer` pass is part of the batch, not
+  an extra. A batch that skipped it isn't done.
 - **Close what you finished, in the same sitting.** An issue that stays open
   after its work ships gets re-planned by the next run of this skill. That is the
   failure this integration exists to prevent — do not leave Step 9 for later.
