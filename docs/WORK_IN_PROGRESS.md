@@ -101,7 +101,6 @@ append new items here rather than only printing them once.
 ## Per-visitor rate limits (added 2026-12-24, docs/CLOUDFLARE_CDN.md → Real Client IP, #3674)
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
-- [ ] (2026-12-24) Compare the ranges in `therr-api-gateway/src/utilities/clientIp.ts` with https://www.cloudflare.com/ips-v4/ and https://www.cloudflare.com/ips-v6/. The session that wrote them could not open either page.
 
 ## Photos on private posts (added 2026-12-22, #2840)
 
@@ -1294,7 +1293,8 @@ backend change needed — it refuses to treat Play's own
   were a 401 in the 30 days to 12-23. Phones where the app stays closed past the token's life still fail.
 - [ ] (2026-12-23, /work-plan #3394) After the services and both web servers deploy, check in Honeycomb that no new
   span has a credential in its URL: over the last hour, `http.target` contains `token=` should return only values with
-  `XXREDACTEDXX`, and `user.deviceToken` should have stopped being written.
+  `XXREDACTEDXX`, and `user.deviceToken` should have stopped being written. Check `request.query` for `"code":` and
+  `"token":` the same way.
 - [ ] (2026-12-23, /work-plan) **Two weeks after the gateway deploys, check that profile saves are no longer refused at the
   gateway.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `PUT /v1/users-service/users/<id>` and no `error.message` (the gateway refused it, not users-service). It was 9 of 133
@@ -2488,6 +2488,8 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-23, /work-plan) **After users-service, messages-service and websocket-service deploy, check group chat with two accounts.** In a public group, both see each other's messages live. In a private plan from the activity planner, an invited account opens the chat and reads it, accepts, and then posts. An account that was not invited sees no messages.
 - [ ] (2026-12-24, /work-plan) **Before approving the next Friends with Habits or Therr release, check the Connect button on a phone or simulator** (for `quality-peer-review` and `quality-peer-review-niche`: jest covers the row and the messages, not the real screens). In the people list, tap Connect: it spins, then the row shows as connected. Turn on airplane mode and tap Connect on someone else: a "Request Not Sent" message appears and the button can be tapped again. Repeat in a group's member list. The files are `Connect/index.tsx`, `Connect/components/UserSearchItem.tsx` and `Groups/ViewGroup.tsx`.
 - [ ] (2026-12-24, /work-plan) **Two weeks after api-gateway deploys, count refused friend requests in Honeycomb.** `therr-api-gateway`, `span.kind = server`, `POST /v1/users-service/users/connections`, status 429: 16 refusals from 2 connections in the 30 days to 2026-12-24. It should be close to zero, because the cap is now 30 an hour per user instead of 10 an hour per IP address.
+- [ ] (2026-12-24, /quality-peer-review) **After the next Therr release, check background location with two accounts on one phone.** Signed in as the first, turn on airplane mode and move until a location is queued, then log out from the header menu. Go online and sign in as the second without restarting the app: `main."userLocations"` gets no row for the second account from the first one's places, and the second account's own uploads still answer 200 a day later.
+- [ ] (2026-12-24, /quality-peer-review) **After users-service deploys, decline a pact invite that others can still accept.** Invite two people to one pact and decline as the first: the invite leaves their list, the pact stays pending, and the second person can still accept.
 <!-- skill-followups:end -->
 
 ---
