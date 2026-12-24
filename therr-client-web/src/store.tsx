@@ -12,6 +12,7 @@ import {
     REGISTER,
 } from 'redux-persist';
 import storage from 'redux-persist/lib/storage'; // localStorage
+import autoMergeLevel1 from 'redux-persist/lib/stateReconciler/autoMergeLevel1';
 import { SocketClientActionTypes } from 'therr-js-utilities/constants';
 import basePersistConfig from 'therr-react/redux/persistConfig';
 import rootReducer from './redux/reducers';
@@ -61,9 +62,19 @@ const isClient = typeof window !== 'undefined' && typeof Storage !== 'undefined'
 const parsedServerState = isClient ? safelyParse(window.__PRELOADED_STATE__) : {}; // eslint-disable-line no-underscore-dangle
 const serverState = Object.keys(parsedServerState).length ? parsedServerState : undefined;
 
+// The persisted copy is shared between tabs and holds whoever's tab wrote it last. When that is not the person
+// this tab is signed in as, dropping it keeps their details and token, and their content, off this page (#3706).
+const keepSignedInPerson = (inboundState: any, originalState: any, reducedState: any, config: any) => {
+    const signedInId = originalState?.user?.details?.id;
+    const persistedId = inboundState?.user?.details?.id;
+    const isSomeoneElses = signedInId && persistedId && signedInId !== persistedId;
+    return autoMergeLevel1(isSomeoneElses ? {} : inboundState, originalState, reducedState, config);
+};
+
 const persistConfig = {
     ...basePersistConfig,
     storage,
+    stateReconciler: keepSignedInPerson,
 };
 
 const persistedReducer = isClient
@@ -71,9 +82,21 @@ const persistedReducer = isClient
     : rootReducer;
 
 if (isClient) {
-    const storedSocketDetails = safeParse('therrSession', localStorage) || safeParse('therrSession', sessionStorage);
-    let storedUser = safeParse('therrUser', localStorage) || safeParse('therrUser', sessionStorage);
-    storedUser = storedUser || {};
+    const rememberedUser = safeParse('therrUser', localStorage);
+    const tabUser = safeParse('therrUser', sessionStorage);
+    // Someone else signed in from another tab. This one still has its own login, which the interceptors refresh
+    // with, so showing the other person would send this one's token with their page (#3706).
+    const isTabSomeoneElses = !!(tabUser?.id && rememberedUser?.id && tabUser.id !== rememberedUser.id
+        && sessionStorage.getItem('therrRefreshToken'));
+    const [firstStorage, secondStorage] = isTabSomeoneElses ? [sessionStorage, localStorage] : [localStorage, sessionStorage];
+    const storedUser = (isTabSomeoneElses ? tabUser : rememberedUser || tabUser) || {};
+    const storedSettings = safeParse('therrUserSettings', isTabSomeoneElses || !rememberedUser ? sessionStorage : localStorage);
+    if (!isTabSomeoneElses && rememberedUser?.id && tabUser && tabUser.id !== rememberedUser.id) {
+        // This page now shows the remembered person. What the previous one left in the tab would be mixed into
+        // their login by the next profile save or password change.
+        ['therrUser', 'therrUserSettings', 'therrSession', 'therrRefreshToken'].forEach((key) => sessionStorage.removeItem(key));
+    }
+    const storedSocketDetails = safeParse('therrSession', firstStorage) || safeParse('therrSession', secondStorage);
     const isAuthenticated = !!(storedUser && storedUser.id && storedUser.idToken);
     // URL prefix is the source of truth for page locale
     const localeUrlMatch = window.location.pathname.match(/^\/(es|fr)(\/|$)/);
@@ -88,6 +111,9 @@ if (isClient) {
             settings: {
                 locale: localeFromUrl,
                 mobileThemeName: 'retro',
+                // The persisted settings normally bring this back, but not when they were someone else's. Without
+                // it, refreshed tokens would no longer reach localStorage.
+                ...(storedSettings?.rememberMe && storedSettings.id === storedUser.id ? { rememberMe: true } : {}),
             },
             socketDetails: {
                 session: storedSocketDetails || {},

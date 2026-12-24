@@ -14,6 +14,7 @@ import store from './store';
 import * as globalConfig from '../../global-config';
 import UsersActions from './redux/actions/UsersActions';
 import { messageHold, reconnectSocketWithToken, socketIO } from './socket-io-middleware';
+import reloadPage from './utilities/reloadPage';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
 // Tokens live for a day or more, so a socket refused again this soon has a problem that new tokens
@@ -45,8 +46,13 @@ const onRefreshFailed = (err: any) => {
     refreshSubscribers = [];
 };
 
-const readRefreshToken = () => sessionStorage.getItem('therrRefreshToken')
-    || localStorage.getItem('therrRefreshToken');
+const REFRESH_TOKEN_KEY = 'therrRefreshToken';
+
+// A tab's own login is in sessionStorage. A new tab, or a restarted browser, has only the remembered one in
+// localStorage, which every tab shares.
+const hasOwnLogin = () => !!sessionStorage.getItem(REFRESH_TOKEN_KEY);
+const readRefreshToken = () => sessionStorage.getItem(REFRESH_TOKEN_KEY)
+    || localStorage.getItem(REFRESH_TOKEN_KEY);
 
 const parseStoredUser = (storage: Storage): any => {
     try {
@@ -56,13 +62,43 @@ const parseStoredUser = (storage: Storage): any => {
     }
 };
 
+/** The person `readRefreshToken` belongs to. */
 const readStoredUser = (): any => {
     const tabUser = parseStoredUser(sessionStorage);
-    // In a tab that has only the remembered login, a password change leaves sessionStorage with a token and no id
-    return tabUser.id ? tabUser : { ...parseStoredUser(localStorage), ...tabUser };
+    const rememberedUser = parseStoredUser(localStorage);
+    if (!tabUser.id) {
+        // Some actions store a few fields here without the rest of the user
+        return { ...rememberedUser, ...tabUser };
+    }
+    // Saving a profile stores the user in sessionStorage but no refresh token, so the token is still the shared one
+    const isTokenSomeoneElses = !hasOwnLogin() && rememberedUser.id && rememberedUser.id !== tabUser.id;
+    return isTokenSomeoneElses ? rememberedUser : tabUser;
+};
+
+/**
+ * Reloads the page when it shows one person and the login it would use is another's: someone else signed in
+ * from a second tab (#3706). Going on would send this page's requests from that person's account.
+ *
+ * A sign-in in this tab also reaches storage before the page, but it always gives the tab its own login.
+ */
+const reloadIfSomeoneElseSignedIn = () => {
+    if (hasOwnLogin()) {
+        return false;
+    }
+    const shownUserId = store.getState().user?.details?.id;
+    const rememberedUserId = parseStoredUser(localStorage).id;
+    if (!shownUserId || !rememberedUserId || shownUserId === rememberedUserId) {
+        return false;
+    }
+    reloadPage();
+    return true;
 };
 
 const signOut = (navigate: NavigateFunction) => {
+    if (reloadIfSomeoneElseSignedIn()) {
+        // Signing out would end the other person's login
+        return;
+    }
     if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
         store.dispatch(UsersActions.logout());
         logoutAttemptCount += 1;
@@ -84,31 +120,35 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
     const expiredIdToken = store.getState().user?.details?.idToken;
     const rememberMe = store.getState().user?.settings?.rememberMe;
     const ownerId = readStoredUser().id;
-    let usedRefreshToken = refreshToken;
+    // Both as they were when the refresh was sent
+    let tabRefreshToken = sessionStorage.getItem(REFRESH_TOKEN_KEY);
+    let rememberedRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
 
     // A logout, a sign-in or a password change since the refresh was sent. Its outcome is then about tokens
     // nobody uses any more, and must not touch the newer ones (#3703).
-    const hasSessionEnded = () => {
-        const currentRefreshToken = readRefreshToken();
-        if (!currentRefreshToken || readStoredUser().id !== ownerId) {
-            return true;
-        }
-        // Changes made in this tab always reach sessionStorage. A tab that has only the remembered copy sees it
-        // change whenever another tab refreshes, which doesn't end the session.
-        return currentRefreshToken !== usedRefreshToken && currentRefreshToken === sessionStorage.getItem('therrRefreshToken');
-    };
+    // Changes made in this tab always reach sessionStorage. The remembered copy also changes whenever another
+    // tab refreshes, which doesn't end the session.
+    const hasSessionEnded = () => !readRefreshToken()
+        || readStoredUser().id !== ownerId
+        || sessionStorage.getItem(REFRESH_TOKEN_KEY) !== tabRefreshToken;
 
     // A password change revokes this tab's tokens too, and hands it new ones that
     // `adoptSessionTokens` stores a moment later. A 401 landing in that window
     // refreshes with the revoked token, so when the refresh is refused and the
     // stored token has changed since, retry once with it before signing out (#3388).
+    // The change may also have been made in another tab, which leaves its tokens in localStorage (#3706).
     const refreshWithNewerTokenOnAuthFailure = (refreshErr) => {
         const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
-        const currentRefreshToken = readRefreshToken();
         const isSamePerson = readStoredUser().id === ownerId;
-        if ((status === 401 || status === 403) && isSamePerson && currentRefreshToken && currentRefreshToken !== refreshToken) {
-            usedRefreshToken = currentRefreshToken;
-            return UsersService.refreshToken(currentRefreshToken, rememberMe);
+        const isRememberedSamePerson = parseStoredUser(localStorage).id === ownerId;
+        const newerRefreshToken = [
+            sessionStorage.getItem(REFRESH_TOKEN_KEY),
+            isRememberedSamePerson ? localStorage.getItem(REFRESH_TOKEN_KEY) : null,
+        ].find((token) => token && token !== refreshToken);
+        if ((status === 401 || status === 403) && isSamePerson && newerRefreshToken) {
+            tabRefreshToken = sessionStorage.getItem(REFRESH_TOKEN_KEY);
+            rememberedRefreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+            return UsersService.refreshToken(newerRefreshToken, rememberMe);
         }
         return Promise.reject(refreshErr);
     };
@@ -131,11 +171,16 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
 
             // Update stored tokens
             const userDetails = { ...readStoredUser(), idToken: newIdToken };
+            const rememberedUserId = parseStoredUser(localStorage).id;
+            // Another tab may have stored a newer login, or someone else's, while this refresh was in flight.
+            // After a password change over there, these tokens are already revoked (#3706).
+            const isRememberedLoginOurs = localStorage.getItem(REFRESH_TOKEN_KEY) === rememberedRefreshToken
+                && (!rememberedUserId || rememberedUserId === userDetails.id);
             sessionStorage.setItem('therrUser', JSON.stringify(userDetails));
-            sessionStorage.setItem('therrRefreshToken', newRefreshToken);
-            if (rememberMe) {
+            sessionStorage.setItem(REFRESH_TOKEN_KEY, newRefreshToken);
+            if (rememberMe && isRememberedLoginOurs) {
                 localStorage.setItem('therrUser', JSON.stringify(userDetails));
-                localStorage.setItem('therrRefreshToken', newRefreshToken);
+                localStorage.setItem(REFRESH_TOKEN_KEY, newRefreshToken);
             }
 
             // Update Redux state so the request interceptor applies the NEW
@@ -169,6 +214,7 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
 
             if (hasSessionEnded()) {
                 // Signing out now would end the session that came after it
+                reloadIfSomeoneElseSignedIn();
                 return;
             }
 
@@ -184,6 +230,9 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
                 signOut(navigate);
             } else if (retryDelays.length && !isRefused) {
                 setTimeout(() => {
+                    if (reloadIfSomeoneElseSignedIn()) {
+                        return;
+                    }
                     const currentRefreshToken = readRefreshToken();
                     const isStillExpired = store.getState().user?.details?.idToken === expiredIdToken;
                     if (currentRefreshToken && isStillExpired && !isRefreshing) {
@@ -208,6 +257,9 @@ const refreshForSocket = (navigate: NavigateFunction) => {
         return;
     }
     lastSocketRefreshAt = Date.now();
+    if (reloadIfSomeoneElseSignedIn()) {
+        return;
+    }
     refreshSession(refreshToken, navigate, SOCKET_REFRESH_RETRY_DELAYS_MS);
 };
 
@@ -287,6 +339,10 @@ const initInterceptors = (
                 originalRequest.isRetry = true;
 
                 if (!isRefreshing) {
+                    if (reloadIfSomeoneElseSignedIn()) {
+                        return Promise.reject(error);
+                    }
+
                     const refreshToken = readRefreshToken();
 
                     if (!refreshToken) {

@@ -202,13 +202,33 @@ class UsersActions {
     };
 
     /**
+     * Web only: localStorage is shared between tabs, so while this tab shows one person, another may have
+     * signed in from a second tab (#3706). Their login must be neither read as this person's nor overwritten.
+     */
+    private isSomeoneElseRemembered = (userId?: string) => {
+        if (this.NativeStorage) {
+            return false;
+        }
+        const rememberedUserId = JSON.parse(localStorage.getItem('therrUser') || '{}')?.id;
+        return !!userId && !!rememberedUserId && rememberedUserId !== userId;
+    };
+
+    /**
+     * Web only: what this tab's sessionStorage holds, unless the previous person left it there (#3706).
+     */
+    private ownTabDetails = (tabDetails: any, userId?: string) => {
+        const isSomeoneElses = !this.NativeStorage && userId && tabDetails?.id && tabDetails.id !== userId;
+        return isSomeoneElses ? {} : tabDetails;
+    };
+
+    /**
      * Stores the refresh token a password change answers with, where `establishSession` keeps it.
      * The local (remember me) copy is only replaced when there is one, so a session that was not
-     * remembered does not become remembered.
+     * remembered does not become remembered. Nor when it is another person's (`isSomeoneElseRemembered`).
      */
-    private storeRefreshToken = (refreshToken: string) => {
+    private storeRefreshToken = (refreshToken: string, userId?: string) => {
         (this.NativeStorage || sessionStorage).setItem('therrRefreshToken', refreshToken);
-        if (!this.NativeStorage && localStorage.getItem('therrRefreshToken')) {
+        if (!this.NativeStorage && localStorage.getItem('therrRefreshToken') && !this.isSomeoneElseRemembered(userId)) {
             localStorage.setItem('therrRefreshToken', refreshToken);
         }
     };
@@ -258,25 +278,38 @@ class UsersActions {
      * A password change signs the account out of every session, this one included: the tokens this
      * device holds are refused from then on. The response carries new ones for this device; without
      * them it is signed out at its next request.
+     *
+     * `shownUser` is the user in Redux. On the web, a tab with only the remembered login has no user in
+     * sessionStorage, and without an id the session would no longer say whose it is (#3706).
      */
-    adoptSessionTokens = async (tokens: { idToken?: string; refreshToken?: string } | undefined, dispatch: any) => {
+    adoptSessionTokens = async (
+        tokens: { idToken?: string; refreshToken?: string } | undefined,
+        dispatch: any,
+        shownUser?: any,
+    ) => {
         if (!tokens?.idToken || !tokens?.refreshToken) {
             return;
         }
 
         const storage = this.NativeStorage || sessionStorage;
-        const sessionUserDetails = JSON.parse(await storage.getItem('therrUser') || '{}');
+        let sessionUserDetails = this.ownTabDetails(JSON.parse(await storage.getItem('therrUser') || '{}'), shownUser?.id);
+        if (!this.NativeStorage && !sessionUserDetails.id) {
+            const rememberedUserDetails = this.isSomeoneElseRemembered(shownUser?.id)
+                ? {}
+                : JSON.parse(localStorage.getItem('therrUser') || '{}');
+            sessionUserDetails = { ...shownUser, ...rememberedUserDetails, ...sessionUserDetails };
+        }
         await storage.setItem('therrUser', JSON.stringify({ ...sessionUserDetails, idToken: tokens.idToken }));
-        if (!this.NativeStorage && localStorage.getItem('therrUser')) {
+        if (!this.NativeStorage && localStorage.getItem('therrUser') && !this.isSomeoneElseRemembered(sessionUserDetails.id)) {
             const localUserDetails = JSON.parse(localStorage.getItem('therrUser') || '{}');
             localStorage.setItem('therrUser', JSON.stringify({ ...localUserDetails, idToken: tokens.idToken }));
         }
-        this.storeRefreshToken(tokens.refreshToken);
+        this.storeRefreshToken(tokens.refreshToken, sessionUserDetails.id);
         this.applyIdToken(tokens.idToken, dispatch, sessionUserDetails);
     };
 
-    changePassword = (data: IChangePasswordArgs) => (dispatch: any) => UsersService.changePassword(data)
-        .then((response) => this.adoptSessionTokens(response?.data, dispatch));
+    changePassword = (data: IChangePasswordArgs) => (dispatch: any, getState?: any) => UsersService.changePassword(data)
+        .then((response) => this.adoptSessionTokens(response?.data, dispatch, getState?.()?.user?.details));
 
     block = (userIdToBlock: string, alreadyBlockedUsers: number[]) => (dispatch: any) => UsersService
         .block(userIdToBlock, alreadyBlockedUsers).then(async (response) => {
@@ -539,8 +572,13 @@ class UsersActions {
     getMe = () => async (dispatch: any) => {
         await UsersService.getMe().then(async (response: any) => {
             if (response?.isOfflineFallback) return;
-            const localUserDetails = JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUser') || null);
-            const sessionUserDetails = JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUser') || null);
+            const localUserDetails = this.isSomeoneElseRemembered(response?.data?.id)
+                ? null
+                : JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUser') || null);
+            const sessionUserDetails = this.ownTabDetails(
+                JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUser') || null),
+                response?.data?.id,
+            );
             const localUserSettings = JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUserSettings') || null);
             const responseData = {
                 ...response.data,
@@ -601,9 +639,11 @@ class UsersActions {
             || null,
         );
         if (!this.NativeStorage) {
-            localStorage.removeItem('therrSession');
-            localStorage.removeItem('therrUser');
-            localStorage.removeItem('therrRefreshToken');
+            if (!this.isSomeoneElseRemembered(userDetails?.id)) {
+                localStorage.removeItem('therrSession');
+                localStorage.removeItem('therrUser');
+                localStorage.removeItem('therrRefreshToken');
+            }
             sessionStorage.removeItem('therrSession');
             sessionStorage.removeItem('therrUser');
             sessionStorage.removeItem('therrRefreshToken');
@@ -729,10 +769,18 @@ class UsersActions {
         } = response?.data || {};
         // TODO: Determine if it is necessary to dispatch anything after user registers
         // set current user?
-        const sessionUserDetails = JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUser') || '{}');
-        const localUserDetails = JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUser') || '{}');
-        const sessionUserSettings = JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUserSettings') || '{}');
-        const localUserSettings = JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUserSettings') || '{}');
+        const sessionUserDetails = this.ownTabDetails(JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUser') || '{}'), id);
+        const isSomeoneElseRemembered = this.isSomeoneElseRemembered(id);
+        const localUserDetails = isSomeoneElseRemembered
+            ? {}
+            : JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUser') || '{}');
+        const sessionUserSettings = this.ownTabDetails(
+            JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUserSettings') || '{}'),
+            id,
+        );
+        const localUserSettings = isSomeoneElseRemembered
+            ? {}
+            : JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUserSettings') || '{}');
         const userData: IUser = {
             ...localUserDetails,
             ...sessionUserDetails,
@@ -776,8 +824,10 @@ class UsersActions {
             settingsPreferredReminderTime,
             settingsPreferredEveningReminderTime,
         };
-        (this.NativeStorage || localStorage).setItem('therrUser', JSON.stringify(userData));
-        (this.NativeStorage || localStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
+        if (!isSomeoneElseRemembered) {
+            (this.NativeStorage || localStorage).setItem('therrUser', JSON.stringify(userData));
+            (this.NativeStorage || localStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
+        }
         (this.NativeStorage || sessionStorage).setItem('therrUser', JSON.stringify(userData));
         (this.NativeStorage || sessionStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
 
@@ -817,7 +867,7 @@ class UsersActions {
         });
         // `userData` above already carries the new idToken into storage.
         if (newIdToken && newRefreshToken) {
-            this.storeRefreshToken(newRefreshToken);
+            this.storeRefreshToken(newRefreshToken, id);
             this.applyIdToken(newIdToken, dispatch, userData);
         }
         return {
