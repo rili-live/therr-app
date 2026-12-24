@@ -33,6 +33,7 @@ import DeviceInfo from 'react-native-device-info';
 import { MessagesService, UsersService } from 'therr-react/services';
 import { AccessCheckType, IContentState, IForumsState, INotificationsState, IUserState } from 'therr-react/types';
 import { ContentActions, ForumActions, NotificationActions, SocketActions, UserConnectionsActions } from 'therr-react/redux/actions';
+import subscribeToSocketReconnect from 'therr-react/utilities/subscribeToSocketReconnect';
 import { AccessLevels, BrandVariations, FeatureFlags, GroupMemberRoles, PushNotifications, UserConnectionTypes } from 'therr-js-utilities/constants';
 import { CURRENT_BRAND_VARIATION } from '../config/brandConfig';
 import REQUEST_PLATFORM from '../constants/requestPlatform';
@@ -258,6 +259,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     private fcmOpenedUnsubscribe;
     private nativeEventListener;
     private translate;
+    private unsubscribeFromReconnect?: () => void;
     private unsubscribePushNotifications;
     private urlEventListener;
     private routeNameRef: any = {};
@@ -363,8 +365,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         // Socket reconnection handlers (ensure token is refreshed on reconnect).
         // Store references so we can detach them in componentWillUnmount; otherwise
         // each Layout remount (login/logout cycle) accumulates duplicate handlers.
-        socketIO.on('reconnect_attempt', this.handleSocketReconnectAttempt);
-        socketIO.on('reconnect', this.handleSocketReconnect);
+        this.unsubscribeFromReconnect = subscribeToSocketReconnect(socketIO, {
+            onAttempt: this.handleSocketReconnectAttempt,
+            onReconnect: this.handleSocketReconnect,
+        });
 
         // Gate every BackgroundGeolocation method behind the feature flag, not just
         // .ready()/.start(). Subscribing to .onLocation / .onProviderChange instantiates
@@ -534,8 +538,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             this.authCredentialListener();
         }
 
-        socketIO.off('reconnect_attempt', this.handleSocketReconnectAttempt);
-        socketIO.off('reconnect', this.handleSocketReconnect);
+        this.unsubscribeFromReconnect?.();
 
         this.unsubscribePushNotifications && this.unsubscribePushNotifications();
         this.fcmOpenedUnsubscribe && this.fcmOpenedUnsubscribe();

@@ -261,15 +261,6 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
         }
     };
 
-    sortConnections = () => {
-        const { userConnections } = this.props;
-        const activeConnections = [...(userConnections?.activeConnections || [])].map(a => ({ ...a, isActive: true }));
-        const inactiveConnections = userConnections?.connections
-            ?.filter(c => !activeConnections.find(a => a.id === c.requestingUserId || a.id === c.acceptingUserId)) || [];
-
-        return activeConnections.concat(inactiveConnections);
-    };
-
     render() {
         const { didIgnoreNameConfirm, isNameConfirmModalVisible } = this.state;
         const { navigation, user } = this.props;
