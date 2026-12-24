@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import moment from 'moment';
 import * as socketio from 'socket.io';
 import logSpan from 'therr-js-utilities/log-or-update-span';
@@ -121,20 +122,52 @@ const login = (internalConfig: IInternalConfig, {
 };
 
 /**
+ * Whether a LOGOUT belongs to a session that ended before this connection was opened.
+ *
+ * socket.io-client holds back what it could not send. App versions released before #3687 did not
+ * drop it at logout, so a LOGOUT sent on a closed socket goes out on the connection of whoever
+ * signs in next on the device. It names someone else, or carries the token of the earlier session,
+ * or no token at all (a second logout, when the first had already cleared the stored user).
+ *
+ * The payload's token is decoded without being verified: it can only make this socket's own logout
+ * be ignored. A client that meant it disconnects right after, which marks the user as away.
+ */
+export const isLogoutFromEarlierSession = (data: Partial<ILoginData> | undefined, decodedAuthenticationToken: any): boolean => {
+    if (!decodedAuthenticationToken?.id) {
+        return false;
+    }
+
+    if (!data?.idToken || (data.id && `${data.id}` !== `${decodedAuthenticationToken.id}`)) {
+        return true;
+    }
+
+    const loggedOutToken = jwt.decode(data.idToken) as { iat?: number } | null;
+
+    return !!loggedOutToken?.iat && loggedOutToken.iat < decodedAuthenticationToken.iat;
+};
+
+/**
  * Closes this socket's own session. The user's connections are told only when the token says who
  * the user is; a payload id is never trusted to announce someone else as logged out.
  *
  * The token may be revoked (a per-device logout revokes it over HTTP first) but must be genuine.
  *
- * A logout that names someone other than the token's user is ignored. socket.io-client holds back
- * what it could not send, so when the server has already closed the socket (an account deletion,
- * #3684), that LOGOUT goes out on the connection of whoever signs in next on the device.
+ * A logout left over from an earlier session is ignored (see `isLogoutFromEarlierSession`).
  */
 const logout = (internalConfig: IInternalConfig, {
     socket,
     data,
 }: ILogoutArgs, decodedAuthenticationToken?: any) => {
-    if (decodedAuthenticationToken?.id && data?.id && `${data.id}` !== `${decodedAuthenticationToken.id}`) {
+    if (isLogoutFromEarlierSession(data, decodedAuthenticationToken)) {
+        logSpan({
+            level: 'info',
+            messageOrigin: 'SOCKET_IO_LOGS',
+            messages: 'Ignored a logout left over from an earlier session',
+            traceArgs: {
+                'socket.id': socket.id,
+                'user.id': decodedAuthenticationToken.id,
+            },
+        });
         return;
     }
 

@@ -608,6 +608,12 @@ class UsersActions {
         });
         this.socketIO.removeAllListeners('connect');
         this.socketIO.disconnect();
+        // socket.io-client keeps what it could not send and sends it on the next connection. After a
+        // logout that is the next sign-in's: this LOGOUT would end that session, and unsent messages
+        // would go out from that person's account (#3687).
+        if (this.socketIO.sendBuffer) {
+            this.socketIO.sendBuffer = [];
+        }
         this.GoogleSignin?.signOut();
         // NOTE: Socket will disconnect in reducer after event response from server (SESSION_CLOSED)
     };
