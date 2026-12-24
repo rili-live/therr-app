@@ -89,6 +89,8 @@ import {
     markRecommendedUpdateDismissed,
 } from '../utilities/appUpdatePrompt';
 import { openSupportEmail } from '../utilities/supportContact';
+import { createBackgroundLocationAuth } from '../utilities/backgroundLocationAuth';
+import { refreshSession } from '../interceptors';
 import { reportPushOpen } from '../utilities/pushOpenTracking';
 import { identifySessionUser } from '../utilities/sessionRecording';
 import { getIntentNavigation } from '../utilities/intentNavigation';
@@ -129,6 +131,11 @@ const getRequestHeaders = (user) => ({
     'x-localecode':  user?.settings?.locale || 'en-us',
     'x-platform': REQUEST_PLATFORM,
     'x-brand-variation': CURRENT_BRAND_VARIATION,
+});
+
+const getBackgroundLocationHeaders = (user) => ({
+    ...getRequestHeaders(user),
+    authorization: `Bearer ${user?.details?.idToken}`,
 });
 
 const isLocationServicesEnabled = () => getConfig()?.featureFlags?.[FeatureFlags.ENABLE_LOCATION_SERVICES] !== false;
@@ -271,6 +278,14 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     private lastBackgroundedAt: number | null = null;
     private appReviewPromptTimeout: ReturnType<typeof setTimeout> | null = null;
     private lastAppUpdateCheckAt = 0;
+
+    // The native tracker uploads by itself, with the headers it was last given (see the utility)
+    private backgroundLocationAuth = createBackgroundLocationAuth({
+        applyToken: () => BackgroundGeolocation.setConfig({
+            headers: getBackgroundLocationHeaders(this.props.user),
+        }).then(() => BackgroundGeolocation.sync()),
+        refreshSession,
+    });
     private appUpdateRecommendedVersion: string | null = null;
     subscriptions: Subscription[] = [];
 
@@ -365,6 +380,11 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 }).catch((err) => console.log(err));
                 console.log('BackgroundGeolocation-[onLocation] ERROR:', error);
             }));
+            this.subscriptions.push(BackgroundGeolocation.onHttp(({ status }) => {
+                if (this.props.user?.isAuthenticated) {
+                    this.backgroundLocationAuth.onUploadStatus(status);
+                }
+            }));
             this.subscriptions.push(BackgroundGeolocation.onProviderChange((event) => {
                 // Replaces the legacy DeviceEventEmitter.locationProviderStatusChange
                 // listener (emitted by react-native-android-location-services-dialog-box,
@@ -416,6 +436,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
         if (prevProps.user?.settings?.mobileThemeName !== user?.settings?.mobileThemeName) {
             this.reloadTheme(true);
+        }
+
+        if (user?.isAuthenticated && user.details?.idToken !== prevProps.user?.details?.idToken) {
+            this.backgroundLocationAuth.onTokenChange(user.details?.idToken);
         }
 
         if (user?.isAuthenticated !== prevProps.user?.isAuthenticated) {
@@ -481,6 +505,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 this.tryRegisterDeviceTokenIfAuthorized();
                 this.recordAppOpen();
             } else {
+                this.backgroundLocationAuth.onTrackerStopped();
                 BackgroundGeolocation.stop();
                 // Tear down the FCM subscription so a subsequent login re-registers
                 // (refreshes the device token and re-attaches axios headers).
@@ -800,10 +825,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 url: `${getConfig().baseApiGatewayRoute}/push-notifications-service/location/process-user-background-location`,
                 batchSync: false,       // <-- [Default: false] Set true to sync locations to server in a single HTTP request.
                 autoSync: true,         // <-- [Default: true] Set true to sync each location to server as it arrives.
-                headers: {              // <-- Optional HTTP headers
-                    ...getRequestHeaders(this?.props?.user),
-                    authorization: `Bearer ${userToken}`,
-                },
+                headers: getBackgroundLocationHeaders(this.props.user),
                 params: {               // <-- Optional HTTP params
                     // 'auth_token': 'maybe_your_server_authenticates_via_token_YES?',
                     userId: this.props?.user?.details?.id,
@@ -815,6 +837,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
             /// 2. ready the plugin.
             BackgroundGeolocation.ready(backgroundConfig).then((state) => {
+                this.backgroundLocationAuth.onTrackerReady(userToken, this.props.user?.details?.idToken);
                 logEvent(getAnalytics(),'background_location_ready', {
                     isEnabled: state.enabled,
                     userId: this.props.user?.details?.id,

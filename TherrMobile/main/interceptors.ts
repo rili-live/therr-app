@@ -208,6 +208,13 @@ const refreshSessionTokens = (store) => new Promise<void>((resolve) => {
     }
 });
 
+let sessionStore: any = null;
+
+/** For requests that don't go through axios, such as the uploads of the native location tracker. */
+export const refreshSession = (): Promise<void> => (sessionStore
+    ? refreshSessionTokens(sessionStore)
+    : Promise.resolve());
+
 const initInterceptors = (
     store,
     baseUrl = getConfig().baseApiGatewayRoute,
@@ -219,6 +226,7 @@ const initInterceptors = (
     refreshRetryCount = 0;
     refreshSubscribers = [];
     logoutAttemptCount = 0;
+    sessionStore = store;
 
     // Global axios config
     // Use fetch adapter instead of xhr — RN 0.80's XMLHttpRequest polyfill
