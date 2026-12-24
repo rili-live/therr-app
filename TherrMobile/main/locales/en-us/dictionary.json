@@ -2006,7 +2006,7 @@
       "pageSubtitleMapPreviewLink": "public map",
       "passwordRequirements1": "Contains a mixture of letters and numbers",
       "passwordRequirements2": "At least one capital letter",
-      "passwordRequirements3": "At least one special character !@#$%^&*",
+      "passwordRequirements3": "At least one symbol, such as ! or -",
       "passwordRequirements4": "At least 8 characters"
     },
     "settings": {
