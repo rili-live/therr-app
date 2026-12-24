@@ -23,6 +23,10 @@ export const getRoomKey = (brand: BrandVariations | string | undefined, roomId: 
     return `${safeBrand}:${FORUM_PREFIX}${roomId}`;
 };
 
+/** A check that never answers would otherwise keep the room "pending", and refuse every later join. */
+const JOIN_TIMEOUT_MS = 10 * 1000;
+const JOIN_RETRY_DELAY_MS = 1000;
+
 interface IRoomData {
     roomId: string;
     roomName: string;
@@ -76,7 +80,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         },
     });
 
-    restRequest(internalConfig, {
+    const requestJoin = () => restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
         data: {
@@ -84,7 +88,23 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             message: dbMessage,
             isAnnouncement: true,
         },
-    }, socket, decodedAuthenticationToken).then(({ data: createdMessage }) => {
+        timeout: JOIN_TIMEOUT_MS,
+    }, socket, decodedAuthenticationToken);
+
+    requestJoin().catch(async (err) => {
+        // One more try when the service failed, because the client does not ask again by itself and
+        // would get no live messages. Not for a refusal (4xx), nor for a timeout: that request may
+        // still succeed, and a second one would announce the join twice.
+        if (err?.response?.status < 500 || err?.code === 'ECONNABORTED') {
+            throw err;
+        }
+        await new Promise((resolve) => { setTimeout(resolve, JOIN_RETRY_DELAY_MS); });
+        // Gone when the user left the room while waiting
+        if (!pending.has(roomKey)) {
+            throw err;
+        }
+        return requestJoin();
+    }).then(({ data: createdMessage }) => {
         enterRoom();
 
         // Emits an event back to the client who joined

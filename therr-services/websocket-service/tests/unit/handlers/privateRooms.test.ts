@@ -58,7 +58,8 @@ describe('joinRoom and private groups', () => {
 
     it('stays out when membership cannot be checked, and can try again', async () => {
         const rest = sinon.stub(restRequestModule, 'default');
-        rest.onFirstCall().rejects(new Error('ECONNREFUSED'));
+        // A timeout is not retried by itself: that request may still succeed and announce the join
+        rest.onFirstCall().rejects(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }));
         rest.onSecondCall().resolves({ data: { id: 'msg-1' } } as any);
         const socket = buildSocket();
 
@@ -69,6 +70,31 @@ describe('joinRoom and private groups', () => {
         joinRoom(config, socket, room, token);
         await flush();
         expect(socket.rooms.has(ROOM_KEY)).to.be.eq(true);
+    });
+
+    it('tries once more when the service fails, unless the user has left by then', async () => {
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout'] });
+        const rest = sinon.stub(restRequestModule, 'default');
+        rest.onFirstCall().rejects(Object.assign(new Error('500'), { response: { status: 500 } }));
+        rest.onSecondCall().resolves({ data: { id: 'msg-1' } } as any);
+        rest.onThirdCall().rejects(new Error('ECONNREFUSED'));
+        const socket = buildSocket();
+
+        joinRoom(config, socket, room, token);
+        await flush();
+        await clock.tickAsync(1000);
+        await flush();
+        expect(socket.rooms.has(ROOM_KEY)).to.be.eq(true);
+        expect(rest.args[0][1].timeout).to.be.greaterThan(0);
+
+        const other = buildSocket();
+        joinRoom(config, other, room, token);
+        await flush();
+        leaveRoom(config, other, room, token);
+        await clock.tickAsync(1000);
+        await flush();
+        expect(rest.callCount).to.equal(3);
+        expect(other.join.called).to.be.eq(false);
     });
 
     it('announces once when asked twice, and does not join after the user has left', async () => {
