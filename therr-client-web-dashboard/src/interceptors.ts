@@ -14,6 +14,13 @@ let numLoadings = 0;
 let logoutAttemptCount = 0;
 const _timeout = 350; // eslint-disable-line no-underscore-dangle
 
+// The person this page shows, whose login was refused. sessionStorage, where logout looks first, may hold
+// another person's, and ending that one would leave the refused login in place (#3706).
+const getShownUser = () => {
+    const details = store.getState().user?.details;
+    return details?.id ? details : undefined;
+};
+
 const initInterceptors = (
     navigate: NavigateFunction,
     baseUrl = globalConfig[process.env.NODE_ENV].baseApiGatewayRoute,
@@ -66,7 +73,7 @@ const initInterceptors = (
             if (Number(error.response.status) === 401 || Number(error.response.data.statusCode) === 401) {
                 // store.dispatch(UsersActions.setRedirect(window.location.pathname));
                 if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
-                    store.dispatch(UsersActions.logout());
+                    store.dispatch(UsersActions.logout(getShownUser()));
                     logoutAttemptCount += 1;
                 }
                 // store.dispatch(AlertActions.addAlert({
@@ -90,7 +97,7 @@ const initInterceptors = (
             ) {
                 // store.dispatch(UsersActions.setRedirect(window.location.pathname));
                 if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
-                    store.dispatch(UsersActions.logout());
+                    store.dispatch(UsersActions.logout(getShownUser()));
                     logoutAttemptCount += 1;
                 }
                 // store.dispatch(AlertActions.addAlert({
