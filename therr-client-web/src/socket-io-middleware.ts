@@ -7,6 +7,7 @@ import {
     SocketClientActionTypes,
     WEB_CLIENT_PREFIX,
 } from 'therr-js-utilities/constants';
+import holdMessagesForFreshToken from 'therr-react/utilities/holdMessagesForFreshToken';
 import * as globalConfig from '../../global-config';
 
 // Environment Variables
@@ -21,6 +22,9 @@ export const socketIO = io(`${envVars.baseSocketUrl}`, {
     path: envVars.socket.clientPath,
     // rejectUnauthorized: false,
 });
+
+// Keeps chat messages back while the login token has expired. The interceptors tell it how to get a new one.
+export const messageHold = holdMessagesForFreshToken(socketIO);
 
 export const updateSocketToken = (user, shouldConnect?: boolean) => {
     if (user?.details?.idToken) {
@@ -68,4 +72,7 @@ export const reconnectSocketWithToken = (user) => {
     updateSocketToken(user, true);
 };
 
-export default createSocketIoMiddleware(socketIO, `${WEB_CLIENT_PREFIX}:`, { eventName: SOCKET_MIDDLEWARE_ACTION });
+export default createSocketIoMiddleware(socketIO, `${WEB_CLIENT_PREFIX}:`, {
+    eventName: SOCKET_MIDDLEWARE_ACTION,
+    execute: messageHold.execute,
+});

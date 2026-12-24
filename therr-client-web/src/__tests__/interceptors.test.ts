@@ -5,7 +5,7 @@ import axios from 'axios';
 import { SOCKET_MIDDLEWARE_ACTION, SocketClientActionTypes, SocketServerActionTypes } from 'therr-js-utilities/constants';
 import { UsersService } from 'therr-react/services';
 import initInterceptors from '../interceptors';
-import { reconnectSocketWithToken, socketIO } from '../socket-io-middleware';
+import { messageHold, reconnectSocketWithToken, socketIO } from '../socket-io-middleware';
 import store from '../store';
 
 jest.mock('../store', () => ({
@@ -18,7 +18,11 @@ jest.mock('../redux/actions/UsersActions', () => ({
 }));
 jest.mock('../socket-io-middleware', () => {
     const { EventEmitter } = jest.requireActual('events');
-    return { socketIO: new EventEmitter(), reconnectSocketWithToken: jest.fn() };
+    return {
+        socketIO: new EventEmitter(),
+        reconnectSocketWithToken: jest.fn(),
+        messageHold: { setRefreshToken: jest.fn(), isHolding: jest.fn(() => false) },
+    };
 });
 
 const REFRESH_KEY = 'therrRefreshToken';
@@ -107,6 +111,7 @@ describe('web interceptors — the live connection after the login token expires
     const navigate = jest.fn();
     let onResponseError: (error: any) => Promise<any>;
     let refreshToken: jest.SpyInstance;
+    let refreshForMessage: () => void;
     let now = Date.now();
 
     const refuseSocket = async () => {
@@ -119,6 +124,7 @@ describe('web interceptors — the live connection after the login token expires
         initInterceptors(navigate, 'https://api.example.com');
         onResponseError = use.mock.calls[0][1] as any;
         use.mockRestore();
+        [[refreshForMessage]] = (messageHold.setRefreshToken as jest.Mock).mock.calls.slice(-1);
     });
 
     beforeEach(() => {
@@ -208,6 +214,20 @@ describe('web interceptors — the live connection after the login token expires
             expect(store.dispatch).not.toHaveBeenCalledWith({ type: 'LOGOUT' });
         });
 
+        it('can be asked again right after the last retry failed (#3698)', async () => {
+            refreshToken.mockRejectedValue(new Error('Network Error'));
+            await refuseSocket();
+            await runRetry(5000);
+            await runRetry(30000);
+            refreshToken.mockResolvedValue(newTokens);
+
+            refreshForMessage();
+            await flushPromises();
+
+            expect(refreshToken).toHaveBeenCalledTimes(4);
+            expect(reconnectSocketWithToken).toHaveBeenCalledTimes(1);
+        });
+
         it('drops the retry when the person has logged out', async () => {
             refreshToken.mockRejectedValueOnce({ statusCode: 502 });
 
@@ -247,6 +267,26 @@ describe('web interceptors — the live connection after the login token expires
 
         await expect(request).rejects.toBe(refused);
         expect(refreshToken).toHaveBeenCalledTimes(1);
+        expect(store.dispatch).toHaveBeenCalledWith({ type: 'LOGOUT' });
+        expect(navigate).toHaveBeenCalledWith('/login');
+    });
+
+    it('refreshes once and reopens the socket for a chat message that waits for a token (#3698)', async () => {
+        refreshForMessage();
+        refreshForMessage();
+        await flushPromises();
+
+        expect(refreshToken).toHaveBeenCalledTimes(1);
+        expect(reconnectSocketWithToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('signs out when the refresh is refused while a chat message waits for it (#3698)', async () => {
+        refreshToken.mockRejectedValue(refused);
+        (messageHold.isHolding as jest.Mock).mockReturnValueOnce(true);
+
+        refreshForMessage();
+        await flushPromises();
+
         expect(store.dispatch).toHaveBeenCalledWith({ type: 'LOGOUT' });
         expect(navigate).toHaveBeenCalledWith('/login');
     });
