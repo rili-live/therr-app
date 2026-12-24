@@ -1246,6 +1246,10 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan) **Two weeks after the gateway deploys, check that profile saves are no longer refused at the
+  gateway.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
+  `PUT /v1/users-service/users/<id>` and no `error.message` (the gateway refused it, not users-service). It was 9 of 133
+  people in 30 days. `validation.parameters` on those spans now names the refused fields, so any that are left say why.
 - [ ] (2026-12-23, /work-plan #3378) **Two weeks after the gateway and users-service deploy, check that logout stopped
   answering 400.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `POST /v1/users-service/auth/logout`. It was 11 of 48 active app users; the target is 0. If some remain, the missing
