@@ -1760,6 +1760,7 @@
       "failedMessageExpired": "Échec de la vérification de votre courriel. Le code de vérification a expiré.",
       "failedMessageAlreadyVerified": "Votre courriel est déjà vérifié. Connectez-vous pour continuer.",
       "failedMessageVerificationResent": "Un nouveau code de vérification a été envoyé à {email}.",
+      "failedMessageResend": "Nous n'avons pas pu envoyer le courriel. Veuillez réessayer dans quelques minutes.",
       "failedMessageUserNotFound": "Aucun utilisateur trouvé. Essayez un autre courriel ou créez un compte pour continuer.",
       "labels": {
         "email": "Courriel"

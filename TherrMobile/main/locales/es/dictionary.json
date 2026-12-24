@@ -1760,6 +1760,7 @@
       "failedMessageExpired": "No se pudo verificar tu correo electrónico. El código de verificación ha expirado.",
       "failedMessageAlreadyVerified": "Tu correo electrónico ya está verificado. Inicia sesión para continuar.",
       "failedMessageVerificationResent": "Se ha enviado un nuevo código de verificación a {email}.",
+      "failedMessageResend": "No pudimos enviar el correo electrónico. Inténtalo de nuevo en unos minutos.",
       "failedMessageUserNotFound": "No se encontró ningún usuario. Prueba con otro correo electrónico o crea una cuenta para continuar.",
       "labels": {
         "email": "Correo electrónico"
