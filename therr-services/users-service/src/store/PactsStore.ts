@@ -67,7 +67,7 @@ const supersededByPactIdSelect = () => knexBuilder.raw(
 );
 
 export interface IUpdatePactParams {
-    partnerUserId?: string;
+    partnerUserId?: string | null;
     status?: string;
     startDate?: Date;
     endDate?: Date;
@@ -451,8 +451,14 @@ export default class PactsStore {
             })
             .where((builder) => {
                 builder.where((b1) => {
+                    // The column can outlive the invite: a decline that leaves the pact to others
+                    // closes the member row, and that row decides where one exists.
                     b1.where(`${PACTS_TABLE_NAME}.partnerUserId`, userId)
-                        .andWhere(`${PACTS_TABLE_NAME}.status`, 'pending');
+                        .andWhere(`${PACTS_TABLE_NAME}.status`, 'pending')
+                        .andWhere((invite) => {
+                            invite.whereNull(`${PACT_MEMBERS_TABLE_NAME}.id`)
+                                .orWhere(`${PACT_MEMBERS_TABLE_NAME}.status`, 'pending');
+                        });
                 }).orWhere((b2) => {
                     b2.where(`${PACT_MEMBERS_TABLE_NAME}.userId`, userId)
                         .andWhere(`${PACT_MEMBERS_TABLE_NAME}.role`, 'partner')
@@ -509,6 +515,21 @@ export default class PactsStore {
                 ...modifiedParams,
                 updatedAt: new Date(),
             })
+            .into(PACTS_TABLE_NAME)
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * Ends a pact because its invitee said no. Only from the status the caller read: another person
+     * can accept in between, and that pact has started. Undefined when nothing was ended.
+     */
+    abandonDeclined(id: string, fromStatus: string) {
+        const queryString = knexBuilder
+            .where({ id, status: fromStatus })
+            .update({ status: 'abandoned', endReason: 'abandoned_partner', updatedAt: new Date() })
             .into(PACTS_TABLE_NAME)
             .returning('*')
             .toString();

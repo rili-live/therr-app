@@ -68,6 +68,7 @@ import {
     userConnectionLimiter,
     multiInviteLimiter,
     findPeopleLimiter,
+    joinGroupLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,
@@ -86,7 +87,6 @@ import {
 } from './validation/thoughts';
 import CacheStore from '../../store';
 import authorize, { AccessCheckType } from '../../middleware/authorize';
-import { createGroupLimiter } from './limitation/groups';
 import { apiKeyCreateLimiter } from './limitation/apiKeys';
 import authenticateUnsubscribe from '../../middleware/authenticateUnsubscribe';
 
@@ -656,7 +656,7 @@ usersServiceRouter.get('/users-groups/:id', handleServiceRequest({
     method: 'get',
 }));
 
-usersServiceRouter.post('/users-groups', createGroupLimiter, handleServiceRequest({
+usersServiceRouter.post('/users-groups', joinGroupLimiter, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
 }));

@@ -28,9 +28,13 @@ export interface ISentInviteState {
  * member row with `role=partner` and `status=pending` is therefore an open
  * invite even once the pact has been activated by another invitee accepting
  * first — the client must not gate on `pact.status === 'pending'` alone.
+ *
+ * Once the pact has ended nothing is open, whatever the member row says: a declined
+ * 1:1 invite, or one its creator withdrew, ends the pact and can leave the row
+ * `pending`. The server refuses to accept those.
  */
 const isPactInviteAwaitingResponse = (pact?: IPact, currentUserId?: string): boolean => {
-    if (!pact || !currentUserId) {
+    if (!pact || !currentUserId || (pact.status !== 'pending' && pact.status !== 'active')) {
         return false;
     }
 
@@ -51,8 +55,10 @@ const getSentInviteState = (
     currentUserId?: string,
     now: number = Date.now(),
 ): ISentInviteState => {
-    const partnerMember = pact.members?.find((m) => m.role === 'partner')
-        || pact.members?.find((m) => m.userId !== currentUserId);
+    // Someone who declined or was removed stays on the pact as a closed row, while it waits for the others.
+    const openMembers = pact.members?.filter((m) => m.status === 'pending' || m.status === 'active');
+    const partnerMember = openMembers?.find((m) => m.role === 'partner')
+        || openMembers?.find((m) => m.userId !== currentUserId);
     const invitedAt = partnerMember?.invitedAt
         ? new Date(partnerMember.invitedAt)
         : new Date(pact.createdAt);
@@ -87,11 +93,26 @@ const isOpenPactAwaitingPartners = (pact?: IPact): boolean => {
         && (m.status === 'pending' || m.status === 'active'));
 };
 
+/**
+ * A pending pact with no invitee on it, so there is nobody to nudge: it waits for whoever opens its
+ * share link (#3009), or for a join request. False while the member rows have not loaded, because
+ * then an invitee may exist that we cannot see.
+ */
+const isPactWithoutInvitee = (pact?: IPact): boolean => {
+    if (!pact || pact.status !== 'pending' || pact.partnerUserId || !pact.members?.length) {
+        return false;
+    }
+
+    return !pact.members.some((m) => m.userId !== pact.creatorUserId
+        && (m.status === 'pending' || m.status === 'active'));
+};
+
 export default isPactInviteAwaitingResponse;
 
 export {
     isOpenPactAwaitingPartners,
     isPactInviteAwaitingResponse,
+    isPactWithoutInvitee,
     getSentInviteState,
     NUDGE_RECOVERY_AFTER_MS,
 };

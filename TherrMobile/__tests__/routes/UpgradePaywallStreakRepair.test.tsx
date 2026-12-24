@@ -81,7 +81,7 @@ describe('UpgradePaywall — claimed subscription and streak repair', () => {
     it('explains a subscription already on another account instead of "could not confirm"', async () => {
         const { instance, props } = buildInstance();
         props.verifyPremiumPurchase.mockImplementation(() => Promise.reject({
-            response: { status: 409, data: { error: 'subscription-already-claimed' } },
+            statusCode: 409, error: 'subscription-already-claimed', message: 'x',
         }));
 
         await instance.verifyPremiumAndFinish(PURCHASE);

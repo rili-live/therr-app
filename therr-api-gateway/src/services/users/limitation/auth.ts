@@ -1,5 +1,6 @@
 import RateLimit from 'express-rate-limit';
 import handleHttpError from '../../../utilities/handleHttpError';
+import { getClientIpKey } from '../../../utilities/clientIp';
 import { createRateLimiterRedisStore } from '../../../store/redisClient';
 
 const limitReachedStatusCode = 429;
@@ -13,6 +14,7 @@ const rewardRequestLimitReachedMessage = 'Too many requests to exchange coins.';
 const userConnectionLimitReachedMessage = 'Too many user connection requests';
 const multiInviteLimitReachedMessage = 'Too many invite requests';
 const findPeopleLimitReachedMessage = 'Too many contact lookup requests, please try again later.';
+const joinGroupLimitReachedMessage = 'Too many requests to join groups, please try again later.';
 const subscribeLimitReachedMessage = 'Too many requests to subscribe.';
 const unsubscribeLimitReachedMessage = 'Too many requests to unsubscribe.';
 const iosInterestLimitReachedMessage = 'Too many requests.';
@@ -27,7 +29,7 @@ const loginAttemptLimiter = RateLimit({
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
     statusCode: limitReachedStatusCode,
-    keyGenerator: (req) => `${req.method}${req.path}${req.ip}`,
+    keyGenerator: (req) => `${req.method}${req.path}${getClientIpKey(req)}`,
     handler: (req, res) => handleHttpError({
         res,
         message: limitReachedMessage,
@@ -35,13 +37,11 @@ const loginAttemptLimiter = RateLimit({
     }),
 });
 
-const getIpKey = (req) => req.ip;
-
 // `x-userid` is read off the request, where `authenticate` puts it from the token. The header of the
 // same name is set by the client, so keying on it would let a caller pick a fresh bucket every time.
-const getUserOrIpKey = (req) => req['x-userid'] || req.ip;
+const getUserOrIpKey = (req) => req['x-userid'] || getClientIpKey(req);
 
-const buildRateLimiter = (msg, count = 1, minutes = 1, getCallerKey: (req) => string = getIpKey) => RateLimit({
+const buildRateLimiter = (msg, count = 1, minutes = 1, getCallerKey: (req) => string = getClientIpKey) => RateLimit({
     store: createRateLimiterRedisStore(`auth:${count}/${minutes}m`),
     windowMs: minutes * 60 * 1000, // 1 minutes
     max: process.env.NODE_ENV !== 'development' ? count : Math.max(count, 25), // limit each caller to x requests per windowMs
@@ -62,13 +62,18 @@ const resendVerificationLimiter = buildRateLimiter(resendVerificationLimitReache
 const refreshTokenLimiter = buildRateLimiter(refreshTokenLimitReachedMessage, 30, 5); // 30 requests per 5 minutes
 const feedbackAttemptLimiter = buildRateLimiter(feedbackLimitReachedMessage);
 const rewardRequestAttemptLimiter = buildRateLimiter(rewardRequestLimitReachedMessage, 1, 3);
-const userConnectionLimiter = buildRateLimiter(userConnectionLimitReachedMessage, 10, 60); // 10 requests per hour (60 minutes)
+// The people list has a Connect button per row, so a new user adding friends sends many in a minute.
+// Keyed by user: by IP, people sharing a mobile carrier's address would share one allowance.
+const userConnectionLimiter = buildRateLimiter(userConnectionLimitReachedMessage, 30, 60, getUserOrIpKey); // 30 per hour per user
 // The contact list has an Invite button per row, so one person sends several of these in a row.
 const multiInviteLimiter = buildRateLimiter(multiInviteLimitReachedMessage, 5, 5); // 5 requests per 5 minutes
 // Contact lookup (#3632). The app sends one request per 500 contacts, all at once, for up to 10,000
 // contacts: 20 per tap. This leaves room for a few retries. It stays capped because the route
 // answers whether a phone number or email has an account.
 const findPeopleLimiter = buildRateLimiter(findPeopleLimitReachedMessage, 60, 15, getUserOrIpKey); // 60 per 15 minutes per user
+// Joining a group, not creating one: Discover has a Join button per row. Capped because every join
+// notifies the group's owner.
+const joinGroupLimiter = buildRateLimiter(joinGroupLimitReachedMessage, 30, 60, getUserOrIpKey); // 30 per hour per user
 const subscribeAttemptLimiter = buildRateLimiter(subscribeLimitReachedMessage);
 const unsubscribeAttemptLimiter = buildRateLimiter(unsubscribeLimitReachedMessage, 3, 60);
 // iOS dialog opens (#3542): public and unauthenticated, so capped per IP to keep one visitor (or a
@@ -92,6 +97,7 @@ export {
     userConnectionLimiter,
     multiInviteLimiter,
     findPeopleLimiter,
+    joinGroupLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,

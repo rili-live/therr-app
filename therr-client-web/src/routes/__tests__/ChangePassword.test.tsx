@@ -49,8 +49,8 @@ describe('ChangePassword', () => {
             instance.setState({
                 inputs: {
                     oldPassword: 'oldpass',
-                    newPassword: 'newpass123',
-                    newPasswordRepeat: 'newpass123',
+                    newPassword: 'Newpass-123',
+                    newPasswordRepeat: 'Newpass-123',
                 },
             });
         });
@@ -60,11 +60,48 @@ describe('ChangePassword', () => {
 
         expect(changePassword).toHaveBeenCalledWith({
             oldPassword: 'oldpass',
-            newPassword: 'newpass123',
+            newPassword: 'Newpass-123',
             email: 'test@test.com',
             userName: 'testuser',
         });
         expect(instance.state.isSuccess).toBe(true);
+    });
+
+    it('does not submit a password the server would refuse, even with Enter', async () => {
+        const changePassword = jest.fn(() => Promise.resolve());
+        const wrapper = mountWithProviders(<ChangePasswordComponent {...defaultProps} changePassword={changePassword} />);
+        const instance = getInstance(wrapper);
+
+        act(() => {
+            instance.setState({ inputs: { oldPassword: 'oldpass', newPassword: 'weak', newPasswordRepeat: 'weak' } });
+        });
+        await act(async () => {
+            instance.onSubmit({ preventDefault: () => {} });
+        });
+        wrapper.update();
+
+        expect(changePassword).not.toHaveBeenCalled();
+        expect(wrapper.find('button#email').prop('disabled')).toBe(true);
+    });
+
+    it.each([
+        ['the reason the server gave', { statusCode: 400, message: 'La contraseña es incorrecta' }, 'La contraseña es incorrecta'],
+        ['general copy when the server broke', { statusCode: 500, message: 'SQL:USER_ROUTES:ERROR' }, 'pages.changePassword.failedMessage'],
+    ])('shows %s', async (_name, error, expected) => {
+        const changePassword = jest.fn(() => Promise.reject(error));
+        const wrapper = mountWithProviders(<ChangePasswordComponent {...defaultProps} changePassword={changePassword} />);
+        const instance = getInstance(wrapper);
+
+        act(() => {
+            instance.setState({ inputs: { oldPassword: 'oldpass', newPassword: 'Newpass-123', newPasswordRepeat: 'Newpass-123' } });
+        });
+        await act(async () => {
+            instance.onSubmit({ preventDefault: () => {} });
+        });
+        wrapper.update();
+
+        expect(wrapper.text()).toContain(expected);
+        expect(wrapper.text()).not.toContain('SQL:');
     });
 
     it('renders without crashing', () => {
@@ -94,8 +131,8 @@ describe('ChangePassword', () => {
             instance.setState({
                 inputs: {
                     oldPassword: 'oldpass',
-                    newPassword: 'newpass123',
-                    newPasswordRepeat: 'newpass123',
+                    newPassword: 'Newpass-123',
+                    newPasswordRepeat: 'Newpass-123',
                 },
             });
         });
@@ -113,7 +150,7 @@ describe('ChangePassword', () => {
             instance.setState({
                 inputs: {
                     oldPassword: 'oldpass',
-                    newPassword: 'newpass123',
+                    newPassword: 'Newpass-123',
                     newPasswordRepeat: 'differentpass',
                 },
             });

@@ -22,6 +22,13 @@ import { Platform } from 'react-native';
 /** Must match `APP_CHECK_HEADER` in the gateway. */
 export const APP_CHECK_HEADER = 'x-firebase-appcheck';
 
+/**
+ * Says why there is no token. Must match `APP_CHECK_ERROR_HEADER` in the gateway, which only logs it.
+ * Without it a broken setup looks the same as an old build: no token, no error, and no texts outside
+ * the US and Canada.
+ */
+export const APP_CHECK_ERROR_HEADER = 'x-appcheck-error';
+
 /** The gateway routes that send a verification text. Matched on the whole path, like `authRequestPaths`. */
 export const APP_CHECK_PATHS = [
     '/phone/register/start',
@@ -55,35 +62,51 @@ const getAppCheck = () => {
         // Tokens are fetched on demand, a handful of times per install, rather than kept fresh in
         // the background — which would spend Play Integrity quota on every session for nothing.
         appCheckInstance = initializeAppCheck(getApp(), { provider, isTokenAutoRefreshEnabled: false })
-            .catch(() => {
+            .catch((err: any) => {
+                // Cleared so the next request tries again.
                 appCheckInstance = undefined;
-                return undefined;
+                throw err;
             });
     }
 
     return appCheckInstance;
 };
 
-const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | undefined> => new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(undefined), ms);
+const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
     promise
-        .then((value) => resolve(value))
-        .catch(() => resolve(undefined))
+        .then(resolve)
+        .catch(reject)
         .finally(() => clearTimeout(timer));
 });
 
-/** An App Check token, or `undefined` on iOS, on any failure, or after `TOKEN_TIMEOUT_MS`. */
-export const getAppCheckToken = async (): Promise<string | undefined> => {
+/** The error as a header value: one line of plain ASCII, because OkHttp throws on anything else. */
+const toHeaderValue = (err: any) => `${[err?.code, err?.message].filter(Boolean).join(': ') || 'unknown'}`
+    .replace(/[^\x20-\x7E]+/g, ' ')
+    .trim()
+    .slice(0, 200) || 'unknown';
+
+/**
+ * The App Check header for a request that sends a text: the token, or on Android the reason there
+ * is none. Nothing on iOS, where no token is expected. Never rejects.
+ */
+export const getAppCheckHeaders = async (): Promise<Record<string, string>> => {
     if (Platform.OS !== 'android') {
-        return undefined;
+        return {};
     }
 
-    const result = await withTimeout((async () => {
-        const appCheck = await getAppCheck();
-        const { getToken } = require('@react-native-firebase/app-check');
+    try {
+        const result: any = await withTimeout((async () => {
+            const appCheck = await getAppCheck();
+            const { getToken } = require('@react-native-firebase/app-check');
 
-        return appCheck ? getToken(appCheck, false) : undefined;
-    })(), TOKEN_TIMEOUT_MS);
+            return getToken(appCheck, false);
+        })(), TOKEN_TIMEOUT_MS);
 
-    return result?.token || undefined;
+        return result?.token
+            ? { [APP_CHECK_HEADER]: result.token }
+            : { [APP_CHECK_ERROR_HEADER]: 'empty token' };
+    } catch (err) {
+        return { [APP_CHECK_ERROR_HEADER]: toHeaderValue(err) };
+    }
 };

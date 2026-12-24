@@ -41,6 +41,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
+import { getJoinGroupErrorToast } from '../utilities/joinGroupErrors';
 import { parseHabitDeepLink } from '../utilities/habitDeepLink';
 import {
     clearPendingInvite,
@@ -76,6 +77,7 @@ import permissions, { PermType } from '../utilities/permissionsOrchestrator';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PermissionPrimerModal from './Modals/PermissionPrimerModal';
 import AppReviewPromptModal, { AppReviewPromptOutcome } from './Modals/AppReviewPromptModal';
+import EulaPromptModal from './Modals/EulaPromptModal';
 import AppUpdatePromptModal, { AppUpdatePromptOutcome } from './Modals/AppUpdatePromptModal';
 import {
     markReviewPromptCompleted,
@@ -110,8 +112,11 @@ import background1 from '../assets/landing-jungle.webp';
 import background2 from '../assets/landing-tree.webp';
 import background3 from '../assets/landing-chameleon.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
-import { drainPendingPactClaim, PENDING_PACT_CLAIM_TOKEN_KEY, shouldDrainPendingPactClaim } from '../utilities/pendingPactClaim';
+import {
+    drainPendingPactClaim, isFirstJoinByClaim, PENDING_PACT_CLAIM_TOKEN_KEY, refreshAfterPactClaim, shouldDrainPendingPactClaim,
+} from '../utilities/pendingPactClaim';
 import { getBrandInitialRouteName, getHabitsLandingRouteName } from '../utilities/brandLandingRoute';
+import { isEulaAgreementNeeded } from '../utilities/eulaAgreement';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
@@ -121,6 +126,7 @@ import { JOIN_TOKEN_RE, parseChallengeUrl } from '../routes/Challenges/challenge
 import { isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
 import refreshHabitsWidgetInBackground, { shouldRefreshWidgetForPush } from '../utilities/habitsWidgetRefresh';
 import { onHabitCheckinCompleted } from '../utilities/habitCheckinMoments';
+import { recheckBlockedAndroidLocation } from '../utilities/requestOSPermissions';
 
 const preLoadImageList = [background1, background2, background3];
 
@@ -141,6 +147,10 @@ interface ILayoutDispatchProps {
     createUserGroup: Function;
     deleteUserGroup: Function;
     getActivePacts: Function;
+    getPendingInvites: Function;
+    getUserGoals: Function;
+    getUserHabits: Function;
+    getUserPacts: Function;
     acceptPact: Function;
     renewPact: Function;
     createCheckin: Function;
@@ -228,6 +238,10 @@ const mapDispatchToProps = (dispatch: any) =>
             createUserGroup: UsersActions.createUserGroup,
             deleteUserGroup: UsersActions.deleteUserGroup,
             getActivePacts: HabitActions.getActivePacts,
+            getPendingInvites: HabitActions.getPendingInvites,
+            getUserGoals: HabitActions.getUserGoals,
+            getUserHabits: HabitActions.getUserHabits,
+            getUserPacts: HabitActions.getUserPacts,
             acceptPact: HabitActions.acceptPact,
             renewPact: HabitActions.renewPact,
             createCheckin: HabitActions.createCheckin,
@@ -436,12 +450,12 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         if (shouldDrainPendingPactClaim(prevProps.user, user)) {
             drainPendingPactClaim(
                 AsyncStorage,
-                (token) => axios.post('/users-service/habits/pacts/claim', { token }),
+                this.claimPact,
             ).then((isClaimed) => {
                 if (isClaimed) {
-                    // Refresh active pacts so PactOnboardingGuard lifts immediately. Without
-                    // this the invitee's first screen is an empty gate until a manual refresh.
-                    this.props.getActivePacts();
+                    // Lifts PactOnboardingGuard and lists the joined habit. Without this the
+                    // invitee's first screen is empty until a manual refresh.
+                    this.refreshClaimedPact();
                 }
             });
         }
@@ -506,10 +520,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 [PermissionsAndroid.PERMISSIONS.CAMERA]: grantStatus,
                             });
                         });
-                } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
-                        updateLocationPermissions(statuses);
-                    });
+                } else {
+                    this.refreshIOSLocationPermissions();
                 }
 
                 // Silent token registration only — no OS prompt fires here.
@@ -615,6 +627,25 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             this.handleAppUniversalLinkURL(inviteUrl);
         }
     });
+
+    /** Redeems a /claim-pact/<token> link, and counts it when it is how this user joined the pact. */
+    claimPact = (token: string) => axios.post('/users-service/habits/pacts/claim', { token })
+        .then((response) => {
+            const userId = this.props.user?.details?.id;
+            if (isFirstJoinByClaim(response?.data, userId)) {
+                logAppEvent('habit_pact_accept', { userId, source: 'claim-link' });
+            }
+            return response;
+        });
+
+    /** The dashboard may already be mounted, and it only loads these itself on focus or on a pull. */
+    refreshClaimedPact = () => refreshAfterPactClaim([
+        () => this.props.getActivePacts(),
+        () => this.props.getUserGoals(),
+        () => this.props.getUserPacts(),
+        () => this.props.getUserHabits(undefined, getDeviceTimeZone() || undefined),
+        () => this.props.getPendingInvites(),
+    ]);
 
     /**
      * Open a challenge link (habits.therr.com/c/<token>) that arrived before the app could show it:
@@ -737,6 +768,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             .catch(() => {});
     };
 
+    refreshIOSLocationPermissions = () => {
+        if (Platform.OS !== 'ios' || !isLocationServicesEnabled()) {
+            return;
+        }
+        checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE])
+            .then((statuses) => this.props.updateLocationPermissions(statuses))
+            .catch((err) => console.log(err));
+    };
+
     handleAppStateChange = (nextAppState: AppStateStatus) => {
         if (nextAppState !== 'active') {
             // Keep the *first* transition away: iOS reports 'inactive' before 'background',
@@ -752,6 +792,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.lastBackgroundedAt = null;
 
         this.checkAppUpdate();
+        recheckBlockedAndroidLocation(this.props.location?.permissions, this.props.updateLocationPermissions)
+            .catch((err) => console.log(err));
 
         if (backgroundedAt !== null && Date.now() - backgroundedAt >= APP_OPEN_MIN_AWAY_MS) {
             this.recordAppOpen();
@@ -800,6 +842,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             && !appUpdatePromptType
             && !isSplashSpinnerVisible
             && !permissionPrimerType
+            && !isEulaAgreementNeeded(this.props.user)
             && !this.props.user?.settings?.isTouring;
     };
 
@@ -1247,10 +1290,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 showToast.success({
                     text1: this.translate('alertTitles.joinedGroup'),
                 });
-            }).catch(() => {
-                showToast.error({
-                    text1: this.translate('forms.editGroup.backendErrorMessage'),
-                });
+            }).catch((error) => {
+                showToast.error(getJoinGroupErrorToast(error, this.translate));
             });
             RootNavigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
@@ -2518,9 +2559,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             const claimToken = (url.match(claimPactRegex) || [])[1];
             if (claimToken) {
                 if (isUserLoggedIn && !isUserMissingProps) {
-                    axios.post('/users-service/habits/pacts/claim', { token: claimToken })
+                    this.claimPact(claimToken)
                         .then(() => {
-                            this.props.getActivePacts();
+                            this.refreshClaimedPact();
                             RootNavigation.navigate('Notifications');
                         })
                         .catch((err) => {
@@ -2948,6 +2989,23 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         return logout(userDetails);
     };
 
+    handleEulaAgree = () => {
+        const { updateUser, user } = this.props;
+
+        return updateUser(user.details.id, { hasAgreedToTerms: true });
+    };
+
+    /** Declining the terms signs the person out, and drops the prompt that was waiting behind them. */
+    handleEulaDecline = () => {
+        if (this.permissionPrimerResolve) {
+            this.handlePermissionPrimerNotNow();
+        }
+
+        return this.logout(this.props.user?.details)
+            .then(() => RootNavigation.reset({ index: 0, routes: [{ name: 'Login' }] }))
+            .catch((err) => console.log(err));
+    };
+
     handlePermissionPrimerAllow = () => {
         const resolve = this.permissionPrimerResolve;
         this.permissionPrimerResolve = null;
@@ -2980,6 +3038,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             isSplashSpinnerVisible,
             shouldSpinSplashLogo,
         } = this.state;
+        const isEulaNeeded = isEulaAgreementNeeded(user);
 
         return (
             <>
@@ -3283,7 +3342,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 return <Stack.Screen key={route.name} {...route} />;
                             })}
                     </Stack.Navigator>
-                    {permissionPrimerType ? (
+                    {/* One prompt at a time: the terms come before every other prompt except an app update. */}
+                    <EulaPromptModal
+                        isVisible={isEulaNeeded && !isSplashSpinnerVisible && !appUpdatePromptType}
+                        onAgree={this.handleEulaAgree}
+                        onDecline={this.handleEulaDecline}
+                        translate={this.translate}
+                        themeButtons={this.themeButtons}
+                    />
+                    {permissionPrimerType && !isEulaNeeded ? (
                         <PermissionPrimerModal
                             permissionType={permissionPrimerType}
                             isVisible={!!permissionPrimerType}

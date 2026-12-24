@@ -107,6 +107,8 @@ const stubDigest = (scenario: IScenario = {}) => {
     } = scenario;
 
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+    sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);
     // De-duplicated by id: the scenario shape is one entry per (pact, member),
     // so a two-member pact is written as two entries sharing an id and must

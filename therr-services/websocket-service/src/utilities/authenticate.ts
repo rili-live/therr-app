@@ -64,7 +64,7 @@ const getCachedToken = (socket) => {
  * UNAUTHORIZED alone is not enough: the app disconnects itself when it receives it, but a client
  * holding a stolen token need not, and an open socket goes on receiving whatever is sent to it.
  */
-export const disconnectRevokedSocket = (socket) => {
+export const disconnectRevokedSocket = (socket, reason = 'Revoked token') => {
     if (socket.data) {
         socket.data.decodedToken = undefined; // eslint-disable-line no-param-reassign
     }
@@ -72,7 +72,7 @@ export const disconnectRevokedSocket = (socket) => {
     logSpan({
         level: 'info',
         messageOrigin: 'SOCKET_AUTHENTICATION_ERROR',
-        messages: 'Revoked token; disconnecting socket',
+        messages: `${reason}; disconnecting socket`,
         traceArgs: {
             'socket.id': socket.id,
         },
@@ -108,6 +108,8 @@ const authenticate = async (socket, { skipCache = false, allowRevoked = false }:
         // Cache the decoded token on the socket for subsequent actions
         if (socket.data) {
             socket.data.decodedToken = decoded; // eslint-disable-line no-param-reassign
+            // Kept when the token expires, so the socket can still be found if the account is deleted (#3684)
+            socket.data.verifiedUserId = decoded.id; // eslint-disable-line no-param-reassign
         }
     }
 

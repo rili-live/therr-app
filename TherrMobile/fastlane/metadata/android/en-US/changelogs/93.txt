@@ -1,0 +1,6 @@
+What's new:
+• Start a pact with a link: share it with a friend, even one who doesn't have the app yet, and check in while you wait
+• Join from a friend's link and the habit is on your screen right away
+• A friend who declined no longer shows up as invited
+• Any symbol now counts in your password, hyphens included
+• When a friend request or a purchase doesn't go through, the app tells you why

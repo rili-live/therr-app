@@ -23,8 +23,7 @@ const getInviteLangParam = (locale: string): string | null => {
     return primary === 'es' || primary === 'fr' ? primary : null;
 };
 
-export const buildPactInviteShareUrl = (locale: string, userName?: string | null, habitName?: string | null): string => {
-    const url = buildInviteUrl(locale, userName);
+const withInviteParams = (url: string, locale: string, habitName?: string | null): string => {
     const params: string[] = [];
     const habit = Array.from((habitName || '').trim()).slice(0, HABIT_PARAM_MAX_CHARS).join('');
     if (habit) {
@@ -36,6 +35,15 @@ export const buildPactInviteShareUrl = (locale: string, userName?: string | null
     }
     return params.length ? `${url}?${params.join('&')}` : url;
 };
+
+export const buildPactInviteShareUrl = (locale: string, userName?: string | null, habitName?: string | null): string => (
+    withInviteParams(buildInviteUrl(locale, userName), locale, habitName)
+);
+
+/** The same, on a pact's own link (`/claim-pact/<token>`), which the server builds. */
+export const buildPactLinkShareUrl = (claimUrl: string, locale: string, habitName?: string | null): string => (
+    withInviteParams(claimUrl, locale, habitName)
+);
 
 export const buildPactInviteShareMessage = (
     translate: Translate,

@@ -615,6 +615,7 @@
       "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
       "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
       "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+      "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
       "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
       "labels": {
         "email": "E-mail"
@@ -777,7 +778,7 @@
       "verifyPhoneError": "Failed to send verification code. Please try again.",
       "authError": "Your session has expired. Please log in again.",
       "phoneNumberAlreadyInUseError": "Phone number is already in use for this account type",
-      "phoneRegionNotSupportedError": "SMS verification is not available for your region. Please use a different phone number.",
+      "phoneRegionNotSupportedError": "We can't send a text to this number's country. Please use a different phone number.",
       "tooManyAccounts": "Users are limited to one of each account type (personal, creator, business)",
       "invalidRegion": "Invalid region",
       "invalidCode": "Code is invalid or expired. Try again or resend.",
@@ -803,7 +804,7 @@
       "authError": "Your session has expired. Please log in again.",
       "invalidCode": "Code is invalid or expired. Try again or resend.",
       "phoneNumberAlreadyInUseError": "Phone number is already in use for this account type",
-      "phoneRegionNotSupportedError": "SMS verification is not available for your region. Please use a different phone number."
+      "phoneRegionNotSupportedError": "We can't send a text to this number's country. Please use a different phone number."
     },
     "login": {
       "pageTitle": "Sign In",
@@ -820,7 +821,7 @@
       "registerError": "Oops, something went wrong",
       "passwordRequirements1": "Contains a mixture of letters and numbers",
       "passwordRequirements2": "At least one capital letter",
-      "passwordRequirements3": "At least one special character !@#$%^&*",
+      "passwordRequirements3": "At least one symbol, such as ! or -",
       "passwordRequirements4": "At least 8 characters"
     },
     "template": {

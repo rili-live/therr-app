@@ -54,6 +54,17 @@ const createUserForums = (headers: InternalConfigHeaders, group: any, memberIds:
     },
 });
 
+/** Takes everyone who is not in the group, or invited to it, out of its live chat (#3684). */
+const endNonMemberAccess = (headers: InternalConfigHeaders, groupId: string) => internalRestRequest({
+    headers,
+}, {
+    method: 'post',
+    url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users-groups/privileged/end-non-member-access`,
+    data: {
+        groupId,
+    },
+});
+
 /** The caller's own user record (via x-userid), e.g. for their account's `createdAt`. */
 const getMe = (headers: InternalConfigHeaders) => internalRestRequest({
     headers,
@@ -77,6 +88,7 @@ export {
     createUserForum,
     countForumMembers,
     createUserForums,
+    endNonMemberAccess,
     findUsers,
     getMe,
 };

@@ -9,6 +9,7 @@ import { IUserState } from 'therr-react/types';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { Button } from '../../components/BaseButton';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
 import { buildStyles } from '../../styles';
@@ -85,11 +86,10 @@ export const Drops = ({ navigation, route, user }: IDropsProps) => {
         });
     }, [navigation, translate]);
 
-    // Refetch on focus, so a drop opened or left on another screen shows its new state on return.
+    // Refetch on return, so a drop opened or left on another screen shows its new state.
     useEffect(() => {
         fetchDrops(tab);
-        const unsubscribe = navigation.addListener('focus', () => fetchDrops(tab));
-        return unsubscribe;
+        return addScreenReturnListener(navigation, () => fetchDrops(tab));
     }, [fetchDrops, navigation, tab]);
 
     const goToDrop = (drop: IDrop) => {

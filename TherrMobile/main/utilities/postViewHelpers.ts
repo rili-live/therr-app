@@ -109,9 +109,6 @@ const loadMoreAreas = ({
     searchActiveSpaces,
 }: ILoadMoreAreas) => {
     if (searchActiveEvents && !content.activeEventsPagination.isLastPage) {
-        // NOTE: This helps prevent duplicate content from being loaded, but we should debug and test further to ensure this is the best approach
-        const lastContentCreatedAt = content.activeEvents?.length ? content.activeEvents[content.activeEvents.length - 1].createdAt : null;
-
         searchActiveEvents({
             userLatitude: location?.user?.latitude,
             userLongitude: location?.user?.longitude,
@@ -121,14 +118,10 @@ const loadMoreAreas = ({
             ...content.activeAreasFilters,
             blockedUsers: user.details.blockedUsers,
             shouldHideMatureContent: user.details.shouldHideMatureContent,
-            lastContentCreatedAt,
         });
     }
 
     if (searchActiveMoments && !content.activeMomentsPagination.isLastPage) {
-        // NOTE: This helps prevent duplicate content from being loaded, but we should debug and test further to ensure this is the best approach
-        const lastContentCreatedAt = content.activeMoments?.length ? content.activeMoments[content.activeMoments.length - 1].createdAt : null;
-
         searchActiveMoments({
             userLatitude: location?.user?.latitude,
             userLongitude: location?.user?.longitude,
@@ -138,14 +131,10 @@ const loadMoreAreas = ({
             ...content.activeAreasFilters,
             blockedUsers: user.details.blockedUsers,
             shouldHideMatureContent: user.details.shouldHideMatureContent,
-            lastContentCreatedAt,
         });
     }
 
     if (searchActiveSpaces && !content.activeSpacesPagination.isLastPage) {
-        // NOTE: This helps prevent duplicate content from being loaded, but we should debug and test further to ensure this is the best approach
-        const lastContentCreatedAt = content.activeSpaces?.length ? content.activeSpaces[content.activeSpaces.length - 1].createdAt : null;
-
         searchActiveSpaces({
             userLatitude: location?.user?.latitude,
             userLongitude: location?.user?.longitude,
@@ -155,7 +144,6 @@ const loadMoreAreas = ({
             ...content.activeAreasFilters,
             blockedUsers: user.details.blockedUsers,
             shouldHideMatureContent: user.details.shouldHideMatureContent,
-            lastContentCreatedAt,
         });
     }
 };

@@ -22,6 +22,11 @@ import {
 
 jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
 
+jest.mock('../../main/utilities/pactLinkShare', () => ({
+    ...(jest.requireActual('../../main/utilities/pactLinkShare') as any),
+    sharePactLink: jest.fn(),
+}));
+
 jest.mock('react-native-toast-message', () => ({
     __esModule: true,
     default: { show: jest.fn() },
@@ -64,6 +69,7 @@ jest.mock('react-native-permissions', () => ({
 // native modules at import time.
 import Toast from 'react-native-toast-message';
 import { PactsService } from 'therr-react/services';
+import { sharePactLink } from '../../main/utilities/pactLinkShare';
 import { PactDetail } from '../../main/routes/Pacts/PactDetail';
 import PactTogetherBadge from '../../main/components/Habits/PactTogetherBadge';
 import { PactMomentsObserver } from '../../main/components/Habits/usePactMoments';
@@ -324,6 +330,17 @@ describe('PactDetail accept at the habit cap', () => {
         expect((Toast.show as any).mock.calls).toHaveLength(1);
         expect(((Toast.show as any).mock.calls[0][0] as any).type).toBe('error');
     });
+
+    it('re-reads the pact when an accept is refused, so a withdrawn invite stops offering it', async () => {
+        const { instance, props } = buildInstance();
+        props.acceptPact.mockImplementation(() => Promise.reject({ statusCode: 400, message: 'This pact is not pending' }));
+        props.getPactDetails.mockClear();
+
+        instance.handleAccept();
+        await flushPromises();
+
+        expect(props.getPactDetails).toHaveBeenCalledTimes(1);
+    });
 });
 
 /**
@@ -504,5 +521,39 @@ describe('PactDetail together moment', () => {
 
         instance.componentWillUnmount();
         jest.useRealTimers();
+    });
+});
+
+// #3009: the wizard shares the link once; this is where it is shared again.
+describe('PactDetail — sharing the pact link', () => {
+    const mockShare = sharePactLink as jest.Mock<any>;
+    const hosted = (overrides: any = {}) => ({
+        ...PACT, status: 'pending', endDate: undefined, members: [ME], activeMemberCount: 1, ...overrides,
+    });
+    const titles = (pact: any) => {
+        const { instance } = buildInstance();
+        const collect = (node: any): string[] => {
+            if (Array.isArray(node)) return node.flatMap(collect);
+            if (!node || typeof node !== 'object') return [];
+            return [...(typeof node.props?.title === 'string' ? [node.props.title] : []), ...collect(node.props?.children)];
+        };
+        return collect(instance.renderMembersCard(pact, CURRENT_USER_ID));
+    };
+    const label = () => buildInstance().instance.translate('pages.pacts.outgoing.shareInviteButton');
+
+    it('is offered to the creator while a seat is free', () => {
+        expect(titles(hosted())).toContain(label());
+        expect(titles(hosted({ creatorUserId: 'partner-1', members: [ME, PARTNER] }))).not.toContain(label());
+        const full = Array.from({ length: 6 }, (_, i) => ({ ...PARTNER, id: `m${i}`, userId: `u${i}` }));
+        expect(titles(hosted({ members: full }))).not.toContain(label());
+    });
+
+    it('says why when the link cannot be made', async () => {
+        mockShare.mockRejectedValueOnce({ statusCode: 400 });
+        const { instance } = buildInstance();
+        instance.setState = jest.fn();
+        await instance.handleShareLink(hosted());
+        expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+        expect(instance.setState).toHaveBeenLastCalledWith({ isLinkLoading: false });
     });
 });

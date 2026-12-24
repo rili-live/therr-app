@@ -65,8 +65,6 @@ import BaseStatusBar from '../../components/BaseStatusBar';
 import SearchTypeAheadResults from '../../components/SearchTypeAheadResults';
 import SearchThisAreaButtonGroup from '../../components/SearchThisAreaButtonGroup';
 import LocationUseDisclosureModal from '../../components/Modals/LocationUseDisclosureModal';
-import ConfirmModal from '../../components/Modals/ConfirmModal';
-import eula from './EULA';
 import UsersActions from '../../redux/actions/UsersActions';
 import TouringModal from '../../components/Modals/TouringModal';
 import BottomSheetPlus, { defaultSnapPoints } from '../../components/BottomSheet/BottomSheetPlus';
@@ -133,7 +131,6 @@ interface IMapDispatchProps {
     updateGpsStatus: Function;
     updateLocationDisclosure: Function;
     updateLocationPermissions: Function;
-    updateUser: Function;
     updateTour: Function;
     updateFirstTimeUI: Function;
 }
@@ -169,7 +166,6 @@ interface IMapState {
         longitudeDelta?: number,
     };
     shouldFollowUserLocation: boolean;
-    isConfirmEULAModalVisible: boolean;
     isScrollEnabled: boolean;
     isLocationReady: boolean;
     isSearchLoading: boolean;
@@ -234,18 +230,13 @@ const mapDispatchToProps = (dispatch: any) =>
             updateGpsStatus: LocationActions.updateGpsStatus,
             updateLocationDisclosure: LocationActions.updateLocationDisclosure,
             updateLocationPermissions: LocationActions.updateLocationPermissions,
-            updateUser: UsersActions.update,
             updateTour: UsersActions.updateTour,
             updateFirstTimeUI: UsersActions.updateFirstTimeUI,
         },
         dispatch
     );
 
-type CreateActionArgs = [action?: ICreateMomentAction, isBusinessAccount?: boolean, isCreatorAccount?: boolean];
-
 class Map extends React.PureComponent<IMapProps, IMapState> {
-    private createArgsPendingEULA: CreateActionArgs | null = null;
-
     private bottomSheetRef: React.RefObject<BottomSheetMethods> | undefined;
     private scrollAnimationRef;
     private initialAuthorFilters;
@@ -319,7 +310,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             exchangeRate: 0.25,
             region: {},
             shouldFollowUserLocation: false,
-            isConfirmEULAModalVisible: false,
             isScrollEnabled: true,
             isLocationUseDisclosureModalVisible: false,
             isLocationReady: false,
@@ -771,26 +761,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
         }
     };
 
-    /**
-     * Entry point for every create action on the map. On iOS the user must accept the EULA before creating
-     * anything (App Store Guideline 1.2); the action they tapped resumes once they agree.
-     */
-    handleCreate = (...args: CreateActionArgs) => {
-        const { user } = this.props;
-
-        if (Platform.OS === 'ios' && this.isUserAuthenticated() && !user?.details?.hasAgreedToTerms) {
-            this.createArgsPendingEULA = args;
-            this.setState({
-                isConfirmEULAModalVisible: true,
-                shouldShowCreateActions: false,
-            });
-            return;
-        }
-
-        return this.startCreate(...args);
-    };
-
-    startCreate = (...[action = 'moment', isBusinessAccount = false, isCreatorAccount = false]: CreateActionArgs) => {
+    handleCreate = (action: ICreateMomentAction = 'moment', isBusinessAccount = false, isCreatorAccount = false) => {
         const { createSpaceCheckInMetrics, location, navigation } = this.props;
         const { circleCenter, nearbySpaces } = this.state;
 
@@ -812,7 +783,9 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             return;
         }
 
-        if (location?.settings?.isGpsEnabled) {
+        // On iOS `isGpsEnabled` turns true before the permission is answered. Without the second check
+        // a refused user could post, pinned to the map's fallback center instead of where they are.
+        if (location?.settings?.isGpsEnabled && !isLocationPermissionBlocked(location?.permissions)) {
             if (!this.isUserAuthenticated()) {
                 this.showPublicUserToast({
                     lottieLoader: createAMomentLoader,
@@ -1000,6 +973,9 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                 alertMsg = this.translate('pages.map.areaAlerts.enableEventLocation');
             }
             this.showAreaAlert(alertMsg);
+            // The message alone led nowhere. Recenter asks for location, or, once the OS will not
+            // ask again, replaces the message with one that opens Settings (#3409).
+            this.handleGpsRecenterPress();
         }
     };
 
@@ -1682,38 +1658,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
         return !!mySpaceReactions[area.id];
     };
 
-    onConfirmModalCancel = () => {
-        this.createArgsPendingEULA = null;
-        this.setState({
-            isConfirmEULAModalVisible: false,
-        });
-    };
-
-    onConfirmModalAccept = () => {
-        const { user, updateUser } = this.props;
-        const createArgs = this.createArgsPendingEULA || [];
-        this.createArgsPendingEULA = null;
-        this.setState({
-            isConfirmEULAModalVisible: false,
-        });
-
-        // Update user property to show confirmed. Nothing is created until the agreement is saved
-        // (App Store Guideline 1.2). On failure, keep the tapped action and ask again, so one more
-        // tap on Agree retries instead of the user having to find the create action a second time.
-        updateUser(user?.details.id, { hasAgreedToTerms: true }).then(() => {
-            this.startCreate(...createArgs);
-        }).catch((err) => {
-            console.log(err);
-            this.createArgsPendingEULA = createArgs;
-            this.setState({
-                isConfirmEULAModalVisible: true,
-            });
-            showToast.error({
-                text1: this.translate('pages.map.areaAlerts.eulaSaveFailed'),
-            });
-        });
-    };
-
     onClusterPress = (/* cluster, markers */) => {
         // if (Platform.OS === 'android') {
         // }
@@ -1936,7 +1880,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
 
     /**
      * The preview strip's create-prompt card. Deliberately routed through handleCreate so
-     * it inherits the same EULA, GPS and auth gating as the create FAB rather than opening
+     * it inherits the same GPS and auth gating as the create FAB rather than opening
      * a second, unguarded path into EditMoment.
      */
     handleCreatePromptPress = () => {
@@ -2130,7 +2074,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             circleCenter,
             exchangeRate,
             shouldShowCreateActions,
-            isConfirmEULAModalVisible,
             isLocationReady,
             isLocationUseDisclosureModalVisible,
             isMapReady,
@@ -2266,18 +2209,6 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                         }
                     </>
                 }
-                <ConfirmModal
-                    headerText={this.translate('modals.confirmModal.header.eula')}
-                    isVisible={isConfirmEULAModalVisible}
-                    onCancel={this.onConfirmModalCancel}
-                    onConfirm={this.onConfirmModalAccept}
-                    text={eula}
-                    textConfirm={this.translate('modals.confirmModal.agree')}
-                    translate={this.translate}
-                    theme={this.theme}
-                    themeButtons={this.themeButtons}
-                    themeModal={this.themeConfirmModal}
-                />
                 <LocationUseDisclosureModal
                     isVisible={isLocationUseDisclosureModalVisible}
                     translate={this.translate}

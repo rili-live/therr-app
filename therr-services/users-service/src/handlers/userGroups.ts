@@ -1,7 +1,8 @@
 // import { RequestHandler } from 'express';
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
-import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
+import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import {
+    ErrorCodes,
     GroupMemberRoles,
     GroupRequestStatuses,
     Notifications,
@@ -10,9 +11,10 @@ import {
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
-// import translate from '../utilities/translator';
+import translate from '../utilities/translator';
 import * as globalConfig from '../../../../global-config';
 import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
+import publishGroupAccessEnded from '../store/publishGroupAccessEnded';
 import { resolveDeviceTokensForBrand } from '../utilities/sendEmailAndOrPushNotification';
 
 // READ
@@ -92,6 +94,31 @@ const getGroupMembers = (req, res) => Store.userGroups.get({
         });
     }))
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
+
+/**
+ * Takes everyone who may no longer read a group out of its live chat, after messages-service made it
+ * private (#3684). The members, the people invited to it and the caller, its creator, stay: the same
+ * people `getForumAccess` in messages-service lets read it.
+ */
+const internalEndNonMemberAccess = (req, res) => {
+    const { userId } = parseHeaders(req.headers);
+    const { groupId } = req.body;
+
+    return Store.userGroups.get({
+        groupId,
+        status: GroupRequestStatuses.APPROVED,
+    }, {
+        returning: 'simple',
+        shouldIncludePending: true,
+    })
+        .then((members) => publishGroupAccessEnded({
+            brandVariation: getBrandContext(req.headers).brandVariation,
+            groupId,
+            keepUserIds: [...new Set<string>([userId, ...members.map((member) => member.userId)])],
+        }))
+        .then(() => res.status(202).send({}))
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
+};
 
 // WRITE
 const internalCreateUserGroups = (req, res) => {
@@ -183,20 +210,11 @@ const internalCreateUserGroups = (req, res) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 };
 
-const createUserGroup = (req, res) => {
-    const {
-        authorization,
-        locale,
-        whiteLabelOrigin,
-        brandVariation,
-        userId,
-    } = parseHeaders(req.headers);
-    const {
-        groupId,
-    } = req.body;
+const fetchGroup = (headers: any, groupId: string, timeout?: number) => {
+    const { locale, userId, whiteLabelOrigin } = parseHeaders(headers);
 
     return internalRestRequest({
-        headers: req.headers,
+        headers,
     }, {
         method: 'get',
         url: `${globalConfig[process.env.NODE_ENV].baseMessagesServiceRoute}/forums/${groupId}`,
@@ -205,8 +223,55 @@ const createUserGroup = (req, res) => {
             'x-userid': userId,
             'x-therr-origin-host': whiteLabelOrigin,
         },
-    }).then((response) => {
-        const group = response.data;
+        ...(timeout ? { timeout } : {}),
+    }).then((response) => response.data);
+};
+
+const GROUP_LOOKUP_TIMEOUT_MS = 3000;
+
+/**
+ * Takes someone whose membership ended out of the group's live chat (#3682). A public group is
+ * left alone, because anyone may read it. When the lookup fails the group is treated as private.
+ * Never rejects, so callers need not wait for it.
+ */
+const endLiveChatAccess = async (headers: any, groupId: string, userId: string): Promise<void> => {
+    const group = await fetchGroup(headers, groupId, GROUP_LOOKUP_TIMEOUT_MS).catch(() => undefined);
+
+    if (!group?.isPublic) {
+        await publishGroupAccessEnded({ brandVariation: getBrandContext(headers).brandVariation, groupId, userId });
+    }
+};
+
+/** Joins the caller to a group they are not in yet, or accepts an invite they already have. */
+const createUserGroup = async (req, res) => {
+    const {
+        locale,
+        userId,
+    } = parseHeaders(req.headers);
+    const {
+        groupId,
+    } = req.body;
+
+    // `create` overwrites an existing membership, so without this check joining again would undo a
+    // removal, lift a read-only member's restriction, or turn an admin into a plain member.
+    try {
+        const [existing] = await Store.userGroups.get({ userId, groupId });
+        if (existing?.status === GroupRequestStatuses.APPROVED) {
+            return res.status(201).send(existing);
+        }
+        if (existing?.status === GroupRequestStatuses.REMOVED) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.userGroups.cannotRejoin'),
+                statusCode: 403,
+                errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' });
+    }
+
+    return fetchGroup(req.headers, groupId).then((group) => {
         // TODO: Check if group requires approval
         const status = GroupRequestStatuses.APPROVED;
 
@@ -270,38 +335,84 @@ const createUserGroup = (req, res) => {
     }).catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 };
 
-const updateUserGroup = (req, res) => {
-    const {
-        userId,
-    } = parseHeaders(req.headers);
-    const {
-        role,
-        status,
-    } = req.body;
+const GROUP_MANAGER_ROLES: string[] = [GroupMemberRoles.ADMIN, GroupMemberRoles.CREATOR];
+/** `creator` is not assignable: it says who made the group. */
+const ASSIGNABLE_ROLES: string[] = Object.values(GroupMemberRoles).filter((role) => role !== GroupMemberRoles.CREATOR);
 
-    return Store.userGroups.update(req.params.id, {
-        role,
-        status,
-    })
-        .then((results) => res.status(201).send({
-            userGroups: results,
-        }))
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
+/**
+ * PUT /users-groups/:id, where `id` is the membership row, not the group.
+ *
+ * - The member may answer their own pending invite (`approved` or `denied`), and nothing else:
+ *   not their role, and not a status an admin has already settled.
+ * - An approved admin of the same group may change another member's role and status, but not
+ *   the creator's. The creator's own row says `admin` (messages-service `createUserForum`), so who
+ *   made the group is read from the group itself.
+ */
+const updateUserGroup = async (req, res) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { role, status } = req.body || {};
+
+    const refuse = (statusCode: number, messageKey: string, errorCode: string) => handleHttpError({
+        res, message: translate(locale, messageKey), statusCode, errorCode,
+    });
+
+    if ((role === undefined && status === undefined)
+        || (role !== undefined && !ASSIGNABLE_ROLES.includes(role))
+        || (status !== undefined && !(Object.values(GroupRequestStatuses) as string[]).includes(status))) {
+        return refuse(400, 'errorMessages.userGroups.invalidUpdate', ErrorCodes.BAD_REQUEST);
+    }
+
+    try {
+        const membership = await Store.userGroups.getById(req.params.id);
+        if (!membership) {
+            return refuse(404, 'errorMessages.userGroups.notFound', ErrorCodes.NOT_FOUND);
+        }
+
+        let isPermitted = false;
+        if (userId && membership.userId === userId) {
+            isPermitted = role === undefined
+                && membership.status === GroupRequestStatuses.PENDING
+                && status !== GroupRequestStatuses.PENDING;
+        } else if (userId && membership.role !== GroupMemberRoles.CREATOR) {
+            const [callerMembership] = await Store.userGroups.get({ userId, groupId: membership.groupId });
+            isPermitted = callerMembership?.status === GroupRequestStatuses.APPROVED
+                && GROUP_MANAGER_ROLES.includes(callerMembership.role)
+                && (await fetchGroup(req.headers, membership.groupId))?.authorId !== membership.userId;
+        }
+
+        if (!isPermitted) {
+            return refuse(403, 'errorMessages.userGroups.notPermitted', ErrorCodes.NOT_PERMITTED);
+        }
+
+        const userGroups = await Store.userGroups.update(membership.id, { role, status });
+
+        if (status === GroupRequestStatuses.REMOVED) {
+            endLiveChatAccess(req.headers, membership.groupId, membership.userId);
+        }
+
+        return res.status(201).send({ userGroups });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' });
+    }
 };
 
+/** DELETE /users-groups/:id, where `id` is the group. The caller leaves it. */
 const deleteUserGroup = (req, res) => {
     const {
         userId,
     } = parseHeaders(req.headers);
-    const {
-        role,
-        status,
-    } = req.body;
 
     return Store.userGroups.delete(req.params.id, userId)
-        .then((results) => res.status(201).send({
-            userGroups: results,
-        }))
+        .then((results) => {
+            // The stored id, because the one in the URL may differ in case, and room names are case-sensitive
+            if (results.length) {
+                endLiveChatAccess(req.headers, results[0].groupId, userId);
+            }
+
+            return res.status(201).send({
+                userGroups: results,
+            });
+        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 };
 
@@ -440,6 +551,7 @@ export {
     getUserGroups,
     getGroupMembers,
     internalCreateUserGroups,
+    internalEndNonMemberAccess,
     createUserGroup,
     updateUserGroup,
     deleteUserGroup,

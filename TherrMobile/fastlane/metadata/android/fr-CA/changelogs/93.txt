@@ -1,0 +1,6 @@
+Nouveautés :
+• Commence un pacte avec un lien : envoie-le à quelqu'un, même sans l'appli, et note tes journées en attendant
+• Rejoins un pacte par le lien d'un ami et l'habitude s'affiche tout de suite
+• Un ami qui a refusé n'apparaît plus comme invité
+• Tous les symboles comptent dans ton mot de passe, même le trait d'union
+• Si une demande d'ami ou un achat échoue, l'appli te dit pourquoi

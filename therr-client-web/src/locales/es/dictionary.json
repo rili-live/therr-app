@@ -615,6 +615,7 @@
       "failedMessageExpired": "No se pudo verificar tu correo electrónico. El código de verificación ha expirado.",
       "failedMessageAlreadyVerified": "Tu correo electrónico ya está verificado. Inicia sesión para continuar.",
       "failedMessageVerificationResent": "Se ha enviado un nuevo código de verificación a {email}.",
+      "failedMessageResend": "No pudimos enviar el correo electrónico. Inténtalo de nuevo en unos minutos.",
       "failedMessageUserNotFound": "No se encontró ningún usuario. Prueba con otro correo electrónico o crea una cuenta para continuar.",
       "labels": {
         "email": "Correo electrónico"
@@ -777,7 +778,7 @@
       "verifyPhoneError": "No se pudo enviar el código de verificación. Por favor, inténtalo de nuevo.",
       "authError": "Tu sesión ha expirado. Por favor, inicia sesión de nuevo.",
       "phoneNumberAlreadyInUseError": "El número de teléfono ya está en uso para este tipo de cuenta",
-      "phoneRegionNotSupportedError": "La verificación por SMS no está disponible para tu región. Por favor, usa un número de teléfono diferente.",
+      "phoneRegionNotSupportedError": "No podemos enviar SMS al país de este número. Usa otro número de teléfono.",
       "tooManyAccounts": "Los usuarios están limitados a uno de cada tipo de cuenta (personal, creador, negocio)",
       "invalidRegion": "Región inválida",
       "invalidCode": "El código es inválido o ha expirado. Inténtalo de nuevo o reenvía.",
@@ -803,7 +804,7 @@
       "authError": "Tu sesión ha expirado. Inicia sesión de nuevo.",
       "invalidCode": "El código no es válido o ha expirado. Inténtalo de nuevo o solicita otro.",
       "phoneNumberAlreadyInUseError": "El número de teléfono ya está en uso para este tipo de cuenta",
-      "phoneRegionNotSupportedError": "La verificación por SMS no está disponible en tu región. Usa otro número de teléfono."
+      "phoneRegionNotSupportedError": "No podemos enviar SMS al país de este número. Usa otro número de teléfono."
     },
     "login": {
       "pageTitle": "Iniciar sesión",
@@ -820,7 +821,7 @@
       "registerError": "Vaya, algo salió mal",
       "passwordRequirements1": "Contiene una combinación de letras y números",
       "passwordRequirements2": "Al menos una letra mayúscula",
-      "passwordRequirements3": "Al menos un carácter especial !@#$%^&*",
+      "passwordRequirements3": "Al menos un símbolo, como ! o -",
       "passwordRequirements4": "Al menos 8 caracteres"
     },
     "template": {

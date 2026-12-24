@@ -18,7 +18,12 @@ import handleHttpError from '../utilities/handleHttpError';
 import * as globalConfig from '../../../../global-config';
 import Store from '../store';
 import translate from '../utilities/translator';
-import { canClientAdoptSessionTokens, createSessionTokensAfterPasswordChange, updatePassword } from '../utilities/passwordUtils';
+import {
+    canClientAdoptSessionTokens,
+    createSessionTokensAfterPasswordChange,
+    INVALID_NEW_PASSWORD,
+    updatePassword,
+} from '../utilities/passwordUtils';
 import syncDeviceTokenForBrand from '../utilities/syncDeviceTokenForBrand';
 import handleContentAlgorithmChange from '../utilities/handleContentAlgorithmChange';
 import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../utilities/sendEmailAndOrPushNotification';
@@ -41,6 +46,7 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
 import deleteUserMedia from './helpers/deleteUserMedia';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
+import { publishUserDeleted } from '../store/publishGroupAccessEnded';
 import { checkIsMediaSafeForWork } from './helpers';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
 import sendAdminUrgentErrorEmail from '../api/email/admin/sendAdminUrgentErrorEmail';
@@ -834,7 +840,7 @@ const updateUser = (req, res) => {
                             'error.response': e?.response?.data,
                         },
                     });
-                    throw new Error('bad-password');
+                    throw new Error(e?.message === INVALID_NEW_PASSWORD ? INVALID_NEW_PASSWORD : 'bad-password');
                 });
             }
 
@@ -1118,6 +1124,13 @@ const updateUser = (req, res) => {
                     statusCode: 400,
                 });
             }
+            if (err?.message === INVALID_NEW_PASSWORD) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.auth.invalidPassword'),
+                    statusCode: 400,
+                });
+            }
             if (err?.message === 'bad-password') {
                 return handleHttpError({
                     res,
@@ -1371,9 +1384,11 @@ const updateUserPassword = (req, res) => Store.users.findUser({ id: req.headers[
                 const sessionTokens = await createSessionTokensAfterPasswordChange(updatedUser, brandVariation);
                 return res.status(200).send(sessionTokens);
             })
-            .catch(() => handleHttpError({
+            .catch((err) => handleHttpError({
                 res,
-                message: translate(locale, 'User/password combination is incorrect'),
+                message: err?.message === INVALID_NEW_PASSWORD
+                    ? translate(locale, 'errorMessages.auth.invalidPassword')
+                    : translate(locale, 'User/password combination is incorrect'),
                 statusCode: 400,
             }));
     })
@@ -1399,6 +1414,9 @@ const deleteUser = (req, res) => {
 
     return Store.users.deleteUsers({ id: req.params.id })
         .then(([deletedUser]) => {
+            // Their other devices would otherwise go on receiving live messages (#3684)
+            publishUserDeleted({ userId });
+
             // Notifications live in this service, so they are deleted directly rather than
             // over the internal fan-out. Both are unscoped by brand — the identity row is
             // gone, so there is no brand under which the rows should survive.

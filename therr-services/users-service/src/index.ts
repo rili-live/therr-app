@@ -5,6 +5,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import * as path from 'path';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { catchRouteErrors } from 'therr-js-utilities/http';
 import router from './routes';
 import reqLogDecorator from './middleware/reqLogDecorator';
 import { version as packageVersion } from '../package.json';
@@ -70,7 +71,7 @@ const healthcheck = (req: Request, res: Response) => {
 // Configure routes
 app.get('/', healthcheck);
 app.get('/healthcheck', healthcheck);
-app.use(API_BASE_ROUTE, router);
+app.use(API_BASE_ROUTE, catchRouteErrors(router));
 
 const server = app.listen(config.port, () => {
     logSpan({

@@ -38,6 +38,8 @@
         "edit": "Edit"
     },
     "alertTitles": {
+        "joinGroupFailed": "Couldn't Join Group",
+        "connectRequestFailed": "Request Not Sent",
         "activityCreated": "Activity Created",
         "backgroundLocation": "Allow limited access to device location in the background?",
         "backgroundLocationNotification": "Searching for local deals that match your lifestyle trends",
@@ -92,6 +94,8 @@
         "ssoEmailNotVerified": "Email not verified"
     },
     "alertMessages": {
+        "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",
+        "tooManyConnectRequests": "You've sent many friend requests in a short time. Wait an hour, then try again.",
         "activityCreated": "A new group and event was created. Invites sent to each group member.",
         "backgroundLocation": "In order to earn rewards and local discounts, please enable 'Allow all the time' permission",
         "codeSent": "Check your phone for a new verification code.",
@@ -1878,6 +1882,7 @@
             "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
             "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
             "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+            "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
             "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
             "labels": {
                 "email": "E-mail"
@@ -1987,8 +1992,7 @@
                 "unknownError": "Oops! Something went wrong. Try again later",
                 "ownSpaceCheckIn": "Cannot check in to own spaces",
                 "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
-                "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
+                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
             },
             "bottomSheet": {
                 "noResults": "No Results"
@@ -2140,7 +2144,7 @@
             "pageSubtitleMapPreviewLink": "public map",
             "passwordRequirements1": "Contains a mixture of letters and numbers",
             "passwordRequirements2": "At least one capital letter",
-            "passwordRequirements3": "At least one special character !@#$%^&*",
+            "passwordRequirements3": "At least one symbol, such as ! or -",
             "passwordRequirements4": "At least 8 characters",
             "pageSubtitleHabits": "Start your first habit today. Solo is fine — add a partner anytime."
         },
@@ -3381,6 +3385,18 @@
                 "requestSentToast": "Request sent to {name}",
                 "rejoinError": "Could not send your request. Please try again."
             },
+            "linkInvite": {
+                "wizardOptionTitle": "Invite a friend with a link",
+                "wizardOptionHint": "They don't need the app yet. The link puts them straight into this pact.",
+                "reviewSubtitle": "Send the link to a friend. The first person to accept it joins this pact, and you can check in while you wait.",
+                "reviewMembers": "You + the friend you send it to",
+                "createCta": "Create pact and share link",
+                "readyToast": "Your pact is ready",
+                "readyToastHint": "You can share the link again from this pact.",
+                "createError": "We couldn't create your pact. Try again.",
+                "linkError": "We couldn't get your pact link",
+                "linkErrorHint": "Your pact is saved. Share the link from this screen."
+            },
             "inviteShare": {
                 "message": "Want to do {habitName} with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}",
                 "messageNoHabit": "Want to build a habit with me? We'd both check in each day and share one streak. Join my pact (takes a minute): {shareUrl}"
@@ -4123,6 +4139,10 @@
                 "sendFeedback": "Send feedback"
             },
             "emailSubject": "{appName} feedback"
+        },
+        "eulaPrompt": {
+            "logOut": "Log Out",
+            "saveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
         },
         "confirmModal": {
             "agree": "Agree",

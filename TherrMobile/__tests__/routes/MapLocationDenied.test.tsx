@@ -39,7 +39,7 @@ const createScreen = () => {
     const screen = new MapScreen({
         location: { settings: {} },
         map: {},
-        navigation: { navigate: jest.fn() },
+        navigation: { navigate: jest.fn(), reset: jest.fn() },
         route: { params: {} },
         updateGpsStatus: jest.fn(),
         updateLocationDisclosure: jest.fn(),
@@ -85,5 +85,28 @@ describe('Map with location denied', () => {
         await screen.handleGpsRecenterPress();
 
         expect(mockShowPermissionSettingsToast).not.toHaveBeenCalled();
+    });
+
+    it.each(['moment', 'event', 'claim'])('leads to Settings when the user adds a %s', async (action) => {
+        const recenter = jest.spyOn(screen, 'handleGpsRecenterPress');
+
+        screen.handleCreate(action);
+        await recenter.mock.results[0].value;
+
+        expect(mockShowPermissionSettingsToast).toHaveBeenCalledWith(expect.any(Function), 'location');
+        expect(screen.props.navigation.reset).not.toHaveBeenCalled();
+    });
+
+    it('does not open the editor while location is refused, even with GPS marked as enabled', () => {
+        screen.props = {
+            ...screen.props,
+            location: { settings: { isGpsEnabled: true }, permissions: { location: 'blocked' } },
+        };
+        const recenter = jest.spyOn(screen, 'handleGpsRecenterPress').mockResolvedValue(undefined);
+
+        screen.handleCreate('moment');
+
+        expect(recenter).toHaveBeenCalled();
+        expect(screen.props.navigation.reset).not.toHaveBeenCalled();
     });
 });

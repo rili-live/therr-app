@@ -55,6 +55,21 @@ describe('unauthenticatedPaths', () => {
         });
     });
 
+    describe('maps-service searches', () => {
+        ['events', 'moments', 'spaces'].forEach((area) => {
+            it(`requires auth for the caller's own ${area}, though the public ${area} search does not`, () => {
+                expect(isUnauthenticatedPath(`/v1/maps-service/${area}/search`, 'POST')).to.equal(true);
+                expect(isUnauthenticatedPath(`/v1/maps-service/${area}/search/me`, 'POST')).to.equal(false);
+                expect(isUnauthenticatedPath(`/v1/maps-service/${area}/search/me/`, 'POST')).to.equal(false);
+            });
+        });
+
+        it('keeps the searches behind public space pages open', () => {
+            expect(isUnauthenticatedPath('/v1/maps-service/events/search/for-space-ids', 'POST')).to.equal(true);
+            expect(isUnauthenticatedPath('/v1/maps-service/moments/search/for-space-ids', 'POST')).to.equal(true);
+        });
+    });
+
     describe('genuinely public routes still skip auth', () => {
         const cases: Array<[string, string]> = [
             ['/healthcheck', 'GET'],
@@ -189,6 +204,10 @@ describe('unauthenticatedPaths', () => {
             ['/v1/maps-service/spaces/abc/details', 'POST'],
             ['/v1/maps-service/events/abc/details', 'POST'],
             ['/v1/maps-service/events/search', 'POST'],
+            ['/v1/maps-service/events/search/me', 'POST'],
+            ['/v1/maps-service/moments/search/me', 'POST'],
+            ['/v1/maps-service/moments/search/for-space-ids', 'POST'],
+            ['/v1/maps-service/spaces/search/me', 'POST'],
             ['/v1/maps-service/spaces/abc/pairings', 'GET'],
             ['/v1/maps-service/spaces/abc/pairings/feedback', 'POST'],
             ['/v1/maps-service/spaces/abc/corrections', 'POST'],

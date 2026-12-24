@@ -8,12 +8,18 @@
             "noUserFound": "No se encontró un usuario con el nombre de usuario/correo electrónico ingresado",
             "oneTimeExpired": "La contraseña de un solo uso ha expirado",
             "incorrectUserPass": "Combinación incorrecta de nombre de usuario/contraseña",
-            "invalidPassword": "La contraseña no es válida",
+            "invalidPassword": "La contraseña debe tener al menos 8 caracteres, una letra mayúscula, un número y un símbolo, como ! o -",
             "invalidBirthdate": "Debes tener al menos 13 años para crear una cuenta"
         },
         "posts": {
             "duplicatePost": "No se permiten publicaciones duplicadas",
             "duplicateRepost": "Ya republicaste esta publicación"
+        },
+        "userGroups": {
+            "cannotRejoin": "No puedes volver a unirte a este grupo",
+            "invalidUpdate": "Ese cambio en la membresía del grupo no es válido",
+            "notFound": "No encontramos esa membresía del grupo",
+            "notPermitted": "No tienes permiso para cambiar esta membresía del grupo"
         },
         "challenges": {
             "alreadyRunning": "Ya estás en un reto de este hábito. Comparte ese en su lugar.",

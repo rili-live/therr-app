@@ -23,8 +23,9 @@ import {
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
 import {
-    isPactRenewable, canManagePactMembers, canRemovePactMember, getNonTerminalPactMemberIds,
+    isPactRenewable, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
+import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
 import getConfig from '../../utilities/getConfig';
 import { pactShowsOpenPactSupport } from '../../utilities/openPactsSupport';
@@ -105,6 +106,7 @@ interface IPactDetailState {
     buddyRequest: IPactBuddyRequest | null;
     isBuddyCancelling: boolean;
     isOpenSaving: boolean;
+    isLinkLoading: boolean;
     answeringRequestId: string | null;
     /**
      * When the chat was last opened from here (ms). Hides the unread badge the pact still carries
@@ -167,6 +169,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             buddyRequest: null,
             isBuddyCancelling: false,
             isOpenSaving: false,
+            isLinkLoading: false,
             answeringRequestId: null,
             chatOpenedAt: null,
             rejoinRequest: 'idle',
@@ -622,6 +625,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     text2: this.translate('pages.pacts.acceptError'),
                     visibilityTime: 2000,
                 });
+                // Refused most often because the invite was withdrawn or already answered; the
+                // re-read takes the stale card away.
+                this.handleRefresh();
             })
             .finally(() => {
                 this.setState({ isActionLoading: false });
@@ -743,6 +749,37 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             habitName: pact.habitGoalName,
             existingMemberIds: getNonTerminalPactMemberIds(pact),
         });
+    };
+
+    /** Shares the link that puts the first friend to open it into this pact (#3009). */
+    handleShareLink = (pact: IPact) => {
+        const { user } = this.props;
+
+        this.setState({ isLinkLoading: true });
+
+        return sharePactLink({
+            pactId: pact.id,
+            habitName: pact.habitGoalName,
+            locale: user.settings?.locale || 'en-us',
+            translate: this.translate,
+        })
+            .then((isShared) => {
+                if (isShared) {
+                    logAppEvent('habit_invite_sent', {
+                        userId: user.details?.id,
+                        partnerCount: 1,
+                        via: 'link',
+                    });
+                }
+            })
+            .catch((error) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.linkInvite.linkError'),
+                });
+            })
+            .finally(() => this.setState({ isLinkLoading: false }));
     };
 
     /**
@@ -1115,6 +1152,24 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         onPress={() => this.goToAddMembers(pact)}
                     />
                 )}
+                {canManageMembers && hasSeatForPactLink(pact) && (
+                    <Button
+                        buttonStyle={[this.themeButtons.styles.btnClear, { marginTop: 12 }]}
+                        titleStyle={this.themeButtons.styles.btnTitleBlack}
+                        icon={(
+                            <MaterialIcon
+                                name="link"
+                                size={20}
+                                color={this.themeHabits.colors.primary3}
+                                style={{ marginRight: 8 }}
+                            />
+                        )}
+                        title={this.translate('pages.pacts.outgoing.shareInviteButton')}
+                        onPress={() => this.handleShareLink(pact)}
+                        loading={this.state.isLinkLoading}
+                        disabled={this.state.isLinkLoading}
+                    />
+                )}
             </View>
         );
     };
@@ -1252,7 +1307,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const pact = this.getPact();
         const currentUserId = user.details?.id || '';
         const currentUserMember = pact?.members?.find((m) => m.userId === currentUserId);
-        const partnerMember = pact?.members?.find((m) => m.userId !== currentUserId);
+        const partnerMember = getComparedMember(pact, currentUserId);
         const isInvitedUser = isPactInviteAwaitingResponse(pact, currentUserId);
         // No longer in this pact (left, removed, or handed off by the digest): nothing on it is
         // theirs to act on, so every member action below is withheld.

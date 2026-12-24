@@ -155,6 +155,15 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
             // 1b. Capture user id for step 2 when found in DB or use the unverified user that is created by invite
             acceptingUser = unverifiedUser || userResults[0];
 
+            // A phone number nobody has registered. The e-mail case answered above.
+            if (!acceptingUser) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.userConnections.noUserFound'),
+                    statusCode: 404,
+                });
+            }
+
             if (acceptingUser.id === requestingUserId) {
                 return handleHttpError({
                     res,
@@ -177,6 +186,15 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
 
             // 1b. Capture user id for step 2 when found in DB
             acceptingUser = userResults[0];
+
+            // The account was deleted after the list that showed it was loaded
+            if (!acceptingUser) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.userConnections.noUserFound'),
+                    statusCode: 404,
+                });
+            }
         } catch (err: any) {
             return handleHttpError({
                 err,

@@ -137,7 +137,7 @@ describe('habits dashboard — undo a check-in', () => {
     });
 
     it('puts the check-in back and says the window closed when the server refuses it', async () => {
-        mockDelete.mockRejectedValue({ response: { status: 409, data: { reason: 'undoWindowClosed' } } });
+        mockDelete.mockRejectedValue({ statusCode: 409, reason: 'undoWindowClosed', message: 'x' });
         const { instance, props } = buildInstance();
 
         instance.handleUndoCheckin(habitGoal, checkin);

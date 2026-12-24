@@ -4,6 +4,8 @@ import { bindActionCreators } from 'redux';
 import {
     Alert, Card, Container, Stack,
 } from '@mantine/core';
+import isValidPassword from 'therr-js-utilities/is-valid-password';
+import { PasswordRequirements } from 'therr-react/components';
 import {
     MantineButton,
     MantineInput,
@@ -25,6 +27,7 @@ interface IChangePasswordDispatchProps {
 interface IChangePasswordState {
     inputs: any;
     errorReason: string;
+    errorMessage: string;
     isSuccess: boolean;
 }
 
@@ -55,6 +58,7 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
         this.state = {
             inputs: {},
             errorReason: '',
+            errorMessage: '',
             isSuccess: false,
         };
     }
@@ -64,7 +68,7 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
     }
 
     isFormDisabled() {
-        return !this.state.inputs.oldPassword || !this.state.inputs.newPassword || !this.isFormValid();
+        return !this.state.inputs.oldPassword || !isValidPassword(this.state.inputs.newPassword || '') || !this.isFormValid();
     }
 
     isFormValid() {
@@ -73,6 +77,10 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
 
     onSubmit = (event: any) => {
         event.preventDefault();
+        // Enter submits too, whatever the button says
+        if (this.isFormDisabled()) {
+            return;
+        }
         this.props.changePassword({
             oldPassword: this.state.inputs.oldPassword,
             newPassword: this.state.inputs.newPassword,
@@ -87,14 +95,20 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
                 });
             })
             .catch((error) => {
-                if (error.message === 'User not found') {
+                if (error?.message === 'User not found') {
                     this.setState({
                         errorReason: 'UserNotFound',
                     });
-                }
-                if (error.message === 'User/password combination is incorrect') {
+                } else if (error?.message === 'User/password combination is incorrect') {
                     this.setState({
                         errorReason: 'IncorrectPassword',
+                    });
+                } else {
+                    // A 4xx says what is wrong in the user's language. A 5xx message is for our logs.
+                    const isExplained = error?.statusCode >= 400 && error?.statusCode < 500;
+                    this.setState({
+                        errorReason: 'Other',
+                        errorMessage: (isExplained && error.message) || '',
                     });
                 }
             });
@@ -138,7 +152,9 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
                             }
                             {
                                 errorReason && errorReason !== 'UserNotFound' && errorReason !== 'IncorrectPassword'
-                                && <Alert color="red" variant="light">{this.props.translate('pages.changePassword.failedMessage')}</Alert>
+                                && <Alert color="red" variant="light">
+                                    {this.state.errorMessage || this.props.translate('pages.changePassword.failedMessage')}
+                                </Alert>
                             }
 
                             <MantineInput
@@ -173,6 +189,12 @@ export class ChangePasswordComponent extends React.Component<IChangePasswordProp
                                 translateFn={this.props.translate}
                                 validations={['isRequired']}
                                 label={this.props.translate('pages.changePassword.labels.newPasswordRepeat')}
+                            />
+
+                            <PasswordRequirements
+                                className="password-requirements mb-2 px-2"
+                                password={this.state.inputs.newPassword || ''}
+                                translate={this.props.translate}
                             />
 
                             <div className="form-field text-right">

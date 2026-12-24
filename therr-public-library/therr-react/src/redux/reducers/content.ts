@@ -128,11 +128,14 @@ const content = produce((draft: IContentState, action: any) => {
             }
             break;
         }
-        case ContentActionTypes.SEARCH_ACTIVE_EVENTS:
+        case ContentActionTypes.SEARCH_ACTIVE_EVENTS: {
             // Add next offset of events to end
-            draft.activeEvents = mergeById(action.data.events, original(draft.activeEvents) || [], MAX_ACTIVE_ITEMS);
+            const { items, isFull } = appendPageById(original(draft.activeEvents) || [], action.data.events, MAX_ACTIVE_ITEMS);
+            draft.activeEvents = items;
             draft.activeEventsPagination = { ...action.data.pagination };
+            if (isFull) draft.activeEventsPagination.isLastPage = true;
             break;
+        }
         case ContentActionTypes.UPDATE_ACTIVE_EVENTS:
             // Reset events from scratch
             draft.activeEvents = action.data.events;
@@ -171,12 +174,15 @@ const content = produce((draft: IContentState, action: any) => {
             draft.activeMoments = mergeById(action.data.moments, original(draft.activeMoments) || [], MAX_ACTIVE_ITEMS);
             mergeAndTrimMedia(draft.media, action.data.media, MAX_MEDIA_ENTRIES);
             break;
-        case ContentActionTypes.SEARCH_ACTIVE_MOMENTS:
+        case ContentActionTypes.SEARCH_ACTIVE_MOMENTS: {
             // Add next offset of moments to end
-            draft.activeMoments = mergeById(action.data.moments, original(draft.activeMoments) || [], MAX_ACTIVE_ITEMS);
+            const { items, isFull } = appendPageById(original(draft.activeMoments) || [], action.data.moments, MAX_ACTIVE_ITEMS);
+            draft.activeMoments = items;
             mergeAndTrimMedia(draft.media, action.data.media, MAX_MEDIA_ENTRIES);
             draft.activeMomentsPagination = { ...action.data.pagination };
+            if (isFull) draft.activeMomentsPagination.isLastPage = true;
             break;
+        }
         case ContentActionTypes.UPDATE_ACTIVE_MOMENTS:
             // Reset moments from scratch
             draft.activeMoments = trimTail(action.data.moments, MAX_ACTIVE_ITEMS);
@@ -239,12 +245,15 @@ const content = produce((draft: IContentState, action: any) => {
             draft.activeSpaces = mergeById(action.data.spaces, original(draft.activeSpaces) || [], MAX_ACTIVE_ITEMS);
             mergeAndTrimMedia(draft.media, action.data.media, MAX_MEDIA_ENTRIES);
             break;
-        case ContentActionTypes.SEARCH_ACTIVE_SPACES:
+        case ContentActionTypes.SEARCH_ACTIVE_SPACES: {
             // Add next offset of spaces to end
-            draft.activeSpaces = mergeById(action.data.spaces, original(draft.activeSpaces) || [], MAX_ACTIVE_ITEMS);
+            const { items, isFull } = appendPageById(original(draft.activeSpaces) || [], action.data.spaces, MAX_ACTIVE_ITEMS);
+            draft.activeSpaces = items;
             mergeAndTrimMedia(draft.media, action.data.media, MAX_MEDIA_ENTRIES);
             draft.activeSpacesPagination = { ...action.data.pagination };
+            if (isFull) draft.activeSpacesPagination.isLastPage = true;
             break;
+        }
         case ContentActionTypes.UPDATE_ACTIVE_SPACES:
             // Reset spaces from scratch
             draft.activeSpaces = trimTail(action.data.spaces, MAX_ACTIVE_ITEMS);

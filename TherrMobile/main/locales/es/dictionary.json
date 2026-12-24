@@ -38,6 +38,8 @@
         "edit": "Editar"
     },
     "alertTitles": {
+        "joinGroupFailed": "No se pudo unir al grupo",
+        "connectRequestFailed": "Solicitud no enviada",
         "activityCreated": "Actividad creada",
         "backgroundLocation": "¿Permitir acceso limitado a la ubicación del dispositivo en segundo plano?",
         "backgroundLocationNotification": "Buscando ofertas locales que coincidan con tus tendencias de estilo de vida",
@@ -92,6 +94,8 @@
         "ssoEmailNotVerified": "Correo sin verificar"
     },
     "alertMessages": {
+        "tooManyGroupJoins": "Te uniste a muchos grupos en poco tiempo. Espera una hora e inténtalo de nuevo.",
+        "tooManyConnectRequests": "Has enviado muchas solicitudes de amistad en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",
         "backgroundLocation": "Para ganar recompensas y descuentos locales, por favor habilita el permiso 'Permitir siempre'",
         "codeSent": "Revisa tu teléfono para un nuevo código de verificación.",
@@ -1878,6 +1882,7 @@
             "failedMessageExpired": "No se pudo verificar tu correo electrónico. El código de verificación ha expirado.",
             "failedMessageAlreadyVerified": "Tu correo electrónico ya está verificado. Inicia sesión para continuar.",
             "failedMessageVerificationResent": "Se ha enviado un nuevo código de verificación a {email}.",
+            "failedMessageResend": "No pudimos enviar el correo electrónico. Inténtalo de nuevo en unos minutos.",
             "failedMessageUserNotFound": "No se encontró ningún usuario. Prueba con otro correo electrónico o crea una cuenta para continuar.",
             "labels": {
                 "email": "Correo electrónico"
@@ -1987,8 +1992,7 @@
                 "unknownError": "¡Ups! Algo salió mal. Inténtalo de nuevo más tarde",
                 "ownSpaceCheckIn": "No puedes registrarte en tus propios espacios",
                 "lowFunds": "El propietario del negocio no tiene fondos suficientes. Nos comunicaremos con él para solicitar una recarga",
-                "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación.",
-                "eulaSaveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
+                "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación."
             },
             "bottomSheet": {
                 "noResults": "Sin resultados"
@@ -2140,7 +2144,7 @@
             "pageSubtitleMapPreviewLink": "mapa público",
             "passwordRequirements1": "Contiene una combinación de letras y números",
             "passwordRequirements2": "Al menos una letra mayúscula",
-            "passwordRequirements3": "Al menos un carácter especial !@#$%^&*",
+            "passwordRequirements3": "Al menos un símbolo, como ! o -",
             "passwordRequirements4": "Al menos 8 caracteres",
             "pageSubtitleHabits": "Empieza tu primer hábito hoy. Puedes empezar solo y sumar un compañero cuando quieras."
         },
@@ -3381,6 +3385,18 @@
                 "requestSentToast": "Solicitud enviada a {name}",
                 "rejoinError": "No se pudo enviar tu solicitud. Inténtalo de nuevo."
             },
+            "linkInvite": {
+                "wizardOptionTitle": "Invita a un amigo con un enlace",
+                "wizardOptionHint": "No hace falta que ya tenga la app. El enlace lo lleva directo a este pacto.",
+                "reviewSubtitle": "Envía el enlace a un amigo. La primera persona que lo acepte se une a este pacto, y tú puedes registrar tu avance mientras esperas.",
+                "reviewMembers": "Tú + el amigo a quien se lo envíes",
+                "createCta": "Crear pacto y compartir enlace",
+                "readyToast": "Tu pacto está listo",
+                "readyToastHint": "Puedes volver a compartir el enlace desde este pacto.",
+                "createError": "No pudimos crear tu pacto. Inténtalo de nuevo.",
+                "linkError": "No pudimos obtener el enlace de tu pacto",
+                "linkErrorHint": "Tu pacto está guardado. Comparte el enlace desde esta pantalla."
+            },
             "inviteShare": {
                 "message": "¿Le entras conmigo a {habitName}? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}",
                 "messageNoHabit": "¿Le entras conmigo a un hábito? Los dos hacemos nuestro registro cada día y compartimos la racha. Únete a mi pacto: {shareUrl}"
@@ -4123,6 +4139,10 @@
                 "sendFeedback": "Enviar comentarios"
             },
             "emailSubject": "Comentarios sobre {appName}"
+        },
+        "eulaPrompt": {
+            "logOut": "Cerrar sesión",
+            "saveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
         },
         "confirmModal": {
             "agree": "Aceptar",

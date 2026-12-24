@@ -2,7 +2,9 @@ import moment from 'moment';
 import * as socketio from 'socket.io';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IInternalConfig } from 'therr-js-utilities/internal-rest-request';
-import { BrandVariations, SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
+import {
+    BrandVariations, IGroupAccessEndedEvent, SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION,
+} from 'therr-js-utilities/constants';
 import { COMMON_DATE_FORMAT } from '../constants';
 import restRequest from '../utilities/restRequest';
 import globalConfig from '../../../../global-config';
@@ -23,6 +25,10 @@ export const getRoomKey = (brand: BrandVariations | string | undefined, roomId: 
     return `${safeBrand}:${FORUM_PREFIX}${roomId}`;
 };
 
+/** A check that never answers would otherwise keep the room "pending", and refuse every later join. */
+const JOIN_TIMEOUT_MS = 10 * 1000;
+const JOIN_RETRY_DELAY_MS = 1000;
+
 interface IRoomData {
     roomId: string;
     roomName: string;
@@ -31,17 +37,54 @@ interface IRoomData {
     userImgSrc: string;
 }
 
+/**
+ * Rooms each socket has asked to join and not yet been let into. Keeps a repeated request from
+ * announcing twice, and lets `leaveRoom` cancel a join that is still waiting for its answer. Each
+ * room holds the id of its current request, so that the late answer to a cancelled request can't let
+ * the socket in on behalf of a newer one.
+ */
+const pendingJoins = new WeakMap<socketio.Socket, Map<string, symbol>>();
+
+/**
+ * Who each socket last asked to join a room as, from its verified token. Kept here and not read
+ * from `socket.data.decodedToken`, which is cleared when the token expires while the socket stays
+ * in its rooms.
+ */
+const roomUserIds = new WeakMap<socketio.Socket, string>();
+
+/**
+ * messages-service decides who may be in the room: the socket joins only once it has answered, so
+ * someone outside a private group never receives its live messages.
+ */
 const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data: IRoomData, decodedAuthenticationToken: any) => {
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
     const createdAt = new Date().toISOString(); // formatted on the device (#3411)
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
-    if (socket.rooms.has(roomKey)) {
+    if (decodedAuthenticationToken?.id) {
+        roomUserIds.set(socket, `${decodedAuthenticationToken.id}`);
+    }
+
+    const pending = pendingJoins.get(socket) || new Map<string, symbol>();
+
+    if (socket.rooms.has(roomKey) || pending.has(roomKey)) {
         return;
     }
 
-    socket.join(roomKey);
+    const joinId = Symbol(roomKey);
+    pending.set(roomKey, joinId);
+    pendingJoins.set(socket, pending);
+
+    /** Returns whether this request was still the current one, not cancelled or replaced. */
+    const settleJoin = () => pending.get(roomKey) === joinId && pending.delete(roomKey);
+
+    const enterRoom = () => {
+        // Gone when the user left again before the answer came
+        if (settleJoin()) {
+            socket.join(roomKey);
+        }
+    };
 
     const socketMessage = `You joined the room, ${data.roomName}`;
     // Name the joiner from the token, not the client payload (#3349).
@@ -56,7 +99,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         },
     });
 
-    restRequest(internalConfig, {
+    const requestJoin = () => restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
         data: {
@@ -64,7 +107,25 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             message: dbMessage,
             isAnnouncement: true,
         },
-    }, socket, decodedAuthenticationToken).then(({ data: createdMessage }) => {
+        timeout: JOIN_TIMEOUT_MS,
+    }, socket, decodedAuthenticationToken);
+
+    requestJoin().catch(async (err) => {
+        // One more try when the service failed, because the client does not ask again by itself and
+        // would get no live messages. Not for a refusal (4xx), nor for a timeout: that request may
+        // still succeed, and a second one would announce the join twice.
+        if (err?.response?.status < 500 || err?.code === 'ECONNABORTED') {
+            throw err;
+        }
+        await new Promise((resolve) => { setTimeout(resolve, JOIN_RETRY_DELAY_MS); });
+        // Gone when the user left the room while waiting
+        if (pending.get(roomKey) !== joinId) {
+            throw err;
+        }
+        return requestJoin();
+    }).then(({ data: createdMessage }) => {
+        enterRoom();
+
         // Emits an event back to the client who joined
         emitJoined({
             id: createdMessage.id,
@@ -93,13 +154,20 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             },
         });
     }).catch((err) => {
-        // Not a member (#3356): only approved members may post, so there is no join announcement,
-        // but the viewer still joins the room to read along and still gets JOINED_ROOM, which is
-        // what moves their client's current room to this one.
+        // Not a member (#3356): only approved members may post, so there is no join announcement.
+        // A viewer who may read the group still joins the room to read along. `canRead` is false for
+        // a private group they are not in; it is absent from a messages-service older than the field.
+        // Either way they get JOINED_ROOM, which moves their client's current room to this one, so
+        // that it does not go on showing the previous room's messages.
         if (err?.response?.status === 403) {
+            if (err.response.data?.canRead !== false) {
+                enterRoom();
+            }
+            settleJoin();
             emitJoined();
             return;
         }
+        settleJoin();
         // TODO: RSERV-36 - Emit error message
         logSpan({
             level: 'error',
@@ -119,6 +187,7 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
+    pendingJoins.get(socket)?.delete(roomKey);
     socket.leave(roomKey);
 
     // Emits an event back to the client who left
@@ -165,7 +234,42 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
     });
 };
 
+/**
+ * Takes every socket of the people who lost access out of a group's room: one person who left or was
+ * removed (`userId`, #3682), or everyone not in `keepUserIds` when the group was made private (#3684).
+ * Also cancels a join still waiting for its answer, which may have been decided just before.
+ *
+ * @returns how many sockets were in the room, or about to be
+ */
+const removeFromRoom = (sockets: Iterable<socketio.Socket>, {
+    brandVariation, groupId, userId, keepUserIds,
+}: IGroupAccessEndedEvent): number => {
+    const roomKey = getRoomKey(brandVariation, groupId);
+    const keep = keepUserIds && new Set(keepUserIds);
+    let removed = 0;
+
+    [...sockets].forEach((socket) => {
+        const socketUserId = roomUserIds.get(socket);
+        const hasAccess = keep ? !!socketUserId && keep.has(socketUserId) : socketUserId !== `${userId}`;
+        if (hasAccess) {
+            return;
+        }
+
+        const wasPending = !!pendingJoins.get(socket)?.delete(roomKey);
+        const wasInRoom = socket.rooms.has(roomKey);
+        if (wasInRoom) {
+            socket.leave(roomKey);
+        }
+        if (wasPending || wasInRoom) {
+            removed += 1;
+        }
+    });
+
+    return removed;
+};
+
 export {
     joinRoom,
     leaveRoom,
+    removeFromRoom,
 };

@@ -19,6 +19,19 @@ import { predictAndSendNotification } from '../api/firebaseAdmin';
 import * as globalConfig from '../../../../global-config';
 // import translate from '../utilities/translator';
 
+/**
+ * How old a background location may be and still say where the user is. The app queues locations it
+ * could not upload (offline, or an expired login token) for up to a day, then sends them all at once.
+ */
+export const MAX_CURRENT_LOCATION_AGE_MS = 1000 * 60 * 30;
+
+/** A missing or unreadable timestamp counts as current. */
+export const isPastLocation = (timestamp: string | undefined, now = Date.now()): boolean => {
+    const recordedAt = timestamp ? Date.parse(timestamp) : NaN;
+
+    return !Number.isNaN(recordedAt) && now - recordedAt > MAX_CURRENT_LOCATION_AGE_MS;
+};
+
 // CREATE/UPDATE
 const processUserLocationChange: RequestHandler = (req, res) => {
     const {
@@ -130,10 +143,18 @@ const processUserBackgroundLocation: RequestHandler = (req, res) => {
         return res.status(200).send();
     }
 
+    const isPast = isPastLocation(location.timestamp);
     const userLocationPromise = createUserLocation(userId, req.headers as any, {
         latitude,
         longitude,
+        // One visit whose uploads land on two days must not count as two days there
+        visitedAt: isPast ? new Date(location.timestamp).toISOString() : undefined,
     });
+
+    // Keep it as visit history, but never nudge someone about a place they left a while ago
+    if (isPast) {
+        return userLocationPromise.then(() => res.status(200).send());
+    }
 
     const userLocationCache = new UserLocationCache(userId);
 

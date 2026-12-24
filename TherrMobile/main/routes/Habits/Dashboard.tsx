@@ -323,6 +323,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     private themeConfirmModal = buildConfirmModalStyles();
     private themeButtons = buildButtonsStyles();
     private unsubscribeNavigationListener: any;
+
+    private unsubscribeBlurListener: any;
+
+    /** True from a mount in front until its first focus or blur event; see `handleFocus`. */
+    private isAwaitingMountFocus = false;
     private unsubscribeReconnect: (() => void) | null = null;
     private appStateListener: { remove: () => void } | null = null;
     private backHandlerListener: { remove: () => void } | null = null;
@@ -423,7 +428,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             title: this.translate('pages.habits.headerTitle'),
         });
 
+        // Only when mounted in front: a dashboard mounted under another screen gets no focus event
+        // now, and its first one is a real return that has to refresh.
+        this.isAwaitingMountFocus = this.props.navigation.isFocused?.() === true;
         this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', this.handleFocus);
+        this.unsubscribeBlurListener = this.props.navigation.addListener('blur', this.handleBlur);
 
         // Check-ins tapped offline replay when the connection returns, and on every mount in
         // case it returned while the app was closed (#3282).
@@ -478,6 +487,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         if (this.unsubscribeNavigationListener) {
             this.unsubscribeNavigationListener();
         }
+        this.unsubscribeBlurListener?.();
         if (this.unsubscribeReconnect) {
             this.unsubscribeReconnect();
             this.unsubscribeReconnect = null;
@@ -492,7 +502,18 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.backHandlerListener = null;
     }
 
+    handleBlur = () => {
+        this.isAwaitingMountFocus = false;
+    };
+
     handleFocus = () => {
+        // React Navigation also fires `focus` for the screen's own mount, right after
+        // componentDidMount has loaded everything. Refreshing on it sent all the dashboard's
+        // requests twice on every open.
+        if (this.isAwaitingMountFocus) {
+            this.isAwaitingMountFocus = false;
+            return;
+        }
         // Before the refresh, whose rank fetch would otherwise announce a stale rank-up.
         this.handleRankUpRefocus();
         this.handleRefresh();
@@ -1069,7 +1090,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 settle();
                 // CREATE_CHECKIN upserts by (habit, day), so this restores the row as it was.
                 markCheckinOptimistic?.(checkin);
-                const reason = err?.response?.data?.reason;
+                const reason = readApiError(err).body?.reason;
                 showToast.error({
                     text1: this.translate('pages.habits.doneRow.undoFailedTitle'),
                     text2: this.translate(reason === 'undoWindowClosed'
@@ -1580,6 +1601,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     text2: this.translate('pages.pacts.acceptError'),
                     duration: DURATION.SHORT,
                 });
+                // Refused most often because the invite was withdrawn or already answered; the
+                // re-read takes the stale card away.
+                this.handleRefresh();
             })
             .finally(() => {
                 this.setState({ respondingPactId: null });

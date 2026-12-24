@@ -1,6 +1,6 @@
 import { it, describe, expect } from '@jest/globals';
 import { IPact } from 'therr-react/types';
-import isPactInviteAwaitingResponse, { getSentInviteState, isOpenPactAwaitingPartners } from '../../main/utilities/pactInviteState';
+import isPactInviteAwaitingResponse, { getSentInviteState, isOpenPactAwaitingPartners, isPactWithoutInvitee } from '../../main/utilities/pactInviteState';
 
 /**
  * Pact invite response-gating regression tests.
@@ -83,6 +83,21 @@ describe('isPactInviteAwaitingResponse', () => {
             members: [
                 buildMember(CREATOR, 'creator', 'accepted'),
                 buildMember(ME, 'partner', 'accepted'),
+            ],
+        } as Partial<IPact>);
+
+        expect(isPactInviteAwaitingResponse(pact, ME)).toBe(false);
+    });
+
+    it.each(['abandoned', 'expired', 'completed'] as const)('does not offer a response on a pact that has %s', (status) => {
+        // Declining a 1:1 invite ends the pact but left the member row `pending`, so the app went on
+        // offering an Accept the server always refused.
+        const pact = buildPact({
+            status,
+            partnerUserId: ME,
+            members: [
+                buildMember(CREATOR, 'creator', 'active'),
+                buildMember(ME, 'partner', 'pending'),
             ],
         } as Partial<IPact>);
 
@@ -183,6 +198,27 @@ describe('getSentInviteState', () => {
         expect(state.invitedAt.getTime()).toBe(NOW - (5 * HOUR));
         expect(state.canNudge).toBe(true);
     });
+
+    // A decline leaves the pact pending while somebody else can still accept, with the closed row on it.
+    it('follows the invitee who can still answer, not the one who declined', () => {
+        const pact = buildSentPact({ status: 'left', nudgedAt: new Date(NOW - (25 * HOUR)).toISOString() });
+        pact.members?.push({
+            ...buildMember('user-second', 'partner', 'pending'),
+            invitedAt: new Date(NOW - (2 * HOUR)).toISOString(),
+        } as any);
+
+        const state = getSentInviteState(pact, ME, NOW);
+
+        expect(state.partnerMember?.userId).toBe('user-second');
+        expect(state.invitedAt.getTime()).toBe(NOW - (2 * HOUR));
+        expect(state.canNudge).toBe(true);
+    });
+
+    it('names nobody when the only invitee declined and the pact waits on its share link', () => {
+        const state = getSentInviteState(buildSentPact({ status: 'left' }), ME, NOW);
+
+        expect(state.partnerMember).toBeUndefined();
+    });
 });
 
 /**
@@ -226,5 +262,26 @@ describe('isOpenPactAwaitingPartners', () => {
         expect(isOpenPactAwaitingPartners(buildPact({ isOpen: false }))).toBe(false);
         expect(isOpenPactAwaitingPartners(buildPact({ isOpen: true, status: 'active' }))).toBe(false);
         expect(isOpenPactAwaitingPartners(undefined)).toBe(false);
+    });
+});
+
+describe('isPactWithoutInvitee', () => {
+    const creator: any = { userId: 'me', role: 'creator', status: 'active' };
+    const pact = (overrides: any = {}): any => ({ id: 'p', status: 'pending', creatorUserId: 'me', members: [creator], ...overrides });
+
+    it('is true for a pending pact holding only its creator', () => {
+        expect(isPactWithoutInvitee(pact())).toBe(true);
+        expect(isPactWithoutInvitee(pact({ members: [creator, { userId: 'sam', role: 'partner', status: 'removed' }] }))).toBe(true);
+    });
+
+    it('is false once anyone is invited, or once the pact is running', () => {
+        expect(isPactWithoutInvitee(pact({ members: [creator, { userId: 'sam', role: 'partner', status: 'pending' }] }))).toBe(false);
+        expect(isPactWithoutInvitee(pact({ partnerUserId: 'sam' }))).toBe(false);
+        expect(isPactWithoutInvitee(pact({ status: 'active' }))).toBe(false);
+    });
+
+    it('is false while the member rows have not loaded', () => {
+        expect(isPactWithoutInvitee(pact({ members: undefined }))).toBe(false);
+        expect(isPactWithoutInvitee(undefined)).toBe(false);
     });
 });

@@ -15,6 +15,8 @@ import { buildStyles as buildFormsStyles } from '../../styles/forms';
 import { buildStyles as buildCategoryStyles } from '../../styles/user-content/groups/categories';
 import spacingStyles from '../../styles/layouts/spacing';
 import translator from '../../utilities/translator';
+import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
+import { showToast } from '../../utilities/toasts';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import ConnectionItem from './components/ConnectionItem';
@@ -388,8 +390,8 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
 
     onSendConnectRequest = (acceptingUser: any) => {
         const { createUserConnection, user, searchUpdateUser } = this.props;
-        // TODO: Send connection request
-        createUserConnection({
+        // Rejects when refused, so the row can offer its button again
+        return createUserConnection({
             requestingUserId: user.details.id,
             requestingUserFirstName: user.details.firstName,
             requestingUserLastName: user.details.lastName,
@@ -403,6 +405,9 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
             searchUpdateUser(acceptingUser.id, {
                 isConnected: true,
             });
+        }).catch((error) => {
+            showToast.error(getConnectRequestErrorToast(error, this.translate));
+            throw error;
         });
     };
 

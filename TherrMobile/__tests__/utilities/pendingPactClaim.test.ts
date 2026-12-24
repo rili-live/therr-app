@@ -4,7 +4,9 @@ import {
 } from '@jest/globals';
 import {
     drainPendingPactClaim,
+    isFirstJoinByClaim,
     PENDING_PACT_CLAIM_TOKEN_KEY,
+    refreshAfterPactClaim,
     shouldDrainPendingPactClaim,
 } from '../../main/utilities/pendingPactClaim';
 
@@ -85,5 +87,30 @@ describe('drainPendingPactClaim', () => {
 
         await expect(drainPendingPactClaim(storage, claim)).resolves.toBe(false);
         expect(claim).not.toHaveBeenCalled();
+    });
+});
+
+describe('refreshAfterPactClaim', () => {
+    it('loads every list, and one failing does not stop the others or reject', async () => {
+        const goals = jest.fn(() => Promise.resolve([]));
+        const pacts = jest.fn(() => Promise.reject(new Error('offline')));
+        const habits = jest.fn(() => Promise.resolve([]));
+
+        await expect(refreshAfterPactClaim([goals, pacts, habits])).resolves.toBeUndefined();
+        expect(goals).toHaveBeenCalledTimes(1);
+        expect(habits).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('isFirstJoinByClaim', () => {
+    it('counts a join once, however often the link is opened again', () => {
+        const pact = { id: 'joined', creatorUserId: 'maya' };
+        expect(isFirstJoinByClaim(pact, 'me')).toBe(true);
+        expect(isFirstJoinByClaim(pact, 'me')).toBe(false);
+    });
+
+    it('does not count the creator opening their own link, or an empty answer', () => {
+        expect(isFirstJoinByClaim({ id: 'own', creatorUserId: 'me' }, 'me')).toBe(false);
+        expect(isFirstJoinByClaim(undefined, 'me')).toBe(false);
     });
 });
