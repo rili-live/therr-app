@@ -14,6 +14,8 @@ jest.mock('../../../services/UsersService', () => ({
 }));
 
 // eslint-disable-next-line import/first
+import { io } from 'socket.io-client';
+// eslint-disable-next-line import/first
 import UsersService from '../../../services/UsersService';
 // eslint-disable-next-line import/first
 import UsersActions from '../Users';
@@ -51,6 +53,24 @@ describe('UsersActions.register', () => {
         expect(socketIO.io.opts.query).toEqual(expect.objectContaining({ token: 'id-token', brandVariation: 'habits' }));
         expect(nativeStorage.setItem).toHaveBeenCalledWith('therrRefreshToken', 'refresh-token');
         expect(nativeStorage.setItem).toHaveBeenCalledWith('therrUser', expect.stringContaining('"id":"u1"'));
+    });
+
+    it('drops what was sent while signed out, so it does not go out as the new person (#3691)', async () => {
+        (UsersService.create as jest.Mock).mockResolvedValue({ data: { ...newUser, idToken: 'id-token' } });
+        // The real client: what matters is what it keeps to send on the next connection
+        const socket = io('http://localhost:1', { autoConnect: false });
+        let sentOnConnect: any[] | undefined;
+        jest.spyOn(socket, 'connect').mockImplementation(() => {
+            sentOnConnect = [...socket.sendBuffer];
+            return socket;
+        });
+        // A group screen that closes after the logout
+        socket.emit('action', { type: 'CLIENT:EXIT_ROOM', data: { userName: 'previous person' } });
+        expect(socket.sendBuffer).toHaveLength(1);
+
+        await new (UsersActions as any)(socket, nativeStorage).register({ email: newUser.email })(jest.fn());
+
+        expect(sentOnConnect).toEqual([]);
     });
 
     it('leaves the user signed out when it does not', async () => {
