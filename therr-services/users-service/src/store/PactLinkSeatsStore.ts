@@ -34,6 +34,19 @@ export default class PactLinkSeatsStore {
         return this.db.read.query(queryString).then((response) => response.rows[0]);
     }
 
+    /** The pact's unclaimed seat, if its link still works. */
+    getOpenByPactId(pactId: string): Promise<IPactLinkSeatRow | undefined> {
+        const queryString = knexBuilder
+            .from(PACT_LINK_SEATS_TABLE_NAME)
+            .where({ pactId })
+            .whereNull('claimedAt')
+            .andWhere('expiresAt', '>', new Date())
+            .limit(1)
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows[0]);
+    }
+
     /**
      * The pact's one unclaimed seat, created if it has none. A pact that already has one keeps its
      * token and gets the later expiry, so sharing again revives a link already sent rather than

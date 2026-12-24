@@ -42,6 +42,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
+import { getJoinGroupErrorToast } from '../utilities/joinGroupErrors';
 import BackgroundGeolocation, {
     Config,
     Subscription,
@@ -73,6 +74,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import BackgroundLocationDisclosureModal from './Modals/BackgroundLocationDisclosureModal';
 import PermissionPrimerModal from './Modals/PermissionPrimerModal';
 import AppReviewPromptModal, { AppReviewPromptOutcome } from './Modals/AppReviewPromptModal';
+import EulaPromptModal from './Modals/EulaPromptModal';
 import AppUpdatePromptModal, { AppUpdatePromptOutcome } from './Modals/AppUpdatePromptModal';
 import {
     markReviewPromptCompleted,
@@ -88,6 +90,8 @@ import {
     markRecommendedUpdateDismissed,
 } from '../utilities/appUpdatePrompt';
 import { openSupportEmail } from '../utilities/supportContact';
+import { createBackgroundLocationAuth } from '../utilities/backgroundLocationAuth';
+import { refreshSession } from '../interceptors';
 import { reportPushOpen } from '../utilities/pushOpenTracking';
 import { identifySessionUser } from '../utilities/sessionRecording';
 import { getIntentNavigation } from '../utilities/intentNavigation';
@@ -105,9 +109,11 @@ import background1 from '../assets/dinner-burgers.webp';
 import background2 from '../assets/dinner-overhead.webp';
 import background3 from '../assets/dinner-overhead-2.webp';
 import { isUserAuthenticated, isUserEmailVerified } from '../utilities/authUtils';
+import { isEulaAgreementNeeded } from '../utilities/eulaAgreement';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
+import { recheckBlockedAndroidLocation } from '../utilities/requestOSPermissions';
 
 const preLoadImageList = [background1, background2, background3];
 
@@ -127,6 +133,11 @@ const getRequestHeaders = (user) => ({
     'x-localecode':  user?.settings?.locale || 'en-us',
     'x-platform': REQUEST_PLATFORM,
     'x-brand-variation': CURRENT_BRAND_VARIATION,
+});
+
+const getBackgroundLocationHeaders = (user) => ({
+    ...getRequestHeaders(user),
+    authorization: `Bearer ${user?.details?.idToken}`,
 });
 
 const isLocationServicesEnabled = () => getConfig()?.featureFlags?.[FeatureFlags.ENABLE_LOCATION_SERVICES] !== false;
@@ -269,6 +280,14 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     private lastBackgroundedAt: number | null = null;
     private appReviewPromptTimeout: ReturnType<typeof setTimeout> | null = null;
     private lastAppUpdateCheckAt = 0;
+
+    // The native tracker uploads by itself, with the headers it was last given (see the utility)
+    private backgroundLocationAuth = createBackgroundLocationAuth({
+        applyToken: () => BackgroundGeolocation.setConfig({
+            headers: getBackgroundLocationHeaders(this.props.user),
+        }).then(() => BackgroundGeolocation.sync()),
+        refreshSession,
+    });
     private appUpdateRecommendedVersion: string | null = null;
     subscriptions: Subscription[] = [];
 
@@ -363,6 +382,11 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 }).catch((err) => console.log(err));
                 console.log('BackgroundGeolocation-[onLocation] ERROR:', error);
             }));
+            this.subscriptions.push(BackgroundGeolocation.onHttp(({ status }) => {
+                if (this.props.user?.isAuthenticated) {
+                    this.backgroundLocationAuth.onUploadStatus(status);
+                }
+            }));
             this.subscriptions.push(BackgroundGeolocation.onProviderChange((event) => {
                 // Replaces the legacy DeviceEventEmitter.locationProviderStatusChange
                 // listener (emitted by react-native-android-location-services-dialog-box,
@@ -370,6 +394,9 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // LocationManager.PROVIDERS_CHANGED_ACTION (Android) and authorization
                 // changes (iOS). Reducer checks status === 'enabled'.
                 this.props.updateGpsStatus(event.enabled ? 'enabled' : 'disabled');
+                // `enabled` only means location is on for the phone. It also fires at launch, when an
+                // already signed-in user's own answer has not been read yet (#3409).
+                this.refreshIOSLocationPermissions();
             }));
         }
 
@@ -411,6 +438,10 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
         if (prevProps.user?.settings?.mobileThemeName !== user?.settings?.mobileThemeName) {
             this.reloadTheme(true);
+        }
+
+        if (user?.isAuthenticated && user.details?.idToken !== prevProps.user?.details?.idToken) {
+            this.backgroundLocationAuth.onTokenChange(user.details?.idToken);
         }
 
         if (user?.isAuthenticated !== prevProps.user?.isAuthenticated) {
@@ -466,10 +497,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 [PermissionsAndroid.PERMISSIONS.CAMERA]: grantStatus,
                             });
                         });
-                } else if (isLocationServicesEnabled()) {
-                    checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE]).then((statuses) => {
-                        updateLocationPermissions(statuses);
-                    });
+                } else {
+                    this.refreshIOSLocationPermissions();
                 }
 
                 // Silent token registration only — no OS prompt fires here.
@@ -478,7 +507,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 this.tryRegisterDeviceTokenIfAuthorized();
                 this.recordAppOpen();
             } else {
-                BackgroundGeolocation.stop();
+                this.backgroundLocationAuth.onTrackerStopped();
+                this.stopBackgroundLocation();
                 // Tear down the FCM subscription so a subsequent login re-registers
                 // (refreshes the device token and re-attaches axios headers).
                 if (this.unsubscribePushNotifications) {
@@ -525,6 +555,15 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         }
     };
 
+    refreshIOSLocationPermissions = () => {
+        if (Platform.OS !== 'ios' || !isLocationServicesEnabled()) {
+            return;
+        }
+        checkMultiple([PERMISSIONS.IOS.LOCATION_ALWAYS, PERMISSIONS.IOS.LOCATION_WHEN_IN_USE])
+            .then((statuses) => this.props.updateLocationPermissions(statuses))
+            .catch((err) => console.log(err));
+    };
+
     checkAndShowBackgroundLocationDisclosure = () => {
         if (!isLocationServicesEnabled()) {
             return;
@@ -569,6 +608,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.lastBackgroundedAt = null;
 
         this.checkAppUpdate();
+        recheckBlockedAndroidLocation(this.props.location?.permissions, this.props.updateLocationPermissions)
+            .catch((err) => console.log(err));
 
         if (backgroundedAt !== null && Date.now() - backgroundedAt >= APP_OPEN_MIN_AWAY_MS) {
             this.recordAppOpen();
@@ -614,6 +655,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             && !isBackgroundLocationDisclosureVisible
             && !isSplashSpinnerVisible
             && !permissionPrimerType
+            && !isEulaAgreementNeeded(this.props.user)
             && !this.props.user?.settings?.isTouring;
     };
 
@@ -787,10 +829,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 url: `${getConfig().baseApiGatewayRoute}/push-notifications-service/location/process-user-background-location`,
                 batchSync: false,       // <-- [Default: false] Set true to sync locations to server in a single HTTP request.
                 autoSync: true,         // <-- [Default: true] Set true to sync each location to server as it arrives.
-                headers: {              // <-- Optional HTTP headers
-                    ...getRequestHeaders(this?.props?.user),
-                    authorization: `Bearer ${userToken}`,
-                },
+                headers: getBackgroundLocationHeaders(this.props.user),
                 params: {               // <-- Optional HTTP params
                     // 'auth_token': 'maybe_your_server_authenticates_via_token_YES?',
                     userId: this.props?.user?.details?.id,
@@ -802,6 +841,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
             /// 2. ready the plugin.
             BackgroundGeolocation.ready(backgroundConfig).then((state) => {
+                this.backgroundLocationAuth.onTrackerReady(userToken, this.props.user?.details?.idToken);
                 logEvent(getAnalytics(),'background_location_ready', {
                     isEnabled: state.enabled,
                     userId: this.props.user?.details?.id,
@@ -1108,10 +1148,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 showToast.success({
                     text1: this.translate('alertTitles.joinedGroup'),
                 });
-            }).catch(() => {
-                showToast.error({
-                    text1: this.translate('forms.editGroup.backendErrorMessage'),
-                });
+            }).catch((error) => {
+                showToast.error(getJoinGroupErrorToast(error, this.translate));
             });
             RootNavigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
@@ -2305,15 +2343,45 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             targetRouteParams: {},
         });
 
-        this.subscriptions.forEach((subscription) => subscription.remove());
-        BackgroundGeolocation.stop().catch((err) => {
-            console.error(`Failed to stop background location after logout: ${err}`);
-            logEvent(getAnalytics(),'background_location_stop_error', {
-                userId: this.props.user?.details?.id,
-            }).catch((logErr) => console.log(logErr));
-        });
+        // The tracker's listeners stay: they are added once, when the app starts, so removing them here
+        // would leave the next person who signs in without them.
+        this.stopBackgroundLocation();
 
         return logout(userDetails);
+    };
+
+    /**
+     * Stops the tracker when a session ends, and drops what it could not upload. It sends its queue with
+     * whatever login token it has by then, so the next person to sign in on this phone would be given the
+     * last one's visits.
+     */
+    stopBackgroundLocation = () => {
+        BackgroundGeolocation.stop()
+            .then(() => (isLocationServicesEnabled() ? BackgroundGeolocation.destroyLocations() : undefined))
+            .catch((err) => {
+                console.error(`Failed to stop background location after logout: ${err}`);
+                logEvent(getAnalytics(),'background_location_stop_error', {
+                    userId: this.props.user?.details?.id,
+                }).catch((logErr) => console.log(logErr));
+            });
+    };
+
+    handleEulaAgree = () => {
+        const { updateUser, user } = this.props;
+
+        return updateUser(user.details.id, { hasAgreedToTerms: true });
+    };
+
+    /** Declining the terms signs the person out, and drops the prompts that were waiting behind them. */
+    handleEulaDecline = () => {
+        this.setState({ isBackgroundLocationDisclosureVisible: false });
+        if (this.permissionPrimerResolve) {
+            this.handlePermissionPrimerNotNow();
+        }
+
+        return this.logout(this.props.user?.details)
+            .then(() => RootNavigation.reset({ index: 0, routes: [{ name: 'Login' }] }))
+            .catch((err) => console.log(err));
     };
 
     handlePermissionPrimerAllow = () => {
@@ -2349,6 +2417,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             isSplashSpinnerVisible,
             shouldSpinSplashLogo,
         } = this.state;
+        const isEulaNeeded = isEulaAgreementNeeded(user);
 
         return (
             <>
@@ -2643,15 +2712,23 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                                 return <Stack.Screen key={route.name} {...route} />;
                             })}
                     </Stack.Navigator>
+                    {/* One prompt at a time: the terms come before every other prompt except an app update. */}
+                    <EulaPromptModal
+                        isVisible={isEulaNeeded && !isSplashSpinnerVisible && !appUpdatePromptType}
+                        onAgree={this.handleEulaAgree}
+                        onDecline={this.handleEulaDecline}
+                        translate={this.translate}
+                        themeButtons={this.themeButtons}
+                    />
                     <BackgroundLocationDisclosureModal
-                        isVisible={isBackgroundLocationDisclosureVisible}
+                        isVisible={isBackgroundLocationDisclosureVisible && !isEulaNeeded}
                         onAccept={this.handleBackgroundLocationDisclosureAccept}
                         onDecline={this.handleBackgroundLocationDisclosureDecline}
                         translate={this.translate}
                         themeDisclosure={this.themeDisclosure}
                     />
-                    {/* One prompt at a time: the primer waits until the location disclosure is answered. */}
-                    {permissionPrimerType && !isBackgroundLocationDisclosureVisible ? (
+                    {/* The primer also waits until the location disclosure is answered. */}
+                    {permissionPrimerType && !isBackgroundLocationDisclosureVisible && !isEulaNeeded ? (
                         <PermissionPrimerModal
                             permissionType={permissionPrimerType}
                             isVisible={!!permissionPrimerType}

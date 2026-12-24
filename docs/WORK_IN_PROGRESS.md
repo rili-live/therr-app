@@ -98,10 +98,27 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Per-visitor rate limits (added 2026-12-24, docs/CLOUDFLARE_CDN.md → Real Client IP, #3674)
+
+- [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
+
 ## Photos on private posts (added 2026-12-22, #2840)
 
 - [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
       from the Journal. The photo shows on the post. Repeat with a public goal.
+
+## Details cache serves signed-out callers only (added 2026-12-24)
+
+- [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
+
+## Joining groups (added 2026-12-24)
+
+- [ ] (2026-12-24) After api-gateway deploys: join four groups in a row from Discover in the Therr app. The fourth join succeeds (it used to be refused until the next day). Installed apps get this without an update.
+- [ ] (2026-12-24) **For the reviewer of the next Therr app release (`/quality-peer-review`, `/quality-peer-review-niche`): the changed Join button has unit tests only and has not been seen on a screen.** Before approving, on a simulator or phone: tap Join on a Discover row and check that the button stops spinning and the row shows as joined. Then turn on airplane mode, tap Join on another row, and check that a "Couldn't Join Group" message shows and Join can be tapped again. Repeat the airplane-mode join from the menu inside a group.
+
+## Invites from private profiles (added 2026-12-24)
+
+- [ ] (2026-12-24) After client-web deploys: set a test account's profile to private, then open `https://habits.therr.com/invite/<user>` and `https://habits.therr.com/u/<user>` signed out, on a phone-width screen. The invite headline names the username. The profile page says it is private and its "Make a pact" link opens that invite.
 
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
@@ -476,7 +493,7 @@ users-service: `e9685447a` (already on `general`) and the queue-worker PR that f
   established user who lapses could get the automator's email and this ladder's message in the same
   week. Rare at today's numbers; check before enabling that job.
 
-## App Check for verification texts (added 2026-10-21, docs/APP_CHECK.md)
+## App Check for verification texts (added 2026-10-21, docs/APP_CHECK.md) (#3675)
 
 Full checklist and rationale in `docs/APP_CHECK.md`. The console steps must be done **before** the
 first App Check build reaches users, or every token is rejected and everyone lands in the strict lane.
@@ -491,6 +508,14 @@ first App Check build reaches users, or every token is rejected and everyone lan
 - [x] **Play Console → App integrity → Play Integrity API** for both apps (Therr already had it; Friends
   with Habits enabled 2026-10-21). If a new build still attests as `unattested`, first confirm both
   are linked to the `therr-app` Cloud project specifically, and that the API is enabled there.
+- [ ] (2026-12-24, /work-plan) **Find out why no build sends a token.** All 31 texts the apps asked for since 2026-10-25 were
+  `unattested` / `missing`, so only US and Canadian numbers get a code. #3675 lists the console checks, and
+  the choice of what to do until it works.
+- [ ] (2026-12-24, /work-plan) **After the api-gateway deploys,** count `Verification SMS refused for its region`
+  by `sms.refusedBy`. `strict-lane` is the people App Check is costing us. 429s on `/v1/phone/verify` should
+  drop too: 4 of the 10 signed-in people refused for their region in the two weeks to 2026-12-24 got one next.
+- [ ] (2026-12-24, /work-plan) **After the next release of each app,** read `appCheck.clientError` on the same
+  spans. It holds the reason the app had no token.
 - [ ] **After the release reaches users,** read the gateway's `Sending verification SMS` spans by
   `appCheck.attestation`: attested on new builds, unattested only on old ones. A new-build send that is
   unattested means a console step above is missing. `SMS request with a forged App Check token` should
@@ -763,10 +788,10 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   ready to ship.** It lapsed; the team still exists (checked 2026-12-14). Friends with Habits is
   the reason to renew. After renewing, check whether App Store listing `id1569988763` survived.
   On-device testing, real push, App Attest, TestFlight and the store all wait on it. → IOS-17 (#3226)
-- [ ] **Re-test denied permissions on an iPhone simulator, and on one Android phone** (added
-  2026-12-22, #3409). Deny the camera, then add a photo to a moment: choosing an existing photo
+- [ ] **Re-test denied permissions on one Android phone** (added 2026-12-22, #3409; the iPhone
+  simulator half passed 2026-12-23 in both apps). Deny the camera, then add a photo to a moment: choosing an existing photo
   must work with no camera prompt, and the camera must show a message that opens Settings. Do the
-  same with contacts (Connect → sync) and location (the map's recenter button).
+  same with contacts (Connect → sync) and location (the map's recenter button, and adding a moment).
 - [ ] **Back up the Therr iOS Firebase plist in the password manager**
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
   machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
@@ -1246,6 +1271,38 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-24, /work-plan #3666) **In the review of the next Therr release and the next Friends with Habits release,
+  check on a phone or simulator that these screens are current after you come back to them:** Achievements,
+  Groups, Drops and My Drafts, plus My QR Codes in Therr and Journal in Friends with Habits. They now load once when they open instead of twice. Open
+  each one, change something on a screen it leads to (join a group, open a drop, delete a draft), and go back: the change
+  shows. In Drops, switch to "You Left" first, then do the same.
+- [ ] (2026-12-24, /work-plan, PR #3667) **In the review of the next Friends with Habits release, check on a phone or
+  simulator that the dashboard is current after you come back to it.** It now loads once when it opens instead of twice.
+  Open a habit, check in there and go back: the dashboard shows it as done. Do the same after opening the app from a push
+  that lands on another screen. Two weeks after the release, compare dashboard loads in Honeycomb (`therr-api-gateway`,
+  `span.kind = server`, target containing `leaderboards?scope=league&period=week&limit=1`) with distinct person and
+  3-second buckets. In the 14 days to 12-24 it was 2,241 loads in 1,675 buckets; the two should be close to equal.
+- [ ] (2026-12-23, /work-plan #3393) **After maps-service and the gateway deploy, open My QR Codes in the app and check
+  that your events load.** Until then, opening that screen restarts maps-service for everyone (about 35 seconds of
+  errors). A week later, search the service logs for `UNCAUGHT_ROUTE:ERROR`: each one is a request that used to restart
+  its service, and the error line above it says what to fix.
+- [ ] (2026-12-23, /work-plan) **On an Android phone running the next Therr release, check that background location
+  survives a new login token.** Turn on background location, wait until the token expires (a day without "remember me"),
+  open the app, then close it. Uploads should go on. Two weeks after the release, count
+  `POST …/location/process-user-background-location` by status in Honeycomb (`therr-api-gateway`): about 6,000 of 7,000
+  were a 401 in the 30 days to 12-23. Phones where the app stays closed past the token's life still fail.
+- [ ] (2026-12-23, /work-plan #3394) After the services and both web servers deploy, check in Honeycomb that no new
+  span has a credential in its URL: over the last hour, `http.target` contains `token=` should return only values with
+  `XXREDACTEDXX`, and `user.deviceToken` should have stopped being written. Check `request.query` for `"code":` and
+  `"token":` the same way.
+- [ ] (2026-12-23, /work-plan) **Two weeks after the gateway deploys, check that profile saves are no longer refused at the
+  gateway.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
+  `PUT /v1/users-service/users/<id>` and no `error.message` (the gateway refused it, not users-service). It was 9 of 133
+  people in 30 days. `validation.parameters` on those spans now names the refused fields, so any that are left say why.
+- [ ] (2026-12-23, /work-plan) **After users-service deploys and the next Friends with Habits release, decline a pact
+  invite.** Under "All pacts" the pact shows as an ended row with no Accept or Decline. Then invite two people to one
+  pact and decline as the first: the second can still accept. Two weeks after the release, check in Honeycomb
+  (`therr-api-gateway`) that `PUT …/habits/pacts/*/accept` answers no more 400s from the new version.
 - [ ] (2026-12-23, /work-plan #3378) **Two weeks after the gateway and users-service deploy, check that logout stopped
   answering 400.** In Honeycomb (`therr-api-gateway`, last 14 days), count the people with a 400 on
   `POST /v1/users-service/auth/logout`. It was 11 of 48 active app users; the target is 0. If some remain, the missing
@@ -2412,7 +2469,27 @@ backend change needed — it refuses to treat Play's own
   `Failed to look up a social account` error in Honeycomb and read `error.responseBody`, or check the app in the X developer
   portal. Then replace `TWITTER_APP_BEARER_TOKEN`, move the app to an API tier that includes user lookup, or ask for the
   Twitter option to be removed from the apps. Until then linking Twitter/X always fails, but no longer affects other platforms.
+- [ ] (2026-12-23, /work-plan) **After the api-gateway deploy, check signed-in and signed-out reads.** Signed in, open your own
+  profile and your drafts in the Therr app: both load. Signed out, open a public space page on therr.com: it loads with its
+  events and moments. `curl -s -o /dev/null -w '%{http_code}' -X POST 'https://api.therr.com/v1/maps-service/moments/search/me?query=drafts-only&itemsPerPage=1&pageNumber=1'`
+  should print 401.
 
+- [ ] (2026-12-23, /work-plan) **A week after client-web deploys the sign-up password rules, count the refusals in
+  Honeycomb.** `users-service` spans with `error.message = invalid-password`: 25 in the 14 days to 2026-12-23, all from
+  habits.therr.com/register, on 9 of about 10 connections that tried to sign up. It should be close to zero, because the
+  page now checks the whole rule before sending. Then open the page on an iPhone and take Safari's suggested password:
+  it should be accepted.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Friends with Habits or Therr release, check a password with a hyphen
+  on a phone or simulator** (for `quality-peer-review` and `quality-peer-review-niche`: unit tests cover the rule, not the
+  screens). Release only after users-service is deployed with the same change; the older server refuses these passwords. On
+  e-mail sign-up, type `Abcdefg1-`: the symbol line gets its check mark and the account is created. Do the same in
+  Settings → change password. The rule is `therr-js-utilities/src/constants/PasswordRules.ts`.
+- [ ] (2026-12-23, /work-plan) **After the next app release, check e-mail verification on a phone.** Sign up with an e-mail address, open the link in the app, then open the same link again: the second time lands on sign-in with "Your e-mail is already verified", not an error. Then use an expired link and tap "Resend E-mail": sign-in says a new e-mail was sent, not that the account is verified. In Honeycomb (api-gateway, `POST /users/verify/resend`), a resend should now be followed by a successful `POST /users/verify/<token>`.
+- [ ] (2026-12-23, /work-plan) **After users-service, messages-service and websocket-service deploy, check group chat with two accounts.** In a public group, both see each other's messages live. In a private plan from the activity planner, an invited account opens the chat and reads it, accepts, and then posts. An account that was not invited sees no messages.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Friends with Habits or Therr release, check the Connect button on a phone or simulator** (for `quality-peer-review` and `quality-peer-review-niche`: jest covers the row and the messages, not the real screens). In the people list, tap Connect: it spins, then the row shows as connected. Turn on airplane mode and tap Connect on someone else: a "Request Not Sent" message appears and the button can be tapped again. Repeat in a group's member list. The files are `Connect/index.tsx`, `Connect/components/UserSearchItem.tsx` and `Groups/ViewGroup.tsx`.
+- [ ] (2026-12-24, /work-plan) **Two weeks after api-gateway deploys, count refused friend requests in Honeycomb.** `therr-api-gateway`, `span.kind = server`, `POST /v1/users-service/users/connections`, status 429: 16 refusals from 2 connections in the 30 days to 2026-12-24. It should be close to zero, because the cap is now 30 an hour per user instead of 10 an hour per IP address.
+- [ ] (2026-12-24, /quality-peer-review) **After the next Therr release, check background location with two accounts on one phone.** Signed in as the first, turn on airplane mode and move until a location is queued, then log out from the header menu. Go online and sign in as the second without restarting the app: `main."userLocations"` gets no row for the second account from the first one's places, and the second account's own uploads still answer 200 a day later.
+- [ ] (2026-12-24, /quality-peer-review) **After users-service deploys, decline a pact invite that others can still accept.** Invite two people to one pact and decline as the first: the invite leaves their list, the pact stays pending, and the second person can still accept.
 <!-- skill-followups:end -->
 
 ---

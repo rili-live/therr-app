@@ -21,6 +21,13 @@ const getUserDwellingLocations = (req, res) => Store.userLocations.getDwellings(
     }))
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_LOCATIONS_ROUTES:ERROR' }));
 
+/** A missing, unreadable or future time counts as now. */
+const parseVisitedAt = (visitedAt: unknown): Date | undefined => {
+    const time = typeof visitedAt === 'string' ? Date.parse(visitedAt) : NaN;
+
+    return Number.isNaN(time) || time > Date.now() ? undefined : new Date(time);
+};
+
 // WRTIE
 const createUserLocations = (req, res) => Store.userLocations.create([{
     userId: req.params.userId,
@@ -30,6 +37,7 @@ const createUserLocations = (req, res) => Store.userLocations.create([{
     latitudeRounded: req.body.latitudeRounded,
     longitudeRounded: req.body.longitudeRounded,
     visitCount: req.body.visitCount,
+    visitedAt: parseVisitedAt(req.body.visitedAt),
 }])
     .then((results) => {
         /**

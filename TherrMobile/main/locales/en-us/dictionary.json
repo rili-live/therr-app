@@ -38,6 +38,8 @@
     "edit": "Edit"
   },
   "alertTitles": {
+    "joinGroupFailed": "Couldn't Join Group",
+    "connectRequestFailed": "Request Not Sent",
     "activityCreated": "Activity Created",
     "backgroundLocation": "Allow limited access to device location in the background?",
     "backgroundLocationNotification": "Searching for local deals that match your lifestyle trends",
@@ -46,7 +48,7 @@
     "coinsReceived": "You Received Coins",
     "connectionAccepted": "Connection request accepted!",
     "invalidCode": "Invalid Code",
-    "invalidRegionCode": "Invalid Region",
+    "invalidRegionCode": "Can't Text This Number",
     "phoneVerifiedSuccess": "Phone Verification Success",
     "backendErrorMessage": "Oops! Something went wrong.",
     "permissionsDenied": "Permissions Denied",
@@ -88,12 +90,15 @@
     "repostSuccess": "Reposted"
   },
   "alertMessages": {
+    "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",
+    "tooManyConnectRequests": "You've sent many friend requests in a short time. Wait an hour, then try again.",
     "activityCreated": "A new group and event was created. Invites sent to each group member.",
     "backgroundLocation": "In order to earn rewards and local discounts, please enable 'Allow all the time' permission",
     "codeSent": "Check your phone for a new verification code.",
     "coinsReceived": "🎁 You earned {total} TherrCoin(s) 🎁",
     "invalidCode": "Code is invalid or expired. Try again or resend.",
-    "invalidRegionCode": "The app is not yet available in this region",
+    "invalidRegionCode": "We can't text a code to this number. Check the country code and try again.",
+    "invalidRegionCodeVerify": "Check the country code. You can still use the app and share your invite link.",
     "backendErrorMessage": "Please try again later.",
     "duplicatePost": "Duplicate post",
     "cameraOrFilePermissionsDenied": "Camera or photo access is off. Tap here to turn it on in Settings.",
@@ -1053,6 +1058,7 @@
         "usePhoneInstead": "Sign up with your phone instead"
       },
       "errorMessages": {
+        "cannotTextNumber": "We can't text a code to this number. Check the country code, or sign up with e-mail instead.",
         "accountExists": "An account already uses this number. Try signing in.",
         "accountTypeTaken": "This number already has an account of that type. Pick another type or sign in instead.",
         "accountLimitReached": "This number already has the maximum number of accounts. Try signing in."
@@ -1758,6 +1764,7 @@
       "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
       "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
       "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+      "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
       "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
       "labels": {
         "email": "E-mail"
@@ -1847,8 +1854,7 @@
         "unknownError": "Oops! Something went wrong. Try again later",
         "ownSpaceCheckIn": "Cannot check in to own spaces",
         "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
-        "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
+        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
       },
       "bottomSheet": {
         "noResults": "No Results"
@@ -2000,7 +2006,7 @@
       "pageSubtitleMapPreviewLink": "public map",
       "passwordRequirements1": "Contains a mixture of letters and numbers",
       "passwordRequirements2": "At least one capital letter",
-      "passwordRequirements3": "At least one special character !@#$%^&*",
+      "passwordRequirements3": "At least one symbol, such as ! or -",
       "passwordRequirements4": "At least 8 characters"
     },
     "settings": {
@@ -2181,6 +2187,7 @@
         "shareMessage": "Check out my list \"{listName}\" on Therr: {url}",
         "publicToggleErrorTitle": "Couldn't update list",
         "publicToggleErrorBody": "Something went wrong. Please try again.",
+        "publicLinkTakenBody": "Another of your public lists already uses the same share link. Make that one private first.",
         "privateConfirmTitle": "Make this list private?",
         "privateConfirmBody": "The share link will stop working for anyone you've sent it to, and search engines may remove this page. You can make the list public again later.",
         "privateConfirmAction": "Make private"
@@ -2468,6 +2475,10 @@
         "sendFeedback": "Send feedback"
       },
       "emailSubject": "{appName} feedback"
+    },
+    "eulaPrompt": {
+      "logOut": "Log Out",
+      "saveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
     },
     "confirmModal": {
       "agree": "Agree",

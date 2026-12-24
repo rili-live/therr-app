@@ -133,6 +133,8 @@ npm run build:changed    # rebuild only changed packages
 npm run lint:changed     # lint changed packages
 npm run test:changed     # test changed packages
 npm run locales:check    # locale dictionary parity across all packages
+npm run gateway-routes:check # does origin/main's gateway have every route the app calls? (before a mobile release)
+npm run test:gateway-routes  # unit tests for that check
 npm run test:lint-rules  # unit tests for the custom ESLint rules
 npm run test:bin-scripts # unit tests for decision logic in _bin gate scripts
 npm run test:harness     # unit tests for the Claude Code hooks and memory scripts
@@ -389,7 +391,10 @@ start. Only if no briefing is in context (the hook failed), read `context/USER.m
 at 1,375 and 2,500 characters, and mid-session writes only take effect next session.
 
 Log session activity silently to today's daily log (goal, deliverables, decisions, open
-threads). Never announce that you logged something. `/memory-write` handles "remember
+threads). Never announce that you logged something. Don't commit the log on its own either: when a
+session ends, `scripts/memory-sync` commits `context/` memory on the current branch and pushes it if
+nothing else is unpushed (`npm run memory:sync` does it now). The repo is public, so never log a
+credential, a person's email address or a phone number. `/memory-write` handles "remember
 this" / "forget about" requests and enforces the cap.
 
 Each session also leaves a structured digest (`context/transcripts/digests/`, local only:

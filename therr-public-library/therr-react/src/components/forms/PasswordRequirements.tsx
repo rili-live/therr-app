@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { PasswordSymbolRegex } from 'therr-js-utilities/constants';
 import isValidPassword from 'therr-js-utilities/is-valid-password';
 
 interface IPasswordRequirementsProps {
@@ -20,7 +21,7 @@ const PasswordRequirements = ({
     const passwordRequirements4 = translate('pages.register.passwordRequirements4');
     const p1Bullet = /[0-9]/i.test(password) && /[a-z]/i.test(password) ? '✓' : '*';
     const p2Bullet = /[A-Z]/.test(password) ? '✓' : '*';
-    const p3Bullet = /[!@#$%^&*]/.test(password) ? '✓' : '*';
+    const p3Bullet = PasswordSymbolRegex.test(password) ? '✓' : '*';
     const p4Bullet = password?.length >= 8 ? '✓' : '*';
 
     return (

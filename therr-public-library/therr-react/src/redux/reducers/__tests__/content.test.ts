@@ -217,6 +217,36 @@ describe('content reducer', () => {
         });
     });
 
+    describe.each([
+        ['moments', 'MOMENTS', 'activeMoments'],
+        ['events', 'EVENTS', 'activeEvents'],
+        ['spaces', 'SPACES', 'activeSpaces'],
+    ])('SEARCH_ACTIVE for %s (#3608)', (dataKey, actionSuffix, stateKey) => {
+        const getAreas = (start: number, count: number) => Array.from({ length: count }, (_, i) => ({ id: `a${start + i}` }));
+        const open = (count: number) => reducer(initialState, {
+            type: ContentActionTypes[`UPDATE_ACTIVE_${actionSuffix}`],
+            data: { [dataKey]: getAreas(0, count), media: {}, pagination: { offset: 0, isLastPage: false } },
+        });
+        const loadMore = (state: any, areas: any[]) => reducer(state, {
+            type: ContentActionTypes[`SEARCH_ACTIVE_${actionSuffix}`],
+            data: { [dataKey]: areas, media: {}, pagination: { offset: 21, isLastPage: false } },
+        });
+        const getIds = (state: any) => state[stateKey].map((area) => area.id);
+
+        it('adds the next page below what is loaded, refreshing repeats in place', () => {
+            const result = loadMore(open(2), [{ id: 'a0', likeCount: 3 }, { id: 'a2' }]);
+            expect(getIds(result)).toEqual(['a0', 'a1', 'a2']);
+            expect(result[stateKey][0].likeCount).toBe(3);
+            expect(result[`${stateKey}Pagination`]).toEqual({ offset: 21, isLastPage: false });
+        });
+
+        it('keeps the top of the list at the 300-item cap and stops paging', () => {
+            const result = loadMore(open(290), getAreas(290, 21));
+            expect(getIds(result)).toEqual(getAreas(0, 300).map(({ id }) => id));
+            expect(result[`${stateKey}Pagination`].isLastPage).toBe(true);
+        });
+    });
+
     it('handles SEARCH_MY_DRAFTS', () => {
         const result = reducer(initialState, {
             type: ContentActionTypes.SEARCH_MY_DRAFTS,

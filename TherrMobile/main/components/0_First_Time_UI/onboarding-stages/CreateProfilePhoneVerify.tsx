@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Button } from '../../BaseButton';
 import { ApiService } from 'therr-react/services';
 import { ErrorCodes } from 'therr-js-utilities/constants';
-import { showToast } from '../../../utilities/toasts';
+import { DURATION, showToast } from '../../../utilities/toasts';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import SquareInput from '../../Input/Square';
 import PhoneNumberInput from '../../Input/PhoneNumberInput';
@@ -113,7 +113,8 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                 } else if (error?.errorCode === ErrorCodes.INVALID_REGION) {
                     showToast.error({
                         text1: translate('alertTitles.invalidRegionCode'),
-                        text2: translate('alertMessages.invalidRegionCode'),
+                        text2: translate('alertMessages.invalidRegionCodeVerify'),
+                        duration: DURATION.LONG,
                     });
                 } else {
                     logEvent(getAnalytics(),'phone_verify_error', {

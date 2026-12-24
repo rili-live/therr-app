@@ -201,6 +201,7 @@
       "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
       "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
       "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+      "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
       "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
       "labels": {
         "email": "E-mail"
@@ -356,7 +357,7 @@
       "registerError": "Oops, something went wrong",
       "passwordRequirements1": "Contains a mixture of letters and numbers",
       "passwordRequirements2": "At least one capital letter",
-      "passwordRequirements3": "At least one special character !@#$%^&*",
+      "passwordRequirements3": "At least one symbol, such as ! or -",
       "passwordRequirements4": "At least 8 characters"
     },
     "adminDashboardOverview": {

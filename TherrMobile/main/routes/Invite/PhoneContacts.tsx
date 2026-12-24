@@ -15,6 +15,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import { buildStyles as buildFormsStyles } from '../../styles/forms';
 import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMenu';
 import translator from '../../utilities/translator';
+import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
 import { buildInviteUrl } from '../../utilities/shareUrls';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
@@ -236,8 +237,8 @@ class PhoneContacts extends React.Component<IPhoneContactsProps, IPhoneContactsS
                 text1: this.translate('pages.phoneContacts.alertTitles.connectRequestSent'),
                 text2: this.translate('pages.phoneContacts.alertMessages.connectRequestSent'),
             });
-        }).catch(() => {
-            // Error handled by redux
+        }).catch((error) => {
+            showToast.error(getConnectRequestErrorToast(error, this.translate));
         });
     };
 

@@ -270,7 +270,7 @@ export default class UserLocationCache {
                         context: 'redis',
                         source: 'UserLocationCache.setMaxAreaActivationDistance',
                         'user.locale': loggingDetails.locale,
-                        'user.deviceToken': loggingDetails.userDeviceToken,
+                        'user.hasDeviceToken': !!loggingDetails.userDeviceToken,
                         'user.id': loggingDetails.userId,
                     },
                 });
@@ -287,7 +287,7 @@ export default class UserLocationCache {
                         message: `cached nearby ${areaType}`,
                         context: 'redis',
                         'user.locale': loggingDetails.locale,
-                        'user.deviceToken': loggingDetails.userDeviceToken,
+                        'user.hasDeviceToken': !!loggingDetails.userDeviceToken,
                         'user.id': loggingDetails.userId,
                     },
                 });
@@ -313,7 +313,7 @@ export default class UserLocationCache {
                         'error.stack': error?.stack,
                         context: 'redis',
                         'user.locale': loggingDetails.locale,
-                        'user.deviceToken': loggingDetails.userDeviceToken,
+                        'user.hasDeviceToken': !!loggingDetails.userDeviceToken,
                         'user.id': loggingDetails.userId,
                     },
                 });
@@ -357,7 +357,7 @@ export default class UserLocationCache {
                         'error.stack': error?.stack,
                         context: 'redis',
                         'user.locale': loggingDetails.locale,
-                        'user.deviceToken': loggingDetails.userDeviceToken,
+                        'user.hasDeviceToken': !!loggingDetails.userDeviceToken,
                         'user.id': loggingDetails.userId,
                     },
                 });

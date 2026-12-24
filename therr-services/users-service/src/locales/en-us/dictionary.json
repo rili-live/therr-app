@@ -8,12 +8,18 @@
             "noUserFound": "No user found with the entered username/e-mail",
             "oneTimeExpired": "One-time password has expired",
             "incorrectUserPass": "Incorrect username/password combination",
-            "invalidPassword": "Password is Invalid",
+            "invalidPassword": "Your password needs at least 8 characters, an uppercase letter, a number and a symbol, such as ! or -",
             "invalidBirthdate": "You must be at least 13 years old to create an account"
         },
         "posts": {
             "duplicatePost": "Duplicate posts are not allowed",
             "duplicateRepost": "You already reposted this"
+        },
+        "userGroups": {
+            "cannotRejoin": "You can't rejoin this group",
+            "invalidUpdate": "That group membership change isn't valid",
+            "notFound": "We couldn't find that group membership",
+            "notPermitted": "You don't have permission to change this group membership"
         },
         "challenges": {
             "alreadyRunning": "You're already in a challenge on this habit. Share that one instead.",

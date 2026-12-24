@@ -18,7 +18,12 @@ import handleHttpError from '../utilities/handleHttpError';
 import * as globalConfig from '../../../../global-config';
 import Store from '../store';
 import translate from '../utilities/translator';
-import { canClientAdoptSessionTokens, createSessionTokensAfterPasswordChange, updatePassword } from '../utilities/passwordUtils';
+import {
+    canClientAdoptSessionTokens,
+    createSessionTokensAfterPasswordChange,
+    INVALID_NEW_PASSWORD,
+    updatePassword,
+} from '../utilities/passwordUtils';
 import syncDeviceTokenForBrand from '../utilities/syncDeviceTokenForBrand';
 import handleContentAlgorithmChange from '../utilities/handleContentAlgorithmChange';
 import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../utilities/sendEmailAndOrPushNotification';
@@ -834,7 +839,7 @@ const updateUser = (req, res) => {
                             'error.response': e?.response?.data,
                         },
                     });
-                    throw new Error('bad-password');
+                    throw new Error(e?.message === INVALID_NEW_PASSWORD ? INVALID_NEW_PASSWORD : 'bad-password');
                 });
             }
 
@@ -1118,6 +1123,13 @@ const updateUser = (req, res) => {
                     statusCode: 400,
                 });
             }
+            if (err?.message === INVALID_NEW_PASSWORD) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.auth.invalidPassword'),
+                    statusCode: 400,
+                });
+            }
             if (err?.message === 'bad-password') {
                 return handleHttpError({
                     res,
@@ -1371,9 +1383,11 @@ const updateUserPassword = (req, res) => Store.users.findUser({ id: req.headers[
                 const sessionTokens = await createSessionTokensAfterPasswordChange(updatedUser, brandVariation);
                 return res.status(200).send(sessionTokens);
             })
-            .catch(() => handleHttpError({
+            .catch((err) => handleHttpError({
                 res,
-                message: translate(locale, 'User/password combination is incorrect'),
+                message: err?.message === INVALID_NEW_PASSWORD
+                    ? translate(locale, 'errorMessages.auth.invalidPassword')
+                    : translate(locale, 'User/password combination is incorrect'),
                 statusCode: 400,
             }));
     })

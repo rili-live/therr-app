@@ -21,6 +21,8 @@ import { IContentState, IForumsState, IMessageState, IUserState, IUserConnection
 import { ForumsService, UsersService } from 'therr-react/services';
 import { Content, GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import translator from '../../utilities/translator';
+import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
+import { showToast } from '../../utilities/toasts';
 import spacingStyles from '../../styles/layouts/spacing';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildAccentStyles } from '../../styles/layouts/accent';
@@ -44,6 +46,7 @@ import UserSearchItem from '../Connect/components/UserSearchItem';
 import UsersActions from '../../redux/actions/UsersActions';
 import AreaDisplay from '../../components/UserContent/AreaDisplay';
 import { navToViewContent } from '../../utilities/postViewHelpers';
+import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import { getDisplayTitle } from './groupUtils';
 
 const { width: viewportWidth } = Dimensions.get('window');
@@ -116,6 +119,7 @@ export interface IViewGroupProps extends IStoreProps {
 
 interface IViewGroupState {
     activeTabIndex: number;
+    chatRefusal: string;
     groupEvents: any[];
     groupMembers: any[];
     isSending: boolean;
@@ -180,6 +184,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
 
         this.state = {
             activeTabIndex,
+            chatRefusal: '',
             title: getDisplayTitle(title),
             groupMembers: [],
             groupEvents: [],
@@ -227,6 +232,12 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 subtitle: response?.data?.subtitle,
                 description: response?.data?.description,
             });
+
+            // The header's Edit button hands these params to the edit form. A link or a notification
+            // brings only the id.
+            if (response?.data?.isPublic != null) {
+                navigation.setParams({ isPublic: response.data.isPublic });
+            }
 
             joinForum({
                 roomId: forumId,
@@ -286,7 +297,12 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 pageNumber,
                 // order: 'desc',
             }
-        ).finally(() => {
+        ).then(() => {
+            this.setState({ chatRefusal: '' });
+        }).catch((err) => {
+            // A private group shows its messages to members only, and the server says so
+            this.setState({ chatRefusal: Number(err?.statusCode) === 403 ? getApiErrorMessage(err) : '' });
+        }).finally(() => {
             this.setState({
                 isLoading: false,
             }, () => resolve(null));
@@ -413,7 +429,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
 
     getEmptyListMessage = (activeTab) => {
         if (activeTab === GROUP_CAROUSEL_TABS.CHAT) {
-            return this.translate('pages.viewGroup.noChatsFound');
+            return this.state.chatRefusal || this.translate('pages.viewGroup.noChatsFound');
         }
         if (activeTab === GROUP_CAROUSEL_TABS.MEMBERS) {
             return this.translate('pages.viewGroup.noMembersFound');
@@ -493,8 +509,8 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
 
     onSendConnectRequest = (acceptingUser: any) => {
         const { createUserConnection, user, searchUpdateUser } = this.props;
-        // TODO: Send connection request
-        createUserConnection({
+        // Rejects when refused, so the row can offer its button again
+        return createUserConnection({
             requestingUserId: user.details.id,
             requestingUserFirstName: user.details.firstName,
             requestingUserLastName: user.details.lastName,
@@ -510,6 +526,9 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
             searchUpdateUser(acceptingUser.id, {
                 isConnected: true,
             });
+        }).catch((error) => {
+            showToast.error(getConnectRequestErrorToast(error, this.translate));
+            throw error;
         });
     };
 

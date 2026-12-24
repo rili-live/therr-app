@@ -1,6 +1,9 @@
 import { expect } from 'chai';
+import sinon from 'sinon';
 import { Location } from 'therr-js-utilities/constants';
 import { isAtDwellingLocation } from '../../../src/handlers/helpers/dwellingLocations';
+import redisClient from '../../../src/store/redisClient';
+import { isPastLocation, MAX_CURRENT_LOCATION_AGE_MS, processUserBackgroundLocation } from '../../../src/handlers/locationProcessing';
 
 describe('Location Processing Handler', () => {
     describe('processUserLocationChange', () => {
@@ -127,6 +130,50 @@ describe('Location Processing Handler', () => {
                 expect(mockBody.platformOS).to.equal('android');
                 expect(mockBody.deviceModel).to.equal('Pixel 6');
                 expect(mockBody.isDeviceTablet).to.be.eq(true);
+            });
+        });
+
+        describe('locations uploaded late', () => {
+            const originalEnv = process.env.NODE_ENV;
+            const originalHget = (redisClient as any).hget;
+
+            // Resolves once the handler has either responded or started looking for nearby areas
+            const processLocation = (timestamp?: string) => new Promise<'responded' | 'searched'>((resolve) => {
+                (redisClient as any).hget = sinon.fake(() => {
+                    resolve('searched');
+                    return new Promise(() => {}); // stop there
+                });
+                const res: any = { status: () => res, send: () => resolve('responded') };
+                processUserBackgroundLocation({
+                    headers: { 'x-userid': 'user-123' },
+                    body: { location: { coords: { latitude: 37.7749, longitude: -122.4194 }, is_moving: false, timestamp } },
+                } as any, res, (() => {}) as any);
+            });
+
+            before(() => {
+                process.env.NODE_ENV = 'development';
+            });
+
+            after(() => {
+                process.env.NODE_ENV = originalEnv;
+                (redisClient as any).hget = originalHget;
+            });
+
+            it('does not look for nearby areas around a place the user was at earlier', async () => {
+                const recordedAt = new Date(Date.now() - MAX_CURRENT_LOCATION_AGE_MS - 1000).toISOString();
+
+                expect(await processLocation(recordedAt)).to.equal('responded');
+                expect((redisClient as any).hget.called).to.equal(false);
+            });
+
+            it('looks for nearby areas around a current location, or one without a timestamp', async () => {
+                expect(await processLocation(new Date().toISOString())).to.equal('searched');
+                expect(await processLocation()).to.equal('searched');
+            });
+
+            it('treats an unreadable or future timestamp as current', () => {
+                expect(isPastLocation('not a date')).to.equal(false);
+                expect(isPastLocation(new Date(Date.now() + 1000 * 60 * 60).toISOString())).to.equal(false);
             });
         });
 
