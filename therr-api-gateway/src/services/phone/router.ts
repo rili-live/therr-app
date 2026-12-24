@@ -20,6 +20,7 @@ import {
     SMS_DESTINATION_NOT_ALLOWED,
 } from 'therr-js-utilities/sms-destination-policy';
 import getIdentityHeaders from '../../utilities/getIdentityHeaders';
+import { getClientIp } from '../../utilities/clientIp';
 import handleHttpError from '../../utilities/handleHttpError';
 import isBlacklisted from '../../utilities/isBlacklisted';
 import { validate } from '../../validation';
@@ -423,7 +424,7 @@ phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate
                 `${req.headers['x-brand-variation'] || ''}`,
                 normalizedPhoneNumber,
                 verificationCode,
-                req.ip,
+                getClientIp(req),
                 readAppCheckHeaders(req.headers),
             ))
             // eslint-disable-next-line arrow-body-style
@@ -473,7 +474,7 @@ phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req,
                         },
                     };
 
-                    forgetUnverifiedSends(req.ip, normalizedPhoneNumber || '');
+                    forgetUnverifiedSends(getClientIp(req), normalizedPhoneNumber || '');
 
                     return restRequest(config);
                 }
@@ -588,7 +589,7 @@ phoneRouter.post('/auth/start', phoneAuthStartLimiter, phoneAuthStartValidation,
     // any rejection escaping it would be an unhandled rejection — which Node surfaces as an
     // uncaught exception, and this service's `uncaughtException` handler answers by exiting.
     // One SMS failing must never be able to take the gateway down.
-    return dispatchLoginCode(internalHeaders, userLocale, phone, req.ip, appCheck).catch(() => undefined);
+    return dispatchLoginCode(internalHeaders, userLocale, phone, getClientIp(req), appCheck).catch(() => undefined);
 });
 
 /**
@@ -646,7 +647,7 @@ phoneRouter.post('/auth/verify', phoneAuthVerifyLimiter, phoneAuthVerifyValidati
             });
         }
 
-        forgetUnverifiedSends(req.ip, phone.e164);
+        forgetUnverifiedSends(getClientIp(req), phone.e164);
 
         const { accountCount, accounts } = await lookupAccountsByPhone(buildInternalHeaders(req), phone.canonical);
 
@@ -761,7 +762,7 @@ phoneRouter.post('/register/start', refuseUntextableRegion, phoneAuthStartLimite
         const verificationCode = generateVerificationCode();
         await redisClient.setex(authCodeKey('register', phone.e164), AUTH_CODE_EXPIRE_SECONDS, verificationCode);
         await redisClient.del(authAttemptsKey('register', phone.e164));
-        await sendVerificationSms(userLocale, brandVariation, phone.e164, verificationCode, req.ip, readAppCheckHeaders(req.headers));
+        await sendVerificationSms(userLocale, brandVariation, phone.e164, verificationCode, getClientIp(req), readAppCheckHeaders(req.headers));
 
         return res.status(200).send({
             status: 'sent',
@@ -817,7 +818,7 @@ phoneRouter.post('/register/verify', phoneAuthVerifyLimiter, phoneAuthVerifyVali
             });
         }
 
-        forgetUnverifiedSends(req.ip, phone.e164);
+        forgetUnverifiedSends(getClientIp(req), phone.e164);
 
         await clearSubmittedCode('register', phone.e164);
 

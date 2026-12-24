@@ -1,5 +1,6 @@
 import RateLimit from 'express-rate-limit';
 import handleHttpError from '../../../utilities/handleHttpError';
+import { getClientIpKey } from '../../../utilities/clientIp';
 import { createRateLimiterRedisStore } from '../../../store/redisClient';
 
 const limitReachedStatusCode = 429;
@@ -28,7 +29,7 @@ const loginAttemptLimiter = RateLimit({
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
     statusCode: limitReachedStatusCode,
-    keyGenerator: (req) => `${req.method}${req.path}${req.ip}`,
+    keyGenerator: (req) => `${req.method}${req.path}${getClientIpKey(req)}`,
     handler: (req, res) => handleHttpError({
         res,
         message: limitReachedMessage,
@@ -36,13 +37,11 @@ const loginAttemptLimiter = RateLimit({
     }),
 });
 
-const getIpKey = (req) => req.ip;
-
 // `x-userid` is read off the request, where `authenticate` puts it from the token. The header of the
 // same name is set by the client, so keying on it would let a caller pick a fresh bucket every time.
-const getUserOrIpKey = (req) => req['x-userid'] || req.ip;
+const getUserOrIpKey = (req) => req['x-userid'] || getClientIpKey(req);
 
-const buildRateLimiter = (msg, count = 1, minutes = 1, getCallerKey: (req) => string = getIpKey) => RateLimit({
+const buildRateLimiter = (msg, count = 1, minutes = 1, getCallerKey: (req) => string = getClientIpKey) => RateLimit({
     store: createRateLimiterRedisStore(`auth:${count}/${minutes}m`),
     windowMs: minutes * 60 * 1000, // 1 minutes
     max: process.env.NODE_ENV !== 'development' ? count : Math.max(count, 25), // limit each caller to x requests per windowMs

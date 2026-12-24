@@ -28,6 +28,14 @@ printMessageNeutral "=== Verifying custom ESLint rules ==="
 npm run test:lint-rules
 printMessageSuccess "Custom ESLint rules verified"
 
+# Here for the same reason: these tests need `typescript` from this install. The check they
+# cover decides whether a mobile build may ship ahead of the backend. A parser that stopped
+# finding requests would pass every release. The check itself isn't run in CI, because a
+# branch is expected to have routes that production doesn't have yet.
+printMessageNeutral "=== Verifying the gateway route check ==="
+npm run test:gateway-routes
+printMessageSuccess "Gateway route check verified"
+
 # Matches the pr:typecheck:* scripts in root package.json — keep the two lists in sync.
 declare -a TARGETS=(
   "gateway"

@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 // import opentelemetry from '@opentelemetry/api';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { getClientIp } from '../utilities/clientIp';
 import handleHttpError from '../utilities/handleHttpError';
 import getIdentityHeaders from '../utilities/getIdentityHeaders';
 import restRequest from '../utilities/restRequest';
@@ -50,7 +51,7 @@ const handleServiceRequest = ({
         });
     }
 
-    if (isBlacklisted(req.ip)) {
+    if (isBlacklisted(getClientIp(req))) {
         return handleHttpError({
             err: new Error('IP address is blacklisted'),
             res,

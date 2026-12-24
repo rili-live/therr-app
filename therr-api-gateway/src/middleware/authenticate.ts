@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import unless from 'express-unless';
 import { hasValidStandardClaims } from 'therr-js-utilities/constants';
+import { getClientIp } from '../utilities/clientIp';
 import handleHttpError from '../utilities/handleHttpError';
 import isBlacklisted from '../utilities/isBlacklisted';
 import { isTokenRevoked } from '../store/redisClient';
@@ -53,7 +54,7 @@ const authenticate = async (req, res, next) => {
                 });
             }
 
-            if (isBlacklisted(req.ip)
+            if (isBlacklisted(getClientIp(req))
             || (decoded && decoded.isBlocked && decoded.isBlocked === true && !req.path.includes('users-service/auth/logout'))) {
                 return handleHttpError({
                     res,

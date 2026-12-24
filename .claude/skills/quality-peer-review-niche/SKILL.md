@@ -508,9 +508,27 @@ Even after backend leaks have been moved to `general`, the niche branch still sh
 
 The cardinal rule: **do not let the Play build go out ahead of the backend it depends on.**
 
+**Run the route check first**, `--dry-run` included, since it only reads:
+
+```bash
+git fetch origin main 2>&1
+npm run gateway-routes:check 2>&1
+```
+
+It compares every request the app makes with the gateway routes on `origin/main`, whichever commit added
+them. Act on the exit code:
+
+- **1, "not on origin/main"**: **blocking.** List each route in the report, and tell the user to hold the
+  merge into `niche/<TAG>-main` until `general → stage → main` has deployed them. The one exception is
+  code that handles the 404 on purpose. Read the caller, and quote the line that does it.
+- **1, "match no gateway route"**: a Category A bug. No deploy will fix it.
+- **2**: the check didn't run. Say so in the report. It is not a pass.
+- **0** covers mobile routes only. It doesn't see response fields, web clients or shared-library exports,
+  and `main` may still be deploying. Keep checking those by hand.
+
 Flag any of the following as **breaking risk**:
 
-1. **Mobile or web code that calls APIs only present on general** — e.g. a route that exists in `therr-api-gateway/src/` only on `general` (or only after Step 2's cherry-picks) but not yet on `main`. The niche client release would 404 in production until the API ships.
+1. **Mobile or web code that calls APIs only present on general** — e.g. a route that exists in `therr-api-gateway/src/` only on `general` (or only after Step 2's cherry-picks) but not yet on `main`. The niche client release would 404 in production until the API ships. The route check covers mobile. Check web changes by hand.
 2. **Mobile or web code that depends on shared-library changes not yet released** — e.g. importing a new export from `therr-react` that only exists on `general`.
 3. **Niche-only response-shape assumptions** — if the niche client expects a response field that's only added by a backend change still pending deploy.
 
@@ -862,6 +880,7 @@ Output a structured summary:
   <Or: "✓ No backend / shared-library leaks detected.">
 
 ### Backwards Compatibility
+  Gateway routes: <"✓ all <N> on origin/main" | "⛔ HOLD THE PLAY BUILD: <routes>" | "not run: <why>">
   <"✓ No breaking risks found" or list of risks with resolutions>
 
 ### Changes Made (on <NICHE_BRANCH>)

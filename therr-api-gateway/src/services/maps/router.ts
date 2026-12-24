@@ -41,6 +41,7 @@ import {
     submitCorrectionValidation,
     getCorrectionsSummaryValidation,
 } from './validation/spaces';
+import { getClientIp } from '../../utilities/clientIp';
 import CacheStore from '../../store';
 import authenticate from '../../middleware/authenticate';
 import authenticateOptional from '../../middleware/authenticateOptional';
@@ -271,8 +272,8 @@ mapsServiceRouter.post(
 );
 
 // Space Corrections (crowdsourced business info edits)
-// For anonymous submissions, compute a salted hash of req.ip + x-anon-session-id
-// here at the gateway (where req.ip is the real client thanks to trust-proxy)
+// For anonymous submissions, compute a salted hash of the visitor's IP + x-anon-session-id
+// here at the gateway, the only service that knows the visitor's address,
 // and forward it as x-correction-identity-hash. Maps-service is internal-only,
 // so trusting that header is safe.
 const computeCorrectionIdentity = (req, res, next) => {
@@ -290,7 +291,7 @@ const computeCorrectionIdentity = (req, res, next) => {
     }
     req.headers['x-correction-identity-hash'] = crypto
         .createHash('sha256')
-        .update(`${salt}:${req.ip}:${anonSessionId}`)
+        .update(`${salt}:${getClientIp(req)}:${anonSessionId}`)
         .digest('hex');
     return next();
 };

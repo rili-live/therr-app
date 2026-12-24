@@ -1,5 +1,6 @@
 import RateLimit from 'express-rate-limit';
 import handleHttpError from '../../../utilities/handleHttpError';
+import { getClientIpKey } from '../../../utilities/clientIp';
 import { createRateLimiterRedisStore } from '../../../store/redisClient';
 
 const MAX_ACTIVITIES_PER_USER_PER_DAY = 10;
@@ -20,7 +21,7 @@ const buildRateLimiter = (msg, count = 1, minutes = 1, keySuffix = '') => RateLi
     standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
     legacyHeaders: false, // Disable the `X-RateLimit-*` headers
     statusCode: limitReachedStatusCode,
-    keyGenerator: (req) => `${req.method}${req.path}${req.ip}${keySuffix}`,
+    keyGenerator: (req) => `${req.method}${req.path}${getClientIpKey(req)}${keySuffix}`,
     handler: (req, res) => handleHttpError({
         res,
         message: msg,
@@ -40,7 +41,7 @@ const buildIdentityRateLimiter = (msg, count = 1, minutes = 1, keySuffix = '') =
     keyGenerator: (req) => {
         // authenticateOptional sets `req['x-userid']` directly on the request
         // object. Anonymous submitters are keyed by IP, never by a header they sent.
-        const identity = req['x-userid'] || req.ip;
+        const identity = req['x-userid'] || getClientIpKey(req);
         return `${req.method}${req.path}${identity}${keySuffix}`;
     },
     handler: (req, res) => handleHttpError({
