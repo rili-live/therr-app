@@ -46,6 +46,7 @@ const utilities = [
     'utilities/attribution',
     'utilities/analytics',
     'utilities/formatMessageTime',
+    'utilities/holdMessagesForFreshToken',
     'utilities/subscribeToRoomRejoin',
     'utilities/subscribeToSocketReconnect',
 ];
