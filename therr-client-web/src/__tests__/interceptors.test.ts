@@ -7,11 +7,13 @@ import { UsersService } from 'therr-react/services';
 import initInterceptors from '../interceptors';
 import { messageHold, reconnectSocketWithToken, socketIO } from '../socket-io-middleware';
 import store from '../store';
+import reloadPage from '../utilities/reloadPage';
 
 jest.mock('../store', () => ({
     __esModule: true,
     default: { getState: jest.fn(() => ({ user: { details: {}, settings: {} } })), dispatch: jest.fn() },
 }));
+jest.mock('../utilities/reloadPage', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../redux/actions/UsersActions', () => ({
     __esModule: true,
     default: { logout: jest.fn(() => ({ type: 'LOGOUT' })) },
@@ -430,5 +432,166 @@ describe('web interceptors — the stored tokens change during a refresh', () =>
 
         await expect(late).rejects.toThrow('Another person signed in');
         await expect(own).resolves.toMatchObject({ data: 'retried' });
+    });
+});
+
+// #3706: localStorage is shared, so a tab with only the remembered login finds the other person's tokens in it
+describe('web interceptors — someone else signs in from another tab', () => {
+    const navigate = jest.fn();
+    let onResponseError: (error: any) => Promise<any>;
+    let refreshToken: jest.SpyInstance;
+
+    const sendRefused = () => {
+        const request = build401();
+        (request.config.headers as any)['x-userid'] = 'user-1';
+        return onResponseError(request);
+    };
+    const signIn = (storage: Storage, id: string, token: string) => {
+        storage.setItem('therrUser', JSON.stringify({ id, idToken: `${token}-id-token` }));
+        storage.setItem(REFRESH_KEY, token);
+    };
+    const readRemembered = () => JSON.stringify({ ...localStorage });
+
+    beforeAll(() => {
+        const use = jest.spyOn(axios.interceptors.response, 'use');
+        initInterceptors(navigate, 'https://api.example.com');
+        onResponseError = use.mock.calls[0][1] as any;
+        use.mockRestore();
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        sessionStorage.clear();
+        localStorage.clear();
+        (store.getState as jest.Mock).mockReturnValue({ user: { details: { id: 'user-1' }, settings: { rememberMe: true } } });
+        refreshToken = jest.spyOn(UsersService, 'refreshToken').mockResolvedValue(newTokens as any);
+    });
+
+    afterEach(() => {
+        refreshToken.mockRestore();
+        (store.getState as jest.Mock).mockReturnValue({ user: { details: {}, settings: {} } });
+    });
+
+    const expectOnlyReload = (stored: string) => {
+        expect(reloadPage).toHaveBeenCalled();
+        expect(refreshToken).not.toHaveBeenCalled();
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(navigate).not.toHaveBeenCalled();
+        expect(readRemembered()).toBe(stored);
+    };
+
+    it('reloads instead of using their token', async () => {
+        signIn(localStorage, 'user-2', 'theirs');
+        const stored = readRemembered();
+
+        await expect(sendRefused()).rejects.toBeTruthy();
+
+        expectOnlyReload(stored);
+    });
+
+    it('does so too when this tab saved a profile, which stores the user but no refresh token', async () => {
+        signIn(localStorage, 'user-2', 'theirs');
+        sessionStorage.setItem('therrUser', JSON.stringify({ id: 'user-1' }));
+        const stored = readRemembered();
+
+        await expect(sendRefused()).rejects.toBeTruthy();
+
+        expectOnlyReload(stored);
+    });
+
+    it('reloads instead of signing them out when a repeated request is refused', async () => {
+        signIn(localStorage, 'user-2', 'theirs');
+        const stored = readRemembered();
+        const request = build401();
+        (request.config as any).isRetry = true;
+
+        await expect(onResponseError(request)).rejects.toBeTruthy();
+
+        expectOnlyReload(stored);
+    });
+
+    it('drops a refresh they signed in during, and reloads', async () => {
+        signIn(localStorage, 'user-1', 'first');
+        sessionStorage.setItem('therrUser', JSON.stringify({ id: 'user-1' }));
+        let stored = '';
+        refreshToken.mockImplementation(() => {
+            signIn(localStorage, 'user-2', 'theirs');
+            stored = readRemembered();
+            return Promise.resolve(newTokens);
+        });
+
+        await expect(sendRefused()).rejects.toBeTruthy();
+
+        expect(reloadPage).toHaveBeenCalledTimes(1);
+        expect(store.dispatch).not.toHaveBeenCalled();
+        expect(readRemembered()).toBe(stored);
+    });
+
+    it('goes on as this person, and leaves the other login alone, in a tab with its own login', async () => {
+        signIn(sessionStorage, 'user-1', 'mine');
+        signIn(localStorage, 'user-2', 'theirs');
+        const stored = readRemembered();
+
+        await expect(sendRefused()).resolves.toMatchObject({ data: 'retried' });
+
+        expect(refreshToken.mock.calls[0][0]).toBe('mine');
+        expect(reloadPage).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(REFRESH_KEY)).toBe('rotated');
+        expect(readRemembered()).toBe(stored);
+    });
+
+    it('does not reload during a sign-in in this tab, which reaches storage before the page', async () => {
+        signIn(sessionStorage, 'user-2', 'theirs');
+        signIn(localStorage, 'user-2', 'theirs');
+
+        await expect(sendRefused()).rejects.toThrow('Another person signed in');
+
+        expect(reloadPage).not.toHaveBeenCalled();
+    });
+
+    it('remembers the refreshed login when nobody else changed it', async () => {
+        signIn(localStorage, 'user-1', 'first');
+
+        await expect(sendRefused()).resolves.toMatchObject({ data: 'retried' });
+
+        expect(localStorage.getItem(REFRESH_KEY)).toBe('rotated');
+        expect(sessionStorage.getItem(REFRESH_KEY)).toBe('rotated');
+    });
+
+    it('leaves the tokens of a password change in another tab, answered after this refresh', async () => {
+        signIn(sessionStorage, 'user-1', 'first');
+        signIn(localStorage, 'user-1', 'first');
+        refreshToken.mockImplementation(() => {
+            signIn(localStorage, 'user-1', 'adopted');
+            return Promise.resolve(newTokens);
+        });
+
+        await expect(sendRefused()).resolves.toMatchObject({ data: 'retried' });
+
+        expect(localStorage.getItem(REFRESH_KEY)).toBe('adopted');
+        expect(JSON.parse(localStorage.getItem('therrUser') as string).idToken).toBe('adopted-id-token');
+    });
+
+    it('recovers with those tokens when its own are refused', async () => {
+        signIn(sessionStorage, 'user-1', 'revoked');
+        signIn(localStorage, 'user-1', 'adopted');
+        refreshToken.mockRejectedValueOnce(refused);
+
+        await expect(sendRefused()).resolves.toMatchObject({ data: 'retried' });
+
+        expect(refreshToken.mock.calls.map(([token]) => token)).toEqual(['revoked', 'adopted']);
+        expect(sessionStorage.getItem(REFRESH_KEY)).toBe('rotated');
+        expect(localStorage.getItem(REFRESH_KEY)).toBe('rotated');
+        expect(store.dispatch).not.toHaveBeenCalledWith({ type: 'LOGOUT' });
+    });
+
+    it('never recovers with the tokens of someone else', async () => {
+        signIn(sessionStorage, 'user-1', 'revoked');
+        signIn(localStorage, 'user-2', 'theirs');
+        refreshToken.mockRejectedValue(refused);
+
+        await expect(sendRefused()).rejects.toBeTruthy();
+
+        expect(refreshToken).toHaveBeenCalledTimes(1);
     });
 });
