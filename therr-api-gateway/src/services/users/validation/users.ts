@@ -6,11 +6,25 @@ import {
 } from 'express-validator';
 import isValidSignupAge, { MINIMUM_SIGNUP_AGE } from 'therr-js-utilities/is-valid-signup-age';
 import { SELECTABLE_CONTENT_ALGORITHMS } from 'therr-js-utilities/content-ranking';
+import isMobilePhone from 'validator/lib/isMobilePhone';
+import canonicalizePhoneNumber from '../../phone/canonicalizePhoneNumber';
+
+/** What Apple sign-up stores in `phoneNumber` (users-service `createUserHelper`). Not a number. */
+const APPLE_SSO_PHONE_PLACEHOLDER = 'apple-sso';
+
+/**
+ * Accepts a phone number in any spelling the profile can hold. `main.users.phoneNumber` is stored
+ * in display format, and `isMobilePhone` rejects that spacing for most countries outside North
+ * America ('+447911123456' passes, '+44 7911 123456' does not), so it only sees the number
+ * without spaces. The parser covers what `isMobilePhone` has no rule for, such as Guatemala.
+ */
+const isStoredPhoneNumber = (value: any) => typeof value === 'string'
+    && (isMobilePhone(value.replace(/\s/g, ''), 'any') || !!canonicalizePhoneNumber(value));
 
 export const createUserValidation = [
     // checkFalsy: SSO/dashboard registration may omit phone by sending ''. A bare .optional()
     // only skips undefined/null, so '' would fail isMobilePhone and 400 the signup. See the
-    // same fix on updateUserValidation below.
+    // same handling on updateUserValidation below.
     body('phoneNumber').optional({ checkFalsy: true }).isMobilePhone('any'),
     body('email').exists().isEmail().normalizeEmail(),
     // TODO: RMOBILE-26: Centralize password requirements
@@ -109,26 +123,29 @@ export const resendVerificationValidation = [
 
 export const updateUserValidation = [
     param('id').exists().isUUID(4),
-    // checkFalsy so SSO users (whose stored email/phoneNumber is the empty string) can still
-    // update their profile. The deployed mobile app sends `email`/`phoneNumber` from
-    // user.details — Apple/Google SSO accounts persist these as '' — and a bare `.optional()`
-    // only skips undefined/null, so an empty string would fail isEmail/isMobilePhone and 400
-    // the entire update (regression for un-updatable app versions).
+    // Clients send the stored profile back on every save, so whatever `main.users` can hold has to
+    // pass here, or that person can never save again. That covers '' (SSO accounts, hence
+    // `checkFalsy`), null (a name nobody entered, or a column never set, hence `nullable` below:
+    // a bare `.optional()` only skips undefined) and the two phone spellings handled by
+    // `isStoredPhoneNumber`. users-service leaves a column alone when it receives null.
     body('email').optional({ checkFalsy: true }).isEmail().normalizeEmail(),
-    body('phoneNumber').optional({ checkFalsy: true }).isMobilePhone('any'),
-    body('userName').optional().isString().trim()
+    body('phoneNumber')
+        .customSanitizer((value) => (value === APPLE_SSO_PHONE_PLACEHOLDER ? undefined : value))
+        .optional({ checkFalsy: true })
+        .custom(isStoredPhoneNumber),
+    body('userName').optional({ nullable: true }).isString().trim()
         .isLength({ max: 50 }),
-    body('firstName').optional().isString().trim()
+    body('firstName').optional({ nullable: true }).isString().trim()
         .isLength({ max: 100 }),
-    body('lastName').optional().isString().trim()
+    body('lastName').optional({ nullable: true }).isString().trim()
         .isLength({ max: 100 }),
-    body('isBusinessAccount').optional().isBoolean(),
-    body('isCreatorAccount').optional().isBoolean(),
-    body('settingsEmailMarketing').optional().isBoolean(),
-    body('settingsEmailBusMarketing').optional().isBoolean(),
-    body('settingsIsProfilePublic').optional().isBoolean(),
-    body('settingsPushMarketing').optional().isBoolean(),
-    body('settingsPushBackground').optional().isBoolean(),
+    body('isBusinessAccount').optional({ nullable: true }).isBoolean(),
+    body('isCreatorAccount').optional({ nullable: true }).isBoolean(),
+    body('settingsEmailMarketing').optional({ nullable: true }).isBoolean(),
+    body('settingsEmailBusMarketing').optional({ nullable: true }).isBoolean(),
+    body('settingsIsProfilePublic').optional({ nullable: true }).isBoolean(),
+    body('settingsPushMarketing').optional({ nullable: true }).isBoolean(),
+    body('settingsPushBackground').optional({ nullable: true }).isBoolean(),
     // Validated against the *selectable* list, not the full ContentAlgorithms enum, so a
     // client cannot put itself onto an algorithm that has not been released yet (WANDER is
     // implemented but needs geo-aware map surfaces to be meaningful).
@@ -136,8 +153,8 @@ export const updateUserValidation = [
     // Unlike settingsThemeName — which is unvalidated here and only ever picks a stylesheet —
     // this value selects a ranking profile whose constants are interpolated into ORDER BY
     // expressions downstream. It is constrained at the edge rather than trusted.
-    body('settingsContentAlgorithm').optional().isIn(SELECTABLE_CONTENT_ALGORITHMS),
-    body('shouldSendPushNotification').optional().isBoolean(),
+    body('settingsContentAlgorithm').optional({ nullable: true }).isIn(SELECTABLE_CONTENT_ALGORITHMS),
+    body('shouldSendPushNotification').optional({ nullable: true }).isBoolean(),
 ];
 
 export const blockUserValidation = [
