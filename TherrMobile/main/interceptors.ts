@@ -9,7 +9,7 @@ import { CURRENT_BRAND_VARIATION } from './config/brandConfig';
 import REQUEST_PLATFORM from './constants/requestPlatform';
 import getConfig from './utilities/getConfig';
 import UsersActions from './redux/actions/UsersActions';
-import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
+import { messageHold, reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 import { isNonRefreshableAuthUrl } from './utilities/authRequestPaths';
 import { getAppCheckHeaders, needsAppCheckToken } from './utilities/appCheck';
 
@@ -227,6 +227,7 @@ const initInterceptors = (
     refreshSubscribers = [];
     logoutAttemptCount = 0;
     sessionStore = store;
+    messageHold.setRefreshToken(() => { refreshSessionTokens(store); });
 
     // Global axios config
     // Use fetch adapter instead of xhr — RN 0.80's XMLHttpRequest polyfill

@@ -31,9 +31,11 @@ jest.mock('../main/redux/actions/UsersActions', () => ({
 }));
 
 const mockReconnectSocketWithToken = jest.fn();
+const mockSetRefreshToken = jest.fn();
 jest.mock('../main/socket-io-middleware', () => ({
     socketIO: { disconnect: jest.fn() },
     reconnectSocketWithToken: (...args: any[]) => mockReconnectSocketWithToken(...args),
+    messageHold: { setRefreshToken: (...args: any[]) => mockSetRefreshToken(...args) },
 }));
 
 const mockRefreshToken = jest.fn();
@@ -553,6 +555,21 @@ describe('interceptors', () => {
             type: SocketClientActionTypes.UPDATE_USER,
             data: { details: { idToken: 'new-token' } },
         });
+    });
+
+    it('refreshes once and reopens the socket for chat messages that wait for a token (#3698)', async () => {
+        (SecureStorage.getItem as jest.Mock).mockImplementation((key: string) => Promise.resolve(
+            key === 'therrRefreshToken' ? 'refresh-1' : JSON.stringify({ id: 'user-1' })
+        ));
+        mockRefreshToken.mockReset().mockResolvedValueOnce({ data: { idToken: 'new-token', refreshToken: 'refresh-2' } });
+        const [refreshForMessage] = mockSetRefreshToken.mock.calls[0];
+
+        refreshForMessage();
+        refreshForMessage();
+        await flushAsync();
+
+        expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+        expect(mockReconnectSocketWithToken).toHaveBeenCalledTimes(1);
     });
 
     describe('App Check token', () => {
