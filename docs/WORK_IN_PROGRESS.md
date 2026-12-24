@@ -103,6 +103,10 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
       from the Journal. The photo shows on the post. Repeat with a public goal.
 
+## Details cache serves signed-out callers only (added 2026-12-24)
+
+- [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
+
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
 - [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.
