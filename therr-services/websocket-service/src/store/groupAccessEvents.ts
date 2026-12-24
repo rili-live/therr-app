@@ -1,21 +1,22 @@
 import Redis from 'ioredis';
-import { GROUP_ACCESS_ENDED_CHANNEL } from 'therr-js-utilities/constants';
+import { GROUP_ACCESS_ENDED_CHANNEL, USER_DELETED_CHANNEL } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
-import { removeUserFromRoom } from '../handlers/rooms';
+import { removeFromRoom } from '../handlers/rooms';
+import { disconnectRevokedSocket } from '../utilities/authenticate';
 
 /** Applies one message from users-service to this pod's sockets. A malformed one is logged and dropped. */
 export const handleGroupAccessEnded = (io, message: string) => {
     try {
         const event = JSON.parse(message);
-        const removed = event?.groupId && event?.userId
-            ? removeUserFromRoom(io.of('/').sockets.values(), event)
+        const removed = event?.groupId && (event.userId || Array.isArray(event.keepUserIds))
+            ? removeFromRoom(io.of('/').sockets.values(), event)
             : 0;
 
         if (removed) {
             logSpan({
                 level: 'info',
                 messageOrigin: 'SOCKET_IO_LOGS',
-                messages: `Took ${removed} socket(s) out of a group whose membership ended`,
+                messages: `Took ${removed} socket(s) out of a group they may no longer read`,
                 traceArgs: {
                     'sockets.removed': removed,
                     'group.id': event.groupId,
@@ -27,7 +28,7 @@ export const handleGroupAccessEnded = (io, message: string) => {
         logSpan({
             level: 'error',
             messageOrigin: 'SOCKET_IO_LOGS',
-            messages: ['Failed to apply the end of a group membership'],
+            messages: ['Failed to apply the end of access to a group'],
             traceArgs: {
                 'error.message': err?.message,
             },
@@ -36,7 +37,31 @@ export const handleGroupAccessEnded = (io, message: string) => {
 };
 
 /**
- * Listens for memberships that ended (#3682). Every pod receives every message and handles its own
+ * Disconnects this pod's sockets of an account that was deleted (#3684). The token itself stays valid
+ * until it expires, but the memberships are gone, so a new socket is refused every private group.
+ */
+export const handleUserDeleted = (io, message: string) => {
+    try {
+        const userId = JSON.parse(message)?.userId;
+        if (userId) {
+            [...io.of('/').sockets.values()]
+                .filter((socket) => socket.data?.verifiedUserId === userId)
+                .forEach((socket) => disconnectRevokedSocket(socket, 'Account deleted'));
+        }
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'SOCKET_IO_LOGS',
+            messages: ['Failed to disconnect the sockets of a deleted account'],
+            traceArgs: {
+                'error.message': err?.message,
+            },
+        });
+    }
+};
+
+/**
+ * Listens for people who lost access to a group, and for deleted accounts (#3682, #3684). Every pod receives every message and handles its own
  * sockets, so this needs no coordination between replicas.
  *
  * Uses its own connection, so the Socket.IO adapter's stays the adapter's alone. ioredis subscribes
@@ -55,8 +80,10 @@ const subscribeToGroupAccessEnded = (io) => {
     });
 
     client.on('error', logError);
-    client.on('message', (channel: string, message: string) => handleGroupAccessEnded(io, message));
-    client.subscribe(GROUP_ACCESS_ENDED_CHANNEL).catch(logError);
+    client.on('message', (channel: string, message: string) => (channel === USER_DELETED_CHANNEL
+        ? handleUserDeleted(io, message)
+        : handleGroupAccessEnded(io, message)));
+    client.subscribe(GROUP_ACCESS_ENDED_CHANNEL, USER_DELETED_CHANNEL).catch(logError);
 
     return client;
 };

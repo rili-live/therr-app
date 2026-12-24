@@ -116,7 +116,7 @@ const startExpressSocketIOServer = () => {
     // Disconnects sockets whose token was revoked since they last sent an action (#3379)
     startRevokedSocketSweep(io);
 
-    // Takes people out of a private group's live chat when their membership ends (#3682)
+    // Takes people out of a private group's live chat when they lose access to it (#3682, #3684)
     subscribeToGroupAccessEnded(io);
 
     io.of('/').adapter.on('error', (err) => {

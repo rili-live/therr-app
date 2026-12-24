@@ -95,6 +95,31 @@ const getGroupMembers = (req, res) => Store.userGroups.get({
     }))
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 
+/**
+ * Takes everyone who may no longer read a group out of its live chat, after messages-service made it
+ * private (#3684). The members, the people invited to it and the caller, its creator, stay: the same
+ * people `getForumAccess` in messages-service lets read it.
+ */
+const internalEndNonMemberAccess = (req, res) => {
+    const { userId } = parseHeaders(req.headers);
+    const { groupId } = req.body;
+
+    return Store.userGroups.get({
+        groupId,
+        status: GroupRequestStatuses.APPROVED,
+    }, {
+        returning: 'simple',
+        shouldIncludePending: true,
+    })
+        .then((members) => publishGroupAccessEnded({
+            brandVariation: getBrandContext(req.headers).brandVariation,
+            groupId,
+            keepUserIds: [...new Set<string>([userId, ...members.map((member) => member.userId)])],
+        }))
+        .then(() => res.status(202).send({}))
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
+};
+
 // WRITE
 const internalCreateUserGroups = (req, res) => {
     const {
@@ -526,6 +551,7 @@ export {
     getUserGroups,
     getGroupMembers,
     internalCreateUserGroups,
+    internalEndNonMemberAccess,
     createUserGroup,
     updateUserGroup,
     deleteUserGroup,

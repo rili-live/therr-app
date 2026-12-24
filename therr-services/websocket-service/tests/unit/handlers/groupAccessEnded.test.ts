@@ -1,8 +1,10 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
+import Redis from 'ioredis';
+import { GROUP_ACCESS_ENDED_CHANNEL, USER_DELETED_CHANNEL } from 'therr-js-utilities/constants';
 import * as restRequestModule from '../../../src/utilities/restRequest';
 import { joinRoom } from '../../../src/handlers/rooms';
-import { handleGroupAccessEnded } from '../../../src/store/groupAccessEvents';
+import subscribeToGroupAccessEnded, { handleGroupAccessEnded, handleUserDeleted } from '../../../src/store/groupAccessEvents';
 
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 
@@ -15,6 +17,7 @@ const buildSocket = () => {
         join: sinon.spy((room: string) => { rooms.add(room); }),
         leave: sinon.spy((room: string) => { rooms.delete(room); }),
         emit: sinon.spy(),
+        disconnect: sinon.spy(),
         broadcast: { to: sinon.stub().returns({ emit: sinon.spy() }) },
     } as any;
 };
@@ -28,8 +31,10 @@ const join = (socket: any, userId: string, roomId = 'group-1', brand = 'habits')
     { id: userId, userName: userId },
 );
 
+const buildIo = (sockets: any[]) => ({ of: () => ({ sockets: new Map(sockets.map((socket, index) => [`${index}`, socket])) }) });
+
 const end = (sockets: any[], event: any = { brandVariation: 'habits', groupId: 'group-1', userId: 'removed' }) => handleGroupAccessEnded(
-    { of: () => ({ sockets: new Map(sockets.map((socket, index) => [`${index}`, socket])) }) },
+    buildIo(sockets),
     typeof event === 'string' ? event : JSON.stringify(event),
 );
 
@@ -116,5 +121,92 @@ describe('a group membership that ended (#3682)', () => {
         ['not json', 'null', '{}'].forEach((message) => end([socket], message));
 
         expect(socket.rooms.size).to.equal(1);
+    });
+});
+
+describe('a public group made private (#3684)', () => {
+    const madePrivate = { brandVariation: 'habits', groupId: 'group-1', keepUserIds: ['author', 'member'] };
+
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('takes out everyone who is not on the list, in that room only', async () => {
+        sinon.stub(restRequestModule, 'default').resolves({ data: { id: 'msg-1' } } as any);
+        const [author, member, reader, otherBrand] = [buildSocket(), buildSocket(), buildSocket(), buildSocket()];
+        join(author, 'author');
+        join(member, 'member');
+        join(reader, 'reader');
+        join(reader, 'reader', 'group-2');
+        join(otherBrand, 'reader', 'group-1', 'therr');
+        await flush();
+
+        end([author, member, reader, otherBrand], madePrivate);
+
+        expect([...author.rooms]).to.deep.equal(['habits:FORUM:group-1']);
+        expect([...member.rooms]).to.deep.equal(['habits:FORUM:group-1']);
+        expect([...reader.rooms]).to.deep.equal(['habits:FORUM:group-2']);
+        expect([...otherBrand.rooms]).to.deep.equal(['therr:FORUM:group-1']);
+    });
+
+    it('cancels a join that was allowed while the group was still public', async () => {
+        let answer: any;
+        sinon.stub(restRequestModule, 'default').returns(new Promise((resolve, reject) => { answer = reject; }) as any);
+        const socket = buildSocket();
+        join(socket, 'reader');
+
+        end([socket], madePrivate);
+        answer({ response: { status: 403, data: { canRead: true } } });
+        await flush();
+
+        expect(socket.join.called).to.be.eq(false);
+    });
+});
+
+describe('a deleted account (#3684)', () => {
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('disconnects every socket of that person, and nobody else', () => {
+        const [phone, laptop, other, anonymous] = [buildSocket(), buildSocket(), buildSocket(), buildSocket()];
+        phone.data.verifiedUserId = 'deleted';
+        laptop.data.verifiedUserId = 'deleted';
+        other.data.verifiedUserId = 'member';
+
+        handleUserDeleted(buildIo([phone, laptop, other, anonymous]), JSON.stringify({ userId: 'deleted' }));
+
+        expect(phone.disconnect.calledOnceWithExactly(true)).to.be.eq(true);
+        expect(laptop.disconnect.calledOnceWithExactly(true)).to.be.eq(true);
+        expect(other.disconnect.called).to.be.eq(false);
+        expect(anonymous.disconnect.called).to.be.eq(false);
+    });
+
+    it('subscribes to both channels, and handles each message by its channel', async () => {
+        sinon.stub(restRequestModule, 'default').resolves({ data: { id: 'msg-1' } } as any);
+        sinon.stub(Redis.prototype, 'connect').resolves();
+        const subscribe = sinon.stub(Redis.prototype, 'subscribe').resolves(2 as any);
+        const socket = buildSocket();
+        socket.data.verifiedUserId = 'reader';
+        join(socket, 'reader');
+        await flush();
+
+        const client = subscribeToGroupAccessEnded(buildIo([socket]));
+        expect(subscribe.args[0]).to.deep.equal([GROUP_ACCESS_ENDED_CHANNEL, USER_DELETED_CHANNEL]);
+
+        client.emit('message', GROUP_ACCESS_ENDED_CHANNEL, JSON.stringify({ brandVariation: 'habits', groupId: 'group-1', userId: 'reader' }));
+        expect(socket.rooms.size).to.equal(0);
+        expect(socket.disconnect.called).to.be.eq(false);
+
+        client.emit('message', USER_DELETED_CHANNEL, JSON.stringify({ userId: 'reader' }));
+        expect(socket.disconnect.calledOnce).to.be.eq(true);
+    });
+
+    it('disconnects nobody for a malformed message', () => {
+        const socket = buildSocket();
+
+        ['not json', 'null', '{}'].forEach((message) => handleUserDeleted(buildIo([socket]), message));
+
+        expect(socket.disconnect.called).to.be.eq(false);
     });
 });

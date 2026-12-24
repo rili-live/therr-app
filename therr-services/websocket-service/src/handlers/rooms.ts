@@ -235,18 +235,23 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
 };
 
 /**
- * Takes every one of a person's sockets out of a group's room, after they left the group or an
- * admin removed them (#3682). Also cancels a join still waiting for its answer, which may have been
- * decided just before the membership ended.
+ * Takes every socket of the people who lost access out of a group's room: one person who left or was
+ * removed (`userId`, #3682), or everyone not in `keepUserIds` when the group was made private (#3684).
+ * Also cancels a join still waiting for its answer, which may have been decided just before.
  *
  * @returns how many sockets were in the room, or about to be
  */
-const removeUserFromRoom = (sockets: Iterable<socketio.Socket>, { brandVariation, groupId, userId }: IGroupAccessEndedEvent): number => {
+const removeFromRoom = (sockets: Iterable<socketio.Socket>, {
+    brandVariation, groupId, userId, keepUserIds,
+}: IGroupAccessEndedEvent): number => {
     const roomKey = getRoomKey(brandVariation, groupId);
+    const keep = keepUserIds && new Set(keepUserIds);
     let removed = 0;
 
     [...sockets].forEach((socket) => {
-        if (roomUserIds.get(socket) !== `${userId}`) {
+        const socketUserId = roomUserIds.get(socket);
+        const hasAccess = keep ? !!socketUserId && keep.has(socketUserId) : socketUserId !== `${userId}`;
+        if (hasAccess) {
             return;
         }
 
@@ -266,5 +271,5 @@ const removeUserFromRoom = (sockets: Iterable<socketio.Socket>, { brandVariation
 export {
     joinRoom,
     leaveRoom,
-    removeUserFromRoom,
+    removeFromRoom,
 };
