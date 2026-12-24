@@ -150,11 +150,10 @@ import MetricNames from './enums/MetricNames';
 import MetricValueTypes from './enums/MetricValueTypes';
 import * as Notifications from './enums/Notifications';
 import * as PushNotifications from './enums/PushNotifications';
+import { PasswordRegex, PasswordSymbolRegex } from './PasswordRules';
 import SocketClientActionTypes from './enums/SocketClientActionTypes';
 import SocketServerActionTypes from './enums/SocketServerActionTypes';
 import UserConnectionTypes from './enums/UserConnectionTypes';
-
-const PasswordRegex = /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*]).{8,}$/;
 
 // If you change these string values, be sure to update the relative enums
 // Enumers cannot be build from string concatenation so much be input manually
@@ -269,6 +268,7 @@ export {
     OAuthIntegrationProviders,
     PushNotifications,
     PasswordRegex,
+    PasswordSymbolRegex,
     PhoneAccountType,
     PHONE_ACCOUNT_TYPES,
     MAX_ACCOUNTS_PER_PHONE_BY_BRAND,
