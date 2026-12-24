@@ -13,7 +13,7 @@ import { isOfflineError } from 'therr-react/utilities/cacheHelpers';
 import store from './store';
 import * as globalConfig from '../../global-config';
 import UsersActions from './redux/actions/UsersActions';
-import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
+import { messageHold, reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
 // Tokens live for a day or more, so a socket refused again this soon has a problem that new tokens
@@ -61,8 +61,8 @@ const signOut = (navigate: NavigateFunction) => {
 /**
  * Trades the refresh token for new tokens, then gives them to the waiting requests and the socket.
  *
- * A failure signs the visitor out only when a request is waiting for the tokens. A refresh the socket
- * asked for has nobody waiting: the page may be public, or the gateway briefly down, and the next
+ * A failure signs the visitor out only when a request is waiting for the tokens, or a chat message when they
+ * are refused. Otherwise a refresh the socket asked for has nobody waiting: the page may be public, or the gateway briefly down, and the next
  * request that needs a login finds out for itself.
  */
 const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryDelays: number[] = []) => {
@@ -153,7 +153,11 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
             }
 
             const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
-            if (retryDelays.length && status !== 401 && status !== 403) {
+            const isRefused = status === 401 || status === 403;
+            if (isRefused && messageHold.isHolding()) {
+                // Someone is writing in a chat whose session is over. Without this, their messages vanish silently.
+                signOut(navigate);
+            } else if (retryDelays.length && !isRefused) {
                 setTimeout(() => {
                     const currentRefreshToken = readRefreshToken();
                     const isStillExpired = store.getState().user?.details?.idToken === expiredIdToken;
@@ -161,30 +165,38 @@ const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryD
                         refreshSession(currentRefreshToken, navigate, retryDelays.slice(1));
                     }
                 }, retryDelays[0]);
+            } else if (!isRefused) {
+                // Out of retries, but the session may be fine: let the socket ask again once it is back
+                lastSocketRefreshAt = 0;
             }
         });
 };
 
 /**
- * Refreshes the tokens when the server refuses the socket's (#3695). Someone with only a chat open may
- * send no request for hours, so waiting for one to find the expired token would leave the chat silent.
+ * Refreshes the tokens for the socket (#3695, #3698): the server refused it, or a chat message waits for a
+ * valid token. Someone with only a chat open may send no request for hours, so waiting for one to find the
+ * expired token would leave the chat silent.
  */
-const refreshWhenSocketIsRefused = (navigate: NavigateFunction) => {
+const refreshForSocket = (navigate: NavigateFunction) => {
+    const refreshToken = readRefreshToken();
+    if (isRefreshing || !refreshToken || Date.now() - lastSocketRefreshAt < MIN_MS_BETWEEN_SOCKET_REFRESHES) {
+        return;
+    }
+    lastSocketRefreshAt = Date.now();
+    refreshSession(refreshToken, navigate, SOCKET_REFRESH_RETRY_DELAYS_MS);
+};
+
+const refreshWhenSocketNeedsToken = (navigate: NavigateFunction) => {
     if (onSocketAction) {
         socketIO.off(SOCKET_MIDDLEWARE_ACTION, onSocketAction);
     }
     onSocketAction = (action) => {
-        if (action?.type !== SocketServerActionTypes.UNAUTHORIZED || isRefreshing) {
-            return;
+        if (action?.type === SocketServerActionTypes.UNAUTHORIZED) {
+            refreshForSocket(navigate);
         }
-        const refreshToken = readRefreshToken();
-        if (!refreshToken || Date.now() - lastSocketRefreshAt < MIN_MS_BETWEEN_SOCKET_REFRESHES) {
-            return;
-        }
-        lastSocketRefreshAt = Date.now();
-        refreshSession(refreshToken, navigate, SOCKET_REFRESH_RETRY_DELAYS_MS);
     };
     socketIO.on(SOCKET_MIDDLEWARE_ACTION, onSocketAction);
+    messageHold.setRefreshToken(() => refreshForSocket(navigate));
 };
 
 const initInterceptors = (
@@ -192,7 +204,7 @@ const initInterceptors = (
     baseUrl = globalConfig[process.env.NODE_ENV].baseApiGatewayRoute,
     timeout = _timeout,
 ) => {
-    refreshWhenSocketIsRefused(navigate);
+    refreshWhenSocketNeedsToken(navigate);
 
     // Global axios config
     axios.defaults.baseURL = baseUrl;
