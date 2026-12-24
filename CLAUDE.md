@@ -133,6 +133,8 @@ npm run build:changed    # rebuild only changed packages
 npm run lint:changed     # lint changed packages
 npm run test:changed     # test changed packages
 npm run locales:check    # locale dictionary parity across all packages
+npm run gateway-routes:check # does origin/main's gateway have every route the app calls? (before a mobile release)
+npm run test:gateway-routes  # unit tests for that check
 npm run test:lint-rules  # unit tests for the custom ESLint rules
 npm run test:bin-scripts # unit tests for decision logic in _bin gate scripts
 npm run test:harness     # unit tests for the Claude Code hooks and memory scripts
