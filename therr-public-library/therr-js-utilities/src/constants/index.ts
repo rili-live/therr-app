@@ -43,6 +43,8 @@ import {
 import {
     GROUP_ACCESS_ENDED_CHANNEL,
     IGroupAccessEndedEvent,
+    IUserDeletedEvent,
+    USER_DELETED_CHANNEL,
 } from './groupMembershipEvents';
 
 // Enums
@@ -299,4 +301,6 @@ export {
     hasValidStandardClaims,
     GROUP_ACCESS_ENDED_CHANNEL,
     IGroupAccessEndedEvent,
+    IUserDeletedEvent,
+    USER_DELETED_CHANNEL,
 };
