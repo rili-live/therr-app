@@ -1246,6 +1246,11 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-24, /work-plan #3666) **In the review of the next Therr release and the next Friends with Habits release,
+  check on a phone or simulator that these screens are current after you come back to them:** Achievements, My QR Codes,
+  Groups, Drops, My Drafts, and Journal in Friends with Habits. They now load once when they open instead of twice. Open
+  each one, change something on a screen it leads to (join a group, open a drop, delete a draft), and go back: the change
+  shows. In Drops, switch to "You Left" first, then do the same.
 - [ ] (2026-12-24, /work-plan, PR #3667) **In the review of the next Friends with Habits release, check on a phone or
   simulator that the dashboard is current after you come back to it.** It now loads once when it opens instead of twice.
   Open a habit, check in there and go back: the dashboard shows it as done. Do the same after opening the app from a push

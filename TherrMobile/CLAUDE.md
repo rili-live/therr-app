@@ -152,6 +152,7 @@ export default getCombinedReducers(socketIO, localReducers);
 ### Navigation
 
 React Navigation 6 with Stack Navigator. Routes defined in `main/routes/index.tsx` with `AccessLevels` guards. Fade transitions.
+- React Navigation fires `focus` for a screen's own mount. A screen that loads on mount and again when the user returns uses `utilities/addScreenReturnListener`, not a bare `focus` listener, or it sends every request twice on each open.
 
 ### Theming
 
