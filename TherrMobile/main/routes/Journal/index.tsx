@@ -16,6 +16,7 @@ import { IHabitsState, IJournalFeedItem, IUserHabit, IUserState } from 'therr-re
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { HabitsListLoader } from '../../components/Habits';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import { showToast } from '../../utilities/toasts';
@@ -134,9 +135,9 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
         // The zone because the dashboard reads the same list, rest days included.
         this.props.getUserHabits('active', getDeviceTimeZone() || undefined).catch(() => null);
 
-        // Re-fetch on focus: check-ins and achievements are created on other
+        // Re-fetch on return: check-ins and achievements are created on other
         // screens, so a stale journal is the default without this.
-        this.unsubscribeFocus = navigation.addListener('focus', () => {
+        this.unsubscribeFocus = addScreenReturnListener(navigation, () => {
             this.loadFeed();
         });
     }
@@ -206,7 +207,7 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
      * category, hashtags and image, and lands in every feed that reads thoughts.
      *
      * `returnToRoute` sends the user back here after posting instead of to the
-     * profile, and the screen's `focus` listener refetches on arrival.
+     * profile, and the screen's return listener refetches on arrival.
      */
     handleCreateGoal = () => {
         const { navigation } = this.props;
