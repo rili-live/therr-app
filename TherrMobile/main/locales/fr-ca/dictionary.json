@@ -38,6 +38,7 @@
     "edit": "Modifier"
   },
   "alertTitles": {
+    "connectRequestFailed": "Demande non envoyée",
     "activityCreated": "Activité créée",
     "backgroundLocation": "Autoriser un accès limité à la localisation en arrière-plan?",
     "backgroundLocationNotification": "Recherche d'offres locales correspondant à vos habitudes",
@@ -88,6 +89,7 @@
     "repostSuccess": "Republié"
   },
   "alertMessages": {
+    "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
     "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
     "backgroundLocation": "Pour gagner des récompenses et des rabais locaux, veuillez activer la permission « Autoriser en tout temps »",
     "codeSent": "Vérifiez votre téléphone pour un nouveau code de vérification.",

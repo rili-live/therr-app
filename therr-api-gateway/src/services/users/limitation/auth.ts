@@ -62,7 +62,9 @@ const resendVerificationLimiter = buildRateLimiter(resendVerificationLimitReache
 const refreshTokenLimiter = buildRateLimiter(refreshTokenLimitReachedMessage, 30, 5); // 30 requests per 5 minutes
 const feedbackAttemptLimiter = buildRateLimiter(feedbackLimitReachedMessage);
 const rewardRequestAttemptLimiter = buildRateLimiter(rewardRequestLimitReachedMessage, 1, 3);
-const userConnectionLimiter = buildRateLimiter(userConnectionLimitReachedMessage, 10, 60); // 10 requests per hour (60 minutes)
+// The people list has a Connect button per row, so a new user adding friends sends many in a minute.
+// Keyed by user: by IP, people sharing a mobile carrier's address would share one allowance.
+const userConnectionLimiter = buildRateLimiter(userConnectionLimitReachedMessage, 30, 60, getUserOrIpKey); // 30 per hour per user
 // The contact list has an Invite button per row, so one person sends several of these in a row.
 const multiInviteLimiter = buildRateLimiter(multiInviteLimitReachedMessage, 5, 5); // 5 requests per 5 minutes
 // Contact lookup (#3632). The app sends one request per 500 contacts, all at once, for up to 10,000
