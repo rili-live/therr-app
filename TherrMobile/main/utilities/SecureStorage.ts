@@ -37,13 +37,26 @@ const getSecureWriteOptions = () => {
     return options;
 };
 
+const REFRESH_TOKEN_KEY = 'therrRefreshToken';
+let refreshTokenVersion = 0;
+
 const SecureStorage = {
+    /**
+     * Goes up whenever the refresh token is stored or removed: a sign-in, a logout, a password change.
+     * It changes when the call is made, not when the Keychain is done, so work that waited for something
+     * can tell whether the session it started in has ended, without reading the Keychain (#3701).
+     */
+    getRefreshTokenVersion: () => refreshTokenVersion,
+
     setItem: async (key: string, value: string): Promise<void> => {
         // Never persist an empty/undefined secret over a (possibly valid)
         // existing one — that would strand the session. Callers must explicitly
         // clear via removeItem/multiRemove instead.
         if (SECURE_KEYS.includes(key) && (value === undefined || value === null || value === '')) {
             return;
+        }
+        if (key === REFRESH_TOKEN_KEY) {
+            refreshTokenVersion += 1;
         }
         if (Keychain && SECURE_KEYS.includes(key)) {
             try {
@@ -85,6 +98,9 @@ const SecureStorage = {
     },
 
     removeItem: async (key: string): Promise<void> => {
+        if (key === REFRESH_TOKEN_KEY) {
+            refreshTokenVersion += 1;
+        }
         if (Keychain && SECURE_KEYS.includes(key)) {
             try {
                 await Keychain.resetInternetCredentials({ server: key });
@@ -98,6 +114,9 @@ const SecureStorage = {
     },
 
     multiRemove: async (keys: string[]): Promise<void> => {
+        if (keys.includes(REFRESH_TOKEN_KEY)) {
+            refreshTokenVersion += 1;
+        }
         const secureKeys = keys.filter((k) => SECURE_KEYS.includes(k));
 
         if (Keychain && secureKeys.length > 0) {

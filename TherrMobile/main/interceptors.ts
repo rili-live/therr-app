@@ -88,9 +88,38 @@ const handleLogout = (store) => {
     }
 };
 
+/**
+ * Takes back tokens that were being written when the session ended. The Keychain gives no promise about
+ * the order of overlapping calls, so they may have landed after a logout cleared it.
+ */
+const removeStoredTokens = async (idToken: string, refreshToken: string) => {
+    if (await SecureStorage.getItem('therrRefreshToken') === refreshToken) {
+        await SecureStorage.removeItem('therrRefreshToken');
+    }
+    // A password change replaces the tokens but the person stays signed in: `therrUser` must keep a token,
+    // even an old one, or the app opens signed out the next time it starts.
+    if (await SecureStorage.getItem('therrRefreshToken')) {
+        return;
+    }
+    const userDetails = JSON.parse(await SecureStorage.getItem('therrUser') || '{}');
+    if (userDetails.idToken === idToken) {
+        // What a logout leaves behind
+        await SecureStorage.setItem('therrUser', JSON.stringify({ id: userDetails.id }));
+    }
+};
+
 // `hasRetriedWithNewerToken` caps the stored-token re-read below at one extra attempt per refresh.
 const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
     let usedRefreshToken: string | null = null;
+    // A logout, a sign-in or a password change ends the session this refresh is for. Its answer must then
+    // be dropped: storing it would bring that session back (#3701).
+    let sessionVersion = SecureStorage.getRefreshTokenVersion();
+    const hasSessionEnded = () => SecureStorage.getRefreshTokenVersion() !== sessionVersion;
+    const dropRefresh = () => {
+        isRefreshing = false;
+        refreshRetryCount = 0;
+        onRefreshFailed(new Error('The session ended during the token refresh'));
+    };
 
     SecureStorage.getItem('therrRefreshToken')
         .then((refreshToken) => {
@@ -116,12 +145,29 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
                 throw new Error('Refresh response missing tokens');
             }
 
-            // Update stored tokens
             const userDetailsStr = await SecureStorage.getItem('therrUser');
+
+            if (hasSessionEnded()) {
+                dropRefresh();
+                return;
+            }
+
+            // Update stored tokens
             const userDetails = JSON.parse(userDetailsStr || '{}');
             userDetails.idToken = newIdToken;
-            await SecureStorage.setItem('therrUser', JSON.stringify(userDetails));
-            await SecureStorage.setItem('therrRefreshToken', newRefreshToken);
+            const writes = [
+                SecureStorage.setItem('therrUser', JSON.stringify(userDetails)),
+                SecureStorage.setItem('therrRefreshToken', newRefreshToken),
+            ];
+            sessionVersion = SecureStorage.getRefreshTokenVersion(); // our own write is not the end of the session
+            await Promise.all(writes);
+
+            if (hasSessionEnded()) {
+                // Released first: a failing Keychain must not leave the requests waiting
+                dropRefresh();
+                await removeStoredTokens(newIdToken, newRefreshToken).catch(() => {});
+                return;
+            }
 
             // Update Redux state so the request interceptor applies the NEW token
             // to the retried (and all subsequent) requests. This MUST use the
@@ -165,6 +211,12 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
                     attemptRefresh(store, true);
                     return;
                 }
+            }
+
+            if (isAuthFailure(refreshErr) && hasSessionEnded()) {
+                // The refusal is about a session that is already over. Logging out now could end the one after it.
+                dropRefresh();
+                return;
             }
 
             if (isAuthFailure(refreshErr)) {
