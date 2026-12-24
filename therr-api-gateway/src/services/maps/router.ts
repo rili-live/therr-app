@@ -50,6 +50,21 @@ import { createActivityValidations } from './validation/activities';
 
 const mapsServiceRouter = express.Router();
 
+/**
+ * Moment, event and space details depend on who asks: maps-service refuses or trims private ones,
+ * and adds the caller's own reaction. The cache holds one copy per area, so only signed-out callers,
+ * who all get the same answer, may read it or fill it.
+ */
+const getSharedAreaDetails = (areaType: 'moments' | 'events' | 'spaces', areaId: string, req) => (req['x-userid']
+    ? Promise.resolve(undefined)
+    : CacheStore.mapsService.getAreaDetails(areaType, areaId));
+
+const setSharedAreaDetails = (areaType: 'moments' | 'events' | 'spaces') => (response, reqBody, req) => {
+    if (!req['x-userid'] && reqBody.withMedia && reqBody.withUser) {
+        CacheStore.mapsService.setAreaDetails(areaType, response);
+    }
+};
+
 // Media
 mapsServiceRouter.post('/media/signed-urls', validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMapsServiceRoute}`,
@@ -87,7 +102,7 @@ mapsServiceRouter.put('/events/:eventId', updateAreaValidation, validate, async 
 }));
 
 mapsServiceRouter.post('/events/:eventId/details', authenticateOptional, getEventDetailsValidation, validate, async (req, res, next) => {
-    const eventDetails = await CacheStore.mapsService.getAreaDetails('events', req.params.eventId);
+    const eventDetails = await getSharedAreaDetails('events', req.params.eventId, req);
 
     if (eventDetails) {
         return res.status(200).send({ ...eventDetails, cached: true });
@@ -101,11 +116,7 @@ mapsServiceRouter.post('/events/:eventId/details', authenticateOptional, getEven
 }, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMapsServiceRoute}`,
     method: 'post',
-}, (response, reqBody) => {
-    if (reqBody.withMedia && reqBody.withUser) {
-        return CacheStore.mapsService.setAreaDetails('events', response);
-    }
-}));
+}, setSharedAreaDetails('events')));
 
 mapsServiceRouter.post('/events/search', authenticateOptional, searchAreasValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMapsServiceRoute}`,
@@ -178,7 +189,7 @@ mapsServiceRouter.get('/moments/integrated/:userId', validate, handleServiceRequ
 }));
 
 mapsServiceRouter.post('/moments/:momentId/details', authenticateOptional, getMomentDetailsValidation, validate, async (req, res, next) => {
-    const momentDetails = await CacheStore.mapsService.getAreaDetails('moments', req.params.momentId);
+    const momentDetails = await getSharedAreaDetails('moments', req.params.momentId, req);
 
     if (momentDetails) {
         return res.status(200).send({ ...momentDetails, cached: true });
@@ -188,11 +199,7 @@ mapsServiceRouter.post('/moments/:momentId/details', authenticateOptional, getMo
 }, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMapsServiceRoute}`,
     method: 'post',
-}, (response, reqBody) => {
-    if (reqBody.withMedia && reqBody.withUser) {
-        return CacheStore.mapsService.setAreaDetails('moments', response);
-    }
-}));
+}, setSharedAreaDetails('moments')));
 
 mapsServiceRouter.post('/moments/search', authenticateOptional, searchAreasValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMapsServiceRoute}`,
@@ -326,7 +333,7 @@ mapsServiceRouter.get(
 );
 
 mapsServiceRouter.post('/spaces/:spaceId/details', authenticateOptional, getSpaceDetailsValidation, validate, async (req, res, next) => {
-    const spaceDetails = await CacheStore.mapsService.getAreaDetails('spaces', req.params.spaceId);
+    const spaceDetails = await getSharedAreaDetails('spaces', req.params.spaceId, req);
 
     if (spaceDetails) {
         return res.status(200).send({ ...spaceDetails, cached: true });
@@ -336,11 +343,7 @@ mapsServiceRouter.post('/spaces/:spaceId/details', authenticateOptional, getSpac
 }, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseMapsServiceRoute}`,
     method: 'post',
-}, (response, reqBody) => {
-    if (reqBody.withMedia && reqBody.withUser) {
-        return CacheStore.mapsService.setAreaDetails('spaces', response);
-    }
-}));
+}, setSharedAreaDetails('spaces')));
 
 // Public version of search
 mapsServiceRouter.post('/spaces/list', searchAreasValidation, validate, handleServiceRequest({
