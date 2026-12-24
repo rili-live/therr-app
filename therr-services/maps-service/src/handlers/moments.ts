@@ -1174,10 +1174,10 @@ const searchMyMoments: RequestHandler = async (req: any, res: any) => {
     const requirements: any = {
         fromUserId: userId,
     };
-    if (query.includes('drafts-only')) {
+    if (query?.includes('drafts-only')) {
         requirements.isDraft = true;
     }
-    if (query.includes('public-only')) {
+    if (query?.includes('public-only')) {
         requirements.isPublic = true;
     }
     const searchPromise = Store.moments.searchMyMoments(

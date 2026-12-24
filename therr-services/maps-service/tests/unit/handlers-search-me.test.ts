@@ -1,8 +1,8 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import Store from '../../src/store';
-import { searchEvents } from '../../src/handlers/events';
-import { searchMoments } from '../../src/handlers/moments';
+import { searchEvents, searchMyEvents } from '../../src/handlers/events';
+import { searchMoments, searchMyMoments } from '../../src/handlers/moments';
 import { searchSpaces } from '../../src/handlers/spaces';
 
 const buildMockRes = () => {
@@ -72,6 +72,46 @@ describe('searching my own items (query=me)', () => {
 
             expect(storeStub.calledOnce).to.equal(true);
             expect(res.status.args[0][0]).to.equal(200);
+        });
+    });
+});
+
+// The app's My QR Codes screen sends no `query`. That threw inside the async handler, and
+// maps-service exits on an unhandled rejection.
+describe('listing my own items (/search/me)', () => {
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    const myCases: [string, any, () => sinon.SinonStub][] = [
+        ['searchMyMoments', searchMyMoments, () => sinon.stub(Store.moments, 'searchMyMoments').resolves({ moments: [], media: {} } as any)],
+        ['searchMyEvents', searchMyEvents, () => sinon.stub(Store.events, 'searchMyEvents').resolves({ events: [], media: {} } as any)],
+    ];
+
+    const buildMyReq = (query?: string): any => ({
+        headers: { 'x-userid': 'user-1' },
+        query: { itemsPerPage: '50', pageNumber: '1', ...(query ? { query } : {}) },
+        body: {},
+    });
+
+    myCases.forEach(([name, handler, stubStore]) => {
+        it(`${name} lists everything the user owns when no query is sent`, async () => {
+            const storeStub = stubStore();
+            const res = buildMockRes();
+
+            await handler(buildMyReq(), res);
+
+            expect(storeStub.args[0][2]).to.deep.equal({ fromUserId: 'user-1' });
+            expect(res.status.args[0][0]).to.equal(200);
+        });
+
+        it(`${name} still filters to drafts`, async () => {
+            const storeStub = stubStore();
+            const res = buildMockRes();
+
+            await handler(buildMyReq('drafts-only'), res);
+
+            expect(storeStub.args[0][2]).to.deep.equal({ fromUserId: 'user-1', isDraft: true });
         });
     });
 });
