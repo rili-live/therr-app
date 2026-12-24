@@ -21,6 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import hbs from 'hbs';
 import { ErrorCodes } from 'therr-js-utilities/constants';
+import isValidPassword from 'therr-js-utilities/is-valid-password';
 import { buildHabitsAuthViewContext } from '../utilities/habitsAuth';
 import { HabitsLandingLocale } from '../utilities/habitsLanding';
 
@@ -62,8 +63,8 @@ const fillForm = (overrides: Record<string, string | boolean> = {}) => {
         (document.getElementById(id) as HTMLInputElement).value = value;
     };
     set('email', (overrides.email as string) ?? 'streakqueen@example.com');
-    set('password', (overrides.password as string) ?? 'correct-horse-battery');
-    set('repeat_password', (overrides.repeatPassword as string) ?? (overrides.password as string) ?? 'correct-horse-battery');
+    set('password', (overrides.password as string) ?? 'Correct-horse-battery1!');
+    set('repeat_password', (overrides.repeatPassword as string) ?? (overrides.password as string) ?? 'Correct-horse-battery1!');
     set('birthdate', (overrides.birthdate as string) ?? '1990-04-01');
     set('sweety_pie', (overrides.website as string) ?? '');
     (document.getElementById('agree') as HTMLInputElement).checked = overrides.agree !== false;
@@ -288,6 +289,52 @@ describe('habits register page', () => {
 
             expect(fetchMock).not.toHaveBeenCalled();
             expect(document.getElementById('signup-error')?.hasAttribute('hidden')).toBe(false);
+        });
+
+        // The page once asked only for 8 characters, so people were refused by the server with
+        // "Password is Invalid" and no way to tell why.
+        it.each([
+            'Abcdef1!',
+            'abcdefg1!',
+            'ABCDEFG1!',
+            'Abcdefgh!',
+            'Abcdefg12',
+            'Abcde1!',
+            // The shape Safari suggests when the page gives it no rules.
+            'tyqmax-3sepXe-nobxyw',
+        ])('accepts %s exactly when the server does', async (password) => {
+            mountAndRun();
+            fillForm({ password });
+            submit();
+            await flushPromises();
+
+            expect(fetchMock.mock.calls.length === 1).toBe(isValidPassword(password));
+        });
+
+        it.each<[HabitsLandingLocale, string]>([
+            ['en-us', 'an uppercase letter, a number'],
+            ['es', 'una letra mayúscula, un número'],
+            ['fr-ca', 'une lettre majuscule, un chiffre'],
+        ])('states the whole password rule before and after a refusal (%s)', async (locale, rule) => {
+            mountAndRun(locale);
+            expect(document.getElementById('password-hint')?.textContent).toContain(rule);
+            expect(document.getElementById('password-hint')?.textContent).toContain('! @ # $ % ^ & *');
+
+            fillForm({ password: 'longenoughbutplain' });
+            submit();
+            await flushPromises();
+
+            expect(document.getElementById('signup-error')?.textContent).toContain(rule);
+        });
+
+        it('brings the error into view, because it sits above a form taller than a phone', async () => {
+            mountAndRun();
+            const scrollIntoView = jest.fn();
+            (document.getElementById('signup-error') as HTMLElement).scrollIntoView = scrollIntoView;
+            fillForm({ password: 'short' });
+            submit();
+
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
         });
 
         it('refuses an under-13 birthdate', async () => {
