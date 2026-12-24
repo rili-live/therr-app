@@ -15,6 +15,12 @@
             "duplicatePost": "Duplicate posts are not allowed",
             "duplicateRepost": "You already reposted this"
         },
+        "userGroups": {
+            "cannotRejoin": "You can't rejoin this group",
+            "invalidUpdate": "That group membership change isn't valid",
+            "notFound": "We couldn't find that group membership",
+            "notPermitted": "You don't have permission to change this group membership"
+        },
         "challenges": {
             "alreadyRunning": "You're already in a challenge on this habit. Share that one instead.",
             "creatorCannotLeave": "You started this challenge, so you can't leave it. You can end it instead.",
