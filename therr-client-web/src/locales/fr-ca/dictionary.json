@@ -615,6 +615,7 @@
       "failedMessageExpired": "Échec de la vérification de votre courriel. Le code de vérification a expiré.",
       "failedMessageAlreadyVerified": "Votre courriel est déjà vérifié. Connectez-vous pour continuer.",
       "failedMessageVerificationResent": "Un nouveau code de vérification a été envoyé à {email}.",
+      "failedMessageResend": "Nous n'avons pas pu envoyer le courriel. Veuillez réessayer dans quelques minutes.",
       "failedMessageUserNotFound": "Aucun utilisateur trouvé. Essayez un autre courriel ou créez un compte pour continuer.",
       "labels": {
         "email": "Courriel"
@@ -776,7 +777,7 @@
       "updateProfileError": "Échec de la mise à jour du profil. Veuillez réessayer.",
       "verifyPhoneError": "Échec de l'envoi du code de vérification. Veuillez réessayer.",
       "authError": "Votre session a expiré. Veuillez vous reconnecter.",
-      "phoneRegionNotSupportedError": "La vérification par SMS n'est pas disponible pour votre région. Veuillez utiliser un autre numéro de téléphone.",
+      "phoneRegionNotSupportedError": "Nous ne pouvons pas envoyer de texto vers le pays de ce numéro. Veuillez utiliser un autre numéro de téléphone.",
       "phoneNumberAlreadyInUseError": "Ce numéro de téléphone est déjà utilisé pour ce type de compte",
       "tooManyAccounts": "Les utilisateurs sont limités à un seul compte de chaque type (personnel, créateur, entreprise)",
       "invalidRegion": "Région invalide",
@@ -803,7 +804,7 @@
       "authError": "Votre session a expiré. Veuillez vous reconnecter.",
       "invalidCode": "Le code est invalide ou expiré. Réessayez ou demandez-en un autre.",
       "phoneNumberAlreadyInUseError": "Ce numéro de téléphone est déjà utilisé pour ce type de compte",
-      "phoneRegionNotSupportedError": "La vérification par SMS n'est pas offerte dans votre région. Veuillez utiliser un autre numéro de téléphone."
+      "phoneRegionNotSupportedError": "Nous ne pouvons pas envoyer de texto vers le pays de ce numéro. Veuillez utiliser un autre numéro de téléphone."
     },
     "login": {
       "pageTitle": "Connexion",

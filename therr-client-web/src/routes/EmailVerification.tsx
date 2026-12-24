@@ -144,11 +144,9 @@ export class EmailVerificationComponent extends React.Component<IEmailVerificati
                             successMessage: this.props.translate('pages.emailVerification.failedMessageAlreadyVerified'),
                         },
                     });
-                }
-
-                if (error.message === 'User not found') {
+                } else {
                     this.setState({
-                        errorReason: 'UserNotFound',
+                        errorReason: error.message === 'User not found' ? 'UserNotFound' : 'ResendFailed',
                     });
                 }
             });
@@ -191,10 +189,15 @@ export class EmailVerificationComponent extends React.Component<IEmailVerificati
                                 && <Alert color="red" variant="light">{this.props.translate('pages.emailVerification.failedMessageUserNotFound')}</Alert>
                             }
                             {
+                                verificationStatus === 'failed' && errorReason === 'ResendFailed'
+                                && <Alert color="red" variant="light">{this.props.translate('pages.emailVerification.failedMessageResend')}</Alert>
+                            }
+                            {
                                 verificationStatus === 'failed'
                                 && errorReason !== 'AlreadyVerified'
                                 && errorReason !== 'TokenExpired'
                                 && errorReason !== 'UserNotFound'
+                                && errorReason !== 'ResendFailed'
                                 && <Alert color="red" variant="light">{this.props.translate('pages.emailVerification.failedMessage')}</Alert>
                             }
                             <div className="text-center">

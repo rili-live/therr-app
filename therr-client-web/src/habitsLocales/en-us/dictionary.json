@@ -425,7 +425,7 @@
       "doneHint": "You can head back to the app. The change takes effect the next time you open it.",
       "errorPhone": "Enter a valid phone number, including the country code.",
       "errorInUse": "That phone number is already in use for this account type.",
-      "errorRegion": "SMS verification is not available for your region. Try a different number.",
+      "errorRegion": "We can't send a text to this number's country. Try a different number.",
       "errorTooMany": "Too many codes requested. Try again later.",
       "errorSend": "We could not send the code. Try again in a moment.",
       "errorSession": "Your session expired. Sign in again to continue.",

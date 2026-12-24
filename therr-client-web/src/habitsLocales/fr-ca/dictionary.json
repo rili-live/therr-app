@@ -425,7 +425,7 @@
       "doneHint": "Tu peux retourner à l'appli. Le changement s'appliquera à la prochaine ouverture.",
       "errorPhone": "Entre un numéro de téléphone valide, avec l'indicatif du pays.",
       "errorInUse": "Ce numéro de téléphone est déjà utilisé pour ce type de compte.",
-      "errorRegion": "La vérification par texto n'est pas offerte dans ta région. Essaie un autre numéro.",
+      "errorRegion": "On ne peut pas envoyer de texto vers le pays de ce numéro. Essaie un autre numéro.",
       "errorTooMany": "Trop de codes demandés. Réessaie plus tard.",
       "errorSend": "Impossible d'envoyer le code. Réessaie dans un instant.",
       "errorSession": "Ta session a expiré. Reconnecte-toi pour continuer.",
