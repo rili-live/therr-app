@@ -213,14 +213,17 @@
             </div>
 
             <form class="signup-form" id="signup-form" novalidate>
-                <div class="alert alert--error" id="signup-error" hidden></div>
+                <div class="alert alert--error" id="signup-error" role="alert" hidden></div>
 
                 <label for="email">{{t.email}}</label>
                 <input id="email" type="email" name="email" autocomplete="email" required>
 
                 <label for="password">{{t.password}}</label>
-                <input id="password" type="password" name="password" autocomplete="new-password" required>
-                <p class="field-hint">{{t.passwordHint}}</p>
+                {{! passwordrules: Safari's suggested passwords only use hyphens, which the server refuses. }}
+                <input id="password" type="password" name="password" autocomplete="new-password" required
+                    aria-describedby="password-hint"
+                    passwordrules="minlength: 8; required: lower; required: upper; required: digit; required: [!@#$%^&*];">
+                <p class="field-hint" id="password-hint">{{t.passwordHint}}</p>
 
                 <label for="repeat_password">{{t.repeatPassword}}</label>
                 <input id="repeat_password" type="password" name="repeatPassword" autocomplete="new-password" required>
@@ -329,6 +332,9 @@
             function showError(msg) {
                 errorBox.textContent = msg;
                 errorBox.hidden = false;
+                // The box is above the form and the button below it, so on a phone the message is
+                // off-screen when the button is tapped.
+                if (errorBox.scrollIntoView) { errorBox.scrollIntoView({ block: 'center' }); }
             }
 
             function clearError() {
@@ -368,6 +374,14 @@
                 return dob <= cutoff;
             }
 
+            // Mirrors therr-js-utilities/is-valid-password, which the server enforces.
+            function isStrongEnough(value) {
+                return value.length >= 8
+                    && /[0-9]/.test(value)
+                    && /[A-Z]/.test(value)
+                    && /[!@#$%^&*]/.test(value);
+            }
+
             form.addEventListener('submit', function (e) {
                 e.preventDefault();
                 clearError();
@@ -379,8 +393,8 @@
                     showError(COPY.errorMissing);
                     return;
                 }
-                if (password.length < 8) {
-                    showError(COPY.errorPasswordLength);
+                if (!isStrongEnough(password)) {
+                    showError(COPY.errorPasswordRules);
                     return;
                 }
                 if (password !== repeatInput.value) {

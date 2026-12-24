@@ -2425,6 +2425,11 @@ backend change needed — it refuses to treat Play's own
   events and moments. `curl -s -o /dev/null -w '%{http_code}' -X POST 'https://api.therr.com/v1/maps-service/moments/search/me?query=drafts-only&itemsPerPage=1&pageNumber=1'`
   should print 401.
 
+- [ ] (2026-12-23, /work-plan) **A week after client-web deploys the sign-up password rules, count the refusals in
+  Honeycomb.** `users-service` spans with `error.message = invalid-password`: 25 in the 14 days to 2026-12-23, all from
+  habits.therr.com/register, on 9 of about 10 connections that tried to sign up. It should be close to zero, because the
+  page now checks the whole rule before sending. Then open the page on an iPhone and take Safari's suggested password:
+  it should be accepted.
 <!-- skill-followups:end -->
 
 ---
