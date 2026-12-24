@@ -107,6 +107,11 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
 
+## Joining groups (added 2026-12-24)
+
+- [ ] (2026-12-24) After api-gateway deploys: join four groups in a row from Discover in the Therr app. The fourth join succeeds (it used to be refused until the next day). Installed apps get this without an update.
+- [ ] (2026-12-24) **For the reviewer of the next Therr app release (`/quality-peer-review`, `/quality-peer-review-niche`): the changed Join button has unit tests only and has not been seen on a screen.** Before approving, on a simulator or phone: tap Join on a Discover row and check that the button stops spinning and the row shows as joined. Then turn on airplane mode, tap Join on another row, and check that a "Couldn't Join Group" message shows and Join can be tapped again. Repeat the airplane-mode join from the menu inside a group.
+
 ## Invites from private profiles (added 2026-12-24)
 
 - [ ] (2026-12-24) After client-web deploys: set a test account's profile to private, then open `https://habits.therr.com/invite/<user>` and `https://habits.therr.com/u/<user>` signed out, on a phone-width screen. The invite headline names the username. The profile page says it is private and its "Make a pact" link opens that invite.
