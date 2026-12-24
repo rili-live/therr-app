@@ -175,7 +175,7 @@ const createForum = async (req, res) => {
         doesExpire: req.body.doesExpire || true,
         // Store-review / QA accounts' forums stay out of public discovery; the test account
         // cleanup worker purges them (DELETE /test-account-content).
-        isPublic: isTestAccount(req.headers) ? false : (req.body.isPublic || true),
+        isPublic: isTestAccount(req.headers) ? false : (req.body.isPublic ?? true),
         media: JSON.stringify(media),
         city: req.body.city,
         region: req.body.region,
