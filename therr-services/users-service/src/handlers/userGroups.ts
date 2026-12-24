@@ -1,6 +1,6 @@
 // import { RequestHandler } from 'express';
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
-import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
+import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import {
     ErrorCodes,
     GroupMemberRoles,
@@ -14,6 +14,7 @@ import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import * as globalConfig from '../../../../global-config';
 import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
+import publishGroupAccessEnded from '../store/publishGroupAccessEnded';
 import { resolveDeviceTokensForBrand } from '../utilities/sendEmailAndOrPushNotification';
 
 // READ
@@ -184,7 +185,7 @@ const internalCreateUserGroups = (req, res) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 };
 
-const fetchGroup = (headers: any, groupId: string) => {
+const fetchGroup = (headers: any, groupId: string, timeout?: number) => {
     const { locale, userId, whiteLabelOrigin } = parseHeaders(headers);
 
     return internalRestRequest({
@@ -197,7 +198,23 @@ const fetchGroup = (headers: any, groupId: string) => {
             'x-userid': userId,
             'x-therr-origin-host': whiteLabelOrigin,
         },
+        ...(timeout ? { timeout } : {}),
     }).then((response) => response.data);
+};
+
+const GROUP_LOOKUP_TIMEOUT_MS = 3000;
+
+/**
+ * Takes someone whose membership ended out of the group's live chat (#3682). A public group is
+ * left alone, because anyone may read it. When the lookup fails the group is treated as private.
+ * Never rejects, so callers need not wait for it.
+ */
+const endLiveChatAccess = async (headers: any, groupId: string, userId: string): Promise<void> => {
+    const group = await fetchGroup(headers, groupId, GROUP_LOOKUP_TIMEOUT_MS).catch(() => undefined);
+
+    if (!group?.isPublic) {
+        await publishGroupAccessEnded({ brandVariation: getBrandContext(headers).brandVariation, groupId, userId });
+    }
 };
 
 /** Joins the caller to a group they are not in yet, or accepts an invite they already have. */
@@ -344,6 +361,10 @@ const updateUserGroup = async (req, res) => {
 
         const userGroups = await Store.userGroups.update(membership.id, { role, status });
 
+        if (status === GroupRequestStatuses.REMOVED) {
+            endLiveChatAccess(req.headers, membership.groupId, membership.userId);
+        }
+
         return res.status(201).send({ userGroups });
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' });
@@ -357,9 +378,16 @@ const deleteUserGroup = (req, res) => {
     } = parseHeaders(req.headers);
 
     return Store.userGroups.delete(req.params.id, userId)
-        .then((results) => res.status(201).send({
-            userGroups: results,
-        }))
+        .then((results) => {
+            // The stored id, because the one in the URL may differ in case, and room names are case-sensitive
+            if (results.length) {
+                endLiveChatAccess(req.headers, results[0].groupId, userId);
+            }
+
+            return res.status(201).send({
+                userGroups: results,
+            });
+        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 };
 

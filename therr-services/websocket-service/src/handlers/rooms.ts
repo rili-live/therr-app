@@ -2,7 +2,9 @@ import moment from 'moment';
 import * as socketio from 'socket.io';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IInternalConfig } from 'therr-js-utilities/internal-rest-request';
-import { BrandVariations, SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
+import {
+    BrandVariations, IGroupAccessEndedEvent, SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION,
+} from 'therr-js-utilities/constants';
 import { COMMON_DATE_FORMAT } from '../constants';
 import restRequest from '../utilities/restRequest';
 import globalConfig from '../../../../global-config';
@@ -37,9 +39,18 @@ interface IRoomData {
 
 /**
  * Rooms each socket has asked to join and not yet been let into. Keeps a repeated request from
- * announcing twice, and lets `leaveRoom` cancel a join that is still waiting for its answer.
+ * announcing twice, and lets `leaveRoom` cancel a join that is still waiting for its answer. Each
+ * room holds the id of its current request, so that the late answer to a cancelled request can't let
+ * the socket in on behalf of a newer one.
  */
-const pendingJoins = new WeakMap<socketio.Socket, Set<string>>();
+const pendingJoins = new WeakMap<socketio.Socket, Map<string, symbol>>();
+
+/**
+ * Who each socket last asked to join a room as, from its verified token. Kept here and not read
+ * from `socket.data.decodedToken`, which is cleared when the token expires while the socket stays
+ * in its rooms.
+ */
+const roomUserIds = new WeakMap<socketio.Socket, string>();
 
 /**
  * messages-service decides who may be in the room: the socket joins only once it has answered, so
@@ -51,18 +62,26 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
-    const pending = pendingJoins.get(socket) || new Set<string>();
+    if (decodedAuthenticationToken?.id) {
+        roomUserIds.set(socket, `${decodedAuthenticationToken.id}`);
+    }
+
+    const pending = pendingJoins.get(socket) || new Map<string, symbol>();
 
     if (socket.rooms.has(roomKey) || pending.has(roomKey)) {
         return;
     }
 
-    pending.add(roomKey);
+    const joinId = Symbol(roomKey);
+    pending.set(roomKey, joinId);
     pendingJoins.set(socket, pending);
+
+    /** Returns whether this request was still the current one, not cancelled or replaced. */
+    const settleJoin = () => pending.get(roomKey) === joinId && pending.delete(roomKey);
 
     const enterRoom = () => {
         // Gone when the user left again before the answer came
-        if (pending.delete(roomKey)) {
+        if (settleJoin()) {
             socket.join(roomKey);
         }
     };
@@ -100,7 +119,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         }
         await new Promise((resolve) => { setTimeout(resolve, JOIN_RETRY_DELAY_MS); });
         // Gone when the user left the room while waiting
-        if (!pending.has(roomKey)) {
+        if (pending.get(roomKey) !== joinId) {
             throw err;
         }
         return requestJoin();
@@ -144,11 +163,11 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             if (err.response.data?.canRead !== false) {
                 enterRoom();
             }
-            pending.delete(roomKey);
+            settleJoin();
             emitJoined();
             return;
         }
-        pending.delete(roomKey);
+        settleJoin();
         // TODO: RSERV-36 - Emit error message
         logSpan({
             level: 'error',
@@ -215,7 +234,37 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
     });
 };
 
+/**
+ * Takes every one of a person's sockets out of a group's room, after they left the group or an
+ * admin removed them (#3682). Also cancels a join still waiting for its answer, which may have been
+ * decided just before the membership ended.
+ *
+ * @returns how many sockets were in the room, or about to be
+ */
+const removeUserFromRoom = (sockets: Iterable<socketio.Socket>, { brandVariation, groupId, userId }: IGroupAccessEndedEvent): number => {
+    const roomKey = getRoomKey(brandVariation, groupId);
+    let removed = 0;
+
+    [...sockets].forEach((socket) => {
+        if (roomUserIds.get(socket) !== `${userId}`) {
+            return;
+        }
+
+        const wasPending = !!pendingJoins.get(socket)?.delete(roomKey);
+        const wasInRoom = socket.rooms.has(roomKey);
+        if (wasInRoom) {
+            socket.leave(roomKey);
+        }
+        if (wasPending || wasInRoom) {
+            removed += 1;
+        }
+    });
+
+    return removed;
+};
+
 export {
     joinRoom,
     leaveRoom,
+    removeUserFromRoom,
 };
