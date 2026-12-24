@@ -198,15 +198,20 @@ Confirm the flag set matches the brand being shipped — a flag enabling a tab w
 
 Also confirm production API hosts are what you expect (`api.therr.com`, `websocket-service.therr.com`) and that no dev override was left in place. `main/utilities/getConfig.ts` selects on `__DEV__`, so a release build should never reach a `localhost` or `10.0.2.2` host — a hardcoded dev URL outside that selector is a **BLOCKER**.
 
-### P14 — Backend compatibility of new API calls (WARN)
+### P14 — Production has every route this app calls (BLOCKER)
 
-If mobile code in this release calls an endpoint or reads a response field added on `general` since the last backend deploy, the app ships before the API supports it. List endpoints referenced by files changed since the last release tag and confirm each exists in `therr-api-gateway/src/`:
+The app and the gateway ship on separate pipelines. If this build calls a route that is only on `general` or `stage`, every phone that installs it gets a 404 until the backend deploys. Compare with `origin/main`, never with the gateway in this checkout, which already has the undeployed routes:
 
 ```bash
-git diff --name-only <last-release-ref> -- TherrMobile/main 2>&1
+git fetch origin main 2>&1
+npm run gateway-routes:check 2>&1
 ```
 
-Report anything you cannot confirm rather than guessing — this is a judgment call the user should make, and the deploy-order requirement (backend first) belongs in the follow-ups from Step 6.
+- **Exit 1, "not on origin/main"**: **BLOCKER.** Name the routes. The fix is to deploy `general → stage → main` first. Downgrade to WARN only when the calling code handles the 404 on purpose, and quote the line that does.
+- **Exit 1, "match no gateway route"**: **BLOCKER.** The app calls something that doesn't exist, and no deploy will fix it.
+- **Exit 2**: the check didn't run. Report it as a BLOCKER until it does.
+
+The check can't see response fields. If the app reads a field added on `general` since the last backend deploy, report that as a WARN, and put the deploy order in the follow-ups from Step 6. `main` can also be mid-deploy, so confirm the pipeline finished before sending the build out.
 
 ---
 
