@@ -17,6 +17,7 @@ import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMe
 import { buildStyles as buildTileStyles } from '../../styles/user-content/groups/chat-tiles';
 import { buildStyles as buildCategoryStyles } from '../../styles/user-content/groups/categories';
 import spacingStyles from '../../styles/layouts/spacing';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
@@ -193,9 +194,8 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
             getUserGroups({ withGroups: true });
         }
 
-        if (forums && (!forums.searchResults || !forums.searchResults.length)) {
-            this.handleRefreshDiscoverSearch();
-        }
+        // Even with cached results, which are shown until the fresh ones arrive.
+        this.handleRefreshDiscoverSearch();
 
         if (forums && (!forums.forumCategories || !forums.forumCategories.length)) {
             searchCategories({
@@ -207,7 +207,7 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
 
         this.handleRefreshMyGroupsSearch();
 
-        this.unsubscribeFocusListener = navigation.addListener('focus', () => {
+        this.unsubscribeFocusListener = addScreenReturnListener(navigation, () => {
             const { route } = this.props;
             const activeTabIndex = getActiveTabIndex(tabMap, route?.params?.activeTab);
 
