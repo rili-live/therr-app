@@ -38,6 +38,7 @@
     "edit": "Modifier"
   },
   "alertTitles": {
+    "joinGroupFailed": "Impossible de rejoindre le groupe",
     "connectRequestFailed": "Demande non envoyée",
     "activityCreated": "Activité créée",
     "backgroundLocation": "Autoriser un accès limité à la localisation en arrière-plan?",
@@ -89,6 +90,7 @@
     "repostSuccess": "Republié"
   },
   "alertMessages": {
+    "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",
     "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
     "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
     "backgroundLocation": "Pour gagner des récompenses et des rabais locaux, veuillez activer la permission « Autoriser en tout temps »",

@@ -38,6 +38,7 @@
     "edit": "Edit"
   },
   "alertTitles": {
+    "joinGroupFailed": "Couldn't Join Group",
     "connectRequestFailed": "Request Not Sent",
     "activityCreated": "Activity Created",
     "backgroundLocation": "Allow limited access to device location in the background?",
@@ -89,6 +90,7 @@
     "repostSuccess": "Reposted"
   },
   "alertMessages": {
+    "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",
     "tooManyConnectRequests": "You've sent many friend requests in a short time. Wait an hour, then try again.",
     "activityCreated": "A new group and event was created. Invites sent to each group member.",
     "backgroundLocation": "In order to earn rewards and local discounts, please enable 'Allow all the time' permission",
