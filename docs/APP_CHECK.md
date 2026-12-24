@@ -45,6 +45,14 @@ until they update.
 Every send logs `Sending verification SMS` with `appCheck.attestation`, `appCheck.appId`,
 `appCheck.reason` and `sms.tier`. That is the adoption metric for deciding when to enforce.
 
+**As of 2026-12-24 no text has ever been attested (#3675).** All 31 app sends since 2026-10-25 say
+`unattested` / `missing`, from builds that should send a token.
+
+A number outside the allowed regions is refused before the rate limiter runs
+(`refuseUntextableRegion.ts`), so it costs the person no attempt. Each one logs `Verification SMS
+refused for its region` with `sms.refusedBy`: `policy` means we never text that country,
+`strict-lane` means a working token would have got the text through.
+
 Verification needs only the project id (`FIREBASE_APP_CHECK_PROJECT_ID`, default `therr-app`): the
 token's signature is checked against Firebase's public JWKS. No service-account secret is involved.
 
@@ -56,6 +64,8 @@ token's signature is checked against Firebase's public JWKS. No service-account 
   auto-refresh off — so Play Integrity quota is spent a few times per install, not every session.
 - Any failure, or more than 5 s waiting, sends the request **without** a token (strict lane) rather
   than blocking sign-in.
+- When there is no token, the app sends the reason in `x-appcheck-error` and the gateway logs it as
+  `appCheck.clientError`. The gateway only logs it, because anyone can write that header.
 - The Firebase modules are required lazily: `@react-native-firebase/app` touches its native module
   at import time and this file sits on every screen's import path.
 - `__DEV__` builds use the **debug** provider. The first run logs a debug token in logcat
@@ -115,7 +125,7 @@ in the strict lane. Before an iOS release that should attest:
    App Attest is unavailable on some devices and the fallback needs it.
 4. **`TherrMobile/main/utilities/appCheck.ts`:** add
    `apple: { provider: __DEV__ ? 'debug' : 'appAttestWithDeviceCheckFallback' }` to
-   `provider.configure`, and remove the iOS early return in `getAppCheckToken` (and its test).
+   `provider.configure`, and remove the iOS early return in `getAppCheckHeaders` (and its test).
 5. `npm run ios:pod:install` — the `RNFBAppCheck` pod is already in the dependency graph once
    `@react-native-firebase/app-check` is installed; the first pod install after this change adds it.
 6. Verify on a TestFlight build the same way as Android (non-US code arrives; `attested` in the log).

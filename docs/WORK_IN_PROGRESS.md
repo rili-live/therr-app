@@ -489,7 +489,7 @@ users-service: `e9685447a` (already on `general`) and the queue-worker PR that f
   established user who lapses could get the automator's email and this ladder's message in the same
   week. Rare at today's numbers; check before enabling that job.
 
-## App Check for verification texts (added 2026-10-21, docs/APP_CHECK.md)
+## App Check for verification texts (added 2026-10-21, docs/APP_CHECK.md) (#3675)
 
 Full checklist and rationale in `docs/APP_CHECK.md`. The console steps must be done **before** the
 first App Check build reaches users, or every token is rejected and everyone lands in the strict lane.
@@ -504,6 +504,14 @@ first App Check build reaches users, or every token is rejected and everyone lan
 - [x] **Play Console → App integrity → Play Integrity API** for both apps (Therr already had it; Friends
   with Habits enabled 2026-10-21). If a new build still attests as `unattested`, first confirm both
   are linked to the `therr-app` Cloud project specifically, and that the API is enabled there.
+- [ ] (2026-12-24, /work-plan) **Find out why no build sends a token.** All 31 texts the apps asked for since 2026-10-25 were
+  `unattested` / `missing`, so only US and Canadian numbers get a code. #3675 lists the console checks, and
+  the choice of what to do until it works.
+- [ ] (2026-12-24, /work-plan) **After the api-gateway deploys,** count `Verification SMS refused for its region`
+  by `sms.refusedBy`. `strict-lane` is the people App Check is costing us. 429s on `/v1/phone/verify` should
+  drop too: 4 of the 10 signed-in people refused for their region in the two weeks to 2026-12-24 got one next.
+- [ ] (2026-12-24, /work-plan) **After the next release of each app,** read `appCheck.clientError` on the same
+  spans. It holds the reason the app had no token.
 - [ ] **After the release reaches users,** read the gateway's `Sending verification SMS` spans by
   `appCheck.attestation`: attested on new builds, unattested only on old ones. A new-build send that is
   unattested means a console step above is missing. `SMS request with a forged App Check token` should
