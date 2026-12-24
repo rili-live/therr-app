@@ -1247,8 +1247,8 @@ backend change needed — it refuses to treat Play's own
 
 <!-- skill-followups:start -->
 - [ ] (2026-12-24, /work-plan #3666) **In the review of the next Therr release and the next Friends with Habits release,
-  check on a phone or simulator that these screens are current after you come back to them:** Achievements, My QR Codes,
-  Groups, Drops, My Drafts, and Journal in Friends with Habits. They now load once when they open instead of twice. Open
+  check on a phone or simulator that these screens are current after you come back to them:** Achievements,
+  Groups, Drops and My Drafts, plus My QR Codes in Therr and Journal in Friends with Habits. They now load once when they open instead of twice. Open
   each one, change something on a screen it leads to (join a group, open a drop, delete a draft), and go back: the change
   shows. In Drops, switch to "You Left" first, then do the same.
 - [ ] (2026-12-24, /work-plan, PR #3667) **In the review of the next Friends with Habits release, check on a phone or
