@@ -199,6 +199,35 @@ loop's health; the number to watch is `repeated_failures` falling over time.
 
 ---
 
+## Step 4d — Memory sync (no more `chore: memory` by hand)
+
+`scripts/memory-sync/index.js` commits `context/memory/**`, `context/MEMORY.md` and
+`context/USER.md` as `chore: memory` on whatever branch is checked out, then pushes. It runs on
+`SessionEnd`, and on `SessionStart` for a session that died before its end. The hook starts a
+detached process and returns, because `SessionEnd` hooks share a 1.5-second budget. To run it by
+hand: `npm run memory:sync`.
+
+| Situation | What happens |
+|---|---|
+| Only memory is unpushed | committed and pushed |
+| Code commits are unpushed too | committed; goes up with your next push |
+| Origin has newer commits | committed; pushed by the next run after you pull (it never pulls for you) |
+| Branch has no same-named branch on origin | committed only |
+| `stage`, `main`, `niche/*-main`, detached HEAD, mid-merge | nothing |
+| An added line looks like a credential, email address or phone number | nothing committed; the next session briefing says so |
+
+Files outside those paths are never touched, staged or not. The last result per checkout is in
+`$(git rev-parse --git-common-dir)/therr-memory-sync.json`. `THERR_MEMORY_SYNC=0` turns the hooks
+off. Cloud sessions skip it, because they commit their log with their PR.
+
+`.gitattributes` gives `context/memory/*.md` the `union` merge driver, so two branches that both
+appended to one day's log merge without a conflict, keeping both sides.
+
+CI cost: a memory push starts a pipeline like any other push. `_bin/cicd/halt-if-inert.sh` ends it
+early only when the branch has no unpromoted code.
+
+---
+
 ## Step 5 — CLAUDE.md memory sections
 
 Read `CLAUDE.md` first. Skip any section that already exists. Add only what is missing.
