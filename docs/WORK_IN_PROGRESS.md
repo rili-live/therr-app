@@ -1246,6 +1246,10 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan #3393) **After maps-service and the gateway deploy, open My QR Codes in the app and check
+  that your events load.** Until then, opening that screen restarts maps-service for everyone (about 35 seconds of
+  errors). A week later, search the service logs for `UNCAUGHT_ROUTE:ERROR`: each one is a request that used to restart
+  its service, and the error line above it says what to fix.
 - [ ] (2026-12-23, /work-plan) **On an Android phone running the next Therr release, check that background location
   survives a new login token.** Turn on background location, wait until the token expires (a day without "remember me"),
   open the app, then close it. Uploads should go on. Two weeks after the release, count
