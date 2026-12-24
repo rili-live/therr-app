@@ -2,7 +2,7 @@
 name: quality-check
 description: Run ESLint and TypeScript type-checking on changed or specified files, grouped by package. Required by CLAUDE.md before completing any code change.
 user-invocable: true
-allowed-tools: Bash(git diff*), Bash(git status*), Bash(npx eslint*), Bash(npx tsc*), Bash(find *)
+allowed-tools: Bash(git diff*), Bash(git status*), Bash(npx eslint*), Bash(npx tsc*), Bash(npm run pr:tsc-baseline:mobile*), Bash(find *)
 argument-hint: [--package <name>] [--fix] [--changed-only]
 context: fork
 agent: general-purpose
@@ -15,7 +15,7 @@ background: false
 > message is all the caller sees: make it the Step 5 report, complete enough to act on
 > without re-running anything (file:line for every failure, and what you fixed).
 
-Run lint and type-checking on modified files in this monorepo. This satisfies the code quality requirements in CLAUDE.md: ESLint must pass and TypeScript must have zero errors before any change is complete.
+Run lint and type-checking on modified files in this monorepo. This satisfies the code quality requirements in CLAUDE.md: ESLint must pass and TypeScript must have zero errors (for `TherrMobile`, no new ones) before any change is complete.
 
 ## Step 1: Determine which files to check
 
@@ -84,13 +84,21 @@ npx tsc --noEmit -p <package>/tsconfig.json 2>&1
 
 Run from the repo root. Capture stdout+stderr together. A zero exit code means no errors.
 
+**`TherrMobile` is the exception.** It carries old type errors, so plain `tsc` always fails there and
+hides new ones among them. Run the baseline check instead, which fails only on errors that aren't
+already in `TherrMobile/.tsc-baseline`:
+```bash
+npm run pr:tsc-baseline:mobile 2>&1
+```
+Report the new errors it lists, and nothing about the old ones. Never run it with `--update`.
+
 **Skip tsc for**: `therr-public-library/therr-styles` (no TypeScript). Also skip if no `tsconfig.json` exists in the package.
 
 ## Step 5: Report results
 
 **If all checks pass**: Print a single summary line:
 ```
-✓ Quality check passed — <N> package(s) checked, 0 errors
+✓ Quality check passed — <N> package(s) checked, 0 errors (TherrMobile: 0 new)
 ```
 No further output. Don't list every file or package when everything is green.
 

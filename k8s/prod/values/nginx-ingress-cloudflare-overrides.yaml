@@ -12,6 +12,9 @@
 #     -f k8s/prod/values/nginx-ingress-cloudflare-overrides.yaml
 #
 # Also update therr-client-web trust proxy from 1 to 2 when applying this.
+#
+# Read docs/CLOUDFLARE_CDN.md -> "API gateway" first. If this makes the gateway's req.ip the visitor's
+# address, therr.com's own page rendering shares one general rate limit and is refused at busy times (#3674).
 
 controller:
   config:
