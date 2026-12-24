@@ -8,7 +8,7 @@
             "noUserFound": "No se encontró un usuario con el nombre de usuario/correo electrónico ingresado",
             "oneTimeExpired": "La contraseña de un solo uso ha expirado",
             "incorrectUserPass": "Combinación incorrecta de nombre de usuario/contraseña",
-            "invalidPassword": "La contraseña no es válida",
+            "invalidPassword": "La contraseña debe tener al menos 8 caracteres, una letra mayúscula, un número y uno de estos símbolos: ! @ # $ % ^ & *",
             "invalidBirthdate": "Debes tener al menos 13 años para crear una cuenta"
         },
         "posts": {
