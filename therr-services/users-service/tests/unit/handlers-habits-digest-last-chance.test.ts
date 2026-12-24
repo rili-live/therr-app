@@ -92,6 +92,8 @@ const habitRow = (overrides: Record<string, any> = {}) => ({
 
 const stubDigest = (preferences: Record<string, any> = {}, habits = [habitRow()]) => {
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+    sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);
     sinon.stub(Store.pacts, 'get').resolves([] as any);
     sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
@@ -373,6 +375,8 @@ describe('Habits digest — local scheduling and the last-chance nudge', () => {
             // Degrade, never abort: an empty map means the fallback zone and
             // the default quiet hours, which is what every run before this did.
             sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+            // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+            sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
             sinon.stub(Store.pacts, 'expire').resolves({} as any);
             sinon.stub(Store.pacts, 'get').resolves([] as any);
             sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);

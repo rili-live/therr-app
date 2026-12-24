@@ -526,6 +526,7 @@ export class ActivityGenerator extends React.Component<IActivityGeneratorProps, 
                                 title: response.data?.group?.title,
                                 subtitle: response.data?.group?.subtitle,
                                 description: response.data?.group?.description,
+                                isPublic: response.data?.group?.isPublic,
                                 isNewlyCreated: true,
                             });
                         } else {

@@ -38,6 +38,8 @@
         "edit": "Modifier"
     },
     "alertTitles": {
+        "joinGroupFailed": "Impossible de rejoindre le groupe",
+        "connectRequestFailed": "Demande non envoyée",
         "activityCreated": "Activité créée",
         "backgroundLocation": "Autoriser un accès limité à la localisation en arrière-plan?",
         "backgroundLocationNotification": "Recherche d'offres locales correspondant à vos habitudes",
@@ -92,6 +94,8 @@
         "ssoEmailNotVerified": "Courriel non vérifié"
     },
     "alertMessages": {
+        "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",
+        "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
         "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
         "backgroundLocation": "Pour gagner des récompenses et des rabais locaux, veuillez activer la permission « Autoriser en tout temps »",
         "codeSent": "Vérifiez votre téléphone pour un nouveau code de vérification.",
@@ -1878,6 +1882,7 @@
             "failedMessageExpired": "Échec de la vérification de votre courriel. Le code de vérification a expiré.",
             "failedMessageAlreadyVerified": "Votre courriel est déjà vérifié. Connectez-vous pour continuer.",
             "failedMessageVerificationResent": "Un nouveau code de vérification a été envoyé à {email}.",
+            "failedMessageResend": "Nous n'avons pas pu envoyer le courriel. Veuillez réessayer dans quelques minutes.",
             "failedMessageUserNotFound": "Aucun utilisateur trouvé. Essayez un autre courriel ou créez un compte pour continuer.",
             "labels": {
                 "email": "Courriel"
@@ -2139,7 +2144,7 @@
             "pageSubtitleMapPreviewLink": "carte publique",
             "passwordRequirements1": "Contient un mélange de lettres et de chiffres",
             "passwordRequirements2": "Au moins une lettre majuscule",
-            "passwordRequirements3": "Au moins un caractère spécial !@#$%^&*",
+            "passwordRequirements3": "Au moins un symbole, comme ! ou -",
             "passwordRequirements4": "Au moins 8 caractères",
             "pageSubtitleHabits": "Commencez votre première habitude aujourd’hui. Seul, c’est correct — ajoutez un partenaire quand vous voulez."
         },

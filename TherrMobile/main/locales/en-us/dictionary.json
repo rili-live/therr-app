@@ -38,6 +38,8 @@
         "edit": "Edit"
     },
     "alertTitles": {
+        "joinGroupFailed": "Couldn't Join Group",
+        "connectRequestFailed": "Request Not Sent",
         "activityCreated": "Activity Created",
         "backgroundLocation": "Allow limited access to device location in the background?",
         "backgroundLocationNotification": "Searching for local deals that match your lifestyle trends",
@@ -92,6 +94,8 @@
         "ssoEmailNotVerified": "Email not verified"
     },
     "alertMessages": {
+        "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",
+        "tooManyConnectRequests": "You've sent many friend requests in a short time. Wait an hour, then try again.",
         "activityCreated": "A new group and event was created. Invites sent to each group member.",
         "backgroundLocation": "In order to earn rewards and local discounts, please enable 'Allow all the time' permission",
         "codeSent": "Check your phone for a new verification code.",
@@ -1878,6 +1882,7 @@
             "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
             "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
             "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+            "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
             "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
             "labels": {
                 "email": "E-mail"
@@ -2139,7 +2144,7 @@
             "pageSubtitleMapPreviewLink": "public map",
             "passwordRequirements1": "Contains a mixture of letters and numbers",
             "passwordRequirements2": "At least one capital letter",
-            "passwordRequirements3": "At least one special character !@#$%^&*",
+            "passwordRequirements3": "At least one symbol, such as ! or -",
             "passwordRequirements4": "At least 8 characters",
             "pageSubtitleHabits": "Start your first habit today. Solo is fine — add a partner anytime."
         },

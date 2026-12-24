@@ -23,6 +23,10 @@ export const getRoomKey = (brand: BrandVariations | string | undefined, roomId: 
     return `${safeBrand}:${FORUM_PREFIX}${roomId}`;
 };
 
+/** A check that never answers would otherwise keep the room "pending", and refuse every later join. */
+const JOIN_TIMEOUT_MS = 10 * 1000;
+const JOIN_RETRY_DELAY_MS = 1000;
+
 interface IRoomData {
     roomId: string;
     roomName: string;
@@ -31,17 +35,37 @@ interface IRoomData {
     userImgSrc: string;
 }
 
+/**
+ * Rooms each socket has asked to join and not yet been let into. Keeps a repeated request from
+ * announcing twice, and lets `leaveRoom` cancel a join that is still waiting for its answer.
+ */
+const pendingJoins = new WeakMap<socketio.Socket, Set<string>>();
+
+/**
+ * messages-service decides who may be in the room: the socket joins only once it has answered, so
+ * someone outside a private group never receives its live messages.
+ */
 const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data: IRoomData, decodedAuthenticationToken: any) => {
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
     const createdAt = new Date().toISOString(); // formatted on the device (#3411)
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
-    if (socket.rooms.has(roomKey)) {
+    const pending = pendingJoins.get(socket) || new Set<string>();
+
+    if (socket.rooms.has(roomKey) || pending.has(roomKey)) {
         return;
     }
 
-    socket.join(roomKey);
+    pending.add(roomKey);
+    pendingJoins.set(socket, pending);
+
+    const enterRoom = () => {
+        // Gone when the user left again before the answer came
+        if (pending.delete(roomKey)) {
+            socket.join(roomKey);
+        }
+    };
 
     const socketMessage = `You joined the room, ${data.roomName}`;
     // Name the joiner from the token, not the client payload (#3349).
@@ -56,7 +80,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
         },
     });
 
-    restRequest(internalConfig, {
+    const requestJoin = () => restRequest(internalConfig, {
         method: 'post',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseMessagesServiceRoute}/forums-messages`,
         data: {
@@ -64,7 +88,25 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             message: dbMessage,
             isAnnouncement: true,
         },
-    }, socket, decodedAuthenticationToken).then(({ data: createdMessage }) => {
+        timeout: JOIN_TIMEOUT_MS,
+    }, socket, decodedAuthenticationToken);
+
+    requestJoin().catch(async (err) => {
+        // One more try when the service failed, because the client does not ask again by itself and
+        // would get no live messages. Not for a refusal (4xx), nor for a timeout: that request may
+        // still succeed, and a second one would announce the join twice.
+        if (err?.response?.status < 500 || err?.code === 'ECONNABORTED') {
+            throw err;
+        }
+        await new Promise((resolve) => { setTimeout(resolve, JOIN_RETRY_DELAY_MS); });
+        // Gone when the user left the room while waiting
+        if (!pending.has(roomKey)) {
+            throw err;
+        }
+        return requestJoin();
+    }).then(({ data: createdMessage }) => {
+        enterRoom();
+
         // Emits an event back to the client who joined
         emitJoined({
             id: createdMessage.id,
@@ -93,13 +135,20 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
             },
         });
     }).catch((err) => {
-        // Not a member (#3356): only approved members may post, so there is no join announcement,
-        // but the viewer still joins the room to read along and still gets JOINED_ROOM, which is
-        // what moves their client's current room to this one.
+        // Not a member (#3356): only approved members may post, so there is no join announcement.
+        // A viewer who may read the group still joins the room to read along. `canRead` is false for
+        // a private group they are not in; it is absent from a messages-service older than the field.
+        // Either way they get JOINED_ROOM, which moves their client's current room to this one, so
+        // that it does not go on showing the previous room's messages.
         if (err?.response?.status === 403) {
+            if (err.response.data?.canRead !== false) {
+                enterRoom();
+            }
+            pending.delete(roomKey);
             emitJoined();
             return;
         }
+        pending.delete(roomKey);
         // TODO: RSERV-36 - Emit error message
         logSpan({
             level: 'error',
@@ -119,6 +168,7 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
     const brandVariation = internalConfig.headers?.['x-brand-variation'] as string | undefined;
     const roomKey = getRoomKey(brandVariation, data.roomId);
 
+    pendingJoins.get(socket)?.delete(roomKey);
     socket.leave(roomKey);
 
     // Emits an event back to the client who left

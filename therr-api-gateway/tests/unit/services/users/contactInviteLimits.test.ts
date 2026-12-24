@@ -1,5 +1,5 @@
 /**
- * Rate limits on the two contact routes, driven through the real users router.
+ * Rate limits on the contact, friend-request and group-join routes, driven through the real users router.
  *
  * `find-people` (a lookup) used to share the invite limiter's one request per 5 minutes, while the
  * app sends one request per 500 contacts, all at once. Seven of the ten people who used it in two
@@ -18,6 +18,8 @@ import { AccessLevels } from 'therr-js-utilities/constants';
 import * as restRequestModule from '../../../../src/utilities/restRequest';
 
 const FIND_PEOPLE = '/users/connections/find-people';
+const CONNECT = '/users/connections';
+const JOIN_GROUP = '/users-groups';
 const MULTI_INVITE = '/users/connections/multi-invite';
 
 /**
@@ -88,6 +90,14 @@ describe('contact lookup and invite rate limits', () => {
         .post(MULTI_INVITE)
         .set({ 'test-user': userId, ...(isVerified ? { 'test-verified': 'yes' } : {}) })
         .send({ inviteList: [] });
+    const connect = (userId: string) => request(app)
+        .post(CONNECT)
+        .set({ 'test-user': userId })
+        .send({ requestingUserId: userId, acceptingUserId: 'someone' });
+    const joinGroup = (userId: string) => request(app)
+        .post(JOIN_GROUP)
+        .set({ 'test-user': userId })
+        .send({ groupId: 'some-group' });
     const statuses = async (requests: PromiseLike<request.Response>[]) => (await Promise.all(requests)).map((res) => res.status);
     const times = <T>(count: number, build: () => T): T[] => Array.from({ length: count }, build);
 
@@ -125,5 +135,25 @@ describe('contact lookup and invite rate limits', () => {
         expect(upstream.called).to.equal(false);
 
         expect(await statuses(times(5, () => invite('user-1')))).to.deep.equal(Array(5).fill(200));
+    });
+
+    // Every request here comes from one IP address, so this also covers people behind a shared one.
+    it('lets a new user add many friends in a row, and caps friend requests per user', async () => {
+        expect(await statuses(times(30, () => connect('user-1')))).to.deep.equal(Array(30).fill(200));
+
+        const refused = await connect('user-1');
+        expect(refused.status).to.equal(429);
+        expect(refused.body.statusCode).to.equal(429);
+        expect((await connect('user-2')).status).to.equal(200);
+    });
+
+    // Joining used the limit meant for creating groups: 3 a day, counted per IP address.
+    it('lets someone join many groups in a row, and caps joins per user', async () => {
+        expect(await statuses(times(30, () => joinGroup('user-1')))).to.deep.equal(Array(30).fill(200));
+
+        const refused = await joinGroup('user-1');
+        expect(refused.status).to.equal(429);
+        expect(refused.body.statusCode).to.equal(429);
+        expect((await joinGroup('user-2')).status).to.equal(200);
     });
 });

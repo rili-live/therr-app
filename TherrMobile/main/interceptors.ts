@@ -12,7 +12,7 @@ import UsersActions from './redux/actions/UsersActions';
 import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 import { isNonRefreshableAuthUrl } from './utilities/authRequestPaths';
 import { clearHabitsWidget } from './utilities/habitsWidget';
-import { APP_CHECK_HEADER, getAppCheckToken, needsAppCheckToken } from './utilities/appCheck';
+import { getAppCheckHeaders, needsAppCheckToken } from './utilities/appCheck';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
 const MAX_REFRESH_RETRIES = 2;
@@ -210,6 +210,13 @@ const refreshSessionTokens = (store) => new Promise<void>((resolve) => {
     }
 });
 
+let sessionStore: any = null;
+
+/** For requests that don't go through axios, such as the uploads of the native location tracker. */
+export const refreshSession = (): Promise<void> => (sessionStore
+    ? refreshSessionTokens(sessionStore)
+    : Promise.resolve());
+
 const initInterceptors = (
     store,
     baseUrl = getConfig().baseApiGatewayRoute,
@@ -221,6 +228,7 @@ const initInterceptors = (
     refreshRetryCount = 0;
     refreshSubscribers = [];
     logoutAttemptCount = 0;
+    sessionStore = store;
 
     // Global axios config
     // Use fetch adapter instead of xhr — RN 0.80's XMLHttpRequest polyfill
@@ -268,11 +276,9 @@ const initInterceptors = (
             return config;
         }
 
-        const appCheckToken = await getAppCheckToken();
-
-        if (appCheckToken) {
-            config.headers[APP_CHECK_HEADER] = appCheckToken;
-        }
+        Object.entries(await getAppCheckHeaders()).forEach(([name, value]) => {
+            config.headers[name] = value;
+        });
 
         return config;
     });

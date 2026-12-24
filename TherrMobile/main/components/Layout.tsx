@@ -41,6 +41,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
+import { getJoinGroupErrorToast } from '../utilities/joinGroupErrors';
 import { parseHabitDeepLink } from '../utilities/habitDeepLink';
 import {
     clearPendingInvite,
@@ -125,6 +126,7 @@ import { JOIN_TOKEN_RE, parseChallengeUrl } from '../routes/Challenges/challenge
 import { isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
 import refreshHabitsWidgetInBackground, { shouldRefreshWidgetForPush } from '../utilities/habitsWidgetRefresh';
 import { onHabitCheckinCompleted } from '../utilities/habitCheckinMoments';
+import { recheckBlockedAndroidLocation } from '../utilities/requestOSPermissions';
 
 const preLoadImageList = [background1, background2, background3];
 
@@ -773,6 +775,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.lastBackgroundedAt = null;
 
         this.checkAppUpdate();
+        recheckBlockedAndroidLocation(this.props.location?.permissions, this.props.updateLocationPermissions)
+            .catch((err) => console.log(err));
 
         if (backgroundedAt !== null && Date.now() - backgroundedAt >= APP_OPEN_MIN_AWAY_MS) {
             this.recordAppOpen();
@@ -1269,10 +1273,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 showToast.success({
                     text1: this.translate('alertTitles.joinedGroup'),
                 });
-            }).catch(() => {
-                showToast.error({
-                    text1: this.translate('forms.editGroup.backendErrorMessage'),
-                });
+            }).catch((error) => {
+                showToast.error(getJoinGroupErrorToast(error, this.translate));
             });
             RootNavigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,

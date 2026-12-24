@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 // import opentelemetry from '@opentelemetry/api';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { getClientIp } from '../utilities/clientIp';
 import handleHttpError from '../utilities/handleHttpError';
 import getIdentityHeaders from '../utilities/getIdentityHeaders';
 import restRequest from '../utilities/restRequest';
@@ -17,7 +18,7 @@ const handleServiceRequest = ({
     basePath,
     method,
     overrideUrl,
-}: IHandleServiceRequestArgs, updateCache?: (result: any, reqBody?: any) => void) => (req, res) => {
+}: IHandleServiceRequestArgs, updateCache?: (result: any, reqBody?: any, req?: any) => void) => (req, res) => {
     const config: any = {
         headers: {
             authorization: req.headers.authorization || '',
@@ -50,7 +51,7 @@ const handleServiceRequest = ({
         });
     }
 
-    if (isBlacklisted(req.ip)) {
+    if (isBlacklisted(getClientIp(req))) {
         return handleHttpError({
             err: new Error('IP address is blacklisted'),
             res,
@@ -62,7 +63,7 @@ const handleServiceRequest = ({
     return restRequest(config)
         .then((response) => {
             if (updateCache) {
-                updateCache(response.data, req.body);
+                updateCache(response.data, req.body, req);
             }
             return res.send(response.data);
         })

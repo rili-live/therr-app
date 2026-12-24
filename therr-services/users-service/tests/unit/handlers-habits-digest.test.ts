@@ -101,6 +101,8 @@ const stubDigestReads = () => {
     // endDate in this fixture, so the sweep is a no-op here — it has its own
     // tests below.
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+    sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     // No live successor by default: an expired pact ends (or auto-continues) normally.
     sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);

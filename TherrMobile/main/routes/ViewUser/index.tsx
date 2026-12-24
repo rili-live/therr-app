@@ -47,6 +47,7 @@ import { buildStyles as buildUserStyles } from '../../styles/user-content/user-d
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import { buildStyles as buildAchievementStyles } from '../../styles/achievements';
 import translator from '../../utilities/translator';
+import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import LottieLoader, { ILottieId } from '../../components/LottieLoader';
 import UserDisplayHeader from './UserDisplayHeader';
@@ -798,10 +799,8 @@ class ViewUser extends React.Component<
                 updateUserInView({
                     isPendingConnection: true,
                 });
-            }).catch(() => {
-                showToast.error({
-                    text1: this.translate('alertTitles.backendErrorMessage'),
-                });
+            }).catch((error) => {
+                showToast.error(getConnectRequestErrorToast(error, this.translate));
             }).finally(() => {
                 resetProcessing();
             });

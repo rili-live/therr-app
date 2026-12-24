@@ -27,6 +27,24 @@ import * as admin from 'firebase-admin';
 /** The header the mobile app sends the token in (Firebase's own convention). */
 export const APP_CHECK_HEADER = 'x-firebase-appcheck';
 
+/** Where the app says why it has no token to send. Must match `APP_CHECK_ERROR_HEADER` in the app. */
+export const APP_CHECK_ERROR_HEADER = 'x-appcheck-error';
+
+export interface IAppCheckHeaders {
+    token: unknown;
+    /** For the logs only: anyone can write this header, so nothing may be decided from it. */
+    clientError?: string;
+}
+
+export const readAppCheckHeaders = (headers: Record<string, any>): IAppCheckHeaders => {
+    const clientError = headers[APP_CHECK_ERROR_HEADER];
+
+    return {
+        token: headers[APP_CHECK_HEADER],
+        clientError: typeof clientError === 'string' && clientError ? clientError.slice(0, 200) : undefined,
+    };
+};
+
 export type AppAttestation = 'attested' | 'unattested' | 'forged';
 
 /**

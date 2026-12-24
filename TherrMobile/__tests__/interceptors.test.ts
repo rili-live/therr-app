@@ -43,14 +43,14 @@ jest.mock('therr-react/services', () => ({
     },
 }));
 
-const mockGetAppCheckToken = jest.fn();
+const mockGetAppCheckHeaders = jest.fn((): Promise<Record<string, string>> => Promise.resolve({}));
 jest.mock('../main/utilities/appCheck', () => ({
     ...jest.requireActual('../main/utilities/appCheck'),
-    getAppCheckToken: (...args: any[]) => mockGetAppCheckToken(...args),
+    getAppCheckHeaders: (...args: any[]) => mockGetAppCheckHeaders(...args),
 }));
 
 import { ErrorCodes, SocketClientActionTypes } from 'therr-js-utilities/constants';
-import initInterceptors from '../main/interceptors';
+import initInterceptors, { refreshSession } from '../main/interceptors';
 import SecureStorage from '../main/utilities/SecureStorage';
 
 // Mock adapter so retried requests don't hit the network
@@ -538,29 +538,47 @@ describe('interceptors', () => {
         });
     });
 
+    it('refreshes for a refused request outside axios, once for concurrent callers', async () => {
+        (SecureStorage.getItem as jest.Mock).mockImplementation((key) => Promise.resolve(
+            key === 'therrRefreshToken' ? 'refresh-1' : JSON.stringify({ id: 'user-1', idToken: 'expired' }),
+        ));
+        mockRefreshToken.mockReset().mockResolvedValueOnce({ data: { idToken: 'new-token', refreshToken: 'refresh-2' } });
+
+        const refreshes = Promise.all([refreshSession(), refreshSession()]);
+        await flushAsync();
+        await refreshes;
+
+        expect(mockRefreshToken).toHaveBeenCalledTimes(1);
+        expect(store.dispatch).toHaveBeenCalledWith({
+            type: SocketClientActionTypes.UPDATE_USER,
+            data: { details: { idToken: 'new-token' } },
+        });
+    });
+
     describe('App Check token', () => {
         const sentHeaders = () => (mockAdapter as jest.Mock).mock.calls[0][0].headers;
 
         it('attaches a token to the requests that send a verification text', async () => {
-            mockGetAppCheckToken.mockResolvedValueOnce('app-check-token');
+            mockGetAppCheckHeaders.mockResolvedValueOnce({ 'x-firebase-appcheck': 'app-check-token' });
 
             await axios.post('/phone/register/start', {});
 
             expect(sentHeaders()['x-firebase-appcheck']).toBe('app-check-token');
         });
 
-        it('sends the request without the header when no token is available', async () => {
-            mockGetAppCheckToken.mockResolvedValueOnce(undefined);
+        it('sends the reason instead when no token is available', async () => {
+            mockGetAppCheckHeaders.mockResolvedValueOnce({ 'x-appcheck-error': 'timeout' });
 
             await axios.post('/phone/auth/start', {});
 
             expect(sentHeaders()['x-firebase-appcheck']).toBeUndefined();
+            expect(sentHeaders()['x-appcheck-error']).toBe('timeout');
         });
 
         it('never fetches a token for other requests', async () => {
             await axios.get('/users-service/users/me');
 
-            expect(mockGetAppCheckToken).not.toHaveBeenCalled();
+            expect(mockGetAppCheckHeaders).not.toHaveBeenCalled();
             expect(sentHeaders()['x-firebase-appcheck']).toBeUndefined();
         });
     });

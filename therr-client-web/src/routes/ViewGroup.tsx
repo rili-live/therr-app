@@ -174,6 +174,7 @@ interface IViewGroupState {
     activeTab: string;
     inputs: any;
     groupMembers: any[];
+    chatRefusal: string;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -212,6 +213,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
             activeTab: 'events',
             inputs: {},
             groupMembers: [],
+            chatRefusal: '',
         };
 
         this.messageInputRef = React.createRef();
@@ -296,6 +298,11 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
         searchForumMessages(groupId, user.details.id, {
             itemsPerPage: ITEMS_PER_PAGE,
             pageNumber: 1,
+        }).catch((err: any) => {
+            // A private group shows its messages to members only, and the server says so
+            if (err?.statusCode === 403) {
+                this.setState({ chatRefusal: err.message });
+            }
         });
 
         this.fetchGroupMembers();
@@ -413,7 +420,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
                                         forumMessages.map((msg: IForumMsg, index) => renderMessage(msg, index, this.props.locale))
                                     }
                                 </div>
-                                : <Text c="dimmed">{this.props.translate('pages.chatForum.welcome')}</Text>
+                                : <Text c="dimmed">{this.state.chatRefusal || this.props.translate('pages.chatForum.welcome')}</Text>
                         }
                     </div>
                 </Card>

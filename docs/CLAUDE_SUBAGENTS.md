@@ -9,17 +9,21 @@ as part of the main session belongs in `.claude/skills/`.
 |---|---|
 | `persona-walkthrough` | Before sending strangers to a funnel surface (landing page, `/register`, invite link, space page claim, mobile onboarding): simulates a specific cold visitor screen by screen |
 | `codebase-archaeologist` | Deliberately, scoped to one subsystem: finds places where code written in different sessions has quietly stopped agreeing |
+| `change-reviewer` | Before a PR opens, or for one feature inside a large release diff: looks for bugs that lint, types and passing tests miss, and lists what it read. `/work-plan` and both peer-review skills call it |
 | `ui-finish-gate` | After a user-facing screen works and before it merges: PASS/HOLD on whether it reads as this product and handles its states |
 
 Invoke by name, e.g. "run the persona-walkthrough agent on habits.therr.com as the
-cold-install persona". All three are read-only. The calling session applies changes and
+cold-install persona". All four are read-only. The calling session applies changes and
 files follow-ups with `/github-issues defer`.
 
 Related skills adapted from the same source: `aso-listing`, `ad-creative`.
 
 ## Provenance
 
-These agents, and the `aso-listing` and `ad-creative` skills, are adapted from
+`change-reviewer` was written for this repo. Its checklist comes from bugs that reached `stage` or were
+caught by a release review here, so add a line when a new kind gets through.
+
+The other agents, and the `aso-listing` and `ad-creative` skills, are adapted from
 [msitarzewski/agency-agents](https://github.com/msitarzewski/agency-agents):
 `design/design-persona-walkthrough.md`, `specialized/specialized-codebase-archaeologist.md`,
 `design/design-ui-finish-gate-reviewer.md`, `marketing/marketing-app-store-optimizer.md`
