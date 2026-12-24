@@ -20,7 +20,7 @@ import { socketIO } from '../../socket-io-middleware';
 
 const GROUP_ID = 'group-1';
 // No `currentRoom`: the server has not answered the join yet
-const signedIn = { details: { id: 'me', userName: 'me' }, socketDetails: {} };
+const signedIn = { isAuthenticated: true, details: { id: 'me', userName: 'me' }, socketDetails: {} };
 
 const buildPage = (user: any) => {
     const props: any = {
@@ -64,5 +64,17 @@ describe('group page chat', () => {
         page.onButtonClick({ preventDefault: () => undefined, target: { id: 'message' } });
 
         expect(props.sendForumMessage.mock.calls[0][0].roomId).toBe(GROUP_ID);
+    });
+
+    // Logging out keeps `details.id` in the store. Asking for messages then answers 401, which leads to /login (#3696).
+    it('opens as for a new visitor after a logout', () => {
+        const { page, props } = buildPage({ isAuthenticated: false, details: { id: 'me', userName: 'me' }, socketDetails: {} });
+        page.componentDidMount();
+        page.componentWillUnmount();
+
+        expect(page.state.activeTab).toBe('events');
+        expect(props.joinForum).not.toHaveBeenCalled();
+        expect(props.searchForumMessages).not.toHaveBeenCalled();
+        expect(props.leaveForum).not.toHaveBeenCalled();
     });
 });
