@@ -46,6 +46,7 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
 import deleteUserMedia from './helpers/deleteUserMedia';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
+import { publishUserDeleted } from '../store/publishGroupAccessEnded';
 import { checkIsMediaSafeForWork } from './helpers';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
 import sendAdminUrgentErrorEmail from '../api/email/admin/sendAdminUrgentErrorEmail';
@@ -1413,6 +1414,9 @@ const deleteUser = (req, res) => {
 
     return Store.users.deleteUsers({ id: req.params.id })
         .then(([deletedUser]) => {
+            // Their other devices would otherwise go on receiving live messages (#3684)
+            publishUserDeleted({ userId });
+
             // Notifications live in this service, so they are deleted directly rather than
             // over the internal fan-out. Both are unscoped by brand — the identity row is
             // gone, so there is no brand under which the rows should survive.

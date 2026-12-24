@@ -4,6 +4,7 @@ import * as internalRestRequestModule from 'therr-js-utilities/internal-rest-req
 import { storage } from '../../src/api/aws';
 import Store from '../../src/store';
 import { deleteUser } from '../../src/handlers/users';
+import * as publishModule from '../../src/store/publishGroupAccessEnded';
 import deleteUserMedia, { getUserMediaPrefix } from '../../src/handlers/helpers/deleteUserMedia';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -225,6 +226,12 @@ describe('deleteUserMedia', () => {
     });
 
     describe('deleteUser', () => {
+        let publishDeleted: sinon.SinonStub;
+
+        beforeEach(() => {
+            publishDeleted = sinon.stub(publishModule, 'publishUserDeleted').resolves();
+        });
+
         const flush = async () => {
             for (let i = 0; i < 20; i += 1) {
                 // eslint-disable-next-line no-await-in-loop
@@ -259,6 +266,7 @@ describe('deleteUserMedia', () => {
             expect(lastRowDelete).to.equal(3);
             expect(firstMediaCheck).to.be.greaterThan(lastRowDelete);
             expect(eraseThoughts.calledOnceWithExactly(USER_ID)).to.equal(true);
+            expect(publishDeleted.calledOnceWithExactly({ userId: USER_ID })).to.equal(true);
             expect(deleted).to.deep.equal([`${PUBLIC_BUCKET}:${USER_ID}/content/a.jpg`]);
         });
 
@@ -290,6 +298,7 @@ describe('deleteUserMedia', () => {
 
             expect(res.status.firstCall.args[0]).to.equal(400);
             expect(bucketStub.called).to.equal(false);
+            expect(publishDeleted.called).to.equal(false);
         });
     });
 });

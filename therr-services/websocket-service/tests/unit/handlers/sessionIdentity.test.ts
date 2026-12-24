@@ -107,11 +107,25 @@ describe('Socket session identity', () => {
     it('logout with a token announces the token user, never the payload\'s', async () => {
         sinon.stub(redisSessions, 'remove').resolves([]);
 
-        logout(internalConfig, { socket: buildSocket(), data: forged as any }, token);
+        logout(internalConfig, { socket: buildSocket(), data: { ...forged, id: 'caller-id' } as any }, token);
         await flush();
 
         expect(notify.args[0][2].id).to.equal('caller-id');
+        expect(notify.args[0][2].userName).to.equal('caller');
         expect(notify.args[0][3]).to.equal(SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT);
+    });
+
+    it('ignores a late logout of the previous account on this device (#3684)', async () => {
+        const remove = sinon.stub(redisSessions, 'remove').resolves([]);
+        const socket = buildSocket();
+
+        logout(internalConfig, { socket, data: { id: 'deleted-account' } as any }, token);
+        await flush();
+        await flush();
+
+        expect(remove.called).to.be.eq(false);
+        expect(notify.called).to.be.eq(false);
+        expect(socket.emit.called).to.be.eq(false); // SESSION_CLOSED would make the app disconnect
     });
 
     describe('RedisHelper.updateUser', () => {
