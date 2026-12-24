@@ -113,6 +113,7 @@ import { isEulaAgreementNeeded } from '../utilities/eulaAgreement';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { buildGroupUrl } from '../utilities/shareUrls';
 import getDeviceTimeZone from '../utilities/deviceTimeZone';
+import { recheckBlockedAndroidLocation } from '../utilities/requestOSPermissions';
 
 const preLoadImageList = [background1, background2, background3];
 
@@ -507,7 +508,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 this.recordAppOpen();
             } else {
                 this.backgroundLocationAuth.onTrackerStopped();
-                BackgroundGeolocation.stop();
+                this.stopBackgroundLocation();
                 // Tear down the FCM subscription so a subsequent login re-registers
                 // (refreshes the device token and re-attaches axios headers).
                 if (this.unsubscribePushNotifications) {
@@ -607,6 +608,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         this.lastBackgroundedAt = null;
 
         this.checkAppUpdate();
+        recheckBlockedAndroidLocation(this.props.location?.permissions, this.props.updateLocationPermissions)
+            .catch((err) => console.log(err));
 
         if (backgroundedAt !== null && Date.now() - backgroundedAt >= APP_OPEN_MIN_AWAY_MS) {
             this.recordAppOpen();
@@ -2340,15 +2343,27 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
             targetRouteParams: {},
         });
 
-        this.subscriptions.forEach((subscription) => subscription.remove());
-        BackgroundGeolocation.stop().catch((err) => {
-            console.error(`Failed to stop background location after logout: ${err}`);
-            logEvent(getAnalytics(),'background_location_stop_error', {
-                userId: this.props.user?.details?.id,
-            }).catch((logErr) => console.log(logErr));
-        });
+        // The tracker's listeners stay: they are added once, when the app starts, so removing them here
+        // would leave the next person who signs in without them.
+        this.stopBackgroundLocation();
 
         return logout(userDetails);
+    };
+
+    /**
+     * Stops the tracker when a session ends, and drops what it could not upload. It sends its queue with
+     * whatever login token it has by then, so the next person to sign in on this phone would be given the
+     * last one's visits.
+     */
+    stopBackgroundLocation = () => {
+        BackgroundGeolocation.stop()
+            .then(() => (isLocationServicesEnabled() ? BackgroundGeolocation.destroyLocations() : undefined))
+            .catch((err) => {
+                console.error(`Failed to stop background location after logout: ${err}`);
+                logEvent(getAnalytics(),'background_location_stop_error', {
+                    userId: this.props.user?.details?.id,
+                }).catch((logErr) => console.log(logErr));
+            });
     };
 
     handleEulaAgree = () => {

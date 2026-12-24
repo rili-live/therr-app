@@ -120,7 +120,9 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
             successMsg: '',
             hashtags: group?.hashTags ? group?.hashTags?.split(',') : [],
             inputs: {
-                isPublic: group?.isPublic == null ? true : group?.isPublic,
+                // Unknown stays unknown on an edit, and is then not sent: defaulting it to true would
+                // publish a private group that was opened from a link or a notification.
+                isPublic: group?.id ? group.isPublic : (group?.isPublic ?? true),
                 title: group?.title || '',
                 subtitle: group?.subtitle || '',
                 description: group?.description || '',
@@ -251,7 +253,7 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
             iconColor: iconColor || 'black',
             maxCommentsPerMin,
             doesExpire,
-            isPublic,
+            ...(isPublic == null ? {} : { isPublic }),
         };
 
         if (!this.isFormDisabled()) {
@@ -275,7 +277,7 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
                         });
                         logEvent(getAnalytics(),groupId ? 'group_update' : 'group_create', {
                             userId: user.details.id,
-                            isPublic,
+                            ...(isPublic == null ? {} : { isPublic }),
                         }).catch((err) => console.log(err));
                         setTimeout(() => {
                             const createdForum = result?.forum || result;
@@ -289,6 +291,7 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
                                     subtitle: createdForum.subtitle || subtitle || title,
                                     description: createdForum.description || description,
                                     hashTags: hashtags.join(','),
+                                    isPublic,
                                     isNewlyCreated: true,
                                 });
                             } else {
