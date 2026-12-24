@@ -29,6 +29,8 @@ import ConfirmModal from '../../components/Modals/ConfirmModal';
 import ListEmpty from '../../components/ListEmpty';
 import UsersActions from '../../redux/actions/UsersActions';
 import { GROUPS_CAROUSEL_TABS } from '../../constants';
+import { getJoinGroupErrorToast } from '../../utilities/joinGroupErrors';
+import { showToast } from '../../utilities/toasts';
 import GroupTile from '../Groups/GroupTile';
 import GroupCategories from '../Groups/GroupCategories';
 
@@ -417,7 +419,7 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
         const { createUserGroup, searchMyForums, user } = this.props;
         const { searchFilters } = this.state;
 
-        createUserGroup({
+        return createUserGroup({
             groupId: group.id,
         }).then(() => {
             const myGroupIds = Object.keys(user.myUserGroups || {})
@@ -428,8 +430,8 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
             if (myGroupIds.length) {
                 searchMyForums(searchFilters, { forumIds: myGroupIds });
             }
-        }).catch((err) => {
-            console.log(err);
+        }).catch((error) => {
+            showToast.error(getJoinGroupErrorToast(error, this.translate));
         });
     };
 

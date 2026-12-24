@@ -13,6 +13,7 @@ const rewardRequestLimitReachedMessage = 'Too many requests to exchange coins.';
 const userConnectionLimitReachedMessage = 'Too many user connection requests';
 const multiInviteLimitReachedMessage = 'Too many invite requests';
 const findPeopleLimitReachedMessage = 'Too many contact lookup requests, please try again later.';
+const joinGroupLimitReachedMessage = 'Too many requests to join groups, please try again later.';
 const subscribeLimitReachedMessage = 'Too many requests to subscribe.';
 const unsubscribeLimitReachedMessage = 'Too many requests to unsubscribe.';
 const iosInterestLimitReachedMessage = 'Too many requests.';
@@ -71,6 +72,9 @@ const multiInviteLimiter = buildRateLimiter(multiInviteLimitReachedMessage, 5, 5
 // contacts: 20 per tap. This leaves room for a few retries. It stays capped because the route
 // answers whether a phone number or email has an account.
 const findPeopleLimiter = buildRateLimiter(findPeopleLimitReachedMessage, 60, 15, getUserOrIpKey); // 60 per 15 minutes per user
+// Joining a group, not creating one: Discover has a Join button per row. Capped because every join
+// notifies the group's owner.
+const joinGroupLimiter = buildRateLimiter(joinGroupLimitReachedMessage, 30, 60, getUserOrIpKey); // 30 per hour per user
 const subscribeAttemptLimiter = buildRateLimiter(subscribeLimitReachedMessage);
 const unsubscribeAttemptLimiter = buildRateLimiter(unsubscribeLimitReachedMessage, 3, 60);
 // iOS dialog opens (#3542): public and unauthenticated, so capped per IP to keep one visitor (or a
@@ -94,6 +98,7 @@ export {
     userConnectionLimiter,
     multiInviteLimiter,
     findPeopleLimiter,
+    joinGroupLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,

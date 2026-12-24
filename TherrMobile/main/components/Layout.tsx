@@ -42,6 +42,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Text, View } from 'react-native';
 import 'react-native-gesture-handler';
 import { showToast } from '../utilities/toasts';
+import { getJoinGroupErrorToast } from '../utilities/joinGroupErrors';
 import BackgroundGeolocation, {
     Config,
     Subscription,
@@ -1144,10 +1145,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 showToast.success({
                     text1: this.translate('alertTitles.joinedGroup'),
                 });
-            }).catch(() => {
-                showToast.error({
-                    text1: this.translate('forms.editGroup.backendErrorMessage'),
-                });
+            }).catch((error) => {
+                showToast.error(getJoinGroupErrorToast(error, this.translate));
             });
             RootNavigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
