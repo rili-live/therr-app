@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
+import jwt from 'jsonwebtoken';
 import * as notifyConnectionsModule from '../../../src/utilities/notify-connections';
 import redisSessions from '../../../src/store/redisSessions';
 import { RedisHelper } from '../../../src/utilities/redisHelper';
@@ -10,7 +11,11 @@ import updateSession from '../../../src/handlers/sessions';
 // A socket session is what routes other users' direct messages and presence updates to a socket.
 // It used to be created for whatever user id the client's payload named, so a client could
 // register its socket as someone else and be sent their messages.
-const token = { id: 'caller-id', userName: 'caller', jti: 'jti-1' };
+const CONNECTION_IAT = 1_766_000_000;
+const token = {
+    id: 'caller-id', userName: 'caller', jti: 'jti-1', iat: CONNECTION_IAT,
+};
+const idTokenIssuedAt = (iat: number) => jwt.sign({ id: 'caller-id', iat }, 'any-secret');
 const forged = {
     id: 'victim-id', userName: 'victim', firstName: 'Vic', lastName: 'Tim', idToken: 'x',
 };
@@ -115,17 +120,45 @@ describe('Socket session identity', () => {
         expect(notify.args[0][3]).to.equal(SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT);
     });
 
-    it('ignores a late logout of the previous account on this device (#3684)', async () => {
-        const remove = sinon.stub(redisSessions, 'remove').resolves([]);
-        const socket = buildSocket();
+    describe('a logout held back by the client and sent on the next connection', () => {
+        const sendLogout = async (data: any) => {
+            const remove = sinon.stub(redisSessions, 'remove').resolves([]);
+            const socket = buildSocket();
 
-        logout(internalConfig, { socket, data: { id: 'deleted-account' } as any }, token);
-        await flush();
-        await flush();
+            logout(internalConfig, { socket, data }, token);
+            await flush();
+            await flush();
 
-        expect(remove.called).to.be.eq(false);
-        expect(notify.called).to.be.eq(false);
-        expect(socket.emit.called).to.be.eq(false); // SESSION_CLOSED would make the app disconnect
+            return { remove, socket };
+        };
+
+        [
+            ['of the previous account on this device (#3684)', { id: 'deleted-account', idToken: idTokenIssuedAt(CONNECTION_IAT) }],
+            ['of the same person\'s earlier session (#3687)', { id: 'caller-id', idToken: idTokenIssuedAt(CONNECTION_IAT - 1) }],
+            ['with no token, from a second logout (#3687)', { id: 'caller-id' }],
+            ['with no user at all (#3687)', {}],
+        ].forEach(([description, data]) => {
+            it(`is ignored: ${description}`, async () => {
+                const { remove, socket } = await sendLogout(data);
+
+                expect(remove.called).to.be.eq(false);
+                expect(notify.called).to.be.eq(false);
+                expect(socket.emit.called).to.be.eq(false); // SESSION_CLOSED would make the app disconnect
+            });
+        });
+
+        [
+            ['the connection\'s own token', idTokenIssuedAt(CONNECTION_IAT)],
+            ['a token refreshed since the socket connected', idTokenIssuedAt(CONNECTION_IAT + 60)],
+            ['a token that cannot be read', 'x'],
+        ].forEach(([description, idToken]) => {
+            it(`is obeyed with ${description}`, async () => {
+                const { remove } = await sendLogout({ id: 'caller-id', idToken });
+
+                expect(remove.calledOnceWith('socket-1')).to.be.eq(true);
+                expect(notify.args[0][3]).to.equal(SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT);
+            });
+        });
     });
 
     describe('RedisHelper.updateUser', () => {
