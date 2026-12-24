@@ -11,6 +11,7 @@ import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import UsersActions from '../../redux/actions/UsersActions';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import {
     triggerClaimErrorFeedback,
@@ -90,7 +91,7 @@ export class Achievements extends React.Component<IAchievementsProps, IAchieveme
             title: this.translate('pages.achievements.headerTitle'),
         });
 
-        this.unsubscribeNavigationListener = this.props.navigation.addListener('focus', () => {
+        this.unsubscribeNavigationListener = addScreenReturnListener(this.props.navigation, () => {
             this.handleRefresh();
         });
 

@@ -22,6 +22,7 @@ import { Image } from '../../components/BaseImage';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import UsersActions from '../../redux/actions/UsersActions';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMenu';
@@ -101,7 +102,7 @@ class MyQRCodes extends React.Component<IMyQRCodesProps, IMyQRCodesState> {
 
         this.fetchAll();
 
-        this.unsubscribeFocusListener = navigation.addListener('focus', () => {
+        this.unsubscribeFocusListener = addScreenReturnListener(navigation, () => {
             this.fetchAll();
         });
     }
