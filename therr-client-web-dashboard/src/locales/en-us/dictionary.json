@@ -201,6 +201,7 @@
       "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
       "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
       "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+      "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
       "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
       "labels": {
         "email": "E-mail"
