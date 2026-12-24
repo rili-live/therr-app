@@ -22,6 +22,7 @@ import { distanceTo } from 'geolocation-utils';
 import { RequestHandler } from 'express';
 import * as globalConfig from '../../../../global-config';
 import getReactions, { countReactions } from '../utilities/getReactions';
+import getEmptySearchResponse from '../utilities/getEmptySearchResponse';
 import handleHttpError from '../utilities/handleHttpError';
 import keepTestAccountContentPrivate from '../utilities/keepTestAccountContentPrivate';
 import translate from '../utilities/translator';
@@ -1071,6 +1072,12 @@ const searchMoments: RequestHandler = async (req: any, res: any) => {
 
     const integerColumns = ['maxViews', 'longitude', 'latitude'];
     const searchArgs = getSearchQueryArgs(req.query, integerColumns);
+
+    // These routes also serve signed-out callers, who have no items of their own. Without this, the
+    // empty user id reaches a uuid column and the search answers 500.
+    if (query === 'me' && !userId) {
+        return res.status(200).send(getEmptySearchResponse(itemsPerPage, pageNumber));
+    }
 
     let fromUserIds;
     if (query === 'me') {
