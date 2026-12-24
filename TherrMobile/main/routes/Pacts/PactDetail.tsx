@@ -625,6 +625,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     text2: this.translate('pages.pacts.acceptError'),
                     visibilityTime: 2000,
                 });
+                // Refused most often because the invite was withdrawn or already answered; the
+                // re-read takes the stale card away.
+                this.handleRefresh();
             })
             .finally(() => {
                 this.setState({ isActionLoading: false });

@@ -1580,6 +1580,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     text2: this.translate('pages.pacts.acceptError'),
                     duration: DURATION.SHORT,
                 });
+                // Refused most often because the invite was withdrawn or already answered; the
+                // re-read takes the stale card away.
+                this.handleRefresh();
             })
             .finally(() => {
                 this.setState({ respondingPactId: null });
