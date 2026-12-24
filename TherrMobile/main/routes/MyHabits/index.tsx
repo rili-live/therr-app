@@ -21,6 +21,7 @@ import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import { HabitsListLoader, MyChallengesSection, ReferralRewardCard } from '../../components/Habits';
 import { RefreshControl } from 'react-native-gesture-handler';
 import { hoursDaysOrYearsSince } from '../../utilities/formatDate';
+import { isOpenPactMember } from '../Habits/pactState';
 
 interface IMyHabitsDispatchProps {
     getUserGoals: Function;
@@ -166,7 +167,7 @@ class MyHabits extends React.Component<IMyHabitsProps, IMyHabitsState> {
 
                         {pendingPacts.map((pact) => {
                             const partnerMembers = (pact.members || []).filter(
-                                (m) => m.userId !== currentUserId && m.role === 'partner',
+                                (m) => m.userId !== currentUserId && m.role === 'partner' && isOpenPactMember(m),
                             );
                             const invitedAt = pact.createdAt
                                 ? new Date(pact.createdAt)

@@ -1,6 +1,6 @@
 import { it, describe, expect } from '@jest/globals';
 import {
-    countTodayProgress, getOtherMemberNames, getRecentlyEndedPact, splitHabitsByPactState,
+    countTodayProgress, getComparedMember, getOtherMemberNames, getRecentlyEndedPact, splitHabitsByPactState,
 } from '../../main/routes/Habits/pactState';
 
 /**
@@ -305,6 +305,40 @@ describe('getRecentlyEndedPact', () => {
     it('names everyone but the viewer, whatever their role', () => {
         expect(getOtherMemberNames(endedPact(), 'me')).toEqual(['Sam']);
         expect(getOtherMemberNames(endedPact(), 'sam')).toEqual(['Me']);
+    });
+});
+
+describe('people who declined or left a running pact', () => {
+    const members = [
+        member('me', 'creator', 'active', 'Me'),
+        member('fiona', 'partner', 'left', 'Fiona'),
+        member('george', 'partner', 'pending', 'George'),
+        member('rob', 'partner', 'removed', 'Rob'),
+    ];
+
+    it('are not named as still invited on the habit card', () => {
+        const waiting = pact('pact-1', 'goal-1', 'pending', members);
+        const { pending } = splitHabitsByPactState([goal('goal-1')], [], [waiting], 'me');
+
+        expect(pending[0].awaitingPartnerNames).toEqual(['George']);
+    });
+
+    it('are not named as partners in the pact list', () => {
+        expect(getOtherMemberNames(pact('pact-1', 'goal-1', 'active', members), 'me')).toEqual(['George']);
+    });
+
+    it('are not who the progress comparison is with while somebody else is in the pact', () => {
+        const [me, fiona, george] = members;
+        const joined = { ...george, status: 'active' };
+
+        expect(getComparedMember(pact('pact-1', 'goal-1', 'active', [me, fiona, joined]), 'me')?.userId).toBe('george');
+        expect(getComparedMember(pact('pact-1', 'goal-1', 'pending', members), 'me')?.userId).toBe('george');
+        expect(getComparedMember(pact('pact-1', 'goal-1', 'abandoned', [me, fiona]), 'me')?.userId).toBe('fiona');
+        expect(getComparedMember(undefined, 'me')).toBe(undefined);
+    });
+
+    it('are still named once the pact has ended, when everyone may have left', () => {
+        expect(getOtherMemberNames(pact('pact-1', 'goal-1', 'abandoned', members), 'me')).toEqual(['Fiona', 'George', 'Rob']);
     });
 });
 

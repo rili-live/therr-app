@@ -6,7 +6,7 @@ import FontAwesome5Icon from 'react-native-vector-icons/FontAwesome5';
 import { IPact, IPactMember } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
 import { getCheckedInToday } from './PactMemberRow';
-import { isPactRenewable, isPactSuperseded } from '../../routes/Habits/pactState';
+import { getComparedMember, isPactRenewable, isPactSuperseded } from '../../routes/Habits/pactState';
 import { formatUnreadCount } from '../../routes/Pacts/pactChatState';
 import { getCardAccessibility } from '../../utilities/cardAccessibility';
 import { isOpenPactAwaitingPartners } from '../../utilities/pactInviteState';
@@ -145,7 +145,7 @@ const PactCard: React.FC<IPactCardProps> = ({
 }) => {
     const moments = usePactMoments(pact, currentUserId, showMoments);
     const currentUserMember = pact.members?.find((m) => m.userId === currentUserId);
-    const partnerMember = pact.members?.find((m) => m.userId !== currentUserId);
+    const partnerMember = getComparedMember(pact, currentUserId);
     const showInviteActions = !!onAccept && !!onDecline;
     const showRenewAction = !!onRenew && !showInviteActions && isPactRenewable(pact);
     const cycleNumber = pact.renewalCycleNumber || 1;

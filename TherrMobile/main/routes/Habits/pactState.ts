@@ -102,8 +102,11 @@ export const canRemovePactMember = (
         && pact.activeMemberCount - 1 >= MIN_PACT_MEMBERS;
 };
 
+/** Still in the pact or still invited. Someone who declined, left or was removed keeps a closed row on it. */
+export const isOpenPactMember = (member: { status?: string }): boolean => member.status === 'pending' || member.status === 'active';
+
 /**
- * Names of everyone but the current user who is a partner on the given pacts,
+ * Names of everyone but the current user who is a partner on the given pacts or invited to them,
  * optionally narrowed to a single membership status.
  */
 export const getPartnerNames = (
@@ -115,7 +118,7 @@ export const getPartnerNames = (
         if (member.userId === currentUserId || member.role !== 'partner') {
             return;
         }
-        if (memberStatus && member.status !== memberStatus) {
+        if (memberStatus ? member.status !== memberStatus : !isOpenPactMember(member)) {
             return;
         }
         const name = getMemberDisplayName(member);
@@ -428,8 +431,18 @@ export const getRecentlyEndedPact = (
     return pact;
 };
 
-/** Everyone in the pact but the current user, by display name, whatever their role. */
+/** The one other member a pact screen compares the user with: somebody in it now, before anyone who declined or left. */
+export const getComparedMember = (pact?: IPact, currentUserId?: string): IPactMember | undefined => {
+    const others = (pact?.members || []).filter((member: IPactMember) => member.userId !== currentUserId);
+    return others.find((member) => member.status === 'active') || others.find(isOpenPactMember) || others[0];
+};
+
+/**
+ * Everyone in the pact but the current user, by display name, whatever their role. A pact that has
+ * ended names the people who left it too: leaving is often what ended it.
+ */
 export const getOtherMemberNames = (pact: IPact, currentUserId?: string): string[] => (pact.members || [])
-    .filter((member: IPactMember) => member.userId !== currentUserId)
+    .filter((member: IPactMember) => member.userId !== currentUserId
+        && (isOpenPactMember(member) || (pact.status !== 'pending' && pact.status !== 'active')))
     .map(getMemberDisplayName)
     .filter((name, index, names) => !!name && names.indexOf(name) === index);

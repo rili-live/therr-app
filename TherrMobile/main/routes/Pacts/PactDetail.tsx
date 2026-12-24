@@ -23,7 +23,7 @@ import {
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
 import {
-    isPactRenewable, canManagePactMembers, canRemovePactMember, getNonTerminalPactMemberIds,
+    isPactRenewable, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
 import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
@@ -1307,7 +1307,7 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         const pact = this.getPact();
         const currentUserId = user.details?.id || '';
         const currentUserMember = pact?.members?.find((m) => m.userId === currentUserId);
-        const partnerMember = pact?.members?.find((m) => m.userId !== currentUserId);
+        const partnerMember = getComparedMember(pact, currentUserId);
         const isInvitedUser = isPactInviteAwaitingResponse(pact, currentUserId);
         // No longer in this pact (left, removed, or handed off by the digest): nothing on it is
         // theirs to act on, so every member action below is withheld.
