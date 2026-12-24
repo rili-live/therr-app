@@ -143,13 +143,16 @@ const processUserBackgroundLocation: RequestHandler = (req, res) => {
         return res.status(200).send();
     }
 
+    const isPast = isPastLocation(location.timestamp);
     const userLocationPromise = createUserLocation(userId, req.headers as any, {
         latitude,
         longitude,
+        // One visit whose uploads land on two days must not count as two days there
+        visitedAt: isPast ? new Date(location.timestamp).toISOString() : undefined,
     });
 
     // Keep it as visit history, but never nudge someone about a place they left a while ago
-    if (isPastLocation(location.timestamp)) {
+    if (isPast) {
         return userLocationPromise.then(() => res.status(200).send());
     }
 

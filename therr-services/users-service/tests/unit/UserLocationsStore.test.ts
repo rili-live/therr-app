@@ -84,8 +84,25 @@ describe('UserLocationsStore', () => {
             expect(queryString).to.contain('on conflict ("userId", "latitudeRounded", "longitudeRounded") do update set');
             expect(queryString).to.contain(`"visitCount" = "main"."userLocations"."visitCount" + 1`);
             // A second ping on the same day must not inflate the day count
-            expect(queryString).to.contain(`"distinctDayCount" = "main"."userLocations"."distinctDayCount" + (CASE WHEN ("main"."userLocations"."lastVisitedAt" AT TIME ZONE 'UTC')::date < (now() AT TIME ZONE 'UTC')::date THEN 1 ELSE 0 END)`);
-            expect(queryString).to.contain(`"lastVisitedAt" = now()`);
+            expect(queryString).to.contain(`"distinctDayCount" = "main"."userLocations"."distinctDayCount" + (CASE WHEN ("main"."userLocations"."lastVisitedAt" AT TIME ZONE 'UTC')::date < ("excluded"."lastVisitedAt" AT TIME ZONE 'UTC')::date THEN 1 ELSE 0 END)`);
+            expect(queryString).to.contain(`"lastVisitedAt" = GREATEST("main"."userLocations"."lastVisitedAt", "excluded"."lastVisitedAt")`);
+            // The visit is now unless the caller says when it was
+            expect(queryString).to.match(/values \([^)]*now\(\)/);
+        });
+
+        it('dates a location uploaded late by when it was recorded', () => {
+            const { connection, writeStub } = buildMockConnection();
+
+            new UserLocationsStore(connection).create([{
+                userId: 'user-1',
+                latitude: 37.7749,
+                longitude: -122.4194,
+                visitedAt: new Date('2026-12-01T23:50:00.000Z'),
+            }]);
+
+            const queryString = writeStub.args[0][0];
+            expect(queryString).to.contain(`'2026-12-01T23:50:00.000Z'`);
+            expect(queryString).to.not.contain('"visitedAt"');
         });
 
         it('anchors the day boundary to UTC rather than the database session timezone', () => {
@@ -103,7 +120,7 @@ describe('UserLocationsStore', () => {
             // A bare date_trunc('day', now()) resolves against the session's TimeZone, so the
             // day boundary would drift between the app pool, psql, and a read replica.
             expect(queryString).to.not.contain(`date_trunc('day', now())`);
-            expect(queryString).to.contain(`(now() AT TIME ZONE 'UTC')::date`);
+            expect(queryString).to.contain(`("excluded"."lastVisitedAt" AT TIME ZONE 'UTC')::date`);
             expect(queryString).to.contain(`("main"."userLocations"."lastVisitedAt" AT TIME ZONE 'UTC')::date`);
         });
 
