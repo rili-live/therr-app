@@ -39,7 +39,7 @@ const IncompleteProfileBanner: React.FC = () => {
     const [dismissed, setDismissed] = React.useState<boolean>(() => isDismissed());
 
     const hasFirstName = !!user?.details?.firstName;
-    const isAuthenticated = !!user?.details?.id;
+    const isAuthenticated = !!user?.isAuthenticated;
 
     const handleDismiss = React.useCallback(() => {
         try {

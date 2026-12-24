@@ -50,4 +50,22 @@ export const updateSocketToken = (user, shouldConnect?: boolean) => {
     }
 };
 
+/**
+ * Re-opens the socket with a refreshed login token.
+ *
+ * The server checks every action against the token the connection was opened with. Once that expires it
+ * answers UNAUTHORIZED, the user reducer closes the socket, and socket.io never retries a close made that
+ * way: live messages stopped until the page was reloaded (#3695).
+ */
+export const reconnectSocketWithToken = (user) => {
+    if (!user?.details?.idToken) {
+        return;
+    }
+
+    // Unconditional: does nothing on a closed socket, and cancels a pending automatic reconnect,
+    // which would present the expired token again.
+    socketIO.disconnect();
+    updateSocketToken(user, true);
+};
+
 export default createSocketIoMiddleware(socketIO, `${WEB_CLIENT_PREFIX}:`, { eventName: SOCKET_MIDDLEWARE_ACTION });

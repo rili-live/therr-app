@@ -1,20 +1,33 @@
 import axios from 'axios';
 // import { AlertActions } from './library/alerts';
 // import { LoaderActions } from './library/loader';
-import { BrandVariations, SocketClientActionTypes } from 'therr-js-utilities/constants';
+import {
+    BrandVariations,
+    SOCKET_MIDDLEWARE_ACTION,
+    SocketClientActionTypes,
+    SocketServerActionTypes,
+} from 'therr-js-utilities/constants';
 import { NavigateFunction } from 'react-router-dom';
 import { UsersService } from 'therr-react/services';
 import { isOfflineError } from 'therr-react/utilities/cacheHelpers';
 import store from './store';
 import * as globalConfig from '../../global-config';
 import UsersActions from './redux/actions/UsersActions';
+import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
+// Tokens live for a day or more, so a socket refused again this soon has a problem that new tokens
+// don't solve. Without the pause it would refresh and reconnect in a loop.
+const MIN_MS_BETWEEN_SOCKET_REFRESHES = 60 * 1000;
+// A refused socket stays closed, so nothing else would try again after a failed refresh.
+const SOCKET_REFRESH_RETRY_DELAYS_MS = [5 * 1000, 30 * 1000];
 
 let timer: any;
 let numLoadings = 0;
 let logoutAttemptCount = 0;
 let isRefreshing = false;
+let lastSocketRefreshAt = 0;
+let onSocketAction: ((action: any) => void) | undefined;
 let refreshSubscribers: { resolve: (token: string) => void; reject: (err: any) => void }[] = [];
 const _timeout = 350; // eslint-disable-line no-underscore-dangle
 
@@ -32,11 +45,155 @@ const onRefreshFailed = (err: any) => {
     refreshSubscribers = [];
 };
 
+const readRefreshToken = () => sessionStorage.getItem('therrRefreshToken')
+    || localStorage.getItem('therrRefreshToken');
+
+const signOut = (navigate: NavigateFunction) => {
+    if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
+        store.dispatch(UsersActions.logout());
+        logoutAttemptCount += 1;
+    }
+    if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
+        navigate('/login');
+    }
+};
+
+/**
+ * Trades the refresh token for new tokens, then gives them to the waiting requests and the socket.
+ *
+ * A failure signs the visitor out only when a request is waiting for the tokens. A refresh the socket
+ * asked for has nobody waiting: the page may be public, or the gateway briefly down, and the next
+ * request that needs a login finds out for itself.
+ */
+const refreshSession = (refreshToken: string, navigate: NavigateFunction, retryDelays: number[] = []) => {
+    isRefreshing = true;
+    const expiredIdToken = store.getState().user?.details?.idToken;
+    const rememberMe = store.getState().user?.settings?.rememberMe;
+
+    // A password change revokes this tab's tokens too, and hands it new ones that
+    // `adoptSessionTokens` stores a moment later. A 401 landing in that window
+    // refreshes with the revoked token, so when the refresh is refused and the
+    // stored token has changed since, retry once with it before signing out (#3388).
+    const refreshWithNewerTokenOnAuthFailure = (refreshErr) => {
+        const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
+        const currentRefreshToken = readRefreshToken();
+        if ((status === 401 || status === 403) && currentRefreshToken && currentRefreshToken !== refreshToken) {
+            return UsersService.refreshToken(currentRefreshToken, rememberMe);
+        }
+        return Promise.reject(refreshErr);
+    };
+
+    UsersService.refreshToken(refreshToken, rememberMe)
+        .catch(refreshWithNewerTokenOnAuthFailure)
+        .then((response) => {
+            const { idToken: newIdToken, refreshToken: newRefreshToken } = response?.data || {};
+
+            // Guard against a malformed / empty refresh response so we never
+            // overwrite the stored refresh token with `undefined` and strand
+            // the session. Treat it as a refresh failure.
+            if (!newIdToken || !newRefreshToken) {
+                throw new Error('Refresh response missing tokens');
+            }
+
+            // Logging out clears the stored token first. Storing the new ones now would bring the session back.
+            if (!readRefreshToken()) {
+                isRefreshing = false;
+                onRefreshFailed(new Error('Signed out during the token refresh'));
+                return;
+            }
+
+            // Update stored tokens
+            let userDetails: any = {};
+            try {
+                const storedUserStr = sessionStorage.getItem('therrUser') || localStorage.getItem('therrUser');
+                userDetails = storedUserStr ? JSON.parse(storedUserStr) : {};
+            } catch (parseErr) {
+                userDetails = {};
+            }
+            userDetails.idToken = newIdToken;
+            sessionStorage.setItem('therrUser', JSON.stringify(userDetails));
+            sessionStorage.setItem('therrRefreshToken', newRefreshToken);
+            if (rememberMe) {
+                localStorage.setItem('therrUser', JSON.stringify(userDetails));
+                localStorage.setItem('therrRefreshToken', newRefreshToken);
+            }
+
+            // Update Redux state so the request interceptor applies the NEW
+            // token to the retried request. MUST use
+            // SocketClientActionTypes.UPDATE_USER ('CLIENT:UPDATE_USER') — the
+            // user reducer only handles that exact type. A plain 'UPDATE_USER'
+            // string no-ops, leaving the expired token in Redux, which the
+            // retry re-applies and triggers a spurious logout.
+            store.dispatch({
+                type: SocketClientActionTypes.UPDATE_USER,
+                data: {
+                    details: { idToken: newIdToken },
+                },
+            });
+
+            isRefreshing = false;
+            onTokenRefreshed(newIdToken);
+
+            // The socket still holds the expired token (#3695). Isolated, because the refresh has already
+            // succeeded: an error reaching the catch below would sign the visitor out.
+            try {
+                reconnectSocketWithToken(store.getState().user);
+            } catch (socketErr) {
+                console.log('Failed to reconnect the socket after a token refresh', socketErr); // eslint-disable-line no-console
+            }
+        })
+        .catch((refreshErr) => {
+            const isRequestWaiting = refreshSubscribers.length > 0;
+            isRefreshing = false;
+            onRefreshFailed(refreshErr);
+
+            if (isRequestWaiting) {
+                signOut(navigate);
+                return;
+            }
+
+            const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
+            if (retryDelays.length && status !== 401 && status !== 403) {
+                setTimeout(() => {
+                    const currentRefreshToken = readRefreshToken();
+                    const isStillExpired = store.getState().user?.details?.idToken === expiredIdToken;
+                    if (currentRefreshToken && isStillExpired && !isRefreshing) {
+                        refreshSession(currentRefreshToken, navigate, retryDelays.slice(1));
+                    }
+                }, retryDelays[0]);
+            }
+        });
+};
+
+/**
+ * Refreshes the tokens when the server refuses the socket's (#3695). Someone with only a chat open may
+ * send no request for hours, so waiting for one to find the expired token would leave the chat silent.
+ */
+const refreshWhenSocketIsRefused = (navigate: NavigateFunction) => {
+    if (onSocketAction) {
+        socketIO.off(SOCKET_MIDDLEWARE_ACTION, onSocketAction);
+    }
+    onSocketAction = (action) => {
+        if (action?.type !== SocketServerActionTypes.UNAUTHORIZED || isRefreshing) {
+            return;
+        }
+        const refreshToken = readRefreshToken();
+        if (!refreshToken || Date.now() - lastSocketRefreshAt < MIN_MS_BETWEEN_SOCKET_REFRESHES) {
+            return;
+        }
+        lastSocketRefreshAt = Date.now();
+        refreshSession(refreshToken, navigate, SOCKET_REFRESH_RETRY_DELAYS_MS);
+    };
+    socketIO.on(SOCKET_MIDDLEWARE_ACTION, onSocketAction);
+};
+
 const initInterceptors = (
     navigate: NavigateFunction,
     baseUrl = globalConfig[process.env.NODE_ENV].baseApiGatewayRoute,
     timeout = _timeout,
 ) => {
+    refreshWhenSocketIsRefused(navigate);
+
     // Global axios config
     axios.defaults.baseURL = baseUrl;
     axios.defaults.headers['x-platform'] = 'desktop';
@@ -93,100 +250,18 @@ const initInterceptors = (
                 originalRequest.isRetry = true;
 
                 if (!isRefreshing) {
-                    isRefreshing = true;
+                    const refreshToken = readRefreshToken();
 
-                    const refreshToken = sessionStorage.getItem('therrRefreshToken')
-                        || localStorage.getItem('therrRefreshToken');
-                    const storedUser = store.getState().user;
-                    const rememberMe = storedUser?.settings?.rememberMe;
-
-                    // A password change revokes this tab's tokens too, and hands it new ones that
-                    // `adoptSessionTokens` stores a moment later. A 401 landing in that window
-                    // refreshes with the revoked token, so when the refresh is refused and the
-                    // stored token has changed since, retry once with it before signing out (#3388).
-                    const refreshWithNewerTokenOnAuthFailure = (refreshErr) => {
-                        const status = Number(refreshErr?.response?.status || refreshErr?.statusCode);
-                        const currentRefreshToken = sessionStorage.getItem('therrRefreshToken')
-                            || localStorage.getItem('therrRefreshToken');
-                        if ((status === 401 || status === 403) && currentRefreshToken && currentRefreshToken !== refreshToken) {
-                            return UsersService.refreshToken(currentRefreshToken, rememberMe);
-                        }
-                        return Promise.reject(refreshErr);
-                    };
-
-                    if (refreshToken) {
-                        UsersService.refreshToken(refreshToken, rememberMe)
-                            .catch(refreshWithNewerTokenOnAuthFailure)
-                            .then(async (response) => {
-                                const { idToken: newIdToken, refreshToken: newRefreshToken } = response?.data || {};
-
-                                // Guard against a malformed / empty refresh response so we never
-                                // overwrite the stored refresh token with `undefined` and strand
-                                // the session. Treat it as a refresh failure.
-                                if (!newIdToken || !newRefreshToken) {
-                                    throw new Error('Refresh response missing tokens');
-                                }
-
-                                // Update stored tokens
-                                let userDetails: any = {};
-                                try {
-                                    const storedUserStr = sessionStorage.getItem('therrUser') || localStorage.getItem('therrUser');
-                                    userDetails = storedUserStr ? JSON.parse(storedUserStr) : {};
-                                } catch (parseErr) {
-                                    userDetails = {};
-                                }
-                                userDetails.idToken = newIdToken;
-                                sessionStorage.setItem('therrUser', JSON.stringify(userDetails));
-                                sessionStorage.setItem('therrRefreshToken', newRefreshToken);
-                                if (rememberMe) {
-                                    localStorage.setItem('therrUser', JSON.stringify(userDetails));
-                                    localStorage.setItem('therrRefreshToken', newRefreshToken);
-                                }
-
-                                // Update Redux state so the request interceptor applies the NEW
-                                // token to the retried request. MUST use
-                                // SocketClientActionTypes.UPDATE_USER ('CLIENT:UPDATE_USER') — the
-                                // user reducer only handles that exact type. A plain 'UPDATE_USER'
-                                // string no-ops, leaving the expired token in Redux, which the
-                                // retry re-applies and triggers a spurious logout.
-                                store.dispatch({
-                                    type: SocketClientActionTypes.UPDATE_USER,
-                                    data: {
-                                        details: { idToken: newIdToken },
-                                    },
-                                });
-
-                                isRefreshing = false;
-                                onTokenRefreshed(newIdToken);
-                            })
-                            .catch((refreshErr) => {
-                                isRefreshing = false;
-                                onRefreshFailed(refreshErr);
-
-                                // Refresh failed - logout
-                                if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
-                                    store.dispatch(UsersActions.logout());
-                                    logoutAttemptCount += 1;
-                                }
-                                if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
-                                    navigate('/login');
-                                }
-                            });
-                    } else {
-                        isRefreshing = false;
+                    if (!refreshToken) {
                         // No refresh token available - reject queued requests and logout.
                         // Return rejection early so the original request isn't queued on a
                         // refresh that will never fire (the subscriber would hang forever).
                         onRefreshFailed(error);
-                        if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
-                            store.dispatch(UsersActions.logout());
-                            logoutAttemptCount += 1;
-                        }
-                        if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
-                            navigate('/login');
-                        }
+                        signOut(navigate);
                         return Promise.reject(error);
                     }
+
+                    refreshSession(refreshToken, navigate);
                 }
 
                 // Queue the original request to retry after refresh
@@ -205,13 +280,7 @@ const initInterceptors = (
 
             // Non-refreshable 401 or already retried (skip for auth endpoints — let the form handle the error)
             if (is401 && !isAuthEndpoint) {
-                if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
-                    store.dispatch(UsersActions.logout());
-                    logoutAttemptCount += 1;
-                }
-                if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
-                    navigate('/login');
-                }
+                signOut(navigate);
             }
         } else if (error) {
             // Graceful offline handling: swallow network errors on GET requests
@@ -226,13 +295,7 @@ const initInterceptors = (
                 Number(error.statusCode) === 401
                 || Number(error.statusCode) === 403
             ) {
-                if (logoutAttemptCount < MAX_LOGOUT_ATTEMPTS) {
-                    store.dispatch(UsersActions.logout());
-                    logoutAttemptCount += 1;
-                }
-                if (window.location.pathname !== '/' && window.location.pathname !== '/login') {
-                    navigate('/login');
-                }
+                signOut(navigate);
             }
         }
 

@@ -229,7 +229,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
         const { getForumDetails, forums, user } = this.props;
         const { groupId } = this.state;
         const group = forums?.forumDetails?.[groupId];
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
 
         if (!group) {
             getForumDetails(groupId).then((fetchedGroup: any) => {
@@ -252,7 +252,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     componentDidUpdate(prevProps: IViewGroupProps) {
         const { messages, user } = this.props;
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
 
         if (isAuthenticated) {
             const { groupId } = this.state;
@@ -266,7 +266,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     componentWillUnmount() {
         const { user } = this.props;
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
 
         this.unsubscribeFromRejoin?.();
 
@@ -405,7 +405,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
         const { forums, user } = this.props;
         const { groupId } = this.state;
         const group = forums?.forumDetails?.[groupId];
-        if (!group || !user?.details?.id) return false;
+        if (!group || !user?.isAuthenticated) return false;
 
         const userId = String(user.details.id);
         if (String(group.authorId) === userId) return true;
@@ -629,9 +629,11 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     public render(): JSX.Element {
         const { forums, user } = this.props;
-        const { activeTab, groupId } = this.state;
+        const { groupId } = this.state;
         const group = forums?.forumDetails?.[groupId];
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
+        // The chat tab goes away on logout, so its content can't stay selected
+        const activeTab = !isAuthenticated && this.state.activeTab === 'chat' ? 'events' : this.state.activeTab;
 
         // Private group check for unauthenticated users
         if (group && !group.isPublic && !isAuthenticated) {

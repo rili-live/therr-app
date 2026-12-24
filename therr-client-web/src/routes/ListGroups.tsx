@@ -111,7 +111,7 @@ export class ListGroupsComponent extends React.Component<IListGroupsProps, IList
             });
         }
 
-        if (user?.details?.id) {
+        if (user?.isAuthenticated) {
             getUserGroups({ withGroups: true });
             this.handleSearchMyGroups();
         }
@@ -293,7 +293,7 @@ export class ListGroupsComponent extends React.Component<IListGroupsProps, IList
     public render(): JSX.Element {
         const { activeTab } = this.state;
         const { forums, user } = this.props;
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
         const discoverGroups = forums?.searchResults || [];
         const myGroups = forums?.myForumsSearchResults || [];
 
