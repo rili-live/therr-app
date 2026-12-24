@@ -81,6 +81,8 @@ import MyDraftsScreen from '../../main/routes/Areas/MyDrafts';
 import DropsScreen from '../../main/routes/Drops';
 import GroupsScreen from '../../main/routes/Groups';
 import MyQRCodesScreen from '../../main/routes/MyQRCodes';
+import { BrandVariations } from 'therr-js-utilities/constants';
+import { CURRENT_BRAND_VARIATION } from '../../main/config/brandConfig';
 import en from '../../main/locales/en-us/dictionary.json';
 
 const user: any = {
@@ -179,7 +181,12 @@ describe('how often a screen loads', () => {
         act(() => { tree.unmount(); });
     });
 
-    describe.each(screenCases().map(({ name }) => name))('%s', (name) => {
+    // My QR Codes shows only the profile in Friends with Habits, so it has nothing to load there.
+    const caseNames = screenCases()
+        .map(({ name }) => name)
+        .filter((name) => name !== 'MyQRCodes' || CURRENT_BRAND_VARIATION !== BrandVariations.HABITS);
+
+    describe.each(caseNames)('%s', (name) => {
         let screenCase: IScreenCase;
 
         beforeEach(() => {
