@@ -1246,6 +1246,12 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-24, /work-plan, PR #3667) **In the review of the next Friends with Habits release, check on a phone or
+  simulator that the dashboard is current after you come back to it.** It now loads once when it opens instead of twice.
+  Open a habit, check in there and go back: the dashboard shows it as done. Do the same after opening the app from a push
+  that lands on another screen. Two weeks after the release, compare dashboard loads in Honeycomb (`therr-api-gateway`,
+  `span.kind = server`, target containing `leaderboards?scope=league&period=week&limit=1`) with distinct person and
+  3-second buckets. In the 14 days to 12-24 it was 2,241 loads in 1,675 buckets; the two should be close to equal.
 - [ ] (2026-12-23, /work-plan #3393) **After maps-service and the gateway deploy, open My QR Codes in the app and check
   that your events load.** Until then, opening that screen restarts maps-service for everyone (about 35 seconds of
   errors). A week later, search the service logs for `UNCAUGHT_ROUTE:ERROR`: each one is a request that used to restart
