@@ -40,6 +40,10 @@ import {
     JWT_AUDIENCE,
     hasValidStandardClaims,
 } from './jwt';
+import {
+    GROUP_ACCESS_ENDED_CHANNEL,
+    IGroupAccessEndedEvent,
+} from './groupMembershipEvents';
 
 // Enums
 import AccessLevels from './enums/AccessLevels';
@@ -293,4 +297,6 @@ export {
     JWT_ISSUER,
     JWT_AUDIENCE,
     hasValidStandardClaims,
+    GROUP_ACCESS_ENDED_CHANNEL,
+    IGroupAccessEndedEvent,
 };

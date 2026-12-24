@@ -22,6 +22,7 @@ import { connectToRedis } from './store/redisClient';
 import authenticate from './utilities/authenticate';
 import createActionHandler from './utilities/createActionHandler';
 import { startRevokedSocketSweep } from './utilities/revokedSocketSweep';
+import subscribeToGroupAccessEnded from './store/groupAccessEvents';
 import notifyConnections from './utilities/notify-connections';
 import { UserStatus } from './constants';
 import { FORUM_PREFIX } from './handlers/rooms';
@@ -114,6 +115,9 @@ const startExpressSocketIOServer = () => {
 
     // Disconnects sockets whose token was revoked since they last sent an action (#3379)
     startRevokedSocketSweep(io);
+
+    // Takes people out of a private group's live chat when their membership ends (#3682)
+    subscribeToGroupAccessEnded(io);
 
     io.of('/').adapter.on('error', (err) => {
         logSpan({
