@@ -19,6 +19,7 @@ import { Dialog, Portal, Button as PaperButton, Text as PaperText } from 'react-
 import { ContentActions, ForumActions, MessageActions, SocketActions, UserConnectionsActions } from 'therr-react/redux/actions';
 import { IContentState, IForumsState, IMessageState, IUserState, IUserConnectionsState } from 'therr-react/types';
 import { ForumsService, UsersService } from 'therr-react/services';
+import subscribeToRoomRejoin from 'therr-react/utilities/subscribeToRoomRejoin';
 import { Content, GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import translator from '../../utilities/translator';
 import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
@@ -44,6 +45,7 @@ import LazyPlaceholder from '../../components/LazyPlaceholder';
 import TabViewLoadingOverlay from '../../components/TabViewLoadingOverlay';
 import UserSearchItem from '../Connect/components/UserSearchItem';
 import UsersActions from '../../redux/actions/UsersActions';
+import { socketIO } from '../../socket-io-middleware';
 import AreaDisplay from '../../components/UserContent/AreaDisplay';
 import { navToViewContent } from '../../utilities/postViewHelpers';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
@@ -160,6 +162,8 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     private eventsListRef;
     private membersListRef;
     private unsubscribeFocusListener;
+    private unsubscribeFromRejoin;
+    private joinedRoom;
     private translate: Function;
     private theme = buildStyles();
     private themeChat = buildChatStyles();
@@ -239,18 +243,25 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 navigation.setParams({ isPublic: response.data.isPublic });
             }
 
-            joinForum({
+            this.joinedRoom = {
                 roomId: forumId,
                 roomName: resolvedTitle,
                 userId: user.details.id,
                 userName: user.details.userName,
                 userImgSrc: getUserImageUri(user, 100),
-            });
+            };
+            joinForum(this.joinedRoom);
         }).catch((err) => {
             console.log(err);
             this.props.navigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
             });
+        });
+
+        this.unsubscribeFromRejoin = subscribeToRoomRejoin(socketIO, {
+            getRoom: () => this.joinedRoom,
+            joinForum,
+            onRejoined: this.reloadNewestMessages,
         });
 
         this.markReadIfMember();
@@ -264,6 +275,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         if (this.unsubscribeFocusListener) {
             this.unsubscribeFocusListener();
         }
+        this.unsubscribeFromRejoin?.();
         // Again on the way out, so messages that arrived while the chat was open are not counted
         // as unread in Your Groups.
         this.markReadIfMember();
@@ -307,6 +319,12 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 isLoading: false,
             }, () => resolve(null));
         }));
+    };
+
+    /** Page one replaces the loaded messages, so scrolling back starts again from page two. */
+    reloadNewestMessages = () => {
+        this.setState({ pageNumber: 1 });
+        return this.searchForumMsgsByPage(1);
     };
 
     searchGroupMembers = () => {
