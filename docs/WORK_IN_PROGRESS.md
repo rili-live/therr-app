@@ -107,6 +107,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
 
+## Invites from private profiles (added 2026-12-24)
+
+- [ ] (2026-12-24) After client-web deploys: set a test account's profile to private, then open `https://habits.therr.com/invite/<user>` and `https://habits.therr.com/u/<user>` signed out, on a phone-width screen. The invite headline names the username. The profile page says it is private and its "Make a pact" link opens that invite.
+
 ## Account deletion removes uploaded photos (added 2026-12-22, #3603)
 
 - [ ] **Before the first iOS submission:** merge rili-live/therr-infra-terraform#17, which removes the 2-year retention policy from `therr-public-user-data` and `therr-private-user-data` (merging applies it). Until then Cloud Storage refuses to delete a younger object whatever the permissions, photos on deleted drops included. Confirmed on the live buckets 2026-12-22: active, not locked, and a 7-day soft delete still allows recovery. Then confirm with `gcloud storage buckets describe gs://therr-public-user-data --format='yaml(retention_policy)'`.

@@ -45,3 +45,19 @@ describe('habits profile page pact button (#3013)', () => {
         expect((document.getElementById('session-logout') as HTMLElement).hidden).toBe(false);
     });
 });
+
+describe('habits profile page when there is no public profile', () => {
+    const template = hbs.handlebars.compile(fs.readFileSync(path.join(__dirname, '../views/habits/profile-not-found.hbs'), 'utf8'));
+
+    it('says a private profile is private, and offers a pact with that person', () => {
+        document.body.innerHTML = template({ userName: 'maya.r', isPrivate: true });
+        expect(document.querySelector('h1')?.textContent).toBe('This profile is private');
+        expect(document.querySelector('a[href="/invite/maya.r"]')).not.toBeNull();
+    });
+
+    it('says a missing profile was not found, and offers no pact', () => {
+        document.body.innerHTML = template({ userName: 'nobody' });
+        expect(document.querySelector('h1')?.textContent).toBe('Profile not found');
+        expect(document.querySelector('a[href^="/invite/"]')).toBeNull();
+    });
+});
