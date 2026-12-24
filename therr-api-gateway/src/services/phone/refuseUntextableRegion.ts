@@ -32,8 +32,10 @@ export const sendRegionRefused = (err: any, res: any) => handleHttpError({
  * It must also stay ahead of any account lookup: this answer is not rate limited, so it may not
  * depend on whether the number has an account.
  *
- * `sendVerificationSms` still makes the same checks. This only answers earlier, and passes on
- * anything it is not sure about: an unreadable number, a forged token, `enforce` mode.
+ * `sendVerificationSms` still makes the same checks. This only answers earlier, and passes on an
+ * unreadable number and `enforce` mode. A country we never text is refused whoever asks, so a forged
+ * token or a flagged sender learns nothing from it that the policy does not already say. For a country
+ * only attested apps may text, a forged token is passed on, to be shadow-banned there.
  */
 const refuseUntextableRegion = async (req: Request, res: Response, next: NextFunction) => {
     try {

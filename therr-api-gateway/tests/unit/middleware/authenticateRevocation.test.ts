@@ -155,4 +155,17 @@ describe('session revocation (password change)', () => {
             expect(req['x-userid']).to.be.eq('user-1');
         });
     });
+
+    describe('an authorization header that is not a token', () => {
+        it('is not forwarded, because services read any header as signed in', async () => {
+            const req: any = { headers: { authorization: 'x' }, path: '/users-service/users/by-username/maya', ip: '127.0.0.1' };
+            const next = sandbox.stub();
+
+            await authenticateOptional(req, makeRes(), next);
+
+            expect(next.calledOnce).to.be.eq(true);
+            expect(req.headers.authorization).to.be.eq(undefined);
+            expect(req['x-userid']).to.be.eq(undefined);
+        });
+    });
 });

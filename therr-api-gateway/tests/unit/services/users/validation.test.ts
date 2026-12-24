@@ -155,6 +155,15 @@ describe('updateUserValidation', () => {
         expect(result.array().map((e: any) => e.path)).to.deep.eq(['phoneNumber']);
     });
 
+    // The parser can read these, but users-service skips its accounts-per-number cap for them
+    ['+1317555ABCD', '+13175551234x5', 'hello +13175551234'].forEach((phoneNumber) => {
+        it(`rejects ${phoneNumber}, which is not written like a phone number`, async () => {
+            const result = await runValidation(updateUserValidation, buildReq({ body: { phoneNumber } }));
+
+            expect(result.array().map((e: any) => e.path)).to.deep.eq(['phoneNumber']);
+        });
+    });
+
     it('rejects a non-UUID id param', async () => {
         const req = buildReq({ params: { id: 'not-a-uuid' }, body: {} });
 

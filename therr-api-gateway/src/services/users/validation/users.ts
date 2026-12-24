@@ -17,9 +17,15 @@ const APPLE_SSO_PHONE_PLACEHOLDER = 'apple-sso';
  * in display format, and `isMobilePhone` rejects that spacing for most countries outside North
  * America ('+447911123456' passes, '+44 7911 123456' does not), so it only sees the number
  * without spaces. The parser covers what `isMobilePhone` has no rule for, such as Guatemala.
+ *
+ * The parser also reads letters ('+1317555ABCD'), extensions and leading words, so the characters are
+ * checked first. users-service skips its accounts-per-number cap for a value that is not written like
+ * a phone number (`isPhoneNumberLike`), and would then store it.
  */
+const PHONE_CHARACTERS = /^\+?[\d\s\-().]+$/;
 const isStoredPhoneNumber = (value: any) => typeof value === 'string'
-    && (isMobilePhone(value.replace(/\s/g, ''), 'any') || !!canonicalizePhoneNumber(value));
+    && (isMobilePhone(value.replace(/\s/g, ''), 'any')
+        || (PHONE_CHARACTERS.test(value) && !!canonicalizePhoneNumber(value)));
 
 export const createUserValidation = [
     // checkFalsy: SSO/dashboard registration may omit phone by sending ''. A bare .optional()
