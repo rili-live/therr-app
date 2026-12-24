@@ -1246,6 +1246,11 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-23, /work-plan) **On an Android phone running the next Therr release, check that background location
+  survives a new login token.** Turn on background location, wait until the token expires (a day without "remember me"),
+  open the app, then close it. Uploads should go on. Two weeks after the release, count
+  `POST …/location/process-user-background-location` by status in Honeycomb (`therr-api-gateway`): about 6,000 of 7,000
+  were a 401 in the 30 days to 12-23. Phones where the app stays closed past the token's life still fail.
 - [ ] (2026-12-23, /work-plan #3394) After the services and both web servers deploy, check in Honeycomb that no new
   span has a credential in its URL: over the last hour, `http.target` contains `token=` should return only values with
   `XXREDACTEDXX`, and `user.deviceToken` should have stopped being written.
