@@ -55,8 +55,10 @@ const getSentInviteState = (
     currentUserId?: string,
     now: number = Date.now(),
 ): ISentInviteState => {
-    const partnerMember = pact.members?.find((m) => m.role === 'partner')
-        || pact.members?.find((m) => m.userId !== currentUserId);
+    // Someone who declined or was removed stays on the pact as a closed row, while it waits for the others.
+    const openMembers = pact.members?.filter((m) => m.status === 'pending' || m.status === 'active');
+    const partnerMember = openMembers?.find((m) => m.role === 'partner')
+        || openMembers?.find((m) => m.userId !== currentUserId);
     const invitedAt = partnerMember?.invitedAt
         ? new Date(partnerMember.invitedAt)
         : new Date(pact.createdAt);

@@ -198,6 +198,27 @@ describe('getSentInviteState', () => {
         expect(state.invitedAt.getTime()).toBe(NOW - (5 * HOUR));
         expect(state.canNudge).toBe(true);
     });
+
+    // A decline leaves the pact pending while somebody else can still accept, with the closed row on it.
+    it('follows the invitee who can still answer, not the one who declined', () => {
+        const pact = buildSentPact({ status: 'left', nudgedAt: new Date(NOW - (25 * HOUR)).toISOString() });
+        pact.members?.push({
+            ...buildMember('user-second', 'partner', 'pending'),
+            invitedAt: new Date(NOW - (2 * HOUR)).toISOString(),
+        } as any);
+
+        const state = getSentInviteState(pact, ME, NOW);
+
+        expect(state.partnerMember?.userId).toBe('user-second');
+        expect(state.invitedAt.getTime()).toBe(NOW - (2 * HOUR));
+        expect(state.canNudge).toBe(true);
+    });
+
+    it('names nobody when the only invitee declined and the pact waits on its share link', () => {
+        const state = getSentInviteState(buildSentPact({ status: 'left' }), ME, NOW);
+
+        expect(state.partnerMember).toBeUndefined();
+    });
 });
 
 /**
