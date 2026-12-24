@@ -28,9 +28,13 @@ export interface ISentInviteState {
  * member row with `role=partner` and `status=pending` is therefore an open
  * invite even once the pact has been activated by another invitee accepting
  * first — the client must not gate on `pact.status === 'pending'` alone.
+ *
+ * Once the pact has ended nothing is open, whatever the member row says: a declined
+ * 1:1 invite, or one its creator withdrew, ends the pact and can leave the row
+ * `pending`. The server refuses to accept those.
  */
 const isPactInviteAwaitingResponse = (pact?: IPact, currentUserId?: string): boolean => {
-    if (!pact || !currentUserId) {
+    if (!pact || !currentUserId || (pact.status !== 'pending' && pact.status !== 'active')) {
         return false;
     }
 

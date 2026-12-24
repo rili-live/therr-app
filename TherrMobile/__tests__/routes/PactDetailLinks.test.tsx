@@ -330,6 +330,17 @@ describe('PactDetail accept at the habit cap', () => {
         expect((Toast.show as any).mock.calls).toHaveLength(1);
         expect(((Toast.show as any).mock.calls[0][0] as any).type).toBe('error');
     });
+
+    it('re-reads the pact when an accept is refused, so a withdrawn invite stops offering it', async () => {
+        const { instance, props } = buildInstance();
+        props.acceptPact.mockImplementation(() => Promise.reject({ statusCode: 400, message: 'This pact is not pending' }));
+        props.getPactDetails.mockClear();
+
+        instance.handleAccept();
+        await flushPromises();
+
+        expect(props.getPactDetails).toHaveBeenCalledTimes(1);
+    });
 });
 
 /**

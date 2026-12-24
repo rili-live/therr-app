@@ -89,6 +89,21 @@ describe('isPactInviteAwaitingResponse', () => {
         expect(isPactInviteAwaitingResponse(pact, ME)).toBe(false);
     });
 
+    it.each(['abandoned', 'expired', 'completed'] as const)('does not offer a response on a pact that has %s', (status) => {
+        // Declining a 1:1 invite ends the pact but left the member row `pending`, so the app went on
+        // offering an Accept the server always refused.
+        const pact = buildPact({
+            status,
+            partnerUserId: ME,
+            members: [
+                buildMember(CREATOR, 'creator', 'active'),
+                buildMember(ME, 'partner', 'pending'),
+            ],
+        } as Partial<IPact>);
+
+        expect(isPactInviteAwaitingResponse(pact, ME)).toBe(false);
+    });
+
     it('does not offer a response to the pact creator', () => {
         const pact = buildPact({
             partnerUserId: ME,

@@ -210,6 +210,17 @@ describe('habits dashboard — server refusals', () => {
         expect(((Toast.show as any).mock.calls[0][0] as any).type).toMatch(/^error/);
     });
 
+    it('re-reads the pacts when an accept is refused, so a withdrawn invite leaves the screen', async () => {
+        const { instance } = buildInstance({
+            acceptError: { statusCode: 400, message: 'This pact is not pending' },
+        });
+
+        instance.handleAcceptInvite({ id: 'pact-1' } as any);
+        await flushPromises();
+
+        expect(instance.handleRefresh).toHaveBeenCalledTimes(1);
+    });
+
     it('still reports any other check-in failure as an error', async () => {
         const { instance, props } = buildInstance({
             checkinError: { statusCode: 500, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' },
