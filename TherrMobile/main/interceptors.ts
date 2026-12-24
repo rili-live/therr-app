@@ -11,7 +11,7 @@ import getConfig from './utilities/getConfig';
 import UsersActions from './redux/actions/UsersActions';
 import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 import { isNonRefreshableAuthUrl } from './utilities/authRequestPaths';
-import { APP_CHECK_HEADER, getAppCheckToken, needsAppCheckToken } from './utilities/appCheck';
+import { getAppCheckHeaders, needsAppCheckToken } from './utilities/appCheck';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
 const MAX_REFRESH_RETRIES = 2;
@@ -274,11 +274,9 @@ const initInterceptors = (
             return config;
         }
 
-        const appCheckToken = await getAppCheckToken();
-
-        if (appCheckToken) {
-            config.headers[APP_CHECK_HEADER] = appCheckToken;
-        }
+        Object.entries(await getAppCheckHeaders()).forEach(([name, value]) => {
+            config.headers[name] = value;
+        });
 
         return config;
     });

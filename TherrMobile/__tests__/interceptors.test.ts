@@ -43,10 +43,10 @@ jest.mock('therr-react/services', () => ({
     },
 }));
 
-const mockGetAppCheckToken = jest.fn();
+const mockGetAppCheckHeaders = jest.fn((): Promise<Record<string, string>> => Promise.resolve({}));
 jest.mock('../main/utilities/appCheck', () => ({
     ...jest.requireActual('../main/utilities/appCheck'),
-    getAppCheckToken: (...args: any[]) => mockGetAppCheckToken(...args),
+    getAppCheckHeaders: (...args: any[]) => mockGetAppCheckHeaders(...args),
 }));
 
 import { ErrorCodes, SocketClientActionTypes } from 'therr-js-utilities/constants';
@@ -559,25 +559,26 @@ describe('interceptors', () => {
         const sentHeaders = () => (mockAdapter as jest.Mock).mock.calls[0][0].headers;
 
         it('attaches a token to the requests that send a verification text', async () => {
-            mockGetAppCheckToken.mockResolvedValueOnce('app-check-token');
+            mockGetAppCheckHeaders.mockResolvedValueOnce({ 'x-firebase-appcheck': 'app-check-token' });
 
             await axios.post('/phone/register/start', {});
 
             expect(sentHeaders()['x-firebase-appcheck']).toBe('app-check-token');
         });
 
-        it('sends the request without the header when no token is available', async () => {
-            mockGetAppCheckToken.mockResolvedValueOnce(undefined);
+        it('sends the reason instead when no token is available', async () => {
+            mockGetAppCheckHeaders.mockResolvedValueOnce({ 'x-appcheck-error': 'timeout' });
 
             await axios.post('/phone/auth/start', {});
 
             expect(sentHeaders()['x-firebase-appcheck']).toBeUndefined();
+            expect(sentHeaders()['x-appcheck-error']).toBe('timeout');
         });
 
         it('never fetches a token for other requests', async () => {
             await axios.get('/users-service/users/me');
 
-            expect(mockGetAppCheckToken).not.toHaveBeenCalled();
+            expect(mockGetAppCheckHeaders).not.toHaveBeenCalled();
             expect(sentHeaders()['x-firebase-appcheck']).toBeUndefined();
         });
     });
