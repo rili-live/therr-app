@@ -2438,6 +2438,7 @@ backend change needed — it refuses to treat Play's own
   habits.therr.com/register, on 9 of about 10 connections that tried to sign up. It should be close to zero, because the
   page now checks the whole rule before sending. Then open the page on an iPhone and take Safari's suggested password:
   it should be accepted.
+- [ ] (2026-12-23, /work-plan) **After the next app release, check e-mail verification on a phone.** Sign up with an e-mail address, open the link in the app, then open the same link again: the second time lands on sign-in with "Your e-mail is already verified", not an error. Then use an expired link and tap "Resend E-mail": sign-in says a new e-mail was sent, not that the account is verified. In Honeycomb (api-gateway, `POST /users/verify/resend`), a resend should now be followed by a successful `POST /users/verify/<token>`.
 <!-- skill-followups:end -->
 
 ---
