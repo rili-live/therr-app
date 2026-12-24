@@ -21,6 +21,8 @@ import { IContentState, IForumsState, IMessageState, IUserState, IUserConnection
 import { ForumsService, UsersService } from 'therr-react/services';
 import { Content, GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import translator from '../../utilities/translator';
+import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
+import { showToast } from '../../utilities/toasts';
 import spacingStyles from '../../styles/layouts/spacing';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildAccentStyles } from '../../styles/layouts/accent';
@@ -493,8 +495,8 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
 
     onSendConnectRequest = (acceptingUser: any) => {
         const { createUserConnection, user, searchUpdateUser } = this.props;
-        // TODO: Send connection request
-        createUserConnection({
+        // Rejects when refused, so the row can offer its button again
+        return createUserConnection({
             requestingUserId: user.details.id,
             requestingUserFirstName: user.details.firstName,
             requestingUserLastName: user.details.lastName,
@@ -510,6 +512,9 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
             searchUpdateUser(acceptingUser.id, {
                 isConnected: true,
             });
+        }).catch((error) => {
+            showToast.error(getConnectRequestErrorToast(error, this.translate));
+            throw error;
         });
     };
 
