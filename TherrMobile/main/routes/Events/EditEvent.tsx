@@ -314,6 +314,10 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
             filename: `${FilePaths.CONTENT}/events/${(notificationMsg || message.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}.${fileExtension}`,
         }).then((response) => {
             const signedUrl = response?.data?.url && response?.data?.url[0];
+            if (!signedUrl) {
+                // Offline, the interceptor answers a GET with an empty body instead of an error
+                return Promise.reject(new Error('No signed URL to upload the image to'));
+            }
             createArgs.media = [{}];
             createArgs.media[0].altText = notificationMsg;
             createArgs.media[0].type = isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE;
@@ -440,6 +444,7 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
             ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
 
             this.setState({
+                errorMsg: '',
                 isSubmitting: true,
             });
 
@@ -596,6 +601,8 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
                             text2: getApiErrorDetail(error)
                                 || this.translate('forms.editEvent.backendErrorMessage'),
                         });
+                        // Otherwise the button keeps spinning and the event can't be sent again
+                        this.setState({ isSubmitting: false });
 
                         if (error.errorCode === ErrorCodes.INSUFFICIENT_THERR_COIN_FUNDS) {
                             this.toggleInfoModal();
@@ -606,9 +613,15 @@ export class EditEvent extends React.Component<IEditEventProps, IEditEventState>
                         this.scrollViewRef.scrollToEnd({ animated: true });
                     });
             }).catch((err) => {
+                // The photo didn't upload, so nothing was posted: keep the form, with everything in it
                 console.log(err);
-                return navigation.navigate('Map', {
-                    shouldShowPreview: false,
+                showToast.error({
+                    text1: this.translate('alertTitles.mediaUploadFailed'),
+                    text2: this.translate('alertMessages.mediaUploadFailed'),
+                });
+                this.setState({
+                    isSubmitting: false,
+                    errorMsg: this.translate('alertMessages.mediaUploadFailed'),
                 });
             });
         }

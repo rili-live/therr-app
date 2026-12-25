@@ -262,6 +262,10 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
             filename: `${FilePaths.CONTENT}/${(notificationMsg || message.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}.${fileExtension}`,
         }).then((response) => {
             const signedUrl = response?.data?.url && response?.data?.url[0];
+            if (!signedUrl) {
+                // Offline, the interceptor answers a GET with an empty body instead of an error
+                return Promise.reject(new Error('No signed URL to upload the image to'));
+            }
             createArgs.media = [{}];
             createArgs.media[0].altText = notificationMsg;
             createArgs.media[0].type = isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE;
@@ -326,7 +330,6 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
         } = this.state.inputs;
         const {
             createOrUpdateSpaceReaction,
-            navigation,
             route,
             user,
         } = this.props;
@@ -364,6 +367,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
             ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
 
             this.setState({
+                errorMsg: '',
                 isSubmitting: true,
             });
 
@@ -491,6 +495,8 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                         // a 409, a 429, or any rejection that never reached the API, so the
                         // form sat there with no explanation. See getApiErrorDetail.
                         this.setState({
+                            // Otherwise the buttons keep spinning and the moment can't be sent again
+                            isSubmitting: false,
                             errorMsg: getApiErrorDetail(error)
                                 || this.translate('forms.editMoment.backendErrorMessage'),
                         });
@@ -504,9 +510,15 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                         this.scrollViewRef.scrollToEnd({ animated: true });
                     });
             }).catch((err) => {
+                // The photo didn't upload, so nothing was posted: keep the form, with everything in it
                 console.log(err);
-                return navigation.navigate('Map', {
-                    shouldShowPreview: false,
+                showToast.error({
+                    text1: this.translate('alertTitles.mediaUploadFailed'),
+                    text2: this.translate('alertMessages.mediaUploadFailed'),
+                });
+                this.setState({
+                    isSubmitting: false,
+                    errorMsg: this.translate('alertMessages.mediaUploadFailed'),
                 });
             });
         }

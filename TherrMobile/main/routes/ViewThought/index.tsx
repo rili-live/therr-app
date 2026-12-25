@@ -40,6 +40,7 @@ import TherrIcon from '../../components/TherrIcon';
 import { HAPTIC_FEEDBACK_TYPE } from '../../constants';
 import { navToViewContent } from '../../utilities/postViewHelpers';
 import { showToast } from '../../utilities/toasts';
+import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import getRepostErrorKey from '../../utilities/repostErrors';
 
 const localStyles = StyleSheet.create({
@@ -564,9 +565,19 @@ export const ViewThought = ({
 
         createThought(createArgs)
             .then((newReply) => {
+                setIsSubmitting(false);
+                setInputMessage('');
+                if (replyInputRef.current && Platform.OS === 'android') {
+                    replyInputRef.current?.clear();
+                }
                 // The create response has no reaction columns; seeding them keeps the new
                 // reply's like control interactive without waiting for a details refetch.
                 setReplies((prev) => [{ likeCount: 0, replyCount: 0, ...newReply }, ...prev]);
+                // Someone may be typing a reply to another thought by now: leave their keyboard open
+                if (isMounted()) {
+                    Keyboard.dismiss();
+                    scrollViewRef.current?.scrollToEnd?.({ animated: true });
+                }
 
                 logEvent(getAnalytics(), 'thought_reply_create', {
                     parentId,
@@ -578,22 +589,17 @@ export const ViewThought = ({
                 }).catch((err) => console.log(err));
             })
             .catch((error: any) => {
-                if (error.statusCode === 400 || error.statusCode === 401 || error.statusCode === 404) {
-                    console.log(`${error.message}${error.parameters ? '(' + error.parameters.toString() + ')' : ''}`);
-                } else if (error.statusCode >= 500) {
-                    console.log(translate('forms.editThought.backendErrorMessage'));
-                }
-            })
-            .finally(() => {
-                // Someone may be typing a reply to another thought by now: leave their keyboard open
-                if (!isMounted()) { return; }
-                setInputMessage('');
-                if (replyInputRef.current && Platform.OS === 'android') {
-                    replyInputRef.current?.clear();
-                }
+                // The text stays in the box, so sending again is one tap. Shown even if the person
+                // has moved on: it is their only sign that the reply was not posted.
                 setIsSubmitting(false);
-                Keyboard.dismiss();
-                scrollViewRef.current?.scrollToEnd?.({ animated: true });
+                // On Android an open keyboard covers the toast
+                if (isMounted()) {
+                    Keyboard.dismiss();
+                }
+                showToast.error({
+                    text1: translate('alertTitles.backendErrorMessage'),
+                    text2: getApiErrorDetail(error) || translate('pages.viewThought.replyFailed'),
+                });
             });
     }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, translate, isMounted]);
 

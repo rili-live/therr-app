@@ -2118,6 +2118,7 @@
       "reply": "Reply",
       "replies": "Replies",
       "repliesFailed": "We couldn't load the replies. Try again in a moment.",
+      "replyFailed": "Your reply wasn't sent. Please try again.",
       "headerTitleReply": "Reply",
       "partOfThread": "Part of a thread",
       "replyingTo": "Replying to {userName}",

@@ -2118,6 +2118,7 @@
       "reply": "Responder",
       "replies": "Respuestas",
       "repliesFailed": "No pudimos cargar las respuestas. Inténtalo de nuevo en un momento.",
+      "replyFailed": "Tu respuesta no se envió. Inténtalo de nuevo.",
       "headerTitleReply": "Respuesta",
       "partOfThread": "Parte de una conversación",
       "replyingTo": "Respondiendo a {userName}",
