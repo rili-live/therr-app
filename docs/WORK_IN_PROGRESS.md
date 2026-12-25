@@ -128,6 +128,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With a free account that tracks 3 habits: open one of them, invite a friend to it, and pick a connection. The review step shows no "free limit" notice, Send creates the pact, and the paywall doesn't open. Then start a fourth habit from the wizard: the notice and the paywall still show. Until both are out, Send opens the paywall as before; only "Invite with a link" starts working with the server alone.
 
+## A push tapped while the same kind of screen is open (added 2026-12-25, #3745)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. With an account in two pacts, A and B, and a second account to trigger the pushes: (a) open A, put the app in the background and tap a push about B: B loads, and Back returns to where you were before A; (b) open A's chat, type without sending and tap a chat push from B: B's name and messages show, the box is empty, and a message you send lands in B; (c) open A and tap a push about A: it refreshes in place, without a blank screen; (d) follow "continued as" on a renewed pact, and renew one: the next cycle opens with no "Pact not found"; (e) repeat (a) with two habits, and with two challenges.
+
 ## Renewing a pact on an archived habit (added 2026-12-25, #3739)
 
 - [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, no pact is created: installed builds show a message about the limit, and builds with #3743 open the upgrade screen.
