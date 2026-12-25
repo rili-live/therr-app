@@ -31,7 +31,7 @@ describe('Integration Tests - deleting an account that started shared habits (#3
         const suffix = randomUUID().slice(0, 12);
         const [user] = await Store.users.createUser({
             email: `delete-account-${suffix}@example-test.com`,
-            password: 'not-a-real-hash',
+            password: randomUUID(), // nobody signs in as them
             firstName: 'First',
             lastName: 'Last',
             userName: `delacct${suffix}`,
