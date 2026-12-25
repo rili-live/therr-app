@@ -1,9 +1,8 @@
-import RNFB from 'react-native-blob-util';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { FilePaths } from 'therr-js-utilities/constants';
-import { signImageUrl } from './content';
 import { showPermissionSettingsToast } from './permissionSettings';
 import { showToast } from './toasts';
+import uploadImage, { IImageToUpload } from './uploadImage';
 
 export type UserImageFailureStage = 'pick' | 'crop' | 'upload';
 
@@ -69,44 +68,5 @@ export const reportUserImageFailure = ({
     });
 };
 
-/**
- * Signs a public-bucket write URL for the profile picture and PUTs the file to it.
- * Resolves with the sign response's data (`path` is what the user record stores).
- *
- * react-native-blob-util resolves on any HTTP response, so a 403 from an expired signature
- * used to "succeed" and point the profile at a file that was never written. A non-2xx
- * status is a rejection here.
- */
-export const uploadProfilePicture = (image: { path?: string; mime?: string; size?: number }) => {
-    const filePathSplit = image?.path?.split('.');
-    const fileExtension = filePathSplit?.[filePathSplit.length - 1] || 'jpeg';
-
-    return signImageUrl(true, {
-        action: 'write',
-        filename: `${FilePaths.PROFILE_PICTURE}.${fileExtension}`,
-    }).then((response) => {
-        const signedUrl = response?.data?.url && response?.data?.url[0];
-        if (!signedUrl) {
-            return Promise.reject({ code: 'E_NO_SIGNED_URL' });
-        }
-
-        // TODO: Abstract and add nudity filter sightengine.com
-        return RNFB.fetch(
-            'PUT',
-            signedUrl,
-            {
-                'Content-Type': image.mime || 'image/jpeg',
-                'Content-Length': String(image.size),
-                'Content-Disposition': 'inline',
-            },
-            RNFB.wrap(`${image?.path}`),
-        ).then((uploadResponse) => {
-            const status = uploadResponse?.info?.()?.status;
-            if (status && (status < 200 || status >= 300)) {
-                return Promise.reject({ code: `HTTP_${status}`, status });
-            }
-
-            return response?.data;
-        });
-    });
-};
+/** Uploads the profile picture. Rejects when it was not stored; see uploadImage. */
+export const uploadProfilePicture = (image: IImageToUpload) => uploadImage(true, FilePaths.PROFILE_PICTURE, image);

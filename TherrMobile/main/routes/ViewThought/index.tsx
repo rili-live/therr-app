@@ -12,7 +12,7 @@ import { bindActionCreators } from 'redux';
 import { Button as PaperButton, Divider, Text as PaperText, TextInput as PaperTextInput } from 'react-native-paper';
 import { KeyboardAwareScrollView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { IContentState, IUserState } from 'therr-react/types';
-import { FeatureFlags } from 'therr-js-utilities/constants';
+import { FeatureFlags, ErrorCodes } from 'therr-js-utilities/constants';
 import { ContentActions } from 'therr-react/redux/actions';
 import UsersActions from '../../redux/actions/UsersActions';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
@@ -215,6 +215,8 @@ export const ViewThought = ({
     // `withReplies`), so the thread is on screen before the details refetch resolves.
     const [replies, setReplies] = useState<any[]>(() => sortReplies(route.params?.thought?.replies));
     const [inputMessage, setInputMessage] = useState('');
+    const latestInputMessageRef = useRef(inputMessage);
+    latestInputMessageRef.current = inputMessage;
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isDeleteDialogVisible, setIsDeleteDialogVisible] = useState(false);
@@ -563,21 +565,29 @@ export const ViewThought = ({
         ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
         setIsSubmitting(true);
 
+        const clearComposer = () => {
+            setIsSubmitting(false);
+            // More was typed while this one was on its way: that is not sent yet, so it stays
+            if (latestInputMessageRef.current !== inputMessage) {
+                return;
+            }
+            setInputMessage('');
+            if (replyInputRef.current && Platform.OS === 'android') {
+                replyInputRef.current?.clear();
+            }
+            // Someone may be typing a reply to another thought by now: leave their keyboard open
+            if (isMounted()) {
+                Keyboard.dismiss();
+                scrollViewRef.current?.scrollToEnd?.({ animated: true });
+            }
+        };
+
         createThought(createArgs)
             .then((newReply) => {
-                setIsSubmitting(false);
-                setInputMessage('');
-                if (replyInputRef.current && Platform.OS === 'android') {
-                    replyInputRef.current?.clear();
-                }
+                clearComposer();
                 // The create response has no reaction columns; seeding them keeps the new
                 // reply's like control interactive without waiting for a details refetch.
                 setReplies((prev) => [{ likeCount: 0, replyCount: 0, ...newReply }, ...prev]);
-                // Someone may be typing a reply to another thought by now: leave their keyboard open
-                if (isMounted()) {
-                    Keyboard.dismiss();
-                    scrollViewRef.current?.scrollToEnd?.({ animated: true });
-                }
 
                 logEvent(getAnalytics(), 'thought_reply_create', {
                     parentId,
@@ -587,6 +597,26 @@ export const ViewThought = ({
                     hashTags: hashTagsString,
                     isDraft,
                 }).catch((err) => console.log(err));
+            })
+            .catch((error: any) => {
+                // Refused as a duplicate, yet not on screen: it was saved the first time and only the
+                // answer was lost. Show it instead of an error the person can do nothing about.
+                const isSentReply = (reply) => reply.message === inputMessage
+                    && String(reply.fromUserId) === String(user.details.id);
+                if (error?.errorCode !== ErrorCodes.DUPLICATE_POST || replies.some(isSentReply)) {
+                    throw error;
+                }
+
+                return getThoughtDetails(thought.id, { withUser: true, withReplies: true, withParent: true })
+                    .catch(() => undefined)
+                    .then((response) => {
+                        const latestReplies = sortReplies(response?.thought?.replies);
+                        if (!latestReplies.some(isSentReply)) {
+                            throw error;
+                        }
+                        setReplies(latestReplies);
+                        clearComposer();
+                    });
             })
             .catch((error: any) => {
                 // The text stays in the box, so sending again is one tap. Shown even if the person
@@ -601,7 +631,7 @@ export const ViewThought = ({
                     text2: getApiErrorDetail(error) || translate('pages.viewThought.replyFailed'),
                 });
             });
-    }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, translate, isMounted]);
+    }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, getThoughtDetails, replies, translate, isMounted]);
 
     const getReplyUserName = useCallback((reply) => {
         return checkIsMyContent(reply, user) ? user.details.userName : reply.fromUserName;

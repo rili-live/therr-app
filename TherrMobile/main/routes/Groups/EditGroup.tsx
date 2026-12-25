@@ -5,7 +5,6 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
-import RNFB from 'react-native-blob-util';
 import { showToast } from '../../utilities/toasts';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { ForumActions } from 'therr-react/redux/actions';
@@ -35,7 +34,8 @@ import { GROUPS_CAROUSEL_TABS } from '../../constants';
 import InputGroupName from './InputGroupName';
 import CityAutocompleteInput from '../../components/Input/CityAutocompleteInput';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
-import { signImageUrl } from '../../utilities/content';
+import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
+import uploadImage from '../../utilities/uploadImage';
 import pickImage, { ImageSource } from '../../utilities/pickImage';
 
 const { width: viewportWidth } = Dimensions.get('window');
@@ -302,31 +302,13 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
                         }, 200);
                     })
                     .catch((error: any) => {
-                        if (
-                            error.statusCode === 400 ||
-                            error.statusCode === 401 ||
-                            error.statusCode === 404
-                        ) {
-                            let errorMessage = '';
-                            if (error.errorCode === ErrorCodes.DUPLICATE_POST) {
-                                errorMessage = this.translate('alertTitles.duplicatePost');
-                            } else {
-                                errorMessage = `${error.message}${
-                                    error.parameters
-                                        ? '(' + error.parameters.toString() + ')'
-                                        : ''
-                                }`;
-                            }
-                            showToast.error({
-                                text1: this.translate('alertTitles.backendErrorMessage'),
-                                text2: errorMessage,
-                            });
-                        } else if (error.statusCode >= 500) {
-                            showToast.error({
-                                text1: this.translate('alertTitles.backendErrorMessage'),
-                                text2: this.translate('forms.editGroup.backendErrorMessage'),
-                            });
-                        }
+                        // Unconditional: the old shape said nothing for a 403, a 429 or a lost connection
+                        showToast.error({
+                            text1: this.translate('alertTitles.backendErrorMessage'),
+                            text2: error?.errorCode === ErrorCodes.DUPLICATE_POST
+                                ? this.translate('alertTitles.duplicatePost')
+                                : (getApiErrorDetail(error) || this.translate('forms.editGroup.backendErrorMessage')),
+                        });
                     })
                     .finally(() => {
                         this.setState({
@@ -335,6 +317,16 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
                         Keyboard.dismiss();
                         this.scrollViewRef.scrollToEnd({ animated: true });
                     });
+            }).catch((err) => {
+                // The photo didn't upload, so nothing was saved: keep the form, with everything in it
+                console.log(err);
+                // On Android an open keyboard covers the toast
+                Keyboard.dismiss();
+                showToast.error({
+                    text1: this.translate('alertTitles.mediaUploadFailed'),
+                    text2: this.translate('alertMessages.mediaUploadFailed'),
+                });
+                this.setState({ isSubmitting: false });
             });
         }
     };
@@ -346,43 +338,21 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
             title,
             isPublic,
         } = this.state.inputs;
-        const {
-            route,
-        } = this.props;
-        const {
-        } = route.params;
-        const imageDetails = selectedImage;
-        const filePathSplit = imageDetails?.path?.split('.');
-        const fileExtension = filePathSplit ? `${filePathSplit[filePathSplit.length - 1]}` : 'jpeg';
 
-        // TODO: This is too slow
-        // Use public method for public spaces
-        return signImageUrl(isPublic, {
-            action: 'write',
-            filename: `${FilePaths.GROUPS}/${(title || subtitle.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}.${fileExtension}`,
-        }).then((response) => {
-            const signedUrl = response?.data?.url && response?.data?.url[0];
-            createArgs.media = [{}];
-            createArgs.media[0].altText = title;
-            createArgs.media[0].type = isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE;
-            createArgs.media[0].path = response?.data?.path;
+        return uploadImage(
+            isPublic,
+            `${FilePaths.GROUPS}/${(title || subtitle.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}`,
+            selectedImage,
+        ).then(({ path }) => {
+            createArgs.media = [{
+                altText: title,
+                type: isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE,
+                path,
+            }];
             // TODO: Replace media with medias after migrations
             createArgs.medias = createArgs.media;
 
-            const localFileCroppedPath = `${imageDetails?.path}`;
-
-            // Upload to Google Cloud
-            // TODO: Abstract and add nudity filter sightengine.com
-            return RNFB.fetch(
-                'PUT',
-                signedUrl,
-                {
-                    'Content-Type': imageDetails.mime,
-                    'Content-Length': imageDetails.size.toString(),
-                    'Content-Disposition': 'inline',
-                },
-                RNFB.wrap(localFileCroppedPath),
-            ).then(() => createArgs);
+            return createArgs;
         });
     };
 
