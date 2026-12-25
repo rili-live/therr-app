@@ -69,6 +69,7 @@ import { DURATION, showToast } from '../../utilities/toasts';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import { IChallenge, isChallenge } from '../Challenges/challengeFormat';
 import { formatCalendarDate } from '../../utilities/formatCalendarDate';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import {
     getFirstPauseReminderDate,
     getNextPauseReminderDate,
@@ -847,7 +848,10 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                     text1: this.translate('pages.habits.habitArchived.successTitle'),
                     text2: this.translate('pages.habits.habitArchived.successMessage'),
                 });
-                navigation.goBack();
+                // Unmounted here means a push moved this route to another habit; leave that open.
+                if (!this.isUnmounted) {
+                    navigation.goBack();
+                }
             })
             .catch(() => {
                 showToast.error({
@@ -1936,4 +1940,4 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(HabitDetail);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(HabitDetail), 'habitGoalId');

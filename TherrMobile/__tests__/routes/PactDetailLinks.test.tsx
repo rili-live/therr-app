@@ -245,33 +245,58 @@ describe('PactDetail navigation links', () => {
     });
 
     /**
-     * Following a renewal chain re-points this screen instead of stacking a copy of
-     * itself, which means the refetch has to be told where it is going. `setParams` is
-     * a navigation dispatch, not a synchronous prop write: `route.params` still names
-     * the pact being left for the rest of the call stack. A refetch reading it would
-     * fetch the cycle the user just navigated away from and never the one they asked
-     * for — and because the list read leaves superseded cycles out of Redux, the screen
-     * would sit on "Pact not found" until a manual pull-to-refresh.
+     * Following a renewal chain re-points this screen instead of stacking a copy of itself. The new
+     * id remounts it (`remountOnParamChange`, #3745), and the mount does the one load. Fetching here
+     * too would either load the cycle twice or, reading `route.params` before the dispatch lands,
+     * load the one being left.
      */
     describe('renewal lineage navigation', () => {
-        it('refetches the pact it is navigating to, not the one it is leaving', () => {
+        it('points the screen at the other cycle and leaves the loading to the remount', () => {
             const { instance, setParams } = buildInstance();
 
             instance.goToPactDetail('pact-2');
 
             expect(setParams).toHaveBeenCalledWith({ pactId: 'pact-2' });
-            expect(instance.props.getPactDetails).toHaveBeenCalledWith('pact-2');
-            expect(instance.props.getPactDetails).not.toHaveBeenCalledWith('pact-1');
+            expect(instance.props.getPactDetails).not.toHaveBeenCalled();
         });
 
-        it('refetches the renewed cycle rather than the one that was just superseded', async () => {
+        it('does the same for the cycle a renewal creates', async () => {
             const { instance, setParams } = buildInstance();
             instance.props.renewPact = jest.fn(() => Promise.resolve({ id: 'pact-2', durationDays: 30 }));
 
             await instance.handleRenew();
 
             expect(setParams).toHaveBeenCalledWith({ pactId: 'pact-2' });
-            expect(instance.props.getPactDetails).toHaveBeenCalledWith('pact-2');
+            expect(instance.props.getPactDetails).not.toHaveBeenCalled();
+        });
+
+        it('leaves the next pact alone when an answer for this one arrives after the switch', async () => {
+            const { instance, setParams, props } = buildInstance();
+            props.navigation.goBack = jest.fn();
+            props.renewPact = jest.fn(() => Promise.resolve({ id: 'pact-2', durationDays: 30 }));
+            props.abandonPact = jest.fn(() => Promise.resolve({}));
+            instance.componentWillUnmount();
+
+            await instance.handleRenew();
+            instance.state = { ...instance.state, confirmAction: 'abandon' };
+            await instance.handleConfirmAction();
+            await new Promise<void>((resolve) => { setImmediate(resolve); });
+
+            expect(props.renewPact).toHaveBeenCalled();
+            expect(props.abandonPact).toHaveBeenCalled();
+            expect(setParams).not.toHaveBeenCalled();
+            expect(props.navigation.goBack).not.toHaveBeenCalled();
+        });
+
+        it('reloads when a push about the pact already on screen is tapped, and on nothing else', () => {
+            const { instance, props } = buildInstance();
+
+            instance.componentDidUpdate({ ...props, habits: {} });
+            expect(props.getPactDetails).not.toHaveBeenCalled();
+
+            instance.componentDidUpdate({ ...props, route: { params: { pactId: 'pact-1' } } });
+            expect(props.getPactDetails).toHaveBeenCalledTimes(1);
+            expect(props.getPactDetails).toHaveBeenCalledWith('pact-1');
         });
 
         it('still refetches the pact in route params on pull-to-refresh', () => {

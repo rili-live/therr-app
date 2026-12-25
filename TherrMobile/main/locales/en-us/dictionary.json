@@ -2757,6 +2757,7 @@
             "loadError": "Couldn't load the chat",
             "retry": "Try again",
             "sendFailed": "Not sent. Tap to retry.",
+            "sendFailedAway": "Your chat message wasn't sent",
             "mute": "Mute",
             "unmute": "Unmute",
             "mutedToast": "This pact's notifications are muted",

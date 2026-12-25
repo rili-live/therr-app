@@ -27,6 +27,7 @@ import {
 } from '../Habits/pactState';
 import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import getConfig from '../../utilities/getConfig';
 import { pactShowsOpenPactSupport } from '../../utilities/openPactsSupport';
 import {
@@ -152,6 +153,11 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     private themeMenu = buildMenuStyles();
     private themeModal = buildModalStyles();
     private themeChat = buildChatStyles();
+    /**
+     * Set on teardown. The screen for the next pact keeps this one's route, so an answer that
+     * arrives after the switch must not close or re-point it.
+     */
+    private isUnmounted = false;
     private unsubscribeTransitionEnd: (() => void) | null = null;
     private transitionFallbackTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -201,7 +207,19 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         this.handleRefresh();
     };
 
+    /**
+     * New params on this mount mean another tap about the pact already on screen, such as a push
+     * saying the partner checked in: what is shown is older than the news. A different pact never
+     * reaches here, because the export below remounts the screen for it.
+     */
+    componentDidUpdate(prevProps: IPactDetailProps) {
+        if (prevProps.route.params !== this.props.route.params) {
+            this.handleRefresh();
+        }
+    }
+
     componentWillUnmount() {
+        this.isUnmounted = true;
         this.unsubscribeTransitionEnd?.();
         this.unsubscribeTransitionEnd = null;
         if (this.transitionFallbackTimeout) {
@@ -231,18 +249,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             || habits.activePacts.find((p: IPact) => p.id === pactId);
     };
 
-    /**
-     * `overridePactId` exists because `navigation.setParams` is a dispatch, not a
-     * synchronous prop write: `route.params` on `this.props` still names the pact we are
-     * leaving for the rest of this call stack. A refetch that read it would fetch the old
-     * cycle and never the one just navigated to, leaving the screen on "Pact not found"
-     * until the user pulled to refresh. Callers that change the pact pass the new id here.
-     * `onRefresh` on the RefreshControl is called with no arguments, so the default holds
-     * for pull-to-refresh.
-     */
-    handleRefresh = (overridePactId?: string) => {
+    handleRefresh = () => {
         const { getPactDetails, getUserGoals, route } = this.props;
-        const pactId = overridePactId || route.params.pactId;
+        const { pactId } = route.params;
 
         const startedAt = Date.now();
         this.setState({ isRefreshing: true });
@@ -510,15 +519,14 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     /**
      * Moves this screen onto another pact rather than pushing a second copy of itself.
      *
-     * `setParams` + refetch is what `handleRenew` already does for the pact it creates,
-     * and following a renewal chain has the same shape: it is one habit's history, and
-     * stacking a screen per cycle would leave the back button walking the chain in
+     * `setParams` is what `handleRenew` already does for the pact it creates, and following a
+     * renewal chain has the same shape: it is one habit's history, and stacking a screen per cycle would leave the back button walking the chain in
      * reverse instead of returning to the list the user came from.
+     *
+     * No refetch here: the new id remounts the screen (see the export), and the mount loads it.
      */
     goToPactDetail = (pactId: string) => {
-        this.setState({ chatOpenedAt: null });
         this.props.navigation.setParams({ pactId });
-        this.handleRefresh(pactId);
     };
 
     goToChat = (pact: IPact) => {
@@ -694,7 +702,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     text2: this.translate(`pages.pacts.${successKey}`),
                     visibilityTime: 2000,
                 });
-                navigation.goBack();
+                if (!this.isUnmounted) {
+                    navigation.goBack();
+                }
             })
             .catch(() => {
                 Toast.show({
@@ -808,9 +818,12 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     visibilityTime: 3000,
                 });
 
+                if (this.isUnmounted) {
+                    return;
+                }
                 if (renewed?.id) {
+                    // Remounts on the new cycle, which loads it.
                     navigation.setParams({ pactId: renewed.id });
-                    this.handleRefresh(renewed.id);
                 } else {
                     navigation.goBack();
                 }
@@ -1668,4 +1681,4 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(PactDetail);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(PactDetail), 'pactId');
