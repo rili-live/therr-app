@@ -22,6 +22,8 @@ import YoutubePlayer from 'react-native-youtube-iframe';
 import TherrIcon from '../../components/TherrIcon';
 import { ILocationState } from '../../types/redux/location';
 import LocationActions from '../../redux/actions/LocationActions';
+import useIsMounted from '../../hooks/useIsMounted';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import translator from '../../utilities/translator';
 import { buildSpaceUrl } from '../../utilities/shareUrls';
 import { isDarkTheme } from '../../styles/themes';
@@ -126,7 +128,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     updateLocationPermissions: LocationActions.updateLocationPermissions,
 }, dispatch);
 
-const ViewSpace = ({
+export const ViewSpace = ({
     content,
     location,
     map,
@@ -144,6 +146,8 @@ const ViewSpace = ({
         (key: string, params?: any) => translator(user.settings?.locale || 'en-us', key, params),
         [user.settings?.locale]
     );
+
+    const isMounted = useIsMounted();
 
     // State
     const [isDeleting, setIsDeleting] = useState(false);
@@ -227,7 +231,8 @@ const ViewSpace = ({
             withUser: shouldFetchUser,
             withRatings: true,
         }).then((data) => {
-            if (data?.space?.notificationMsg) {
+            // The route may show another space by now: its title is not ours to set
+            if (data?.space?.notificationMsg && isMounted()) {
                 navigation.setOptions({
                     title: (data.space.notificationMsg || '').replace(/\r?\n+|\r+/gm, ' '),
                 });
@@ -348,12 +353,15 @@ const ViewSpace = ({
 
     const handleUpdateSpaceReaction = useCallback((spaceId, data) => {
         if (isUserAuthenticated(user)) {
-            navigation.setParams({
-                space: {
-                    ...space,
-                    reaction: { ...space.reaction, ...data },
-                },
-            });
+            // The options sheet can outlive this space: its params must not replace the next one's
+            if (isMounted()) {
+                navigation.setParams({
+                    space: {
+                        ...space,
+                        reaction: { ...space.reaction, ...data },
+                    },
+                });
+            }
             // spaceInView spreads fetchedSpace last, so the fetched reaction
             // would otherwise clobber the optimistic update.
             setFetchedSpace((prev) => ({
@@ -365,7 +373,7 @@ const ViewSpace = ({
             navigation.push('Login');
             return Promise.resolve();
         }
-    }, [user, space, navigation, createOrUpdateSpaceReaction]);
+    }, [user, space, navigation, createOrUpdateSpaceReaction, isMounted]);
 
     const handleToggleAreaOptions = useCallback((displayArea?: any) => {
         const area = displayArea || { ...space, ...fetchedSpace };
@@ -415,7 +423,9 @@ const ViewSpace = ({
                 .then(() => {
                     setIsDeleting(false);
                     setIsDeleteDialogVisible(false);
-                    navigation.navigate('Map', { shouldShowPreview: false });
+                    if (isMounted()) {
+                        navigation.navigate('Map', { shouldShowPreview: false });
+                    }
                 })
                 .catch((err) => {
                     console.log('Error deleting space', err);
@@ -426,7 +436,7 @@ const ViewSpace = ({
             setIsDeleting(false);
             setIsDeleteDialogVisible(false);
         }
-    }, [fetchedSpace, user, deleteSpace, navigation]);
+    }, [fetchedSpace, user, deleteSpace, navigation, isMounted]);
 
     const handlePreviewFullScreen = useCallback((isFullScreen) => {
         setPreviewStyleState(isFullScreen ? {
@@ -845,4 +855,4 @@ const ViewSpace = ({
     );
 };
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewSpace);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewSpace), 'space.id');
