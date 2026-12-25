@@ -2757,6 +2757,7 @@
             "loadError": "Impossible de charger le clavardage",
             "retry": "Réessayer",
             "sendFailed": "Non envoyé. Touche pour réessayer.",
+            "sendFailedAway": "Ton message n'a pas été envoyé",
             "mute": "Sourdine",
             "unmute": "Réactiver",
             "mutedToast": "Les notifications de ce pacte sont en sourdine",

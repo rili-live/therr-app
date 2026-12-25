@@ -2757,6 +2757,7 @@
             "loadError": "No se pudo cargar el chat",
             "retry": "Reintentar",
             "sendFailed": "No se envió. Toca para reintentar.",
+            "sendFailedAway": "Tu mensaje del chat no se envió",
             "mute": "Silenciar",
             "unmute": "Activar",
             "mutedToast": "Las notificaciones de este pacto están silenciadas",

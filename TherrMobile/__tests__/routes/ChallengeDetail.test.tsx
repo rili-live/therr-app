@@ -115,6 +115,29 @@ describe('ChallengeDetail', () => {
         expect(hasLabel(component.root, 'End challenge')).toBe(false);
     });
 
+    it('reloads the standings when a push about the challenge already on screen is tapped', async () => {
+        mockGetByToken.mockResolvedValue({ data: challenge() });
+        const { component, navigation } = await renderScreen();
+        const rerender = (params: any) => act(async () => {
+            component.update(
+                <ChallengeDetail
+                    user={{ settings: { locale: 'en-us' }, details: { id: 'me', userName: 'me_user' } } as any}
+                    navigation={navigation}
+                    route={{ params }}
+                />,
+            );
+            await flushPromises();
+        });
+        expect(mockGetByToken).toHaveBeenCalledTimes(1);
+
+        const tapped = { joinToken: 'AbCdEf123456' };
+        await rerender(tapped);
+        expect(mockGetByToken).toHaveBeenCalledTimes(2);
+
+        await rerender(tapped);
+        expect(mockGetByToken).toHaveBeenCalledTimes(2);
+    });
+
     it('sends a join refused at the habit cap to the paywall', async () => {
         mockGetByToken.mockResolvedValue({ data: challenge() });
         mockJoin.mockRejectedValue({ response: { status: 402, data: { error: 'habit-limit-reached', limit: 3 } } });

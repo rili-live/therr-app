@@ -30,6 +30,7 @@ import { bottomSafeAreaInset } from '../../styles/navigation/buttonMenu';
 import translator from '../../utilities/translator';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import { logAppEvent } from '../../utilities/analyticsEvents';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import BaseInput from '../../components/Input';
 import { Button } from '../../components/BaseButton';
@@ -300,7 +301,16 @@ export const PactChat: React.FC<IPactChatProps> = ({
                 logAppEvent('pact_message_send', { userId: viewerUserId, isQuickReply, isRetry: !!retryOf });
             })
             .catch((error: any) => {
-                if (!isMounted.current) return;
+                if (!isMounted.current) {
+                    // The bubble with "tap to retry" went with the screen: the reader left, or a
+                    // push moved them to another chat.
+                    Toast.show({
+                        type: 'error',
+                        text1: translate('pages.pactChat.sendFailedAway'),
+                        text2: getApiErrorMessage(error) || undefined,
+                    });
+                    return;
+                }
                 setItems((prev) => prev.map((item) => (
                     isPendingItem(item) && item.clientMessageId === clientMessageId
                         ? { ...item, sendState: 'failed' }
@@ -663,4 +673,4 @@ export const PactChat: React.FC<IPactChatProps> = ({
     );
 };
 
-export default connect(mapStateToProps)(PactChat);
+export default remountOnParamChange(connect(mapStateToProps)(PactChat), 'pactId');
