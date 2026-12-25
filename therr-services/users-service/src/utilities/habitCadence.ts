@@ -189,6 +189,53 @@ export const getCadenceEffectiveFrom = (goal?: ICadenceSource | null): string | 
     return isDateString(asString) ? asString : null;
 };
 
+const laterDate = (a?: string | null, b?: string | null): string | null => {
+    const first = a && isDateString(a) ? a : null;
+    const second = b && isDateString(b) ? b : null;
+    if (!first || !second) {
+        return first || second;
+    }
+    return first > second ? first : second;
+};
+
+/**
+ * The `effectiveFrom` to judge a streak from, given the day it started (the habit, or the pact for
+ * a pact streak).
+ *
+ * A weekly quota is judged by whole weeks, and a week that began before the habit did cannot be
+ * held to the full target: "5x per week" started on a Friday leaves three days, so checking in on
+ * all of them still counted as a missed week. `countMissedPeriods` already waits for the next full
+ * week when a cadence takes effect mid-week, so starting mid-week is expressed as the same thing.
+ *
+ * Day-unit cadences are returned unchanged: they are judged day by day, from the last completion.
+ */
+export const getStreakJudgedFrom = (
+    cadence: Cadence,
+    effectiveFrom?: string | null,
+    startedOn?: string | null,
+): string | null => (cadence.kind === 'weeklyQuota'
+    ? laterDate(effectiveFrom, startedOn)
+    : effectiveFrom || null);
+
+/**
+ * The `effectiveFrom` for deciding which days a habit *requires* (`computeRequiredDates`).
+ *
+ * A quota day is required once skipping it would put the target out of reach. When a habit starts
+ * too late in the week to reach its target at all, no day of that week can be required, so it
+ * begins asking on the next Monday. A start that still leaves room for the target changes nothing.
+ */
+export const getRequiredFrom = (
+    cadence: Cadence,
+    effectiveFrom?: string | null,
+    startedOn?: string | null,
+): string | null => {
+    if (cadence.kind !== 'weeklyQuota' || !startedOn || !isDateString(startedOn)
+        || getDaysRemainingInWeek(startedOn) >= cadence.count) {
+        return effectiveFrom || null;
+    }
+    return laterDate(effectiveFrom, addDays(getWeekStart(startedOn), DAYS_PER_WEEK));
+};
+
 /**
  * Is this habit *required* on `localDate` — i.e. does skipping it cost something?
  *

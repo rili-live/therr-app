@@ -124,6 +124,10 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-25) After users-service and push-notifications-service deploy, with three accounts in Friends with Habits: start a pact between two, add the third and let them accept, then tap Abandon Pact as the first partner. The pact is still running for the other two. Then end it as the creator: the third account gets "Your group pact ended".
 - [ ] (2026-12-25) After users-service deploys, and before posting the January challenge (#3279): join a challenge from its link with an account that has no pact with its creator, then open Friends with Habits. The habit is on the dashboard and under My Habits, and can be checked in.
 
+## First week of a weekly habit (added 2026-12-25)
+
+- [ ] (2026-12-25) **Deploy users-service before Monday 2027-01-04.** January 1 is a Friday, so everyone who starts a "5x per week" habit that day has a three-day first week. Until the deploy, their check-in on January 4 spends a freeze or resets the streak even if they did all three days. To check: start a 5x per week habit late in a week, check in every day left, then check in on Monday. The streak goes on and no freeze is used.
+
 ## Undoing a check-in (added 2026-12-25, #3732)
 
 - [ ] (2026-12-25) After users-service deploys, in Friends with Habits on a phone: check in on a habit with a streak, tap Undo under Done, and the habit's streak goes back down by one. Check in again: the habit's streak and the daily streak both count today, and no second milestone push arrives.

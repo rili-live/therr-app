@@ -20,6 +20,7 @@ import { getWeekStart } from '../utilities/dailyStreak';
 import {
     describeWeekProgress,
     getCadence,
+    getRequiredFrom,
     isCheckinPressing,
     isRequiredOn,
     IWeekProgress,
@@ -1367,7 +1368,15 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     const memberJoinedAt = member.joinedAt || member.createdAt;
                     const joinedBeforeYesterday = !memberJoinedAt
                         || normalizeDateString(memberJoinedAt) < yesterday;
-                    const yesterdayWasRequired = isRequiredOn(
+                    // Nor a day of the week they joined in, when too few days were left to meet the
+                    // weekly target. A renewed pact dates its members anew although they kept the
+                    // habit all along, so its first week is an ordinary one.
+                    const requiredFrom = getRequiredFrom(
+                        pactCadence,
+                        null,
+                        memberJoinedAt && !pact.renewedFromPactId ? normalizeDateString(memberJoinedAt) : null,
+                    );
+                    const yesterdayWasRequired = (!requiredFrom || yesterday >= requiredFrom) && isRequiredOn(
                         pactCadence,
                         yesterday,
                         completionsBeforeYesterday,

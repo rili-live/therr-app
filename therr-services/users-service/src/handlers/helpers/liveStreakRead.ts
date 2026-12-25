@@ -1,5 +1,10 @@
 import Store from '../../store';
-import { Cadence, getCadence, getCadenceEffectiveFrom } from '../../utilities/habitCadence';
+import {
+    Cadence,
+    getCadence,
+    getCadenceEffectiveFrom,
+    getStreakJudgedFrom,
+} from '../../utilities/habitCadence';
 import { getLocalDate, getWeekStart, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
 import { computeLiveStreak, ILiveStreak } from '../../utilities/liveStreak';
 import { normalizeDateString } from '../../utilities/streakHelpers';
@@ -10,7 +15,7 @@ import { loadExcusedDatesForHabit } from './habitPause';
  *
  * Reads only what a lapsed streak needs: the goals' cadence in one query, and — only for a streak
  * that has a gap to judge — that habit's pauses and, for a weekly quota, the last completion's
- * week. An ordinary streak checked in yesterday or today costs one goals read for the batch.
+ * week and the day the habit was started. An ordinary streak checked in yesterday or today costs one goals read for the batch.
  *
  * Fails open to the stored values: a read error never makes a streak look broken.
  */
@@ -32,6 +37,17 @@ const storedView = (streak: IStreakLike): ILiveStreak => ({
     missedPeriods: 0,
     freezesRemaining: Math.max(0, (Number(streak.gracePeriodDays) || 0) - (Number(streak.graceDaysUsed) || 0)),
 });
+
+/** The local day this user started the habit, or null when it is not tracked or cannot be read. */
+const loadHabitStartedOn = async (userId: string, habitGoalId: string): Promise<string | null> => {
+    const [trackedHabit, [user]] = await Promise.all([
+        Store.userHabits.getByUserAndHabit(userId, habitGoalId),
+        Store.users.getUserById(userId, ['id', 'settingsTimezone']),
+    ]);
+    return trackedHabit?.startedAt
+        ? getLocalDate(resolveCheckinTimeZone(user?.settingsTimezone), new Date(trackedHabit.startedAt))
+        : null;
+};
 
 /** The user's own today, from their saved zone, else the zone the client sent. */
 export const resolveUserToday = async (userId: string, deviceTimezone?: unknown): Promise<string> => {
@@ -78,18 +94,24 @@ export const loadLiveStreaks = async <T extends IStreakLike>(
                 const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
                 const isQuota = base.cadence.kind === 'weeklyQuota';
                 const from = isQuota ? getWeekStart(lastCompleted) : lastCompleted;
-                const [excusedDates, weekRows] = await Promise.all([
+                const [excusedDates, weekRows, startedOn] = await Promise.all([
                     loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, from, today),
                     isQuota
                         ? Store.habitCheckins.getByUserAndDateRange(streak.userId, from, lastCompleted, streak.habitGoalId)
                         : Promise.resolve(undefined),
+                    isQuota ? loadHabitStartedOn(streak.userId, streak.habitGoalId) : Promise.resolve(null),
                 ]);
                 const completedDates = weekRows
                     ? new Set<string>((weekRows || [])
                         .filter((row: any) => row.status === 'completed')
                         .map((row: any) => normalizeDateString(row.scheduledDate)))
                     : undefined;
-                live = computeLiveStreak({ ...base, excusedDates, completedDates });
+                live = computeLiveStreak({
+                    ...base,
+                    effectiveFrom: getStreakJudgedFrom(base.cadence, base.effectiveFrom, startedOn),
+                    excusedDates,
+                    completedDates,
+                });
             }
             result.set(streak, live);
         } catch {

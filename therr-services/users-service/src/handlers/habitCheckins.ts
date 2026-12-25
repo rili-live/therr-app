@@ -23,6 +23,7 @@ import {
 import {
     getCadence,
     getCadenceEffectiveFrom,
+    getStreakJudgedFrom,
     getWeeklyTarget,
     countMissedPeriods,
 } from '../utilities/habitCadence';
@@ -356,7 +357,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         }
     }
 
-    await Store.userHabits.getOrCreate(userId, habitGoalId);
+    const trackedHabit = await Store.userHabits.getOrCreate(userId, habitGoalId);
 
     // The user's own calendar day for this check-in. Both dates are now resolved in the user's
     // zone: `scheduledDate` is the habit day the per-habit streak counts, `localDate` is what
@@ -364,6 +365,13 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // for both. See utilities/dailyStreak.ts.
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
+
+    // The week this habit was started in is never held to a full weekly quota.
+    const streakJudgedFrom = getStreakJudgedFrom(
+        cadence,
+        cadenceEffectiveFrom,
+        trackedHabit?.startedAt ? getLocalDate(timeZone, new Date(trackedHabit.startedAt)) : null,
+    );
 
     // Push registration is the only other writer of `settingsTimezone`, so an account with no
     // push token would otherwise stay on the America/Chicago fallback for the weekly recap,
@@ -801,7 +809,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             lastCompletedDate: lastCompletedStr,
                             throughDate: checkinDate,
                             completedDates: completedDatesInGap,
-                            effectiveFrom: cadenceEffectiveFrom,
+                            effectiveFrom: streakJudgedFrom,
                             excusedDates,
                         });
                     } else {
@@ -1196,6 +1204,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             cadence,
                             creditedDates,
                             cadenceEffectiveFrom,
+                            pactStartDate: p.startDate ? getLocalDate(timeZone, new Date(p.startDate)) : null,
                         });
                         await Store.pacts.updatePactStreak(p.id, {
                             currentPactStreak: nextPactStreak,
