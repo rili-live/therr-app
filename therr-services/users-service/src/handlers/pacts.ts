@@ -711,6 +711,37 @@ const clearDepartedPartner = async (pact: any, departedUserId: string) => {
     });
 };
 
+/**
+ * `denial` is the 402 body when `userId` may not take their seat in `pact`, or null when they may.
+ * Shared by accepting the invite and by tapping Renew on a cycle someone else already renewed.
+ *
+ * Accepting an invite starts tracking a habit, but the invitee is the growth loop, not the
+ * revenue: a paywall here is a paywall on the friend who invited them (#3314, #3014 D8). So an
+ * accept gets one guest seat over the active cap and skips the start window. It is one seat, not
+ * an exemption — an uncapped accept path would make the limit meaningless for anyone with
+ * friends — so a user already at limit + 1 gets the same 402 the create paths return.
+ *
+ * Except an invite that is an open-pact approval held for capacity (pactJoinRequests.ts §
+ * holdApprovalForCapacity): the requester asked for that seat themselves and was gated without a
+ * guest seat when they asked, so they are gated the same way here. `joinRequestHeld` lets the
+ * paywall attribute that one to the held approval. The caller settles `heldJoinRequest` once the
+ * person is in (`settleHeldJoinRequest`).
+ */
+const checkSeatCapacity = async ({
+    pact, userId, brandVariation, locale,
+}: { pact: any; userId: string; brandVariation?: string; locale?: string }) => {
+    const heldJoinRequest = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(pact.id, userId)
+        .catch(() => undefined);
+    const denial = await checkHabitCapacityForGoal({
+        userId, habitGoalId: pact.habitGoalId, brandVariation, locale, guestSeat: !heldJoinRequest,
+    });
+
+    return {
+        denial: denial && heldJoinRequest ? { ...denial, joinRequestHeld: true } : denial,
+        heldJoinRequest,
+    };
+};
+
 // UPDATE
 const acceptPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -769,25 +800,11 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // Accepting an invite starts tracking a habit, but the invitee is the growth
-    // loop, not the revenue: a paywall here is a paywall on the friend who invited
-    // them (#3314, #3014 D8). So an accept gets one guest seat over the active cap
-    // and skips the start window. It is one seat, not an exemption — an uncapped
-    // accept path would make the limit meaningless for anyone with friends — so a
-    // user already at limit + 1 gets the same 402 the create paths return.
-    //
-    // Except an invite that is an open-pact approval held for capacity
-    // (pactJoinRequests.ts § holdApprovalForCapacity): the requester asked for that
-    // seat themselves and was gated without a guest seat when they asked, so they are
-    // gated the same way here. This is where that 402 reaches them.
-    const heldJoinRequest = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(id, userId)
-        .catch(() => undefined);
-    const capacityDenial = await checkHabitCapacityForGoal({
-        userId, habitGoalId: pact.habitGoalId, brandVariation, locale, guestSeat: !heldJoinRequest,
+    const { denial: capacityDenial, heldJoinRequest } = await checkSeatCapacity({
+        pact, userId, brandVariation, locale,
     });
     if (capacityDenial) {
-        // `joinRequestHeld` lets the paywall attribute this one to the held approval.
-        return res.status(402).send(heldJoinRequest ? { ...capacityDenial, joinRequestHeld: true } : capacityDenial);
+        return res.status(402).send(capacityDenial);
     }
 
     // The first acceptance activates the pact (and the creator); later group acceptances just
@@ -1453,12 +1470,22 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
             // it back unchanged left them pending: they had said "renew" and the cycle still
             // waited on an invite they would have to find and accept separately, so a pact
             // both partners renewed could sit `pending` forever. Tapping renew on a cycle you
-            // are invited to is accepting it, so accept it here. No capacity check, for the
-            // reason the create path below has none: this habit is already one they track.
+            // are invited to is accepting it, so accept it here, under the same capacity rule:
+            // it only bites when they archived the habit and joining would bring it back.
             const ownSeat = existingMembers.find((member: any) => member.userId === userId);
             const isOpenCycle = existingRenewal.status === 'pending' || existingRenewal.status === 'active';
             if (ownSeat && ownSeat.status === 'pending' && ownSeat.role === 'partner' && isOpenCycle) {
+                const { denial: seatDenial, heldJoinRequest } = await checkSeatCapacity({
+                    pact: existingRenewal, userId, brandVariation, locale,
+                });
+                if (seatDenial) {
+                    return res.status(402).send(seatDenial);
+                }
+
                 continuing = await activatePactMembership(existingRenewal, userId);
+                if (heldJoinRequest) {
+                    await settleHeldJoinRequest(req.headers, existingRenewal, heldJoinRequest.id);
+                }
                 existingMembers = await Store.pactMembers.getByPactId(existingRenewal.id);
                 recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_ACCEPTED, userId, {
                     brandVariation: brandVariation || '',
@@ -1480,6 +1507,16 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                         traceArgs: { 'error.message': err?.message },
                     });
                 });
+            } else if (ownSeat?.status === 'active' && isOpenCycle) {
+                // Already in this cycle, but they may have archived the habit since. "Renewed" has
+                // to mean it is tracked, so bring it back under the same rule as the create path.
+                const capacityDenial = await checkHabitCapacityForGoal({
+                    userId, habitGoalId: existingRenewal.habitGoalId, brandVariation, locale,
+                });
+                if (capacityDenial) {
+                    return res.status(402).send(capacityDenial);
+                }
+                await ensureActiveHabitTracking(userId, existingRenewal.habitGoalId);
             }
             return res.status(200).send(await attachMemberStatsToPact({
                 ...continuing,
@@ -1539,10 +1576,14 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
             });
         }
 
-        // No free-tier capacity check. The cap counts *habits tracked*, and this
-        // habit is already one of them — it had a pact. `getOrCreate` below will
-        // not resurrect a row the user archived, so a renewal cannot smuggle an
-        // extra habit past the limit either.
+        // A habit still tracked passes whatever the counts say. One the user archived comes back
+        // with the renewal (below), so it needs a free slot.
+        const capacityDenial = await checkHabitCapacityForGoal({
+            userId, habitGoalId: pact.habitGoalId, brandVariation, locale,
+        });
+        if (capacityDenial) {
+            return res.status(402).send(capacityDenial);
+        }
 
         const inviteeIds = selectRenewalInvitees(previousMembers, userId);
 
@@ -1588,7 +1629,7 @@ const renewPact: RequestHandler = async (req: any, res: any) => {
                     })))
                     : [];
 
-                await Store.userHabits.getOrCreate(userId, pact.habitGoalId);
+                await ensureActiveHabitTracking(userId, pact.habitGoalId);
 
                 // Close out the pact being renewed if the sweep has not yet. Done
                 // after the new pact exists so a failure here cannot leave the user

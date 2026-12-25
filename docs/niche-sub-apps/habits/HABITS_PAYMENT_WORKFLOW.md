@@ -169,6 +169,11 @@ habits. Every pact path asks `checkHabitCapacityForGoal`, which looks for an act
 tracking row on that goal first. Until then those paths counted slots only and refused.
 Joining a stranger's pact usually means their copy of the habit, which still needs a slot.
 
+**Renewing brings an archived habit back (2026-12-25, #3739).** `PUT /habits/pacts/:id/renew`
+costs nothing on a habit still tracked. On an archived one it takes a slot, so it answers the
+same 402 when none is free. A partner whose Renew tap accepts a cycle somebody else already
+renewed gets the guest seat below, as with any other accept.
+
 **Accepting an invite gets one guest seat (2026-12, #3314).** The invitee is the
 growth loop, not the revenue, so a friend's invitation no longer meets the
 paywall at the cap: accepting may go one habit over the active cap

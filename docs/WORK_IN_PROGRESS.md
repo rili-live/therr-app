@@ -128,6 +128,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With a free account that tracks 3 habits: open one of them, invite a friend to it, and pick a connection. The review step shows no "free limit" notice, Send creates the pact, and the paywall doesn't open. Then start a fourth habit from the wizard: the notice and the paywall still show. Until both are out, Send opens the paywall as before; only "Invite with a link" starts working with the server alone.
 
+## Renewing a pact on an archived habit (added 2026-12-25, #3739)
+
+- [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, a message about the limit shows and no pact is created.
+
 ## First week of a weekly habit (added 2026-12-25)
 
 - [ ] (2026-12-25) **Deploy users-service before Monday 2027-01-04.** January 1 is a Friday, so everyone who starts a "5x per week" habit that day has a three-day first week. Until the deploy, their check-in on January 4 spends a freeze or resets the streak even if they did all three days. To check: start a 5x per week habit late in a week, check in every day left, then check in on Monday. The streak goes on and no freeze is used.
