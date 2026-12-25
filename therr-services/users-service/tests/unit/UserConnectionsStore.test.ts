@@ -50,7 +50,7 @@ describe('UserConnectionsStore', () => {
 
     describe('findUserConnections', () => {
         it('joins on userConnections', () => {
-            const expected = `select "acceptingUserId", "requestingUserId" from "main"."userConnections" where ("requestingUserId" = 'abc' and "acceptingUserId" in ('def', 'ghi')) or ("acceptingUserId" = 'abc' and "requestingUserId" in ('def', 'ghi'))`;
+            const expected = `select "acceptingUserId", "requestingUserId", "requestStatus", "isConnectionBroken" from "main"."userConnections" where ("requestingUserId" = 'abc' and "acceptingUserId" in ('def', 'ghi')) or ("acceptingUserId" = 'abc' and "requestingUserId" in ('def', 'ghi'))`;
             const mockStore = {
                 read: {
                     query: sinon.stub().callsFake(() => Promise.resolve({})),
@@ -65,7 +65,7 @@ describe('UserConnectionsStore', () => {
 
     describe('createUserConnections', () => {
         it('joins on userConnections', () => {
-            const expected = `insert into "main"."userConnections" ("acceptingUserId", "requestStatus", "requestingUserId") values ('def', 'pending', 'abc'), ('ghi', 'pending', 'abc') returning "id", "acceptingUserId", "requestingUserId"`;
+            const expected = `insert into "main"."userConnections" ("acceptingUserId", "requestStatus", "requestingUserId") values ('def', 'pending', 'abc'), ('ghi', 'pending', 'abc') on conflict do nothing returning "id", "acceptingUserId", "requestingUserId"`;
             const mockStore = {
                 write: {
                     query: sinon.stub().callsFake(() => Promise.resolve({})),
@@ -75,6 +75,33 @@ describe('UserConnectionsStore', () => {
             store.createUserConnections('abc', ['def', 'ghi']);
 
             expect(mockStore.write.query.args[0][0]).to.be.equal(expected);
+        });
+    });
+
+    describe('createUserConnections with nobody to ask', () => {
+        it('does not run an empty insert', async () => {
+            const mockStore = { write: { query: sinon.stub().resolves({ rows: [] }) } };
+            const store = new UserConnectionsStore(mockStore);
+
+            expect(await store.createUserConnections('abc', [])).to.deep.equal([]);
+            expect(mockStore.write.query.called).to.be.equal(false);
+        });
+    });
+
+    describe('convertToPendingRequest', () => {
+        it('matches the pair in either direction and stores the sender as the requester', () => {
+            const mockStore = { write: { query: sinon.stub().resolves({ rows: [] }) } };
+            const store = new UserConnectionsStore(mockStore);
+            store.convertToPendingRequest('sender', 'recipient', {
+                requestStatus: UserConnectionTypes.MIGHT_KNOW,
+                isConnectionBroken: false,
+            });
+
+            const sql = mockStore.write.query.args[0][0];
+            expect(sql).to.contain(`"requestingUserId" = 'sender', "acceptingUserId" = 'recipient', "requestStatus" = 'pending'`);
+            expect(sql).to.contain(`where "requestStatus" = 'might-know' and "isConnectionBroken" = false and (`);
+            expect(sql).to.contain(`"requestingUserId" = 'sender' and "acceptingUserId" = 'recipient'`);
+            expect(sql).to.contain(`or ("requestingUserId" = 'recipient' and "acceptingUserId" = 'sender')`);
         });
     });
 
