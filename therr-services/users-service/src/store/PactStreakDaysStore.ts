@@ -9,6 +9,18 @@ export interface ICreatePactStreakDayParams {
     streakDate: string; // YYYY-MM-DD
     activeMemberCount: number;
     completedCount: number;
+    /** Absent when the day does not move the pact's streak. */
+    previousStreak?: IPreviousPactStreak;
+}
+
+/** Postgres `undefined_column`. */
+const PG_UNDEFINED_COLUMN = '42703';
+
+/** A pact's shared streak before a day was credited, for `HabitCheckinsStore.undo` to put back. */
+export interface IPreviousPactStreak {
+    currentPactStreak: number;
+    longestPactStreak: number;
+    lastPactStreakDate: string | null;
 }
 
 /**
@@ -29,16 +41,25 @@ export default class PactStreakDaysStore {
      * undefined, which is exactly the signal the caller needs to decide whether *this* was
      * the check-in that first won the day (and so should advance the shared streak).
      */
-    create(params: ICreatePactStreakDayParams) {
-        const queryString = knexBuilder
-            .insert(params)
+    create({ previousStreak, ...params }: ICreatePactStreakDayParams) {
+        const insert = (row: object) => this.db.write.query(knexBuilder
+            .insert(row)
             .into(PACT_STREAK_DAYS_TABLE_NAME)
             .onConflict(['pactId', 'streakDate'])
             .ignore()
             .returning('*')
-            .toString();
+            .toString()).then((response) => response.rows[0]);
 
-        return this.db.write.query(queryString).then((response) => response.rows[0]);
+        if (!previousStreak) {
+            return insert(params);
+        }
+        return insert({ ...params, previousStreak: JSON.stringify(previousStreak) }).catch((err: any) => {
+            // Migrations run after the rollout. Until then the day is credited but can't be undone.
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
+            return insert(params);
+        });
     }
 
     getByPactAndDate(pactId: string, streakDate: string) {

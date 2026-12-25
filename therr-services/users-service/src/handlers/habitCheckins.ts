@@ -57,6 +57,7 @@ import {
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { IClaimCheckinXpParams } from '../store/CheckinXpAwardsStore';
 import { endPauseOnCheckin, loadExcusedDatesForHabit } from './helpers/habitPause';
+import { IHabitPauseRow } from '../utilities/habitPause';
 import {
     checkinProofXp,
     LeaderboardXpValues,
@@ -383,6 +384,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // Set while this request holds the check-in's streak-credit claim but has not yet written
     // the streak it stands for; see the `.catch` at the end of the chain (#3325).
     let heldStreakClaimId: string | null = null;
+    // A pause this request ended, until the streak is credited. A failure before that opens it again.
+    let pauseToReopenOnFailure: IHabitPauseRow | null = null;
 
     return Store.habitCheckins.createOrUpdate({
         userId,
@@ -484,26 +487,12 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
             // celebration without a second round trip. Null when nothing about the daily
             // streak could have moved (a pending/skipped check-in).
             let dailyStreak: IDailyStreakView | null = null;
-            // Set when this check-in ended a pause on the habit, so the client can say so.
-            let endedPause = false;
+            // Set when this check-in ended a pause on the habit, so the client can say so and an undo
+            // can open it again.
+            let endedPause: IHabitPauseRow | null = null;
 
             // If completed, update streak
             if (checkin.status === 'completed') {
-                // A check-in today on a paused habit means the user is back: end the pause before
-                // anything below reads it (the notification switches read a paused habit as muted).
-                // The pause's own days stay excused; today, the day they came back, counts.
-                if (checkinDate === todayLocal) {
-                    endedPause = !!(await endPauseOnCheckin(userId, habitGoalId, todayLocal));
-                }
-
-                // This habit's notification switches, for the sends below. One
-                // resolver for the request, so the streak notifications and the
-                // partner fan-out share a single read per (user, habit) pair.
-                // Fails open — everything on — if the row cannot be read; see
-                // `utilities/habitNotificationPreferences`.
-                const notificationPrefs = createHabitNotificationPreferenceResolver();
-                const ownPrefs = await notificationPrefs.get(userId, habitGoalId);
-
                 let streak = await Store.streaks.getOrCreate(userId, habitGoalId, attributedPactId);
                 const lastCompletedStr = streak.lastCompletedDate
                     ? normalizeDateString(streak.lastCompletedDate)
@@ -545,6 +534,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         && lastCompletedStr === checkinDate
                         && await Store.habitCheckins.claimStreakContribution(checkin.id).catch(() => false);
                     if (isRedoOfCreditedDay) {
+                        if (checkinDate === todayLocal) {
+                            endedPause = await endPauseOnCheckin(userId, habitGoalId, todayLocal);
+                        }
                         await onCheckinCompleted({
                             userId, localDate, today: todayLocal, headers: req.headers, isRedo: true,
                         }).catch((err) => logSpan({
@@ -583,6 +575,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         ...checkin,
                         proofXpEarned,
                         dailyStreak: existingView,
+                        ...(endedPause ? { endedPause: true } : {}),
                         ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                         ...(resubmitSavings ? {
                             savingsProgress: resubmitSavings.progress,
@@ -590,6 +583,26 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         } : {}),
                     });
                 }
+
+                // A check-in today on a paused habit means the user is back: end the pause before
+                // anything below reads it (the notification switches read a paused habit as muted).
+                // The pause's own days stay excused; today, the day they came back, counts.
+                //
+                // Only the request that won the claim does this, because it is the one that records
+                // the pause for an undo. Adding a note to a check-in made before the pause says
+                // nothing about being back, and leaves the habit paused.
+                if (checkinDate === todayLocal) {
+                    endedPause = await endPauseOnCheckin(userId, habitGoalId, todayLocal);
+                    pauseToReopenOnFailure = endedPause;
+                }
+
+                // This habit's notification switches, for the sends below. One
+                // resolver for the request, so the streak notifications and the
+                // partner fan-out share a single read per (user, habit) pair.
+                // Fails open — everything on — if the row cannot be read; see
+                // `utilities/habitNotificationPreferences`.
+                const notificationPrefs = createHabitNotificationPreferenceResolver();
+                const ownPrefs = await notificationPrefs.get(userId, habitGoalId);
 
                 // First completion for this habit+date: this request won the claim above, so
                 // re-submitted or concurrent check-ins (edits, added proofs, retries) never
@@ -914,6 +927,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // The credit is real from here (or, for an earlier day, there is none to lose).
                 // Releasing the claim after this point would let a retry credit it twice.
                 heldStreakClaimId = null;
+                pauseToReopenOnFailure = null;
                 const updatedStreak = isStreakCredited ? await Store.streaks.getById(streak.id) : streak;
 
                 // Rewards for reaching a count are skipped only for a count this run was already
@@ -945,6 +959,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         {
                             ...undoSnapshot,
                             graceDaysUsedChange: (Number(updatedStreak.graceDaysUsed) || 0) - undoSnapshot.graceDaysUsed,
+                            ...(endedPause ? { endedPause } : {}),
                         },
                     );
                 }
@@ -1127,11 +1142,21 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             return;
                         }
 
+                        const isBeforeLastPactDay = !!p.lastPactStreakDate
+                            && checkinDate < normalizeDateString(p.lastPactStreakDate);
                         const credited = await Store.pactStreakDays.create({
                             pactId: p.id,
                             streakDate: checkinDate,
                             activeMemberCount,
                             completedCount: completedTodayCount,
+                            // What an undo puts back. Left out for a day that will not move the streak.
+                            ...(isBeforeLastPactDay ? {} : {
+                                previousStreak: {
+                                    currentPactStreak: Number(p.currentPactStreak) || 0,
+                                    longestPactStreak: Number(p.longestPactStreak) || 0,
+                                    lastPactStreakDate: toDateStringOrNull(p.lastPactStreakDate),
+                                },
+                            }),
                         });
                         // Someone else already won the day for this pact — nothing to advance.
                         if (!credited) {
@@ -1142,7 +1167,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         // ledger (it still covers members on that day) but cannot advance the
                         // streak, and writing it would move `lastPactStreakDate` backwards — the
                         // next day the group wins would then read a phantom gap and reset to 1.
-                        if (p.lastPactStreakDate && checkinDate < normalizeDateString(p.lastPactStreakDate)) {
+                        if (isBeforeLastPactDay) {
                             return;
                         }
 
@@ -1305,7 +1330,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // Present only when this check-in reset a running streak (see above).
                 ...(streakBroken ? { streakBroken } : {}),
                 // True only when this check-in ended a pause on the habit.
-                ...(endedPause ? { endedPause } : {}),
+                ...(endedPause ? { endedPause: true } : {}),
                 // Present only when the solo grace has ended without an invite (#3267).
                 ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                 // Absent on a non-savings check-in. See ISavingsProgress — a savings
@@ -1326,6 +1351,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         messageOrigin: 'API_SERVER',
                         messages: ['Failed to release streak credit claim after a failed check-in'],
                         traceArgs: { 'error.message': releaseErr?.message, 'checkin.id': claimId },
+                    });
+                });
+            }
+            // Same for a pause it ended: the retry finds it open, ends it and keeps it for an undo.
+            if (pauseToReopenOnFailure) {
+                await Store.habitPauses.reopen(pauseToReopenOnFailure).catch((reopenErr) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Failed to re-open a pause after a failed check-in'],
+                        traceArgs: { 'error.message': reopenErr?.message, 'user.id': userId, habitGoalId },
                     });
                 });
             }
@@ -1886,12 +1922,13 @@ const skipCheckin: RequestHandler = async (req: any, res: any) => {
  * back (`HabitCheckinsStore.undo`), but XP and leaderboard points stay paid, so an unlimited
  * undo would keep points for days that were never done. A short window keeps undo for what it
  * is for — a mis-tap. A check-in that
- * was never completed (pending, skipped, missed) earned nothing and stays deletable.
+ * was never completed (pending, skipped, missed) earned nothing and stays deletable. One that was
+ * completed and then marked skipped still has its `completedAt`, and the window still applies.
  */
 export const CHECKIN_UNDO_WINDOW_MS = 5 * 60 * 1000;
 
 export const isPastUndoWindow = (checkin: any, now: number = Date.now()): boolean => {
-    if (checkin?.status !== 'completed') {
+    if (checkin?.status !== 'completed' && !checkin?.completedAt) {
         return false;
     }
     const doneAt = new Date(checkin.completedAt || checkin.createdAt).getTime();

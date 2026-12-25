@@ -1,5 +1,6 @@
 import { BrandVariations } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { getBrandContext } from 'therr-js-utilities/http';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
 import { IDBUserDailyStreak } from '../../store/UserDailyStreaksStore';
@@ -460,6 +461,31 @@ export interface ICheckinDailyStreakArgs {
 }
 
 /**
+ * Pay the fixed XP for upholding a day, once per local day. Which check-in is the first of its day
+ * is read from the rows, and an undo takes a row away, so the payment is claimed in the
+ * `habits.daily_bonuses` ledger first (#3732). Never throws: the check-in has already committed.
+ */
+const awardStreakDayXp = async (userId: string, localDate: string, headers: InternalConfigHeaders): Promise<void> => {
+    try {
+        const { brandVariation } = getBrandContext(headers as Record<string, any>);
+        const claimed = await Store.dailyBonuses.claim({
+            userId,
+            brandVariation,
+            source: 'streak-day',
+            sourceKey: localDate,
+            tier: 'standard',
+            rarity: 'common',
+            bonusXp: DAILY_STREAK_BONUS_XP,
+        });
+        if (claimed) {
+            awardLeaderboardPoints(headers, DAILY_STREAK_BONUS_XP, `daily-streak-day:${localDate}`);
+        }
+    } catch (err: any) {
+        swallow('streak day XP', userId)(err);
+    }
+};
+
+/**
  * Hook for a completed check-in. Today and yesterday move the daily streak; anything older
  * counts for the habit only. Yesterday goes through the rewind so a day the nightly pass
  * already froze or missed is re-derived (and its freeze refunded).
@@ -496,7 +522,7 @@ export const onCheckinCompleted = async ({
     const state = await syncDailyStreak(userId, today, headers);
 
     if (isFirstForDay && DAILY_STREAK_BONUS_XP > 0) {
-        awardLeaderboardPoints(headers, DAILY_STREAK_BONUS_XP, `daily-streak-day:${localDate}`);
+        await awardStreakDayXp(userId, localDate, headers);
     }
     if (isFirstForDay) {
         // Awaited so the check-in response's celebration can reveal it. Never throws.

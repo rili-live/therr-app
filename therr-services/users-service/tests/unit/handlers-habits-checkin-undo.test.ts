@@ -96,6 +96,10 @@ describe('deleteCheckin — undo window', () => {
             expect(isPastUndoWindow({ status: 'skipped', createdAt: '2026-12-01T00:00:00Z' }, now)).to.equal(false);
         });
 
+        it('still applies to a completed check-in that was marked skipped', () => {
+            expect(isPastUndoWindow({ status: 'skipped', completedAt: '2026-12-13T11:50:00Z' }, now)).to.equal(true);
+        });
+
         it('falls back to createdAt when completedAt is missing', () => {
             expect(isPastUndoWindow({ status: 'completed', createdAt: '2026-12-13T11:58:00Z' }, now)).to.equal(false);
             expect(isPastUndoWindow({ status: 'completed', createdAt: '2026-12-13T11:50:00Z' }, now)).to.equal(true);
