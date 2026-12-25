@@ -135,6 +135,27 @@ describe('handlers/thoughts createThought (replying to a thought you cannot see)
         expect(hasUserReactedStub.called).to.equal(false);
     });
 
+    it('credits the reply to the author of the parent thought, not to the replier', async () => {
+        withParent({
+            id: PARENT_ID,
+            fromUserId: OTHER_USER_ID,
+            isPublic: true,
+            message: 'the public original',
+        });
+        createStub.resolves([{ id: 'new-reply-id', parentId: PARENT_ID, fromUserId: AUTHOR_USER_ID }] as any);
+        sinon.stub(Store.notifications, 'createNotification').resolves([] as any);
+        sinon.stub(Store.users, 'findUser').resolves([] as any);
+
+        await postReply();
+        // The award runs on its own promise chain
+        await new Promise((resolve) => { setImmediate(resolve); });
+
+        const award = achievements.createOrUpdateAchievement as sinon.SinonStub;
+        expect(award.callCount).to.equal(1);
+        expect(award.args[0][0]['x-userid']).to.equal(OTHER_USER_ID);
+        expect(award.args[0][1]).to.deep.equal({ achievementClass: 'thinker', achievementTier: '1_2', progressCount: 1 });
+    });
+
     it('does not gate a top-level thought', async () => {
         await postReply({ message: 'a root thought' });
 

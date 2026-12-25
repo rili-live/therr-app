@@ -8,14 +8,16 @@
  */
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { BrandVariations } from 'therr-js-utilities/constants';
+import { AccessLevels, BrandVariations } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { createOrUpdateAchievement } from '../../src/handlers/helpers/achievements';
+import { headersForOtherUser } from '../../src/handlers/helpers/awardHabitAchievements';
 import { awardLeaderboardPoints } from '../../src/handlers/helpers/leaderboards';
 import {
     detectAndCelebrateRankMilestones,
     notifyUsersDisplacedFromPodium,
 } from '../../src/handlers/helpers/leaderboardRankMilestones';
+import * as sendModule from '../../src/utilities/sendEmailAndOrPushNotification';
 import CheckinXpAwardsStore from '../../src/store/CheckinXpAwardsStore';
 import {
     LeaderboardXpValues,
@@ -458,6 +460,47 @@ describe('leaderboardRankLost — knocked off the podium', () => {
             climberUserId: 'user-1',
             prevPoints: 40,
             newPoints: 70,
+        });
+    });
+
+    describe('when someone else\'s action earned the climber the XP', () => {
+        const climb = async (callerAccessLevels: string[]) => {
+            sinon.stub(Store.userLeaderboardScores, 'getRankForScore')
+                .onFirstCall().resolves(5)
+                .onSecondCall()
+                .resolves(3);
+            stubCelebrationSideEffects();
+            (Store.users.getUserById as sinon.SinonStub).resolves([{ ...eligibleUser, accessLevels: [], settingsLocale: 'es' }]);
+            const displaced = sinon.stub(Store.userLeaderboardScores, 'getUsersDisplacedFromRank').resolves([]);
+            const send = sinon.stub(sendModule, 'default').resolves({} as any);
+
+            await detectAndCelebrateRankMilestones(headersForOtherUser({
+                ...therrHeaders,
+                'x-userid': 'caller',
+                'x-username': 'caller_name',
+                'x-localecode': 'en-us',
+                'x-user-access-levels': JSON.stringify(callerAccessLevels),
+            } as any, 'user-1'), { prevPoints: 40, newPoints: 70 });
+
+            return { displaced, send };
+        };
+
+        it('names the climber, in the climber\'s language', async () => {
+            const { displaced, send } = await climb([]);
+
+            expect(displaced.calledOnce).to.equal(true);
+            expect(send.callCount).to.equal(1);
+            expect(send.args[0][1]['x-localecode']).to.equal('es');
+            expect(send.args[0][2]).to.deep.include({
+                toUserId: 'user-1', locale: 'es', fromUser: { id: 'user-1', userName: 'tester' },
+            });
+        });
+
+        it('pushes to nobody when the caller is a store-review account', async () => {
+            const { displaced, send } = await climb([AccessLevels.TEST_ACCOUNT]);
+
+            expect(displaced.called).to.equal(false);
+            expect(send.called).to.equal(false);
         });
     });
 

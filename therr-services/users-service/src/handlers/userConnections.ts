@@ -23,6 +23,7 @@ import { createUserHelper } from './helpers/user';
 import sendContactInviteEmail from '../api/email/for-social/sendContactInviteEmail';
 import twilioClient from '../api/twilio';
 import { createOrUpdateAchievement } from './helpers/achievements';
+import { headersForOtherUser } from './helpers/awardHabitAchievements';
 import { parseConfigValue } from './config';
 import { IFindUsersByContactInfo } from '../store/UsersStore';
 import { ICreatedUserConnection } from '../store/UserConnectionsStore';
@@ -1029,20 +1030,14 @@ const updateUserConnection = (req, res) => {
 
                     Promise.all([
                         // For sender
-                        createOrUpdateAchievement({
-                            'x-userid': getResults[0].requestingUserId,
-                            ...req.headers,
-                        }, {
+                        createOrUpdateAchievement(headersForOtherUser(req.headers, existing.requestingUserId), {
                             achievementClass: 'socialite',
                             achievementTier: '1_2',
                             progressCount: 1,
                         }),
 
-                        // For accepter
-                        createOrUpdateAchievement({
-                            'x-userid': getResults[0].acceptingUserId,
-                            ...req.headers,
-                        }, {
+                        // For accepter, who is always the caller here
+                        createOrUpdateAchievement(req.headers, {
                             achievementClass: 'socialite',
                             achievementTier: '1_2',
                             progressCount: 1,

@@ -27,6 +27,7 @@ import translate from '../utilities/translator';
 import Store from '../store';
 import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
 import { createOrUpdateAchievement } from './helpers/achievements';
+import { headersForOtherUser } from './helpers/awardHabitAchievements';
 
 // CREATE
 const createThought = async (req, res) => {
@@ -196,17 +197,13 @@ const createThought = async (req, res) => {
                 const user = usersResponse[0] || {};
 
                 if (thought.parentId) {
-                    // Reward users for replying to thoughts
+                    // Reward the parent thought's author for the reply
                     Store.thoughts.getById(brand, thought.parentId, {}, { withUser: true }).then(({ thoughts }) => {
                         // Nobody to reward or notify when the parent's author deleted their account
                         if (thoughts.length && !thoughts[0].fromUserIsDeleted) {
                             const parentThought = thoughts[0];
                             if (parentThought.fromUserId !== userId) {
-                                createOrUpdateAchievement({
-                                    authorization,
-                                    'x-userid': parentThought.fromUserId,
-                                    ...req.headers,
-                                }, {
+                                createOrUpdateAchievement(headersForOtherUser(req.headers, parentThought.fromUserId), {
                                     achievementClass: 'thinker',
                                     achievementTier: '1_2',
                                     progressCount: 1,

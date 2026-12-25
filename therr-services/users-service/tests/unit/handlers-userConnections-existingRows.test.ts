@@ -238,6 +238,17 @@ describe('connection requests when the two people already have a row', () => {
             expect(send.args[0][2].fromUser).to.deep.equal({ id: SENDER, userName: 'sam' });
         });
 
+        it('credits each of the two people once for the new connection', async () => {
+            await answer(row('other', SENDER, UserConnectionTypes.PENDING), { requestStatus: 'complete' });
+
+            const award = achievements.createOrUpdateAchievement as sinon.SinonStub;
+            expect(award.args.map(([headers]) => headers['x-userid'])).to.have.members(['other', SENDER]);
+            award.args.forEach(([headers, params]) => {
+                expect(headers['x-brand-variation']).to.equal('habits');
+                expect(params).to.deep.equal({ achievementClass: 'socialite', achievementTier: '1_2', progressCount: 1 });
+            });
+        });
+
         [
             { name: 'their own request', existing: row(SENDER, 'other', UserConnectionTypes.PENDING) },
             { name: 'a suggestion', existing: row('other', SENDER, UserConnectionTypes.MIGHT_KNOW) },

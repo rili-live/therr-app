@@ -2,6 +2,7 @@ import { ReferralRewards } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { createOrUpdateAchievement } from './achievements';
+import { headersForOtherUser } from './awardHabitAchievements';
 import { ensureCompletedUserConnection } from './inviteAcceptance';
 
 /**
@@ -47,10 +48,7 @@ export const findReferralInviterId = (code: string): Promise<string | undefined>
 
 /** The inviter's reward for a referral: the communityLeader achievement and referral coins. Fire-and-forget. */
 export const rewardReferralInviter = (headers: Record<string, any>, inviterId: string): void => {
-    createOrUpdateAchievement({
-        'x-userid': inviterId,
-        ...headers,
-    } as any, {
+    createOrUpdateAchievement(headersForOtherUser(headers as any, inviterId), {
         achievementClass: 'communityLeader',
         achievementTier: '1_1',
         progressCount: 1,
