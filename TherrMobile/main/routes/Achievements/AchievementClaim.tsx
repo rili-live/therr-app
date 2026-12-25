@@ -113,6 +113,9 @@ export class AchievementClaim extends React.Component<IAchievementClaimProps, IA
     }
 
     componentDidMount = () => {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
+
         const { route } = this.props;
         const { isClaiming } = route?.params || {};
 
@@ -281,18 +284,19 @@ export class AchievementClaim extends React.Component<IAchievementClaimProps, IA
                 }),
             });
 
-            if (this.isUnmounted) {
-                return;
+            // No fanfare or share prompt for a badge that isn't on screen
+            const isOnScreen = !this.isUnmounted;
+            if (isOnScreen) {
+                if (this.cancelCelebration) {
+                    this.cancelCelebration();
+                }
+                this.cancelCelebration = triggerRewardCelebration();
             }
-
-            if (this.cancelCelebration) {
-                this.cancelCelebration();
-            }
-            this.cancelCelebration = triggerRewardCelebration();
+            // Not guarded: a frozen screen keeps its state, and has to show the claim when it is back
             this.setState((prev) => ({
                 claimedKeys: { ...prev.claimedKeys, [badge.key]: true },
                 celebratingKey: badge.key,
-                isSharePromptVisible: true,
+                isSharePromptVisible: prev.isSharePromptVisible || isOnScreen,
             }));
             this.handleRefresh();
         }).catch(() => {
@@ -302,9 +306,7 @@ export class AchievementClaim extends React.Component<IAchievementClaimProps, IA
                 text2: this.translate('alertMessages.backendErrorMessage'),
             });
         }).finally(() => {
-            if (!this.isUnmounted) {
-                this.setState({ isClaimRequestPending: false });
-            }
+            this.setState({ isClaimRequestPending: false });
         });
     };
 
