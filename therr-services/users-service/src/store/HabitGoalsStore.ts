@@ -148,16 +148,22 @@ export default class HabitGoalsStore {
     }
 
     /**
-     * A user's habit list is everything they created, plus every goal they
-     * joined by accepting a pact invite. Invitees never own the goal row —
-     * it belongs to whoever sent the invite — so filtering on
+     * A user's habit list is every goal they track, whoever wrote it, plus
+     * every goal they joined by accepting a pact invite. Invitees never own the
+     * goal row — it belongs to whoever sent the invite — so filtering on
      * `createdByUserId` alone hides the habit they actually signed up for.
+     *
+     * The tracking row counts for other people's goals too. Someone who joined
+     * through a challenge link, or whose pact has ended or gone on without them,
+     * has no active membership to list the goal by, yet the habit still takes a
+     * slot and still sends reminders. Only while it is active: My Habits renders
+     * this list as it comes, so an archived habit listed here would show there.
      *
      * Membership is the source of truth, with a fallback to the legacy
      * `pacts.partnerUserId` column for 1:1 pacts that pre-date pact_members.
      *
-     * A goal the user created counts only once something was started on it: a
-     * tracking row (any status — the client hides archived ones itself) or a
+     * A goal the user created also counts only once something was started on it: a
+     * tracking row (any status — the dashboard hides archived ones itself) or a
      * pact they created. The pact wizard writes the goal before the pact, so a
      * pact refused at the free-tier cap leaves a goal nobody is tracking. Listed,
      * the dashboard rendered it as a live habit, and a check-in on it became a
@@ -187,6 +193,9 @@ export default class HabitGoalsStore {
             .from(USER_HABITS_TABLE_NAME)
             .where(`${USER_HABITS_TABLE_NAME}.userId`, userId);
 
+        const activelyTrackedGoalIds = trackedGoalIds.clone()
+            .andWhere(`${USER_HABITS_TABLE_NAME}.status`, 'active');
+
         const createdPactGoalIds = knexBuilder
             .select(`${PACTS_TABLE_NAME}.habitGoalId`)
             .from(PACTS_TABLE_NAME)
@@ -207,6 +216,7 @@ export default class HabitGoalsStore {
                                 .orWhereIn(`${HABIT_GOALS_TABLE_NAME}.id`, createdPactGoalIds);
                         });
                 })
+                    .orWhereIn(`${HABIT_GOALS_TABLE_NAME}.id`, activelyTrackedGoalIds)
                     .orWhereIn(`${HABIT_GOALS_TABLE_NAME}.id`, joinedGoalIds);
             })
             .orderBy('createdAt', 'desc');

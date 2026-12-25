@@ -4,7 +4,7 @@ import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
-import { isUserInPact } from '../utilities/pactHelpers';
+import { isActivePactParticipant } from '../utilities/pactHelpers';
 import { PactActivityType } from '../store/PactActivitiesStore';
 import {
     awardSocialEnergizerReactionAchievement,
@@ -40,7 +40,8 @@ const createActivity: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    if (!isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)) {
+    const member = await Store.pactMembers.getByPactAndUser(pactId, userId);
+    if (!isActivePactParticipant(pact, member, userId)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -84,7 +85,8 @@ const getActivitiesByPactId: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    if (!isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)) {
+    const member = await Store.pactMembers.getByPactAndUser(pactId, userId);
+    if (!isActivePactParticipant(pact, member, userId)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),

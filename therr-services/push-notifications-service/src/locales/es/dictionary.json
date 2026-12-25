@@ -205,6 +205,10 @@
       "title": "Alguien dejó tu pacto",
       "body": "{partnerName} dejó tu pacto grupal. Los demás siguen dentro — tu racha continúa."
     },
+    "pactGroupEnded": {
+      "title": "Tu pacto grupal terminó",
+      "body": "{partnerName} terminó tu pacto grupal. Tu hábito y tu racha siguen siendo tuyos — sigue adelante."
+    },
     "pactCompleted": {
       "title": "¡Pacto completado!",
       "body": "Tú y {partnerName} terminaron su pacto de {habitName} — una victoria para ambos."

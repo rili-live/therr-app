@@ -20,6 +20,10 @@ describe('pactDeclined copy selection', () => {
         expect(selectPactDeclinedCopyKey('memberLeft')).to.equal('pactMemberLeft');
     });
 
+    it('tells group members their pact ended, not to invite someone else', () => {
+        expect(selectPactDeclinedCopyKey('groupEnded')).to.equal('pactGroupEnded');
+    });
+
     it('keeps the decline copy when no reason, or one it does not know, is given', () => {
         // An older users-service, or a hand-made request.
         [undefined, null, '', 'abandoned', 42, {}].forEach((value) => {

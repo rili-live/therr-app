@@ -205,6 +205,10 @@
       "title": "Départ dans ton pacte",
       "body": "{partnerName} a quitté ton pacte de groupe. Les autres sont toujours là — ta série continue."
     },
+    "pactGroupEnded": {
+      "title": "Ton pacte de groupe est terminé",
+      "body": "{partnerName} a mis fin à ton pacte de groupe. Ton habitude et ta série sont toujours à toi — continue."
+    },
     "pactCompleted": {
       "title": "Pacte complété!",
       "body": "Toi et {partnerName} avez terminé votre pacte sur {habitName} — une victoire pour vous deux."
