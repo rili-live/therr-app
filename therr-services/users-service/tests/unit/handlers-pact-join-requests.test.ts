@@ -67,10 +67,12 @@ const call = async (handler: any, {
 
 /** Capacity: a free account under its limit. findUser also serves the push lookup, which an
  * unclaimed row short-circuits — so no internal HTTP call is made. */
-const stubCapacity = (activeHabitCount = 0) => {
+const stubCapacity = (activeHabitCount = 0, tracksPactHabit = false) => {
     sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [], isUnclaimed: true }] as any);
     sinon.stub(Store.userHabits, 'countActiveByUser').resolves(activeHabitCount);
     sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(0);
+    sinon.stub(Store.userHabits, 'getByUserAndHabit').callsFake(async (userId: string, goalId: string) => (
+        tracksPactHabit && userId === REQUESTER && goalId === HABIT_GOAL_ID ? { status: 'active' } as any : undefined));
 };
 
 describe('open pacts — endpoints', () => {
@@ -87,6 +89,7 @@ describe('open pacts — endpoints', () => {
             seats = 2,
             pendingCount = 0,
             activeHabitCount = 0,
+            tracksPactHabit = false,
         }: any = {}) => {
             sinon.stub(Store.pacts, 'getById').resolves(pact);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(member);
@@ -99,7 +102,7 @@ describe('open pacts — endpoints', () => {
                     id: REQUEST_ID, pactId: PACT_ID, requesterUserId: REQUESTER, status: 'pending',
                 } as any);
             createNotification = sinon.stub(Store.notifications, 'createNotification').resolves({} as any);
-            stubCapacity(activeHabitCount);
+            stubCapacity(activeHabitCount, tracksPactHabit);
         };
 
         it('records the request and tells the creator in-app', async () => {
@@ -187,6 +190,12 @@ describe('open pacts — endpoints', () => {
 
             expect(result.statusCode).to.equal(400);
             expect(createPending.called).to.equal(false);
+        });
+
+        it('lets a requester at the limit ask to join a pact on a habit they already track', async () => {
+            stub({ activeHabitCount: HABITS_FREE_HABIT_LIMIT, tracksPactHabit: true });
+
+            expect((await call(requestToJoinPact)).statusCode).to.equal(201);
         });
 
         it('sends a requester at the free-tier limit to the paywall before asking', async () => {
@@ -313,6 +322,7 @@ describe('open pacts — endpoints', () => {
             member = undefined,
             seats = 1,
             activeHabitCount = 0,
+            tracksPactHabit = false,
             claimed = true,
         }: any = {}) => {
             sinon.stub(Store.pacts, 'getById').resolves(pact);
@@ -330,7 +340,7 @@ describe('open pacts — endpoints', () => {
             sinon.stub(Store.habitGoals, 'getById').resolves({ id: HABIT_GOAL_ID, name: 'Read' });
             // ensureCompletedUserConnection — fire and forget; let it fail quietly.
             sinon.stub(Store.userConnections, 'getUserConnections').rejects(new Error('not under test'));
-            stubCapacity(activeHabitCount);
+            stubCapacity(activeHabitCount, tracksPactHabit);
         };
 
         it('makes the requester a member and starts a pact nobody had joined yet', async () => {
@@ -397,6 +407,15 @@ describe('open pacts — endpoints', () => {
                     }));
                 createNotification = sinon.stub(Store.notifications, 'createNotification').resolves({} as any);
             };
+
+            it('lets them straight in when they already track the pact\'s habit', async () => {
+                stubAtCapacity({ tracksPactHabit: true });
+                const result = await call(approveJoinRequest, { userId: CREATOR, params });
+
+                expect(result.statusCode).to.equal(200);
+                expect(result.body.awaitingCapacity).to.equal(undefined);
+                expect(resolvePending.firstCall.args).to.deep.equal([REQUEST_ID, 'approved']);
+            });
 
             it('holds the approval as an invite instead of refusing it', async () => {
                 stubAtCapacity();

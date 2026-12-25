@@ -67,7 +67,7 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
                 id: PACT_ID, creatorUserId: CREATOR, partnerUserId: null, status: 'active',
             } as any);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ role: 'partner', status: 'pending' } as any);
-            checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacity').resolves(undefined as any);
+            checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacityForGoal').resolves(undefined as any);
             activate = sinon.stub(pactMembershipModule, 'activatePactMembership').resolves({ id: PACT_ID, status: 'active' } as any);
             sinon.stub(Store.userAchievements, 'get').resolves([] as any);
         });

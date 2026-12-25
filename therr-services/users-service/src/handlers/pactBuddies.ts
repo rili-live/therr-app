@@ -22,8 +22,8 @@ import {
     MAX_SEARCHING_BUDDY_REQUESTS_PER_USER,
     PACT_BUDDY_MATCH_ATTEMPTS,
 } from '../utilities/pactBuddies';
-import { checkHabitCapacity } from './helpers/habitCapacity';
-import { activatePactMembership } from './helpers/pactMembership';
+import { checkHabitCapacityForGoal } from './helpers/habitCapacity';
+import { activatePactMembership, ensureActiveHabitTracking } from './helpers/pactMembership';
 
 /**
  * Pact buddies: "I have nobody to invite — pair me with someone on this habit." The first person on
@@ -140,12 +140,12 @@ const findPactBuddy: RequestHandler = async (req: any, res: any) => {
             return badRequest(res, locale, 'errorMessages.pacts.tooManyBuddyRequests', { limit: MAX_SEARCHING_BUDDY_REQUESTS_PER_USER });
         }
 
-        // Either outcome starts tracking a habit — joining a buddy's or starting their own — so the
-        // cap applies exactly as it does to creating a pact.
-        const capacityDenial = await checkHabitCapacity({ userId, brandVariation, locale });
-        if (capacityDenial) {
-            return res.status(402).send(capacityDenial);
-        }
+        // Either outcome puts the caller on a habit, so the cap applies as it does to creating a pact.
+        // Which habit depends on the outcome: their own goal while they wait, the waiter's when they
+        // are paired. So it is checked in each branch below, before anything is claimed.
+        const getCapacityDenial = (goalId: string) => checkHabitCapacityForGoal({
+            userId, habitGoalId: goalId, brandVariation, locale,
+        });
 
         const [caller] = await Store.users.findUsers({ ids: [userId] }, USER_COLUMNS);
 
@@ -154,6 +154,11 @@ const findPactBuddy: RequestHandler = async (req: any, res: any) => {
             const slot = await Store.pactBuddyRequests.getSearchingByMatchKey(matchKey);
 
             if (!slot) {
+                // eslint-disable-next-line no-await-in-loop
+                const waitDenial = await getCapacityDenial(habitGoalId);
+                if (waitDenial) {
+                    return res.status(402).send(waitDenial);
+                }
                 // Nobody waiting: take the slot, then make the pact to wait in. The insert comes first
                 // because it is the claim — whoever loses it goes round and pairs with the winner.
                 // eslint-disable-next-line no-await-in-loop
@@ -184,7 +189,7 @@ const findPactBuddy: RequestHandler = async (req: any, res: any) => {
                         status: 'active',
                     });
                     // eslint-disable-next-line no-await-in-loop
-                    await Store.userHabits.getOrCreate(userId, habitGoalId);
+                    await ensureActiveHabitTracking(userId, habitGoalId);
                     // eslint-disable-next-line no-await-in-loop
                     buddyRequest = await Store.pactBuddyRequests.attachPact(claimed.id, pact.id);
                 } catch (err) {
@@ -258,6 +263,12 @@ const findPactBuddy: RequestHandler = async (req: any, res: any) => {
                 // eslint-disable-next-line no-await-in-loop
                 && (await Store.pacts.getUnfinishedByUserAndHabitGoal(userId, pact.habitGoalId)).length) {
                 return unavailable(res, locale);
+            }
+
+            // eslint-disable-next-line no-await-in-loop
+            const pairDenial = await getCapacityDenial(pact.habitGoalId);
+            if (pairDenial) {
+                return res.status(402).send(pairDenial);
             }
 
             // Claim the pairing before seating anyone, so two newcomers racing for one waiter pair once.

@@ -159,6 +159,7 @@ describe('pact buddies — endpoints', () => {
         let activatePact: sinon.SinonStub;
         let push: sinon.SinonStub;
         let endSearching: sinon.SinonStub;
+        let revive: sinon.SinonStub;
 
         const stub = ({
             slots = [undefined],
@@ -167,6 +168,7 @@ describe('pact buddies — endpoints', () => {
             unfinished = [],
             searchingCount = 0,
             activeHabitCount = 0,
+            trackedGoalIds = [],
             claimed = true,
             matched = true,
             users = [{ id: NEWCOMER, userName: 'newcomer_name' }, { id: WAITER, userName: 'waiter_name' }],
@@ -182,6 +184,8 @@ describe('pact buddies — endpoints', () => {
             sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [], isUnclaimed: true, userName: 'newcomer_name' }] as any);
             sinon.stub(Store.userHabits, 'countActiveByUser').resolves(activeHabitCount);
             sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(0);
+            sinon.stub(Store.userHabits, 'getByUserAndHabit')
+                .callsFake(async (_userId: string, goalId: string) => (trackedGoalIds.includes(goalId) ? { status: 'active' } as any : undefined));
             sinon.stub(Store.pacts, 'getById').resolves(pact);
             sinon.stub(Store.pacts, 'countSeats').resolves(seats);
             sinon.stub(Store.pacts, 'getOpenPacts').resolves([{ id: 'open-1' }, { id: 'open-2' }] as any);
@@ -200,7 +204,7 @@ describe('pact buddies — endpoints', () => {
             sinon.stub(Store.pactMembers, 'activate').resolves({} as any);
             sinon.stub(Store.streaks, 'getOrCreate').resolves({} as any);
             sinon.stub(Store.userHabits, 'getOrCreate').resolves({} as any);
-            sinon.stub(Store.userHabits, 'reviveArchivedByHabit').resolves(undefined as any);
+            revive = sinon.stub(Store.userHabits, 'reviveArchivedByHabit').resolves(undefined as any);
             sinon.stub(Store.userConnections, 'getUserConnections').rejects(new Error('not under test'));
             push = sinon.stub(pushModule, 'default').resolves(undefined as any);
         };
@@ -331,6 +335,29 @@ describe('pact buddies — endpoints', () => {
 
             expect(result.statusCode).to.equal(402);
             expect(claimSlot.called).to.equal(false);
+            expect(claimMatch.called).to.equal(false);
+        });
+
+        it('lets someone at the limit wait for a buddy on a habit they already track', async () => {
+            stub({ activeHabitCount: 99, trackedGoalIds: [HABIT_GOAL_ID] });
+            const result = await call(findPactBuddy);
+
+            expect(result.statusCode).to.equal(201);
+            expect(result.body.status).to.equal('searching');
+            expect(revive.calledOnceWithExactly(NEWCOMER, HABIT_GOAL_ID)).to.equal(true);
+        });
+
+        it('pairs someone at the limit who already tracks the waiter\'s habit', async () => {
+            stub({ activeHabitCount: 99, trackedGoalIds: [WAITER_GOAL_ID], slots: [waitingSlot()] });
+
+            expect((await call(findPactBuddy)).body.status).to.equal('matched');
+        });
+
+        it('still asks for a slot when the pairing would start the waiter\'s habit', async () => {
+            stub({ activeHabitCount: 99, trackedGoalIds: [HABIT_GOAL_ID], slots: [waitingSlot()] });
+            const result = await call(findPactBuddy);
+
+            expect(result.statusCode).to.equal(402);
             expect(claimMatch.called).to.equal(false);
         });
 
