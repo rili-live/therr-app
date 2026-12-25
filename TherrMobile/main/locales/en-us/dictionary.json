@@ -90,6 +90,8 @@
     "repostSuccess": "Reposted"
   },
   "alertMessages": {
+    "connectionRequestRefused": "This request can no longer be answered.",
+    "connectionRequestNotSaved": "Your answer wasn't saved. Please try again.",
     "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",
     "tooManyConnectRequests": "You've sent many friend requests in a short time. Wait an hour, then try again.",
     "activityCreated": "A new group and event was created. Invites sent to each group member.",

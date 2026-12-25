@@ -90,6 +90,8 @@
     "repostSuccess": "Republié"
   },
   "alertMessages": {
+    "connectionRequestRefused": "Il n'est plus possible de répondre à cette demande.",
+    "connectionRequestNotSaved": "Ta réponse n'a pas été enregistrée. Réessaie.",
     "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",
     "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
     "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
