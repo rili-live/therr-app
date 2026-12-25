@@ -126,6 +126,11 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) After client-web, the dashboard and users-service deploy, with two test accounts: send a request from B to A, then sign in as A on therr.com and tap Accept in the notifications menu. After a reload the request is still accepted, and "Break the Ice" shows progress for both A and B. Repeat with Deny on the dashboard. The buttons have unit tests only and have not been clicked in a browser against a server.
 
+## Refused answers to a connection request (added 2026-12-25, #3721)
+
+- [ ] (2026-12-25) **Deploy users-service (#3715, #3719) and websocket-service before releasing a mobile build with this change.** The app now saves an answer over HTTP and then sends the socket event marked `isSaved`. The websocket-service on `main` ignores that mark and saves a second time, and the users-service on `main` sends the "accepted" push and email on every save, so each answer would send them twice (and credit an accept twice).
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review`, `/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. With two test accounts: (a) accept and decline from Notifications: the buttons go away after a short wait and stay away after a refresh; (b) in airplane mode, Accept leaves the buttons and shows "Your answer wasn't saved"; (c) remove a connection from a profile: the dialog closes, then the app leaves the profile; (d) tap **Accept on the push notification itself**: the app opens the sender's profile, connected. Before this change (d) saved the answer and then threw, so the profile never opened.
+
 ## Private items in search and on public pages (added 2026-12-24)
 
 - [ ] (2026-12-24) After maps-service deploys: in the Therr app, save one moment set to Friends Only and one as a draft, near a city that has a page on therr.com. Signed out, neither shows on that city's page. Signed in as someone who is not a connection, neither shows on the map. Your own map still shows both.
