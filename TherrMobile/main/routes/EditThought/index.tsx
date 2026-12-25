@@ -237,6 +237,7 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
             ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
 
             this.setState({
+                errorMsg: '',
                 isSubmitting: true,
             });
 
@@ -278,6 +279,8 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
                     // 409, a 429, or any rejection that never reached the API, so the form
                     // sat there with no explanation. See getApiErrorDetail.
                     this.setState({
+                        // Otherwise Post stays disabled until the text is edited
+                        isSubmitting: false,
                         errorMsg: getApiErrorDetail(error)
                             || this.translate('forms.editThought.backendErrorMessage'),
                     });

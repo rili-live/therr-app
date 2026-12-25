@@ -1,5 +1,6 @@
 import 'react-native';
 import React from 'react';
+import { Keyboard } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import { Freeze } from 'react-freeze';
 import { Provider } from 'react-redux';
@@ -289,5 +290,54 @@ describe('an unsent reply', () => {
         await act(async () => { ref.navigate('ViewThought', { thought: { id: 'b' } }); });
 
         expect(replyInput().props.value).toBe('');
+    });
+
+    describe('once sent', () => {
+        let replies: ReturnType<typeof pending>;
+        const type = (text: string) => act(async () => { replyInput().props.onChangeText(text); });
+        const send = () => act(async () => { replyInput().props.right.props.onPress(); });
+
+        beforeEach(async () => {
+            replies = pending();
+            (showToast.error as any).mockClear();
+            jest.spyOn(UsersActions as any, 'createThought').mockImplementation(thunk(({ parentId }: any) => replies.request(parentId)));
+        });
+
+        it('leaves the box empty when it was saved', async () => {
+            await open('ViewThought', ConnectedViewThought, { thought: { id: 'a' } });
+            await type('hello');
+            await send();
+            await act(async () => { replies.answers.a.resolve({ id: 'r', message: 'hello' }); });
+
+            expect(replyInput().props.value).toBe('');
+            expect(showToast.error).not.toHaveBeenCalled();
+        });
+
+        it('stays in the box, with an error, when it was not (#3764)', async () => {
+            await open('ViewThought', ConnectedViewThought, { thought: { id: 'a' } });
+            const closeKeyboard = jest.spyOn(Keyboard, 'dismiss');
+            await type('hello');
+            await send();
+            await act(async () => { replies.answers.a.reject(new Error('Network Error')); });
+
+            expect(closeKeyboard).toHaveBeenCalledTimes(1); // it would cover the toast on Android
+            expect(replyInput().props.value).toBe('hello');
+            expect(replyInput().props.right.props.disabled).toBe(false);
+            expect((showToast.error as any).mock.calls[0][0].text2).toBe('Your reply wasn\'t sent. Please try again.');
+        });
+
+        it('still reports the failure after another thought was opened', async () => {
+            const ref = await open('ViewThought', ConnectedViewThought, { thought: { id: 'a' } });
+            await type('hello');
+            await send();
+            await act(async () => { ref.navigate('ViewThought', { thought: { id: 'b' } }); });
+            await type('for b');
+            const closeKeyboard = jest.spyOn(Keyboard, 'dismiss');
+            await act(async () => { replies.answers.a.reject(new Error('Network Error')); });
+
+            expect(showToast.error).toHaveBeenCalledTimes(1);
+            expect(closeKeyboard).not.toHaveBeenCalled();
+            expect(replyInput().props.value).toBe('for b');
+        });
     });
 });

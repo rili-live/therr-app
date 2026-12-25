@@ -1,0 +1,141 @@
+import 'react-native';
+import {
+    it, describe, beforeEach, afterEach, expect, jest,
+} from '@jest/globals';
+
+/**
+ * A moment, event or thought that can't be posted (#3764). The form has to say so, keep what the
+ * person wrote, and let them press Post again. A failed photo upload used to leave for the map.
+ */
+
+jest.mock('react-native-actions-sheet', () => ({ SheetManager: { show: jest.fn() } }));
+jest.mock('react-native-youtube-iframe', () => 'YoutubePlayer');
+jest.mock('react-native-blob-util', () => ({
+    __esModule: true,
+    default: { fetch: jest.fn(), wrap: (path: string) => path },
+}));
+jest.mock('@notifee/react-native', () => ({
+    __esModule: true, default: {}, AndroidImportance: {}, AndroidVisibility: {},
+}));
+jest.mock('@react-native-firebase/analytics', () => ({ getAnalytics: jest.fn(), logEvent: jest.fn(() => Promise.resolve()) }));
+jest.mock('../../main/utilities/pushNotifications', () => ({
+    sendForegroundNotification: jest.fn(), sendTriggerNotification: jest.fn(),
+}));
+jest.mock('../../main/utilities/permissionsOrchestrator', () => ({ __esModule: true, default: { requestIfAppropriate: jest.fn() } }));
+jest.mock('../../main/utilities/pickImage', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../main/utilities/toasts', () => ({ showToast: { error: jest.fn(), success: jest.fn(), warn: jest.fn() } }));
+
+import RNFB from 'react-native-blob-util';
+import { MapsService } from 'therr-react/services';
+import { showToast } from '../../main/utilities/toasts';
+import { EditMoment } from '../../main/routes/EditMoment';
+import { EditThought } from '../../main/routes/EditThought';
+import { EditEvent } from '../../main/routes/Events/EditEvent';
+
+const photo = { path: '/tmp/photo.jpeg', mime: 'image/jpeg', size: 10 };
+const user = { details: { id: 'me' }, settings: { locale: 'en-us', mobileThemeName: 'light' } };
+
+/** The form's own logic, without drawing it */
+const buildForm = (Form: any, send: any, params: any = {}, inputs: any = {}) => {
+    const navigation: any = {
+        navigate: jest.fn(), reset: jest.fn(), goBack: jest.fn(), setOptions: jest.fn(), addListener: () => () => undefined,
+    };
+    const form = new Form({
+        navigation,
+        user,
+        content: { media: {} },
+        map: {},
+        route: { params: { latitude: 1, longitude: 1, nearbySpaces: [], ...params } },
+        createMoment: send,
+        createEvent: send,
+        createThought: send,
+    });
+    form.setState = (changes: any) => { form.state = { ...form.state, ...changes }; };
+    form.scrollViewRef = { scrollToEnd: jest.fn() };
+    form.state.inputs = {
+        ...form.state.inputs, message: 'what I wrote', notificationMsg: 'my title', ...inputs,
+    };
+    return { form, navigation };
+};
+const settle = () => new Promise((resolve) => { setImmediate(resolve); });
+
+const eventInputs = {
+    groupId: 'g',
+    addressReadable: 'here',
+    addressLatitude: 1,
+    addressLongitude: 1,
+    scheduleStartAt: new Date(2027, 0, 1),
+    scheduleStopAt: new Date(2027, 0, 2),
+};
+const kinds: any[] = [
+    { kind: 'moment', Form: EditMoment, inputs: {}, event: {} },
+    { kind: 'event', Form: EditEvent, inputs: eventInputs, event: {} },
+    { kind: 'thought', Form: EditThought, inputs: {}, event: { preventDefault: () => undefined } },
+];
+
+beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    (showToast.error as any).mockClear();
+    (RNFB.fetch as any).mockReset();
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
+});
+
+describe.each(kinds)('a $kind the server did not accept', ({ Form, inputs, event }) => {
+    it('says so, and can be sent again as it is', async () => {
+        const send: any = jest.fn(() => Promise.reject(new Error('Network Error')));
+        const { form, navigation } = buildForm(Form, send, {}, inputs);
+        form.onSubmit(event);
+        expect(form.isFormDisabled()).toBe(true);
+        await settle();
+
+        expect(!!form.state.errorMsg || (showToast.error as any).mock.calls.length > 0).toBe(true);
+        expect(form.isFormDisabled()).toBe(false);
+        expect(form.state.inputs.message).toBe('what I wrote');
+        expect(navigation.navigate).not.toHaveBeenCalled();
+
+        form.onSubmit(event);
+        expect(form.state.errorMsg).toBe('');
+        await settle();
+        expect(send).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe.each(kinds.slice(0, 2))('a $kind whose photo does not upload', ({ Form, inputs, event }) => {
+    const signedUrl = (data: any) => {
+        jest.spyOn(MapsService, 'getSignedUrlPublicBucket').mockResolvedValue({ data } as any);
+        jest.spyOn(MapsService, 'getSignedUrlPrivateBucket').mockResolvedValue({ data } as any);
+    };
+    const expectKept = (form: any, navigation: any, send: any) => {
+        expect(send).not.toHaveBeenCalled();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        expect(showToast.error).toHaveBeenCalledTimes(1);
+        expect(form.state.errorMsg).toBe('Your image could not be uploaded. Please try again.');
+        expect(form.state.selectedImage).toEqual(photo);
+        expect(form.isFormDisabled()).toBe(false);
+    };
+
+    it('keeps the form open when the upload fails', async () => {
+        signedUrl({ url: ['https://bucket'], path: 'p' });
+        (RNFB.fetch as any).mockReturnValue(Promise.reject(new Error('timeout')));
+        const send = jest.fn();
+        const { form, navigation } = buildForm(Form, send, { imageDetails: photo }, inputs);
+        form.onSubmit(event);
+        await settle();
+
+        expectKept(form, navigation, send);
+    });
+
+    it('keeps the form open offline, when there is no address to upload to', async () => {
+        signedUrl({});
+        const send = jest.fn();
+        const { form, navigation } = buildForm(Form, send, { imageDetails: photo }, inputs);
+        form.onSubmit(event);
+        await settle();
+
+        expect(RNFB.fetch).not.toHaveBeenCalled();
+        expectKept(form, navigation, send);
+    });
+});

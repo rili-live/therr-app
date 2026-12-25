@@ -2118,6 +2118,7 @@
       "reply": "Répondre",
       "replies": "Réponses",
       "repliesFailed": "Impossible de charger les réponses. Réessayez dans un instant.",
+      "replyFailed": "Votre réponse n'a pas été envoyée. Veuillez réessayer.",
       "headerTitleReply": "Réponse",
       "partOfThread": "Fait partie d'un fil",
       "replyingTo": "En réponse à {userName}",
