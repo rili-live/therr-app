@@ -11,6 +11,7 @@ import findUsers from '../utilities/findUsers';
 import { isTextUnsafe } from '../utilities/contentSafety';
 import { ICreateAreaParams, IDeleteAreasParams } from './common/models';
 import { sanitizeNotificationMsg } from './common/utils';
+import whereSearchIsVisible from './common/whereSearchIsVisible';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -212,26 +213,7 @@ export default class MomentsStore {
                 this.whereNull('expiresAt').orWhere('expiresAt', '>', new Date().toISOString());
             });
 
-        if ((conditions.filterBy && conditions.filterBy !== 'distance') && conditions.query != undefined) { // eslint-disable-line eqeqeq
-            const operator = conditions.filterOperator || '=';
-            const query = operator === 'ilike' ? `%${conditions.query}%` : conditions.query;
-
-            if (conditions.filterBy === 'fromUserIds') {
-                queryString = queryString.andWhere((builder) => {
-                    builder.whereIn('fromUserId', fromUserIds);
-                    if (includePublicResults) {
-                        builder.orWhere({ isPublic: true });
-                    }
-                });
-            } else {
-                queryString = queryString.andWhere((builder) => {
-                    builder.where(conditions.filterBy, operator, query);
-                    if (includePublicResults) {
-                        builder.orWhere({ isPublic: true });
-                    }
-                });
-            }
-        }
+        queryString = whereSearchIsVisible(queryString, conditions, fromUserIds, includePublicResults);
 
         // Sort by distance (nearest first) since geo coordinates are always required by ST_DWithin
         queryString = queryString
@@ -355,6 +337,7 @@ export default class MomentsStore {
             .whereIn('spaceId', spaceIds)
             .where({
                 isPublic: true, // TODO: Show activated posts from friends/connections
+                isDraft: false,
             })
             .where('createdAt', '>', new Date(now.getTime() - 5 * 365 * 24 * 60 * 60 * 1000));
 
