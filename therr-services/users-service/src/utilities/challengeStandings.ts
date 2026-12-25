@@ -12,7 +12,7 @@ export const MAX_STANDINGS_LISTED = 50;
 
 export interface IChallengeTally {
     userId: string;
-    userName: string;
+    userName: string | null;
     firstName: string | null;
     joinedAt: Date | string;
     checkinDays: number;
