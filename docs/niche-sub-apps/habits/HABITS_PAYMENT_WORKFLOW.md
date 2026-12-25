@@ -163,6 +163,12 @@ punished exactly the behaviour the app exists to encourage — a user with one
 habit and four accountability partners was at the limit, while a user with five
 solo habits and no friends was not.
 
+**A pact on a habit already tracked is free (2026-12-25).** It takes no slot and is
+not a start, so a free account at the cap can still invite a friend to one of its
+habits. Every pact path asks `checkHabitCapacityForGoal`, which looks for an active
+tracking row on that goal first. Until then those paths counted slots only and refused.
+Joining a stranger's pact usually means their copy of the habit, which still needs a slot.
+
 **Accepting an invite gets one guest seat (2026-12, #3314).** The invitee is the
 growth loop, not the revenue, so a friend's invitation no longer meets the
 paywall at the cap: accepting may go one habit over the active cap
