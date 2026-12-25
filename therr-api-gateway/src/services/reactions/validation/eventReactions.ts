@@ -1,13 +1,11 @@
 import {
     body,
-    header,
     param,
     query,
 } from 'express-validator';
 import { Reactions } from 'therr-js-utilities/constants';
 
 export const createOrUpdateEventReactionValidation = [
-    header('x-userid').exists(),
     param('eventId').isString().exists(),
     body('userViewCount').isInt({
         min: Reactions.USER_VIEW_COUNT_MIN,
@@ -31,20 +29,17 @@ export const createOrUpdateEventReactionValidation = [
 ];
 
 export const getEventReactionsValidation = [
-    header('x-userid').exists(),
     query('eventId').optional(),
     query('eventIds').optional(),
     query('limit').optional(),
 ];
 
 export const getEventReactionsByEventIdValidation = [
-    header('x-userid').exists(),
     param('eventId').exists(),
     query('limit').optional(),
 ];
 
 export const findEventReactionsDynamicValidation = [
-    header('x-userid').exists(),
     body('eventIds').exists(),
     body('userHasActivated').optional(),
     body('limit').optional(),

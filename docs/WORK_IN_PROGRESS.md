@@ -102,6 +102,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
 
+## Feeds for Google Play's test devices (added 2026-12-25)
+
+- [ ] (2026-12-25) After the api-gateway deploy and the next Play upload of either app: in Honeycomb (`therr-api-gateway`), count status 400 on `/v1/reactions-service` where `validation.parameters` = `x-userid`. It should be 0. It was 179 in the last hours of 2026-12-24, nearly all from Google Play's test devices.
+
 ## Photos on private posts (added 2026-12-22, #2840)
 
 - [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it

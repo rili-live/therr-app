@@ -233,6 +233,11 @@ truth for the exact thresholds. In summary:
 | New message with ≥5 occurrences, or ≥3× growth to ≥20 | A 4xx, unless it is >5× baseline and starts at a deploy marker |
 | Anything on auth, check-ins/pacts, notification queue/push, payments, or that hit ≥3 users | |
 
+**Google Play's test devices look like real users.** Requests jump with each new app version, mostly
+signed in as one account. Expect one user id from many addresses, mostly Google's (`66.249.`,
+`66.102.`, `74.125.`, `192.178.`) but some from ordinary networks. Many of their requests arrive with either
+`authorization` or `x-userid`, not both. Check for this before counting addresses as people.
+
 How the issues look:
 
 - Title `[Draft] <service>: <symptom>`, labels `needs-triage`, `source:honeycomb`,
