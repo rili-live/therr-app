@@ -180,3 +180,106 @@ describe('UsersActions in a browser tab that has only the remembered login', () 
         expect(localStorage.getItem('therrRefreshToken')).toBeNull();
     });
 });
+
+// #3708: a logout keeps localStorage.therrUserSettings, so an old `rememberMe: true` outlives the login it was for
+describe('UsersActions.update and whether the login is remembered', () => {
+    const newTokens = { idToken: 'id-new', refreshToken: 'refresh-new' };
+    const readSettings = (storage: Storage) => JSON.parse(storage.getItem('therrUserSettings') || 'null');
+    const storeSettings = (storage: Storage, settings: any) => storage.setItem('therrUserSettings', JSON.stringify(settings));
+    const save = async (response = {}) => {
+        (UsersService.update as jest.Mock).mockResolvedValue({ data: { id: 'user-1', settingsBio: 'New', ...response } });
+        const dispatch = jest.fn();
+        await new (UsersActions as any)({}).update('user-1', { settingsBio: 'New' })(dispatch);
+        return dispatch.mock.calls[0][0].data.settings;
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        sessionStorage.clear();
+        localStorage.clear();
+    });
+
+    describe('after a Google sign-in, which stores no rememberMe', () => {
+        beforeEach(() => {
+            signIn(sessionStorage, 'user-1');
+            storeSettings(sessionStorage, { id: 'user-1' });
+        });
+
+        it.each([['a profile save', {}], ['a password change', newTokens]])('%s keeps the login out of localStorage', async (_name, response) => {
+            const settings = await save(response);
+
+            expect(readAll(localStorage)).toBe('{}');
+            expect(readUser(sessionStorage).id).toBe('user-1');
+            expect(settings.rememberMe).toBe(false);
+        });
+
+        it('ignores the rememberMe an earlier login left, and keeps those settings current', async () => {
+            storeSettings(localStorage, { id: 'user-1', rememberMe: true, settingsBio: 'Old' });
+
+            // Twice: the first save stores settings the second one reads
+            await save();
+            const settings = await save();
+
+            expect(settings.rememberMe).toBe(false);
+            expect(readSettings(sessionStorage).rememberMe).toBe(false);
+            expect(localStorage.getItem('therrUser')).toBeNull();
+            expect(readSettings(localStorage).settingsBio).toBe('New');
+        });
+
+        it('leaves the settings of whoever was remembered before', async () => {
+            storeSettings(localStorage, { id: 'user-2', rememberMe: true });
+
+            const settings = await save();
+
+            expect(settings).toMatchObject({ id: 'user-1', rememberMe: false });
+            expect(readSettings(localStorage)).toEqual({ id: 'user-2', rememberMe: true });
+        });
+    });
+
+    it('a remembered login does not take over the settings someone else left', async () => {
+        signIn(localStorage, 'user-1');
+        signIn(sessionStorage, 'user-1');
+        storeSettings(localStorage, { id: 'user-2', rememberMe: true, integrations: { facebook: 'user-2' } });
+
+        const settings = await save();
+
+        expect(settings.id).toBe('user-1');
+        expect(settings.integrations).toBeUndefined();
+        expect(readSettings(localStorage).id).toBe('user-1');
+        expect(readSettings(localStorage).integrations).toBeUndefined();
+    });
+
+    it.each([[true], [false]])('getMe before a save keeps rememberMe: %s', async (rememberMe) => {
+        (rememberMe ? [localStorage, sessionStorage] : [sessionStorage]).forEach((storage) => {
+            signIn(storage, 'user-1');
+            storeSettings(storage, { id: 'user-1', rememberMe, integrations: { facebook: 'token' } });
+        });
+        (UsersService.getMe as jest.Mock).mockResolvedValue({ data: { id: 'user-1' } });
+
+        const remembered = readAll(localStorage);
+        await new (UsersActions as any)({}).getMe()(jest.fn());
+        // The answer has no integrations, which only a sign-in returns
+        expect(readAll(localStorage)).toBe(remembered);
+        const settings = await save();
+
+        expect(settings.rememberMe).toBe(rememberMe);
+        expect(!!localStorage.getItem('therrUser')).toBe(rememberMe);
+    });
+
+    it.each([['the tab that signed in', true], ['a tab with only the remembered login', false]])(
+        'a remembered login stays remembered in %s',
+        async (_name, hasOwnLogin) => {
+            [localStorage, ...(hasOwnLogin ? [sessionStorage] : [])].forEach((storage) => {
+                signIn(storage, 'user-1');
+                storeSettings(storage, { id: 'user-1', rememberMe: true });
+            });
+
+            await save();
+            const settings = await save();
+
+            expect(settings.rememberMe).toBe(true);
+            expect(readSettings(localStorage)).toMatchObject({ rememberMe: true, settingsBio: 'New' });
+            expect(readUser(localStorage)).toMatchObject({ id: 'user-1', settingsBio: 'New' });
+        },
+    );
+});

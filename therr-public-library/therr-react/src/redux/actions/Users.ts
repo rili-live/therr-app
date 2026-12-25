@@ -214,7 +214,24 @@ class UsersActions {
     };
 
     /**
-     * Web only: what this tab's sessionStorage holds, unless the previous person left it there (#3706).
+     * Web only: whether localStorage holds this person's login, so that it outlives the browser. Judged by the
+     * login itself: a logout removes it but keeps `therrUserSettings`, and with it an old `rememberMe` (#3708).
+     */
+    private isLoginRemembered = (userId?: string) => !this.NativeStorage
+        && !!localStorage.getItem('therrUser')
+        && !this.isSomeoneElseRemembered(userId);
+
+    /**
+     * Web only: whether this tab's login should stay remembered. Settings with an id were stored by the tab's own
+     * sign-in or a save since, and answer for themselves. Otherwise the tab uses the remembered login, if any.
+     */
+    private readRememberMe = (userId: string, tabSettings: any, localSettings: any): boolean => !!(tabSettings?.id
+        ? tabSettings.rememberMe
+        : this.isLoginRemembered(userId) && localSettings?.rememberMe);
+
+    /**
+     * Web only: what a storage holds, unless the previous person left it there (#3706). A logout keeps
+     * `therrUserSettings` in both storages.
      */
     private ownTabDetails = (tabDetails: any, userId?: string) => {
         const isSomeoneElses = !this.NativeStorage && userId && tabDetails?.id && tabDetails.id !== userId;
@@ -588,6 +605,11 @@ class UsersActions {
             if (localUserSettings?.id === response?.data?.id) {
                 responseData.navigationTourCount = localUserSettings?.navigationTourCount || 0;
             }
+            if (!this.NativeStorage) {
+                // The server doesn't know it, and a later profile save reads it back
+                const tabSettings = this.ownTabDetails(JSON.parse(sessionStorage.getItem('therrUserSettings') || '{}'), responseData.id);
+                responseData.rememberMe = this.readRememberMe(responseData.id, tabSettings, localUserSettings);
+            }
             const { userData, userSettingsData } = this.extractUserData(responseData);
             const combinedUserDetails = {
                 ...localUserDetails,
@@ -603,10 +625,8 @@ class UsersActions {
             });
             (this.NativeStorage || sessionStorage).setItem('therrUser', JSON.stringify(combinedUserDetails));
             (this.NativeStorage || sessionStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
-            if (userSettingsData.rememberMe && !this.NativeStorage) {
-                localStorage.setItem('therrUser', JSON.stringify(combinedUserDetails));
-                localStorage.setItem('therrUserSettings', JSON.stringify(userSettingsData));
-            }
+            // Not in localStorage: this answer lacks what only a sign-in returns (integrations, userOrganizations),
+            // and would erase it from the remembered login
         });
     };
 
@@ -780,7 +800,7 @@ class UsersActions {
         );
         const localUserSettings = isSomeoneElseRemembered
             ? {}
-            : JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUserSettings') || '{}');
+            : this.ownTabDetails(JSON.parse(await (this.NativeStorage || localStorage).getItem('therrUserSettings') || '{}'), id);
         const userData: IUser = {
             ...localUserDetails,
             ...sessionUserDetails,
@@ -824,9 +844,22 @@ class UsersActions {
             settingsPreferredReminderTime,
             settingsPreferredEveningReminderTime,
         };
-        if (!isSomeoneElseRemembered) {
-            (this.NativeStorage || localStorage).setItem('therrUser', JSON.stringify(userData));
-            (this.NativeStorage || localStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
+        if (!this.NativeStorage) {
+            // Saving a profile must not change whether the login is remembered (#3708)
+            const isRemembered = this.isLoginRemembered(id);
+            userSettingsData.id = id;
+            userSettingsData.rememberMe = this.readRememberMe(id, sessionUserSettings, localUserSettings);
+
+            if (isRemembered) {
+                localStorage.setItem('therrUser', JSON.stringify(userData));
+            }
+            // Settings left by an earlier login of this person are kept up to date: the dashboard reads them first
+            if (isRemembered || localUserSettings.id === id) {
+                localStorage.setItem('therrUserSettings', JSON.stringify({
+                    ...userSettingsData,
+                    rememberMe: localUserSettings.rememberMe,
+                }));
+            }
         }
         (this.NativeStorage || sessionStorage).setItem('therrUser', JSON.stringify(userData));
         (this.NativeStorage || sessionStorage).setItem('therrUserSettings', JSON.stringify(userSettingsData));
