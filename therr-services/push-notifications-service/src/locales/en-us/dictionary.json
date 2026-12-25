@@ -205,6 +205,10 @@
       "title": "A member left your pact",
       "body": "{partnerName} left your group pact. Everyone else is still in — your streak keeps going."
     },
+    "pactGroupEnded": {
+      "title": "Your group pact ended",
+      "body": "{partnerName} ended your group pact. Your habit and your streak are still yours — keep going."
+    },
     "pactCompleted": {
       "title": "Pact complete!",
       "body": "You and {partnerName} finished your {habitName} pact — that's a win for both of you."
