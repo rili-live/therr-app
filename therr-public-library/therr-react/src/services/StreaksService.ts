@@ -49,17 +49,6 @@ class StreaksService {
         url: '/users-service/habits/streaks/milestones',
     });
 
-    getTopStreaks = (limit?: number) => {
-        const params = new URLSearchParams();
-        if (limit) params.append('limit', limit.toString());
-        const queryString = params.toString() ? `?${params.toString()}` : '';
-
-        return axios({
-            method: 'get',
-            url: `/users-service/habits/streaks/top${queryString}`,
-        });
-    };
-
     useGraceDay = (id: string) => axios({
         method: 'put',
         url: `/users-service/habits/streaks/${id}/grace`,
