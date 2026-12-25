@@ -18,6 +18,8 @@ import UsersActions from '../../redux/actions/UsersActions';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import getConfig from '../../utilities/getConfig';
+import useIsMounted from '../../hooks/useIsMounted';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import translator from '../../utilities/translator';
 import { isDarkTheme } from '../../styles/themes';
 import { buildStyles } from '../../styles';
@@ -191,7 +193,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     createOrUpdateThoughtReaction: ContentActions.createOrUpdateThoughtReaction,
 }, dispatch);
 
-const ViewThought = ({
+export const ViewThought = ({
     user,
     navigation,
     route,
@@ -204,6 +206,8 @@ const ViewThought = ({
         (key: string, params?: any) => translator(user.settings?.locale || 'en-us', key, params),
         [user.settings?.locale]
     );
+
+    const isMounted = useIsMounted();
 
     // State
     // Seeded from the thought handed over in route params (the opening screen loaded it
@@ -289,7 +293,8 @@ const ViewThought = ({
             // from flashing "we couldn't load the replies" over content the user can plainly see,
             // while a deep link straight into a thought (which carries no preloaded replies) still
             // reports the failure.
-            if (!sortReplies(thought.replies).length) {
+            // Nor is it about the thought on screen once another one has been opened.
+            if (isMounted() && !sortReplies(thought.replies).length) {
                 showToast.error({
                     text1: translate('alertTitles.backendErrorMessage'),
                     text2: translate('pages.viewThought.repliesFailed'),
@@ -393,15 +398,18 @@ const ViewThought = ({
 
     const handleUpdateThoughtReaction = useCallback((thoughtId, data, contentUserId) => {
         if (thoughtId === thought.id) {
-            navigation.setParams({
-                thought: {
-                    ...thought,
-                    reaction: {
-                        ...thought.reaction,
-                        ...data,
+            // The options sheet can outlive this thought: its params must not replace the next one's
+            if (isMounted()) {
+                navigation.setParams({
+                    thought: {
+                        ...thought,
+                        reaction: {
+                            ...thought.reaction,
+                            ...data,
+                        },
                     },
-                },
-            });
+                });
+            }
         } else {
             // A reply was reacted to. Keep its reaction in local state so the control stays
             // toggled if this screen re-renders before the next details fetch.
@@ -422,7 +430,7 @@ const ViewThought = ({
             contentUserId || thought.fromUserId,
             user.details.userName,
         );
-    }, [thought, navigation, createOrUpdateThoughtReaction, user.details.userName]);
+    }, [thought, navigation, createOrUpdateThoughtReaction, user.details.userName, isMounted]);
 
     const handleThoughtOptionSelect = useCallback((type: IContentSelectionType, selectedThought: any) => {
         const requestArgs: any = getReactionUpdateArgs(type);
@@ -449,6 +457,7 @@ const ViewThought = ({
                 .then(() => {
                     setIsDeleting(false);
                     setIsDeleteDialogVisible(false);
+                    if (!isMounted()) { return; }
                     const isAreasEnabled = getConfig().featureFlags?.[FeatureFlags.ENABLE_AREAS] === true;
                     if (isAreasEnabled) {
                         navigation.navigate('Areas');
@@ -464,7 +473,7 @@ const ViewThought = ({
                     setIsDeleteDialogVisible(false);
                 });
         }
-    }, [thought, user, deleteThought, navigation]);
+    }, [thought, user, deleteThought, navigation, isMounted]);
 
     const handleRepostPress = useCallback((selectedThought: any) => {
         setRepostTarget(selectedThought);
@@ -576,6 +585,8 @@ const ViewThought = ({
                 }
             })
             .finally(() => {
+                // Someone may be typing a reply to another thought by now: leave their keyboard open
+                if (!isMounted()) { return; }
                 setInputMessage('');
                 if (replyInputRef.current && Platform.OS === 'android') {
                     replyInputRef.current?.clear();
@@ -584,7 +595,7 @@ const ViewThought = ({
                 Keyboard.dismiss();
                 scrollViewRef.current?.scrollToEnd?.({ animated: true });
             });
-    }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, translate]);
+    }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, translate, isMounted]);
 
     const getReplyUserName = useCallback((reply) => {
         return checkIsMyContent(reply, user) ? user.details.userName : reply.fromUserName;
@@ -798,4 +809,4 @@ const ViewThought = ({
     );
 };
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewThought);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewThought), 'thought.id');
