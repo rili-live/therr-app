@@ -98,6 +98,7 @@ export class UserMenuComponent extends React.Component<IUserMenuProps, IUserMenu
         updateUserConnection({
             connection: {
                 otherUserId,
+                requestStatus: updatedUserConnection.requestStatus,
             },
             user: user.details,
         });

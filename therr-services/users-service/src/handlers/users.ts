@@ -247,14 +247,6 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 : null;
 
             const referralCode = pactClaimCode ? null : asUsernameReferralCode(inviteCode);
-            if (referralCode) {
-                // TODO: Send confirmation e-mail to inviter
-                findReferralInviterId(referralCode).then((inviterId) => {
-                    if (inviterId) {
-                        rewardReferralInviter(req.headers, inviterId);
-                    }
-                });
-            }
 
             return getSubsAccessLvlsPromise.then(async (levels) => {
                 // A registration carrying a valid PACT-XXXX claim whose
@@ -319,10 +311,14 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 // Username-referral path (share link / "invite code" field):
                 // the registrant explicitly entered the inviter's code, so
                 // connect them immediately. Fire-and-forget — registration
-                // must succeed even if the referral linkage fails.
+                // must succeed even if the referral linkage fails. The inviter is
+                // rewarded here too, so a refused sign-up earns nothing. By now the new
+                // account can be found as well, so a code naming itself is ignored.
+                // TODO: Send confirmation e-mail to inviter
                 if (referralCode && user?.id) {
                     findReferralInviterId(referralCode).then((inviterId) => {
-                        if (inviterId) {
+                        if (inviterId && inviterId !== user.id) {
+                            rewardReferralInviter(req.headers, inviterId);
                             connectReferralInviter(inviterId, user.id);
                         }
                     });
