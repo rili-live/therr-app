@@ -122,6 +122,10 @@ append new items here rather than only printing them once.
       Zero rows means there is nothing to do. Until it is done, those people see their Accept or Decline as saved in the app, but it is refused.
 - [ ] (2026-12-25) After the same deploy, with two test accounts: sync contacts on account A so it finds B, then send A a request from B. A sees Accept on B's profile, B sees "Request Pending". A accepts, and B (not A) gets the "You're Connected!" push.
 
+## Answering a connection request on the web (added 2026-12-25, #3718, #3719)
+
+- [ ] (2026-12-25) After client-web, the dashboard and users-service deploy, with two test accounts: send a request from B to A, then sign in as A on therr.com and tap Accept in the notifications menu. After a reload the request is still accepted, and "Break the Ice" shows progress for both A and B. Repeat with Deny on the dashboard. The buttons have unit tests only and have not been clicked in a browser against a server.
+
 ## Private items in search and on public pages (added 2026-12-24)
 
 - [ ] (2026-12-24) After maps-service deploys: in the Therr app, save one moment set to Friends Only and one as a draft, near a city that has a page on therr.com. Signed out, neither shows on that city's page. Signed in as someone who is not a connection, neither shows on the map. Your own map still shows both.
