@@ -468,8 +468,11 @@ export interface ICheckinDailyStreakArgs {
  * completed one on that day — the count includes the row just written, so "== 1" is exact.
  */
 export const onCheckinCompleted = async ({
-    userId, localDate, today, headers,
-}: ICheckinDailyStreakArgs): Promise<IDBUserDailyStreak | null> => {
+    userId, localDate, today, headers, isRedo = false,
+}: ICheckinDailyStreakArgs & {
+    /** The same check-in was made and undone before: its day is credited, not paid a second time. */
+    isRedo?: boolean;
+}): Promise<IDBUserDailyStreak | null> => {
     const yesterday = addDays(today, -1);
     if (localDate !== today && localDate !== yesterday) {
         return null;
@@ -479,7 +482,7 @@ export const onCheckinCompleted = async ({
         Store.habitCheckins.countCompletedOnLocalDate(userId, localDate),
         Store.userDailyStreaks.getOrCreate(userId),
     ]);
-    const isFirstForDay = completedOnDay === 1;
+    const isFirstForDay = completedOnDay === 1 && !isRedo;
 
     // A day the evaluator has already finalized must be re-opened, not overwritten: the live
     // apply would upsert it as upheld but leave a borrowed freeze spent and a reset's
