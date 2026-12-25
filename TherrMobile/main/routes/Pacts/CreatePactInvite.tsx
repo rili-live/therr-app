@@ -349,6 +349,9 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
     }
 
     componentDidMount() {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
+
         this.props.navigation.setOptions({
             title: this.getStepTitle(this.state.step),
         });
@@ -378,7 +381,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         const { pacts, activePacts, pendingInvites } = this.props.habits;
         checkOpenPactsSupported([...(pacts || []), ...(activePacts || []), ...(pendingInvites || [])])
             .then((isOpenPactSupported) => {
-                if (!this.isUnmounted && isOpenPactSupported) {
+                if (isOpenPactSupported) {
                     this.setState({ isOpenPactSupported });
                 }
             });
@@ -629,9 +632,6 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                     throw new Error('contacts-matching-failed');
                 }
                 markContactsSynced(user?.details?.id);
-                if (this.isUnmounted) {
-                    return;
-                }
                 const currentUserId = user?.details?.id || '';
                 const friendIds = new Set<string>(
                     getPactConnectionPartners(this.props.userConnections, currentUserId).map((f) => String(f.id)),
@@ -641,11 +641,11 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                 this.setState({ contactMatches });
             })
             .catch((err: any) => {
-                if (this.isUnmounted) {
-                    return;
-                }
                 // Once the OS has refused, only Settings can undo it, so lead there (#3409).
                 if (err?.isDeniedByOS) {
+                    if (this.isUnmounted) {
+                        return;
+                    }
                     showPermissionSettingsToast(this.translate, 'contacts');
                     return;
                 }
@@ -656,9 +656,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isSyncingContacts: false });
-                }
+                this.setState({ isSyncingContacts: false });
             });
     };
 
