@@ -65,6 +65,7 @@ import {
     matchHabitsBlogPost,
 } from './utilities/habitsBlog';
 import {
+    HabitsLandingLocale,
     HabitsLandingResolution,
     buildHabitsLandingViewContext,
     getHabitsLandingLocaleByCode,
@@ -619,12 +620,16 @@ const HABITS_CHALLENGE_PAGE_PRIVATE_CACHE = 'private, max-age=60';
 const HABITS_CHALLENGE_CARD_CACHE = 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600';
 const HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS = 4000;
 
-const fetchPublicChallenge = async (token: string): Promise<IPublicChallenge | null> => {
+const fetchPublicChallenge = async (token: string, locale: HabitsLandingLocale): Promise<IPublicChallenge | null> => {
     try {
         // Same brand-scoping trap as resolveHabitsInviter: send the habits header explicitly.
         const response = await axios.get(
             `/users-service/habits/challenges/by-token/${encodeURIComponent(token)}`,
-            { timeout: HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS, headers: { 'x-brand-variation': BrandVariations.HABITS } },
+            {
+                timeout: HABITS_CHALLENGE_LOOKUP_TIMEOUT_MS,
+                // The locale names a member who has no username ("Someone").
+                headers: { 'x-brand-variation': BrandVariations.HABITS, 'x-localecode': locale },
+            },
         );
         return response?.data?.joinToken ? response.data : null;
     } catch (err) {
@@ -636,12 +641,13 @@ const fetchPublicChallenge = async (token: string): Promise<IPublicChallenge | n
 const getRequestedHabitsLocale = (req) => getHabitsLandingLocaleByCode(typeof req.query?.lang === 'string' ? req.query.lang : null);
 
 const renderHabitsChallengeView = async (req, res, token: string) => {
-    const challenge = await fetchPublicChallenge(token);
+    const locale = resolveInviteRequestLocale(req, null);
+    const challenge = await fetchPublicChallenge(token, locale);
 
     if (!challenge) {
         res.setHeader('Cache-Control', HABITS_NO_STORE);
         return res.status(404).render('habits/invite', {
-            ...buildHabitsChallengeNotFoundViewContext(resolveInviteRequestLocale(req, null), req.path),
+            ...buildHabitsChallengeNotFoundViewContext(locale, req.path),
             inviteCodeLabel: '',
             inviteCode: '',
         });
@@ -649,7 +655,7 @@ const renderHabitsChallengeView = async (req, res, token: string) => {
 
     // Without `?lang=` the language depends on who is asking, and Cloudflare ignores Vary on HTML:
     // a shared copy would hand one visitor's language to everyone. See renderHabitsLandingView.
-    const context = buildChallengeViewContext(challenge, resolveInviteRequestLocale(req, null));
+    const context = buildChallengeViewContext(challenge, locale);
     if (getRequestedHabitsLocale(req)) {
         res.setHeader('Cache-Control', HABITS_CHALLENGE_PAGE_CACHE);
     } else {
@@ -674,14 +680,15 @@ const renderHabitsChallengeView = async (req, res, token: string) => {
 };
 
 const renderHabitsChallengeCard = async (req, res, token: string) => {
-    const challenge = await fetchPublicChallenge(token);
+    // Only the URL picks the card's language, because the image is cached for everyone.
+    const locale = getRequestedHabitsLocale(req) || 'en-us';
+    const challenge = await fetchPublicChallenge(token, locale);
 
     try {
         if (!challenge) {
             throw new Error('challenge not found');
         }
-        // Only the URL picks the card's language, because the image is cached for everyone.
-        const svg = buildChallengeCardSvg(challenge, getRequestedHabitsLocale(req) || 'en-us');
+        const svg = buildChallengeCardSvg(challenge, locale);
         const png = await renderSvgToPng(svg, HABITS_CARD_FONTS_DIR);
         res.setHeader('Cache-Control', HABITS_CHALLENGE_CARD_CACHE);
         res.type('image/png');
