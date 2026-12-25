@@ -75,6 +75,56 @@ describe('synceMobileContacts', () => {
         expect(result.matchedUsers).toEqual([{ id: 'friend' }]);
     });
 
+    describe('a large address book', () => {
+        const batchStarts = () => mockFindPeopleYouKnow.mock.calls
+            .map(([{ contacts }]: any) => [contacts[0].emailAddresses[0].email, contacts.length]);
+
+        beforeEach(() => {
+            const contacts = require('react-native-contacts').default;
+            contacts.getAllWithoutPhotos.mockResolvedValueOnce(Array.from({ length: 2100 }, (_, i) => ({
+                emailAddresses: [{ label: 'home', email: `c${i}@example.com` }], phoneNumbers: [], isStarred: false,
+            })));
+            mockFindPeopleYouKnow.mockReset();
+        });
+
+        it('looks everyone up, never more than two batches at a time (#3770)', async () => {
+            let running = 0;
+            let mostRunning = 0;
+            mockFindPeopleYouKnow.mockImplementation(async () => {
+                running += 1;
+                mostRunning = Math.max(mostRunning, running);
+                await new Promise((resolve) => { setTimeout(resolve, 1); });
+                running -= 1;
+                return { data: { matchedUsers: [] } };
+            });
+            const result = await sync();
+
+            expect(result.isMatchingFailed).toBeUndefined();
+            expect(mostRunning).toBe(2);
+            expect(batchStarts()).toEqual([
+                ['c0@example.com', 500], ['c500@example.com', 500], ['c1000@example.com', 500],
+                ['c1500@example.com', 500], ['c2000@example.com', 100],
+            ]);
+        });
+
+        it('stops when a batch gets no answer, so nobody waits for every batch to time out', async () => {
+            mockFindPeopleYouKnow.mockRejectedValue(new Error('timeout of 25000ms exceeded'));
+            const result = await sync();
+
+            expect(result.isMatchingFailed).toBe(true);
+            expect(mockFindPeopleYouKnow).toHaveBeenCalledTimes(2);
+        });
+
+        it('goes on after a batch the server refused', async () => {
+            mockFindPeopleYouKnow.mockResolvedValue({ data: { matchedUsers: [] } });
+            mockFindPeopleYouKnow.mockRejectedValueOnce({ statusCode: 500, message: 'SQL:ERROR' });
+            const result = await sync();
+
+            expect(result.isMatchingFailed).toBe(true);
+            expect(mockFindPeopleYouKnow).toHaveBeenCalledTimes(5);
+        });
+    });
+
     it.each([
         [{ status: 'blocked', source: 'cached' }, true],
         [{ status: 'denied', source: 'os' }, true],

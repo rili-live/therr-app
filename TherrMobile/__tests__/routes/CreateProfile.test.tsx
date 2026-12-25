@@ -1,6 +1,7 @@
 import 'react-native';
 import React from 'react';
 import { Provider } from 'react-redux';
+import Toast from 'react-native-toast-message';
 import { CreateProfile } from '../../main/routes/CreateProfile/index';
 
 // Note: test renderer must be required after react-native.
@@ -354,6 +355,33 @@ describe('CreateProfile (onboarding flow)', () => {
                 await Promise.resolve();
             });
             expect(ref.current!.state.isSubmitting).toBe(false);
+        });
+
+        it('says so when the profile could not be saved for lack of a connection, until the next try', async () => {
+            // The shape a timeout or a lost connection has: no `statusCode`
+            const updateUser = jest.fn().mockRejectedValueOnce(new Error('timeout of 25000ms exceeded')).mockResolvedValue({});
+            const { ref } = renderCreateProfile(buildProps({ updateUser }));
+            await act(async () => { ref.current!.onSubmit('details'); });
+            expect(ref.current!.state).toMatchObject({
+                stage: 'details',
+                isSubmitting: false,
+                errorMsg: 'Connection error. Please try again later.',
+            });
+
+            await act(async () => { ref.current!.onSubmit('details'); });
+            expect(ref.current!.state).toMatchObject({ stage: 'interests', errorMsg: '' });
+        });
+
+        it('says so when interests could not be saved, and stays on the step', async () => {
+            const updateUserInterests = jest.fn().mockRejectedValue(new Error('timeout of 25000ms exceeded'));
+            const { ref } = renderCreateProfile(buildProps({ route: { params: { stage: 'interests' } }, updateUserInterests }));
+            await act(async () => { ref.current!.onSubmitInterests('interests', []); });
+
+            expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({
+                type: 'errorBig',
+                text2: 'Connection error. Please try again later.',
+            }));
+            expect(ref.current!.state).toMatchObject({ stage: 'interests', isSubmitting: false, errorMsg: '' });
         });
 
         it('clears isSubmitting after submitting interests', async () => {

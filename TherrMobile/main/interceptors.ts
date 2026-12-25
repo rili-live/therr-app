@@ -17,6 +17,20 @@ const MAX_LOGOUT_ATTEMPTS = 3;
 const MAX_REFRESH_RETRIES = 2;
 const REFRESH_RETRY_DELAY = 3000; // 3 seconds
 
+/**
+ * How long a request may take before it fails like a lost connection (#3770). Without it, a request on a dead
+ * connection stays open until the system gives up on the socket, and the form that sent it keeps spinning.
+ *
+ * - Lower limit: slow answers must still arrive. The slowest one the gateway gave the apps in the 30 days to
+ *   2026-12-25 took 4.8 seconds; the rest is room for a slow connection.
+ * - Upper limit: a token refresh whose answer got lost is sent again with the old token, which the gateway accepts
+ *   for 60 seconds (`ROTATED_REFRESH_TOKEN_GRACE_SECONDS`). Every retry must go out before that, or the person is
+ *   signed out: `MAX_REFRESH_RETRIES` times this plus `REFRESH_RETRY_DELAY`.
+ *
+ * A request that has to wait for a token refresh can take longer, because each refresh attempt has this limit too.
+ */
+export const REQUEST_TIMEOUT_MS = 25000;
+
 let timer: any;
 let numLoadings = 0;
 let logoutAttemptCount = 0;
@@ -54,6 +68,18 @@ const isTransientNetworkError = (err: any): boolean => {
     if (typeof msg === 'string' && msg.toLowerCase().includes('socket hang up')) return true;
 
     return false;
+};
+
+/**
+ * React Native's `AbortController` gives no reason, so axios can't tell that its own timeout ended the request and
+ * passes on the bare "Aborted" error. A request the app cancels itself never looks like this: axios turns it into a
+ * `CanceledError`.
+ */
+const nameTimeoutError = (err: any) => {
+    if (err?.name === 'AbortError' && !err.response) {
+        err.code = 'ETIMEDOUT';
+        err.message = `timeout of ${err.config?.timeout}ms exceeded`;
+    }
 };
 
 const subscribeToTokenRefresh = (resolve: (token: string, userId?: string) => void, reject: (err: any) => void) => {
@@ -287,6 +313,7 @@ const initInterceptors = (
     // is incompatible with axios 1.x's xhr adapter
     axios.defaults.adapter = 'fetch';
     axios.defaults.baseURL = baseUrl;
+    axios.defaults.timeout = REQUEST_TIMEOUT_MS;
     axios.defaults.headers['x-platform'] = REQUEST_PLATFORM;
     // NICHE - Brand variation is now set via config/brandConfig.ts
     axios.defaults.headers['x-brand-variation'] = CURRENT_BRAND_VARIATION;
@@ -355,6 +382,7 @@ const initInterceptors = (
             return response;
         },
         (error) => {
+            nameTimeoutError(error);
             const originalRequest = error.config;
             const isGet = originalRequest?.method?.toLowerCase() === 'get';
             const isTransient = isTransientNetworkError(error);

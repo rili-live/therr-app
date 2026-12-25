@@ -28,9 +28,11 @@ import SyncContacts from '../../components/0_First_Time_UI/onboarding-stages/Syn
 import StageProgressBar from '../../components/0_First_Time_UI/StageProgressBar';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { DEFAULT_FIRSTNAME, DEFAULT_LASTNAME } from '../../constants';
+import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { getUserImageUri } from '../../utilities/content';
 import { synceMobileContacts } from '../../utilities/contacts';
+import { showToast } from '../../utilities/toasts';
 import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
 import { markContactsSkipped, markContactsSynced, markInterestsSelected } from '../../utilities/profileCompletion';
 
@@ -233,23 +235,11 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                     stage: 'picture',
                 });
             }).catch((error: any) => {
-                if (
-                    error.statusCode === 400 ||
-                    error.statusCode === 401 ||
-                    error.statusCode === 404
-                ) {
-                    this.setState({
-                        errorMsg: `${error.message}${
-                            error.parameters
-                                ? '(' + error.parameters.toString() + ')'
-                                : ''
-                        }`,
-                    });
-                } else if (error.statusCode >= 500) {
-                    this.setState({
-                        errorMsg: this.translate('forms.settings.backendErrorMessage'),
-                    });
-                }
+                // A toast, because this step has no place for `errorMsg`
+                showToast.error({
+                    text1: this.translate('pages.managePreferences.alertTitles.accountError'),
+                    text2: getApiErrorDetail(error) || this.translate('forms.settings.backendErrorMessage'),
+                });
             }).finally(() => {
                 this.setState({
                     isSubmitting: false,
@@ -291,6 +281,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
 
         if (!isDisabled) {
             this.setState({
+                errorMsg: '',
                 isSubmitting: true,
             });
             this.props
@@ -340,7 +331,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                                     : ''
                             }`,
                         });
-                    } else if (error.statusCode >= 500) {
+                    } else if (!error.statusCode || error.statusCode >= 500) {
                         this.setState({
                             errorMsg: this.translate('forms.settings.backendErrorMessage'),
                         });

@@ -20,6 +20,39 @@ interface ISyncResult {
     isMatchingFailed?: boolean;
 }
 
+const MAX_CONTACTS = 10000;
+const CONTACTS_PER_LOOKUP = 500; // keeps each payload small
+const PARALLEL_LOOKUPS = 2;
+
+/**
+ * Two lookups at a time: each has its own time limit (`REQUEST_TIMEOUT_MS`), and twenty at once would share a slow
+ * connection until they all ran out of time. Stops when a lookup gets no answer at all, because the rest would each
+ * wait just as long.
+ */
+const lookUpInBatches = async (contacts: any[]): Promise<PromiseSettledResult<any>[]> => {
+    const outcomes: PromiseSettledResult<any>[] = [];
+
+    for (let start = 0; start < contacts.length; start += CONTACTS_PER_LOOKUP * PARALLEL_LOOKUPS) {
+        const lookups: Promise<any>[] = [];
+        for (let i = 0; i < PARALLEL_LOOKUPS; i += 1) {
+            const batchStart = start + i * CONTACTS_PER_LOOKUP;
+            const batch = contacts.slice(batchStart, batchStart + CONTACTS_PER_LOOKUP);
+            if (batch.length) {
+                lookups.push(UserConnectionsService.findPeopleYouKnow({ contacts: batch }));
+            }
+        }
+
+        const settled = await Promise.allSettled(lookups);
+        outcomes.push(...settled);
+
+        if (settled.some((outcome) => outcome.status === 'rejected' && !outcome.reason?.statusCode)) {
+            break;
+        }
+    }
+
+    return outcomes;
+};
+
 const synceMobileContacts = ({
     storePermissions,
     user,
@@ -48,21 +81,9 @@ const synceMobileContacts = ({
                 };
             }).filter((c) => c.emailAddresses.length || c.phoneNumbers.length);
 
-            const promises: Promise<any>[] = [];
-            let pointer = 0;
-
-            // Request in batches of 500 to prevent too much data in payload
-            while (pointer < Math.min(contactsFiltered.length, 10000)) {
-                promises.push(UserConnectionsService.findPeopleYouKnow({
-                    contacts: contactsFiltered.slice(pointer, pointer + 500),
-                }));
-
-                pointer += 500;
-            }
-
             // Collect matched users from every batch that answered. One failed batch must not discard the
             // others' matches, and a failure is flagged so callers do not read an empty list as "nobody is here".
-            return Promise.allSettled(promises).then((outcomes) => {
+            return lookUpInBatches(contactsFiltered.slice(0, MAX_CONTACTS)).then((outcomes) => {
                 const allMatchedUsers: IMatchedUser[] = [];
                 let isMatchingFailed = false;
                 outcomes.forEach((outcome) => {
