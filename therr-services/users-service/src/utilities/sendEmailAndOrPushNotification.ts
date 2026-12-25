@@ -226,8 +226,8 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     pledgeAmount?: number;
     charityKey?: string;
     // `pactDeclined` copy selector: 'memberLeft' when an active group member left a pact that
-    // carries on without them. Copy only — see push-notifications-service/api/pactDeclinedCopy.ts.
-    pactDeclineReason?: 'memberLeft';
+    // carries on without them, 'groupEnded' when the creator ended it for everyone. Copy only — see push-notifications-service/api/pactDeclinedCopy.ts.
+    pactDeclineReason?: 'memberLeft' | 'groupEnded';
     // `pactJoinApproved` copy selector: set when the habits digest let the recipient into an open pact
     // whose creator went quiet — 'handoffHost' for whoever now hosts it, 'handoff' for the requesters
     // let in, 'handoffFormerCreator' for the creator it moved on from, 'handoffPartner' for partners

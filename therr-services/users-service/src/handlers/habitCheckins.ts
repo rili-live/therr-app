@@ -26,7 +26,7 @@ import {
     getWeeklyTarget,
     countMissedPeriods,
 } from '../utilities/habitCadence';
-import { isUserInPact } from '../utilities/pactHelpers';
+import { isActivePactParticipant, shouldExpirePact } from '../utilities/pactHelpers';
 import { computeNextPactStreak, hasReachedMajority } from '../utilities/pactStreak';
 import {
     canReadProofs,
@@ -250,9 +250,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         // partnerUserId, so its invitees would otherwise be refused a check-in
         // on their own pact.
         const membership = await Store.pactMembers.getByPactAndUser(pactId, userId);
-        const isParticipant = isUserInPact(userId, requestedPact.creatorUserId, requestedPact.partnerUserId)
-            || membership?.status === 'active';
-        if (!isParticipant) {
+        const isParticipant = isActivePactParticipant(requestedPact, membership, userId);
+        const isRunning = requestedPact.status === 'active'
+            && !shouldExpirePact(requestedPact.status, requestedPact.endDate ?? null);
+        if (isParticipant && isRunning) {
+            pacts = [requestedPact];
+        } else if (isParticipant || membership) {
+            // The pact is over, or they have left it, or not joined it yet. The app sends the pact of
+            // the push that was tapped, and a reminder can outlive both. The habit is still theirs, so
+            // the check-in counts for whichever pacts they are in now, and not for this one.
+            pacts = await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId);
+        } else {
             return handleHttpError({
                 res,
                 message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -260,8 +268,6 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 errorCode: ErrorCodes.NOT_PERMITTED,
             });
         }
-
-        pacts = [requestedPact];
     } else {
         pacts = await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId);
     }
@@ -269,7 +275,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // `habit_checkins.pactId` is singular. When a goal backs several active
     // pacts the row is attributed to the earliest-started one (the store
     // orders by startDate); every pact is still credited below.
-    const attributedPactId = pactId || pacts[0]?.id;
+    const attributedPactId = pacts[0]?.id;
 
     // Make sure the habit is registered as tracked. Every deliberate entry
     // point already does this, so in practice the row exists — but a check-in
@@ -1774,7 +1780,7 @@ const getPactCheckins: RequestHandler = async (req: any, res: any) => {
     let membership;
     try {
         pact = await Store.pacts.getById(pactId);
-        membership = pact && !isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)
+        membership = pact && pact.creatorUserId !== userId
             ? await Store.pactMembers.getByPactAndUser(pactId, userId)
             : undefined;
     } catch (err: any) {
@@ -1792,7 +1798,8 @@ const getPactCheckins: RequestHandler = async (req: any, res: any) => {
 
     // Group members are authorized via pact_members, as createCheckin does: a group pact has
     // no partnerUserId, so the 1:1 columns alone refused every member but the creator.
-    if (!isUserInPact(userId, pact.creatorUserId, pact.partnerUserId) && membership?.status !== 'active') {
+    // Someone who finished the pact keeps it as history, as in pact chat.
+    if (!isActivePactParticipant(pact, membership, userId) && membership?.status !== 'completed') {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),

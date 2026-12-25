@@ -206,6 +206,21 @@ export const isUserInPact = (
 ): boolean => userId === creatorUserId || userId === partnerUserId;
 
 /**
+ * Is this person carrying the pact right now?
+ *
+ * Their pact_members row decides where there is one, because the creator/partner columns outlive
+ * membership: `pacts.partnerUserId` goes on naming a partner who left or was removed. The columns
+ * are only consulted for a pact that pre-dates pact_members and has no row for this person.
+ */
+export const isActivePactParticipant = (
+    pact: { creatorUserId: string; partnerUserId?: string | null },
+    member: { status?: string } | null | undefined,
+    userId: string,
+): boolean => (member
+    ? member.status === 'active'
+    : isUserInPact(userId, pact.creatorUserId, pact.partnerUserId ?? null));
+
+/**
  * Get the other participant's user ID
  */
 export const getPartnerUserId = (

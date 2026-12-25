@@ -36,6 +36,7 @@ import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
 import {
     validatePactParams,
+    isActivePactParticipant,
     isUserInPact,
     isCreator,
     isPactRenewable,
@@ -685,6 +686,25 @@ const getPendingInvites: RequestHandler = async (req: any, res: any) => {
  */
 const isInviteClosed = (member?: { status?: string }) => ['left', 'removed'].includes(member?.status || '');
 
+/**
+ * Stops `pacts.partnerUserId` naming someone who is no longer in a pact that goes on without them.
+ * Installed apps still read the column. The member row is what the server goes by, so a failure
+ * here is logged and never fails the request.
+ */
+const clearDepartedPartner = async (pact: any, departedUserId: string) => {
+    if (pact.partnerUserId !== departedUserId) {
+        return;
+    }
+    await Store.pacts.update(pact.id, { partnerUserId: null }).catch((err) => {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to clear the partner of a pact they are no longer in'],
+            traceArgs: { 'error.message': err?.message, pactId: pact.id },
+        });
+    });
+};
+
 // UPDATE
 const acceptPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -1038,18 +1058,8 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     // Marks only this member as left, and leaves the pact to the others.
     const leavePactToOthers = async () => {
         await Store.pactMembers.leave(id, userId);
-        if (pact.partnerUserId === userId) {
-            // Installed apps offer Accept to whoever this column names while the pact is pending. The
-            // member row above is what the server goes by, so a failure here must not fail the decline.
-            await Store.pacts.update(id, { partnerUserId: null }).catch((err) => {
-                logSpan({
-                    level: 'error',
-                    messageOrigin: 'API_SERVER',
-                    messages: ['Failed to clear the partner of a declined pact invite'],
-                    traceArgs: { 'error.message': err?.message, pactId: id },
-                });
-            });
-        }
+        // Installed apps offer Accept to whoever this column names while the pact is pending.
+        await clearDepartedPartner(pact, userId);
         markPactInvitationRead(brandVariation, userId, id);
         notifyCreator();
         return res.status(200).send(pact);
@@ -1119,13 +1129,10 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // Authorized via pact_members as well as the 1:1 columns. A group pact has no
-    // partnerUserId, so checking the columns alone answered 403 to every group member who
-    // tapped "Abandon pact" — the only way out was to ask the creator to remove them.
-    const isCreatorOrPartner = isUserInPact(userId, pact.creatorUserId, pact.partnerUserId);
-    const member = isCreatorOrPartner ? null : await Store.pactMembers.getByPactAndUser(id, userId);
-    const isGroupMember = member?.status === 'active';
-    if (!isCreatorOrPartner && !isGroupMember) {
+    const members = await Store.pactMembers.getByPactId(id);
+    const member = members.find((m: any) => m.userId === userId);
+    const userIsCreator = isCreator(userId, pact.creatorUserId);
+    if (!isActivePactParticipant(pact, member, userId)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -1146,9 +1153,16 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
     // A group member leaving ends their own involvement, not the pact: everyone else is still
     // carrying it. Same rule as a group invitee declining (declinePact). When this leaves one
     // active member, `continueSolo` is how they keep it going.
-    if (isGroupMember) {
+    //
+    // The partner of a 1:1 pact ends it, because nobody but the creator is left. A 1:1 pact the
+    // creator has since added people to is a group pact, though its `partnerUserId` still names the
+    // first partner. So that partner only ends it when no one else has joined.
+    const otherActiveMembers = members.filter((m: any) => m.userId !== userId && m.status === 'active');
+    const hasOtherPartners = otherActiveMembers.some((m: any) => m.userId !== pact.creatorUserId);
+    if (!userIsCreator && (pact.partnerUserId !== userId || hasOtherPartners)) {
         try {
             await Store.pactMembers.leave(id, userId);
+            await clearDepartedPartner(pact, userId);
         } catch (err: any) {
             return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
         }
@@ -1174,8 +1188,14 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
         return res.status(200).send(pact);
     }
 
-    const userIsCreator = isCreator(userId, pact.creatorUserId);
-    const partnerId = userIsCreator ? pact.partnerUserId : pact.creatorUserId;
+    // Everyone still in the pact hears that it is over. A pact that pre-dates pact_members has no
+    // rows to go by, only its two columns.
+    const legacyPartnerId = userIsCreator ? pact.partnerUserId : pact.creatorUserId;
+    const recipientIds: string[] = members.length
+        ? otherActiveMembers.map((m: any) => m.userId)
+        : [legacyPartnerId].filter(Boolean);
+    // The usual copy says to invite someone else, which only makes sense between two people.
+    const isGroupPactEnding = recipientIds.length > 1;
 
     return Store.pacts.abandon(id, userId, userIsCreator)
         .then(async (updatedPact) => {
@@ -1190,14 +1210,14 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
             // when it was at risk. Ending the pact is not the user stopping the habit; archiving
             // the habit is.
 
-            // Notify partner
-            if (partnerId) {
+            recipientIds.forEach((toUserId) => {
                 sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                     authorization,
                     fromUser: { id: userId, userName },
                     locale,
-                    toUserId: partnerId,
+                    toUserId,
                     type: PushNotifications.Types.pactDeclined, // Reuse declined type for abandoned
+                    ...(isGroupPactEnding ? { pactDeclineReason: 'groupEnded' as const } : {}),
                     whiteLabelOrigin,
                     brandVariation,
                 }).catch((err) => {
@@ -1205,10 +1225,10 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
                         level: 'error',
                         messageOrigin: 'API_SERVER',
                         messages: ['Error sending pact abandoned notification'],
-                        traceArgs: { 'error.message': err?.message },
+                        traceArgs: { 'error.message': err?.message, toUserId },
                     });
                 });
-            }
+            });
 
             return res.status(200).send(updatedPact);
         })
@@ -1230,7 +1250,11 @@ const completePact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    if (!isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)) {
+    const members = await Store.pactMembers.getByPactId(id);
+    // Completing ends it for everyone, so it stays with the two people the pact names, and only
+    // while they are still in it.
+    const isStillIn = isActivePactParticipant(pact, members.find((m: any) => m.userId === userId), userId);
+    if (!isStillIn || !isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -1252,7 +1276,6 @@ const completePact: RequestHandler = async (req: any, res: any) => {
     // pact_members before persisting status=completed. The stored columns are
     // the only record left once the pact is over — the derived window closes
     // with it — so this is the one place they must be written.
-    const members = await Store.pactMembers.getByPactId(id);
     const { members: refreshedMembers } = await attachMemberStatsToPact({ ...pact, members });
     await Promise.all(refreshedMembers.map((m: any) => Store.pactMembers.update(m.id, {
         totalCheckins: m.totalCheckins,
@@ -1876,6 +1899,7 @@ const removePactMember: RequestHandler = async (req: any, res: any) => {
 
     try {
         await Store.pactMembers.remove(id, targetUserId);
+        await clearDepartedPartner(pact, targetUserId);
         if (member.status === 'pending') {
             await cancelHeldJoinRequest(id, targetUserId);
         }

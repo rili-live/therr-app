@@ -133,6 +133,29 @@ describe('createCheckin — free-tier habit cap', () => {
             expect(getOrCreateStub.called, 'created a tracking row past the cap').to.equal(false);
         });
 
+        // The app sends the pact of the push that was tapped, and a reminder can outlive the pact.
+        [
+            { name: 'the user has left', pact: { status: 'active' }, member: 'left' },
+            { name: 'was ended', pact: { status: 'abandoned' }, member: 'active' },
+            { name: 'is past its end date', pact: { status: 'active', endDate: '2020-01-01' }, member: 'active' },
+        ].forEach(({ name, pact, member }) => {
+            it(`counts a check-in that names a pact that ${name} for the pacts running now`, async () => {
+                sinon.stub(Store.pacts, 'getById').resolves({
+                    id: 'pact-1', creatorUserId: 'someone-else', partnerUserId: USER_ID, habitGoalId: GOAL_ID, ...pact,
+                } as any);
+                sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ userId: USER_ID, status: member } as any);
+                getActivePactsStub.resolves([{ id: 'pact-2', habitGoalId: GOAL_ID, status: 'active' }] as any);
+                getOrCreateStub.resolves({ id: 'uh-1' } as any);
+                sinon.stub(Store.users, 'getUserById').resolves([{ id: USER_ID, settingsTimezone: 'America/Chicago' }] as any);
+                const createOrUpdate = sinon.stub(Store.habitCheckins, 'createOrUpdate').rejects(new Error('stop here'));
+
+                await callHandler({ pactId: 'pact-1' });
+
+                expect(createOrUpdate.calledOnce, 'refused the check-in').to.equal(true);
+                expect(createOrUpdate.firstCall.args[0].pactId).to.equal('pact-2');
+            });
+        });
+
         it('does not gate when the pact is active and backs this goal', async () => {
             stubRequestedPact({ habitGoalId: GOAL_ID, status: 'active' });
 

@@ -3,12 +3,12 @@ import sinon from 'sinon';
 import { BrandVariations, PushNotifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import * as sendEmailAndOrPushModule from '../../src/utilities/sendEmailAndOrPushNotification';
-import { abandonPact } from '../../src/handlers/pacts';
+import { abandonPact, completePact, removePactMember } from '../../src/handlers/pacts';
 
 /**
  * `POST /habits/pacts/:id/abandon`.
  *
- * Two regressions:
+ * Three regressions:
  *
  *   - Abandoning deactivated every streak row linked to the pact, the partner's included.
  *     `habits.streaks` is one row per (user, habit) that carries across pacts, and nothing ever
@@ -16,6 +16,8 @@ import { abandonPact } from '../../src/handlers/pacts';
  *     their daily streak, its entry in /streaks/active and the digest's at-risk warning.
  *   - A group pact has no `partnerUserId`, so authorizing on the 1:1 columns alone answered
  *     403 to every group member who tried to leave.
+ *   - A 1:1 pact the creator adds people to keeps its `partnerUserId`, so the first partner leaving
+ *     ended the pact for everyone, and a removed partner could still end it.
  */
 
 const CREATOR = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -37,11 +39,11 @@ const buildRes = () => {
     };
 };
 
-const callHandler = async (userId: string) => {
+const callHandler = async (userId: string, handler: any = abandonPact, params: Record<string, string> = {}) => {
     const { captured, res } = buildRes();
-    await abandonPact({
+    await handler({
         headers: { 'x-userid': userId, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
-        params: { id: PACT_ID },
+        params: { id: PACT_ID, ...params },
     } as any, res, (() => undefined) as any);
     return captured;
 };
@@ -49,7 +51,8 @@ const callHandler = async (userId: string) => {
 describe('abandonPact', () => {
     let abandon: sinon.SinonStub;
     let leave: sinon.SinonStub;
-    let getByPactAndUser: sinon.SinonStub;
+    let getByPactId: sinon.SinonStub;
+    let update: sinon.SinonStub;
     let deactivate: sinon.SinonStub;
 
     const stubPact = (pact: Record<string, any>) => {
@@ -61,7 +64,8 @@ describe('abandonPact', () => {
     beforeEach(() => {
         abandon = sinon.stub(Store.pacts, 'abandon').resolves({ id: PACT_ID, status: 'abandoned' } as any);
         leave = sinon.stub(Store.pactMembers, 'leave').resolves({} as any);
-        getByPactAndUser = sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(undefined);
+        getByPactId = sinon.stub(Store.pactMembers, 'getByPactId').resolves([]);
+        update = sinon.stub(Store.pacts, 'update').resolves({} as any);
         sinon.stub(Store.streaks, 'getByPactId').resolves([{ id: 'streak-partner', userId: PARTNER }] as any);
         deactivate = sinon.stub(Store.streaks, 'deactivate').resolves({} as any);
         // Notifications are fire-and-forget; an empty lookup ends them without a send.
@@ -85,9 +89,9 @@ describe('abandonPact', () => {
 
     it('lets an active group member leave without ending the pact for everyone else', async () => {
         stubPact({ partnerUserId: null });
-        getByPactAndUser.resolves({
+        getByPactId.resolves([{
             id: 'member-3', userId: GROUP_MEMBER, role: 'partner', status: 'active',
-        });
+        }]);
 
         const captured = await callHandler(GROUP_MEMBER);
 
@@ -99,9 +103,9 @@ describe('abandonPact', () => {
 
     it('tells the creator a member left, rather than that the pact was declined', async () => {
         stubPact({ partnerUserId: null });
-        getByPactAndUser.resolves({
+        getByPactId.resolves([{
             id: 'member-3', userId: GROUP_MEMBER, role: 'partner', status: 'active',
-        });
+        }]);
         const push = sinon.stub(sendEmailAndOrPushModule, 'default').resolves({} as any);
 
         await callHandler(GROUP_MEMBER);
@@ -117,9 +121,9 @@ describe('abandonPact', () => {
 
     it('still refuses someone with no active membership', async () => {
         stubPact({ partnerUserId: null });
-        getByPactAndUser.resolves({
+        getByPactId.resolves([{
             id: 'member-4', userId: STRANGER, role: 'partner', status: 'left',
-        });
+        }]);
 
         const captured = await callHandler(STRANGER);
 
@@ -135,5 +139,85 @@ describe('abandonPact', () => {
 
         expect(captured.statusCode).to.equal(400);
         expect(abandon.called).to.equal(false);
+    });
+
+    describe('a 1:1 pact the creator has added people to', () => {
+        const row = (userId: string, status = 'active') => ({
+            id: `member-${userId}`, userId, role: userId === CREATOR ? 'creator' : 'partner', status,
+        });
+        let push: sinon.SinonStub;
+
+        beforeEach(() => {
+            push = sinon.stub(sendEmailAndOrPushModule, 'default').resolves({} as any);
+            stubPact({ partnerUserId: PARTNER });
+        });
+
+        it('goes on without the first partner when they leave', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER), row(GROUP_MEMBER)]);
+
+            const captured = await callHandler(PARTNER);
+
+            expect(captured.statusCode).to.equal(200);
+            expect(abandon.called, 'ended the pact for the remaining members').to.equal(false);
+            expect(leave.calledOnceWith(PACT_ID, PARTNER)).to.equal(true);
+            expect(update.calledOnceWith(PACT_ID, { partnerUserId: null })).to.equal(true);
+            expect(push.callCount).to.equal(1);
+            expect(push.firstCall.args[2]).to.include({ toUserId: CREATOR, pactDeclineReason: 'memberLeft' });
+        });
+
+        it('still ends when the first partner leaves and nobody else has joined', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER), row(GROUP_MEMBER, 'pending')]);
+
+            const captured = await callHandler(PARTNER);
+
+            expect(captured.body.status).to.equal('abandoned');
+            expect(abandon.calledOnceWith(PACT_ID, PARTNER, false)).to.equal(true);
+            expect(update.called).to.equal(false);
+            expect(push.callCount).to.equal(1);
+            expect(push.firstCall.args[2]).to.include({ toUserId: CREATOR });
+            expect(push.firstCall.args[2]).to.not.have.property('pactDeclineReason');
+        });
+
+        it('cannot be ended or completed by a partner who was removed', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER, 'removed'), row(GROUP_MEMBER)]);
+            const complete = sinon.stub(Store.pacts, 'complete').resolves({} as any);
+
+            expect((await callHandler(PARTNER)).statusCode).to.equal(403);
+            expect((await callHandler(PARTNER, completePact)).statusCode).to.equal(403);
+            expect(abandon.called).to.equal(false);
+            expect(complete.called).to.equal(false);
+        });
+
+        it('cannot be completed for everyone by a member the pact does not name', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER), row(GROUP_MEMBER)]);
+            const complete = sinon.stub(Store.pacts, 'complete').resolves({} as any);
+
+            expect((await callHandler(GROUP_MEMBER, completePact)).statusCode).to.equal(403);
+            expect(complete.called).to.equal(false);
+        });
+
+        it('tells every member still in it when the creator ends it', async () => {
+            getByPactId.resolves([
+                row(CREATOR), row(PARTNER), row(GROUP_MEMBER), row(STRANGER, 'left'),
+            ]);
+
+            await callHandler(CREATOR);
+
+            expect(abandon.calledOnceWith(PACT_ID, CREATOR, true)).to.equal(true);
+            expect(push.getCalls().map((call) => call.args[2].toUserId)).to.have.members([PARTNER, GROUP_MEMBER]);
+            push.getCalls().forEach((call) => expect(call.args[2].pactDeclineReason).to.equal('groupEnded'));
+        });
+
+        it('stops naming the first partner once the creator removes them', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER, 'removed'), row(GROUP_MEMBER)]);
+            sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(row(PARTNER) as any);
+            sinon.stub(Store.pactMembers, 'countActiveByPactId').resolves(3);
+            const remove = sinon.stub(Store.pactMembers, 'remove').resolves({} as any);
+
+            await callHandler(CREATOR, removePactMember, { userId: PARTNER });
+
+            expect(remove.calledOnceWith(PACT_ID, PARTNER)).to.equal(true);
+            expect(update.calledOnceWith(PACT_ID, { partnerUserId: null })).to.equal(true);
+        });
     });
 });

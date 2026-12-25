@@ -13,6 +13,7 @@ import {
     DEFAULT_STARTING_GRACE_PERIOD_DAYS,
 } from '../utilities/streakHelpers';
 import { getLocalDate, resolveCheckinTimeZone } from '../utilities/dailyStreak';
+import { isActivePactParticipant } from '../utilities/pactHelpers';
 import { liveStreakFields, loadLiveStreaks, resolveUserToday } from './helpers/liveStreakRead';
 import {
     STREAK_REPAIRED_EVENT,
@@ -177,7 +178,8 @@ const getPactStreaks: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    if (pact.creatorUserId !== userId && pact.partnerUserId !== userId) {
+    const member = await Store.pactMembers.getByPactAndUser(pactId, userId);
+    if (!isActivePactParticipant(pact, member, userId)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
