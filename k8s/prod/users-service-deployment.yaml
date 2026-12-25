@@ -260,7 +260,7 @@ spec:
         # media directly for habit check-in proofs (upload moderation in utilities/moderateProofs,
         # and the private -> public bucket copy behind POST /habits/checkins/:id/share) and for
         # profile pictures. Without these, `api/aws.ts` builds a Storage client with empty
-        # credentials and `checkIsMediaSafeForWork` fails closed: every proof is flagged and
+        # credentials and `checkIsMediaSafeForWork` fails closed: every proof stays pending and
         # every share returns 500.
         - name: MAPS_SERVICE_GOOGLE_CREDENTIALS_BASE64
           valueFrom:

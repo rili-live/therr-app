@@ -1,5 +1,5 @@
 import logSpan from 'therr-js-utilities/log-or-update-span';
-import { checkIsMediaSafeForWork } from '../handlers/helpers';
+import { checkMediaSafety } from '../handlers/helpers';
 import Store from '../store';
 import { PROOF_MEDIA_TYPE } from './checkinProofs';
 
@@ -18,26 +18,35 @@ import { PROOF_MEDIA_TYPE } from './checkinProofs';
  *   matters when a proof is seen by someone else, which makes this a
  *   prerequisite for that rather than a gate on check-in itself.
  *
- * `checkIsMediaSafeForWork` fails **closed**, returning false when signing or the
- * Sightengine call throws. That asymmetry is right for a share gate and wrong for
- * a permanent record, so a thrown error is recorded as `pending` — still
- * unverified, still not shareable — rather than as `rejected`, which would
- * accuse a user of posting something unsafe because a vendor had an outage.
+ * This reads `checkMediaSafety`, not the yes/no `checkIsMediaSafeForWork`, which
+ * fails **closed** and answers false for media nobody could check. That is right for
+ * a share gate and wrong for a permanent record, so an `unchecked` proof keeps its
+ * insert default, `pending` — still unverified, still not shareable — rather than
+ * `flagged`, which would accuse a user of posting something unsafe because a vendor
+ * had an outage. `checkMediaSafety` has already logged why. Nothing checks it again.
  */
 const moderateProofs = (proofs: { id: string; mediaPath: string }[]): Promise<void> => {
     if (!proofs?.length) {
         return Promise.resolve();
     }
 
-    return Promise.all(proofs.map((proof) => checkIsMediaSafeForWork([{
+    return Promise.all(proofs.map((proof) => checkMediaSafety([{
         type: PROOF_MEDIA_TYPE,
         path: proof.mediaPath,
     }])
-        .then((isSafeForWork) => Store.proofs.setModerationResult(proof.id, {
-            isSafeForWork,
-            verificationStatus: isSafeForWork ? 'auto_verified' : 'flagged',
-            moderationFlags: { provider: 'sightengine', isSafeForWork, checkedAt: new Date().toISOString() },
-        }))
+        .then((safety) => {
+            if (safety === 'unchecked') {
+                return undefined;
+            }
+
+            const isSafeForWork = safety === 'safe';
+
+            return Store.proofs.setModerationResult(proof.id, {
+                isSafeForWork,
+                verificationStatus: isSafeForWork ? 'auto_verified' : 'flagged',
+                moderationFlags: { provider: 'sightengine', isSafeForWork, checkedAt: new Date().toISOString() },
+            });
+        })
         .catch((err) => {
             logSpan({
                 level: 'error',
