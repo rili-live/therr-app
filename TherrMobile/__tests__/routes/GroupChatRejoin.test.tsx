@@ -17,7 +17,7 @@ jest.mock('../../main/utilities/toasts', () => ({ showToast: { error: jest.fn(),
 
 import { ForumsService, UsersService } from 'therr-react/services';
 import { SocketServerActionTypes } from 'therr-js-utilities/constants';
-import ViewGroup from '../../main/routes/Groups/ViewGroup';
+import { ViewGroup } from '../../main/routes/Groups/ViewGroup';
 import { socketIO } from '../../main/socket-io-middleware';
 
 const user = {
@@ -37,7 +37,7 @@ describe('an open group chat', () => {
         jest.spyOn(UsersService, 'getGroupMembers').mockResolvedValue({ data: {} } as any);
         joinForum = jest.fn();
         searchForumMessages = jest.fn(() => Promise.resolve());
-        screen = new (ViewGroup as any).WrappedComponent({
+        screen = new (ViewGroup as any)({
             user,
             navigation: { setOptions: jest.fn(), setParams: jest.fn(), navigate: jest.fn() },
             route: { params: { id: 'group-1' } },
@@ -72,5 +72,21 @@ describe('an open group chat', () => {
         screen.componentWillUnmount();
         receive('connect');
         expect(joinForum).toHaveBeenCalledTimes(2);
+    });
+
+    it('is live and named again after it was frozen behind other screens', async () => {
+        screen.componentDidMount();
+        await flush();
+        screen.componentWillUnmount();
+        joinForum.mockClear();
+        screen.props.navigation.setOptions.mockClear();
+
+        // Thawing mounts the same instance again
+        screen.componentDidMount();
+        expect(screen.props.navigation.setOptions).toHaveBeenLastCalledWith({ title: 'Walkers' });
+        await flush();
+        expect(joinForum).toHaveBeenCalledTimes(1);
+
+        screen.componentWillUnmount();
     });
 });
