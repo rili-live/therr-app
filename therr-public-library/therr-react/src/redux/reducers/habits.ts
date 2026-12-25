@@ -65,9 +65,6 @@ const habits = produce((draft: IHabitsState, action: any) => {
             }
             break;
         }
-        case HabitsActionTypes.DELETE_HABIT_GOAL:
-            draft.habitGoals = draft.habitGoals.filter((g) => g.id !== action.data.id);
-            break;
 
         // Pacts
         case HabitsActionTypes.GET_USER_PACTS:

@@ -144,11 +144,6 @@ class HabitGoalsService {
         url: `/users-service/habits/goals/${id}`,
         data,
     });
-
-    delete = (id: string) => axios({
-        method: 'delete',
-        url: `/users-service/habits/goals/${id}`,
-    });
 }
 
 export default new HabitGoalsService();

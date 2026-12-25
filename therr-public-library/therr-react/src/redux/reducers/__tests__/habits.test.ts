@@ -124,19 +124,6 @@ describe('habits reducer', () => {
         expect(result.habitGoals[0].name).toBe('Updated');
     });
 
-    it('handles DELETE_HABIT_GOAL', () => {
-        const populated = reducer(initialState, {
-            type: HabitsActionTypes.GET_USER_HABIT_GOALS,
-            data: [{ id: 'g1' }, { id: 'g2' }],
-        });
-        const result = reducer(populated, {
-            type: HabitsActionTypes.DELETE_HABIT_GOAL,
-            data: { id: 'g1' },
-        });
-        expect(result.habitGoals.length).toBe(1);
-        expect(result.habitGoals[0].id).toBe('g2');
-    });
-
     // Pacts
     it('handles GET_USER_PACTS', () => {
         const result = reducer(initialState, {
