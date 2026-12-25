@@ -179,6 +179,7 @@ const searchActiveEventsByIds = async (req: any, res: any) => {
                     withMedia,
                     withUser,
                     lastContentCreatedAt: new Date(),
+                    isDraft: false,
                 },
             });
         })
