@@ -64,11 +64,21 @@ const serverState = Object.keys(parsedServerState).length ? parsedServerState : 
 
 // The persisted copy is shared between tabs and holds whoever's tab wrote it last. When that is not the person
 // this tab is signed in as, dropping it keeps their details and token, and their content, off this page (#3706).
+// Nobody signed in counts as well, on either side: the copy outlives the browser even when the login was not to be
+// remembered (#3710), and one written by a signed-out page would sign this tab out.
 const keepSignedInPerson = (inboundState: any, originalState: any, reducedState: any, config: any) => {
     const signedInId = originalState?.user?.details?.id;
     const persistedId = inboundState?.user?.details?.id;
-    const isSomeoneElses = signedInId && persistedId && signedInId !== persistedId;
-    return autoMergeLevel1(isSomeoneElses ? {} : inboundState, originalState, reducedState, config);
+    const isSomeoneElses = (signedInId || persistedId) && signedInId !== persistedId;
+    // A logout keeps the id in the store, so the ids alone don't tell a signed-out copy
+    const isSignInDifferent = !!inboundState?.user?.isAuthenticated !== !!originalState?.user?.isAuthenticated;
+    const mergedState = autoMergeLevel1(isSomeoneElses || isSignInDifferent ? {} : inboundState, originalState, reducedState, config);
+    if (!signedInId || !mergedState.user) {
+        return mergedState;
+    }
+    // Storage says whether this login is remembered. The copy may come from a tab whose own login wasn't.
+    const rememberMe = originalState.user.settings?.rememberMe;
+    return { ...mergedState, user: { ...mergedState.user, settings: { ...mergedState.user.settings, rememberMe } } };
 };
 
 const persistConfig = {
