@@ -209,6 +209,8 @@
       }
     },
     "userMenu": {
+      "connectionRequestRefused": "Esta solicitud ya no se puede responder.",
+      "connectionRequestNotSaved": "Tu respuesta no se guardó. Inténtalo de nuevo.",
       "buttons": {
         "changePassword": "Cambiar contraseña",
         "bookmarks": "Mis marcadores",

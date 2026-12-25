@@ -41,6 +41,9 @@ interface IUserMenuProps extends IUserMenuRouterProps, IStoreProps {
 
 interface IUserMenuState {
     activeTab: string;
+    /** Requests whose answer is on its way */
+    answeringNotificationIds: INotification['id'][];
+    connectionRequestErrors: { [notificationId: string]: string };
 }
 
 const mapStateToProps = (state: any) => ({
@@ -54,6 +57,9 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
 }, dispatch);
 
 export class UserMenuComponent extends React.Component<IUserMenuProps, IUserMenuState> {
+    /** Notifications whose answer is on its way, so a second tap does not send another */
+    private pendingConnectionAnswers = new Set<INotification['id']>();
+
     private translate: Function;
 
     constructor(props) {
@@ -61,6 +67,8 @@ export class UserMenuComponent extends React.Component<IUserMenuProps, IUserMenu
 
         this.state = {
             activeTab: 'notifications',
+            answeringNotificationIds: [],
+            connectionRequestErrors: {},
         };
 
         this.translate = (key: string, params: any) => translator('en-us', key, params);
@@ -80,6 +88,11 @@ export class UserMenuComponent extends React.Component<IUserMenuProps, IUserMenu
 
     handleConnectionRequestAction = (e, notification, isAccepted) => {
         e.stopPropagation();
+        if (this.pendingConnectionAnswers.has(notification.id)) {
+            return Promise.resolve();
+        }
+        this.pendingConnectionAnswers.add(notification.id);
+        this.setState({ answeringNotificationIds: [...this.pendingConnectionAnswers] });
         const { user, updateUserConnection } = this.props;
         let otherUserId = notification.userConnection.acceptingUserId;
 
@@ -93,15 +106,32 @@ export class UserMenuComponent extends React.Component<IUserMenuProps, IUserMenu
             requestStatus: isAccepted ? UserConnectionTypes.COMPLETE : UserConnectionTypes.DENIED,
         };
 
-        this.markNotificationAsRead(e, notification, updatedUserConnection);
+        this.setConnectionRequestError(notification.id, '');
 
-        updateUserConnection({
+        // Shown as answered only once the server has accepted it. Until then the buttons stay.
+        return updateUserConnection({
             connection: {
                 otherUserId,
                 requestStatus: updatedUserConnection.requestStatus,
             },
             user: user.details,
+        }).then(() => {
+            this.markNotificationAsRead(e, notification, updatedUserConnection);
+        }).catch((error) => {
+            const isRefused = [403, 404].includes(Number(error?.statusCode));
+            this.setConnectionRequestError(notification.id, this.translate(isRefused
+                ? 'components.userMenu.connectionRequestRefused'
+                : 'components.userMenu.connectionRequestNotSaved'));
+        }).finally(() => {
+            this.pendingConnectionAnswers.delete(notification.id);
+            this.setState({ answeringNotificationIds: [...this.pendingConnectionAnswers] });
         });
+    };
+
+    setConnectionRequestError = (notificationId: INotification['id'], message: string) => {
+        this.setState(({ connectionRequestErrors }) => ({
+            connectionRequestErrors: { ...connectionRequestErrors, [notificationId]: message },
+        }));
     };
 
     markNotificationAsRead = (event, notification, userConnection?: any) => {
@@ -168,6 +198,8 @@ export class UserMenuComponent extends React.Component<IUserMenuProps, IUserMenu
                                 key={n.id}
                                 handleSetRead={this.markNotificationAsRead}
                                 handleConnectionRequestAction={this.handleConnectionRequestAction}
+                                isAnswering={this.state.answeringNotificationIds.includes(n.id)}
+                                errorMessage={this.state.connectionRequestErrors[n.id]}
                                 notification={n}
                             />
                         ))

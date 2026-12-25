@@ -209,6 +209,8 @@
       }
     },
     "userMenu": {
+      "connectionRequestRefused": "This request can no longer be answered.",
+      "connectionRequestNotSaved": "Your answer wasn't saved. Please try again.",
       "buttons": {
         "changePassword": "Change Password",
         "bookmarks": "My Bookmarks",
