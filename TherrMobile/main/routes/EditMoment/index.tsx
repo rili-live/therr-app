@@ -8,7 +8,6 @@ import EditFormFooter from '../../components/EditFormFooter';
 import LottieView from 'lottie-react-native';
 import { Image } from '../../components/BaseImage';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import RNFB from 'react-native-blob-util';
 import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import { showToast } from '../../utilities/toasts';
 import { recordPositiveSignal } from '../../utilities/appReviewPrompt';
@@ -51,7 +50,8 @@ import HashtagsContainer from '../../components/UserContent/HashtagsContainer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import formatHashtags from '../../utilities/formatHashtags';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
-import { getUserContentUri, signImageUrl } from '../../utilities/content';
+import { getUserContentUri } from '../../utilities/content';
+import uploadImage from '../../utilities/uploadImage';
 import permissions from '../../utilities/permissionsOrchestrator';
 import pickImage, { ImageSource } from '../../utilities/pickImage';
 import { sendForegroundNotification, sendTriggerNotification } from '../../utilities/pushNotifications';
@@ -127,6 +127,9 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
     private scrollViewRef;
     private translate: Function;
     private unsubscribeNavListener;
+    // Tapping Next saves a draft in the background. Changing a field re-enables Submit after a
+    // failure, but must not while that draft is still on its way.
+    private isSending = false;
     private theme = buildStyles();
     private themeAlerts = buildAlertStyles();
     private themeAccentLayout = buildAccentStyles();
@@ -246,47 +249,21 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
             notificationMsg,
             isPublic,
         } = this.state.inputs;
-        const {
-            route,
-        } = this.props;
-        const {
-        } = route.params;
-        const imageDetails = selectedImage;
-        const filePathSplit = imageDetails?.path?.split('.');
-        const fileExtension = filePathSplit ? `${filePathSplit[filePathSplit.length - 1]}` : 'jpeg';
 
-        // TODO: This is too slow
-        // Use public method for public spaces
-        return signImageUrl(isPublic, {
-            action: 'write',
-            filename: `${FilePaths.CONTENT}/${(notificationMsg || message.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}.${fileExtension}`,
-        }).then((response) => {
-            const signedUrl = response?.data?.url && response?.data?.url[0];
-            if (!signedUrl) {
-                // Offline, the interceptor answers a GET with an empty body instead of an error
-                return Promise.reject(new Error('No signed URL to upload the image to'));
-            }
-            createArgs.media = [{}];
-            createArgs.media[0].altText = notificationMsg;
-            createArgs.media[0].type = isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE;
-            createArgs.media[0].path = response?.data?.path;
+        return uploadImage(
+            isPublic,
+            `${FilePaths.CONTENT}/${(notificationMsg || message.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}`,
+            selectedImage,
+        ).then(({ path }) => {
+            createArgs.media = [{
+                altText: notificationMsg,
+                type: isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE,
+                path,
+            }];
             // TODO: Replace media with medias after migrations
             createArgs.medias = createArgs.media;
 
-            const localFileCroppedPath = `${imageDetails?.path}`;
-
-            // Upload to Google Cloud
-            // TODO: Abstract and add nudity filter sightengine.com
-            return RNFB.fetch(
-                'PUT',
-                signedUrl,
-                {
-                    'Content-Type': imageDetails.mime,
-                    'Content-Length': imageDetails.size.toString(),
-                    'Content-Disposition': 'inline',
-                },
-                RNFB.wrap(localFileCroppedPath),
-            ).then(() => createArgs);
+            return createArgs;
         });
     };
 
@@ -366,6 +343,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
         if (!this.isFormDisabled()) {
             ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
 
+            this.isSending = true;
             this.setState({
                 errorMsg: '',
                 isSubmitting: true,
@@ -384,6 +362,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
 
                 createOrUpdatePromise
                     .then((response) => {
+                        this.isSending = false;
                         if (!shouldSkipDraftToast) {
                             showToast.success({
                                 text1: isDraft
@@ -489,6 +468,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                         }
                     })
                     .catch((error: any) => {
+                        this.isSending = false;
                         // TODO: Delete uploaded file on failure to create
                         //
                         // Unconditional: the old shape left `errorMsg` untouched for a 403,
@@ -510,6 +490,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                         this.scrollViewRef.scrollToEnd({ animated: true });
                     });
             }).catch((err) => {
+                this.isSending = false;
                 // The photo didn't upload, so nothing was posted: keep the form, with everything in it
                 console.log(err);
                 showToast.error({
@@ -554,7 +535,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                 ...newInputChanges,
             },
             errorMsg: '',
-            isSubmitting: false,
+            isSubmitting: this.isSending,
         });
     };
 
@@ -564,7 +545,7 @@ export class EditMoment extends React.Component<IEditMomentProps, IEditMomentSta
                 ...this.state.inputs,
                 rating,
             },
-            isSubmitting: false,
+            isSubmitting: this.isSending,
         });
     };
 

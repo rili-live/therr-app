@@ -313,6 +313,17 @@ describe('an unsent reply', () => {
             expect(showToast.error).not.toHaveBeenCalled();
         });
 
+        it('keeps what was typed while it was on its way', async () => {
+            await open('ViewThought', ConnectedViewThought, { thought: { id: 'a' } });
+            await type('hello');
+            await send();
+            await type('hello again');
+            await act(async () => { replies.answers.a.resolve({ id: 'r', message: 'hello' }); });
+
+            expect(replyInput().props.value).toBe('hello again');
+            expect(replyInput().props.right.props.disabled).toBe(false);
+        });
+
         it('stays in the box, with an error, when it was not (#3764)', async () => {
             await open('ViewThought', ConnectedViewThought, { thought: { id: 'a' } });
             const closeKeyboard = jest.spyOn(Keyboard, 'dismiss');
@@ -324,6 +335,41 @@ describe('an unsent reply', () => {
             expect(replyInput().props.value).toBe('hello');
             expect(replyInput().props.right.props.disabled).toBe(false);
             expect((showToast.error as any).mock.calls[0][0].text2).toBe('Your reply wasn\'t sent. Please try again.');
+        });
+
+        describe('and refused as a duplicate', () => {
+            const saved = { id: 'r', message: 'hello', fromUserId: 'me', createdAt: '2026-12-25T00:00:00Z' };
+            const duplicate = { statusCode: 400, errorCode: 'DuplicatePost', message: 'Duplicate posts are not allowed' };
+            const sendAgain = async (thought: any, onReload: () => void) => {
+                await open('ViewThought', ConnectedViewThought, { thought: { id: 'a', ...thought } });
+                await type('hello');
+                await send();
+                await act(async () => { replies.answers.a.reject(duplicate); });
+                await act(async () => { onReload(); });
+            };
+
+            it('shows the reply when the first answer was lost (#3768)', async () => {
+                await sendAgain({}, () => details.answers.a.resolve({ thought: { id: 'a', replies: [saved] } }));
+
+                expect(replyInput().props.value).toBe('');
+                expect(showToast.error).not.toHaveBeenCalled();
+                expect(tree.root.findAllByType('ThoughtDisplay').filter((n: any) => n.props.thought?.id === 'r')).toHaveLength(1);
+            });
+
+            it('keeps the text and says why when the same reply is already on screen', async () => {
+                await sendAgain({ replies: [saved] }, () => undefined);
+
+                expect(replyInput().props.value).toBe('hello');
+                expect((showToast.error as any).mock.calls[0][0].text2).toBe(duplicate.message);
+            });
+
+            it('keeps the text and says why when the reply can\'t be found', async () => {
+                await sendAgain({}, () => details.answers.a.reject(new Error('offline')));
+
+                expect(replyInput().props.value).toBe('hello');
+                expect(replyInput().props.right.props.disabled).toBe(false);
+                expect(showToast.error).toHaveBeenCalled();
+            });
         });
 
         it('still reports the failure after another thought was opened', async () => {
