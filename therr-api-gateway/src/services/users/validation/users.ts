@@ -178,15 +178,6 @@ export const deleteUserValidation = [
     param('id').exists().isUUID(4),
 ];
 
-export const createNotificationValidation = [
-    body('userId').exists().isUUID(4),
-    body('type').exists().isString().isLength({ max: 100 }),
-    body('associationId').optional().isUUID(4),
-    body('isUnread').optional().isBoolean(),
-    body('messageLocaleKey').optional().isString().isLength({ max: 200 }),
-    body('messageParams').optional().isObject(),
-];
-
 // The user id comes from the path, and the device token is resolved server-side,
 // so the only things worth constraining are the two optional body fields. `dryRun`
 // is validated as a boolean specifically so a stray string ("false") is rejected

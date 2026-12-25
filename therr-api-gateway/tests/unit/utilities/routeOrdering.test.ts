@@ -178,6 +178,24 @@ describe('routeOrdering utility', () => {
             expect(paths).to.include('/users-service/habits/pacts/:id/pledge/honour');
         });
 
+        // users-service still answers the first one, for our own services, which call it directly.
+        [
+            // The body names the recipient, the sender and the text, so any signed-in person could
+            // write into anyone's notifications.
+            { method: 'post', path: '/users-service/users/notifications', neighbour: '/users-service/users/notifications/push-opens' },
+            // Listed strangers' streaks with their user and habit ids.
+            { method: 'get', path: '/users-service/habits/streaks/top', neighbour: '/users-service/habits/streaks/active' },
+        ].forEach(({ method, path, neighbour }) => {
+            it(`does not expose ${method.toUpperCase()} ${path}`, () => {
+                const paths = collectRoutes(gatewayRouter)
+                    .filter((route) => route.method === method)
+                    .map((route) => route.path);
+
+                expect(paths).to.include(neighbour);
+                expect(paths).to.not.include(path);
+            });
+        });
+
         it('exposes no unreachable routes', () => {
             const routes = collectRoutes(gatewayRouter);
 
