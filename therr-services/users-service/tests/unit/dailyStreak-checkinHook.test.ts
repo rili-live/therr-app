@@ -27,6 +27,7 @@ describe('Daily streak — onCheckinCompleted rewinds finalized days', () => {
     let deleteOnOrAfter: sinon.SinonStub;
     let refundGraceDay: sinon.SinonStub;
     let upsertMany: sinon.SinonStub;
+    let claimBonus: sinon.SinonStub;
 
     const yesterdayRow = {
         userId, localDate: yesterday, status: 'upheld', freezeHabitGoalId: null, streakAfter: 5,
@@ -61,6 +62,7 @@ describe('Daily streak — onCheckinCompleted rewinds finalized days', () => {
         sinon.stub(Store.streaks, 'useGraceDay').resolves({});
         refundGraceDay = sinon.stub(Store.streaks, 'refundGraceDay').resolves({});
         sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([]);
+        claimBonus = sinon.stub(Store.dailyBonuses, 'claim').resolves({ id: 'bonus-1' } as any);
 
         sinon.stub(Store.dailyStreakDays, 'getRange').callsFake(async (_id, start, end) => (
             start === yesterday && end === yesterday ? [yesterdayRow as any] : []
@@ -119,5 +121,18 @@ describe('Daily streak — onCheckinCompleted rewinds finalized days', () => {
         });
 
         expect(deleteOnOrAfter.calledOnceWith(userId, yesterday)).to.equal(true);
+    });
+
+    // #3732: the check-in stands whether or not the day's XP can be recorded.
+    it('credits the day when its XP claim fails', async () => {
+        setup({ lastEvaluatedDate: yesterday, lastUpheldDate: yesterday });
+        claimBonus.rejects(new Error('connection lost'));
+
+        const result = await onCheckinCompleted({
+            userId, localDate: today, today, headers,
+        });
+
+        expect(claimBonus.firstCall.args[0]).to.include({ source: 'streak-day', sourceKey: today });
+        expect(result?.currentStreak).to.equal(6);
     });
 });

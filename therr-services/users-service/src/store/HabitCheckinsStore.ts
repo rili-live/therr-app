@@ -4,10 +4,14 @@ import {
     HABIT_CHECKINS_TABLE_NAME,
     HABIT_GOALS_TABLE_NAME,
     PACT_MEMBERS_TABLE_NAME,
+    PACT_STREAK_DAYS_TABLE_NAME,
+    PACTS_TABLE_NAME,
     STREAKS_TABLE_NAME,
     STREAK_HISTORY_TABLE_NAME,
 } from './tableNames';
+import { reopenPauseSql } from './HabitPausesStore';
 import { STREAK_FREEZE_EARNED_EVENT, STREAK_UNDONE_EVENT } from './StreaksStore';
+import { hasReachedMajority } from '../utilities/pactStreak';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -763,7 +767,13 @@ export default class HabitCheckinsStore {
                 // The first write's local day stands: a re-submission the next local day
                 // (adding a note after midnight) must not move the check-in onto that day.
                 localDate: knexBuilder.raw('COALESCE("habit_checkins"."localDate", excluded."localDate")'),
-                completedAt: params.completedAt,
+                // When it was done, not when it was last edited: a note added later must not restart
+                // the undo window, or a check-in could be undone days after it counted. One that never
+                // counted, because its first attempt failed, takes the retry's time.
+                completedAt: params.completedAt && knexBuilder.raw(`CASE
+                    WHEN "habit_checkins"."status" = 'completed' AND "habit_checkins"."contributedToStreak"
+                        AND "habit_checkins"."completedAt" IS NOT NULL
+                    THEN "habit_checkins"."completedAt" ELSE excluded."completedAt" END`),
                 notes: params.notes,
                 selfRating: params.selfRating,
                 difficultyRating: params.difficultyRating,
@@ -867,6 +877,9 @@ export default class HabitCheckinsStore {
      *
      * The events the check-in wrote go with it, because a `missed` event left behind would offer a
      * repair for a break that no longer happened. One `undone` event takes their place.
+     *
+     * A pause the check-in ended is opened again, and a day it won for a pact is taken back
+     * (`takeBackPactDays`).
      */
     async undo(id: string, userId: string) {
         const client = await this.db.write.connect();
@@ -874,7 +887,7 @@ export default class HabitCheckinsStore {
         try {
             await client.query('BEGIN');
             const locked = await client.query(knexBuilder
-                .select('id')
+                .select('id', knexBuilder.raw('"scheduledDate"::text AS "scheduledDate"'))
                 .from(HABIT_CHECKINS_TABLE_NAME)
                 .where({ id, userId })
                 .forUpdate()
@@ -885,6 +898,17 @@ export default class HabitCheckinsStore {
             }
 
             // Before the delete: the foreign key clears `checkinId` on these rows with it.
+            const ended = await client.query(knexBuilder
+                .select(knexBuilder.raw('"metadata"->\'undo\'->\'endedPause\' AS "pause"'))
+                .from(STREAK_HISTORY_TABLE_NAME)
+                .where({ checkinId: id, eventType: 'completed' })
+                .orderBy('createdAt', 'desc')
+                .limit(1)
+                .toString());
+            if (ended.rows[0]?.pause) {
+                await client.query(reopenPauseSql(ended.rows[0].pause));
+            }
+
             const restored = await client.query(`
                 WITH credit AS (
                     SELECT h.*, h."metadata"->'undo' AS undo
@@ -941,8 +965,13 @@ export default class HabitCheckinsStore {
                 .delete()
                 .returning('*')
                 .toString());
+            const checkin = normalizeCheckinRow(deleted.rows[0]);
+            // The history row too, because a completed check-in can be marked skipped afterwards.
+            if (checkin.status === 'completed' || ended.rows.length) {
+                await this.takeBackPactDays(client, userId, checkin.habitGoalId, locked.rows[0].scheduledDate);
+            }
             await client.query('COMMIT');
-            return normalizeCheckinRow(deleted.rows[0]);
+            return checkin;
         } catch (err: any) {
             await client.query('ROLLBACK').catch((rollbackErr: Error) => {
                 // The connection is unusable; hand it to `release` so the pool drops it.
@@ -951,6 +980,75 @@ export default class HabitCheckinsStore {
             throw err;
         } finally {
             client.release(releaseError);
+        }
+    }
+
+    /**
+     * Take back the days this deleted check-in won for its pacts, and the shared streak with them.
+     * Runs in the undo's transaction, after the delete.
+     *
+     * A day goes back only when this check-in was the one holding the majority up. That is judged by
+     * the membership that won the day: the member count kept on the ledger row, and the people who
+     * were in the pact then, even if they left since. Someone joining or leaving later in the day
+     * must not cost the group a day it won.
+     *
+     * The streak goes back only while this day is its last one. A day the streak has already moved
+     * past stays won, and so does one with no `previousStreak` to go back to.
+     */
+    // eslint-disable-next-line class-methods-use-this
+    private async takeBackPactDays(
+        client: { query: (sql: string, values?: any[]) => Promise<any> },
+        userId: string,
+        habitGoalId: string,
+        scheduledDate: string,
+    ): Promise<void> {
+        // Locks the pact, so two members undoing at once are judged one after the other. Ordered, so
+        // two people who share two pacts lock them in the same order.
+        const { rows: days } = await client.query(`
+            SELECT d.id, d."pactId", d."activeMemberCount", d."createdAt",
+                to_jsonb(d)->'previousStreak' AS "previousStreak",
+                COALESCE(p."lastPactStreakDate" = d."streakDate", false) AS "isLastDay"
+            FROM ${PACTS_TABLE_NAME} p
+            JOIN ${PACT_MEMBERS_TABLE_NAME} pm ON pm."pactId" = p.id AND pm."userId" = $1 AND pm.status = 'active'
+            JOIN ${PACT_STREAK_DAYS_TABLE_NAME} d ON d."pactId" = p.id AND d."streakDate" = $3::date
+            WHERE p."habitGoalId" = $2 AND p.status = 'active'
+            ORDER BY p.id
+            FOR UPDATE OF p
+        `, [userId, habitGoalId, scheduledDate]);
+
+        // eslint-disable-next-line no-restricted-syntax
+        for (const day of days) {
+            // eslint-disable-next-line no-await-in-loop
+            const { rows: [{ count: remaining }] } = await client.query(`
+                SELECT COUNT(DISTINCT pm."userId")::int AS count
+                FROM ${PACT_MEMBERS_TABLE_NAME} pm
+                JOIN ${HABIT_CHECKINS_TABLE_NAME} c ON c."userId" = pm."userId"
+                    AND c."habitGoalId" = $2 AND c.status = 'completed' AND c."scheduledDate" = $3::date
+                WHERE pm."pactId" = $1
+                    AND (pm.status = 'active' OR pm."leftAt" > $4)
+                    AND (pm."joinedAt" IS NULL OR pm."joinedAt" <= $4)
+            `, [day.pactId, habitGoalId, scheduledDate, day.createdAt]);
+            const wonByThisCheckin = !hasReachedMajority(remaining, day.activeMemberCount)
+                && hasReachedMajority(remaining + 1, day.activeMemberCount);
+            const canStreakGoBack = day.previousStreak ? day.isLastDay : !day.isLastDay;
+
+            if (wonByThisCheckin && canStreakGoBack) {
+                // eslint-disable-next-line no-await-in-loop
+                const taken = await client.query(`DELETE FROM ${PACT_STREAK_DAYS_TABLE_NAME} WHERE id = $1 RETURNING id`, [day.id]);
+                if (taken.rows.length && day.previousStreak) {
+                    // eslint-disable-next-line no-await-in-loop
+                    await client.query(`
+                        UPDATE ${PACTS_TABLE_NAME}
+                        SET "currentPactStreak" = $2, "longestPactStreak" = $3, "lastPactStreakDate" = $4::date, "updatedAt" = now()
+                        WHERE id = $1
+                    `, [
+                        day.pactId,
+                        day.previousStreak.currentPactStreak,
+                        day.previousStreak.longestPactStreak,
+                        day.previousStreak.lastPactStreakDate,
+                    ]);
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
+import { IHabitPauseRow } from '../utilities/habitPause';
 import { DEFAULT_STARTING_GRACE_PERIOD_DAYS } from '../utilities/streakHelpers';
 import { STREAKS_TABLE_NAME, STREAK_HISTORY_TABLE_NAME } from './tableNames';
 
@@ -448,7 +449,8 @@ export default class StreaksStore {
         streakBefore: number,
         streakAfter: number,
         // `graceDaysUsedChange`: up when the check-in spent freezes, down when it reset the streak.
-        undo?: IStreakUndoSnapshot & { graceDaysUsedChange: number },
+        // `endedPause`: the pause the check-in ended, as it was closed.
+        undo?: IStreakUndoSnapshot & { graceDaysUsedChange: number; endedPause?: IHabitPauseRow },
     ) {
         return this.createHistoryEntry({
             streakId,

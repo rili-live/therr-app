@@ -100,7 +100,8 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
 - `habit_pauses` - One row per pause of a tracked habit. Days in [pausedOn, resumedOn) are excused for that
   habit — no miss, no freeze, not required for the daily streak. Kept as history, not a column on `user_habits`,
   because the daily streak re-walks finalized days. Rules: `utilities/habitPause.ts`
-- `daily_bonuses` - Ledger of the random XP bonus paid at the first check-in of a local day. UNIQUE
+- `daily_bonuses` - Ledger of the XP paid once per local day: the random bonus and the fixed daily-streak XP
+  (`streak-day`) at the first check-in, and the buddy quest. UNIQUE
   (userId, source, sourceKey) is the only thing stopping a retry or second device paying twice; see
   `utilities/dailyBonus.ts` for the odds
 - `checkin_xp_awards` - Ledger of the leaderboard XP a completed check-in pays (base, open-pact, weekly-quota,
