@@ -119,6 +119,11 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) After users-service and websocket-service deploy, with two accounts in the same app: open the notification list on both, send a request from A and accept it on B. "… accepted your connection request" appears on A without a refresh, once, in A's language.
 
+## Leaving a pact that grew from two people (added 2026-12-25)
+
+- [ ] (2026-12-25) After users-service and push-notifications-service deploy, with three accounts in Friends with Habits: start a pact between two, add the third and let them accept, then tap Abandon Pact as the first partner. The pact is still running for the other two. Then end it as the creator: the third account gets "Your group pact ended".
+- [ ] (2026-12-25) After users-service deploys, and before posting the January challenge (#3279): join a challenge from its link with an account that has no pact with its creator, then open Friends with Habits. The habit is on the dashboard and under My Habits, and can be checked in.
+
 ## Undoing a check-in (added 2026-12-25, #3732)
 
 - [ ] (2026-12-25) After users-service deploys, in Friends with Habits on a phone: check in on a habit with a streak, tap Undo under Done, and the habit's streak goes back down by one. Check in again: the habit's streak and the daily streak both count today, and no second milestone push arrives.
