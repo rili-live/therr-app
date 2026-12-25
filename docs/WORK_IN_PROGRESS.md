@@ -1301,6 +1301,10 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-25, /work-plan) **Two weeks after the gateway and users-service deploy, check that the new ownership checks
+  refuse nobody they should not.** In Honeycomb (`therr-api-gateway`, last 14 days), count people with a 404 on
+  `/v1/users-service/users/notifications/*`, and on POST to `/habits/checkins`, `/habits/pacts`, `/habits/user-habits` and
+  `/habits/journal`. Each should be about 0. Also look for 400s with the message "Invalid request path": no app sends one.
 - [ ] (2026-12-24, /work-plan #3666) **In the review of the next Therr release and the next Friends with Habits release,
   check on a phone or simulator that these screens are current after you come back to them:** Achievements,
   Groups, Drops and My Drafts, plus My QR Codes in Therr and Journal in Friends with Habits. They now load once when they open instead of twice. Open
