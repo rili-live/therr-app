@@ -29,10 +29,22 @@ const UserConnections = {
         });
         return Promise.resolve(response?.data);
     }),
+    /**
+     * Saves over HTTP, so the caller learns whether the server accepted it: rejects when it is refused.
+     * The socket event that follows is what tells the other person live. `isSaved` keeps the
+     * websocket-service from saving it a second time: a disconnected socket holds the event until it
+     * reconnects, and by then the connection may have changed again.
+     */
     update: (data: any) => (dispatch: any) => {
-        dispatch({
-            type: SocketClientActionTypes.UPDATE_USER_CONNECTION,
-            data,
+        const { otherUserId, ...changes } = data.connection;
+
+        return UserConnectionsService.update(otherUserId, changes).then((response) => {
+            dispatch({
+                type: SocketClientActionTypes.UPDATE_USER_CONNECTION,
+                data: { ...data, connection: { ...data.connection, isSaved: true } },
+            });
+
+            return response?.data;
         });
     },
     updateType: (otherUserId: number, type: 1 | 2 | 3 | 4 | 5) => (dispatch: any) => UserConnectionsService
