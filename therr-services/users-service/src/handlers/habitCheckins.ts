@@ -193,8 +193,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // Verify habit goal exists
-    const habitGoal = await Store.habitGoals.getById(habitGoalId);
+    // Verify the habit goal exists and is one this person may use. A check-in starts tracking it.
+    const habitGoal = await Store.habitGoals.getByIdForUser(habitGoalId, userId);
     if (!habitGoal) {
         return handleHttpError({
             res,

@@ -29,7 +29,6 @@ import {
 import {
     blockUserValidation,
     changePasswordValidation,
-    createNotificationValidation,
     createUserValidation,
     deleteUserValidation,
     forgotPasswordValidation,
@@ -672,10 +671,9 @@ usersServiceRouter.delete('/users-groups/:id', handleServiceRequest({
 }));
 
 // Notifications
-usersServiceRouter.post('/users/notifications', createNotificationValidation, validate, handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'post',
-}));
+// There is no POST /users/notifications here on purpose. The body names the recipient, the sender and
+// the text, so any signed-in person could write into anyone's list. Our own services create
+// notifications by calling users-service directly.
 
 // A tap on a push sent through the notification queue. Fire-and-forget from the device;
 // see users-service recordPushOpen.
@@ -1095,10 +1093,6 @@ usersServiceRouter.get('/habits/streaks/active', handleServiceRequest({
     method: 'get',
 }));
 usersServiceRouter.get('/habits/streaks/milestones', handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'get',
-}));
-usersServiceRouter.get('/habits/streaks/top', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));

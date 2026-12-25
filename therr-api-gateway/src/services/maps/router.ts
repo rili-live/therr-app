@@ -42,6 +42,8 @@ import {
     getCorrectionsSummaryValidation,
 } from './validation/spaces';
 import { getClientIp } from '../../utilities/clientIp';
+import handleHttpError from '../../utilities/handleHttpError';
+import isAmbiguousPath from '../../utilities/isAmbiguousPath';
 import CacheStore from '../../store';
 import authenticate from '../../middleware/authenticate';
 import authenticateOptional from '../../middleware/authenticateOptional';
@@ -654,6 +656,11 @@ mapsServiceRouter.get('/mapbox/retrieve/:mapboxId', placesApiLimiter, async (req
         return res.status(502).json({ message: 'Mapbox retrieve service unavailable' });
     }
 });
+
+// The proxy below forwards the path itself, so it needs the check handleServiceRequest makes
+mapsServiceRouter.use('/place', (req, res, next) => (isAmbiguousPath(req.url)
+    ? handleHttpError({ res, message: 'Invalid request path', statusCode: 400 })
+    : next()));
 
 // External APIs - Google Places proxy with rate limiting and caching
 mapsServiceRouter.get('/place/*', placesApiLimiter, async (req, res, next) => {

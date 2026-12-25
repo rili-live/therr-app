@@ -242,7 +242,7 @@ describe('open pacts — endpoints', () => {
 
     describe('GET /habits/pacts/open', () => {
         it('matches on the habit of the goal it is given', async () => {
-            sinon.stub(Store.habitGoals, 'getById').resolves({
+            sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({
                 id: HABIT_GOAL_ID, name: '  Leer  Más ', sourceTemplateKey: 'read',
             });
             const getOpenPactsStub = sinon.stub(Store.pacts, 'getOpenPacts').resolves([]);
@@ -287,7 +287,7 @@ describe('open pacts — endpoints', () => {
         });
 
         it('answers 404 for a habitGoalId that is not a uuid, without querying', async () => {
-            const getById = sinon.stub(Store.habitGoals, 'getById').resolves(undefined);
+            const getById = sinon.stub(Store.habitGoals, 'getByIdForUser').resolves(undefined);
             const getOpenPactsStub = sinon.stub(Store.pacts, 'getOpenPacts').resolves([]);
 
             const result = await call(getOpenPacts, { query: { habitGoalId: 'not-a-uuid' } });
@@ -557,7 +557,7 @@ describe('POST /habits/pacts — the isOpen column', () => {
     // column does not exist. A closed pact — every pact any shipped client creates — must insert
     // without naming it, or pact creation fails for everyone in that window.
     const createWith = async (body: any) => {
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: HABIT_GOAL_ID, name: 'Read' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: HABIT_GOAL_ID, name: 'Read' } as any);
         stubCapacity();
         const create = sinon.stub(Store.pacts, 'create').rejects(new Error('stop after insert'));
         await call(createPact, { userId: CREATOR, params: {}, body: { habitGoalId: HABIT_GOAL_ID, ...body } });

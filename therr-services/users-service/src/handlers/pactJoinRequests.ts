@@ -56,7 +56,7 @@ const getOpenPacts: RequestHandler = async (req: any, res: any) => {
             // A value that is not a uuid cannot name a goal. Checked here because Postgres would
             // otherwise reject the comparison with a cast error, which surfaces as a 500.
             const goal = isUuid(String(habitGoalId))
-                ? await Store.habitGoals.getById(String(habitGoalId))
+                ? await Store.habitGoals.getByIdForUser(String(habitGoalId), userId)
                 : undefined;
             if (!goal) {
                 return handleHttpError({

@@ -16,6 +16,23 @@ const buildStore = () => {
 };
 
 describe('HabitGoalsStore', () => {
+    describe('getByIdForUser', () => {
+        it('asks for the goal only on terms that connect it to the caller', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.getByIdForUser('goal-1', 'user-1');
+
+            // The parentheses matter: without them any one of the terms would match every goal.
+            expect(mockConnection.read.query.args[0][0]).to.equal([
+                'select * from "habits"."habit_goals" where "id" = \'goal-1\' and ("isTemplate" = true or "isPublic" = true',
+                'or "createdByUserId" = \'user-1\'',
+                'or "id" in (select "habitGoalId" from "habits"."user_habits" where "userId" = \'user-1\')',
+                'or "id" in (select "habitGoalId" from "habits"."pacts" where ("creatorUserId" = \'user-1\' or "partnerUserId" = \'user-1\'',
+                'or "id" in (select "pactId" from "habits"."pact_members" where "userId" = \'user-1\'))))',
+            ].join(' '));
+        });
+    });
+
     describe('getByUserId', () => {
         // Regression: the Habits dashboard renders this list and offers a
         // check-in per row. Filtering on createdByUserId alone meant an invitee
