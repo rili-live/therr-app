@@ -6,6 +6,7 @@ import {
 import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
+import type { IStreakDayHistory, IStreakUndoSnapshot } from '../store/StreaksStore';
 import UserDailyStreaksStore from '../store/UserDailyStreaksStore';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
@@ -117,6 +118,19 @@ const claimAndAwardCheckinXp = (
             },
         });
     });
+
+const toDateStringOrNull = (value?: string | Date | null): string | null => (value ? normalizeDateString(value) : null);
+
+/** The streak as this check-in found it, for `HabitCheckinsStore.undo` to put back. */
+const toUndoSnapshot = (streak: any): IStreakUndoSnapshot => ({
+    currentStreak: Number(streak.currentStreak) || 0,
+    currentStreakStartDate: toDateStringOrNull(streak.currentStreakStartDate),
+    lastCompletedDate: toDateStringOrNull(streak.lastCompletedDate),
+    longestStreak: Number(streak.longestStreak) || 0,
+    longestStreakStartDate: toDateStringOrNull(streak.longestStreakStartDate),
+    longestStreakEndDate: toDateStringOrNull(streak.longestStreakEndDate),
+    graceDaysUsed: Number(streak.graceDaysUsed) || 0,
+});
 
 const createCheckin: RequestHandler = async (req: any, res: any) => {
     const {
@@ -523,9 +537,27 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     }
                 }
                 if (alreadyCredited) {
-                    // The daily streak was credited by the check-in this one updated, so it is
-                    // read rather than re-driven — but it is still returned, since this is the
-                    // response the "add a note or photo" save renders from.
+                    // A new row for a day the streak already holds: the first check-in was undone
+                    // and the streak could not be put back. Undoing re-opened the daily streak's
+                    // day, so it has to be credited again or the day is lost. The claim keeps this
+                    // to one request, and a row that was only edited has already been claimed.
+                    const isRedoOfCreditedDay = !checkin.contributedToStreak
+                        && lastCompletedStr === checkinDate
+                        && await Store.habitCheckins.claimStreakContribution(checkin.id).catch(() => false);
+                    if (isRedoOfCreditedDay) {
+                        await onCheckinCompleted({
+                            userId, localDate, today: todayLocal, headers: req.headers, isRedo: true,
+                        }).catch((err) => logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to restore the daily streak after a redone check-in'],
+                            traceArgs: { 'error.message': err?.message, 'user.id': userId, 'checkin.id': checkin.id },
+                        }));
+                    }
+
+                    // Otherwise the daily streak was credited by the check-in this one updated, so
+                    // it is read rather than re-driven — but it is still returned, since this is
+                    // the response the "add a note or photo" save renders from.
                     const existingView = await getDailyStreakView(userId, todayLocal).catch(() => null);
 
                     // Savings is re-evaluated on this path and not skipped with the rest.
@@ -662,6 +694,26 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     }
                 }
 
+                const dayHistory: IStreakDayHistory = isBeforeLastCompletion
+                    ? { wasUndone: false, paidStreaks: [] }
+                    : await Store.streaks.getDayHistory(
+                        streak.id,
+                        checkinDate,
+                        checkin.id,
+                        toDateStringOrNull(streak.currentStreakStartDate),
+                    )
+                        .catch(() => ({ wasUndone: false, paidStreaks: [] }));
+
+                // This day was checked in once already and then undone. The streak is credited
+                // again below, because the undo took it back. What the first check-in paid or
+                // announced was not taken back, so it is not repeated.
+                const isRedo = dayHistory.wasUndone;
+
+                // What an undo puts back. Taken after the weekly refill, which is due whether or
+                // not this check-in stands, and before the gap below spends or resets anything.
+                // A failed first attempt may have done that already, and then its snapshot counts.
+                const undoSnapshot = dayHistory.snapshot || toUndoSnapshot(streak);
+
                 // Gap handling — streak freezes. When required periods were
                 // missed since the last completion, consume available grace
                 // days ("streak freezes") to preserve the streak; otherwise
@@ -766,7 +818,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             // The history row goes first: it is the marker the guard above reads,
                             // so a failure part-way through the spend errs toward a freeze unspent
                             // rather than one spent twice.
-                            await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id);
+                            await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id, undoSnapshot);
                             // eslint-disable-next-line no-plusplus
                             for (let i = 0; i < effectiveMissed; i++) {
                                 // eslint-disable-next-line no-await-in-loop
@@ -775,7 +827,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             graceDaysConsumed = effectiveMissed;
                             streakSavedByFreeze = streak.currentStreak;
                         } else {
-                            await Store.streaks.recordMissed(streak.id, userId, checkinDate, streak.currentStreak);
+                            await Store.streaks.recordMissed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id, undoSnapshot);
                             await Store.streaks.resetStreak(streak.id);
                             if ((Number(streak.currentStreak) || 0) > 0) {
                                 // Measurement only (#3491): its failure must not fail the
@@ -822,7 +874,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // the toast: `graceDaysConsumed` still rides back on the 201, and
                 // the user who just tapped check-in is looking at the screen. The
                 // preference is about what interrupts them later.
-                if (graceDaysConsumed > 0 && ownPrefs.notifyStreakAlerts) {
+                if (graceDaysConsumed > 0 && ownPrefs.notifyStreakAlerts && !isRedo) {
                     sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                         authorization,
                         fromUser: { id: userId, userName },
@@ -864,10 +916,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 heldStreakClaimId = null;
                 const updatedStreak = isStreakCredited ? await Store.streaks.getById(streak.id) : streak;
 
-                recordFunnelMetric(MetricNames.FUNNEL_HABIT_CHECKIN, userId, {
-                    brandVariation: brandVariation || '',
-                    streak: String(updatedStreak.currentStreak),
-                });
+                // Rewards for reaching a count are skipped only for a count this run was already
+                // paid for. That can be on a later day than the undone check-in, and a redo can reach
+                // a count that was not paid, when an earlier day's check-in arrived in between.
+                const isStreakAlreadyPaid = dayHistory.paidStreaks.includes(updatedStreak.currentStreak);
+
+                if (!isRedo) {
+                    recordFunnelMetric(MetricNames.FUNNEL_HABIT_CHECKIN, userId, {
+                        brandVariation: brandVariation || '',
+                        streak: String(updatedStreak.currentStreak),
+                    });
+                }
 
                 // This user may have just become an active friend for whoever brought them in,
                 // which can earn that person the founder unlock. Fire-and-forget: it never throws,
@@ -883,8 +942,13 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         checkinDate,
                         streakBefore,
                         updatedStreak.currentStreak,
+                        {
+                            ...undoSnapshot,
+                            graceDaysUsedChange: (Number(updatedStreak.graceDaysUsed) || 0) - undoSnapshot.graceDaysUsed,
+                        },
                     );
-
+                }
+                if (isStreakCredited && !isStreakAlreadyPaid) {
                     // Award achievements (HABITS only; brand allow-list filters non-HABITS calls)
                     const goalType: HabitGoalType = (habitGoal.goalType as HabitGoalType) || 'build_good';
                     awardStreakAchievement(req.headers, {
@@ -906,7 +970,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
 
                 const milestone = isStreakCredited ? checkMilestoneReached(updatedStreak.currentStreak) : null;
                 if (milestone) {
-                    if (isFirstCompletionForDate) {
+                    if (isFirstCompletionForDate && !isStreakAlreadyPaid) {
                         awardLeaderboardPoints(
                             req.headers,
                             milestone * LeaderboardXpValues.streakMilestoneMultiplier,
@@ -974,7 +1038,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // streak alerts are muted — only the push is withheld. The
                     // history row is what the weekly recap, the achievement
                     // ladder and the freeze allowance below all read.
-                    if (ownPrefs.notifyStreakAlerts) {
+                    if (ownPrefs.notifyStreakAlerts && !isStreakAlreadyPaid) {
                         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                             authorization,
                             fromUser: { id: userId, userName },
@@ -1004,7 +1068,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // why. Skip when there's no pact (solo habits only credit
                     // the user's own ladder).
                     const isNewLongestStreak = updatedStreak.longestStreak > longestBefore;
-                    if (isNewLongestStreak && pacts.length) {
+                    if (isNewLongestStreak && pacts.length && !isStreakAlreadyPaid) {
                         (await resolvePactPartnerIds(pacts, userId)).forEach((partnerForMilestoneId) => {
                             awardAccountabilityWingAchievement(
                                 headersForOtherUser(req.headers, partnerForMilestoneId),
@@ -1027,7 +1091,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         pacts.map((p: any) => Store.pactMembers.getByPactAndUser(p.id, userId)),
                     );
                     await Promise.all(ownMemberships
-                        .filter((member: any) => member)
+                        // The undone check-in is still in these counters.
+                        .filter((member: any) => member && !isRedo)
                         .map(async (member: any) => {
                             await Store.pactMembers.incrementCheckinStats(
                                 member.id,
@@ -1200,6 +1265,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     localDate,
                     today: todayLocal,
                     headers: req.headers,
+                    isRedo,
                 })
                     .then((state) => (state ? getDailyStreakView(userId, todayLocal, state) : null))
                     .catch((err) => {
@@ -1816,10 +1882,10 @@ const skipCheckin: RequestHandler = async (req: any, res: any) => {
 // DELETE
 
 /**
- * How long after completing a check-in its owner may still undo it (#3458). XP, leaderboard
- * points and the streak-credit claim are keyed to the check-in row and are not reversed on
- * delete, so an unlimited undo lets check-in → undo → check-in collect them again. A short
- * window keeps undo for what it is for — a mis-tap — and bounds that leak. A check-in that
+ * How long after completing a check-in its owner may still undo it (#3458). The streak goes
+ * back (`HabitCheckinsStore.undo`), but XP and leaderboard points stay paid, so an unlimited
+ * undo would keep points for days that were never done. A short window keeps undo for what it
+ * is for — a mis-tap. A check-in that
  * was never completed (pending, skipped, missed) earned nothing and stays deletable.
  */
 export const CHECKIN_UNDO_WINDOW_MS = 5 * 60 * 1000;
@@ -1862,7 +1928,7 @@ const deleteCheckin: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    return Store.habitCheckins.delete(id, userId)
+    return Store.habitCheckins.undo(id, userId)
         .then(async (deleted) => {
             if (!deleted) {
                 return handleHttpError({
