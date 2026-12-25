@@ -2,8 +2,8 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import * as internalRest from 'therr-js-utilities/internal-rest-request';
 import Store from '../../src/store';
-import { searchActiveEvents } from '../../src/handlers/events';
-import { searchActiveMoments } from '../../src/handlers/moments';
+import { searchActiveEvents, searchActiveEventsByIds } from '../../src/handlers/events';
+import { searchActiveMoments, searchActiveMomentsByIds } from '../../src/handlers/moments';
 import { searchActiveSpaces } from '../../src/handlers/spaces';
 
 /**
@@ -46,6 +46,32 @@ describe('activated areas paging (#3608)', () => {
             expect(data[`${idKey}s`]).to.deep.equal(['newer', 'older']);
             expect(data.lastContentCreatedAt).to.eq(undefined);
             expect(send.args[0][0][areaType].map(({ id }) => id)).to.deep.equal(['newer', 'older']);
+        });
+    });
+});
+
+describe('activated areas looked up by id', () => {
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    const cases: [string, string, any, any][] = [
+        ['moments', 'momentIds', searchActiveMomentsByIds, Store.momentReactions],
+        ['events', 'eventIds', searchActiveEventsByIds, Store.eventReactions],
+    ];
+
+    cases.forEach(([areaType, idsKey, handler, store]) => {
+        it(`leaves drafts out of ${areaType}`, async () => {
+            sinon.stub(store, 'get').resolves([]);
+            const requestStub = sinon.stub(internalRest, 'internalRestRequest')
+                .resolves({ data: { [areaType]: [], media: {} } } as any);
+
+            await handler({
+                headers: { 'x-userid': 'user-1', 'x-localecode': 'en-us', 'x-brand-variation': 'therr' },
+                body: { [idsKey]: ['draft-1'], blockedUsers: [] },
+            }, { status: () => ({ send: sinon.stub() }) });
+
+            expect((requestStub.args[0][1] as any).data.isDraft).to.equal(false);
         });
     });
 });
