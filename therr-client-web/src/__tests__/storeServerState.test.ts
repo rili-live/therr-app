@@ -56,8 +56,10 @@ describe('store after someone else signed in from another tab', () => {
         storage.setItem('therrUserSettings', JSON.stringify({ id, rememberMe: true }));
         storage.setItem('therrRefreshToken', `refresh-${id}`);
     };
+    let persistorOfLastLoad: any;
     const loadRehydrated = async () => {
         const { default: store, persistor } = loadStore();
+        persistorOfLastLoad = persistor;
         for (let i = 0; i < 100 && !persistor.getState().bootstrapped; i += 1) {
             // eslint-disable-next-line no-await-in-loop
             await new Promise((resolve) => { setTimeout(resolve, 5); });
@@ -95,6 +97,55 @@ describe('store after someone else signed in from another tab', () => {
 
         expect(JSON.stringify(notifications)).toContain('for-user-1');
     });
+
+    it('starts signed out when only the persisted copy is left, as after closing the browser', async () => {
+        persist('user-1');
+
+        const { user, notifications } = await loadRehydrated();
+
+        expect(user.isAuthenticated).toBe(false);
+        expect(user.details).toEqual({});
+        expect(JSON.stringify(notifications)).not.toContain('for-user-1');
+        persistorOfLastLoad.persist();
+        await persistorOfLastLoad.flush();
+        expect(localStorage.getItem('persist:therr-root')).not.toContain('persisted-user-1');
+    });
+
+    it.each([
+        ['has just logged out', { id: 'user-1', userName: 'name-1' }],
+        ['was never signed in', {}],
+    ])('stays signed in when the persisted copy is from a page that %s', async (_name, details) => {
+        signIn(sessionStorage, 'user-1');
+        localStorage.setItem('persist:therr-root', JSON.stringify({
+            user: JSON.stringify({ details, isAuthenticated: false, settings: {} }),
+            _persist: JSON.stringify({ version: 1, rehydrated: true }),
+        }));
+
+        const { user } = await loadRehydrated();
+
+        expect(user.isAuthenticated).toBe(true);
+        expect(user.details.id).toBe('user-1');
+    });
+
+    it.each([[true, undefined], [undefined, true]])(
+        'takes rememberMe (%s) from the stored login, not from the persisted copy (%s)',
+        async (stored, persisted) => {
+            const storage = stored ? localStorage : sessionStorage;
+            signIn(storage, 'user-1');
+            storage.setItem('therrUserSettings', JSON.stringify({ id: 'user-1', rememberMe: stored }));
+            localStorage.setItem('persist:therr-root', JSON.stringify({
+                user: JSON.stringify({
+                    details: { id: 'user-1', idToken: 'persisted' }, isAuthenticated: true, settings: { rememberMe: persisted, settingsBio: 'Bio' },
+                }),
+                _persist: JSON.stringify({ version: 1, rehydrated: true }),
+            }));
+
+            const { user } = await loadRehydrated();
+
+            expect(user.settings.rememberMe).toBe(stored);
+            expect(user.settings.settingsBio).toBe('Bio');
+        },
+    );
 
     it('stays with the person whose login this tab has', async () => {
         signIn(sessionStorage, 'user-1');
