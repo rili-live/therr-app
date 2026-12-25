@@ -93,4 +93,13 @@ describe('remountOnParamChange', () => {
         // What PactDetail's own reload relies on: a repeated tap arrives as a new params object.
         expect(ref.getCurrentRoute().params).not.toBe(paramsBefore);
     });
+
+    it('follows an id inside an object param, not the object itself', async () => {
+        const { ref, shown } = await openPactA(remountOnParamChange(LoadsOnMount, 'pact.id'));
+        await act(async () => { ref.setParams({ pactId: 'b', pact: { id: 'b' } }); });
+        expect(shown()).toEqual(['b']);
+
+        await act(async () => { ref.setParams({ pact: { id: 'b', name: 'Read' } }); });
+        expect(mockLoad.mock.calls).toEqual([['a'], ['b']]);
+    });
 });

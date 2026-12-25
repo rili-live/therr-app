@@ -4,6 +4,7 @@ import React from 'react';
 // Note: test renderer must be required after react-native.
 import renderer, { act } from 'react-test-renderer';
 import { Switch } from 'react-native-paper';
+import { Freeze } from 'react-freeze';
 
 import {
     it, describe, expect, jest,
@@ -115,6 +116,30 @@ describe('HabitNotificationSettings', () => {
         });
 
         expect(switchValues(component)[0]).toBe(false);
+    });
+
+    it('gives the switch back when the write lands while the screen is frozen behind others', async () => {
+        let answer: any;
+        const screen = (isFrozen: boolean) => (
+            <Freeze freeze={isFrozen}>
+                <HabitNotificationSettings
+                    userHabit={baseHabit}
+                    onChange={(() => new Promise((resolve) => { answer = resolve; })) as any}
+                    themeHabits={themeHabits as any}
+                    translate={translate}
+                />
+            </Freeze>
+        );
+        let component: any;
+        await act(async () => { component = renderer.create(screen(false)); });
+        await act(async () => { component.root.findAllByType(Switch)[0].props.onValueChange(); });
+        expect(component.root.findAllByType(Switch)).toHaveLength(3);
+
+        await act(async () => { component.update(screen(true)); });
+        await act(async () => { answer({}); });
+        await act(async () => { component.update(screen(false)); });
+
+        expect(component.root.findAllByType(Switch)).toHaveLength(4);
     });
 
     it('renders nothing until the tracking row has loaded', () => {

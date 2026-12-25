@@ -193,6 +193,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     }
 
     componentDidMount = () => {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
         this.props.navigation.setOptions({
             title: this.translate('pages.pacts.detailTitle'),
         });
