@@ -28,6 +28,7 @@ import {
     computeRequiredDates,
     getCadence,
     getCadenceEffectiveFrom,
+    getRequiredFrom,
 } from '../../utilities/habitCadence';
 import {
     buildMonthDays,
@@ -137,6 +138,23 @@ const loadFreezeSources = async (userId: string): Promise<IFreezeSource[]> => {
 };
 
 /**
+ * The zone to read a weekly-quota habit's start day in, or null when no such habit started near
+ * the evaluated weeks. The start day decides whether that week could reach its target at all, so
+ * the UTC date is not close enough: Wednesday evening in Chicago is already Thursday there.
+ */
+const loadZoneForRecentStarts = async (userId: string, habits: IUserHabitCadence[], weekStart: string): Promise<string | null> => {
+    const oldestThatMatters = Date.parse(addDays(weekStart, -1));
+    const hasRecentStart = habits.some((habit) => habit.startedAt
+        && getCadence(habit).kind === 'weeklyQuota'
+        && new Date(habit.startedAt).getTime() >= oldestThatMatters);
+    if (!hasRecentStart) {
+        return null;
+    }
+    const [user] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']);
+    return resolveCheckinTimeZone(user?.settingsTimezone);
+};
+
+/**
  * Which local days in [fromDate, upTo] any of the user's active habits required — what separates
  * a rest day from a missed one in the walk.
  *
@@ -161,19 +179,28 @@ const loadRequiredDates = async (userId: string, fromDate: string, upTo: string)
         Store.habitCheckins.getCompletedHabitLocalDates(userId, weekStart, upTo),
     ]);
 
+    const recentStartZone = await loadZoneForRecentStarts(userId, habits, weekStart);
+
     return computeRequiredDates({
         fromDate,
         upTo,
         completions,
-        habits: habits.map((habit) => ({
-            habitGoalId: habit.habitGoalId,
-            cadence: getCadence(habit),
-            startedOn: habit.startedAt ? new Date(habit.startedAt).toISOString().slice(0, 10) : null,
-            effectiveFrom: getCadenceEffectiveFrom(habit),
-            // A paused day is not required by this habit, so a day only paused habits would
-            // have required is a rest day: no break, no freeze (utilities/habitPause.ts).
-            pausedRanges: Array.isArray(habit.pausedRanges) ? habit.pausedRanges : [],
-        })),
+        habits: habits.map((habit) => {
+            const cadence = getCadence(habit);
+            const startedOn = habit.startedAt ? new Date(habit.startedAt).toISOString().slice(0, 10) : null;
+            const localStart = habit.startedAt && recentStartZone
+                ? getLocalDate(recentStartZone, new Date(habit.startedAt))
+                : startedOn;
+            return {
+                habitGoalId: habit.habitGoalId,
+                cadence,
+                startedOn,
+                effectiveFrom: getRequiredFrom(cadence, getCadenceEffectiveFrom(habit), localStart),
+                // A paused day is not required by this habit, so a day only paused habits would
+                // have required is a rest day: no break, no freeze (utilities/habitPause.ts).
+                pausedRanges: Array.isArray(habit.pausedRanges) ? habit.pausedRanges : [],
+            };
+        }),
     });
 };
 

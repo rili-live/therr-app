@@ -34,7 +34,7 @@ import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import sendHabitRetentionEmail from '../../api/email/for-social/sendHabitRetentionEmail';
 import { ICheckinNudgeRow } from '../../utilities/checkinNudgeRollup';
 import { isDailyBonusEnabled } from '../../utilities/dailyBonus';
-import { getCadence, IRequiredDaysHabit } from '../../utilities/habitCadence';
+import { getCadence, getRequiredFrom, IRequiredDaysHabit } from '../../utilities/habitCadence';
 import { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { resolveReminderSchedule } from '../../utilities/localReminderSchedule';
 import {
@@ -137,7 +137,8 @@ const logFailure = (message: string, err: any, traceArgs: Record<string, any> = 
 /**
  * Each user's active habits as `computeRequiredDates` wants them, so a rest day of a non-daily
  * habit is not counted toward a lapse (`getDaysIntoLapse`). The same mapping as the daily
- * streak's `loadRequiredDates`, minus `cadenceEffectiveFrom` — see `getDaysIntoLapse` for why.
+ * streak's `loadRequiredDates`, minus `cadenceEffectiveFrom` — see `getDaysIntoLapse` for why. A
+ * weekly quota started too late in the week to be met counts toward a lapse from the next Monday.
  *
  * Returns null on a failed read, and the classification then falls back to calendar days: the
  * behaviour before cadences were consulted. That is the backing-off direction, and the history
@@ -149,10 +150,13 @@ const loadRequiredDaysHabits = async (userIds: string[]): Promise<Map<string, IR
         const byUser = new Map<string, IRequiredDaysHabit[]>();
         (rows || []).forEach((row) => {
             const list = byUser.get(row.userId) || [];
+            const cadence = getCadence(row);
+            const startedOn = row.startedAt ? new Date(row.startedAt).toISOString().slice(0, 10) : null;
             list.push({
                 habitGoalId: row.habitGoalId,
-                cadence: getCadence(row),
-                startedOn: row.startedAt ? new Date(row.startedAt).toISOString().slice(0, 10) : null,
+                cadence,
+                startedOn,
+                effectiveFrom: getRequiredFrom(cadence, null, startedOn),
                 pausedRanges: Array.isArray(row.pausedRanges) ? row.pausedRanges : [],
             });
             byUser.set(row.userId, list);

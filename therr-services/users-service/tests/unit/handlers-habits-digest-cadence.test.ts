@@ -58,7 +58,7 @@ const buildFakeQueue = () => {
  * @param completedDates the days both members completed this week (neither checked in yesterday
  *        or today, which is what makes the two notifications candidates at all)
  */
-const stubDigestReads = (goal: Record<string, any>, completedDates: string[]) => {
+const stubDigestReads = (goal: Record<string, any>, completedDates: string[], joinedAt = '2026-01-01T00:00:00.000Z') => {
     process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED = 'false';
 
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
@@ -76,7 +76,7 @@ const stubDigestReads = (goal: Record<string, any>, completedDates: string[]) =>
     sinon.stub(Store.pactMembers, 'getByPactId').resolves([MEMBER_A, MEMBER_B].map((userId) => ({
         userId,
         status: 'active',
-        joinedAt: '2026-01-01T00:00:00.000Z',
+        joinedAt,
     }))) as any;
 
     sinon.stub(Store.habitGoals, 'getById').resolves({ name: 'Morning run', ...goal } as any);
@@ -159,6 +159,28 @@ describe('Habits digest — cadence gates on the pact loop', () => {
 
         expect(counters.streakAtRiskSent).to.equal(2);
         expect(counters.partnerMissedSent).to.equal(2);
+    });
+
+    it('does not report a miss in a joining week that was too short for the target', async () => {
+        // Joined on Thursday: four days for a target of five, so Friday cost nobody anything.
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 5 }, [THURSDAY], `${THURSDAY}T12:00:00.000Z`);
+
+        expect((await runDigest()).partnerMissedSent).to.equal(0);
+    });
+
+    it('still reports it in a renewed pact, whose members are dated anew', async () => {
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 5 }, [THURSDAY], `${THURSDAY}T12:00:00.000Z`);
+        const [pact] = await Store.pacts.get({} as any);
+        (Store.pacts.get as sinon.SinonStub).resolves([{ ...pact, renewedFromPactId: 'pact-0' }]);
+
+        expect((await runDigest()).partnerMissedSent).to.equal(2);
+    });
+
+    it('still reports it when the joining week left enough days', async () => {
+        // Four days for a target of four: skipping Friday did put the week out of reach.
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, [], `${THURSDAY}T12:00:00.000Z`);
+
+        expect((await runDigest()).partnerMissedSent).to.equal(2);
     });
 
     it('leaves a daily pact exactly as it was', async () => {
