@@ -25,6 +25,8 @@ import translator from '../../utilities/translator';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import Notification from './Notification';
 import ListEmpty from '../../components/ListEmpty';
+import { getConnectAnswerErrorToast } from '../../utilities/connectRequestErrors';
+import { showToast } from '../../utilities/toasts';
 import permissions from '../../utilities/permissionsOrchestrator';
 import { GROUPS_CAROUSEL_TABS, PEOPLE_CAROUSEL_TABS } from '../../constants';
 
@@ -49,6 +51,8 @@ export interface INotificationsProps extends IStoreProps {
 }
 
 interface INotificationsState {
+    /** Requests whose answer is on its way */
+    answeringNotificationIds: string[];
     isRefreshing: boolean;
 }
 
@@ -76,6 +80,8 @@ class Notifications extends React.Component<
     INotificationsProps,
     INotificationsState
 > {
+    /** Notifications whose answer is on its way, so a second tap does not send another */
+    private pendingConnectionAnswers = new Set<string>();
     private flatListRef: FlatList<any> | null = null;
     private translate: Function;
     private theme = buildStyles();
@@ -86,6 +92,7 @@ class Notifications extends React.Component<
         super(props);
 
         this.state = {
+            answeringNotificationIds: [],
             isRefreshing: false,
         };
 
@@ -110,6 +117,11 @@ class Notifications extends React.Component<
 
     handleConnectionRequestAction = (e: any, notification, isAccepted) => {
         const { user, updateUserConnection } = this.props;
+        if (this.pendingConnectionAnswers.has(notification.id)) {
+            return Promise.resolve();
+        }
+        this.pendingConnectionAnswers.add(notification.id);
+        this.setState({ answeringNotificationIds: [...this.pendingConnectionAnswers] });
         let otherUserId = notification.userConnection.acceptingUserId;
 
         if (otherUserId === user.details.id) {
@@ -122,24 +134,30 @@ class Notifications extends React.Component<
             requestStatus: isAccepted ? UserConnectionTypes.COMPLETE : UserConnectionTypes.DENIED,
         };
 
-        this.onNotificationPress(e, notification, updatedUserConnection, false);
-
-        updateUserConnection({
+        // Shown as answered only once the server has accepted it. Until then the buttons stay.
+        return updateUserConnection({
             connection: {
                 otherUserId,
                 requestStatus: isAccepted ? UserConnectionTypes.COMPLETE : UserConnectionTypes.DENIED,
             },
             user: user.details,
-        });
+        }).then(() => {
+            this.onNotificationPress(e, notification, updatedUserConnection, false);
 
-        // Engagement-anchored soft-ask: a freshly accepted connection is a
-        // strong signal the user wants to stay informed about that person's
-        // activity. No-op if already asked, granted, or blocked.
-        if (isAccepted) {
-            permissions.requestIfAppropriate('notifications', {
-                trigger: 'firstConnectionAccepted',
-            });
-        }
+            // Engagement-anchored soft-ask: a freshly accepted connection is a
+            // strong signal the user wants to stay informed about that person's
+            // activity. No-op if already asked, granted, or blocked.
+            if (isAccepted) {
+                permissions.requestIfAppropriate('notifications', {
+                    trigger: 'firstConnectionAccepted',
+                });
+            }
+        }).catch((error) => {
+            showToast.error(getConnectAnswerErrorToast(error, this.translate));
+        }).finally(() => {
+            this.pendingConnectionAnswers.delete(notification.id);
+            this.setState({ answeringNotificationIds: [...this.pendingConnectionAnswers] });
+        });
     };
 
     onNotificationPress = (event, notification, userConnection?: any, shouldNavigate = true) => {
@@ -369,6 +387,7 @@ class Notifications extends React.Component<
                                 acknowledgeRequest={this.handleConnectionRequestAction}
                                 handlePressAndNavigate={(e) => this.onNotificationPress(e, item, false, true)}
                                 handlePress={(e) => this.onNotificationPress(e, item, false, false)}
+                                isAnswering={this.state.answeringNotificationIds.includes(item.id)}
                                 isUnread={item.isUnread}
                                 notification={item}
                                 translate={this.translate}

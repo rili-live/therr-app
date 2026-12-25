@@ -17,6 +17,8 @@ interface IUpdateUserConnectionData {
     connection: {
         interactionCount?: number;
         isConnectionBroken?: boolean,
+        /** The client already saved this over HTTP. Older clients leave it out and rely on the save here. */
+        isSaved?: boolean,
         otherUserId: string,
         requestStatus?: UserConnectionTypes,
     };
@@ -60,16 +62,30 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
         },
     });
 
+    const {
+        interactionCount, isConnectionBroken, isSaved, otherUserId, requestStatus,
+    } = data.connection;
+
     return restRequest(internalConfig, {
         method: 'put',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseUsersServiceRoute}/users/connections`,
-        data: {
-            interactionCount: data.connection.interactionCount,
-            isConnectionBroken: data.connection.isConnectionBroken,
-            otherUserId: data.connection.otherUserId,
-            requestStatus: data.connection.requestStatus,
+        // Without a change in it, this request only returns the connection as it is now
+        data: isSaved ? { otherUserId } : {
+            interactionCount,
+            isConnectionBroken,
+            otherUserId,
+            requestStatus,
         },
     }, socket, decodedAuthenticationToken).then(({ data: connection }) => {
+        // The event may have waited for a reconnect. Tell nobody about an answer that no longer holds.
+        const isOutdated = isSaved && (
+            !!connection.isConnectionBroken !== !!isConnectionBroken
+            || (requestStatus !== undefined && connection.requestStatus !== requestStatus)
+        );
+        if (isOutdated) {
+            return undefined;
+        }
+
         Promise.all([
             redisSessions.getUserById(connection.requestingUserId),
             redisSessions.getUserById(connection.acceptingUserId),
@@ -133,6 +149,10 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
 
         return connection;
     }).then((connection: any) => {
+        if (!connection) {
+            return undefined;
+        }
+
         // Do not send notification when the connection was denied — or removed. An unconnect
         // PUTs `{ isConnectionBroken: true }` with no `requestStatus`, and Knex omits
         // undefined from the SET clause, so the row comes back still holding its old

@@ -94,4 +94,57 @@ describe('websocket handlers/userConnections updateConnection', () => {
         expect(relayed.to.callCount).to.equal(1);
         expect(dropped.to.callCount).to.equal(0);
     });
+
+    describe('when the client already saved the change over HTTP', () => {
+        const relay = async (connection: any, savedRow: any) => {
+            restRequestStub.callsFake((_config: any, options: any) => Promise.resolve({
+                data: String(options?.url || '').includes('/users/connections') ? savedRow : { id: 'notification-1' },
+            }));
+            (redisSessions.getUserById as sinon.SinonStub).resolves({ socketId: 'other-socket' });
+            const emit = sandbox.spy();
+            const socket: any = { id: 'socket-abc', to: sandbox.stub().returns({ emit }), emit: sandbox.spy() };
+
+            await updateConnection({} as any, socket, {
+                connection: { ...connection, isSaved: true, otherUserId: 'requester-456' },
+                user: { id: 'accepter-789', userName: 'accepter' },
+            }, {});
+            // The live events are sent from a lookup the handler does not wait for
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+            return { emit, socket };
+        };
+
+        it('does not save it again, and still notifies the requester', async () => {
+            await relay({ requestStatus: UserConnectionTypes.COMPLETE }, acceptedRow);
+
+            expect(restRequestStub.firstCall.args[1].data).to.deep.equal({ otherUserId: 'requester-456' });
+            expect(notificationCalls()).to.have.lengthOf(1);
+        });
+
+        it('still tells the other person live that the connection was removed', async () => {
+            const { emit } = await relay({ isConnectionBroken: true }, unconnectedRow);
+
+            expect(emit.callCount).to.equal(1);
+            expect(notificationCalls()).to.have.lengthOf(0);
+        });
+
+        // A disconnected socket holds the event until it reconnects.
+        [
+            { name: 'a removal, after they connected again', connection: { isConnectionBroken: true }, row: acceptedRow },
+            {
+                name: 'an accept, after the other person asked again',
+                connection: { requestStatus: UserConnectionTypes.COMPLETE },
+                row: { ...acceptedRow, requestStatus: UserConnectionTypes.PENDING },
+            },
+            { name: 'an accept, after a removal', connection: { requestStatus: UserConnectionTypes.COMPLETE }, row: unconnectedRow },
+        ].forEach(({ name, connection, row }) => {
+            it(`tells nobody about ${name}`, async () => {
+                const { emit, socket } = await relay(connection, row);
+
+                expect(emit.callCount).to.equal(0);
+                expect(socket.emit.callCount).to.equal(0);
+                expect(notificationCalls()).to.have.lengthOf(0);
+            });
+        });
+    });
 });

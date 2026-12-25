@@ -39,7 +39,7 @@ import { buildStyles as buildLoaderStyles } from '../../styles/loaders';
 import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMenu';
 import { buildStyles as buildUserStyles } from '../../styles/user-content/user-display';
 import translator from '../../utilities/translator';
-import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
+import { getConnectAnswerErrorToast, getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import LottieLoader, { ILottieId } from '../../components/LottieLoader';
 import UserDisplayHeader from './UserDisplayHeader';
@@ -145,6 +145,7 @@ class ViewUser extends React.Component<
     IViewUserProps,
     IViewUserState
 > {
+    private isAcceptingConnection = false;
     private carouselMomentsRef;
     private carouselThoughtsRef;
     private flatListRef: any;
@@ -601,26 +602,35 @@ class ViewUser extends React.Component<
 
     onAcceptConnectionRequest = (selectedUser) => {
         const { updateUserConnection, updateUserInView, user } = this.props;
+        if (this.isAcceptingConnection) {
+            return Promise.resolve();
+        }
+        this.isAcceptingConnection = true;
 
-        updateUserConnection({
+        return updateUserConnection({
             connection: {
                 otherUserId: selectedUser.id,
                 requestStatus: UserConnectionTypes.COMPLETE,
             },
             user: user.details,
-        });
-        updateUserInView({
-            isNotConnected: false,
-            isPendingConnection: false,
-            hasIncomingConnectionRequest: false,
-        });
-        showToast.success({
-            text1: this.translate('alertTitles.connectionAccepted'),
-        });
+        }).then(() => {
+            updateUserInView({
+                isNotConnected: false,
+                isPendingConnection: false,
+                hasIncomingConnectionRequest: false,
+            });
+            showToast.success({
+                text1: this.translate('alertTitles.connectionAccepted'),
+            });
 
-        // Same engagement-anchored soft-ask as accepting from the Notifications list
-        permissions.requestIfAppropriate('notifications', {
-            trigger: 'firstConnectionAccepted',
+            // Same engagement-anchored soft-ask as accepting from the Notifications list
+            permissions.requestIfAppropriate('notifications', {
+                trigger: 'firstConnectionAccepted',
+            });
+        }).catch((error) => {
+            showToast.error(getConnectAnswerErrorToast(error, this.translate));
+        }).finally(() => {
+            this.isAcceptingConnection = false;
         });
     };
 
@@ -699,12 +709,19 @@ class ViewUser extends React.Component<
                     otherUserId: user.userInView?.id,
                 },
                 user: user.details,
+            }).then(() => {
+                showToast.success({
+                    text1: this.translate('alertTitles.connectionRemoved'),
+                });
+                navigation.navigate('Areas');
+            }).catch(() => {
+                showToast.error({
+                    text1: this.translate('alertTitles.backendErrorMessage'),
+                    text2: this.translate('alertMessages.backendErrorMessage'),
+                });
+            }).finally(() => {
+                resetProcessing();
             });
-            showToast.success({
-                text1: this.translate('alertTitles.connectionRemoved'),
-            });
-            resetProcessing();
-            navigation.navigate('Areas');
         } else {
             resetProcessing();
         }
@@ -933,6 +950,7 @@ class ViewUser extends React.Component<
                 }
                 <ConfirmModal
                     isConfirming={isConfirmProcessing}
+                    isDismissable={!isConfirmProcessing}
                     isVisible={!!activeConfirmModal}
                     onCancel={this.onCancelConfirmModal}
                     onConfirm={this.onAcceptConfirmModal}
