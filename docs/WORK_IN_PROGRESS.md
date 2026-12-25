@@ -115,6 +115,12 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
 
+## Private items in search and on public pages (added 2026-12-24)
+
+- [ ] (2026-12-24) After maps-service deploys: in the Therr app, save one moment set to Friends Only and one as a draft, near a city that has a page on therr.com. Signed out, neither shows on that city's page. Signed in as someone who is not a connection, neither shows on the map. Your own map still shows both.
+- [ ] (2026-12-24) After the same deploy: post an event that is not public in a group with a second member. The member sees it on the group page and can open it (it used to answer "not activated"). Signed out, the group page doesn't list it.
+- [ ] (2026-12-24) After the same deploy, wait an hour for the events sitemap to refresh, then check that no private event or draft is listed (`main.events`, `"isPublic" = false OR "isDraft"`). In Search Console, request removal of any event page that was listed but is private.
+
 ## Joining groups (added 2026-12-24)
 
 - [ ] (2026-12-24) After api-gateway deploys: join four groups in a row from Discover in the Therr app. The fourth join succeeds (it used to be refused until the next day). Installed apps get this without an update.
