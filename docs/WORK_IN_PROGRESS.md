@@ -130,7 +130,8 @@ append new items here rather than only printing them once.
 
 ## Renewing a pact on an archived habit (added 2026-12-25, #3739)
 
-- [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, a message about the limit shows and no pact is created.
+- [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, no pact is created: installed builds show a message about the limit, and builds with #3743 open the upgrade screen.
+- [ ] (2026-12-25, #3743) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With a free account that tracks 3 habits and has a pact on a fourth, archived habit: (a) once the pact has ended, tap Renew on the dashboard, on the pact and on the push: each opens the upgrade screen, and closing it leaves you on the dashboard or the pact; (b) tap Start New Cycle on the "pact ends soon" push: after closing the upgrade screen, the pact shows Renew next to Abandon Pact, and it works after archiving another habit; (c) tap Accept on the push of an invite to a new habit: the upgrade screen, then the pact with Accept still there. Repeat (b) with the app closed.
 
 ## First week of a weekly habit (added 2026-12-25)
 
