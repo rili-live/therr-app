@@ -1249,9 +1249,16 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * `handlePossiblePaywall` handles. A client check that could block someone the
      * server would allow is worse than an orphaned goal.
      *
+     * Skipped for a habit the user already tracks: a pact on it takes no slot, and there is no
+     * goal to orphan. The server decides, and answers 402 if the habit was archived meanwhile.
+     *
      * Returns true when the caller may proceed.
      */
     confirmHabitCapacity = async (): Promise<boolean> => {
+        if (this.getExistingHabit()) {
+            return true;
+        }
+
         let eligibility: any;
         try {
             eligibility = await this.props.getUserHabitEligibility();
@@ -1527,8 +1534,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
         const { createPact } = this.props;
         const existingHabit = this.getExistingHabit();
 
-        // The check exists to avoid an orphaned goal, and an existing habit creates none.
-        if (!existingHabit && !(await this.confirmHabitCapacity())) {
+        if (!(await this.confirmHabitCapacity())) {
             return undefined;
         }
 
@@ -1555,9 +1561,10 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
 
             return pact.id;
         } catch (err: any) {
-            // The server counts a habit already tracked against the cap, so someone with a full
-            // free account cannot turn it into a pact. Their own invite link still brings the
-            // friend in, and keeps a first solo habit (#3267), so it beats a paywall here.
+            // The server lets a pact on a tracked habit through the cap, so this is a habit
+            // archived since the wizard opened, or a server older than that rule. Their own invite
+            // link still brings the friend in, and keeps a first solo habit (#3267), so it beats a
+            // paywall here.
             if (existingHabit && readApiError(err).status === 402) {
                 this.onShareLink();
                 return undefined;
@@ -1806,12 +1813,14 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * streaks and journal entries all stay. The upgrade button only shows when
      * the paywall route is registered and this platform can sell something there.
      *
+     * Not shown for a habit the user already tracks, which takes no slot.
+     *
      * This notice does not block anything. The create button still works, and
      * `confirmHabitCapacity` re-checks with a fresh fetch at that point, so a
      * stale cache (say, a habit archived since mount) cannot lock the user out.
      */
     renderHabitLimitNotice = () => {
-        if (!this.isAtHabitCap()) {
+        if (this.getExistingHabit() || !this.isAtHabitCap()) {
             return null;
         }
 
