@@ -1461,7 +1461,8 @@ backend change needed — it refuses to treat Play's own
   "we couldn't share this check-in" toast) and `moderateProofs` failed closed, flagging every
   proof. The manifest now mirrors maps-service. After `stage → main`: (1) share a check-in
   with a photo and confirm a 201 and the post at the top of the author's Feed; (2) check
-  `habits.proofs` rows written after the roll reach `'auto_verified'` rather than `'flagged'`;
+  `habits.proofs` rows written after the roll reach `'auto_verified'`, not `'flagged'` and not a
+  lingering `'pending'` (what a check that cannot run leaves since 2026-12-24);
   (3) decide what to do with the proofs flagged before the fix — they were rejected for lack
   of credentials, not for content, so a one-off re-moderation of
   `verificationStatus = 'flagged' AND "moderationFlags"->>'provider' = 'sightengine'` rows
@@ -3276,8 +3277,8 @@ Two things worth not re-deriving:
   `medias` columns. Without them the containment probe is a sequential scan on every
   nearby-feed render carrying another user's private image.
 
-**Proof images are now moderated.** `utilities/moderateProofs` runs the same
-`checkIsMediaSafeForWork` the moments upload path runs and writes `isSafeForWork` /
+**Proof images are now moderated.** `utilities/moderateProofs` runs the same content check
+the moments upload path runs (`checkMediaSafety`) and writes `isSafeForWork` /
 `verificationStatus` / `moderationFlags` via `ProofsStore.setModerationResult`.
 
 Deliberately **not awaited** by the check-in handler and unable to fail it: the check-in
@@ -3288,9 +3289,10 @@ a gate on check-in.
 
 One asymmetry is load-bearing: `checkIsMediaSafeForWork` fails **closed**, returning false
 when signing or Sightengine throws. That is right for a share gate and wrong for a
-permanent record, so a thrown error is recorded as `pending` — still unverified, still not
-shareable — rather than as `rejected`, which would accuse a user of posting something
-unsafe because a vendor had an outage. Anything that exposes a proof beyond its owner must
+permanent record, so `moderateProofs` reads `checkMediaSafety` instead, and a proof that could
+not be checked stays `pending` — still unverified, still not shareable — rather than `flagged`,
+which would accuse a user of posting something unsafe because a vendor had an outage. (Until
+2026-12-24 the code did record `flagged`.) Nothing checks a `pending` proof again. Anything that exposes a proof beyond its owner must
 therefore read `verificationStatus === 'auto_verified'`, never `isSafeForWork` alone: rows
 sit briefly at their insert defaults (`pending` / `isSafeForWork: true`).
 
