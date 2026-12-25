@@ -1701,6 +1701,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 this.handleRefresh();
             })
             .catch((error: any) => {
+                // Renewing a pact on an archived habit brings the habit back, which takes a
+                // slot: at the free-tier cap that answers 402, like an accept.
+                const paywallParams = getHabitCapPaywallParams(error, 'pact-renew');
+                if (paywallParams) {
+                    this.props.navigation.navigate('UpgradePaywall', paywallParams);
+                    return;
+                }
+
                 // The server re-checks renewability and 409s a stale CTA — most often
                 // because someone else already renewed this pact, leaving a live cycle
                 // on the habit. Its body is localized and names the actual reason, and

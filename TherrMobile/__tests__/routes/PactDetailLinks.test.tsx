@@ -331,6 +331,63 @@ describe('PactDetail accept at the habit cap', () => {
         expect(((Toast.show as any).mock.calls[0][0] as any).type).toBe('error');
     });
 
+    it('routes a renewal refused at the cap to the paywall and stays on the pact (#3743)', async () => {
+        const { instance, navigate, props, setParams } = buildInstance();
+        props.renewPact = jest.fn(() => Promise.reject({ statusCode: 402, error: 'habit-limit-reached', limit: 3 }));
+
+        instance.handleRenew();
+        await flushPromises();
+
+        expect(navigate).toHaveBeenCalledWith('UpgradePaywall', {
+            reason: 'habit-limit-reached',
+            limit: 3,
+            source: 'pact-renew',
+        });
+        expect(setParams).not.toHaveBeenCalled();
+        expect(Toast.show).not.toHaveBeenCalled();
+    });
+
+    describe('renewing before the end, after the push was refused at the cap', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const running = { ...PACT, endDate: new Date(Date.now() + 2 * DAY).toISOString() };
+        const buildScreen = (params: any, pact: any = running) => {
+            const { instance, props } = buildInstance({ pacts: [pact], activePacts: [pact] });
+            props.route.params = { pactId: 'pact-1', ...params };
+            const elements = flattenElements(instance.render());
+            return {
+                canRenew: elements.some((el) => el.props?.onPress === instance.handleRenew),
+                canAbandon: elements.some((el) => el.props?.onPress === instance.handleAbandon),
+                saysFinished: elements.some((el) => `${el.props?.children}`.includes('This pact has finished')),
+            };
+        };
+
+        it('offers Renew next to Abandon, without saying the pact has finished', () => {
+            expect(buildScreen({ renewEarlyPactId: 'pact-1' })).toEqual({ canRenew: true, canAbandon: true, saysFinished: false });
+        });
+
+        it('offers it on no other running pact', () => {
+            expect(buildScreen({}).canRenew).toBe(false);
+            // The params outlive a move to the next cycle, so the id has to match.
+            expect(buildScreen({ renewEarlyPactId: 'pact-0' }).canRenew).toBe(false);
+            expect(buildScreen({ renewEarlyPactId: 'pact-1' }, { ...running, supersededByPactId: 'pact-2' }).canRenew).toBe(false);
+        });
+
+        it('still says so once the pact has ended', () => {
+            expect(buildScreen({}, PACT)).toEqual({ canRenew: true, canAbandon: false, saysFinished: true });
+        });
+    });
+
+    it('still reports any other renewal failure as an error', async () => {
+        const { instance, navigate, props } = buildInstance();
+        props.renewPact = jest.fn(() => Promise.reject({ statusCode: 409, message: 'This pact has already been renewed' }));
+
+        instance.handleRenew();
+        await flushPromises();
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(((Toast.show as any).mock.calls[0][0] as any).text2).toBe('This pact has already been renewed');
+    });
+
     it('re-reads the pact when an accept is refused, so a withdrawn invite stops offering it', async () => {
         const { instance, props } = buildInstance();
         props.acceptPact.mockImplementation(() => Promise.reject({ statusCode: 400, message: 'This pact is not pending' }));
