@@ -90,6 +90,19 @@ describe('HabitGoalsStore', () => {
             expect(queryString).to.match(/"createdByUserId" = 'user-1' and \(/);
         });
 
+        // Joining a challenge, or a pact going on without the user, leaves them tracking a goal
+        // someone else wrote with no active membership to list it by.
+        it('lists a goal the user actively tracks, whoever created it', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.getByUserId('user-1');
+
+            expect(mockConnection.read.query.args[0][0]).to.contain(
+                'or "habits"."habit_goals"."id" in (select "habits"."user_habits"."habitGoalId" from "habits"."user_habits"'
+                + ' where "habits"."user_habits"."userId" = \'user-1\' and "habits"."user_habits"."status" = \'active\')',
+            );
+        });
+
         // A goal whose only pact was declined or abandoned never started, so the
         // pact it once backed must not keep it on the dashboard.
         it('does not list a created goal on the strength of an abandoned pact', async () => {
