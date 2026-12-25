@@ -119,7 +119,7 @@ describe('Pacts handler — share-link seats (#3009)', () => {
             sinon.stub(Store.users, 'findUser').resolves([] as any);
             sinon.stub(Store.userAchievements, 'get').resolves([] as any);
             sinon.stub(Store.pactJoinRequests, 'getAwaitingCapacityByPactAndRequester').resolves(undefined);
-            checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacity').resolves(undefined as any);
+            checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacityForGoal').resolves(undefined as any);
             activate = sinon.stub(pactMembershipModule, 'activatePactMembership').resolves({ id: PACT_ID, status: 'active' } as any);
         });
 

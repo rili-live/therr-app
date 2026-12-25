@@ -18,7 +18,7 @@ import {
     MAX_OPEN_PACT_MEMBERS,
     MAX_PENDING_JOIN_REQUESTS_PER_USER,
 } from '../utilities/openPacts';
-import { checkHabitCapacity, IHabitCapacityDenial } from './helpers/habitCapacity';
+import { checkHabitCapacityForGoal, IHabitCapacityDenial } from './helpers/habitCapacity';
 import { IPactJoinRequestRow } from '../store/PactJoinRequestsStore';
 import { activatePactMembership } from './helpers/pactMembership';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
@@ -193,7 +193,9 @@ const requestToJoinPact: RequestHandler = async (req: any, res: any) => {
         // Joining starts tracking a habit, so the requester needs a free slot — checked now, at the
         // ask, so the paywall meets them here instead of the creator meeting a dead approve button.
         // It is checked again at approval, because the slot can be spent in between.
-        const capacityDenial = await checkHabitCapacity({ userId, brandVariation, locale });
+        const capacityDenial = await checkHabitCapacityForGoal({
+            userId, habitGoalId: pact.habitGoalId, brandVariation, locale,
+        });
         if (capacityDenial) {
             return res.status(402).send(capacityDenial);
         }
@@ -567,7 +569,9 @@ const approveJoinRequest: RequestHandler = async (req: any, res: any) => {
         // Checked against the requester, not the caller: it is their slot the join spends. They had
         // one when they asked; if they have spent it since, the approval is held rather than refused.
         if (!existingMember || existingMember.status !== 'active') {
-            const capacityDenial = await checkHabitCapacity({ userId: requesterUserId, brandVariation, locale });
+            const capacityDenial = await checkHabitCapacityForGoal({
+                userId: requesterUserId, habitGoalId: pact.habitGoalId, brandVariation, locale,
+            });
             if (capacityDenial && existingMember?.status === 'pending') {
                 // The creator already invited them directly. That invite carries a guest seat over
                 // the cap (acceptPact) and never expires with a hold, so holding this request would

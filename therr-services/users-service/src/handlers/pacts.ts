@@ -23,8 +23,8 @@ import {
 } from '../utilities/pactNudgeOutcome';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { resolveUserDisplayName } from '../utilities/notificationNames';
-import { checkHabitCapacity } from './helpers/habitCapacity';
-import { activatePactMembership } from './helpers/pactMembership';
+import { checkHabitCapacityForGoal } from './helpers/habitCapacity';
+import { activatePactMembership, ensureActiveHabitTracking } from './helpers/pactMembership';
 import { claimLinkSeat, getLinkSeatExpiry } from './helpers/pactLinkSeats';
 import { attachMemberStatsToPact, attachPactMemberStats } from './helpers/pactMemberStats';
 import { toPledgeMiss, withPledgeOutcomes } from './helpers/pledgeMisses';
@@ -223,12 +223,15 @@ const createPact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // HABITS free-tier cap — on habits tracked, not pacts created. Checked
+    // HABITS free-tier cap — on habits tracked, not pacts created, so a pact on a
+    // habit the user already tracks is never refused here. Checked
     // before anything is written, because the tracking row this creates would
     // otherwise be counted against its own limit. Returns 402 with paywall
     // metadata so the client can route to the upgrade flow rather than swallow
     // it as a generic error.
-    const capacityDenial = await checkHabitCapacity({ userId, brandVariation, locale });
+    const capacityDenial = await checkHabitCapacityForGoal({
+        userId, habitGoalId, brandVariation, locale,
+    });
     if (capacityDenial) {
         return res.status(402).send(capacityDenial);
     }
@@ -259,8 +262,9 @@ const createPact: RequestHandler = async (req: any, res: any) => {
             // Register the habit against the creator. Creating a pact is one of
             // the ways a habit starts being tracked, so it has to produce a
             // tracking row or the cap would only ever count solo habits and the
-            // dashboard would miss the habit entirely.
-            await Store.userHabits.getOrCreate(userId, habitGoalId);
+            // dashboard would miss the habit entirely. An archived one comes back,
+            // into the slot checked for above.
+            await ensureActiveHabitTracking(userId, habitGoalId);
 
             recordFunnelMetric(MetricNames.FUNNEL_PACT_CREATED, userId, {
                 brandVariation: brandVariation || '',
@@ -440,7 +444,9 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
 
     // Same free-tier habit cap as createPact. Checked before the write so the
     // tracking row created below is not counted against its own limit.
-    const capacityDenial = await checkHabitCapacity({ userId, brandVariation, locale });
+    const capacityDenial = await checkHabitCapacityForGoal({
+        userId, habitGoalId, brandVariation, locale,
+    });
     if (capacityDenial) {
         return res.status(402).send(capacityDenial);
     }
@@ -473,7 +479,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
             // Register the habit against the creator — see createPact. Invitees
             // get their own tracking row when they accept, not now: a pending
             // invite must not consume the invitee's habit slot.
-            await Store.userHabits.getOrCreate(userId, habitGoalId);
+            await ensureActiveHabitTracking(userId, habitGoalId);
 
             recordFunnelMetric(MetricNames.FUNNEL_PACT_CREATED, userId, {
                 brandVariation: brandVariation || '',
@@ -776,8 +782,8 @@ const acceptPact: RequestHandler = async (req: any, res: any) => {
     // gated the same way here. This is where that 402 reaches them.
     const heldJoinRequest = await Store.pactJoinRequests.getAwaitingCapacityByPactAndRequester(id, userId)
         .catch(() => undefined);
-    const capacityDenial = await checkHabitCapacity({
-        userId, brandVariation, locale, guestSeat: !heldJoinRequest,
+    const capacityDenial = await checkHabitCapacityForGoal({
+        userId, habitGoalId: pact.habitGoalId, brandVariation, locale, guestSeat: !heldJoinRequest,
     });
     if (capacityDenial) {
         // `joinRequestHeld` lets the paywall attribute this one to the held approval.

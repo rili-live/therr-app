@@ -771,7 +771,7 @@ export default class UserHabitsStore {
      * Bring an archived habit back to `active`, addressed by (userId, habitGoalId)
      * rather than by row id.
      *
-     * The one caller is pact acceptance: a user who archived a habit while its
+     * Used when someone creates or joins a pact (`ensureActiveHabitTracking`). A user who archived a habit while its
      * invite sat unanswered — to stop the reminders for something they were
      * waiting on — should have it come back the moment a partner actually joins.
      * `getOrCreate` deliberately will *not* do this (an archived row must survive
