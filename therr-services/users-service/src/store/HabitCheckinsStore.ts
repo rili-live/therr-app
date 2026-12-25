@@ -1,6 +1,13 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
-import { HABIT_CHECKINS_TABLE_NAME, HABIT_GOALS_TABLE_NAME, PACT_MEMBERS_TABLE_NAME } from './tableNames';
+import {
+    HABIT_CHECKINS_TABLE_NAME,
+    HABIT_GOALS_TABLE_NAME,
+    PACT_MEMBERS_TABLE_NAME,
+    STREAKS_TABLE_NAME,
+    STREAK_HISTORY_TABLE_NAME,
+} from './tableNames';
+import { STREAK_FREEZE_EARNED_EVENT, STREAK_UNDONE_EVENT } from './StreaksStore';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -850,14 +857,100 @@ export default class HabitCheckinsStore {
         });
     }
 
-    delete(id: string, userId: string) {
-        const queryString = knexBuilder
-            .where({ id, userId })
-            .delete()
-            .into(HABIT_CHECKINS_TABLE_NAME)
-            .returning('*')
-            .toString();
+    /**
+     * Delete a check-in and put its habit's streak back to what it was before.
+     *
+     * One transaction, so a second check-in for the same day waits on the deleted row and then
+     * reads the restored streak. The streak moves back only while it still stands where this
+     * check-in left it. Anything that moved it since (a later day's check-in, a Streak Shield
+     * repair) wins, and the check-in is deleted on its own.
+     *
+     * The events the check-in wrote go with it, because a `missed` event left behind would offer a
+     * repair for a break that no longer happened. One `undone` event takes their place.
+     */
+    async undo(id: string, userId: string) {
+        const client = await this.db.write.connect();
+        let releaseError: Error | undefined;
+        try {
+            await client.query('BEGIN');
+            const locked = await client.query(knexBuilder
+                .select('id')
+                .from(HABIT_CHECKINS_TABLE_NAME)
+                .where({ id, userId })
+                .forUpdate()
+                .toString());
+            if (!locked.rows.length) {
+                await client.query('ROLLBACK');
+                return undefined;
+            }
 
-        return this.db.write.query(queryString).then((response) => normalizeCheckinRow(response.rows[0]));
+            // Before the delete: the foreign key clears `checkinId` on these rows with it.
+            const restored = await client.query(`
+                WITH credit AS (
+                    SELECT h.*, h."metadata"->'undo' AS undo
+                    FROM ${STREAK_HISTORY_TABLE_NAME} h
+                    WHERE h."checkinId" = $1 AND h."eventType" = 'completed'
+                        AND h."metadata"->'undo' IS NOT NULL
+                    ORDER BY h."createdAt" DESC
+                    LIMIT 1
+                )
+                UPDATE ${STREAKS_TABLE_NAME} s
+                SET "currentStreak" = (c.undo->>'currentStreak')::int,
+                    "currentStreakStartDate" = (c.undo->>'currentStreakStartDate')::date,
+                    "lastCompletedDate" = (c.undo->>'lastCompletedDate')::date,
+                    "longestStreak" = (c.undo->>'longestStreak')::int,
+                    "longestStreakStartDate" = (c.undo->>'longestStreakStartDate')::date,
+                    "longestStreakEndDate" = (c.undo->>'longestStreakEndDate')::date,
+                    "graceDaysUsed" = GREATEST(0, COALESCE(s."graceDaysUsed", 0) - (c.undo->>'graceDaysUsedChange')::int),
+                    "gracePeriodDays" = GREATEST(0, COALESCE(s."gracePeriodDays", 0) - (
+                        SELECT count(*)::int FROM ${STREAK_HISTORY_TABLE_NAME} f
+                        WHERE f."checkinId" = $1 AND f."eventType" = '${STREAK_FREEZE_EARNED_EVENT}'
+                    )),
+                    "updatedAt" = now()
+                FROM credit c
+                WHERE s.id = c."streakId"
+                    AND s."currentStreak" = c."streakAfter"
+                    AND s."lastCompletedDate" = c."eventDate"
+                RETURNING s.id, s."currentStreak", c."eventDate"::text AS "eventDate", c."streakAfter" AS "paidStreak"
+            `, [id]);
+
+            const [streak] = restored.rows;
+            if (streak) {
+                await client.query(knexBuilder
+                    .from(STREAK_HISTORY_TABLE_NAME)
+                    .where({ checkinId: id })
+                    .delete()
+                    .toString());
+                await client.query(knexBuilder
+                    .insert({
+                        streakId: streak.id,
+                        userId,
+                        eventType: STREAK_UNDONE_EVENT,
+                        eventDate: streak.eventDate,
+                        streakBefore: streak.currentStreak,
+                        streakAfter: streak.currentStreak,
+                        metadata: JSON.stringify({ paidStreak: streak.paidStreak }),
+                    })
+                    .into(STREAK_HISTORY_TABLE_NAME)
+                    .toString());
+            }
+
+            const deleted = await client.query(knexBuilder
+                .from(HABIT_CHECKINS_TABLE_NAME)
+                .where({ id, userId })
+                .delete()
+                .returning('*')
+                .toString());
+            await client.query('COMMIT');
+            return normalizeCheckinRow(deleted.rows[0]);
+        } catch (err: any) {
+            await client.query('ROLLBACK').catch((rollbackErr: Error) => {
+                // The connection is unusable; hand it to `release` so the pool drops it.
+                releaseError = rollbackErr;
+            });
+            throw err;
+        } finally {
+            client.release(releaseError);
+        }
     }
 }

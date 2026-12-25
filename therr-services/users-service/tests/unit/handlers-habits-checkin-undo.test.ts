@@ -4,10 +4,10 @@ import Store from '../../src/store';
 import { CHECKIN_UNDO_WINDOW_MS, deleteCheckin, isPastUndoWindow } from '../../src/handlers/habitCheckins';
 
 /**
- * Undo of a check-in (#3458). XP, leaderboard points and the streak-credit claim are keyed to the
- * check-in row and are not reversed on delete, so the server only lets a completed check-in be
- * deleted within a short window after it was completed. That keeps undo for a mis-tap and bounds
- * the check-in → undo → check-in leak.
+ * Undo of a check-in (#3458). The habit's streak goes back, but XP and leaderboard points
+ * stay paid, so the server only lets a completed check-in be deleted within a short window after
+ * it was completed. What happens to the streak is covered on a real database in
+ * tests/integration/checkinUndo.integration.test.ts.
  */
 
 const OWNER = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -38,7 +38,7 @@ describe('deleteCheckin — undo window', () => {
     beforeEach(() => {
         getById = sinon.stub(Store.habitCheckins, 'getById');
         // No localDate on the deleted row, so the daily-streak re-open is not exercised here.
-        del = sinon.stub(Store.habitCheckins, 'delete').resolves({ id: CHECKIN_ID } as any);
+        del = sinon.stub(Store.habitCheckins, 'undo').resolves({ id: CHECKIN_ID } as any);
     });
 
     afterEach(() => {

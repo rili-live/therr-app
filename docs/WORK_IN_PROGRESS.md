@@ -119,6 +119,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) After users-service and websocket-service deploy, with two accounts in the same app: open the notification list on both, send a request from A and accept it on B. "… accepted your connection request" appears on A without a refresh, once, in A's language.
 
+## Undoing a check-in (added 2026-12-25, rest in #3732)
+
+- [ ] (2026-12-25) After users-service deploys, in Friends with Habits on a phone: check in on a habit with a streak, tap Undo under Done, and the habit's streak goes back down by one. Check in again: the habit's streak and the daily streak both count today, and no second milestone push arrives.
+
 ## Names on challenge pages (added 2026-12-25)
 
 - [ ] (2026-12-25) After users-service and client-web deploy: make a test account's profile private, join a challenge with it, and open the challenge link in a private browser window. The board shows its username and not its first name, and `/c/<token>/card.png` shows the board, not the generic brand picture. A card already cached can stay old for about an hour, and one already unfurled in a chat app stays as it was.
