@@ -34,7 +34,7 @@ import {
 } from './helpers/user';
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
-import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import { activatePactMembership } from './helpers/pactMembership';
 import { issueUserSession } from './auth';
 import {
     asUsernameReferralCode,
@@ -365,44 +365,16 @@ const createUser: RequestHandler = (req: any, res: any) => {
                                 await Store.pactMembers.rebindUserId(member.id, user.id);
                             }
                             const pact = await Store.pacts.getById(member.pactId);
-                            // Only flip pact → active on the first acceptance.
-                            // For an already-active group pact this would reset
-                            // startDate/endDate; for completed/abandoned pacts
-                            // it would resurrect them.
-                            if (pact && pact.status === 'pending') {
-                                await Store.pacts.activate(member.pactId);
-                                await Store.pactMembers.activate(member.pactId, pact.creatorUserId);
-                            }
+                            // A completed or abandoned pact must not be resurrected.
                             if (pact && (pact.status === 'pending' || pact.status === 'active')) {
-                                await Store.pactMembers.activate(member.pactId, user.id);
+                                // Same effects as accepting in the app: member rows, streaks,
+                                // tracked habit and connection, for the creator too when this
+                                // is the first person to join.
+                                await activatePactMembership(pact, user.id);
 
                                 recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_ACCEPTED, user.id, {
                                     brandVariation: brandVariation || '',
                                     via: 'signup-claim',
-                                });
-
-                                // Mirror acceptPact's post-activation effects — without
-                                // these, a signup-time redemption left the pact with no
-                                // streak rows (check-ins would start from a broken state)
-                                // and the inviter never learned their invitee joined.
-                                const streakPromises: Promise<any>[] = [
-                                    Store.streaks.getOrCreate(user.id, pact.habitGoalId, member.pactId),
-                                ];
-                                if (pact.status === 'pending') {
-                                    streakPromises.push(Store.streaks.getOrCreate(pact.creatorUserId, pact.habitGoalId, member.pactId));
-                                }
-                                await Promise.all(streakPromises);
-
-                                // Invited-user-is-connected-to-inviter contract: the
-                                // pact creator and the newly registered invitee become
-                                // connections immediately.
-                                ensureCompletedUserConnection(pact.creatorUserId, user.id).catch((connErr) => {
-                                    logSpan({
-                                        level: 'error',
-                                        messageOrigin: 'API_SERVER',
-                                        messages: ['Failed to connect pact creator and claimed invitee on signup'],
-                                        traceArgs: { 'error.message': connErr?.message, pactId: member.pactId },
-                                    });
                                 });
 
                                 // Re-engage the inviter: their friend just joined and
