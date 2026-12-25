@@ -69,6 +69,7 @@ jest.mock('react-native-permissions', () => ({
 
 // Imported after the mocks above deliberately — the screen pulls in a chain of
 // native modules at import time.
+import { Freeze } from 'react-freeze';
 import { HabitsDashboard } from '../../main/routes/Habits/Dashboard';
 
 const handleRefresh = jest.fn();
@@ -166,5 +167,46 @@ describe('habits dashboard loads', () => {
 
         act(() => { navigationRef.goBack(); });
         expect(handleRefresh).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('habits dashboard frozen behind two other screens', () => {
+    /** The real refresh, without the screen's rendering or the loads around it. */
+    class DashboardRefresh extends HabitsDashboard {
+        constructor(props: any) {
+            super(props);
+            ['syncQueuedCheckins', 'loadStreakRepairOffer', 'loadOpenPactsSupport', 'fetchWeeklyRank', 'fetchUpgradeOffers']
+                .forEach((name) => { (this as any)[name] = jest.fn(); });
+        }
+
+        render() {
+            return null;
+        }
+    }
+
+    it('stops its refresh spinner after coming back', async () => {
+        const load = () => Promise.resolve();
+        const props: any = {
+            navigation: { setOptions: jest.fn(), addListener: () => () => undefined, isFocused: () => true },
+            route: { params: {} },
+            user: { settings: { locale: 'en-us' }, details: { id: 'user-1', createdAt: '2026-01-01' } },
+            habits: {},
+            getUserGoals: load,
+            getTodayCheckins: load,
+            getActiveStreaks: load,
+            getActivePacts: load,
+            getUserPacts: load,
+            getPendingInvites: load,
+            getUserHabitEligibility: load,
+            getUserHabits: load,
+        };
+        const screen = (isFrozen: boolean) => <Freeze freeze={isFrozen}><DashboardRefresh {...props} /></Freeze>;
+        let tree: any;
+        await act(async () => { tree = renderer.create(screen(false)); });
+        await act(async () => { tree.update(screen(true)); });
+        await act(async () => { tree.update(screen(false)); });
+
+        expect(tree.root.findByType(DashboardRefresh).instance.state.isRefreshing).toBe(false);
+        await act(async () => { tree.unmount(); });
     });
 });

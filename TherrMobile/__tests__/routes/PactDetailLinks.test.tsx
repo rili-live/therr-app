@@ -288,6 +288,24 @@ describe('PactDetail navigation links', () => {
             expect(props.navigation.goBack).not.toHaveBeenCalled();
         });
 
+        it('still closes after abandoning a pact that was frozen behind other screens', async () => {
+            const { instance, props } = buildInstance();
+            props.navigation.goBack = jest.fn();
+            props.abandonPact = jest.fn(() => Promise.resolve({}));
+            instance.handleRefresh = jest.fn() as any;
+            // Freezing and thawing unmounts and mounts the same instance
+            instance.componentDidMount();
+            instance.componentWillUnmount();
+            instance.componentDidMount();
+
+            instance.state = { ...instance.state, confirmAction: 'abandon' };
+            await instance.handleConfirmAction();
+            await new Promise<void>((resolve) => { setImmediate(resolve); });
+
+            expect(props.navigation.goBack).toHaveBeenCalledTimes(1);
+            instance.componentWillUnmount();
+        });
+
         it('reloads when a push about the pact already on screen is tapped, and on nothing else', () => {
             const { instance, props } = buildInstance();
 

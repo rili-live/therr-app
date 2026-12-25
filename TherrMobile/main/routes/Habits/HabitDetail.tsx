@@ -226,6 +226,8 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     }
 
     componentDidMount = () => {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
         const habitGoal = this.getHabitGoal();
         this.props.navigation.setOptions({
             title: habitGoal?.name || this.translate('pages.habits.detailTitle'),
