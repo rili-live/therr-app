@@ -115,6 +115,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
 
+## Live connection notifications (added 2026-12-25, #3724)
+
+- [ ] (2026-12-25) After users-service and websocket-service deploy, with two accounts in the same app: open the notification list on both, send a request from A and accept it on B. "… accepted your connection request" appears on A without a refresh, once, in A's language.
+
 ## Connection requests between people who already have a row (added 2026-12-25, #3715)
 
 - [ ] (2026-12-25) **Right after users-service deploys, repair pending requests stored backwards.** Before this change, a request to someone whose own contact sync had suggested you kept the suggestion's direction. The person who was asked can no longer accept such a row, because only `acceptingUserId` may accept. Count them on `main` in the users database first, then swap `requestingUserId` and `acceptingUserId` on exactly those rows:
@@ -2954,7 +2958,7 @@ paid campaign — whichever comes first.
 ### 2.3 Direct-message engagement loop
 
 Whether a DM recipient is online is now decided by the server, not by the socket id in the
-sender's payload (`getRecipientSockets` in `websocket-service/src/handlers/messages.ts`).
+sender's payload (`getRecipientSockets` in `websocket-service/src/utilities/getRecipientSockets.ts`).
 
 - `therr-services/websocket-service/src/handlers/messages.ts` (`sendDirectMessage`,
   `sendForumMessage`) — RSERV-36: Emit error message to user. The clients clear the input on send

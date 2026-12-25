@@ -7,6 +7,7 @@ import {
 import redisSessions from '../store/redisSessions';
 import globalConfig from '../../../../global-config';
 import restRequest from '../utilities/restRequest';
+import getRecipientSockets, { getBrand } from '../utilities/getRecipientSockets';
 
 interface ICreateUserConnectionData {
     connection: any;
@@ -52,7 +53,6 @@ const createConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
 };
 
 const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Socket, data: IUpdateUserConnectionData, decodedAuthenticationToken: any) => {
-    let requestingSocketId;
     logSpan({
         level: 'info',
         messageOrigin: 'SOCKET_IO_LOGS',
@@ -173,19 +173,24 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
                         userId: connection.acceptingUserId,
                         firstName: data.user?.firstName,
                         lastName: data.user?.lastName,
+                        // Shown when the person has no first or last name
+                        userName: decodedAuthenticationToken?.userName || data.user?.userName,
                     },
                 },
-            }, socket, decodedAuthenticationToken).then(({ data: notification }) => {
+            }, socket, decodedAuthenticationToken).then(async ({ data: notification }) => {
                 // users-service creates no row when a test account would notify a real user (#3073), and
                 // answers with an empty message. Relaying that would show a blank notification.
                 if (!notification?.id) {
                     return notification;
                 }
 
-                socket.to(requestingSocketId).emit(SOCKET_MIDDLEWARE_ACTION, { // To user who sent request
+                // To the user who sent the request. The row belongs to this brand, so an app of another
+                // brand must not show it: it would be gone after a refresh.
+                const requesterSockets = await getRecipientSockets(socket, connection.requestingUserId, getBrand(internalConfig));
+                requesterSockets.forEach((requesterSocket) => requesterSocket.emit(SOCKET_MIDDLEWARE_ACTION, {
                     type: SocketServerActionTypes.NOTIFICATION_CREATED,
                     data: notification,
-                });
+                }));
 
                 return notification;
             });
