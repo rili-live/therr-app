@@ -1408,7 +1408,7 @@ const deleteUser = (req, res) => {
         });
     }
 
-    return Store.users.deleteUsers({ id: req.params.id })
+    return Store.users.deleteAccount(req.params.id)
         .then(([deletedUser]) => {
             // Their other devices would otherwise go on receiving live messages (#3684)
             publishUserDeleted({ userId });

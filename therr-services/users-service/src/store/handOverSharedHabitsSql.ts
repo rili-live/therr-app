@@ -1,0 +1,128 @@
+/**
+ * Run before a person's `main.users` row is deleted, in the same transaction and in this order
+ * (UsersStore.deleteAccount). Every statement takes the user id as $1.
+ *
+ * `habit_goals.createdByUserId`, `pacts.creatorUserId` and `challenges.creatorUserId` are ON DELETE
+ * CASCADE, and everything anyone does on a habit hangs off the goal row. Whoever started a shared
+ * habit owns that row, so deleting their account used to delete their partners' check-ins, streaks,
+ * proofs and pacts too. One person's deletion must not remove what others made (decided on #3603
+ * and #3625), so whatever somebody else still takes part in goes to one of them first. What only
+ * the deleted person used is left alone and goes with the account.
+ */
+
+/**
+ * Locks the rows about to change hands, so nobody can start using a habit between the handover and
+ * the delete: a check-in or a new member takes a key-share lock on the parent row, and accepting an
+ * invite updates a member row. Pacts come before habits because a check-in locks them in that order,
+ * and the opposite order here could deadlock with one. A first streak or proof locks them the other
+ * way round, which is rarer: `deleteAccount` tries again after a deadlock.
+ */
+export const LOCK_OWNED_HABITS_SQL = [
+    'SELECT id FROM main.users WHERE id = $1 FOR UPDATE',
+    'SELECT id FROM habits.pacts WHERE "creatorUserId" = $1 ORDER BY id FOR UPDATE',
+    'SELECT id FROM habits.pact_members WHERE "pactId" IN (SELECT id FROM habits.pacts WHERE "creatorUserId" = $1) ORDER BY id FOR UPDATE',
+    'SELECT id FROM habits.challenges WHERE "creatorUserId" = $1 ORDER BY id FOR UPDATE',
+    'SELECT id FROM habits.habit_goals WHERE "createdByUserId" = $1 ORDER BY id FOR UPDATE',
+];
+
+/**
+ * Keeps a new host from being rewarded for people they did not bring in (ReferralRewardsStore).
+ * Runs before the handover and marks everything the person started: what nobody takes over is
+ * deleted moments later. Apart from the handover because new pods run before the migration that
+ * adds the column, and deleting an account must work in between.
+ */
+export const MARK_HANDED_OVER_SQL = [
+    'UPDATE habits.pacts SET "handedOverAt" = NOW() WHERE "creatorUserId" = $1',
+    'UPDATE habits.challenges SET "handedOverAt" = NOW() WHERE "creatorUserId" = $1',
+];
+
+/**
+ * To the longest-standing other member who is still in it, a deactivated account last. An invite nobody accepted is not a
+ * member, so a pact still waiting for its first partner is deleted. The columns that are written
+ * from the creator's side follow the change: the host cannot also be the legacy 1:1 partner, and
+ * "abandoned by the creator" becomes "abandoned by the partner".
+ */
+export const HAND_OVER_PACTS_SQL = `
+WITH hosts AS (
+    SELECT DISTINCT ON (pm."pactId") pm."pactId", pm."userId"
+    FROM habits.pact_members AS pm
+    INNER JOIN habits.pacts AS p ON p.id = pm."pactId"
+    INNER JOIN main.users AS u ON u.id = pm."userId"
+    WHERE p."creatorUserId" = $1
+        AND pm."userId" <> $1
+        AND pm.status IN ('active', 'completed')
+    ORDER BY pm."pactId", COALESCE(u."settingsIsAccountSoftDeleted", false), pm."joinedAt" ASC NULLS LAST, pm."createdAt" ASC, pm.id
+),
+promoted AS (
+    UPDATE habits.pact_members AS pm
+    SET role = 'creator', "updatedAt" = NOW()
+    FROM hosts
+    WHERE pm."pactId" = hosts."pactId" AND pm."userId" = hosts."userId"
+)
+UPDATE habits.pacts AS p
+SET "creatorUserId" = hosts."userId",
+    "partnerUserId" = CASE WHEN p."partnerUserId" = hosts."userId" THEN NULL ELSE p."partnerUserId" END,
+    "creatorCompletionRate" = CASE WHEN p."partnerUserId" = hosts."userId" THEN p."partnerCompletionRate" END,
+    "partnerCompletionRate" = CASE WHEN p."partnerUserId" = hosts."userId" THEN NULL ELSE p."partnerCompletionRate" END,
+    "endReason" = CASE WHEN p."endReason" = 'abandoned_creator' THEN 'abandoned_partner' ELSE p."endReason" END,
+    "updatedAt" = NOW()
+FROM hosts
+WHERE p.id = hosts."pactId"
+`;
+
+/**
+ * To the longest-standing other member, a deactivated account last.
+ */
+export const HAND_OVER_CHALLENGES_SQL = `
+WITH hosts AS (
+    SELECT DISTINCT ON (cm."challengeId") cm."challengeId", cm."userId"
+    FROM habits.challenge_members AS cm
+    INNER JOIN habits.challenges AS c ON c.id = cm."challengeId"
+    INNER JOIN main.users AS u ON u.id = cm."userId"
+    WHERE c."creatorUserId" = $1
+        AND cm."userId" <> $1
+        AND cm.status = 'active'
+    ORDER BY cm."challengeId", COALESCE(u."settingsIsAccountSoftDeleted", false), cm."joinedAt" ASC, cm.id
+)
+UPDATE habits.challenges AS c
+SET "creatorUserId" = hosts."userId", "updatedAt" = NOW()
+FROM hosts
+WHERE c.id = hosts."challengeId"
+`;
+
+/**
+ * To whoever has tracked the habit longest, people who still track it first. The two fallbacks
+ * cover rows that would be lost with the goal although their owner has no tracking row. Runs after
+ * the pacts, so a pact that was just handed over counts as somebody else's.
+ */
+export const HAND_OVER_GOALS_SQL = `
+WITH owners AS (
+    SELECT g.id, COALESCE(
+        (
+            SELECT uh."userId" FROM habits.user_habits AS uh
+            INNER JOIN main.users AS u ON u.id = uh."userId"
+            WHERE uh."habitGoalId" = g.id AND uh."userId" <> $1
+            ORDER BY COALESCE(u."settingsIsAccountSoftDeleted", false), (uh.status = 'active') DESC, uh."startedAt" ASC, uh.id
+            LIMIT 1
+        ),
+        (
+            SELECT ch."userId" FROM habits.habit_checkins AS ch
+            WHERE ch."habitGoalId" = g.id AND ch."userId" <> $1
+            ORDER BY ch."createdAt" ASC, ch.id
+            LIMIT 1
+        ),
+        (
+            SELECT p."creatorUserId" FROM habits.pacts AS p
+            WHERE p."habitGoalId" = g.id AND p."creatorUserId" <> $1
+            ORDER BY p."createdAt" ASC, p.id
+            LIMIT 1
+        )
+    ) AS "userId"
+    FROM habits.habit_goals AS g
+    WHERE g."createdByUserId" = $1
+)
+UPDATE habits.habit_goals AS g
+SET "createdByUserId" = owners."userId", "updatedAt" = NOW()
+FROM owners
+WHERE g.id = owners.id AND owners."userId" IS NOT NULL
+`;

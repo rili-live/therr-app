@@ -252,25 +252,6 @@ const updateHabitGoal: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:HABIT_GOALS_ROUTES:ERROR' }));
 };
 
-// DELETE
-const deleteHabitGoal: RequestHandler = async (req: any, res: any) => {
-    const { locale, userId } = parseHeaders(req.headers);
-    const { id } = req.params;
-
-    return Store.habitGoals.delete(id, userId)
-        .then((deleted) => {
-            if (!deleted) {
-                return handleHttpError({
-                    res,
-                    message: translate(locale, 'errorMessages.habitGoals.cannotDelete'),
-                    statusCode: 403,
-                });
-            }
-            return res.status(200).send({ deleted: true });
-        })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:HABIT_GOALS_ROUTES:ERROR' }));
-};
-
 export {
     createHabitGoal,
     getHabitGoal,
@@ -279,5 +260,4 @@ export {
     getPublicGoals,
     searchHabitGoals,
     updateHabitGoal,
-    deleteHabitGoal,
 };

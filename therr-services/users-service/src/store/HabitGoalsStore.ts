@@ -311,16 +311,4 @@ export default class HabitGoalsStore {
 
         return this.db.write.query(queryString).then((response) => normalizeGoalRow(response.rows[0]));
     }
-
-    delete(id: string, userId: string) {
-        // Only allow deletion by creator and if not a system template
-        const queryString = knexBuilder
-            .where({ id, createdByUserId: userId, isTemplate: false })
-            .delete()
-            .into(HABIT_GOALS_TABLE_NAME)
-            .returning('*')
-            .toString();
-
-        return this.db.write.query(queryString).then((response) => normalizeGoalRow(response.rows[0]));
-    }
 }

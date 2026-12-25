@@ -247,7 +247,7 @@ describe('deleteUserMedia', () => {
 
         // Until the person's own content is gone, all of their photos still count as in use.
         it('deletes media only after every service has deleted its rows', async () => {
-            sinon.stub(Store.users, 'deleteUsers').resolves([{ id: USER_ID }]);
+            sinon.stub(Store.users, 'deleteAccount').resolves([{ id: USER_ID }]);
             sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
             const eraseThoughts = sinon.stub(Store.thoughts, 'eraseByUserId').resolves({ blanked: 0, deleted: 1 });
@@ -272,7 +272,7 @@ describe('deleteUserMedia', () => {
 
         // A thought that could not be erased would be left pointing at a missing image.
         it('keeps the media when the thoughts could not be erased', async () => {
-            sinon.stub(Store.users, 'deleteUsers').resolves([{ id: USER_ID }]);
+            sinon.stub(Store.users, 'deleteAccount').resolves([{ id: USER_ID }]);
             sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.thoughts, 'eraseByUserId').rejects(new Error('timeout'));

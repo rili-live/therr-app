@@ -728,6 +728,7 @@ export default class PactsStore {
             .update({
                 creatorUserId: toUserId,
                 partnerUserId: knexBuilder.raw('CASE WHEN "partnerUserId" = ? THEN NULL ELSE "partnerUserId" END', [toUserId]),
+                handedOverAt: new Date(), // keeps them from being rewarded for the former host's invitees
                 updatedAt: new Date(),
             })
             .into(PACTS_TABLE_NAME)
