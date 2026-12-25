@@ -1,4 +1,5 @@
 import { RequestHandler } from 'express';
+import { Notifications } from 'therr-js-utilities/constants';
 import { getBrandContext, getSearchQueryArgs, parseHeaders } from 'therr-js-utilities/http';
 import handleHttpError from '../utilities/handleHttpError';
 import Store from '../store';
@@ -7,6 +8,28 @@ import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
 import TherrEventEmitter from '../api/TherrEventEmitter';
 import { DISTRIBUTOR_MIN_SECONDS_BETWEEN_RUNS } from '../utilities/distributorGate';
 // import * as globalConfig from '../../../../global-config';
+
+const CONNECTION_MESSAGE_KEYS: string[] = [
+    Notifications.MessageKeys.CONNECTION_REQUEST_ACCEPTED,
+    Notifications.MessageKeys.CONNECTION_REQUEST_RECEIVED,
+];
+
+// Params are stored as they came, so one that is not text must not fail the whole list
+const toName = (value: any): string => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * First and last names are optional, and the translator prints a missing one as "null" or leaves the
+ * placeholder in. Falls back to the username, then to "Someone".
+ */
+const withConnectionName = (params: any, locale: string) => {
+    const firstName = toName(params?.firstName);
+    const lastName = toName(params?.lastName);
+    if (firstName || lastName) {
+        return { ...params, firstName, lastName };
+    }
+
+    return { ...params, firstName: toName(params?.userName) || translate(locale, 'notifications.unknownSender'), lastName: '' };
+};
 
 export const translateNotification = (notification?: {
     messageLocaleKey: string;
@@ -33,13 +56,37 @@ export const translateNotification = (notification?: {
     }
     // A row can be stored with an empty sender name (an account with no username), which rendered
     // " asked to join your pact". Only the copy gets the fallback; the returned params stay as stored.
-    const copyParams = messageParams && typeof messageParams === 'object' && !messageParams.fromUserName?.trim()
+    const copyParams = messageParams && typeof messageParams === 'object' && !toName(messageParams.fromUserName)
         ? { ...messageParams, fromUserName: translate(locale, 'notifications.unknownSender') }
         : messageParams;
+    if (CONNECTION_MESSAGE_KEYS.includes(notification.messageLocaleKey)) {
+        return {
+            ...notification,
+            message: translate(locale, notification.messageLocaleKey, withConnectionName(copyParams, locale))
+                // The space beside a name that is missing
+                .replace(/ {2,}/g, ' ')
+                .trim(),
+        };
+    }
     return {
         ...notification,
         message: translate(locale, notification.messageLocaleKey, copyParams),
     };
+};
+
+/**
+ * The websocket-service shows this response to the recipient as it is, so the message is written in
+ * their language, not in that of the person whose action caused it.
+ */
+const getRecipientLocale = (recipientId: string, callerId: string, callerLocale: string): Promise<string> => {
+    if (!recipientId || recipientId === callerId) {
+        return Promise.resolve(callerLocale);
+    }
+
+    return Store.users.findUser({ id: recipientId }, ['settingsLocale'])
+        .then(([recipient]) => recipient?.settingsLocale || callerLocale)
+        // The notification is already saved, and its text is translated again on every read
+        .catch(() => callerLocale);
 };
 
 // CREATE
@@ -70,7 +117,13 @@ const createNotification = (req, res) => {
         shouldSendPushNotification: false,
         shouldSendEmail: false,
     })
-        .then((notification) => res.status(202).send(translateNotification(notification, locale)))
+        .then(async (notification) => {
+            const recipientLocale = notification
+                ? await getRecipientLocale(req.body.userId, userId, locale)
+                : locale;
+
+            return res.status(202).send(translateNotification(notification, recipientLocale));
+        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:NOTIFICATIONS_ROUTES:ERROR' }));
 };
 

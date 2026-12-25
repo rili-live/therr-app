@@ -2,7 +2,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { Notifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
-import { translateNotification } from '../../src/handlers/notifications';
+import { createNotification, translateNotification } from '../../src/handlers/notifications';
 
 describe('Notifications Handler', () => {
     afterEach(() => {
@@ -63,6 +63,56 @@ describe('Notifications Handler', () => {
             expect(result[0].messageParams.firstName).to.equal('John');
             expect(result[0].messageParams.lastName).to.equal('Doe');
             createStub.restore();
+        });
+    });
+
+    // The websocket-service relays this response to the recipient as it is
+    describe('createNotification response', () => {
+        const create = async (recipientLookup: any, headers: any = {}) => {
+            sinon.stub(Store.notifications, 'createNotification').callsFake((_brand: any, params: any) => Promise.resolve([{ id: 'n-1', ...params }]));
+            const findUser = sinon.stub(Store.users, 'findUser').callsFake(() => recipientLookup());
+            const send = sinon.spy();
+            const res: any = { status: sinon.stub().returns({ send }) };
+
+            await createNotification({
+                headers: {
+                    'x-userid': 'accepter',
+                    'x-localecode': 'en-us',
+                    'x-brand-variation': 'habits',
+                    ...headers,
+                },
+                body: {
+                    userId: 'requester',
+                    type: Notifications.Types.CONNECTION_REQUEST_ACCEPTED,
+                    isUnread: true,
+                    messageLocaleKey: Notifications.MessageKeys.CONNECTION_REQUEST_ACCEPTED,
+                    messageParams: { firstName: 'Ana', lastName: 'Ruiz' },
+                },
+            }, res);
+
+            expect(res.status.firstCall.args[0]).to.equal(202);
+            return { message: send.firstCall.args[0].message, findUser };
+        };
+
+        it('is written in the language of the recipient', async () => {
+            const { message } = await create(() => Promise.resolve([{ settingsLocale: 'es' }]));
+
+            expect(message).to.equal('Ana Ruiz aceptó tu solicitud de conexión');
+        });
+
+        it('falls back to the language of the caller when the recipient has none, or the lookup fails', async () => {
+            const withoutLocale = await create(() => Promise.resolve([{ settingsLocale: null }]));
+            sinon.restore();
+            const failed = await create(() => Promise.reject(new Error('db down')));
+
+            expect(withoutLocale.message).to.equal('Ana Ruiz accepted your connection request');
+            expect(failed.message).to.equal('Ana Ruiz accepted your connection request');
+        });
+
+        it('looks nobody up when people notify themselves', async () => {
+            const { findUser } = await create(() => Promise.resolve([]), { 'x-userid': 'requester' });
+
+            expect(findUser.callCount).to.equal(0);
         });
     });
 
@@ -166,6 +216,32 @@ describe('Notifications Handler', () => {
     });
 
     describe('translateNotification helper', () => {
+        // First and last names are optional
+        [
+            { name: 'both names', params: { firstName: 'Ana', lastName: 'Ruiz', userName: 'ana1' }, expected: 'Ana Ruiz' },
+            { name: 'a first name only', params: { firstName: 'Ana', lastName: null, userName: 'ana1' }, expected: 'Ana' },
+            { name: 'a last name only', params: { firstName: null, lastName: 'Ruiz' }, expected: 'Ruiz' },
+            { name: 'a username only', params: { firstName: null, lastName: null, userName: 'ana1' }, expected: 'ana1' },
+            { name: 'no name at all', params: { userId: 'u-1' }, expected: 'Someone' },
+            {
+                name: 'names that are not text',
+                params: {
+                    firstName: 1, lastName: {}, userName: 2, fromUserName: 3,
+                },
+                expected: 'Someone',
+            },
+            { name: 'no params', params: undefined, expected: 'Someone' },
+        ].forEach(({ name, params, expected }) => {
+            it(`names a person with ${name} in connection notifications`, () => {
+                const translateFor = (messageLocaleKey: string) => translateNotification({ messageLocaleKey, messageParams: params }, 'en-us').message;
+
+                expect(translateFor(Notifications.MessageKeys.CONNECTION_REQUEST_ACCEPTED))
+                    .to.equal(`${expected} accepted your connection request`);
+                expect(translateFor(Notifications.MessageKeys.CONNECTION_REQUEST_RECEIVED))
+                    .to.equal(`You have a new connection request from ${expected}`);
+            });
+        });
+
         it('should return empty message for undefined notification', () => {
             const result = translateNotification(undefined);
 

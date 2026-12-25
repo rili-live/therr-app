@@ -93,6 +93,7 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
         email?: string;
         isUnclaimed?: boolean;
         settingsEmailInvites?: boolean;
+        settingsLocale?: string;
     } = {
         id: acceptingUserId,
         email: acceptingUserEmail,
@@ -112,7 +113,7 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
             const userResults = await Store.users.findUser({
                 phoneNumber: acceptingUserPhoneNumber,
                 email: acceptingUserEmail,
-            }, ['id', 'deviceMobileFirebaseToken', 'email', 'isUnclaimed', 'settingsEmailInvites']);
+            }, ['id', 'deviceMobileFirebaseToken', 'email', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale']);
 
             let unverifiedUser;
 
@@ -185,7 +186,7 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
         try {
             const userResults = await Store.users.findUser({
                 id: acceptingUserId,
-            }, ['id', 'deviceMobileFirebaseToken', 'email', 'isUnclaimed', 'settingsEmailInvites']);
+            }, ['id', 'deviceMobileFirebaseToken', 'email', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale']);
 
             // 1b. Capture user id for step 2 when found in DB
             acceptingUser = userResults[0];
@@ -307,7 +308,8 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
                     },
                 }).then(([notification]) => ({
                     ...userConnection,
-                    notification: translateNotification(notification, locale),
+                    // The sender's app relays this to the person who was asked, so it is in their language
+                    notification: translateNotification(notification, acceptingUser.settingsLocale || locale),
                 })).catch((err) => {
                     logSpan({
                         level: 'error',
