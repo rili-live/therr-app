@@ -201,7 +201,7 @@ describe('createCheckin — proof paths must be the caller\'s own uploads', () =
     };
 
     beforeEach(() => {
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
         sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([]);
         sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ id: 'uh-1', habitGoalId: GOAL_ID, status: 'active' } as any);
         sinon.stub(Store.userHabits, 'getOrCreate').resolves({ id: 'uh-1' } as any);

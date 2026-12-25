@@ -1,4 +1,5 @@
 import { RequestHandler } from 'express';
+import { validate as isUuid } from 'uuid';
 import { ErrorCodes, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
@@ -58,7 +59,8 @@ const getStreak: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
 
-    return Store.streaks.getById(id)
+    // A value that is not a uuid can't name a streak, and Postgres would fail on it with a 500.
+    return (isUuid(id) ? Store.streaks.getById(id) : Promise.resolve(undefined))
         .then(async (streak) => {
             if (!streak) {
                 return handleHttpError({
@@ -227,23 +229,6 @@ const getMilestones: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:STREAKS_ROUTES:ERROR' }));
 };
 
-const getTopStreaks: RequestHandler = async (req: any, res: any) => {
-    const { limit } = req.query;
-
-    const count = limit ? parseInt(limit, 10) : 10;
-    // Over-read, because a lapsed streak still sits high in the stored ranking: broken ones are
-    // dropped and the rest re-ranked on the live count, so the board never shows a dead streak.
-    return Store.streaks.getTopStreaks(count * 3)
-        .then(async (streaks) => {
-            const enriched = await enrichStreaks(streaks, await todayByOwner(streaks));
-            return res.status(200).send(enriched
-                .filter((streak: any) => !streak.isBroken && streak.currentStreak > 0)
-                .sort((a: any, b: any) => b.currentStreak - a.currentStreak)
-                .slice(0, count));
-        })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:STREAKS_ROUTES:ERROR' }));
-};
-
 // UPDATE
 const useGraceDay: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
@@ -403,7 +388,6 @@ export {
     getPactStreaks,
     getStreakHistory,
     getMilestones,
-    getTopStreaks,
     useGraceDay,
     repairStreak,
 };

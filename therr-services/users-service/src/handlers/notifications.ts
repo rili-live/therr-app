@@ -128,10 +128,13 @@ const createNotification = (req, res) => {
 };
 
 // READ
+// Only the person a notification is addressed to may read or change it. Anyone else gets the same
+// 404 as for an id that does not exist.
 const getNotification = (req, res) => {
     const { brandVariation } = getBrandContext(req.headers);
     return Store.notifications.getNotifications(brandVariation, {
-        requestingUserId: req.params.notificationId,
+        id: req.params.notificationId,
+        userId: req.headers['x-userid'],
     })
         .then((results) => {
             const locale = req.headers['x-localecode'] || 'en-us';
@@ -200,9 +203,12 @@ const searchNotifications: RequestHandler = (req: any, res: any) => {
 // UPDATE
 const updateNotification = (req, res) => {
     const { brandVariation } = getBrandContext(req.headers);
-    return Store.notifications.getNotifications(brandVariation, {
+    const conditions = {
         id: req.params.notificationId,
-    })
+        userId: req.headers['x-userid'],
+    };
+
+    return Store.notifications.getNotifications(brandVariation, conditions)
         .then((getResults) => {
             const locale = req.headers['x-localecode'] || 'en-us';
             const {
@@ -218,9 +224,7 @@ const updateNotification = (req, res) => {
             }
 
             return Store.notifications
-                .updateNotification(brandVariation, {
-                    id: req.params.notificationId,
-                }, {
+                .updateNotification(brandVariation, conditions, {
                     isUnread,
                 })
                 .then((results) => res.status(202).send(translateNotification(results[0], locale)));

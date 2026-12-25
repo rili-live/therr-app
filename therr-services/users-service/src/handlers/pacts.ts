@@ -212,7 +212,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
     }
 
     // Verify habit goal exists
-    const habitGoal = await Store.habitGoals.getById(habitGoalId);
+    const habitGoal = await Store.habitGoals.getByIdForUser(habitGoalId, userId);
     if (!habitGoal) {
         return handleHttpError({
             res,
@@ -427,7 +427,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    const habitGoal = await Store.habitGoals.getById(habitGoalId);
+    const habitGoal = await Store.habitGoals.getByIdForUser(habitGoalId, userId);
     if (!habitGoal) {
         return handleHttpError({
             res,

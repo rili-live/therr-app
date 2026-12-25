@@ -7,7 +7,6 @@ import {
     getPactStreaks,
     getStreakHistory,
     getMilestones,
-    getTopStreaks,
     useGraceDay,
     repairStreak,
 } from '../handlers/streaks';
@@ -17,7 +16,6 @@ const router = express.Router();
 // READ
 router.get('/active', getActiveStreaks);
 router.get('/milestones', getMilestones);
-router.get('/top', getTopStreaks);
 router.get('/habit/:habitGoalId', getStreakByHabit);
 router.get('/pact/:pactId', getPactStreaks);
 router.get('/:id/history', getStreakHistory);

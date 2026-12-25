@@ -91,7 +91,7 @@ describe('createCheckin — a day before the streak\'s last completion', () => {
         pacts?: any[];
         settingsTimezone?: string | null;
     }) => {
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
         sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves(pacts);
         sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ id: 'uh-1', habitGoalId: GOAL_ID, status: 'active' } as any);
         sinon.stub(Store.userHabits, 'getOrCreate').resolves({ id: 'uh-1' } as any);

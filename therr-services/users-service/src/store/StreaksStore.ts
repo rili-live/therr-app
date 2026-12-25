@@ -135,18 +135,6 @@ export default class StreaksStore {
         return this.db.read.query(queryString).then((response) => response.rows);
     }
 
-    getTopStreaks(limit = 10) {
-        const queryString = knexBuilder
-            .from(STREAKS_TABLE_NAME)
-            .where('isActive', true)
-            .andWhere('currentStreak', '>', 0)
-            .orderBy('currentStreak', 'desc')
-            .limit(limit);
-
-        return this.db.read.query(queryString.toString())
-            .then((response) => response.rows);
-    }
-
     create(params: ICreateStreakParams) {
         const queryString = knexBuilder
             .insert({

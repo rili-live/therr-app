@@ -113,6 +113,41 @@ export default class HabitGoalsStore {
     }
 
     /**
+     * A goal, if this user may see it. Goals are private by default and a name like "Stop drinking"
+     * is personal, so an id alone is not enough. Allowed: templates and public goals, the person who
+     * created it, anyone who tracks it, and anyone in (or ever invited to) a pact on it, because the
+     * invite already told them what the habit is.
+     */
+    getByIdForUser(id: string, userId: string) {
+        const queryString = knexBuilder
+            .from(HABIT_GOALS_TABLE_NAME)
+            .where({ id })
+            .andWhere((builder) => {
+                builder.where('isTemplate', true)
+                    .orWhere('isPublic', true)
+                    .orWhere('createdByUserId', userId)
+                    .orWhereIn('id', knexBuilder
+                        .select('habitGoalId')
+                        .from(USER_HABITS_TABLE_NAME)
+                        .where({ userId }))
+                    .orWhereIn('id', knexBuilder
+                        .select('habitGoalId')
+                        .from(PACTS_TABLE_NAME)
+                        .where((participant) => {
+                            participant.where('creatorUserId', userId)
+                                .orWhere('partnerUserId', userId)
+                                .orWhereIn('id', knexBuilder
+                                    .select('pactId')
+                                    .from(PACT_MEMBERS_TABLE_NAME)
+                                    .where({ userId }));
+                        }));
+            })
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => normalizeGoalRow(response.rows[0]));
+    }
+
+    /**
      * A user's habit list is everything they created, plus every goal they
      * joined by accepting a pact invite. Invitees never own the goal row —
      * it belongs to whoever sent the invite — so filtering on

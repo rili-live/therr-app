@@ -1,4 +1,6 @@
 import { RequestHandler } from 'express';
+import { validate as isUuid } from 'uuid';
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import { getBrandContext, parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
@@ -35,6 +37,20 @@ import { getLocalDate, resolveCheckinTimeZone } from '../utilities/dailyStreak';
  * own source's window, and `nextCursor` is exclusive on the pair, so no page
  * boundary repeats or skips a row.
  */
+
+/**
+ * Whether an entry may be tagged with this habit. The feed prints the habit's name, so tagging with a
+ * stranger's private habit would show it.
+ */
+const canTagHabit = async (habitGoalId: any, userId: string): Promise<boolean> => !habitGoalId
+    || (isUuid(habitGoalId) && !!(await Store.habitGoals.getByIdForUser(habitGoalId, userId)));
+
+const refuseHabitTag = (res: any, locale: string) => handleHttpError({
+    res,
+    message: translate(locale, 'errorMessages.habits.habitGoalNotFound'),
+    statusCode: 404,
+    errorCode: ErrorCodes.NOT_FOUND,
+});
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -337,6 +353,14 @@ const createJournalEntry: RequestHandler = async (req: any, res: any) => {
         });
     }
 
+    try {
+        if (!(await canTagHabit(habitGoalId, userId))) {
+            return refuseHabitTag(res, locale);
+        }
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:JOURNAL_ROUTES:ERROR' });
+    }
+
     return Store.journalEntries.create({
         userId,
         habitGoalId: habitGoalId || null,
@@ -380,6 +404,14 @@ const updateJournalEntry: RequestHandler = async (req: any, res: any) => {
             message: 'Nothing to update',
             statusCode: 400,
         });
+    }
+
+    try {
+        if (!(await canTagHabit(params.habitGoalId, userId))) {
+            return refuseHabitTag(res, locale);
+        }
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:JOURNAL_ROUTES:ERROR' });
     }
 
     // The ownership predicate lives in the UPDATE itself, so there is no window

@@ -2,7 +2,9 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { Notifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
-import { createNotification, translateNotification } from '../../src/handlers/notifications';
+import {
+    createNotification, getNotification, translateNotification, updateNotification,
+} from '../../src/handlers/notifications';
 
 describe('Notifications Handler', () => {
     afterEach(() => {
@@ -212,6 +214,59 @@ describe('Notifications Handler', () => {
 
             expect(result[0].isUnread).to.be.eq(true);
             updateStub.restore();
+        });
+    });
+
+    describe('reading and updating one notification', () => {
+        const OWNER = 'user-1';
+        const row = {
+            id: 'notif-123',
+            userId: OWNER,
+            isUnread: true,
+            messageLocaleKey: Notifications.MessageKeys.CONNECTION_REQUEST_ACCEPTED,
+            messageParams: { firstName: 'Ana', lastName: 'Ruiz' },
+        };
+        const matches = (conditions: any) => Object.keys(conditions).every((key) => conditions[key] === (row as any)[key]);
+        const call = async (handler: any, userId: string) => {
+            sinon.stub(Store.notifications, 'getNotifications')
+                .callsFake((_brand: any, conditions: any) => Promise.resolve(matches(conditions) ? [row] : []));
+            const update = sinon.stub(Store.notifications, 'updateNotification')
+                .callsFake((_brand: any, conditions: any, params: any) => Promise.resolve(matches(conditions) ? [{ ...row, ...params }] : []));
+            const send = sinon.spy();
+            const res: any = { status: sinon.stub().returns({ send }) };
+
+            await handler({
+                headers: { 'x-userid': userId, 'x-localecode': 'en-us', 'x-brand-variation': 'habits' },
+                params: { notificationId: row.id },
+                body: { isUnread: false },
+            }, res);
+
+            return { status: res.status.firstCall.args[0], body: send.firstCall.args[0], update };
+        };
+
+        it('lets the recipient read it', async () => {
+            const { status, body } = await call(getNotification, OWNER);
+
+            expect(status).to.equal(200);
+            expect(body.message).to.equal('Ana Ruiz accepted your connection request');
+        });
+
+        it('lets the recipient mark it as read, and names them in the update too', async () => {
+            const { status, body, update } = await call(updateNotification, OWNER);
+
+            expect(status).to.equal(202);
+            expect(body.isUnread).to.equal(false);
+            expect(update.firstCall.args[1]).to.deep.equal({ id: row.id, userId: OWNER });
+        });
+
+        [{ name: 'read', handler: getNotification }, { name: 'update', handler: updateNotification }].forEach(({ name, handler }) => {
+            it(`answers 404 when someone else tries to ${name} it`, async () => {
+                const { status, body, update } = await call(handler, 'user-2');
+
+                expect(status).to.equal(404);
+                expect(JSON.stringify(body)).to.not.contain('Ana');
+                expect(update.callCount).to.equal(0);
+            });
         });
     });
 

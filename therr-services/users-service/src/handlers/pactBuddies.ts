@@ -103,7 +103,7 @@ const findPactBuddy: RequestHandler = async (req: any, res: any) => {
     }
 
     try {
-        const goal = await Store.habitGoals.getById(habitGoalId);
+        const goal = await Store.habitGoals.getByIdForUser(habitGoalId, userId);
         if (!goal) {
             return handleHttpError({
                 res,

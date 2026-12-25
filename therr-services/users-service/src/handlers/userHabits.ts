@@ -286,7 +286,7 @@ const createUserHabit: RequestHandler = async (req: any, res: any) => {
             });
             resolvedGoalId = createdGoal.id;
         } else {
-            const existingGoal = await Store.habitGoals.getById(resolvedGoalId);
+            const existingGoal = await Store.habitGoals.getByIdForUser(resolvedGoalId, userId);
 
             if (!existingGoal) {
                 return handleHttpError({

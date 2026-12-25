@@ -171,6 +171,7 @@ describe('pact buddies — endpoints', () => {
             matched = true,
             users = [{ id: NEWCOMER, userName: 'newcomer_name' }, { id: WAITER, userName: 'waiter_name' }],
         }: any = {}) => {
+            sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: HABIT_GOAL_ID, name: 'Read', sourceTemplateKey: 'read' });
             sinon.stub(Store.habitGoals, 'getById').resolves({ id: HABIT_GOAL_ID, name: 'Read', sourceTemplateKey: 'read' });
             const getSlot = sinon.stub(Store.pactBuddyRequests, 'getSearchingByMatchKey');
             slots.forEach((slot: any, i: number) => getSlot.onCall(i).resolves(slot));

@@ -56,7 +56,7 @@ describe('createCheckin — free-tier habit cap', () => {
     let getOrCreateStub: sinon.SinonStub;
 
     beforeEach(() => {
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good' } as any);
         getActivePactsStub = sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([]);
         getByUserAndHabitStub = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves(undefined);
         sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [] }] as any);
@@ -163,7 +163,7 @@ describe('createCheckin — first-habit solo grace', () => {
     });
 
     beforeEach(() => {
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good' } as any);
         getActivePactsStub = sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([]);
         getByUserAndHabitStub = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves(graceRow(8) as any);
         countInvitedStub = sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(0);
