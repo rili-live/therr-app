@@ -49,6 +49,7 @@ import { socketIO } from '../../socket-io-middleware';
 import AreaDisplay from '../../components/UserContent/AreaDisplay';
 import { navToViewContent } from '../../utilities/postViewHelpers';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import { getDisplayTitle } from './groupUtils';
 
 const { width: viewportWidth } = Dimensions.get('window');
@@ -156,7 +157,7 @@ const mapDispatchToProps = (dispatch: any) =>
         dispatch
     );
 
-class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
+export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     private hashtags;
     private chatListRef;
     private eventsListRef;
@@ -164,6 +165,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     private unsubscribeFocusListener;
     private unsubscribeFromRejoin;
     private joinedRoom;
+    private isUnmounted = false;
     private translate: Function;
     private theme = buildStyles();
     private themeChat = buildChatStyles();
@@ -216,6 +218,9 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     }
 
     componentDidMount() {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
+
         const {
             joinForum,
             navigation,
@@ -224,7 +229,14 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         } = this.props;
         const { title, id: forumId } = route.params;
 
+        // The header belongs to the route, so after a push about another group it still names the
+        // previous one. A push brings no title: show none until the group has loaded.
+        navigation.setOptions({ title: getDisplayTitle(title || this.joinedRoom?.roomName) });
+
         ForumsService.getForum(forumId).then((response) => {
+            // The route may show another group by now: its title, params and room are not ours to set
+            if (this.isUnmounted) { return; }
+
             this.setState({
                 groupEvents: response.data?.events || [],
             });
@@ -253,6 +265,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
             joinForum(this.joinedRoom);
         }).catch((err) => {
             console.log(err);
+            if (this.isUnmounted) { return; }
             this.props.navigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
             });
@@ -272,6 +285,7 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     }
 
     componentWillUnmount() {
+        this.isUnmounted = true;
         if (this.unsubscribeFocusListener) {
             this.unsubscribeFocusListener();
         }
@@ -943,4 +957,4 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewGroup);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewGroup), 'id');

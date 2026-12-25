@@ -23,6 +23,7 @@ import LoadingPlaceholder from './LoadingPlaceholder';
 import spacingStyles from '../../styles/layouts/spacing';
 import ListEmpty from '../../components/ListEmpty';
 import permissions from '../../utilities/permissionsOrchestrator';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import { bottomSafeAreaInset } from '../../styles/navigation/buttonMenu';
 import {
     applyMyReaction,
@@ -112,7 +113,7 @@ const mapDispatchToProps = (dispatch: any) =>
         dispatch
     );
 
-class DirectMessage extends React.Component<
+export class DirectMessage extends React.Component<
     IDirectMessageProps,
     IDirectMessageState
 > {
@@ -420,4 +421,4 @@ class DirectMessage extends React.Component<
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(DirectMessage);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(DirectMessage), 'connectionDetails.id');
