@@ -5,16 +5,12 @@ import {
 } from 'express-validator';
 
 export const createIntegratedMomentValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     body('platform').isString().exists(),
     body('accessToken').exists(),
     body('mediaId').exists(),
 ];
 
 export const dynamicCreateIntegratedMomentValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     body('platform').isString().exists(),
     body('media').exists(),
     body('userId').exists(),

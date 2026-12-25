@@ -1,14 +1,11 @@
 import {
     body,
-    header,
     query,
     param,
 } from 'express-validator';
 import { Reactions } from 'therr-js-utilities/constants';
 
 export const searchActiveThoughtsValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     body('offset').exists(),
     body('limit').optional(),
     body('order').optional(),
@@ -21,7 +18,6 @@ export const searchActiveThoughtsValidation = [
 ];
 
 export const createOrUpdateThoughtReactionValidation = [
-    header('x-userid').exists(),
     param('thoughtId').isString().exists(),
     body('userViewCount').isInt({
         min: Reactions.USER_VIEW_COUNT_MIN,
@@ -41,20 +37,17 @@ export const createOrUpdateThoughtReactionValidation = [
 ];
 
 export const getThoughtReactionsValidation = [
-    header('x-userid').exists(),
     query('thoughtId').optional(),
     query('thoughtIds').optional(),
     query('limit').optional(),
 ];
 
 export const getThoughtReactionsByThoughtIdValidation = [
-    header('x-userid').exists(),
     param('thoughtId').exists(),
     query('limit').optional(),
 ];
 
 export const findThoughtReactionsDynamicValidation = [
-    header('x-userid').exists(),
     body('thoughtIds').exists(),
     body('userHasActivated').optional(),
     body('limit').optional(),
