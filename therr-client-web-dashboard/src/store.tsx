@@ -26,9 +26,11 @@ function safelyParse(input: any) {
 if (typeof (Storage) !== 'undefined' && typeof (window) !== 'undefined') {
     const storedSocketDetails = JSON.parse(localStorage.getItem('therrSession')) || JSON.parse(sessionStorage.getItem('therrSession'));
     let storedUser = JSON.parse(localStorage.getItem('therrUser')) || JSON.parse(sessionStorage.getItem('therrUser'));
-    let storedUserSettings = JSON.parse(localStorage.getItem('therrUserSettings')) || JSON.parse(sessionStorage.getItem('therrUserSettings'));
     storedUser = storedUser || {};
-    storedUserSettings = storedUserSettings || {};
+    // A logout keeps the settings in localStorage, so they can be those of whoever was signed in before (#3708)
+    const storedUserSettings = [localStorage, sessionStorage]
+        .map((storage) => JSON.parse(storage.getItem('therrUserSettings')))
+        .find((settings) => settings && (!settings.id || !storedUser.id || settings.id === storedUser.id)) || {};
     const isAuthenticated = !!(storedUser && storedUser.id && storedUser.idToken);
     const reloadedState: any = {
         user: {
