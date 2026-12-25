@@ -14,6 +14,7 @@ import emailValidator from 'therr-js-utilities/email-validator';
 import deepEmailValidate from 'deep-email-validator';
 import * as globalConfig from '../../../../global-config';
 import sendEmailAndOrPushNotification from '../utilities/sendEmailAndOrPushNotification';
+import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate, { translateOptional } from '../utilities/translator';
@@ -24,6 +25,7 @@ import twilioClient from '../api/twilio';
 import { createOrUpdateAchievement } from './helpers/achievements';
 import { parseConfigValue } from './config';
 import { IFindUsersByContactInfo } from '../store/UsersStore';
+import { ICreatedUserConnection } from '../store/UserConnectionsStore';
 import { getHostContext } from '../constants/hostContext';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { getInterestRanking, logShadowInterestRanking } from '../utilities/interestWeights';
@@ -222,54 +224,20 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
             }
 
             if (getResults.length && getResults[0].isConnectionBroken) {
-                // Re-create connection after unconnection.
-                // Both sides of the WHERE must come from the row itself: the lookup above is
-                // reverse-checking, so the existing row is just as likely to be stored as
-                // (other -> me). Pairing the row's `requestingUserId` with `acceptingUser.id`
-                // then yielded `requestingUserId = X AND acceptingUserId = X`, which matches
-                // nothing — the update silently no-op'd and the re-connect never took.
-                connectionPromise = Store.userConnections.updateUserConnection({
-                    requestingUserId: getResults[0].requestingUserId,
-                    acceptingUserId: getResults[0].acceptingUserId,
-                }, {
-                    isConnectionBroken: false,
-                    requestStatus: UserConnectionTypes.PENDING,
-                });
+                // Re-create connection after unconnection. The row is just as likely to be stored
+                // as (other -> me), so the store matches either direction.
+                connectionPromise = Store.userConnections.convertToPendingRequest(
+                    requestingUserId,
+                    acceptingUser.id as string,
+                    getResults[0],
+                );
             } else {
-                createOrUpdateAchievement(req.headers, {
-                    achievementClass: 'socialite',
-                    achievementTier: '1_1',
-                    progressCount: 1,
-                }).catch((err) => {
-                    logSpan({
-                        level: 'error',
-                        messageOrigin: 'API_SERVER',
-                        messages: ['Error while creating socialite achievements for sent friend requests, tier 1_1'],
-                        traceArgs: {
-                            'error.message': err?.message,
-                        },
-                    });
-                });
-
                 connectionPromise = getResults[0]?.requestStatus === UserConnectionTypes.MIGHT_KNOW
-                    ? Store.userConnections.updateUserConnection({
+                    ? Store.userConnections.convertToPendingRequest(
                         requestingUserId,
-                        acceptingUserId: acceptingUser.id as string,
-                    }, {
-                        requestStatus: UserConnectionTypes.PENDING,
-                    }).then(([userConnection]) => {
-                        if (!userConnection) {
-                            return Store.userConnections.updateUserConnection({
-                                // Swap to ensure we find the connection
-                                requestingUserId: acceptingUser.id as string,
-                                acceptingUserId: requestingUserId,
-                            }, {
-                                requestStatus: UserConnectionTypes.PENDING,
-                            });
-                        }
-
-                        return [userConnection];
-                    })
+                        acceptingUser.id as string,
+                        getResults[0],
+                    )
                     : Store.userConnections.createUserConnection({
                         requestingUserId,
                         acceptingUserId: acceptingUser.id as string,
@@ -277,53 +245,81 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
                     });
             }
 
-            // NOTE: no need to refetch user from DB
-            // eslint-disable-next-line no-empty-pattern
-            sendEmailAndOrPushNotification(({}, []) => Promise.resolve<any>([acceptingUser as {
-                deviceMobileFirebaseToken: string;
-                email: string;
-                isUnclaimed: boolean;
-                settingsEmailInvites: boolean;
-            }]), req.headers, {
-                authorization,
-                fromUser: {
-                    id: userId,
-                    userName: fromUserFullName,
-                },
-                locale,
-                toUserId: acceptingUser.id as string,
-                type: PushNotifications.Types.newConnectionRequest,
-                retentionEmailType: PushNotifications.Types.newConnectionRequest,
-                whiteLabelOrigin,
-                brandVariation,
-            });
+            return connectionPromise.then(([userConnection]) => {
+                // Someone else changed the row between the lookup and the update
+                if (!userConnection) {
+                    return handleHttpError({
+                        res,
+                        message: translate(locale, 'errorMessages.userConnections.alreadyExists'),
+                        statusCode: 400,
+                    });
+                }
 
-            return connectionPromise.then(([userConnection]) => Store.notifications.createNotification(brandVariation, {
-                userId: acceptingUser.id as string,
-                type: Notifications.Types.CONNECTION_REQUEST_RECEIVED,
-                associationId: userConnection.id,
-                isUnread: true,
-                messageLocaleKey: Notifications.MessageKeys.CONNECTION_REQUEST_RECEIVED,
-                messageParams: {
-                    userId: requestingUserId,
-                    firstName: requestingUserFirstName,
-                    lastName: requestingUserLastName,
-                },
-            }).then(([notification]) => ({
-                ...userConnection,
-                notification: translateNotification(notification, locale),
-            })).catch((err) => {
-                logSpan({
-                    level: 'error',
-                    messageOrigin: 'API_SERVER',
-                    messages: ['Error while creating notification for new connection request'],
-                    traceArgs: {
-                        'error.message': err?.message,
-                        'req.routeName': 'CreateUserConnection',
-                        method: 'sendEmailAndOrPushNotification',
+                if (!getResults[0]?.isConnectionBroken) {
+                    createOrUpdateAchievement(req.headers, {
+                        achievementClass: 'socialite',
+                        achievementTier: '1_1',
+                        progressCount: 1,
+                    }).catch((err) => {
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Error while creating socialite achievements for sent friend requests, tier 1_1'],
+                            traceArgs: {
+                                'error.message': err?.message,
+                            },
+                        });
+                    });
+                }
+
+                // NOTE: no need to refetch user from DB
+                // eslint-disable-next-line no-empty-pattern
+                sendEmailAndOrPushNotification(({}, []) => Promise.resolve<any>([acceptingUser as {
+                    deviceMobileFirebaseToken: string;
+                    email: string;
+                    isUnclaimed: boolean;
+                    settingsEmailInvites: boolean;
+                }]), req.headers, {
+                    authorization,
+                    fromUser: {
+                        id: userId,
+                        userName: fromUserFullName,
                     },
+                    locale,
+                    toUserId: acceptingUser.id as string,
+                    type: PushNotifications.Types.newConnectionRequest,
+                    retentionEmailType: PushNotifications.Types.newConnectionRequest,
+                    whiteLabelOrigin,
+                    brandVariation,
                 });
-            })).then((userConnection) => res.status(201).send(userConnection));
+
+                return Store.notifications.createNotification(brandVariation, {
+                    userId: acceptingUser.id as string,
+                    type: Notifications.Types.CONNECTION_REQUEST_RECEIVED,
+                    associationId: userConnection.id,
+                    isUnread: true,
+                    messageLocaleKey: Notifications.MessageKeys.CONNECTION_REQUEST_RECEIVED,
+                    messageParams: {
+                        userId: requestingUserId,
+                        firstName: requestingUserFirstName,
+                        lastName: requestingUserLastName,
+                    },
+                }).then(([notification]) => ({
+                    ...userConnection,
+                    notification: translateNotification(notification, locale),
+                })).catch((err) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Error while creating notification for new connection request'],
+                        traceArgs: {
+                            'error.message': err?.message,
+                            'req.routeName': 'CreateUserConnection',
+                            method: 'sendEmailAndOrPushNotification',
+                        },
+                    });
+                }).then((response) => res.status(201).send(response));
+            });
         })
         .catch((err) => handleHttpError({
             err,
@@ -362,18 +358,18 @@ const createOrInviteUserConnections: RequestHandler = async (req: any, res: any)
     // 1. Lookup Users in DB, collect those that exist, send e-mail invite to those that do not yet exist
     try {
         const userResults = await Store.users.findUsersByContactInfo(inviteList);
-        const existingUsers: any[] = [];
+        const matchedUsers: any[] = [];
         const otherUserEmails: any[] = [];
         const otherUserPhoneNumbers: any[] = [];
         inviteList.forEach((contact) => {
             const isFound = userResults.some((result) => {
                 if (contact.email && normalizeEmail(contact.email) === result.email) {
-                    existingUsers.push(result);
+                    matchedUsers.push(result);
                     return true;
                 }
 
                 if (contact.phoneNumber && result.phoneNumber && normalizePhoneNumber(contact.phoneNumber) === result.phoneNumber) {
-                    existingUsers.push(result);
+                    matchedUsers.push(result);
                     return true;
                 }
 
@@ -398,6 +394,11 @@ const createOrInviteUserConnections: RequestHandler = async (req: any, res: any)
                 // If no email or normal phone number, do nothing
             }
         });
+
+        // One person can be on several contact cards, or on one by e-mail and another by phone. The
+        // sender is often in their own address book too.
+        const existingUsers: any[] = [...new Map(matchedUsers.map((user) => [user.id, user])).values()]
+            .filter((user) => user.id !== userId);
 
         // 2a. Dedupe by requestingUserId — skip invitees this user already
         // contacted in the past INVITE_RESEND_COOLDOWN_DAYS days. Without this,
@@ -602,65 +603,104 @@ const createOrInviteUserConnections: RequestHandler = async (req: any, res: any)
 
         // 5. Send in-app invites to existing users
         if (existingUsers.length > 0) {
-            // Query db and send connection requests if don't already exist
-            return Store.userConnections.findUserConnections(userId, existingUsers.map((user) => user.id)).then((connections) => {
-                // TODO: Determine if we can replace this logic in the SQL query
-                const newConnectionUserIds: any = [];
-                const newConnectionUsers: {
-                    id: string;
-                    deviceMobileFirebaseToken: string;
-                    email: string;
-                    isUnclaimed: boolean;
-                    settingsEmailInvites: boolean;
-                }[] = [];
-                existingUsers
-                    .forEach((user) => {
-                        if (!connections.find((conn) => conn.acceptingUserId === user.id || conn.requestingUser === user.id)) {
-                            newConnectionUserIds.push(user.id);
-                            newConnectionUsers.push({
-                                id: user.id,
-                                deviceMobileFirebaseToken: user.deviceMobileFirebaseToken,
-                                email: user.email,
-                                isUnclaimed: user.isUnclaimed,
-                                settingsEmailInvites: user.settingsEmailInvites,
-                            });
-                        }
-                    });
+            const connections = await Store.userConnections.findUserConnections(userId, existingUsers.map((user) => user.id));
+            // Whichever of the two sent the original request, there is one row per pair
+            const connectionsByUserId = new Map<string, any>(connections.map((connection) => [
+                connection.requestingUserId === userId ? connection.acceptingUserId : connection.requestingUserId,
+                connection,
+            ]));
+            const newConnectionUserIds: string[] = existingUsers
+                .map((user) => user.id)
+                .filter((id) => !connectionsByUserId.has(id));
+            // A suggestion from contact sync is not a request yet. Everyone else with a row is left
+            // alone: connected, already asked, declined or removed.
+            const suggestedUserIds: string[] = existingUsers
+                .map((user) => user.id)
+                .filter((id) => connectionsByUserId.get(id)?.requestStatus === UserConnectionTypes.MIGHT_KNOW
+                    && !connectionsByUserId.get(id)?.isConnectionBroken);
 
-                return Store.userConnections.createUserConnections(userId, newConnectionUserIds).then((response) => ({
-                    userConnections: response,
-                    newConnectionUsers,
+            // Each write commits on its own, so one that fails must not hide the others: the people
+            // they asked would never hear of it, and a retry would skip them as already asked.
+            const results = await Promise.allSettled<ICreatedUserConnection[]>([
+                Store.userConnections.createUserConnections(userId, newConnectionUserIds),
+                ...suggestedUserIds.map((id) => Store.userConnections
+                    .convertToPendingRequest(userId, id, connectionsByUserId.get(id))),
+            ]);
+            const failures = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
+            const savedConnections = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+            if (failures.length && !savedConnections.length) {
+                throw failures[0].reason;
+            }
+            failures.forEach(({ reason }) => logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: ['Failed to save some connection requests of a batch invite'],
+                traceArgs: { 'error.message': reason?.message },
+            }));
+            const userConnections = savedConnections
+                .map(({ id, acceptingUserId, requestingUserId: fromUserId }) => ({
+                    id,
+                    acceptingUserId,
+                    requestingUserId: fromUserId,
                 }));
-            }).then(({ userConnections, newConnectionUsers }) => {
-                // 5a. Send notifications to each new connection request
-                newConnectionUsers.forEach((acceptingUser) => {
-                    // NOTE: no need to refetch user from DB
-                    sendEmailAndOrPushNotification(() => Promise.resolve([acceptingUser as {
-                        deviceMobileFirebaseToken: string;
-                        email: string;
-                        isUnclaimed: boolean;
-                        settingsEmailInvites: boolean;
-                    }]), req.headers, {
-                        authorization,
-                        fromUser: {
-                            id: userId,
-                            userName: fromUserFullName,
+
+            // 5a. Send notifications for each request that was really created
+            userConnections.forEach((userConnection) => {
+                const acceptingUser = existingUsers.find((user) => user.id === userConnection.acceptingUserId);
+
+                // The recipient accepts from this notification, as with a single request. This helper
+                // drops it when a store-review account asks a real user (#3073).
+                notifyUserOfUpdate(req.headers, {
+                    userId: userConnection.acceptingUserId,
+                    type: Notifications.Types.CONNECTION_REQUEST_RECEIVED,
+                    associationId: userConnection.id,
+                    isUnread: true,
+                    messageLocaleKey: Notifications.MessageKeys.CONNECTION_REQUEST_RECEIVED,
+                    messageParams: {
+                        userId,
+                        firstName: requestingUserFirstName,
+                        lastName: requestingUserLastName,
+                    },
+                }, {
+                    toUserId: userConnection.acceptingUserId,
+                }, {
+                    shouldCreateDBNotification: true,
+                    shouldSendPushNotification: false,
+                    shouldSendEmail: false,
+                }).catch((err) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Error while creating notification for new connection request'],
+                        traceArgs: {
+                            'error.message': err?.message,
+                            'req.routeName': 'CreateOrInviteUserConnections',
                         },
-                        locale,
-                        toUserId: acceptingUser.id,
-                        type: PushNotifications.Types.newConnectionRequest,
-                        retentionEmailType: PushNotifications.Types.newConnectionRequest,
-                        whiteLabelOrigin,
-                        brandVariation,
                     });
                 });
 
-                return res.status(201).send({ userConnections });
-            }).catch((err) => handleHttpError({
-                err,
-                res,
-                message: 'SQL:USER_CONNECTIONS_ROUTES:ERROR',
-            }));
+                // NOTE: no need to refetch user from DB
+                sendEmailAndOrPushNotification(() => Promise.resolve([{
+                    deviceMobileFirebaseToken: acceptingUser.deviceMobileFirebaseToken,
+                    email: acceptingUser.email,
+                    isUnclaimed: acceptingUser.isUnclaimed,
+                    settingsEmailInvites: acceptingUser.settingsEmailInvites,
+                }]), req.headers, {
+                    authorization,
+                    fromUser: {
+                        id: userId,
+                        userName: fromUserFullName,
+                    },
+                    locale,
+                    toUserId: acceptingUser.id,
+                    type: PushNotifications.Types.newConnectionRequest,
+                    retentionEmailType: PushNotifications.Types.newConnectionRequest,
+                    whiteLabelOrigin,
+                    brandVariation,
+                });
+            });
+
+            return res.status(201).send({ userConnections });
         }
 
         return res.status(201).send({});
@@ -954,10 +994,39 @@ const updateUserConnection = (req, res) => {
                 });
             }
 
-            Store.users.getUserById(requestingUserId, ['userName', 'email']).then((otherUserRows) => {
-                const fromUserName = otherUserRows[0]?.userName || otherUserRows[0]?.email;
+            const [existing] = getResults;
+            const isAccepting = requestStatus === UserConnectionTypes.COMPLETE;
+            const isAlreadyAccepted = existing.requestStatus === UserConnectionTypes.COMPLETE && !existing.isConnectionBroken;
 
-                if (requestStatus === UserConnectionTypes.COMPLETE) {
+            // Only the person who was asked can accept. A removed connection comes back through a
+            // new request, never from here.
+            const isAskedPerson = `${existing.acceptingUserId}` === `${userId}`;
+            const isAcceptable = isAlreadyAccepted || (
+                !existing.isConnectionBroken
+                && isAskedPerson
+                && [UserConnectionTypes.PENDING, UserConnectionTypes.DENIED].includes(existing.requestStatus)
+            );
+            // Everything else this route may do: decline a request, or remove a connection. Both values
+            // are checked against what is allowed, because the database accepts any status and reads
+            // the string "false" as a boolean.
+            // Only the asked person declines, which is why they may still change that to an accept.
+            const isDeclining = requestStatus === UserConnectionTypes.DENIED
+                && isAskedPerson
+                && existing.requestStatus !== UserConnectionTypes.MIGHT_KNOW;
+            const isStatusAllowed = requestStatus === undefined || isDeclining || (isAccepting && isAcceptable);
+            const isRemovalAllowed = isConnectionBroken === undefined || isConnectionBroken === true;
+            if (!isStatusAllowed || !isRemovalAllowed) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.userConnections.notAcceptable'),
+                    statusCode: 403,
+                });
+            }
+
+            if (isAccepting && !isAlreadyAccepted) {
+                Store.users.getUserById(userId, ['userName', 'email']).then((accepterRows) => {
+                    const accepterName = accepterRows[0]?.userName || accepterRows[0]?.email;
+
                     Promise.all([
                         // For sender
                         createOrUpdateAchievement({
@@ -988,30 +1057,31 @@ const updateUserConnection = (req, res) => {
                             },
                         });
                     });
-                }
 
-                sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
-                    authorization,
-                    fromUser: {
-                        id: userId,
-                        userName: fromUserName || '',
-                    },
-                    locale,
-                    toUserId: getResults[0].acceptingUserId,
-                    type: PushNotifications.Types.connectionRequestAccepted,
-                    whiteLabelOrigin,
-                    brandVariation,
+                    // To the person who asked, naming the one who accepted
+                    sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
+                        authorization,
+                        fromUser: {
+                            id: userId,
+                            userName: accepterName || '',
+                        },
+                        locale,
+                        toUserId: existing.requestingUserId,
+                        type: PushNotifications.Types.connectionRequestAccepted,
+                        whiteLabelOrigin,
+                        brandVariation,
+                    });
+                }).catch((err) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: [err?.message],
+                        traceArgs: {
+                            'error.message': err?.message,
+                        },
+                    });
                 });
-            }).catch((err) => {
-                logSpan({
-                    level: 'error',
-                    messageOrigin: 'API_SERVER',
-                    messages: [err?.message],
-                    traceArgs: {
-                        'error.message': err?.message,
-                    },
-                });
-            });
+            }
 
             return Store.userConnections
                 .updateUserConnection({

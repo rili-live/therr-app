@@ -128,6 +128,7 @@
         "userConnections": {
             "alreadyExists": "Esta conexión de usuario ya existe",
             "noUserFound": "No se encontró un usuario con los criterios proporcionados",
+            "notAcceptable": "No puedes aceptar esta solicitud de conexión",
             "noRequestSelf": "No se puede crear una conexión de usuario consigo mismo",
             "mismatchTokenUserId": "ID de usuario solicitante no válido",
             "locationRequired": "La ubicación del usuario es requerida para este endpoint",
