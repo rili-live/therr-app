@@ -23,7 +23,7 @@ import {
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
 import {
-    isPactRenewable, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
+    isPactRenewable, isPactSuperseded, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
 import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
@@ -816,6 +816,14 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                 }
             })
             .catch((error: any) => {
+                // 402 at the free-tier cap, when the pact's habit was archived. See
+                // `Dashboard.handleRenewPact`.
+                const paywallParams = getHabitCapPaywallParams(error, 'pact-renew');
+                if (paywallParams) {
+                    navigation.navigate('UpgradePaywall', paywallParams);
+                    return;
+                }
+
                 // Localized by the API and names the real reason — most often that
                 // someone else renewed this pact first, leaving a live cycle on the
                 // habit. The axios interceptor rejects with the body verbatim, so the
@@ -1317,6 +1325,11 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         // window must offer re-commit, not abandon.
         const isRenewable = !isInvitedUser && !formerMember && isPactRenewable(pact);
         const isActive = pact?.status === 'active' && !isRenewable;
+        // Renew tapped on the "ends soon" push and refused at the habit limit. The server takes a
+        // renewal in a pact's last days, so the button is here for a second try. Tied to the pact's
+        // id because the route params outlive a move to the next cycle.
+        const canRenewEarly = isActive && !isInvitedUser && !formerMember && !isPactSuperseded(pact)
+            && (this.props.route.params as { pactId: string; renewEarlyPactId?: string })?.renewEarlyPactId === pact?.id;
         const linkableHabitGoalId = pact && this.getLinkableHabitGoalId(pact);
         const currentUserPledge = getValidPledge(currentUserMember);
         // Shown whatever state the pact is in: a week is often answered after the cycle has ended.
@@ -1601,11 +1614,13 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             </View>
                         )}
 
-                        {isRenewable && (
+                        {(isRenewable || canRenewEarly) && (
                             <View style={this.themeHabits.styles.streakWidgetContainer}>
-                                <Text style={this.themeHabits.styles.pactCardInvitePrompt}>
-                                    {this.translate('pages.pacts.renew.prompt')}
-                                </Text>
+                                {isRenewable && (
+                                    <Text style={this.themeHabits.styles.pactCardInvitePrompt}>
+                                        {this.translate('pages.pacts.renew.prompt')}
+                                    </Text>
+                                )}
                                 {/* `renewPact` creates fresh member rows, so a pledge stays with
                                     the cycle it was made on. Said up front rather than letting a
                                     renewal silently drop a promise the member thinks they kept. */}

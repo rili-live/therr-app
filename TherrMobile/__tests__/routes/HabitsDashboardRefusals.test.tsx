@@ -83,8 +83,8 @@ const HABIT: any = { id: 'goal-1', name: 'Morning run' };
 
 const flushPromises = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
-const buildInstance = ({ checkinError, continueSoloError, acceptError }: {
-    checkinError?: any; continueSoloError?: any; acceptError?: any;
+const buildInstance = ({ checkinError, continueSoloError, acceptError, renewError }: {
+    checkinError?: any; continueSoloError?: any; acceptError?: any; renewError?: any;
 }) => {
     const props: any = {
         user: { settings: {}, details: { id: 'me' } },
@@ -103,6 +103,7 @@ const buildInstance = ({ checkinError, continueSoloError, acceptError }: {
         getPendingInvites: jest.fn(),
         getUserHabitEligibility: jest.fn(),
         acceptPact: jest.fn(() => (acceptError ? Promise.reject(acceptError) : Promise.resolve({}))),
+        renewPact: jest.fn(() => (renewError ? Promise.reject(renewError) : Promise.resolve({}))),
         declinePact: jest.fn(),
         nudgePact: jest.fn(),
         markCheckinOptimistic: jest.fn(),
@@ -218,6 +219,36 @@ describe('habits dashboard — server refusals', () => {
         instance.handleAcceptInvite({ id: 'pact-1' } as any);
         await flushPromises();
 
+        expect(instance.handleRefresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes a renewal refused at the habit cap to the paywall (#3743)', async () => {
+        const { instance, props } = buildInstance({
+            renewError: { statusCode: 402, message: 'Free accounts can track 3 habits.', error: 'habit-limit-reached', limit: 3 },
+        });
+
+        instance.handleRenewPact({ id: 'pact-1', durationDays: 30 } as any);
+        await flushPromises();
+
+        expect(props.navigation.navigate).toHaveBeenCalledWith('UpgradePaywall', {
+            reason: 'habit-limit-reached',
+            limit: 3,
+            source: 'pact-renew',
+        });
+        expect(Toast.show).not.toHaveBeenCalled();
+        expect(instance.state.renewingPactId).toBeNull();
+    });
+
+    it('still reports any other renewal failure as an error, and re-reads the pacts', async () => {
+        const { instance, props } = buildInstance({
+            renewError: { statusCode: 409, message: 'This pact has already been renewed' },
+        });
+
+        instance.handleRenewPact({ id: 'pact-1', durationDays: 30 } as any);
+        await flushPromises();
+
+        expect(props.navigation.navigate).not.toHaveBeenCalled();
+        expect(((Toast.show as any).mock.calls[0][0] as any).text2).toBe('This pact has already been renewed');
         expect(instance.handleRefresh).toHaveBeenCalledTimes(1);
     });
 
