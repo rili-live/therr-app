@@ -22,6 +22,7 @@
         "userGroups": {
             "cannotRejoin": "No puedes volver a unirte a este grupo",
             "invalidUpdate": "Ese cambio en la membresía del grupo no es válido",
+            "membersPrivate": "Solo los miembros de este grupo pueden ver quién está en él",
             "notFound": "No encontramos esa membresía del grupo",
             "notPermitted": "No tienes permiso para cambiar esta membresía del grupo"
         },
