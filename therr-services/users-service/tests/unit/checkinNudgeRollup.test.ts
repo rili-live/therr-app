@@ -66,6 +66,18 @@ describe('check-in nudge roll-up', () => {
         expect(mixed.payload).to.include({ habitName: 'Gym', streakCount: 3 });
     });
 
+    it('counts down to no target that is out of reach before the first check-in either (#3797)', () => {
+        const drainOne = (daysLeft: number) => {
+            const acc = createCheckinNudgeAccumulator();
+            acc.add(USER_A, {
+                habitGoalId: 'g1', habitName: 'Gym', streakCount: 0, weekDone: 0, weekTarget: 5, daysLeft,
+            });
+            return acc.drain()[0].payload.weekTarget;
+        };
+        expect(drainOne(2)).to.equal(undefined);
+        expect(drainOne(5)).to.equal(5);
+    });
+
     it('keeps users separate', () => {
         const acc = createCheckinNudgeAccumulator();
         acc.add(USER_A, { habitGoalId: 'g1', habitName: 'Reading' });

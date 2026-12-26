@@ -88,6 +88,21 @@ describe('getUserHabits — weekProgress', () => {
         expect(body.userHabits[0].weekProgress.isRequiredToday).to.equal(true);
     });
 
+    it('requires no day of the week the cadence changed in (#3797)', async () => {
+        sinon.stub(Store.userHabits, 'getDetailByUser').resolves(stubHabit({
+            frequencyType: 'weekly',
+            frequencyCount: 5,
+            // Wednesday, on a streak that is weeks old.
+            cadenceEffectiveFrom: '2026-09-16',
+            currentStreakStartDate: '2026-08-03',
+            completionsEarlierThisWeek: 1,
+        }) as any);
+
+        const body = await runHandler();
+
+        expect(body.userHabits[0].weekProgress).to.include({ isRequiredToday: false, urgency: 'soon' });
+    });
+
     it('reports a daily habit as target 7, unchanged for existing users', async () => {
         sinon.stub(Store.userHabits, 'getDetailByUser').resolves(stubHabit({
             completionsEarlierThisWeek: 3,

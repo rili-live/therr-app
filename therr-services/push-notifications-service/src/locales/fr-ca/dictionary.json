@@ -298,7 +298,7 @@
     },
     "dailyHabitReminder": {
       "title": "C'est l'heure de t'enregistrer",
-      "body": "Enregistre {habitName} aujourd'hui — un seul enregistrement lance ta série.",
+      "body": "Enregistre {habitName} aujourd'hui — un seul enregistrement suffit.",
       "bodyMultiple": "{habitCount} habitudes t'attendent aujourd'hui — {habitNames}. Un seul enregistrement te lance.",
       "bodyWeekly": "{weekDone} sur {weekTarget} pour {habitName} cette semaine — il reste {daysLeft} jour(s) pour la terminer."
     },

@@ -217,6 +217,8 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) **Deploy users-service before Monday 2027-01-04.** January 1 is a Friday, so everyone who starts a "5x per week" habit that day has a three-day first week. Until the deploy, their check-in on January 4 spends a freeze or resets the streak even if they did all three days. To check: start a 5x per week habit late in a week, check in every day left, then check in on Monday. The streak goes on and no freeze is used.
 - [ ] (2026-12-26, #3736) In the same deploy, for the same date: a 5x per week pact created before January 1 and accepted on it, and a habit whose streak had ended, restored on it. To check: create such a pact early in a week and have the partner accept late in it, then check in every day left as the creator, and again on Monday. The streak goes on, no freeze is used, and no push that week says the streak is at risk.
+- [ ] (2026-12-26, #3797) After push-notifications-service and users-service deploy: on a habit with a running streak, change the target to 5x per week in the middle of a week. For the rest of that week no push says the streak is at risk, and the habit's card has no red outline in the evening.
+- [ ] (2026-12-26, #3797) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`).** Low risk: one line of text is left out. With a 5x per week habit whose streak began on Friday, and another habit checked in, open Done on Saturday. The card with the habits still open shows no "4 sessions left with 2 days in the week", and has no empty gap where that line was.
 
 ## Undoing a check-in (added 2026-12-25, #3732)
 

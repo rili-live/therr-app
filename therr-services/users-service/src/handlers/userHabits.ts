@@ -18,7 +18,7 @@ import {
     SOLO_GRACE_KEEP_INVITE_COUNT,
     spendSoloGraceIfNeeded,
 } from './helpers/soloHabitAccess';
-import { describeWeekProgress, getCadence } from '../utilities/habitCadence';
+import { describeWeekProgress, getCadence, getStreakJudgedFrom } from '../utilities/habitCadence';
 import { attachAmountTotals } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
 import { queuePauseReminders } from './helpers/habitPause';
@@ -119,13 +119,14 @@ const withWeekProgress = (userHabits: IUserHabitDetail[], today: string) => user
         return withPause;
     }
 
+    const cadence = getCadence(habit);
     return {
         ...withPause,
         weekProgress: describeWeekProgress(
-            getCadence(habit),
+            cadence,
             today,
             Number(habit.completionsEarlierThisWeek) || 0,
-            habit.currentStreakStartDate,
+            getStreakJudgedFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate),
         ),
     };
 });

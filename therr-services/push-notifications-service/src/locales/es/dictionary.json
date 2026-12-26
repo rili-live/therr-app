@@ -298,7 +298,7 @@
     },
     "dailyHabitReminder": {
       "title": "Hora de registrarte",
-      "body": "Registra {habitName} hoy — un solo registro pone tu racha en marcha.",
+      "body": "Registra {habitName} hoy — basta con un solo registro.",
       "bodyMultiple": "{habitCount} hábitos te esperan hoy — {habitNames}. Un solo registro te pone en marcha.",
       "bodyWeekly": "{weekDone} de {weekTarget} en {habitName} esta semana — te queda(n) {daysLeft} día(s) para completarla."
     },

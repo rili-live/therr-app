@@ -7,7 +7,7 @@ import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNoti
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
 import { getWeekStart } from '../../utilities/dailyStreak';
 import {
-    describeWeekProgress, getCadence, isInUnjudgedFirstWeek, IWeekProgress,
+    describeWeekProgress, getCadence, getStreakJudgedFrom, isInUnjudgedFirstWeek, IWeekProgress,
 } from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
@@ -322,6 +322,8 @@ export const runHourlyMorningPass = async ({
                 // eslint-disable-next-line no-continue
                 continue;
             }
+            const cadence = getCadence(habit);
+            const judgedFrom = getStreakJudgedFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate);
             // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
             nudges.add(habit.userId, {
                 habitGoalId: habit.habitGoalId,
@@ -343,7 +345,7 @@ export const runHourlyMorningPass = async ({
                             gracePeriodDays: Number(habit.gracePeriodDays),
                             graceDaysUsed: Number(habit.graceDaysUsed),
                         },
-                        getCadence(habit),
+                        cadence,
                         habit.cadenceEffectiveFrom,
                         localToday,
                     )
@@ -354,12 +356,12 @@ export const runHourlyMorningPass = async ({
                 ),
                 allowsStreakAlerts: habit.notifyStreakAlerts,
                 ...toNudgeWeekProgress(describeWeekProgress(
-                    getCadence(habit),
+                    cadence,
                     localToday,
                     Number(habit.completionsEarlierThisWeek) || 0,
-                    habit.currentStreakStartDate,
+                    judgedFrom,
                 )),
-                isStreakSafeThisWeek: isInUnjudgedFirstWeek(getCadence(habit), localToday, habit.currentStreakStartDate),
+                isStreakSafeThisWeek: isInUnjudgedFirstWeek(cadence, localToday, judgedFrom),
             });
         }
         counters.leftToDailyRun += leftUsers.size;

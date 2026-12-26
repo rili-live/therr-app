@@ -55,7 +55,8 @@ export interface ICheckinNudgeCandidate {
      */
     isRequiredToday?: boolean;
     /**
-     * True in the week the current streak began, when that was after Monday (`isInUnjudgedFirstWeek`).
+     * True in the week the current streak began or the cadence changed, when that was after Monday
+     * (`isInUnjudgedFirstWeek`).
      * The habit is still worth a reminder, but its streak can't be lost this week, so the reminder
      * must not say that it is at risk.
      */
@@ -242,9 +243,9 @@ export const createCheckinNudgeAccumulator = () => {
             );
             const isAtRisk = candidates.some(hasLiveStreak);
             const isSingle = candidates.length === 1;
-            // A streak begun on Friday can't reach five by Sunday, and "1 of 5, 2 days left to finish
+            // A habit or streak begun on Friday can't reach five by Sunday, and "1 of 5, 2 days left to finish
             // it" would ask for that. Without the week's numbers the push uses its plain copy.
-            const isTargetOutOfReach = !!primary.isStreakSafeThisWeek
+            const isTargetOutOfReach = !isAtRisk
                 && Number(primary.weekTarget || 0) - Number(primary.weekDone || 0) > Number(primary.daysLeft || 0);
             const showsWeek = isSingle && !isTargetOutOfReach;
             // Both conditions on the *same* habit. A user with a live streak on a 4x/week habit
