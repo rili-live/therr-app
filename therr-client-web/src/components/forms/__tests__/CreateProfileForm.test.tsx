@@ -69,6 +69,20 @@ describe('CreateProfileForm', () => {
         expect(instance.state.inputs.userName).toBe('testuser');
     });
 
+    it('drops characters a tag cannot hold from the username', () => {
+        const wrapper = mountWithProviders(<CreateProfileFormComponent {...defaultProps} />);
+        const instance = getInstance(wrapper);
+
+        act(() => {
+            instance.onInputChange('userName', 'Sam-Smith');
+        });
+        act(() => {
+            instance.onSubmit({ preventDefault: jest.fn() });
+        });
+
+        expect(defaultProps.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ userName: 'samsmith' }));
+    });
+
     it('updates input state on change', () => {
         const wrapper = mountWithProviders(<CreateProfileFormComponent {...defaultProps} />);
         const instance = getInstance(wrapper);

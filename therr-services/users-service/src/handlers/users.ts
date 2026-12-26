@@ -97,7 +97,7 @@ const createUser: RequestHandler = (req: any, res: any) => {
     if (isRefusedUserName(req.body.userName)) {
         return handleHttpError({
             res,
-            message: translate(locale, 'errorMessages.user.userNameMisplacedPeriod'),
+            message: translate(locale, 'errorMessages.user.userNameNotAllowed'),
             statusCode: 400,
         });
     }
@@ -786,7 +786,7 @@ const updateUser = (req, res) => {
             if (isRefusedUserName(userName, userSearchResults[0].userName)) {
                 return handleHttpError({
                     res,
-                    message: translate(locale, 'errorMessages.user.userNameMisplacedPeriod'),
+                    message: translate(locale, 'errorMessages.user.userNameNotAllowed'),
                     statusCode: 400,
                 });
             }

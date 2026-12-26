@@ -325,15 +325,20 @@ const getUserHelper = ({
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 
-// Periods go only between other characters, one at a time, because a tag reads a username that way (`parseMentions`
-// in therr-js-utilities): "@sam." tags "sam", "@a..b" tags "a", and "@.sam" tags nobody. Someone who already has such a name
-// keeps it, because the apps send the username with every profile save.
-const UNTAGGABLE_PERIODS = /^\.|\.\.|\.$/;
+// A username is letters (a-z), digits, underscores, and single periods between them, because that is all a tag can
+// hold (`parseMentions` in therr-js-utilities): "@sam-smith" and "@sam." tag "sam", who may be someone else, and
+// "@.sam" tags nobody. Someone who already has another kind of name keeps it, because the apps send the username
+// with every profile save.
+const TAGGABLE_USER_NAME = /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/;
 
 const isRefusedUserName = (userName?: string | null, currentUserName?: string | null): boolean => {
-    const nextUserName = userName?.trim().toLowerCase() || '';
+    if (!userName) {
+        return false;
+    }
 
-    return UNTAGGABLE_PERIODS.test(nextUserName) && nextUserName !== currentUserName?.toLowerCase();
+    const nextUserName = userName.trim().toLowerCase();
+
+    return !TAGGABLE_USER_NAME.test(nextUserName) && nextUserName !== currentUserName?.trim().toLowerCase();
 };
 
 // Access-level transitions for profile/settings saves.

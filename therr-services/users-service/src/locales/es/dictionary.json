@@ -119,7 +119,7 @@
             "maxOrgs": "Se alcanzó el máximo de organizaciones",
             "misMatchUserIDs": "Los IDs de usuario no coinciden",
             "uniqueUserName": "Este nombre de usuario ya está en uso",
-            "userNameMisplacedPeriod": "Un nombre de usuario no puede empezar ni terminar con un punto, ni tener dos seguidos"
+            "userNameNotAllowed": "Un nombre de usuario solo puede tener letras de la a a la z (sin acentos ni ñ), números, guiones bajos y puntos. No puede empezar ni terminar con un punto, ni tener dos seguidos"
         },
         "userAchievements": {
             "invalidAchievementClass": "Clase de logro no válida. No se encontró nada en la configuración.",
