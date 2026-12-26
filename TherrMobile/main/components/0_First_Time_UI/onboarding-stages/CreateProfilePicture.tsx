@@ -4,13 +4,14 @@ import { Button } from '../../BaseButton';
 import { ITherrThemeColors, ITherrThemeColorVariations } from '../../../styles/themes';
 import Alert from '../../Alert';
 import UserImage from '../../UserContent/UserImage';
-import { reportUserImageFailure, uploadProfilePicture } from '../../../utilities/userImage';
+import { reportUserImageFailure, uploadProfilePicture, UserImageFailureStage } from '../../../utilities/userImage';
 
 interface ICreateProfilePictureProps {
     user: any;
     errorMsg: string;
     isDisabled: boolean;
-    requestUserUpdate: Function;
+    /** Saves the uploaded picture on the profile. Rejects when it was not saved. */
+    requestUserUpdate: (imageUploadResponse: any) => Promise<any>;
     onCropComplete: Function;
     onInputChange: Function;
     onContinue: ((event: GestureResponderEvent) => void) | undefined;
@@ -38,6 +39,8 @@ interface ICreateProfilePictureState {
 }
 
 class CreateProfilePicture extends React.Component<ICreateProfilePictureProps, ICreateProfilePictureState> {
+    private latestImage: any;
+
     constructor(props) {
         super(props);
 
@@ -48,14 +51,23 @@ class CreateProfilePicture extends React.Component<ICreateProfilePictureProps, I
         const { onCropComplete, requestUserUpdate, translate, user } = this.props;
 
         if (!croppedImageDetails.didCancel && !croppedImageDetails.errorCode) {
+            let stage: UserImageFailureStage = 'upload';
+            this.latestImage = croppedImageDetails;
             onCropComplete(croppedImageDetails);
 
-            uploadProfilePicture(croppedImageDetails).then((imageUploadResponse) => {
-                requestUserUpdate(imageUploadResponse);
-            }).catch((err) => {
+            uploadProfilePicture(croppedImageDetails).then(
+                (imageUploadResponse) => {
+                    stage = 'save';
+                    return requestUserUpdate(imageUploadResponse);
+                }
+            ).catch((err) => {
+                // Another photo was picked since. This one's failure must not clear that one.
+                if (this.latestImage !== croppedImageDetails) {
+                    return;
+                }
                 // Clear the preview so the screen does not show a photo that was never saved.
                 onCropComplete({});
-                reportUserImageFailure({ stage: 'upload', err, userId: user?.details?.id, translate });
+                reportUserImageFailure({ stage, err, userId: user?.details?.id, translate });
             });
         }
     };

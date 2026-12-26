@@ -7,7 +7,6 @@ import { bindActionCreators } from 'redux';
 import { Content, ErrorCodes, getPhoneAccountType } from 'therr-js-utilities/constants';
 import { sanitizeUserName } from 'therr-js-utilities/sanitizers';
 import { IUserState } from 'therr-react/types';
-import { UsersService } from 'therr-react/services';
 import LottieView from 'lottie-react-native';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import UsersActions from '../../redux/actions/UsersActions';
@@ -23,6 +22,7 @@ import CreateProfileDetails from '../../components/0_First_Time_UI/onboarding-st
 import CreateProfilePhoneVerify from '../../components/0_First_Time_UI/onboarding-stages/CreateProfilePhoneVerify';
 import CreateProfilePicture from '../../components/0_First_Time_UI/onboarding-stages/CreateProfilePicture';
 import CreateProfileInterests from '../../components/0_First_Time_UI/onboarding-stages/CreateProfileInterests';
+import InterestsLoadError from '../../components/0_First_Time_UI/onboarding-stages/InterestsLoadError';
 import InviteFriends from '../../components/0_First_Time_UI/onboarding-stages/InviteFriends';
 import SyncContacts from '../../components/0_First_Time_UI/onboarding-stages/SyncContacts';
 import StageProgressBar from '../../components/0_First_Time_UI/StageProgressBar';
@@ -32,6 +32,8 @@ import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import { getImagePreviewPath } from '../../utilities/areaUtils';
 import { getUserImageUri } from '../../utilities/content';
 import { synceMobileContacts } from '../../utilities/contacts';
+import { bypassInterestsRedirect } from '../../utilities/interestsRedirectGuard';
+import { loadInterests } from '../../utilities/loadInterests';
 import { showToast } from '../../utilities/toasts';
 import { showPermissionSettingsToast } from '../../utilities/permissionSettings';
 import { markContactsSkipped, markContactsSynced, markInterestsSelected } from '../../utilities/profileCompletion';
@@ -73,6 +75,7 @@ const STAGE_BACK_ORDER: StageType[] = [...STAGE_ORDER, 'invite'];
 interface ICreateProfileState {
     croppedImageDetails: any;
     errorMsg: string;
+    hasInterestsLoadError: boolean;
     inputs: any;
     isLoadingInterests: boolean;
     isPhoneNumberValid: boolean;
@@ -107,6 +110,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
         this.state = {
             croppedImageDetails: {},
             errorMsg: '',
+            hasInterestsLoadError: false,
             inputs: {
                 // Seeded from the account rather than defaulted, because sign-up now sets the
                 // type up-front when the phone number already has an account. Leaving this
@@ -145,22 +149,30 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
             userId: user.details.id,
         }).catch((err) => console.log(err));
 
+        this.requestInterests();
+    }
+
+    requestInterests = () => {
         this.setState({
+            hasInterestsLoadError: false,
             isLoadingInterests: true,
         });
 
-        UsersService.getInterests().then((response) => {
+        loadInterests().then((interests) => {
             this.setState({
-                interests: response.data,
+                interests,
             });
         }).catch((err) => {
             console.log(err);
+            this.setState({
+                hasInterestsLoadError: true,
+            });
         }).finally(() => {
             this.setState({
                 isLoadingInterests: false,
             });
         });
-    }
+    };
 
     isFormUserDetailsDisabled() {
         const { inputs, isSubmitting } = this.state;
@@ -197,7 +209,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
     requestUserUpdate = (imageUploadResponse) => {
         const { user } = this.props;
 
-        this.props.updateUser(user.details?.id, {
+        return this.props.updateUser(user.details?.id, {
             media: {
                 profilePicture: {
                     altText: `${user.details?.firstName} ${user.details?.lastName}`,
@@ -245,6 +257,15 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                     isSubmitting: false,
                 });
             });
+    };
+
+    /** Offered only when the interests could not be loaded. Like the skip in ManagePreferences, it holds until logout or an app restart. */
+    // niche/HABITS-general: use `this.advanceFrom('interests')` in place of setState, as onSubmitInterests does there
+    onSkipInterests = () => {
+        bypassInterestsRedirect();
+        this.setState({
+            stage: 'picture',
+        });
     };
 
     onSubmit = (stage: StageType, shouldSkipAdvance: boolean = false, verifiedPhoneNumber?: string) => {
@@ -518,6 +539,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
     render() {
         const { user } = this.props;
         const {
+            hasInterestsLoadError,
             isLoadingInterests,
             interests,
             croppedImageDetails,
@@ -661,7 +683,18 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                                 />
                             }
                             {
-                                stage === 'interests' &&
+                                stage === 'interests' && hasInterestsLoadError &&
+                                <InterestsLoadError
+                                    onRetry={this.requestInterests}
+                                    onSkip={this.onSkipInterests}
+                                    translate={this.translate}
+                                    theme={this.theme}
+                                    themeForms={this.themeForms}
+                                    themeSettingsForm={this.themeSettingsForm}
+                                />
+                            }
+                            {
+                                stage === 'interests' && !hasInterestsLoadError &&
                                 <CreateProfileInterests
                                     availableInterests={interests}
                                     isLoading={isLoadingInterests}

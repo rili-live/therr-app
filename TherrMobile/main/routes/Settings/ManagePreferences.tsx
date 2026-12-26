@@ -5,7 +5,6 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { IUserState } from 'therr-react/types';
-import { UsersService } from 'therr-react/services';
 import { showToast } from '../../utilities/toasts';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { Button } from '../../components/BaseButton';
@@ -13,6 +12,7 @@ import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import UsersActions from '../../redux/actions/UsersActions';
 import translator from '../../utilities/translator';
 import { bypassInterestsRedirect } from '../../utilities/interestsRedirectGuard';
+import { loadInterests, loadUserInterests } from '../../utilities/loadInterests';
 import { buildStyles } from '../../styles';
 import { getTheme } from '../../styles/themes';
 import { buildStyles as buildButtonStyles } from '../../styles/buttons';
@@ -100,19 +100,19 @@ export class ManagePreferences extends React.Component<IManagePreferencesProps, 
         });
 
         Promise.all([
-            UsersService.getInterests(),
-            UsersService.getUserInterests(),
-        ]).then(([interestsResponse, userInterestsResponse]) => {
-            const mappedUserInterests = userInterestsResponse.data?.reduce((acc, cur) => {
+            loadInterests(),
+            loadUserInterests(),
+        ]).then(([interestsByCategory, userInterests]) => {
+            const mappedUserInterests = userInterests.reduce((acc, cur) => {
                 acc[cur.interestId] = cur;
 
                 return acc;
             }, {});
             const currentInterests: any = {};
-            Object.keys(interestsResponse.data).map((categoryTranslationKey) => {
-                const interests = interestsResponse.data[categoryTranslationKey].map((interest) => ({
+            Object.keys(interestsByCategory).map((categoryTranslationKey) => {
+                const interests = interestsByCategory[categoryTranslationKey].map((interest) => ({
                     ...interest,
-                    isEnabled: !!mappedUserInterests?.[interest.id]?.isEnabled,
+                    isEnabled: !!mappedUserInterests[interest.id]?.isEnabled,
                 }));
                 currentInterests[categoryTranslationKey] = interests;
             });

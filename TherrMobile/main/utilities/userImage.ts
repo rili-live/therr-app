@@ -1,10 +1,11 @@
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import { FilePaths } from 'therr-js-utilities/constants';
+import { getApiErrorDetail } from './apiErrorMessage';
 import { showPermissionSettingsToast } from './permissionSettings';
 import { showToast } from './toasts';
 import uploadImage, { IImageToUpload } from './uploadImage';
 
-export type UserImageFailureStage = 'pick' | 'crop' | 'upload';
+export type UserImageFailureStage = 'pick' | 'crop' | 'upload' | 'save';
 
 export type ImagePickerErrorKind = 'cancelled' | 'permission' | 'failed';
 
@@ -44,14 +45,15 @@ export const reportUserImageFailure = ({
     userId?: string;
     translate: Function;
 }) => {
-    const kind = stage === 'upload' ? 'failed' : classifyImagePickerError(err);
+    const isPicked = stage === 'upload' || stage === 'save';
+    const kind = isPicked ? 'failed' : classifyImagePickerError(err);
     if (kind === 'cancelled') {
         return;
     }
 
     logEvent(getAnalytics(), 'user_image_upload_error', {
         stage,
-        code: String(err?.code || err?.status || 'unknown').slice(0, 100),
+        code: String(err?.code || err?.status || err?.statusCode || 'unknown').slice(0, 100),
         userId,
     }).catch(() => {});
 
@@ -62,7 +64,8 @@ export const reportUserImageFailure = ({
 
     showToast.error({
         text1: translate('alertTitles.profilePhotoNotSaved'),
-        text2: translate(stage === 'upload'
+        // The server refuses some photos for what they show. Trying those again doesn't help, so give its reason.
+        text2: (stage === 'save' && getApiErrorDetail(err)) || translate(isPicked
             ? 'alertMessages.profilePhotoUploadFailed'
             : 'alertMessages.profilePhotoPickFailed'),
     });
