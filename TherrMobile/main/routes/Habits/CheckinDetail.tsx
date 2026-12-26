@@ -220,8 +220,13 @@ export const CheckinDetail = ({
         const scheduledDate = toLocalDateKey(new Date());
         const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+        // One catch serves the upload and the save, so it has to know which of them failed (#3819).
+        let isPhotoUploadPending = !!image;
         const uploadPromise = image
-            ? uploadCheckinProofImage(habitGoalId, image).then((media) => [media])
+            ? uploadCheckinProofImage(habitGoalId, image).then((media) => {
+                isPhotoUploadPending = false;
+                return [media];
+            })
             : Promise.resolve(undefined);
 
         uploadPromise
@@ -308,7 +313,7 @@ export const CheckinDetail = ({
                     text1: translate('alertTitles.backendErrorMessage'),
                     // `getApiErrorMessage` withholds a 5xx body, which is an internal token
                     // rather than copy — see the note in utilities/apiErrorMessage.
-                    text2: getApiErrorMessage(err) || translate(image
+                    text2: getApiErrorMessage(err) || translate(isPhotoUploadPending
                         ? 'pages.habits.checkinProof.uploadFailed'
                         : 'pages.habits.checkinError'),
                 });
