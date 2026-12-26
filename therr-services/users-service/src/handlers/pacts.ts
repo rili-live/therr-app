@@ -11,6 +11,7 @@ import {
 import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
+import type { ICreatePactParams } from '../store/PactsStore';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import sendEmailAndOrPushNotification from '../utilities/sendEmailAndOrPushNotification';
@@ -172,6 +173,22 @@ const cancelHeldJoinRequest = async (pactId: string, requesterUserId: string) =>
     }
 };
 
+/**
+ * The pact this same request already created, when it is being sent again after its answer got lost
+ * (#3773). The caller answers with it and creates, invites and counts nothing. A failed lookup must
+ * not stop someone from creating a pact.
+ */
+const findResentPact = (params: ICreatePactParams, invitedUserIds: string[]) => Store.pacts.getResentPact(params, invitedUserIds)
+    .catch((err) => {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Could not check for a pact request sent twice; creating the pact'],
+            traceArgs: { 'error.message': err?.message, 'user.id': params.creatorUserId },
+        });
+        return undefined;
+    });
+
 // CREATE
 const createPact: RequestHandler = async (req: any, res: any) => {
     const {
@@ -236,8 +253,7 @@ const createPact: RequestHandler = async (req: any, res: any) => {
         return res.status(402).send(capacityDenial);
     }
 
-    // Create the pact
-    return Store.pacts.create({
+    const pactParams: ICreatePactParams = {
         creatorUserId: userId,
         partnerUserId,
         habitGoalId,
@@ -249,8 +265,24 @@ const createPact: RequestHandler = async (req: any, res: any) => {
         // Sent only when true — the column defaults to false — so a closed pact's insert keeps its old
         // column list and still works in the window before migration 20261005000001 has run.
         ...(isOpen === true ? { isOpen: true } : {}),
-    })
+    };
+
+    const resentPact = await findResentPact(pactParams, partnerUserId ? [partnerUserId] : []);
+    if (resentPact) {
+        return res.status(200).send(resentPact);
+    }
+
+    // Create the pact
+    return Store.pacts.create(pactParams)
         .then(async (pact) => {
+            // Register the habit against the creator. Creating a pact is one of
+            // the ways a habit starts being tracked, so it has to produce a
+            // tracking row or the cap would only ever count solo habits and the
+            // dashboard would miss the habit entirely. An archived one comes back,
+            // into the slot checked for above. Before the member rows: once those exist, a
+            // retry is answered with this pact (`findResentPact`) and would never track it.
+            await ensureActiveHabitTracking(userId, habitGoalId);
+
             // Create pact member entry for creator
             await Store.pactMembers.create({
                 pactId: pact.id,
@@ -258,13 +290,6 @@ const createPact: RequestHandler = async (req: any, res: any) => {
                 role: 'creator',
                 status: 'active',
             });
-
-            // Register the habit against the creator. Creating a pact is one of
-            // the ways a habit starts being tracked, so it has to produce a
-            // tracking row or the cap would only ever count solo habits and the
-            // dashboard would miss the habit entirely. An archived one comes back,
-            // into the slot checked for above.
-            await ensureActiveHabitTracking(userId, habitGoalId);
 
             recordFunnelMetric(MetricNames.FUNNEL_PACT_CREATED, userId, {
                 brandVariation: brandVariation || '',
@@ -451,7 +476,7 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
         return res.status(402).send(capacityDenial);
     }
 
-    return Store.pacts.create({
+    const pactParams: ICreatePactParams = {
         creatorUserId: userId,
         habitGoalId,
         pactType,
@@ -460,8 +485,22 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
         consequenceDetails,
         // Only when true, for the same pre-migration reason as createPact.
         ...(isOpen === true ? { isOpen: true } : {}),
-    })
+    };
+
+    const resentPact = await findResentPact(pactParams, invitees);
+    if (resentPact) {
+        const members = await Store.pactMembers.getByPactId(resentPact.id).catch(() => []);
+        return res.status(200).send(await attachMemberStatsToPact({ ...resentPact, members }));
+    }
+
+    return Store.pacts.create(pactParams)
         .then(async (pact) => {
+            // Register the habit against the creator — see createPact. Invitees
+            // get their own tracking row when they accept, not now: a pending
+            // invite must not consume the invitee's habit slot. Before the member rows,
+            // for the same retry reason.
+            await ensureActiveHabitTracking(userId, habitGoalId);
+
             await Store.pactMembers.create({
                 pactId: pact.id,
                 userId,
@@ -475,11 +514,6 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
                 role: 'partner' as const,
                 status: 'pending',
             })));
-
-            // Register the habit against the creator — see createPact. Invitees
-            // get their own tracking row when they accept, not now: a pending
-            // invite must not consume the invitee's habit slot.
-            await ensureActiveHabitTracking(userId, habitGoalId);
 
             recordFunnelMetric(MetricNames.FUNNEL_PACT_CREATED, userId, {
                 brandVariation: brandVariation || '',

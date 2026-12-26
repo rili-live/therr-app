@@ -1,9 +1,11 @@
+import { isDeepStrictEqual } from 'util';
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import { IConnection } from './connection';
 import {
     PACTS_TABLE_NAME,
     HABIT_GOALS_TABLE_NAME,
+    PACT_BUDDY_REQUESTS_TABLE_NAME,
     PACT_JOIN_REQUESTS_TABLE_NAME,
     PACT_MEMBERS_TABLE_NAME,
     USER_HABITS_TABLE_NAME,
@@ -17,6 +19,12 @@ import {
 } from '../utilities/openPacts';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
+
+const DEFAULT_PACT_TYPE = 'accountability';
+const DEFAULT_PACT_DURATION_DAYS = 30;
+
+/** How long after a pact is created the same request counts as that one sent again (#3773). */
+export const RESENT_PACT_WINDOW_MINUTES = 5;
 
 export interface ICreatePactParams {
     creatorUserId: string;
@@ -482,6 +490,63 @@ export default class PactsStore {
             .then((response) => response.rows);
     }
 
+    /**
+     * The pact an identical request created in the last few minutes, if one did (#3773). The app sends
+     * the request again when the first answer never reached it.
+     *
+     * Only an exact match counts: same settings, and the same people still invited or in. Someone who
+     * declined is no longer on the pact, so they can be invited again at once. A pact whose first
+     * attempt failed before its invites were written doesn't match either, so the retry makes a whole one.
+     *
+     * A pact made by the buddy search doesn't count: it is waiting for a match, not for an invite.
+     *
+     * Reads from the primary, because a replica may not have the first pact yet. There is no lock, so
+     * two copies that run at the same moment still make two pacts. That is unlikely: the app sends the
+     * second one only after the first failed or went unanswered for 25 seconds.
+     */
+    async getResentPact(params: ICreatePactParams, invitedUserIds: string[]) {
+        const candidatesQuery = knexBuilder
+            .from(PACTS_TABLE_NAME)
+            .where({
+                creatorUserId: params.creatorUserId,
+                habitGoalId: params.habitGoalId,
+                pactType: params.pactType || DEFAULT_PACT_TYPE,
+                durationDays: params.durationDays || DEFAULT_PACT_DURATION_DAYS,
+            })
+            .whereNull('renewedFromPactId')
+            .whereIn('status', ['pending', 'active'])
+            .where('createdAt', '>', knexBuilder.raw(`NOW() - INTERVAL '${RESENT_PACT_WINDOW_MINUTES} minutes'`))
+            .whereNotExists(knexBuilder
+                .select(knexBuilder.raw('1'))
+                .from(PACT_BUDDY_REQUESTS_TABLE_NAME)
+                .whereRaw(`${PACT_BUDDY_REQUESTS_TABLE_NAME}."pactId" = ${PACTS_TABLE_NAME}."id"`))
+            .orderBy('createdAt', 'desc')
+            .toString();
+        const { rows } = await this.db.write.query(candidatesQuery);
+        const candidates = rows.filter((pact) => (pact.partnerUserId || null) === (params.partnerUserId || null)
+            && (pact.isOpen === true) === (params.isOpen === true)
+            && (pact.consequenceType || null) === (params.consequenceType || null)
+            && isDeepStrictEqual(pact.consequenceDetails || null, params.consequenceDetails || null));
+        if (!candidates.length) {
+            return undefined;
+        }
+
+        const membersQuery = knexBuilder
+            .select(['pactId', 'userId', 'role'])
+            .from(PACT_MEMBERS_TABLE_NAME)
+            .whereIn('pactId', candidates.map((pact) => pact.id))
+            .whereIn('status', ['pending', 'active'])
+            .toString();
+        const { rows: members } = await this.db.write.query(membersQuery);
+        const invited = Array.from(new Set(invitedUserIds)).sort();
+
+        return candidates.find((pact) => {
+            const pactMembers = members.filter((member) => member.pactId === pact.id);
+            const partners = pactMembers.filter((member) => member.role !== 'creator').map((member) => member.userId).sort();
+            return pactMembers.some((member) => member.role === 'creator') && isDeepStrictEqual(partners, invited);
+        });
+    }
+
     create(params: ICreatePactParams) {
         const endDate = params.endDate || (params.startDate
             ? new Date(new Date(params.startDate).getTime() + (params.durationDays || 30) * 24 * 60 * 60 * 1000)
@@ -490,8 +555,8 @@ export default class PactsStore {
         const queryString = knexBuilder
             .insert({
                 ...params,
-                pactType: params.pactType || 'accountability',
-                durationDays: params.durationDays || 30,
+                pactType: params.pactType || DEFAULT_PACT_TYPE,
+                durationDays: params.durationDays || DEFAULT_PACT_DURATION_DAYS,
                 endDate,
                 consequenceDetails: params.consequenceDetails ? JSON.stringify(params.consequenceDetails) : null,
             })

@@ -578,6 +578,7 @@ describe('POST /habits/pacts — the isOpen column', () => {
     const createWith = async (body: any) => {
         sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: HABIT_GOAL_ID, name: 'Read' } as any);
         stubCapacity();
+        sinon.stub(Store.pacts, 'getResentPact').resolves(undefined);
         const create = sinon.stub(Store.pacts, 'create').rejects(new Error('stop after insert'));
         await call(createPact, { userId: CREATOR, params: {}, body: { habitGoalId: HABIT_GOAL_ID, ...body } });
         return create;
