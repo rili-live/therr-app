@@ -617,7 +617,7 @@ describe('UsersStore', () => {
             const deleted = await storeWith(client).deleteAccount('user-1');
 
             const statements = client.query.args.map(([sql]) => sql.trim());
-            expect(deleted).to.deep.equal([{ id: 'user-1' }]);
+            expect(deleted.deletedUser).to.deep.equal({ id: 'user-1' });
             expect(statements[0]).to.equal('BEGIN');
             expect(statements[statements.length - 2]).to.match(/^delete from "main"."users" where "id" = 'user-1'/);
             expect(statements[statements.length - 1]).to.equal('COMMIT');
@@ -638,7 +638,7 @@ describe('UsersStore', () => {
 
         it('tries once more after a deadlock', async () => {
             const once = mockClient(/UPDATE habits\.habit_goals/, '40P01', 1);
-            expect(await storeWith(once).deleteAccount('user-1')).to.deep.equal([{ id: 'user-1' }]);
+            expect((await storeWith(once).deleteAccount('user-1')).deletedUser).to.deep.equal({ id: 'user-1' });
             expect(once.release.calledTwice).to.equal(true);
 
             const always = mockClient(/UPDATE habits\.habit_goals/, '40P01');

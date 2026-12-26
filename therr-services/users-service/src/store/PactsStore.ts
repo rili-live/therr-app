@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'util';
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import { IConnection } from './connection';
+import { PASS_PACT_ON_SQL } from './handOverSharedHabitsSql';
 import {
     PACTS_TABLE_NAME,
     HABIT_GOALS_TABLE_NAME,
@@ -801,6 +802,26 @@ export default class PactsStore {
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /** Records that the pact's host took it over rather than starting it. See `passToNextMember`. */
+    markHandedOver(id: string) {
+        // The database's clock, because ReferralRewardsStore compares it with the members' createdAt.
+        const queryString = knexBuilder
+            .where({ id })
+            .update({ handedOverAt: knexBuilder.raw('NOW()') })
+            .into(PACTS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString);
+    }
+
+    /**
+     * A host who took the pact over (`handedOverAt`) leaves it to the next member. Returns the pact
+     * under its new host, or undefined when nothing was written (see PASS_PACT_ON_SQL).
+     */
+    passToNextMember(id: string, leavingHostId: string): Promise<any | undefined> {
+        return this.db.write.query(PASS_PACT_ON_SQL, [id, leavingHostId]).then((response) => response.rows[0]);
     }
 
     /** Occupied seats on one pact — see `seatCountSql`. Checked again at approval time. */

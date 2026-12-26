@@ -27,6 +27,7 @@
             "ended": "Este reto ya terminó",
             "full": "Este reto está lleno",
             "invalidDuration": "Un reto puede durar {allowed} días",
+            "lastMemberCannotLeave": "No hay nadie más en este reto, así que no puedes abandonarlo. Puedes terminarlo.",
             "notCreator": "Solo quien inició este reto puede hacer eso",
             "notFound": "No encontramos ese reto",
             "notTrackingHabit": "Empieza a registrar este hábito antes de retar a tus amigos",

@@ -46,6 +46,7 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
 import deleteUserMedia from './helpers/deleteUserMedia';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
+import { notifyChallengeHandedOver, notifyPactHandedOver } from './helpers/handoverNotifications';
 import { publishUserDeleted } from '../store/publishGroupAccessEnded';
 import { checkIsMediaSafeForWork } from './helpers';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
@@ -1399,9 +1400,14 @@ const deleteUser = (req, res) => {
     }
 
     return Store.users.deleteAccount(req.params.id)
-        .then(([deletedUser]) => {
+        .then(({ deletedUser, handedOverPacts, handedOverChallenges }) => {
             // Their other devices would otherwise go on receiving live messages (#3684)
             publishUserDeleted({ userId });
+
+            // Not awaited, and neither of them throws: the people who took these over are told later
+            const isFromTestAccount = isTestAccount(req.headers);
+            handedOverPacts.forEach((pact) => notifyPactHandedOver(pact, userId, isFromTestAccount));
+            handedOverChallenges.forEach((challenge) => notifyChallengeHandedOver(challenge, userId, isFromTestAccount));
 
             // Notifications live in this service, so they are deleted directly rather than
             // over the internal fan-out. Both are unscoped by brand — the identity row is

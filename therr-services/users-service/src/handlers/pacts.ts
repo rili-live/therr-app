@@ -33,6 +33,7 @@ import { attachUnreadMessageCounts } from './pactChat';
 import { withAmountProgress, withSavingsProgress } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
+import { notifyPactHandedOver } from './helpers/handoverNotifications';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
 import {
@@ -1216,6 +1217,27 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
     // first partner. So that partner only ends it when no one else has joined.
     const otherActiveMembers = members.filter((m: any) => m.userId !== userId && m.status === 'active');
     const hasOtherPartners = otherActiveMembers.some((m: any) => m.userId !== pact.creatorUserId);
+
+    // Someone the pact passed to did not choose to run it, so for them leaving is only leaving:
+    // the next member hosts it (#3730).
+    if (userIsCreator && pact.handedOverAt && otherActiveMembers.length) {
+        try {
+            const passedOnPact = await Store.pacts.passToNextMember(id, userId);
+            if (!passedOnPact) {
+                const currentMember = await Store.pactMembers.getByPactAndUser(id, userId);
+                if (currentMember?.status === 'left') {
+                    return res.status(200).send(pact); // the same request, sent twice
+                }
+                // It changed since it was read. Ending it for the others would be the wrong guess.
+                throw new Error('Pact changed while its host was leaving');
+            }
+            notifyPactHandedOver(passedOnPact, userId, isTestAccount(req.headers));
+            return res.status(200).send(passedOnPact);
+        } catch (err: any) {
+            return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+        }
+    }
+
     if (!userIsCreator && (pact.partnerUserId !== userId || hasOtherPartners)) {
         try {
             await Store.pactMembers.leave(id, userId);

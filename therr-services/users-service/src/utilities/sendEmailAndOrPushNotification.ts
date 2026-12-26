@@ -232,9 +232,14 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     // whose creator went quiet — 'handoffHost' for whoever now hosts it, 'handoff' for the requesters
     // let in, 'handoffFormerCreator' for the creator it moved on from, 'handoffPartner' for partners
     // already in it (handlers/helpers/openPactHandoff.ts); 'buddyMatched' for someone waiting for a pact buddy
-    // who has just been paired (handlers/pactBuddies.ts). Absent for an ordinary approval. Copy only.
+    // who has just been paired (handlers/pactBuddies.ts); 'hostLeft' for whoever a pact passed to because
+    // its host left, 'partnerLeft' when nobody else is in it (handlers/helpers/handoverNotifications.ts).
+    // Absent for an ordinary approval. Copy only.
     pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched'
-        | 'awaitingCapacity' | 'awaitingCapacityStartLimit';
+        | 'awaitingCapacity' | 'awaitingCapacityStartLimit' | 'hostLeft' | 'partnerLeft';
+    // `challengeJoined` copy selector: 'handoffHost' when the challenge passed to the recipient because
+    // its host left. Absent when somebody joined. Copy only.
+    challengeJoinedReason?: 'handoffHost';
     // Pact chat: the first line of the message a `pactMessage` push announces (capped by the
     // producer, handlers/pactChat.ts). Copy only.
     messagePreview?: string;
@@ -328,6 +333,7 @@ const sendUnguarded = (
         charityKey,
         pactDeclineReason,
         pactJoinApprovedReason,
+        challengeJoinedReason,
         messagePreview,
         messageVariant,
         notificationQueueId,
@@ -518,6 +524,7 @@ const sendUnguarded = (
                     charityKey,
                     pactDeclineReason,
                     pactJoinApprovedReason,
+                    challengeJoinedReason,
                     messagePreview,
                     messageVariant,
                     notificationQueueId,

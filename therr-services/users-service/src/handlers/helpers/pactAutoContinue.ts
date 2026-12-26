@@ -138,6 +138,19 @@ export const autoContinuePact = async (pact: any, activeMembers: any[]): Promise
         throw err;
     }
 
+    // The next cycle's host did not start it either, so they can still leave without ending it
+    // (abandonPact). After the member rows, so nobody carried over counts as brought in by them.
+    if (pact.handedOverAt || creatorUserId !== pact.creatorUserId) {
+        await Store.pacts.markHandedOver(created.id).catch((err: any) => {
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [err?.message, 'Habits digest: failed to mark an auto-continued pact as handed over'],
+                traceArgs: { pactId: pact.id, 'successor.id': created.id },
+            });
+        });
+    }
+
     await Store.pacts.expire(pact.id).catch((err: any) => {
         logSpan({
             level: 'error',

@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
+import { IHandedOverChallenge, PASS_CHALLENGE_ON_SQL } from './handOverSharedHabitsSql';
 import {
     CHALLENGES_TABLE_NAME,
     CHALLENGE_MEMBERS_TABLE_NAME,
@@ -36,6 +37,8 @@ export interface IChallengeDetailRow extends IChallengeRow {
     creatorUserName: string | null;
     /** Null unless the creator's profile is public. */
     creatorFirstName: string | null;
+    /** Set when the creator took it over from somebody else, rather than starting it. */
+    handedOverAt?: string | null;
     activeMemberCount: number;
 }
 
@@ -93,6 +96,9 @@ const DETAIL_COLUMNS = [
     'c.status',
     'c.createdAt',
     'c.updatedAt',
+    // Read through jsonb because new pods run before the migration that adds the column, and a
+    // challenge must open in between.
+    knexBuilder.raw('to_jsonb(c) ->> \'handedOverAt\' as "handedOverAt"'),
     'g.name as goalName',
     'g.emoji as goalEmoji',
     'g.amountUnit as goalAmountUnit',
@@ -248,6 +254,14 @@ export default class ChallengesStore {
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /**
+     * A host who took the challenge over (`handedOverAt`) leaves it to the next member. Returns the
+     * challenge under its new host, or undefined when nothing was written (see PASS_CHALLENGE_ON_SQL).
+     */
+    passToNextMember(id: string, leavingHostId: string): Promise<IHandedOverChallenge | undefined> {
+        return this.db.write.query(PASS_CHALLENGE_ON_SQL, [id, leavingHostId]).then((response) => response.rows[0]);
     }
 
     setStatus(id: string, status: ChallengeStatus) {
