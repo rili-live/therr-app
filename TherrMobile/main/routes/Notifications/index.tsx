@@ -28,7 +28,7 @@ import ListEmpty from '../../components/ListEmpty';
 import { getConnectAnswerErrorToast } from '../../utilities/connectRequestErrors';
 import { showToast } from '../../utilities/toasts';
 import permissions from '../../utilities/permissionsOrchestrator';
-import { GROUPS_CAROUSEL_TABS, PEOPLE_CAROUSEL_TABS } from '../../constants';
+import { GROUP_CAROUSEL_TABS, GROUPS_CAROUSEL_TABS, PEOPLE_CAROUSEL_TABS } from '../../constants';
 
 interface INotificationsDispatchProps {
     logout: Function;
@@ -251,6 +251,13 @@ class Notifications extends React.Component<
                         id: thoughtId,
                     },
                     thoughtDetails: {},
+                });
+            }
+        } else if (notification.type === NotificationsEmuns.Types.GROUP_MENTION) {
+            if (notification.associationId) {
+                navigation.navigate('ViewGroup', {
+                    activeTab: GROUP_CAROUSEL_TABS.CHAT,
+                    id: notification.associationId,
                 });
             }
         } else if (notification.type === NotificationsEmuns.Types.ACHIEVEMENT_COMPLETED) {

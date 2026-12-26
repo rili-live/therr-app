@@ -243,6 +243,8 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     // Pact chat: the first line of the message a `pactMessage` push announces (capped by the
     // producer, handlers/pactChat.ts). Copy only.
     messagePreview?: string;
+    // Pact chat: the message tags the recipient. Selects the copy that says so.
+    isMention?: boolean;
     // HABITS retention copy selector on a `dailyHabitReminder` — 'first-checkin', 'day-two',
     // 'comeback', 'comeback-no-bonus' or 'fresh-start' (users-service utilities/retentionLadder.ts).
     // Also reaches the device, so a tap can be attributed to the variant in analytics.
@@ -335,6 +337,7 @@ const sendUnguarded = (
         pactJoinApprovedReason,
         challengeJoinedReason,
         messagePreview,
+        isMention,
         messageVariant,
         notificationQueueId,
     }: ISendPushNotification,
@@ -526,6 +529,7 @@ const sendUnguarded = (
                     pactJoinApprovedReason,
                     challengeJoinedReason,
                     messagePreview,
+                    isMention,
                     messageVariant,
                     notificationQueueId,
                     // achievementsCount,

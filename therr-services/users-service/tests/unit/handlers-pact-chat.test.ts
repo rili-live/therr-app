@@ -1,7 +1,9 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { PushNotifications } from 'therr-js-utilities/constants';
+import * as internalRestRequestModule from 'therr-js-utilities/internal-rest-request';
 import Store from '../../src/store';
+import sendEmailAndOrPushNotification from '../../src/utilities/sendEmailAndOrPushNotification';
 import {
     attachUnreadMessageCounts,
     buildMessagePreview,
@@ -250,6 +252,65 @@ describe('pact chat', () => {
 
             expect(enqueue.callCount).to.equal(1);
             expect(enqueue.firstCall.args[1].dedupeKey).to.equal(`pact-message:${PACT_ID}:2026-10-29T14:read-2026-10-29T14:02:00.000Z`);
+        });
+
+        describe('tagging a member', () => {
+            const OTHER = 'aaaaaaaa-0000-4000-8000-000000000006';
+            const sendTo = async (text: string, partner: any = {}, partnerMember: any = {}) => {
+                stub({ members: [member(SENDER), member(PARTNER, partnerMember), member(OTHER), member(BLOCKER), member(INVITEE, { status: 'pending' })] });
+                createMessage.resolves({
+                    message: {
+                        id: MESSAGE_ID, pactId: PACT_ID, userId: SENDER, text, createdAt: new Date('2026-10-29T14:05:00.000Z'),
+                    },
+                    isNew: true,
+                });
+                (Store.users.findUsers as sinon.SinonStub).resolves([
+                    { id: PARTNER, userName: 'pat', ...partner },
+                    { id: OTHER, userName: 'olly' },
+                    { id: BLOCKER, userName: 'blake', blockedUsers: [SENDER] },
+                ]);
+                await call(createPactMessage, { body: { text } });
+                return enqueue.getCalls().map(({ args: [, row] }) => ({
+                    userId: row.userId, dedupeKey: row.dedupeKey, isMention: row.payload.isMention, type: row.type,
+                }));
+            };
+            const type = PushNotifications.Types.pactMessage;
+            const generic = (userId: string) => ({
+                userId, type, isMention: false, dedupeKey: `pact-message:${PACT_ID}:2026-10-29T14`,
+            });
+
+            it('gives them one push that the hourly limit cannot hold back, and everyone else the usual one', async () => {
+                expect(await sendTo('nice one @Pat, @blake and @invitee')).to.deep.equal([
+                    {
+                        userId: PARTNER, type, isMention: true, dedupeKey: `pact-mention:${PACT_ID}:${MESSAGE_ID}`,
+                    },
+                    generic(OTHER),
+                ]);
+                // Still held back long enough for the already-read check
+                expect(enqueue.firstCall.args[1].scheduledFor.getTime())
+                    .to.equal(new Date('2026-10-29T14:05:00.000Z').getTime() + PACT_MESSAGE_PUSH_DELAY_MS);
+                expect(enqueue.firstCall.args[1].payload.messageCreatedAt).to.equal('2026-10-29T14:05:00.000Z');
+            });
+
+            it('sends the usual push to someone who turned mention pushes off', async () => {
+                expect(await sendTo('nice one @pat', { settingsPushMentions: false })).to.deep.equal([generic(PARTNER), generic(OTHER)]);
+            });
+
+            it('still says so once the queue sends it', async () => {
+                sinon.stub(Store.users, 'findUser').resolves([{ isUnclaimed: false }] as any);
+                sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'device-token' } as any]);
+                const request = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+
+                await sendEmailAndOrPushNotification(Store.users.findUser, { 'x-brand-variation': 'habits' } as any, {
+                    authorization: '', locale: 'en-us', toUserId: PARTNER, type, whiteLabelOrigin: '', brandVariation: 'habits', isMention: true,
+                }, { shouldSendPushNotification: true });
+
+                expect(request.firstCall.args[1].data.isMention).to.equal(true);
+            });
+
+            it('sends nothing to someone who muted the pact', async () => {
+                expect(await sendTo('nice one @pat', {}, { shouldMuteNotifs: true })).to.deep.equal([generic(OTHER)]);
+            });
         });
 
         it('a retried send (same clientMessageId) answers 200 and queues nothing new', async () => {

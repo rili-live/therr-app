@@ -206,6 +206,7 @@
         "newThoughtReplyReceived": "{userName} replied to your post",
         "newThoughtRepostReceived": "{userName} reposted your post",
         "newThoughtMention": "{fromUserName} mentioned you in a post",
+        "newGroupMention": "{fromUserName} mentioned you in {groupName}",
         "newDmReceived": "New message from {userName} while you were away",
         "newGroupMembers": "{members} just joined your group, {groupName}",
         "newGroupInvite": "{inviterUserName} invited you to join {groupName}",

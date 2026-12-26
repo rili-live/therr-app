@@ -289,6 +289,9 @@ interface ICreateMessageConfig {
     // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
     // and capped by users-service. Copy only.
     messagePreview?: string;
+    // Group and pact chat: the message tags the recipient, so the copy says so. The type stays the chat's
+    // own, which every installed build already opens. Copy only.
+    isMention?: boolean;
     // HABITS retention variant on a `dailyHabitReminder` — selects its copy (see retentionCopy.ts)
     // and rides the data map so a tap can be attributed to the variant.
     messageVariant?: string;
@@ -1137,8 +1140,9 @@ const createMessage = (
             baseMessage = createDataOnlyMessage({
                 data: {
                     ...modifiedData,
-                    notificationTitle: translate(config.userLocale, 'notifications.newGroupMessage.title'),
-                    notificationBody: translate(config.userLocale, 'notifications.newGroupMessage.body', {
+                    notificationTitle: translate(config.userLocale, `notifications.newGroupMessage.${config.isMention ? 'titleMention' : 'title'}`),
+                    notificationBody: translate(config.userLocale, `notifications.newGroupMessage.${config.isMention ? 'bodyMention' : 'body'}`, {
+                        userName: String(config.fromUserName || translate(config.userLocale, 'notifications.pactJoinRequested.unknownRequester')),
                         groupName: String(config.groupName || ''),
                     }),
                     notificationPressActionId: PushNotifications.PressActionIds.groupView,
@@ -1937,7 +1941,8 @@ const createMessage = (
         // `pactId`; `pactView` routes through the client's type fallback, which opens the chat on a
         // build that has it and the pact on one that does not. One push per pact per hour at most —
         // the batching is the producer's dedupe key, so the body quotes the message that opened the
-        // hour rather than claiming a count it cannot know.
+        // hour rather than claiming a count it cannot know. A message that tags the recipient is not
+        // batched and has its own body.
         case PushNotifications.Types.pactMessage: {
             const senderName = String(config.fromUserName || config.partnerName || '');
             const preview = String(config.messagePreview || '');
@@ -1948,7 +1953,7 @@ const createMessage = (
                         habitName: String(config.habitName || ''),
                     }),
                     notificationBody: preview
-                        ? translate(config.userLocale, 'notifications.pactMessage.body', {
+                        ? translate(config.userLocale, `notifications.pactMessage.${config.isMention ? 'bodyMention' : 'body'}`, {
                             userName: senderName,
                             messagePreview: preview,
                         })

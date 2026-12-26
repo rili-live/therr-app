@@ -71,6 +71,8 @@
     "newGroupMessage": {
       "title": "New Group Message",
       "body": "You have unread messages in {groupName} — jump in and join the conversation",
+      "titleMention": "You Were Mentioned",
+      "bodyMention": "{userName} mentioned you in {groupName}",
       "pressActionReply": "Reply",
       "pressActionView": "View"
     },
@@ -180,6 +182,7 @@
     "pactMessage": {
       "title": "{habitName} pact",
       "body": "{userName}: {messagePreview}",
+      "bodyMention": "{userName} mentioned you: {messagePreview}",
       "bodyNoPreview": "{userName} sent a message to your pact."
     },
     "partnerCelebrated": {
