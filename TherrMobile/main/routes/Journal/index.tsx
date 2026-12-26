@@ -10,6 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RefreshControl } from 'react-native-gesture-handler';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
+import uuid from 'react-native-uuid';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { HabitActions } from 'therr-react/redux/actions';
 import { IHabitsState, IJournalFeedItem, IUserHabit, IUserState } from 'therr-react/types';
@@ -101,6 +102,12 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
     private habitSwatchAssignment: Record<string, number> = {};
 
     private habitSwatchAssignmentSource: IUserHabit[] | null = null;
+
+    /**
+     * Names the entry being written, from when the composer opens until it is saved. A save that failed
+     * here may still have reached the server, and the same id lets it find that entry (#3818).
+     */
+    private clientEntryId = '';
 
     constructor(props: IJournalProps) {
         super(props);
@@ -279,6 +286,7 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
     };
 
     openComposer = (entry?: IJournalFeedItem) => {
+        this.clientEntryId = uuid.v4().toString();
         this.setState({
             isCreateMenuVisible: false,
             isComposerVisible: true,
@@ -302,7 +310,9 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
 
         const request = editingEntry
             ? this.props.updateJournalEntry(editingEntry.id, { body, habitGoalId })
-            : this.props.createJournalEntry({ body, habitGoalId, entryDate });
+            : this.props.createJournalEntry({
+                body, habitGoalId, entryDate, clientEntryId: this.clientEntryId,
+            });
 
         return request
             .then(() => {
