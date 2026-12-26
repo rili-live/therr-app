@@ -5,12 +5,22 @@ import formatSQLJoinAsJSON from 'therr-js-utilities/format-sql-join-as-json';
 import normalizeEmail from 'normalize-email';
 import { IConnection } from './connection';
 import {
+    HAND_OVER_CHALLENGES_SQL,
+    HAND_OVER_GOALS_SQL,
+    HAND_OVER_PACTS_SQL,
+    IHandedOverChallenge,
+    IHandedOverPact,
+    LOCK_OWNED_HABITS_SQL,
+    MARK_HANDED_OVER_SQL,
+} from './handOverSharedHabitsSql';
+import {
     INTERESTS_TABLE_NAME,
     SOCIAL_SYNCS_TABLE_NAME,
     USERS_TABLE_NAME,
     USER_CONNECTIONS_TABLE_NAME,
     USER_INTERESTS_TABLE_NAME,
 } from './tableNames';
+import TAGGABLE_USER_NAME_PATTERN from '../utilities/taggableUserName';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -123,6 +133,84 @@ export interface IFindUserArgs {
     phoneNumber?: string;
 }
 
+/** Usernames that match come before first and last names that do. */
+const MENTION_ORDER_SQL = '(main.users."userName" ILIKE ?) DESC, main.users."userName" ASC';
+
+/** `_` is common in usernames, and LIKE would read it as "any character". */
+const toLikePrefix = (query?: string) => `${(query || '').replace(/[\\%_]/g, '\\$&')}%`;
+
+/** One person offered in the list that opens after `@`. */
+export interface IMentionSuggestion {
+    id: string;
+    userName: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    media?: any;
+}
+
+/** Someone whose `@username` is in a post. */
+export interface ITaggedUser {
+    id: string;
+    userName: string;
+    settingsLocale?: string | null;
+    settingsPushMentions?: boolean | null;
+    /** Either of the two blocked the other. They are still tagged, but never told. */
+    isBlocked: boolean;
+}
+
+export interface IGetMentionSuggestionsArgs {
+    /** What was typed after `@`. Empty means "whoever comes first". */
+    query?: string;
+    /** People the viewer may see whatever their privacy setting: connections, or fellow members. */
+    knownIds: string[];
+    /** Fill what is left with other people who have a public profile. */
+    includeStrangers?: boolean;
+    /** Listed before everyone else: the post's author or the chat partner. */
+    firstUserId?: string;
+    brandVariation: string;
+    hideTestAccounts: boolean;
+    limit: number;
+}
+
+/** What holds for everyone suggested after `@`, known or not. */
+const buildMentionSuggestionsQuery = (viewerId: string, { query, brandVariation, hideTestAccounts }: IGetMentionSuggestionsArgs) => {
+    const column = (name: string) => `${USERS_TABLE_NAME}.${name}`;
+    const prefix = toLikePrefix(query);
+
+    let queryBuilder: any = knexBuilder
+        .select(['id', 'userName', 'firstName', 'lastName', 'media'].map(column))
+        .from(USERS_TABLE_NAME)
+        .whereNot(column('id'), viewerId)
+        // Older usernames can hold what a tag can't: "@sam-smith" would tag "sam", someone else
+        .where(column('userName'), '~', TAGGABLE_USER_NAME_PATTERN)
+        .whereRaw('main.users."settingsIsAccountSoftDeleted" IS NOT TRUE')
+        .where(brandContainment(brandVariation, USERS_TABLE_NAME))
+        // Blocked, in either direction
+        .whereRaw('NOT (COALESCE(main.users."blockedUsers", \'[]\'::jsonb) @> ?::jsonb)', [JSON.stringify([viewerId])])
+        .whereRaw(
+            `NOT EXISTS (
+                SELECT 1 FROM main.users AS viewer
+                WHERE viewer.id = ? AND viewer."blockedUsers" @> jsonb_build_array(main.users.id::text)
+            )`,
+            [viewerId],
+        );
+
+    if (hideTestAccounts) {
+        queryBuilder = queryBuilder.where(excludeTestAccounts());
+    }
+
+    if (!query) {
+        return queryBuilder.orderBy(column('userName'), 'asc');
+    }
+
+    return queryBuilder
+        .where((builder) => builder
+            .where(column('userName'), 'ilike', prefix)
+            .orWhere(column('firstName'), 'ilike', prefix)
+            .orWhere(column('lastName'), 'ilike', prefix))
+        .orderByRaw(MENTION_ORDER_SQL, [prefix]);
+};
+
 interface IFindUsersArgs {
     ids?: string[];
     // When set, restrict results to users enrolled in this brand (same identity-shared
@@ -168,6 +256,15 @@ export interface IHabitReminderPreferenceRow {
     settingsPushHabitReminders: boolean | null;
     settingsPushStreakAlerts: boolean | null;
 }
+
+const PG_DEADLOCK_DETECTED = '40P01';
+const PG_UNDEFINED_COLUMN = '42703';
+
+const getDeleteUsersQuery = (conditions: any): string => knexBuilder.delete()
+    .from(USERS_TABLE_NAME)
+    .returning(['id', 'email', 'userName', 'loginCount', 'isBusinessAccount'])
+    .where(conditions)
+    .toString();
 
 export default class UsersStore {
     db: IConnection;
@@ -848,6 +945,11 @@ export default class UsersStore {
             modifiedParams.settingsPushLeaderboardAlerts = params.settingsPushLeaderboardAlerts;
         }
 
+        // Same contract: mutes the push for being tagged with @username
+        if (params.settingsPushMentions != null) {
+            modifiedParams.settingsPushMentions = params.settingsPushMentions;
+        }
+
         // `!== undefined`, unlike the booleans above: `null` is a real value here. It
         // clears the user's chosen reminder time and hands the slot back to the
         // digest's default (`utilities/localReminderSchedule.ts`), which is what the
@@ -904,6 +1006,116 @@ export default class UsersStore {
         }
 
         return this.db.write.query(queryString.toString()).then((response) => response.rows);
+    }
+
+    /**
+     * Adds one user id to a list column of `userId`'s row, and returns the new list.
+     *
+     * One statement, so two additions sent at the same time both stay. The type check covers rows
+     * whose column is NULL or JSON null.
+     */
+    private addToUserIdList(column: 'blockedUsers' | 'wasReportedBy', userId: string, addedUserId: string) {
+        if (!userId || !addedUserId) {
+            throw new Error(`Adding to ${column} requires both user ids`);
+        }
+
+        const entry = JSON.stringify([addedUserId]);
+        const queryString = knexBuilder.update({
+            [column]: knexBuilder.raw(
+                `CASE
+                    WHEN jsonb_typeof(??) IS DISTINCT FROM 'array' THEN ?::jsonb
+                    WHEN ?? @> ?::jsonb THEN ??
+                    ELSE ?? || ?::jsonb
+                END`,
+                [column, entry, column, entry, column, column, entry],
+            ),
+            updatedAt: new Date().toISOString(),
+        })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning([column])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * People to suggest after `@`, best match first. Deliberately separate from `searchUsers`, which
+     * is discovery: newest accounts first, letters matched anywhere, private profiles left out.
+     *
+     * A private profile is suggested only when it is in `knownIds`. That holds for `firstUserId`
+     * too, so an id picked by the caller can't reveal a private account.
+     *
+     * Known people are read by id and strangers only fill the rest. Checking every account for a
+     * connection in one query took 0.8 seconds for a bare `@` among 50,000 accounts.
+     */
+    async getMentionSuggestions(viewerId: string, args: IGetMentionSuggestionsArgs): Promise<IMentionSuggestion[]> {
+        const {
+            knownIds, includeStrangers, firstUserId, limit,
+        } = args;
+        const isPublic = { [`${USERS_TABLE_NAME}.settingsIsProfilePublic`]: true };
+
+        let known: IMentionSuggestion[] = [];
+        if (knownIds.length || firstUserId) {
+            let knownQuery = buildMentionSuggestionsQuery(viewerId, args).where((builder) => {
+                builder.whereIn(`${USERS_TABLE_NAME}.id`, knownIds);
+                if (firstUserId) {
+                    builder.orWhere({ [`${USERS_TABLE_NAME}.id`]: firstUserId, ...isPublic });
+                }
+            });
+            if (firstUserId) {
+                knownQuery = knownQuery.clearOrder()
+                    .orderByRaw('(main.users.id = ?) DESC', [firstUserId])
+                    .orderByRaw(MENTION_ORDER_SQL, [toLikePrefix(args.query)]);
+            }
+            known = (await this.db.read.query(knownQuery.limit(limit).toString())).rows;
+        }
+
+        if (!includeStrangers || known.length >= limit) {
+            return known;
+        }
+
+        const strangersQuery = buildMentionSuggestionsQuery(viewerId, args)
+            .where(isPublic)
+            // Verified, as in people search
+            .whereRaw(`main.users."accessLevels" \\?| ARRAY['${AccessLevels.MOBILE_VERIFIED}', '${AccessLevels.EMAIL_VERIFIED}']::text[]`)
+            .whereNotIn(`${USERS_TABLE_NAME}.id`, firstUserId ? [...knownIds, firstUserId] : knownIds)
+            .limit(limit - known.length)
+            .toString();
+
+        return known.concat((await this.db.read.query(strangersQuery)).rows);
+    }
+
+    /** The accounts on this brand behind the usernames a post tags, which are in lowercase as they are stored. */
+    getTaggedUsers(authorId: string, userNames: string[], brandVariation: string): Promise<ITaggedUser[]> {
+        const queryString = knexBuilder
+            .select(['id', 'userName', 'settingsLocale', 'settingsPushMentions'].map((name) => `${USERS_TABLE_NAME}.${name}`))
+            .select(knexBuilder.raw(
+                `(COALESCE(main.users."blockedUsers", '[]'::jsonb) @> ?::jsonb
+                    OR EXISTS (
+                        SELECT 1 FROM main.users AS author
+                        WHERE author.id = ? AND author."blockedUsers" @> jsonb_build_array(main.users.id::text)
+                    )) AS "isBlocked"`,
+                [JSON.stringify([authorId]), authorId],
+            ))
+            .from(USERS_TABLE_NAME)
+            .whereIn(`${USERS_TABLE_NAME}.userName`, userNames)
+            .whereNot(`${USERS_TABLE_NAME}.id`, authorId)
+            .whereRaw('main.users."settingsIsAccountSoftDeleted" IS NOT TRUE')
+            .where(brandContainment(brandVariation, USERS_TABLE_NAME))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /** Adds one person to `userId`'s own block list. */
+    addBlockedUser(userId: string, blockedUserId: string): Promise<{ blockedUsers: string[] }[]> {
+        return this.addToUserIdList('blockedUsers', userId, blockedUserId);
+    }
+
+    /** Records on `reportedUserId`'s row that `reporterId` reported them. */
+    addReporter(reportedUserId: string, reporterId: string): Promise<{ wasReportedBy: string[] }[]> {
+        return this.addToUserIdList('wasReportedBy', reportedUserId, reporterId);
     }
 
     /**
@@ -1108,6 +1320,7 @@ export default class UsersStore {
         return this.db.read.query(queryString).then((response) => response.rows);
     }
 
+    /** Deletes the row and everything that cascades from it. For a person's account, use `deleteAccount`. */
     deleteUsers(conditions) {
         const normalizedConditions: any = { ...conditions };
 
@@ -1121,12 +1334,63 @@ export default class UsersStore {
             throw new Error('User ID or email is required to call deleteUser'); // Prevent deleting all users
         }
 
-        const queryString = knexBuilder.delete()
-            .from(USERS_TABLE_NAME)
-            .returning(['id', 'email', 'userName', 'loginCount', 'isBusinessAccount'])
-            .where(normalizedConditions)
-            .toString();
+        return this.db.write.query(getDeleteUsersQuery(normalizedConditions)).then((response) => response.rows);
+    }
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+    /**
+     * Deletes a person's account. Habits, pacts and challenges that others still take part in are
+     * handed over first, because deleting their creator would delete them for everyone (see
+     * handOverSharedHabitsSql). All in one transaction: if the handover fails, nothing is deleted
+     * and the person can try again. Resolves with the deleted row and what changed hands, so that the
+     * new hosts can be told.
+     */
+    async deleteAccount(userId: string) {
+        if (!userId) {
+            throw new Error('User ID is required to call deleteAccount');
+        }
+
+        return this.handOverAndDelete(userId).catch((err) => {
+            if (err?.code !== PG_DEADLOCK_DETECTED) {
+                throw err;
+            }
+            return this.handOverAndDelete(userId);
+        });
+    }
+
+    private async handOverAndDelete(userId: string) {
+        const client = await this.db.write.connect();
+        // Resolves with the rows of the last statement.
+        const run = async (statements: string[]) => {
+            let rows: any[] = [];
+            // eslint-disable-next-line no-restricted-syntax
+            for (const statement of statements) {
+                // eslint-disable-next-line no-await-in-loop
+                ({ rows } = await client.query(statement, [userId]));
+            }
+            return rows;
+        };
+
+        try {
+            await client.query('BEGIN');
+            await run(LOCK_OWNED_HABITS_SQL);
+            await client.query('SAVEPOINT mark_handed_over');
+            await run(MARK_HANDED_OVER_SQL).catch((err) => {
+                if (err?.code !== PG_UNDEFINED_COLUMN) {
+                    throw err;
+                }
+                return client.query('ROLLBACK TO SAVEPOINT mark_handed_over');
+            });
+            const handedOverPacts: IHandedOverPact[] = await run([HAND_OVER_PACTS_SQL]);
+            const handedOverChallenges: IHandedOverChallenge[] = await run([HAND_OVER_CHALLENGES_SQL]);
+            await run([HAND_OVER_GOALS_SQL]);
+            const response = await client.query(getDeleteUsersQuery({ id: userId }));
+            await client.query('COMMIT');
+            return { deletedUser: response.rows[0], handedOverPacts, handedOverChallenges };
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => undefined);
+            throw err;
+        } finally {
+            client.release();
+        }
     }
 }

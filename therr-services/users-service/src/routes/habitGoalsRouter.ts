@@ -7,7 +7,6 @@ import {
     getPublicGoals,
     searchHabitGoals,
     updateHabitGoal,
-    deleteHabitGoal,
 } from '../handlers/habitGoals';
 
 const router = express.Router();
@@ -22,6 +21,5 @@ router.post('/', createHabitGoal);
 router.get('/', getUserHabitGoals);
 router.get('/:id', getHabitGoal);
 router.put('/:id', updateHabitGoal);
-router.delete('/:id', deleteHabitGoal);
 
 export default router;

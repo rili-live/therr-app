@@ -880,7 +880,8 @@ const getMomentDetails = (req, res) => {
             let needsSeparateReactionFetch = !!userId; // Assume we need to fetch unless access check already does it
             const isOwnMoment = userId === moment?.fromUserId;
 
-            if (!moment) {
+            // A draft is only its author's, whatever its visibility will be once posted
+            if (!moment || (moment.isDraft && !isOwnMoment && !userAccessLevels?.includes(AccessLevels.SUPER_ADMIN))) {
                 return handleHttpError({
                     res,
                     message: 'Moment not found',

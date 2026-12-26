@@ -54,6 +54,8 @@ export interface IUserSettings {
   settingsPushStreakAlerts?: boolean | null;
   // Leaderboard race alerts (rank lost / podium within reach); also mutes only on `false`.
   settingsPushLeaderboardAlerts?: boolean | null;
+  // Tagged with @username in a post, reply or repost; also mutes only on `false`.
+  settingsPushMentions?: boolean | null;
   settingsPreferredReminderTime?: string | null;
   settingsPreferredEveningReminderTime?: string | null;
   [key: string]: any;

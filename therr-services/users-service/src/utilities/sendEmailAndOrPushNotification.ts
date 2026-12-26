@@ -226,18 +226,25 @@ export interface ISendPushNotification extends PushNotifications.INotificationDa
     pledgeAmount?: number;
     charityKey?: string;
     // `pactDeclined` copy selector: 'memberLeft' when an active group member left a pact that
-    // carries on without them. Copy only — see push-notifications-service/api/pactDeclinedCopy.ts.
-    pactDeclineReason?: 'memberLeft';
+    // carries on without them, 'groupEnded' when the creator ended it for everyone. Copy only — see push-notifications-service/api/pactDeclinedCopy.ts.
+    pactDeclineReason?: 'memberLeft' | 'groupEnded';
     // `pactJoinApproved` copy selector: set when the habits digest let the recipient into an open pact
     // whose creator went quiet — 'handoffHost' for whoever now hosts it, 'handoff' for the requesters
     // let in, 'handoffFormerCreator' for the creator it moved on from, 'handoffPartner' for partners
     // already in it (handlers/helpers/openPactHandoff.ts); 'buddyMatched' for someone waiting for a pact buddy
-    // who has just been paired (handlers/pactBuddies.ts). Absent for an ordinary approval. Copy only.
+    // who has just been paired (handlers/pactBuddies.ts); 'hostLeft' for whoever a pact passed to because
+    // its host left, 'partnerLeft' when nobody else is in it (handlers/helpers/handoverNotifications.ts).
+    // Absent for an ordinary approval. Copy only.
     pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched'
-        | 'awaitingCapacity' | 'awaitingCapacityStartLimit';
+        | 'awaitingCapacity' | 'awaitingCapacityStartLimit' | 'hostLeft' | 'partnerLeft';
+    // `challengeJoined` copy selector: 'handoffHost' when the challenge passed to the recipient because
+    // its host left. Absent when somebody joined. Copy only.
+    challengeJoinedReason?: 'handoffHost';
     // Pact chat: the first line of the message a `pactMessage` push announces (capped by the
     // producer, handlers/pactChat.ts). Copy only.
     messagePreview?: string;
+    // Pact chat: the message tags the recipient. Selects the copy that says so.
+    isMention?: boolean;
     // HABITS retention copy selector on a `dailyHabitReminder` — 'first-checkin', 'day-two',
     // 'comeback', 'comeback-no-bonus' or 'fresh-start' (users-service utilities/retentionLadder.ts).
     // Also reaches the device, so a tap can be attributed to the variant in analytics.
@@ -328,7 +335,9 @@ const sendUnguarded = (
         charityKey,
         pactDeclineReason,
         pactJoinApprovedReason,
+        challengeJoinedReason,
         messagePreview,
+        isMention,
         messageVariant,
         notificationQueueId,
     }: ISendPushNotification,
@@ -518,7 +527,9 @@ const sendUnguarded = (
                     charityKey,
                     pactDeclineReason,
                     pactJoinApprovedReason,
+                    challengeJoinedReason,
                     messagePreview,
+                    isMention,
                     messageVariant,
                     notificationQueueId,
                     // achievementsCount,

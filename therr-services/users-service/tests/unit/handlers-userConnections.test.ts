@@ -348,8 +348,8 @@ describe('UserConnections Handler', () => {
     describe('createOrInviteUserConnections (batch)', () => {
         it('should create multiple connections at once', async () => {
             const mockConnections = [
-                { id: 'conn-1', acceptingUserId: 'user-2' },
-                { id: 'conn-2', acceptingUserId: 'user-3' },
+                { id: 'conn-1', requestingUserId: 'user-1', acceptingUserId: 'user-2' },
+                { id: 'conn-2', requestingUserId: 'user-1', acceptingUserId: 'user-3' },
             ];
             const createConnectionsStub = sinon.stub(Store.userConnections, 'createUserConnections').resolves(mockConnections);
 

@@ -376,11 +376,14 @@ rate always reads low.
 
 **1. Most push preferences are still not honored server-side.**
 `settingsPushMarketing`, `settingsPushBackground`, `settingsPushInvites`,
-`settingsPushLikes`, `settingsPushMentions`, `settingsPushTopics` all exist as
+`settingsPushLikes`, `settingsPushTopics` all exist as
 columns, are settable through the API, and flow through `therr-react`.
 `sendEmailAndOrPushNotification` reads exactly one thing: `isUnclaimed`. And
-`ManageNotifications.tsx` renders **email** toggles only — there is no push
-category UI at all, so a user's only control over most types is the OS switch.
+`ManageNotifications.tsx` renders **email** toggles and one push toggle, for
+mentions, so a user's only control over most types is the OS switch.
+
+`settingsPushMentions` works (#3760): `handlers/helpers/mentionNotifications.ts` reads it,
+and `ManageNotifications.tsx` has its toggle.
 
 The habits reminders are the exception and the template: the digest reads
 `settingsPushHabitReminders` (suppresses both daily slots) and

@@ -1,7 +1,7 @@
 import { randomBytes } from 'crypto';
 import { RequestHandler } from 'express';
 import { BrandVariations, PushNotifications } from 'therr-js-utilities/constants';
-import { parseHeaders } from 'therr-js-utilities/http';
+import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import { IChallengeDetailRow } from '../store/ChallengesStore';
 import handleHttpError from '../utilities/handleHttpError';
@@ -19,6 +19,7 @@ import {
     rankChallengeStandings,
 } from '../utilities/challengeStandings';
 import { checkHabitCapacity } from './helpers/habitCapacity';
+import { notifyChallengeHandedOver } from './helpers/handoverNotifications';
 import resolveWeekBounds from './helpers/weekBounds';
 
 /**
@@ -40,22 +41,35 @@ import resolveWeekBounds from './helpers/weekBounds';
 
 const utcToday = (): string => new Date().toISOString().slice(0, 10);
 
-const getDisplayName = (firstName: string | null | undefined, userName: string) => (firstName || '').trim() || userName;
+/**
+ * What a stranger may call this person. The store returns `firstName` for public profiles only.
+ * Someone who signed in with Google or Apple and never chose a username has neither name.
+ */
+const getDisplayName = (
+    firstName: string | null | undefined,
+    userName: string | null | undefined,
+    locale: string,
+): string => (firstName || '').trim() || userName || translate(locale, 'notifications.unknownSender');
 
 /**
  * The challenge as anyone with the link may see it. No user ids: a standings row is a public
- * username, a first name and a tally — the same things a public profile already shows.
+ * username, a tally and, for a public profile, a first name.
  */
 const serializeChallenge = async (
     challenge: IChallengeDetailRow,
     today: string,
+    locale: string,
     viewerUserId?: string,
 ) => {
     const isMeasured = !!challenge.goalAmountUnit;
     const tallies = await Store.challenges.getStandings(challenge);
     const ranked = rankChallengeStandings(tallies, isMeasured);
     const viewerRow = viewerUserId ? ranked.find((row) => row.userId === viewerUserId) : undefined;
+    // A deactivated account is off the board but can still be signed in, and is still a member.
+    const isMember = !!viewerRow
+        || (!!viewerUserId && (await Store.challenges.getMember(challenge.id, viewerUserId))?.status === 'active');
     const timing = describeChallengeTiming(challenge.startDate, challenge.endDate, today);
+    const isCreator = !!viewerUserId && challenge.creatorUserId === viewerUserId;
 
     return {
         id: challenge.id,
@@ -68,8 +82,8 @@ const serializeChallenge = async (
             amountUnit: challenge.goalAmountUnit,
         },
         creator: {
-            userName: challenge.creatorUserName,
-            displayName: getDisplayName(challenge.creatorFirstName, challenge.creatorUserName),
+            userName: challenge.creatorUserName || '',
+            displayName: getDisplayName(challenge.creatorFirstName, challenge.creatorUserName, locale),
         },
         startDate: challenge.startDate,
         endDate: challenge.endDate,
@@ -81,15 +95,17 @@ const serializeChallenge = async (
         rankedBy: isMeasured ? 'amount' : 'checkinDays',
         standings: ranked.slice(0, MAX_STANDINGS_LISTED).map((row) => ({
             rank: row.rank,
-            userName: row.userName,
-            displayName: getDisplayName(row.firstName, row.userName),
+            userName: row.userName || '',
+            displayName: getDisplayName(row.firstName, row.userName, locale),
             checkinDays: row.checkinDays,
             totalAmount: row.totalAmount,
             lastCheckinDate: row.lastCheckinDate,
         })),
         viewer: viewerUserId ? {
-            isMember: !!viewerRow,
-            isCreator: challenge.creatorUserId === viewerUserId,
+            isMember,
+            isCreator,
+            // Whoever started it can only end it. Someone it passed to can leave it to the others.
+            canLeave: isMember && (!isCreator || (!!challenge.handedOverAt && challenge.activeMemberCount > 1)),
             rank: viewerRow?.rank ?? null,
         } : null,
     };
@@ -150,7 +166,7 @@ const createChallenge: RequestHandler = async (req: any, res: any) => {
             return res.status(409).send({
                 error: 'challenge-already-running',
                 message: translate(locale, 'errorMessages.challenges.alreadyRunning'),
-                challenge: await serializeChallenge(running, startDate, userId),
+                challenge: await serializeChallenge(running, startDate, locale, userId),
             });
         }
 
@@ -177,7 +193,7 @@ const createChallenge: RequestHandler = async (req: any, res: any) => {
         await Store.challenges.upsertActiveMember(id, userId);
 
         const challenge = await Store.challenges.getDetailById(id);
-        return res.status(201).send(await serializeChallenge(challenge as IChallengeDetailRow, startDate, userId));
+        return res.status(201).send(await serializeChallenge(challenge as IChallengeDetailRow, startDate, locale, userId));
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:CHALLENGES_ROUTES:ERROR' });
     }
@@ -185,13 +201,13 @@ const createChallenge: RequestHandler = async (req: any, res: any) => {
 
 // READ
 const getMyChallenges: RequestHandler = async (req: any, res: any) => {
-    const { userId } = parseHeaders(req.headers);
+    const { locale, userId } = parseHeaders(req.headers);
 
     try {
         const bounds = await resolveWeekBounds(userId, req.query?.timeZone);
         const today = bounds?.today || utcToday();
         const challenges = await Store.challenges.getDetailsForMember(userId);
-        const serialized = await Promise.all(challenges.map((challenge) => serializeChallenge(challenge, today, userId)));
+        const serialized = await Promise.all(challenges.map((challenge) => serializeChallenge(challenge, today, locale, userId)));
 
         return res.status(200).send({ challenges: serialized });
     } catch (err: any) {
@@ -221,7 +237,7 @@ const getChallengeByToken: RequestHandler = async (req: any, res: any) => {
             ? (await resolveWeekBounds(userId, req.query?.timeZone))?.today || utcToday()
             : utcToday();
 
-        return res.status(200).send(await serializeChallenge(challenge, today, userId || undefined));
+        return res.status(200).send(await serializeChallenge(challenge, today, locale, userId || undefined));
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:CHALLENGES_ROUTES:ERROR' });
     }
@@ -294,6 +310,20 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
         const { wasJustJoined } = await Store.challenges.upsertActiveMember(challenge.id, userId);
 
         if (wasJustJoined && challenge.creatorUserId !== userId) {
+            // The header comes from the login token, which stays empty until the next refresh for
+            // someone who has just chosen a username, so ask the database before giving up. With no
+            // username at all the push would open with a blank; its text is fixed when it is queued,
+            // so the stand-in is in the creator's language.
+            const [creator] = await Store.users.findUser({ id: challenge.creatorUserId }, ['settingsLocale']).catch(() => []);
+            const creatorLocale = creator?.settingsLocale || locale;
+            let joinerName = userName;
+            if (!joinerName) {
+                const [joiner] = await Store.users.findUser({ id: userId }, ['userName']).catch(() => []);
+                joinerName = joiner?.userName;
+            }
+            if (!joinerName) {
+                joinerName = translate(creatorLocale, 'notifications.unknownSender');
+            }
             // Queued, not sent inline: it is not something the creator is waiting on, and the
             // dedupe key makes a leave-and-rejoin announce once.
             enqueueNotification({
@@ -304,17 +334,19 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
                 // Field names are the ones sendEmailAndOrPushNotification forwards to the push
                 // service; anything else in a queue payload is dropped on the way.
                 payload: {
-                    fromUser: { id: userId, userName },
+                    fromUser: { id: userId, userName: joinerName },
                     habitName: challenge.title || challenge.goalName,
                     // Lets the tap open this challenge rather than the list of the creator's habits.
                     joinToken: challenge.joinToken,
+                    // The queue worker sends in English without it.
+                    locale: creatorLocale,
                 },
             });
         }
 
         const refreshed = await Store.challenges.getDetailById(challenge.id);
         return res.status(wasJustJoined ? 201 : 200)
-            .send(await serializeChallenge(refreshed as IChallengeDetailRow, today, userId));
+            .send(await serializeChallenge(refreshed as IChallengeDetailRow, today, locale, userId));
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:CHALLENGES_ROUTES:ERROR' });
     }
@@ -322,7 +354,8 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
 
 /**
  * Leave a challenge. The habit stays tracked — leaving a scoreboard is not quitting the habit,
- * and archiving is one tap away if that is what they meant.
+ * and archiving is one tap away if that is what they meant. Whoever started it can only end it, but
+ * someone it passed to when the creator left can leave too: the next member takes it over (#3730).
  */
 const leaveChallenge: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
@@ -333,9 +366,21 @@ const leaveChallenge: RequestHandler = async (req: any, res: any) => {
             return sendNotFound(res, locale);
         }
         if (challenge.creatorUserId === userId) {
+            const passedOnChallenge = challenge.handedOverAt
+                ? await Store.challenges.passToNextMember(challenge.id, userId)
+                : undefined;
+            if (passedOnChallenge) {
+                notifyChallengeHandedOver(passedOnChallenge, userId, isTestAccount(req.headers));
+                return res.status(200).send({ left: true });
+            }
+            if (challenge.handedOverAt && (await Store.challenges.getMember(challenge.id, userId))?.status === 'left') {
+                return res.status(200).send({ left: true }); // the same request, sent twice
+            }
             return handleHttpError({
                 res,
-                message: translate(locale, 'errorMessages.challenges.creatorCannotLeave'),
+                message: translate(locale, challenge.handedOverAt
+                    ? 'errorMessages.challenges.lastMemberCannotLeave'
+                    : 'errorMessages.challenges.creatorCannotLeave'),
                 statusCode: 400,
             });
         }

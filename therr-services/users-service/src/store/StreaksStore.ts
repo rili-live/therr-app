@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
+import { IHabitPauseRow } from '../utilities/habitPause';
 import { DEFAULT_STARTING_GRACE_PERIOD_DAYS } from '../utilities/streakHelpers';
 import { STREAKS_TABLE_NAME, STREAK_HISTORY_TABLE_NAME } from './tableNames';
 
@@ -47,6 +48,42 @@ export interface ICreateStreakHistoryParams {
  */
 export const STREAK_BROKEN_EVENT = 'broken';
 export const STREAK_FREEZE_EARNED_EVENT = 'freeze_earned';
+
+/**
+ * Left behind when a check-in is undone (`HabitCheckinsStore.undo`), in place of the events it
+ * had written. It tells a second check-in for the same day what was already paid: `metadata`
+ * holds the count the undone check-in reached. `streakBefore` and `streakAfter` are both the
+ * restored count, so no reader takes it for a break.
+ */
+export const STREAK_UNDONE_EVENT = 'undone';
+
+/**
+ * The streak as it stood before a check-in touched it. Kept on the `completed` event for undo, and
+ * on the `grace_used` or `missed` event before it: a check-in that fails after one of those is
+ * retried, and the retry finds the streak already changed.
+ */
+export interface IStreakUndoSnapshot {
+    currentStreak: number;
+    currentStreakStartDate: string | null;
+    lastCompletedDate: string | null;
+    longestStreak: number;
+    longestStreakStartDate: string | null;
+    longestStreakEndDate: string | null;
+    graceDaysUsed: number;
+}
+
+/** What undone check-ins, and earlier attempts at this one, left in the history. */
+export interface IStreakDayHistory {
+    /** Whether a check-in for this same day was undone. */
+    wasUndone: boolean;
+    /**
+     * Streak counts whose milestone and achievements were already paid in this run, by a check-in
+     * that was then undone. Not only today's: the run can reach the count again on a later day.
+     */
+    paidStreaks: number[];
+    /** The streak before an earlier, failed attempt at this same check-in changed it. */
+    snapshot?: IStreakUndoSnapshot;
+}
 
 /** Where a repaired streak's restore came from. Only `plus` exists today. */
 export type StreakRepairSource = 'plus' | 'earn-back' | 'consumable';
@@ -133,18 +170,6 @@ export default class StreaksStore {
             .toString();
 
         return this.db.read.query(queryString).then((response) => response.rows);
-    }
-
-    getTopStreaks(limit = 10) {
-        const queryString = knexBuilder
-            .from(STREAKS_TABLE_NAME)
-            .where('isActive', true)
-            .andWhere('currentStreak', '>', 0)
-            .orderBy('currentStreak', 'desc')
-            .limit(limit);
-
-        return this.db.read.query(queryString.toString())
-            .then((response) => response.rows);
     }
 
     create(params: ICreateStreakParams) {
@@ -416,7 +441,17 @@ export default class StreaksStore {
         });
     }
 
-    recordCompletion(streakId: string, userId: string, checkinId: string, eventDate: string, streakBefore: number, streakAfter: number) {
+    recordCompletion(
+        streakId: string,
+        userId: string,
+        checkinId: string,
+        eventDate: string,
+        streakBefore: number,
+        streakAfter: number,
+        // `graceDaysUsedChange`: up when the check-in spent freezes, down when it reset the streak.
+        // `endedPause`: the pause the check-in ended, as it was closed.
+        undo?: IStreakUndoSnapshot & { graceDaysUsedChange: number; endedPause?: IHabitPauseRow },
+    ) {
         return this.createHistoryEntry({
             streakId,
             userId,
@@ -425,17 +460,27 @@ export default class StreaksStore {
             eventDate,
             streakBefore,
             streakAfter,
+            ...(undo ? { metadata: { undo } } : {}),
         });
     }
 
-    recordMissed(streakId: string, userId: string, eventDate: string, streakBefore: number) {
+    recordMissed(
+        streakId: string,
+        userId: string,
+        eventDate: string,
+        streakBefore: number,
+        checkinId?: string,
+        undo?: IStreakUndoSnapshot,
+    ) {
         return this.createHistoryEntry({
             streakId,
             userId,
+            ...(checkinId ? { checkinId } : {}),
             eventType: 'missed',
             eventDate,
             streakBefore,
             streakAfter: 0,
+            ...(undo ? { metadata: { undo } } : {}),
         });
     }
 
@@ -482,7 +527,14 @@ export default class StreaksStore {
         });
     }
 
-    recordGraceUsed(streakId: string, userId: string, eventDate: string, currentStreak: number, checkinId?: string) {
+    recordGraceUsed(
+        streakId: string,
+        userId: string,
+        eventDate: string,
+        currentStreak: number,
+        checkinId?: string,
+        undo?: IStreakUndoSnapshot,
+    ) {
         return this.createHistoryEntry({
             streakId,
             userId,
@@ -491,6 +543,7 @@ export default class StreaksStore {
             eventDate,
             streakBefore: currentStreak,
             streakAfter: currentStreak,
+            ...(undo ? { metadata: { undo } } : {}),
         });
     }
 
@@ -509,6 +562,26 @@ export default class StreaksStore {
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
+    getDayHistory(streakId: string, eventDate: string, checkinId: string, runStartDate?: string | null): Promise<IStreakDayHistory> {
+        const queryString = knexBuilder
+            .select('eventType', 'checkinId', 'metadata', knexBuilder.raw('"eventDate" = ? AS "isSameDay"', [eventDate]))
+            .from(STREAK_HISTORY_TABLE_NAME)
+            .where({ streakId })
+            .andWhere('eventDate', '>=', runStartDate && runStartDate < eventDate ? runStartDate : eventDate)
+            .whereIn('eventType', [STREAK_UNDONE_EVENT, 'grace_used', 'missed'])
+            .orderBy('createdAt', 'asc')
+            .toString();
+
+        return this.db.write.query(queryString).then(({ rows }) => {
+            const undone = rows.filter((row) => row.eventType === STREAK_UNDONE_EVENT);
+            return {
+                wasUndone: undone.some((row) => row.isSameDay),
+                paidStreaks: undone.map((row) => Number(row.metadata?.paidStreak)),
+                snapshot: rows.find((row) => row.checkinId === checkinId && row.metadata?.undo)?.metadata.undo,
+            };
+        });
     }
 
     recordMilestone(streakId: string, userId: string, checkinId: string, eventDate: string, streakBefore: number, milestoneReached: number) {

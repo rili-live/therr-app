@@ -18,7 +18,7 @@ describe('createActionHandler', () => {
 
         await createActionHandler(socket, handleAction)(action);
 
-        expect(handleAction.calledOnceWithExactly(action)).to.be.equal(true);
+        expect(handleAction.calledOnceWithExactly(action, undefined)).to.be.equal(true);
     });
 
     it('ignores events that are not actions', async () => {

@@ -14,7 +14,6 @@ import { connect } from 'react-redux';
 import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import ImageCropPicker from 'react-native-image-crop-picker';
 import Geolocation from 'react-native-geolocation-service';
-import RNFB from 'react-native-blob-util';
 import { Content } from 'therr-js-utilities/constants';
 import { DropsService, IDropMedia, UserConnectionsService } from 'therr-react/services';
 import { IUserState } from 'therr-react/types';
@@ -22,7 +21,7 @@ import BaseStatusBar from '../../components/BaseStatusBar';
 import { Button } from '../../components/BaseButton';
 import translator from '../../utilities/translator';
 import { showToast } from '../../utilities/toasts';
-import { signImageUrl } from '../../utilities/content';
+import uploadImage from '../../utilities/uploadImage';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildDropsStyles } from '../../styles/drops';
 import { getDropErrorMessage } from './dropDisplay';
@@ -192,32 +191,11 @@ export const CreateDrop = ({ navigation, route, user, location }: ICreateDropPro
         if (!photo?.path) {
             return Promise.resolve(null);
         }
-        const pathParts = photo.path.split('.');
-        const extension = pathParts.length > 1 ? pathParts[pathParts.length - 1] : 'jpg';
 
-        return signImageUrl(false, {
-            action: 'write',
-            filename: `drops/drop.${extension}`,
-        }).then((response: any) => {
-            const signedUrl = response?.data?.url && response.data.url[0];
-            const path = response?.data?.path;
-            if (!signedUrl || !path) {
-                throw new Error('No signed upload URL');
-            }
-            return RNFB.fetch(
-                'PUT',
-                signedUrl,
-                {
-                    'Content-Type': photo.mime || 'image/jpeg',
-                    'Content-Length': String(photo.size || ''),
-                    'Content-Disposition': 'inline',
-                },
-                RNFB.wrap(photo.path),
-            ).then(() => ({
-                path,
-                type: Content.mediaTypes.USER_IMAGE_PRIVATE,
-            }));
-        });
+        return uploadImage(false, 'drops/drop', photo).then(({ path }) => ({
+            path,
+            type: Content.mediaTypes.USER_IMAGE_PRIVATE,
+        }));
     };
 
     const trimmedMessage = message.trim();

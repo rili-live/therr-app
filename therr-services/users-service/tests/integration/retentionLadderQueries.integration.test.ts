@@ -195,6 +195,28 @@ describe('Integration Tests - retention ladder reads (#3205)', () => {
             expect(rowB.pausedRanges).to.deep.equal([{ from: MONDAY, until: WEDNESDAY }]);
         });
 
+        it('carries the first day of the current streak, and keeps a habit that has no streak row (#3736)', async () => {
+            if (skipTests) return;
+            const userId = await mkUser();
+            const checkedInGoal = await mkGoal(userId);
+            const untouchedGoal = await mkGoal(userId);
+            await mkUserHabit(userId, checkedInGoal);
+            await mkUserHabit(userId, untouchedGoal);
+            await conn().write.query(
+                `INSERT INTO habits."streaks" ("userId", "habitGoalId", "isActive", "currentStreak", "currentStreakStartDate", "lastCompletedDate")
+                 VALUES ($1, $2, true, 2, $3::date, $4::date)`,
+                [userId, checkedInGoal, TUESDAY, WEDNESDAY],
+            );
+            const byGoal = (rows: any[]) => Object.fromEntries(rows
+                .filter((row) => row.userId === userId)
+                .map((row) => [row.habitGoalId, row.currentStreakStartDate]));
+            const expected = { [checkedInGoal]: TUESDAY, [untouchedGoal]: null };
+
+            expect(byGoal(await Store.userHabits.getActiveCadencesForUsers([userId]))).to.deep.equal(expected);
+            expect(byGoal(await Store.userHabits.getDetailByUser(userId, 'active', { weekStart: MONDAY, today: WEDNESDAY }))).to.deep.equal(expected);
+            expect(byGoal(await Store.userHabits.getActiveForReminders(WEDNESDAY, MONDAY, 100))).to.deep.equal(expected);
+        });
+
         it('returns nothing for an empty user list without querying', async () => {
             const rows = await Store.userHabits.getActiveCadencesForUsers([]);
             expect(rows).to.deep.equal([]);

@@ -127,7 +127,18 @@ const Messages = {
                 },
             });
         })
-        .catch((err) => { console.log(err); throw err; }),
+        .catch((err) => {
+            console.log(err);
+            // No longer allowed to read the group: take away what was loaded before, so that the screen
+            // shows the reason and not an old chat that looks live
+            if (Number(err?.statusCode) === 403) {
+                dispatch({
+                    type: MessageActionTypes.GET_FORUM_MESSAGES,
+                    data: { roomId: forumId, messages: [], isLastPage: true },
+                });
+            }
+            throw err;
+        }),
 };
 
 export default Messages;

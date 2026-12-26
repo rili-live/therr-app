@@ -6,8 +6,6 @@ import {
 import { createAreaValidation, updateAreaValidation } from './areas';
 
 export const getAsPostSpaceDetailsValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     param('spaceId').exists(),
     body('withMedia').isBoolean().optional(),
     body('withUser').isBoolean().optional(),
@@ -81,7 +79,5 @@ export const submitCorrectionValidation = [
 ];
 
 export const getCorrectionsSummaryValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     param('spaceId').isUUID(),
 ];

@@ -96,6 +96,8 @@
     },
     "alertMessages": {
         "mentionedUserNotFound": "No hay nadie con el nombre de usuario @{userName}.",
+        "connectionRequestRefused": "Esta solicitud ya no se puede responder.",
+        "connectionRequestNotSaved": "Tu respuesta no se guardó. Inténtalo de nuevo.",
         "tooManyGroupJoins": "Te uniste a muchos grupos en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "tooManyConnectRequests": "Has enviado muchas solicitudes de amistad en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",
@@ -561,6 +563,10 @@
                 "titleHatched": "¡Tu huevo eclosionó!"
             },
             "openHint": "Abre tu compañero de hábitos"
+        },
+        "mentionSuggestions": {
+            "opened": "Se muestran personas que puedes etiquetar.",
+            "tagPerson": "Etiquetar a {name}"
         }
     },
     "forms": {
@@ -983,6 +989,7 @@
                 "settingsEmailMessages": "Correos de 'mensajes' de usuarios",
                 "settingsEmailReminders": "Correos de recordatorios de la app social",
                 "settingsEmailBackground": "Correos automatizados de la app social",
+                "settingsPushMentions": "Menciones (cuando alguien te etiqueta)",
                 "on": "Activado",
                 "off": "Desactivado",
                 "myQRCodes": "Gestionar mis códigos QR",
@@ -2270,6 +2277,7 @@
             "reply": "Responder",
             "replies": "Respuestas",
             "repliesFailed": "No pudimos cargar las respuestas. Inténtalo de nuevo en un momento.",
+            "replyFailed": "Tu respuesta no se envió. Inténtalo de nuevo.",
             "headerTitleReply": "Respuesta",
             "partOfThread": "Parte de una conversación",
             "replyingTo": "Respondiendo a {userName}",

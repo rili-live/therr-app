@@ -76,6 +76,16 @@ describe('check-in endpoints — pact access and malformed ids', () => {
             expect(getByPactId.called).to.equal(false);
         });
 
+        it('refuses a first partner who has left, though the pact still names them', async () => {
+            (Store.pacts.getById as sinon.SinonStub).resolves({ id: PACT_ID, creatorUserId: CREATOR, partnerUserId: STRANGER });
+            getByPactAndUser.resolves({ userId: STRANGER, status: 'removed' } as any);
+
+            const captured = await call(getPactCheckins, STRANGER, { pactId: PACT_ID });
+
+            expect(captured.statusCode).to.equal(403);
+            expect(getByPactId.called).to.equal(false);
+        });
+
         it('lets the creator in without a membership lookup', async () => {
             const captured = await call(getPactCheckins, CREATOR, { pactId: PACT_ID });
 

@@ -59,7 +59,7 @@ describe('pact invitation notification is marked read on accept/decline (#3025)'
                 id: PACT_ID, creatorUserId: CREATOR, partnerUserId: PARTNER, status: 'pending',
             } as any);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ role: 'partner', status: 'pending' } as any);
-            sinon.stub(habitCapacityModule, 'checkHabitCapacity').resolves(undefined as any);
+            sinon.stub(habitCapacityModule, 'checkHabitCapacityForGoal').resolves(undefined as any);
             sinon.stub(pactMembershipModule, 'activatePactMembership').resolves({ id: PACT_ID, status: 'active' } as any);
             sinon.stub(Store.userAchievements, 'get').resolves([] as any);
         });

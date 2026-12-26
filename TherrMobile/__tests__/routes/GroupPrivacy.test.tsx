@@ -21,13 +21,13 @@ jest.mock('../../main/utilities/pickImage', () => ({ pickImage: jest.fn() }));
 jest.mock('../../main/utilities/toasts', () => ({ showToast: { error: jest.fn(), success: jest.fn(), info: jest.fn() } }));
 
 import EditGroup from '../../main/routes/Groups/EditGroup';
-import ViewGroup from '../../main/routes/Groups/ViewGroup';
+import { ViewGroup } from '../../main/routes/Groups/ViewGroup';
 import { GROUP_CAROUSEL_TABS } from '../../main/constants';
 
 const user = { details: { id: 'me' }, settings: { locale: 'en-us', mobileThemeName: 'light' }, myUserGroups: {} };
 
 const build = (Screen: any, props: any) => {
-    const screen: any = new Screen.WrappedComponent({ user, navigation: {}, content: { media: {} }, forums: {}, ...props });
+    const screen: any = new (Screen.WrappedComponent || Screen)({ user, navigation: {}, content: { media: {} }, forums: {}, ...props });
     screen.setState = (changes: any, callback?: () => void) => {
         screen.state = { ...screen.state, ...changes };
         callback?.();

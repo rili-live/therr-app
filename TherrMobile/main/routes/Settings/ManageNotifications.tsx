@@ -193,6 +193,8 @@ export class ManageNotifications extends React.Component<IManageNotificationsPro
                 ...getHabitsPushPreferences(props.user.settings),
                 // '' renders as "Default"; see `reminderTimes` for why it is not null.
                 ...getReminderTimeInputs(props.user.settings),
+                // The server mutes on `false` only, so a missing value is On
+                settingsPushMentions: props.user.settings.settingsPushMentions !== false,
             },
             isSubmitting: false,
         };
@@ -394,14 +396,26 @@ export class ManageNotifications extends React.Component<IManageNotificationsPro
                                     disabled={isSubmitting}
                                 />
                             </View>
+                            <View style={this.theme.styles.sectionContainer}>
+                                <Text style={this.theme.styles.sectionTitle}>
+                                    {pageHeaderPushSettings}
+                                </Text>
+                            </View>
+                            <View style={this.themeSettingsForm.styles.advancedContainer}>
+                                <NotificationSettingSwitch
+                                    label={this.translate('forms.settings.buttons.settingsPushMentions')}
+                                    value={inputs.settingsPushMentions}
+                                    onChange={() => this.onSwitchChange('settingsPushMentions')}
+                                    theme={this.theme}
+                                    themeForms={this.themeForms}
+                                    themeModal={this.themeModal}
+                                    translate={this.translate}
+                                    disabled={isSubmitting}
+                                />
+                            </View>
                             {
                                 isHabitsApp &&
                                     <>
-                                        <View style={this.theme.styles.sectionContainer}>
-                                            <Text style={this.theme.styles.sectionTitle}>
-                                                {pageHeaderPushSettings}
-                                            </Text>
-                                        </View>
                                         <View style={this.themeSettingsForm.styles.advancedContainer}>
                                             <NotificationSettingSwitch
                                                 label={this.translate('forms.settings.buttons.settingsPushHabitReminders')}

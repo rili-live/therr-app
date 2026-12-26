@@ -33,6 +33,7 @@ import { MessagesService, UsersService } from 'therr-react/services';
 import { AccessCheckType, IContentState, IForumsState, INotificationsState, IUserState } from 'therr-react/types';
 import { IUIState } from '../types/redux/ui';
 import { ContentActions, ForumActions, HabitActions, NotificationActions, SocketActions, UserConnectionsActions } from 'therr-react/redux/actions';
+import subscribeToSocketReconnect from 'therr-react/utilities/subscribeToSocketReconnect';
 import { AccessLevels, BrandVariations, FeatureFlags, GroupMemberRoles, PushNotifications, UserConnectionTypes } from 'therr-js-utilities/constants';
 import { CURRENT_BRAND_VARIATION } from '../config/brandConfig';
 import { SheetManager, Sheets } from 'react-native-actions-sheet';
@@ -279,6 +280,7 @@ export class Layout extends React.Component<ILayoutProps, ILayoutState> {
     private fcmOpenedUnsubscribe;
     private nativeEventListener;
     private translate;
+    private unsubscribeFromReconnect?: () => void;
     private unsubscribePushNotifications;
     private urlEventListener;
     // Set once the habits landing reset has run this session. Before it, a challenge link is
@@ -390,8 +392,10 @@ export class Layout extends React.Component<ILayoutProps, ILayoutState> {
         // Socket reconnection handlers (ensure token is refreshed on reconnect).
         // Store references so we can detach them in componentWillUnmount; otherwise
         // each Layout remount (login/logout cycle) accumulates duplicate handlers.
-        socketIO.on('reconnect_attempt', this.handleSocketReconnectAttempt);
-        socketIO.on('reconnect', this.handleSocketReconnect);
+        this.unsubscribeFromReconnect = subscribeToSocketReconnect(socketIO, {
+            onAttempt: this.handleSocketReconnectAttempt,
+            onReconnect: this.handleSocketReconnect,
+        });
 
         this.prefetchContent();
 
@@ -566,8 +570,7 @@ export class Layout extends React.Component<ILayoutProps, ILayoutState> {
             this.authCredentialListener();
         }
 
-        socketIO.off('reconnect_attempt', this.handleSocketReconnectAttempt);
-        socketIO.off('reconnect', this.handleSocketReconnect);
+        this.unsubscribeFromReconnect?.();
 
         this.unsubscribePushNotifications && this.unsubscribePushNotifications();
         this.fcmOpenedUnsubscribe && this.fcmOpenedUnsubscribe();
@@ -1724,6 +1727,7 @@ export class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 return { targetRouteView: 'Map', targetRouteParams: {} };
             case PushNotifications.Types.newThoughtReplyReceived:
             case PushNotifications.Types.newThoughtRepostReceived:
+            case PushNotifications.Types.newThoughtMention:
                 if (thought?.id) return buildThoughtRoute(thought);
                 return { targetRouteView: 'Notifications', targetRouteParams: {} };
             case PushNotifications.Types.dropReceived:

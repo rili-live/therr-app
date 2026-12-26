@@ -14,9 +14,10 @@ export const ensureActiveHabitTracking = async (userId: string, habitGoalId: str
 
 /**
  * Everything that has to be true once `userId` becomes an active member of `pact` — whichever way
- * they got there. Shared by accepting an invite (handlers/pacts.ts § acceptPact) and by the creator
- * approving a join request on an open pact (handlers/pactJoinRequests.ts), so the two paths cannot
- * drift on what "joined" means. The member row must already exist; this activates it.
+ * they got there. Shared by accepting an invite (handlers/pacts.ts § acceptPact), signing up through
+ * one (handlers/users.ts § createUser) and the creator approving a join request on an open pact
+ * (handlers/pactJoinRequests.ts), so the paths cannot drift on what "joined" means. The member row
+ * must already exist; this activates it.
  *
  * The first joiner activates a pending pact, and with it the creator: their member row, streak and
  * tracking row. Later joiners only touch their own.

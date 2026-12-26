@@ -9,6 +9,17 @@ import { getTheme, ITherrTheme } from '../../themes';
 
 const tint = (color: string, alpha: number) => new Color(color).alpha(alpha).string();
 
+/**
+ * The brand's black or white, whichever is easier to read on `background`. Picked by contrast, not by theme name,
+ * because each brand sets its own bubble color: dark `accent2` is a light teal in Therr and a deep plum in Friends with Habits.
+ */
+const getReadableTextColor = (background: string, theme: ITherrTheme) => {
+    const { brandingBlack, brandingWhite } = theme.colors;
+    const bubble = new Color(background);
+
+    return bubble.contrast(new Color(brandingBlack)) >= bubble.contrast(new Color(brandingWhite)) ? brandingBlack : brandingWhite;
+};
+
 const containerStyles: any = {
     display: 'flex',
     padding: 5,
@@ -32,6 +43,7 @@ const getMessageDateStyles = (theme: ITherrTheme, themeName?: IMobileThemeName) 
 
 const buildStyles = (themeName?: IMobileThemeName) => {
     const therrTheme = getTheme(themeName);
+    const ownMessageTextColor = getReadableTextColor(therrTheme.colors.accent2, therrTheme);
     const styles = StyleSheet.create({
         container: {
             display: 'flex',
@@ -58,7 +70,13 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
         messageTextRight: {
             ...getMessageStyles(therrTheme, themeName),
-            color: themeName === 'light' ? therrTheme.colors.textBlack : therrTheme.colors.brandingBlack,
+            color: ownMessageTextColor,
+        },
+        // No color of its own: a tag or link takes the bubble's text color, which is readable on both bubbles in every theme.
+        // Same look as Friends with Habits' pact chat (`textLink` in styles/habits/pactChat on niche/HABITS-general).
+        messageLink: {
+            fontWeight: '600',
+            textDecorationLine: 'underline',
         },
         messageDateLeft: {
             ...getMessageDateStyles(therrTheme, themeName),
@@ -66,6 +84,7 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         },
         messageDateRight: {
             ...getMessageDateStyles(therrTheme, themeName),
+            color: ownMessageTextColor,
         },
         sectionContainer: {
             display: 'flex',

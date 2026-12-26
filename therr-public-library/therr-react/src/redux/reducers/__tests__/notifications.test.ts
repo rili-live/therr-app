@@ -54,6 +54,19 @@ describe('notifications reducer', () => {
         expect(result.messages[0].id).toBe(2);
     });
 
+    it('does not add a live notification that the list already has', () => {
+        const loaded = { id: 1, message: 'existing', userConnection: { requestStatus: 'complete' } };
+        const populated = reducer(initialState, {
+            type: NotificationActionTypes.GET_NOTIFICATIONS,
+            data: [loaded],
+        });
+        const result = reducer(populated, {
+            type: SocketServerActionTypes.NOTIFICATION_CREATED,
+            data: { id: 1, message: 'existing' },
+        });
+        expect(result.messages).toEqual([loaded]);
+    });
+
     it('handles NOTIFICATION_UPDATED by merging matching notification', () => {
         const populated = reducer(initialState, {
             type: NotificationActionTypes.GET_NOTIFICATIONS,

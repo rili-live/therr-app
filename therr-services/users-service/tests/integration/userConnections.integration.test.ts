@@ -470,6 +470,45 @@ describe('Integration Tests - User Connections', () => {
             expect(updatedConnections[0].requestStatus).to.equal(UserConnectionTypes.PENDING);
         });
 
+        it('stores the sender as the requester when the other person\'s contact sync made the suggestion', async () => {
+            if (skipTests) return;
+
+            const syncer = await createTestUser('conn16a');
+            const sender = await createTestUser('conn16b');
+            const [suggestion] = await userConnectionsStore.createUserConnection({
+                requestingUserId: syncer.id,
+                acceptingUserId: sender.id,
+                requestStatus: UserConnectionTypes.MIGHT_KNOW,
+            });
+            createdConnectionIds.push(suggestion.id);
+
+            const updated = await userConnectionsStore.convertToPendingRequest(sender.id, syncer.id, suggestion);
+
+            expect(updated.length).to.equal(1);
+            expect(updated[0].id).to.equal(suggestion.id);
+            expect(updated[0].requestingUserId).to.equal(sender.id);
+            expect(updated[0].acceptingUserId).to.equal(syncer.id);
+            expect(updated[0].requestStatus).to.equal(UserConnectionTypes.PENDING);
+
+            // The row is no longer a suggestion, so a repeat changes nothing
+            expect(await userConnectionsStore.convertToPendingRequest(syncer.id, sender.id, suggestion)).to.deep.equal([]);
+        });
+
+        it('skips a pair that already exists in the other direction and still creates the rest', async () => {
+            if (skipTests) return;
+
+            const sender = await createTestUser('conn17a');
+            const alreadyAsked = await createTestUser('conn17b');
+            const newPerson = await createTestUser('conn17c');
+            const [existing] = await userConnectionsStore.createUserConnections(alreadyAsked.id, [sender.id]);
+            createdConnectionIds.push(existing.id);
+
+            const created = await userConnectionsStore.createUserConnections(sender.id, [alreadyAsked.id, newPerson.id]);
+            created.forEach((conn) => createdConnectionIds.push(conn.id));
+
+            expect(created.map((conn) => conn.acceptingUserId)).to.deep.equal([newPerson.id]);
+        });
+
         it('should use createIfNotExist for batch MIGHT_KNOW connections', async () => {
             if (skipTests) return;
 

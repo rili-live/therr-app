@@ -61,6 +61,8 @@ describe('searching my own items (query=me)', () => {
 
             expect(storeStub.calledOnce).to.equal(true);
             expect(storeStub.args[0][fromUserIdsIndex]).to.deep.equal(['user-1']);
+            // `includePublicResults`: my own items only
+            expect(storeStub.args[0][fromUserIdsIndex + 2]).to.equal(false);
             expect(res.status.args[0][0]).to.equal(200);
         });
 
@@ -71,6 +73,7 @@ describe('searching my own items (query=me)', () => {
             await handler(buildReq({}, 'connections'), res);
 
             expect(storeStub.calledOnce).to.equal(true);
+            expect(storeStub.args[0][fromUserIdsIndex + 2]).to.equal(true);
             expect(res.status.args[0][0]).to.equal(200);
         });
     });

@@ -16,6 +16,7 @@ import * as globalConfig from '../../../../global-config';
 import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
 import publishGroupAccessEnded from '../store/publishGroupAccessEnded';
 import { resolveDeviceTokensForBrand } from '../utilities/sendEmailAndOrPushNotification';
+import { getTaggedMembers, notifyTaggedGroupMembers } from './helpers/mentionNotifications';
 
 // READ
 const getUserGroups = (req, res) => Store.userGroups.get({
@@ -68,31 +69,6 @@ const getUserGroups = (req, res) => Store.userGroups.get({
             groups,
         });
     })
-    .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
-
-const getGroupMembers = (req, res) => Store.userGroups.get({
-    groupId: req.params.id,
-    status: GroupRequestStatuses.APPROVED,
-}, {
-    limit: req.query.limit,
-    returning: req.query.returning,
-    shouldIncludePending: true,
-})
-    .then((results) => Store.users.findUsers({
-        ids: results.map((r) => r.userId),
-    }).then((users) => {
-        const usersById = users.reduce((acc, cur) => ({
-            ...acc,
-            [cur.id]: cur,
-        }), {});
-
-        return res.status(200).send({
-            userGroups: results.map((userGroup) => ({
-                ...userGroup,
-                user: usersById[userGroup.userId] || {},
-            })),
-        });
-    }))
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 
 /**
@@ -228,6 +204,68 @@ const fetchGroup = (headers: any, groupId: string, timeout?: number) => {
 };
 
 const GROUP_LOOKUP_TIMEOUT_MS = 3000;
+
+/**
+ * Whether the caller may see who is in a group: the same people `getForumAccess` in
+ * messages-service lets read it. Members and invited people are known here; only for anyone else is
+ * the group itself looked up.
+ */
+const canSeeGroupMembers = async (headers: any, groupId: string): Promise<boolean> => {
+    const { userId } = parseHeaders(headers);
+    const [membership] = await Store.userGroups.get({ userId, groupId });
+
+    if ([GroupRequestStatuses.APPROVED, GroupRequestStatuses.PENDING].includes(membership?.status)) {
+        return true;
+    }
+
+    const group = await fetchGroup(headers, groupId, GROUP_LOOKUP_TIMEOUT_MS).catch((err) => {
+        if (err?.response?.status === 404) {
+            return undefined;
+        }
+        throw err;
+    });
+
+    return !!group && (!!group.isPublic || group.authorId === userId);
+};
+
+const getGroupMembers = async (req, res) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const groupId = req.params.id;
+
+    try {
+        // Without a user id the membership lookup would match any member of the group
+        if (!userId || !(await canSeeGroupMembers(req.headers, groupId))) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.userGroups.membersPrivate'),
+                statusCode: 403,
+                errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
+
+        const userGroups = await Store.userGroups.get({
+            groupId,
+            status: GroupRequestStatuses.APPROVED,
+        }, {
+            limit: req.query.limit,
+            returning: req.query.returning,
+            shouldIncludePending: true,
+        });
+        const users = await Store.users.findUsers({
+            ids: userGroups.map((userGroup) => userGroup.userId),
+        });
+        const usersById = new Map(users.map((user) => [user.id, user]));
+
+        return res.status(200).send({
+            userGroups: userGroups.map((userGroup) => ({
+                ...userGroup,
+                user: usersById.get(userGroup.userId) || {},
+            })),
+        });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' });
+    }
+};
 
 /**
  * Takes someone whose membership ended out of the group's live chat (#3682). A public group is
@@ -427,7 +465,7 @@ const notifyGroupMembers = (req, res) => {
         groupId,
         groupName,
         excludedMembers,
-        messageType,
+        message,
     } = req.body;
 
     const exclusionMap = excludedMembers?.reduce((acc, cur) => {
@@ -469,15 +507,41 @@ const notifyGroupMembers = (req, res) => {
                 {
                     ids: userIds,
                 },
-                ['id', 'email', 'deviceMobileFirebaseToken', 'accessLevels'],
+                ['id', 'email', 'deviceMobileFirebaseToken', 'accessLevels', 'userName', 'blockedUsers', 'settingsLocale', 'settingsPushMentions'],
             ).then(async (members) => {
                 // This fan-out goes straight to push-notifications-service, past the check in
                 // `sendEmailAndOrPushNotification`: a store-review / QA account's message may only
                 // push to other test accounts (docs/TEST_ACCOUNTS.md, #3073).
                 const isSenderTestAccount = isTestAccount(req.headers);
-                const users = members
+                const reachableMembers = members
                     .filter((member) => !isSenderTestAccount || isTestAccount(member.accessLevels))
-                    .map(({ accessLevels, ...member }) => member);
+                    .filter((member) => !Array.isArray(member.blockedUsers) || !member.blockedUsers.includes(userId));
+                const users = reachableMembers.map(({
+                    accessLevels, blockedUsers, userName, settingsPushMentions, ...member
+                }) => member);
+
+                // A muted chat stays muted, tags included
+                const taggedMembers = getTaggedMembers(message, reachableMembers.filter((member) => !userGroupsMap[member.id].shouldMuteNotifs));
+                const mentionPushIds = new Set(taggedMembers
+                    .filter((member) => member.settingsPushMentions !== false)
+                    .map((member) => member.id));
+                // The stored title first: `groupName` is whatever the sender's client called the room
+                const groupTitle = groupResponse.data?.title || groupName;
+                let senderName: string | undefined;
+                if (taggedMembers.length) {
+                    // The socket's token can hold an old username, and its requests carry none. A missing name is
+                    // left out: each reader gets "Someone" in their own language, in the app and in the push.
+                    const [sender] = await Store.users.getUserById(userId, ['userName']).catch(() => []);
+                    senderName = sender?.userName || undefined;
+                    await notifyTaggedGroupMembers({
+                        groupId,
+                        groupName: groupTitle,
+                        members: taggedMembers,
+                        fromUserName: senderName,
+                        headers: req.headers,
+                    });
+                }
+
                 const usersWithGroup = users.map((user) => ({
                     ...user,
                     role: userGroupsMap[user.id].role,
@@ -501,8 +565,8 @@ const notifyGroupMembers = (req, res) => {
                     return Promise.resolve();
                 }
 
-                // NOTE: This does NOT create app notifications (only push notifications)
-                return internalRestRequest({
+                // Push only. A tagged member gets the push that says so instead of the generic one, never both.
+                const sendPushes = (recipients: typeof resolvedUsers, isMention: boolean) => (recipients.length ? internalRestRequest({
                     headers: req.headers,
                 }, {
                     method: 'post',
@@ -513,17 +577,24 @@ const notifyGroupMembers = (req, res) => {
                         'x-therr-origin-host': whiteLabelOrigin,
                     },
                     data: {
-                        users: resolvedUsers,
+                        users: recipients,
                         type: PushNotifications.Types.newGroupMessage,
                         groupDetails: {
                             id: groupId,
-                            name: groupName || groupResponse.data?.title,
+                            name: groupTitle,
                         },
                         fromUserDetails: {
                             id: userId,
+                            userName: senderName,
                         },
+                        isMention,
                     },
-                });
+                }) : Promise.resolve());
+
+                return Promise.all([
+                    sendPushes(resolvedUsers.filter((user) => !mentionPushIds.has(user.id)), false),
+                    sendPushes(resolvedUsers.filter((user) => mentionPushIds.has(user.id)), true),
+                ]);
             });
         })
         .then(() => res.status(200).send({

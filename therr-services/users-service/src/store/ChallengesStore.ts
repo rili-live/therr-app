@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
+import { IHandedOverChallenge, PASS_CHALLENGE_ON_SQL } from './handOverSharedHabitsSql';
 import {
     CHALLENGES_TABLE_NAME,
     CHALLENGE_MEMBERS_TABLE_NAME,
@@ -32,8 +33,12 @@ export interface IChallengeDetailRow extends IChallengeRow {
     goalName: string;
     goalEmoji: string | null;
     goalAmountUnit: string | null;
-    creatorUserName: string;
+    /** Null for a social sign-in that never chose a username, or a deactivated account. */
+    creatorUserName: string | null;
+    /** Null unless the creator's profile is public. */
     creatorFirstName: string | null;
+    /** Set when the creator took it over from somebody else, rather than starting it. */
+    handedOverAt?: string | null;
     activeMemberCount: number;
 }
 
@@ -49,7 +54,9 @@ export interface IChallengeMemberRow {
 
 export interface IChallengeStandingRow {
     userId: string;
-    userName: string;
+    /** Null for a social sign-in that never chose a username. */
+    userName: string | null;
+    /** Null unless the member's profile is public. */
     firstName: string | null;
     joinedAt: Date;
     /** Distinct days with a completed check-in on the challenge's goal, inside its window. */
@@ -69,6 +76,12 @@ export interface ICreateChallengeParams {
     maxMembers?: number;
 }
 
+// A challenge is readable by anyone holding its link, signed in or not, and is drawn into the
+// link's preview image. So a private profile's first name never leaves the database (the
+// leaderboard's rule, #3033), and an account its owner deactivated is not shown at all.
+const IS_NOT_DEACTIVATED = 'u."settingsIsAccountSoftDeleted" IS NOT TRUE';
+const PUBLIC_FIRST_NAME = `CASE WHEN u."settingsIsProfilePublic" AND ${IS_NOT_DEACTIVATED} THEN u."firstName" END`;
+
 // Dates are read back as 'YYYY-MM-DD' strings: node-postgres turns a DATE into a JS Date at
 // server-local midnight, which is a different calendar day for every reader west of the server.
 const DETAIL_COLUMNS = [
@@ -83,14 +96,19 @@ const DETAIL_COLUMNS = [
     'c.status',
     'c.createdAt',
     'c.updatedAt',
+    // Read through jsonb because new pods run before the migration that adds the column, and a
+    // challenge must open in between.
+    knexBuilder.raw('to_jsonb(c) ->> \'handedOverAt\' as "handedOverAt"'),
     'g.name as goalName',
     'g.emoji as goalEmoji',
     'g.amountUnit as goalAmountUnit',
-    'u.userName as creatorUserName',
-    'u.firstName as creatorFirstName',
+    knexBuilder.raw(`CASE WHEN ${IS_NOT_DEACTIVATED} THEN u."userName" END as "creatorUserName"`),
+    knexBuilder.raw(`${PUBLIC_FIRST_NAME} as "creatorFirstName"`),
     knexBuilder.raw(`(
         SELECT COUNT(*)::int FROM ${CHALLENGE_MEMBERS_TABLE_NAME} cm
+        INNER JOIN ${USERS_TABLE_NAME} mu ON mu.id = cm."userId"
         WHERE cm."challengeId" = c.id AND cm.status = 'active'
+            AND mu."settingsIsAccountSoftDeleted" IS NOT TRUE
     ) as "activeMemberCount"`),
 ];
 
@@ -238,6 +256,14 @@ export default class ChallengesStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
+    /**
+     * A host who took the challenge over (`handedOverAt`) leaves it to the next member. Returns the
+     * challenge under its new host, or undefined when nothing was written (see PASS_CHALLENGE_ON_SQL).
+     */
+    passToNextMember(id: string, leavingHostId: string): Promise<IHandedOverChallenge | undefined> {
+        return this.db.write.query(PASS_CHALLENGE_ON_SQL, [id, leavingHostId]).then((response) => response.rows[0]);
+    }
+
     setStatus(id: string, status: ChallengeStatus) {
         const queryString = knexBuilder
             .update({ status, updatedAt: new Date() })
@@ -255,14 +281,14 @@ export default class ChallengesStore {
      *
      * Counts *distinct days* rather than rows so a check-in edited or re-saved on the same day
      * never counts twice, and reads `scheduledDate`, the user's own calendar day, which is what
-     * the window's dates are in.
+     * the window's dates are in. Deactivated accounts are left out, as in `activeMemberCount`.
      */
     getStandings(challenge: Pick<IChallengeRow, 'id' | 'habitGoalId' | 'startDate' | 'endDate'>): Promise<IChallengeStandingRow[]> {
         const queryString = knexBuilder.raw(
             `SELECT
                 m."userId",
                 u."userName",
-                u."firstName",
+                ${PUBLIC_FIRST_NAME} AS "firstName",
                 m."joinedAt",
                 COUNT(DISTINCT ch."scheduledDate")::int AS "checkinDays",
                 COALESCE(SUM(ch."savedAmount"), 0)::float AS "totalAmount",
@@ -275,8 +301,8 @@ export default class ChallengesStore {
                 AND ch.status = 'completed'
                 AND ch."scheduledDate" >= ?::date
                 AND ch."scheduledDate" <= ?::date
-            WHERE m."challengeId" = ? AND m.status = 'active'
-            GROUP BY m."userId", u."userName", u."firstName", m."joinedAt"`,
+            WHERE m."challengeId" = ? AND m.status = 'active' AND ${IS_NOT_DEACTIVATED}
+            GROUP BY m."userId", u.id, m."joinedAt"`,
             [challenge.habitGoalId, challenge.startDate, challenge.endDate, challenge.id],
         ).toString();
 

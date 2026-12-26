@@ -91,12 +91,22 @@ describe('Solo habits', () => {
         sinon.stub(Store.userHabits, 'getDetailByUser').resolves([
             { id: 'uh-1', habitGoalId: 'goal-1', goalName: 'Meditate' } as any,
         ]);
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: 'goal-1', name: 'Meditate' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: 'goal-1', name: 'Meditate' } as any);
         sinon.stub(Store.streaks, 'getOrCreate').resolves({} as any);
     });
 
     afterEach(() => {
         sinon.restore();
+    });
+
+    it('refuses a habit the caller may not see, and does not start tracking it', async () => {
+        (Store.habitGoals.getByIdForUser as sinon.SinonStub).resolves(undefined);
+
+        const res = makeRes();
+        await createUserHabit(makeReq() as any, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(404);
+        expect(getOrCreateStub.called).to.equal(false);
     });
 
     describe('the first-habit grace', () => {

@@ -17,6 +17,31 @@ const SELECT_COLUMNS = `"id", "userId", "habitGoalId",
     "pausedOn"::text AS "pausedOn", "resumedOn"::text AS "resumedOn",
     "pausedAt", "resumedAt", "streakAtPause", "createdAt", "updatedAt"`;
 
+/**
+ * SQL that opens a pause again, given the row `close` returned: a closed pause loses its end date,
+ * and one that was deleted (it closed on the day it opened) is written back under the same id, so
+ * its queued reminders still find it. Does nothing when the habit is paused again already.
+ *
+ * Exported so `HabitCheckinsStore.undo` can run it inside its own transaction.
+ */
+export const reopenPauseSql = (pause: IHabitPauseRow): string => (pause.resumedOn
+    ? knexBuilder.raw(
+        `UPDATE ${HABIT_PAUSES_TABLE_NAME} p
+         SET "resumedOn" = NULL, "resumedAt" = NULL, "updatedAt" = now()
+         WHERE p."id" = ?::uuid AND p."resumedOn" = ?::date
+            AND NOT EXISTS (
+                SELECT 1 FROM ${HABIT_PAUSES_TABLE_NAME} o
+                WHERE o."userId" = p."userId" AND o."habitGoalId" = p."habitGoalId" AND o."resumedOn" IS NULL
+            )`,
+        [pause.id, pause.resumedOn],
+    )
+    : knexBuilder.raw(
+        `INSERT INTO ${HABIT_PAUSES_TABLE_NAME} ("id", "userId", "habitGoalId", "pausedOn", "pausedAt", "streakAtPause")
+         VALUES (?::uuid, ?::uuid, ?::uuid, ?::date, ?::timestamptz, ?)
+         ON CONFLICT DO NOTHING`,
+        [pause.id, pause.userId, pause.habitGoalId, pause.pausedOn, new Date(pause.pausedAt).toISOString(), pause.streakAtPause],
+    )).toString();
+
 export default class HabitPausesStore {
     db: IConnection;
 
@@ -177,5 +202,10 @@ export default class HabitPausesStore {
         ).toString();
         const closed = await this.db.write.query(closeQuery).then((response) => response.rows[0]);
         return closed ? { action: 'closed', pause: closed } : undefined;
+    }
+
+    /** Take back a `close` whose check-in did not go through. */
+    reopen(pause: IHabitPauseRow): Promise<void> {
+        return this.db.write.query(reopenPauseSql(pause)).then(() => undefined);
     }
 }

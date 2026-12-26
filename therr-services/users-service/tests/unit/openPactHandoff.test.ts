@@ -64,6 +64,7 @@ describe('open pacts — the handoff pass', () => {
         seats = 1,
         members = { [CREATOR]: { status: 'active', role: 'creator' } } as Record<string, any>,
         atCapacity = [] as string[],
+        tracksPactHabit = [] as string[],
         transferred = true,
         heldExpired = [] as any[],
         // Everyone has been active this week unless listed here.
@@ -100,6 +101,8 @@ describe('open pacts — the handoff pass', () => {
         sinon.stub(Store.userHabits, 'countActiveByUser')
             .callsFake(async (userId: string) => (atCapacity.includes(userId) ? HABITS_FREE_HABIT_LIMIT : 0));
         sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(0);
+        sinon.stub(Store.userHabits, 'getByUserAndHabit').callsFake(async (userId: string, goalId: string) => (
+            goalId === pact?.habitGoalId && tracksPactHabit.includes(userId) ? { status: 'active' } as any : undefined));
         expireStale = sinon.stub(Store.pactJoinRequests, 'expireStale').resolves(['old-1', 'old-2']);
         expireHeld = sinon.stub(Store.pactJoinRequests, 'expireAwaitingCapacity').resolves(heldExpired);
         withdrawInvite = sinon.stub(Store.pactMembers, 'withdrawPendingInvite').resolves({} as any);
@@ -183,6 +186,14 @@ describe('open pacts — the handoff pass', () => {
         expect(transferCreator.calledOnceWith(PACT_ID, CREATOR, SECOND)).to.equal(true);
         // Their request stays pending for the new host to answer.
         expect(resolvePending.calledWith('req-1')).to.equal(false);
+    });
+
+    it('lets in a requester at their limit who already tracks the pact\'s habit', async () => {
+        stub({ atCapacity: [FIRST], tracksPactHabit: [FIRST] });
+        const counters = await runOpenPactHandoffPass(queuePush, context, NOW);
+
+        expect(counters).to.include({ pactsHandedOff: 1, requestersApproved: 2 });
+        expect(transferCreator.calledOnceWith(PACT_ID, CREATOR, FIRST)).to.equal(true);
     });
 
     it('hands nothing off when nobody waiting can be let in', async () => {

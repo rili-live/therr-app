@@ -15,6 +15,7 @@ const userConnectionLimitReachedMessage = 'Too many user connection requests';
 const multiInviteLimitReachedMessage = 'Too many invite requests';
 const findPeopleLimitReachedMessage = 'Too many contact lookup requests, please try again later.';
 const joinGroupLimitReachedMessage = 'Too many requests to join groups, please try again later.';
+const mentionSuggestionsLimitReachedMessage = 'Too many requests for people to tag, please slow down.';
 const subscribeLimitReachedMessage = 'Too many requests to subscribe.';
 const unsubscribeLimitReachedMessage = 'Too many requests to unsubscribe.';
 const iosInterestLimitReachedMessage = 'Too many requests.';
@@ -74,6 +75,8 @@ const findPeopleLimiter = buildRateLimiter(findPeopleLimitReachedMessage, 60, 15
 // Joining a group, not creating one: Discover has a Join button per row. Capped because every join
 // notifies the group's owner.
 const joinGroupLimiter = buildRateLimiter(joinGroupLimitReachedMessage, 30, 60, getUserOrIpKey); // 30 per hour per user
+// The list that opens after `@` asks again as someone types, so one tag is several requests.
+const mentionSuggestionsLimiter = buildRateLimiter(mentionSuggestionsLimitReachedMessage, 120, 1, getUserOrIpKey); // 120 per minute per user
 const subscribeAttemptLimiter = buildRateLimiter(subscribeLimitReachedMessage);
 const unsubscribeAttemptLimiter = buildRateLimiter(unsubscribeLimitReachedMessage, 3, 60);
 // iOS dialog opens (#3542): public and unauthenticated, so capped per IP to keep one visitor (or a
@@ -98,6 +101,7 @@ export {
     multiInviteLimiter,
     findPeopleLimiter,
     joinGroupLimiter,
+    mentionSuggestionsLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,

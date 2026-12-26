@@ -65,9 +65,6 @@ const habits = produce((draft: IHabitsState, action: any) => {
             }
             break;
         }
-        case HabitsActionTypes.DELETE_HABIT_GOAL:
-            draft.habitGoals = draft.habitGoals.filter((g) => g.id !== action.data.id);
-            break;
 
         // Pacts
         case HabitsActionTypes.GET_USER_PACTS:
@@ -89,7 +86,9 @@ const habits = produce((draft: IHabitsState, action: any) => {
             break;
         }
         case HabitsActionTypes.CREATE_PACT:
-            draft.pacts.unshift(action.data);
+            // A request sent again after a lost answer returns the pact it already created (#3773),
+            // which a refetch may have put in the list by now.
+            draft.pacts = [action.data, ...draft.pacts.filter((p) => !action.data?.id || p.id !== action.data.id)];
             break;
         case HabitsActionTypes.RENEW_PACT: {
             // A renewal replaces its predecessor in the list rather than joining it. The

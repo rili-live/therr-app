@@ -7,6 +7,7 @@ import {
     SocketClientActionTypes,
     WEB_CLIENT_PREFIX,
 } from 'therr-js-utilities/constants';
+import holdMessagesForFreshToken from 'therr-react/utilities/holdMessagesForFreshToken';
 import * as globalConfig from '../../global-config';
 
 // Environment Variables
@@ -21,6 +22,9 @@ export const socketIO = io(`${envVars.baseSocketUrl}`, {
     path: envVars.socket.clientPath,
     // rejectUnauthorized: false,
 });
+
+// Keeps chat messages back while the login token has expired. The interceptors tell it how to get a new one.
+export const messageHold = holdMessagesForFreshToken(socketIO);
 
 export const updateSocketToken = (user, shouldConnect?: boolean) => {
     if (user?.details?.idToken) {
@@ -50,4 +54,25 @@ export const updateSocketToken = (user, shouldConnect?: boolean) => {
     }
 };
 
-export default createSocketIoMiddleware(socketIO, `${WEB_CLIENT_PREFIX}:`, { eventName: SOCKET_MIDDLEWARE_ACTION });
+/**
+ * Re-opens the socket with a refreshed login token.
+ *
+ * The server checks every action against the token the connection was opened with. Once that expires it
+ * answers UNAUTHORIZED, the user reducer closes the socket, and socket.io never retries a close made that
+ * way: live messages stopped until the page was reloaded (#3695).
+ */
+export const reconnectSocketWithToken = (user) => {
+    if (!user?.details?.idToken) {
+        return;
+    }
+
+    // Unconditional: does nothing on a closed socket, and cancels a pending automatic reconnect,
+    // which would present the expired token again.
+    socketIO.disconnect();
+    updateSocketToken(user, true);
+};
+
+export default createSocketIoMiddleware(socketIO, `${WEB_CLIENT_PREFIX}:`, {
+    eventName: SOCKET_MIDDLEWARE_ACTION,
+    execute: messageHold.execute,
+});

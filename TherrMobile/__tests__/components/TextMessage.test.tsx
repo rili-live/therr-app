@@ -1,4 +1,4 @@
-import 'react-native';
+import { StyleSheet } from 'react-native';
 import React from 'react';
 
 // Note: test renderer must be required after react-native.
@@ -55,5 +55,19 @@ describe('TextMessage time (#3411)', () => {
         let component: renderer.ReactTestRenderer;
         await act(async () => { component = renderer.create(element('es', { ...message, createdAtUnformatted: undefined })); });
         expect(hasText(component!, '12/10/26, 4:32am')).toBe(true);
+    });
+});
+
+describe('TextMessage tags (#3786)', () => {
+    it.each([true, false])('take the bubble\'s text color, not the page link color (isLeft: %s)', async (isLeft) => {
+        let component: renderer.ReactTestRenderer;
+        await act(async () => {
+            component = renderer.create(React.cloneElement(element('en-us', { id: 'dm-2', fromUserId: 'me', text: 'hi @sam' }), { isLeft }));
+        });
+        const [tag] = component!.root.findAll((node) => !!node.props.onPress && [node.props.children].flat().join('') === '@sam');
+        const style = StyleSheet.flatten(tag.props.style);
+
+        expect(style.color).toBeUndefined();
+        expect(style.textDecorationLine).toBe('underline');
     });
 });

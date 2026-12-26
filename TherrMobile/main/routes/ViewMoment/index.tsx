@@ -13,6 +13,7 @@ import { IContentState, IUserState } from 'therr-react/types';
 import { ContentActions, MapActions } from 'therr-react/redux/actions';
 import { Categories, Content } from 'therr-js-utilities/constants';
 import YoutubePlayer from 'react-native-youtube-iframe';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import translator from '../../utilities/translator';
 import { buildMomentUrl } from '../../utilities/shareUrls';
 import { isDarkTheme } from '../../styles/themes';
@@ -102,6 +103,7 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
     private scrollViewRef;
     private translate: Function;
     private unsubscribeNavListener;
+    private isUnmounted = false;
     private theme = buildStyles();
     private themeAccentLayout = buildAccentStyles();
     private themeArea = buildMomentStyles();
@@ -145,6 +147,9 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
     }
 
     componentDidMount() {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
+
         const { content, getMomentDetails, navigation, route } = this.props;
         const { moment } = route.params;
 
@@ -159,9 +164,12 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
         }).then((data) => {
             if (data?.moment?.notificationMsg) {
                 this.notificationMsg = (data?.moment?.notificationMsg || '').replace(/\r?\n+|\r+/gm, ' ');
-                navigation.setOptions({
-                    title: this.notificationMsg,
-                });
+                // The route may show another moment by now: its title is not ours to set
+                if (!this.isUnmounted) {
+                    navigation.setOptions({
+                        title: this.notificationMsg,
+                    });
+                }
             }
             this.setState({
                 fetchedMoment: data?.moment,
@@ -178,6 +186,7 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
     }
 
     componentWillUnmount() {
+        this.isUnmounted = true;
         this.unsubscribeNavListener();
     }
 
@@ -209,9 +218,11 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
                         isDeleting: false,
                         isDeleteDialogVisible: false,
                     });
-                    navigation.navigate('Map', {
-                        shouldShowPreview: false,
-                    });
+                    if (!this.isUnmounted) {
+                        navigation.navigate('Map', {
+                            shouldShowPreview: false,
+                        });
+                    }
                 })
                 .catch((err) => {
                     console.log('Error deleting moment', err);
@@ -320,15 +331,18 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
     onUpdateMomentReaction = (momentId, data) => {
         const { createOrUpdateMomentReaction, navigation, route, user } = this.props;
         const { moment } = route.params;
-        navigation.setParams({
-            moment: {
-                ...moment,
-                reaction: {
-                    ...moment.reaction,
-                    ...data,
+        // The options sheet can outlive this moment: its params must not replace the next one's
+        if (!this.isUnmounted) {
+            navigation.setParams({
+                moment: {
+                    ...moment,
+                    reaction: {
+                        ...moment.reaction,
+                        ...data,
+                    },
                 },
-            },
-        });
+            });
+        }
         // momentInView spreads fetchedMoment last, so the fetched reaction
         // would otherwise clobber the optimistic update.
         this.setState((prevState) => ({
@@ -511,4 +525,4 @@ export class ViewMoment extends React.Component<IViewMomentProps, IViewMomentSta
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewMoment);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewMoment), 'moment.id');
