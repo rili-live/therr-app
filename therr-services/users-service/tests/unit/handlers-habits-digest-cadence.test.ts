@@ -189,6 +189,18 @@ describe('Habits digest — cadence gates on the pact loop', () => {
         expect(queue.typesSent()).to.deep.equal(['daily-habit-reminder']);
     });
 
+    it('does not warn in the week the cadence changed (#3797)', async () => {
+        // The streak is old; the habit became 4x per week on Wednesday.
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4, cadenceEffectiveFrom: WEDNESDAY }, [MONDAY]);
+        (Store.streaks.getByUserAndHabit as sinon.SinonStub)
+            .resolves({ isActive: true, currentStreak: 5, currentStreakStartDate: new Date(2026, 7, 1) });
+
+        const counters = await runDigest();
+
+        expect(counters.streakAtRiskSent).to.equal(0);
+        expect(queue.typesSent()).to.include('daily-habit-reminder');
+    });
+
     it('still reports it when the joining week left enough days', async () => {
         // Four days for a target of four: skipping Friday did put the week out of reach.
         stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, [], `${THURSDAY}T12:00:00.000Z`);

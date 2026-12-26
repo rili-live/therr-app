@@ -252,18 +252,21 @@ export const getRequiredFrom = (
 };
 
 /**
- * Is `localDate` in the week a run began in, when that run began after Monday? `countMissedPeriods`
- * never judges such a week, so the habit's streak can't be lost in it and nothing may call it at risk.
+ * Is `localDate` in a week that began before judging does, because the run began or the cadence
+ * changed after Monday? `countMissedPeriods` never judges such a week, so the habit's streak
+ * can't be lost in it and nothing may call it at risk.
+ *
+ * `judgedFrom` is `getStreakJudgedFrom(cadence, cadenceEffectiveFrom, currentStreakStartDate)`, the
+ * date the verdict itself uses. It may be a day ahead of `localDate`: a cadence change is stamped
+ * with the UTC date, which on a Sunday evening west of UTC is the next Monday.
  */
 export const isInUnjudgedFirstWeek = (
     cadence: Cadence,
     localDate: string,
-    runStartedOn?: string | null,
+    judgedFrom?: string | null,
 ): boolean => cadence.kind === 'weeklyQuota'
-    && !!runStartedOn && isDateString(runStartedOn) && isDateString(localDate)
-    && localDate >= runStartedOn
-    && getWeekStart(localDate) === getWeekStart(runStartedOn)
-    && runStartedOn !== getWeekStart(runStartedOn);
+    && !!judgedFrom && isDateString(judgedFrom) && isDateString(localDate)
+    && getWeekStart(localDate) < judgedFrom;
 
 /**
  * The narrower case: the run also began too late to reach the week's target. The daily streak
@@ -279,6 +282,7 @@ export const isInShortFirstWeek = (
     runStartedOn?: string | null,
 ): boolean => cadence.kind === 'weeklyQuota'
     && isInUnjudgedFirstWeek(cadence, localDate, runStartedOn)
+    && localDate >= (runStartedOn as string)
     && getDaysRemainingInWeek(runStartedOn as string) < cadence.count;
 
 /**
@@ -368,7 +372,7 @@ export const getCheckinUrgency = (
     cadence: Cadence,
     localDate: string,
     completionsEarlierThisWeek = 0,
-    runStartedOn: string | null = null,
+    judgedFrom: string | null = null,
 ): CheckinUrgency => {
     if (cadence.kind === 'weekdays' && isDateString(localDate)
         && !cadence.days.includes(getDayOfWeekSundayFirst(localDate))) {
@@ -378,7 +382,7 @@ export const getCheckinUrgency = (
         return 'met';
     }
     if (isRequiredOn(cadence, localDate, completionsEarlierThisWeek)) {
-        return isInUnjudgedFirstWeek(cadence, localDate, runStartedOn) ? 'soon' : 'required';
+        return isInUnjudgedFirstWeek(cadence, localDate, judgedFrom) ? 'soon' : 'required';
     }
     if (cadence.kind !== 'weeklyQuota' || !isDateString(localDate)) {
         return 'rest';
@@ -699,13 +703,13 @@ export interface IWeekProgress {
 /**
  * The week's state as of `localDate`, for push copy and for the client's progress chip.
  * `completionsEarlierThisWeek` excludes `localDate` itself, the same convention as
- * `isRequiredOn`. `runStartedOn` is the first check-in of the current streak.
+ * `isRequiredOn`. `judgedFrom` is the same date `isInUnjudgedFirstWeek` takes.
  */
 export const describeWeekProgress = (
     cadence: Cadence,
     localDate: string,
     completionsEarlierThisWeek = 0,
-    runStartedOn: string | null = null,
+    judgedFrom: string | null = null,
 ): IWeekProgress => {
     const done = Math.max(0, completionsEarlierThisWeek);
     const target = getWeeklyTarget(cadence);
@@ -713,8 +717,8 @@ export const describeWeekProgress = (
         done,
         target,
         daysLeft: isDateString(localDate) ? getDaysRemainingInWeek(localDate) : 0,
-        isRequiredToday: isRequiredOn(cadence, localDate, done) && !isInUnjudgedFirstWeek(cadence, localDate, runStartedOn),
+        isRequiredToday: isRequiredOn(cadence, localDate, done) && !isInUnjudgedFirstWeek(cadence, localDate, judgedFrom),
         isMet: done >= target,
-        urgency: getCheckinUrgency(cadence, localDate, done, runStartedOn),
+        urgency: getCheckinUrgency(cadence, localDate, done, judgedFrom),
     };
 };

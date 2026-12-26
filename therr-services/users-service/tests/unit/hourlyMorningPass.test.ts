@@ -205,6 +205,24 @@ describe('hourly morning pass (#3155)', () => {
             expect(queue.rows.map((row) => row.type)).to.deep.equal(['daily-habit-reminder']);
         });
 
+        it('sends a plain reminder in the week the cadence changed (#3797)', async () => {
+            // Friday 4 December. The streak is old; the habit became 5x per week on Wednesday.
+            const queue = buildFakeQueue();
+            stubStores('Europe/Berlin', [habitRow({
+                frequencyType: 'weekly',
+                frequencyCount: 5,
+                cadenceEffectiveFrom: '2026-12-02',
+                currentStreak: 12,
+                lastCompletedDate: '2026-12-02',
+                currentStreakStartDate: '2026-11-02',
+                completionsEarlierThisWeek: 1,
+            })]);
+
+            await runHourlyMorningPass({ now: new Date('2026-12-04T03:05:00Z') });
+
+            expect(queue.rows.map((row) => row.type)).to.deep.equal(['daily-habit-reminder']);
+        });
+
         it('skips a habit already checked in today', async () => {
             const queue = buildFakeQueue();
             stubStores('Europe/Berlin', [habitRow({ completedToday: true })]);

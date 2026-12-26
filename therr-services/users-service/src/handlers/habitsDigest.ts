@@ -21,6 +21,7 @@ import {
     describeWeekProgress,
     getCadence,
     getRequiredFrom,
+    getStreakJudgedFrom,
     isCheckinPressing,
     isInShortFirstWeek,
     isInUnjudgedFirstWeek,
@@ -1298,6 +1299,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     if (!completedToday && pactWantsCheckinToday) {
                         // eslint-disable-next-line no-await-in-loop
                         const storedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
+                        // Cached per run, so asking for every member costs one read per habit.
+                        // eslint-disable-next-line no-await-in-loop
+                        const cadenceEffectiveFrom = await getHabitCadenceEffectiveFrom(pact.habitGoalId);
                         // The live count, not the stored one (#3285): a streak the freezes can
                         // no longer save is not "on the line", it is gone, and this push must
                         // never name it. Such a member falls through to the reminder pass,
@@ -1307,15 +1311,18 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                             ? await liveStreakCountForNudge(
                                 storedStreak,
                                 pactCadence,
-                                // eslint-disable-next-line no-await-in-loop
-                                await getHabitCadenceEffectiveFrom(pact.habitGoalId),
+                                cadenceEffectiveFrom,
                                 today,
                             )
                             : 0;
                         const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
-                        const streakStartedOn = storedStreak?.currentStreakStartDate
-                            ? normalizeDateString(storedStreak.currentStreakStartDate)
-                            : null;
+                        const judgedFrom = getStreakJudgedFrom(
+                            pactCadence,
+                            cadenceEffectiveFrom,
+                            storedStreak?.currentStreakStartDate
+                                ? normalizeDateString(storedStreak.currentStreakStartDate)
+                                : null,
+                        );
                         if (streak) {
                             // Claimed either way — queued, tapered, muted or
                             // failed. The reminder pass below covers every tracked
@@ -1342,9 +1349,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                     habitName,
                                     streakCount: streak.currentStreak,
                                     ...toNudgeWeekProgress(
-                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, streakStartedOn),
+                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, judgedFrom),
                                     ),
-                                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(pactCadence, today, streakStartedOn),
+                                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(pactCadence, today, judgedFrom),
                                     // Selects the body that names the safety
                                     // net. Telling someone their streak is on
                                     // the line while silently holding a freeze
@@ -1556,6 +1563,8 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
 
                 nudgedPairs.add(key);
 
+                const cadence = getCadence(habit);
+                const judgedFrom = getStreakJudgedFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate);
                 // Recorded into the same accumulator the pact loop feeds. A solo
                 // habit with a live streak still gets the loss-aversion framing
                 // and one without still gets the reminder framing — that choice
@@ -1585,7 +1594,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                 gracePeriodDays: Number(habit.gracePeriodDays),
                                 graceDaysUsed: Number(habit.graceDaysUsed),
                             },
-                            getCadence(habit),
+                            cadence,
                             habit.cadenceEffectiveFrom,
                             today,
                         )
@@ -1599,12 +1608,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // the copy. `completionsEarlierThisWeek` comes back on the same reminder
                     // query, so this costs nothing extra.
                     ...toNudgeWeekProgress(describeWeekProgress(
-                        getCadence(habit),
+                        cadence,
                         today,
                         Number(habit.completionsEarlierThisWeek) || 0,
-                        habit.currentStreakStartDate,
+                        judgedFrom,
                     )),
-                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(getCadence(habit), today, habit.currentStreakStartDate),
+                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(cadence, today, judgedFrom),
                 });
             } catch (err: any) {
                 counters.errors += 1;

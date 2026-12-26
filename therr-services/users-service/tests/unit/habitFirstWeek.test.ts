@@ -118,6 +118,37 @@ describe('First week of a weekly-quota habit', () => {
         });
     });
 
+    describe('a week the cadence changed in (#3797)', () => {
+        const WED = '2026-12-30';
+        // The habit and its streak are weeks old. It became 5x per week on Wednesday.
+        const judgedFrom = getStreakJudgedFrom(fivePerWeek, WED, '2026-12-01');
+
+        it('is not judged, so no day of it is required', () => {
+            expect(countMissedPeriods(fivePerWeek, {
+                lastCompletedDate: WED, throughDate: MON, completedDates: [WED], effectiveFrom: judgedFrom,
+            })).to.equal(0);
+            expect(isInUnjudgedFirstWeek(fivePerWeek, SAT, judgedFrom)).to.equal(true);
+            expect(describeWeekProgress(fivePerWeek, SAT, 1, judgedFrom)).to.include({ isRequiredToday: false, urgency: 'soon' });
+        });
+
+        it('is over on Monday', () => {
+            expect(isInUnjudgedFirstWeek(fivePerWeek, MON, judgedFrom)).to.equal(false);
+            expect(describeWeekProgress(fivePerWeek, '2027-01-08', 0, judgedFrom)).to.include({ isRequiredToday: true, urgency: 'required' });
+        });
+
+        it('is judged when the change came on its Monday', () => {
+            expect(isInUnjudgedFirstWeek(fivePerWeek, SAT, getStreakJudgedFrom(fivePerWeek, LAST_MONDAY, '2026-12-01'))).to.equal(false);
+        });
+
+        it('covers the evening west of UTC, when the change is stamped with tomorrow', () => {
+            expect(isInUnjudgedFirstWeek(fivePerWeek, WED, getStreakJudgedFrom(fivePerWeek, THU, '2026-12-01'))).to.equal(true);
+            // Changed on Sunday evening: the stamp is already next week's Monday.
+            const nextMonday = getStreakJudgedFrom(fivePerWeek, MON, '2026-12-01');
+            expect(isInUnjudgedFirstWeek(fivePerWeek, SUN, nextMonday)).to.equal(true);
+            expect(isInUnjudgedFirstWeek(fivePerWeek, MON, nextMonday)).to.equal(false);
+        });
+    });
+
     describe('the pact streak', () => {
         const next = (pactStartDate: string | null, streakDate = MON) => computeNextPactStreak({
             lastPactStreakDate: SUN,

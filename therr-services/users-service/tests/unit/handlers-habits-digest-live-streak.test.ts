@@ -108,6 +108,21 @@ describe('Habits digest — the streak it cites is the live one (#3285)', () => 
         expect(calls.map((call) => call.type)).to.deep.equal(['daily-habit-reminder']);
     });
 
+    it('names no streak in the week the cadence changed (#3797)', async () => {
+        // Friday 17 July. The streak is old; the habit became 5x per week on Wednesday.
+        clock.setSystemTime(new Date('2026-07-17T14:00:00.000Z'));
+        const calls = await run([habitRow({
+            frequencyType: 'weekly',
+            frequencyCount: 5,
+            cadenceEffectiveFrom: '2026-07-15',
+            lastCompletedDate: '2026-07-15',
+            completionsEarlierThisWeek: 1,
+            currentStreakStartDate: '2026-06-01',
+        })]);
+
+        expect(calls.map((call) => call.type)).to.deep.equal(['daily-habit-reminder']);
+    });
+
     it('still names one that had the whole week', async () => {
         clock.setSystemTime(new Date('2026-07-17T14:00:00.000Z'));
         const calls = await run([habitRow({
