@@ -269,6 +269,7 @@ describe('First week of a weekly-quota habit', () => {
                 currentStreakStartDate,
                 gracePeriodDays: 1,
                 graceDaysUsed: 0,
+                shieldRefilledAt: new Date(),
             };
             sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: GOAL_ID, frequencyType: 'weekly', frequencyCount: 5 }] as any);
             sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);

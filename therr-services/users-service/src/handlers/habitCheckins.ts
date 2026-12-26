@@ -687,12 +687,22 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     }
                 }
 
+                // Whether a period that could have been missed has closed since the last completion.
+                const isQuota = cadence.kind === 'weeklyQuota';
+                const hasGapToJudge = !!lastCompletedStr && streak.currentStreak > 0 && !isBeforeLastCompletion
+                    && (isQuota
+                        ? getWeekStart(lastCompletedStr) < getWeekStart(checkinDate)
+                        : daysBetween(lastCompletedStr, checkinDate) > 1);
+
                 // Plus Streak Shield (#3276): entitlement read once, lazily, and only for an
-                // account whose token says it may be Plus — a free check-in pays nothing.
+                // account whose token says it may be Plus, or whose streak has a gap to judge — an
+                // ordinary free check-in pays nothing. With a gap the token isn't enough: someone who
+                // has just bought Plus still holds the old one, and the app, which goes by the DB,
+                // already shows the streak as saved (#3805).
                 // Confirmed from the DB so a stale token after a lapse grants no perk.
                 let isPlusCache: Promise<boolean> | undefined;
                 const isPlus = (): Promise<boolean> => {
-                    const cached = isPlusCache || (mayBePlus(userAccessLevels)
+                    const cached = isPlusCache || (mayBePlus(userAccessLevels) || hasGapToJudge
                         ? Store.users.findUser({ id: userId }, ['accessLevels'])
                             .then(([row]) => hasHabitsPremiumEntitlement(row?.accessLevels as string[] | undefined))
                             .catch(() => false)
@@ -749,18 +759,19 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // closed — so an off day in the middle of a good week is not a
                 // miss and costs no freeze.
                 if (lastCompletedStr && streak.currentStreak > 0 && !isBeforeLastCompletion) {
-                    const pactIds = pacts.map((p: any) => p.id);
-
                     // Days the user had this habit paused are never misses — the whole promise of
                     // pausing. Read only when there is something to judge, so an ordinary
                     // consecutive check-in pays nothing for it: a day-unit cadence judges only the
                     // days strictly inside the gap, a quota only weeks that closed in it. A quota
                     // judges the whole week of the last completion, so its window starts on that
                     // week's Monday — a pause earlier in that week still excuses it.
-                    const isQuota = cadence.kind === 'weeklyQuota';
-                    const hasGapToJudge = isQuota
-                        ? getWeekStart(lastCompletedStr) < getWeekStart(checkinDate)
-                        : daysBetween(lastCompletedStr, checkinDate) > 1;
+                    // A push names one pact, and `pacts` is then that one alone. The gap is the
+                    // person's own, so every pact they are in on this habit covers it, as the streak
+                    // on screen says (`loadLiveStreaks`, #3805).
+                    const coveringPacts = pactId && hasGapToJudge
+                        ? await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId).catch(() => pacts)
+                        : pacts;
+                    const pactIds = coveringPacts.map((p: any) => p.id);
                     const excusedDates = hasGapToJudge
                         ? await loadExcusedDatesForHabit(
                             userId,

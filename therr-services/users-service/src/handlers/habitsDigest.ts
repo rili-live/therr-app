@@ -1612,6 +1612,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                 currentStreakStartDate: habit.currentStreakStartDate,
                                 gracePeriodDays: Number(habit.gracePeriodDays),
                                 graceDaysUsed: Number(habit.graceDaysUsed),
+                                shieldRefilledAt: habit.shieldRefilledAt,
                             },
                             cadence,
                             habit.cadenceEffectiveFrom,
