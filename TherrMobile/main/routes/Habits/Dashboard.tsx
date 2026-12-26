@@ -1485,21 +1485,25 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return null;
         }
 
-        // To do is already ordered most pressing first, so its first habit is the one to name.
-        const closest = this.getHabitsRows('todo').find((row) => row.kind === 'habit' && !row.isAwaitingPartner && !row.isSettling);
+        // To do is already ordered most pressing first, so the first habit with a reason is the one to
+        // name. A more pressing one has none when its week can no longer be finished (#3797).
         let reasonText = '';
-        if (closest && closest.kind === 'habit') {
-            const { goal, userHabit } = closest.entry;
+        this.getHabitsRows('todo').some((row) => {
+            if (row.kind !== 'habit' || row.isAwaitingPartner || row.isSettling) {
+                return false;
+            }
+            const { goal, userHabit } = row.entry;
             const streak = this.getStreakForHabit(goal.id);
             const reason = getSlippingReason({
                 habitName: goal.name,
-                risk: closest.risk,
+                risk: row.risk,
                 streakCount: streak?.isActive ? Number(streak.currentStreak) || 0 : 0,
                 weekProgress: userHabit?.weekProgress,
                 isCheckinStreak: isCheckinStreakUnit(fromGoal(goal).kind),
             });
             reasonText = reason ? this.translate(reason.key, reason.params) : '';
-        }
+            return !!reasonText;
+        });
         const title = leftCount === 1
             ? this.translate('pages.habits.whatsLeft.titleOne')
             : this.translate('pages.habits.whatsLeft.title', { count: leftCount });

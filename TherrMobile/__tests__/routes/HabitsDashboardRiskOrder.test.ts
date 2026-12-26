@@ -119,6 +119,16 @@ describe('getSlippingReason (#3459)', () => {
         })?.key).toBe('pages.habits.whatsLeft.reason.oneSessionLastDay');
     });
 
+    it('never asks for more sessions than there are days left (#3797)', () => {
+        const reason = (done: number, daysLeft: number) => getSlippingReason({
+            habitName: 'Gym', risk: 'dueSoon', streakCount: 1, weekProgress: week({ done, target: 5, daysLeft }),
+        });
+        // A 5x per week streak begun on Friday, read on Saturday.
+        expect(reason(1, 2)).toBeNull();
+        // As many sessions as days can still be done.
+        expect(reason(3, 2)?.params).toMatchObject({ count: 2, days: 2 });
+    });
+
     it('names nothing for a habit that is not slipping', () => {
         expect(getSlippingReason({ habitName: 'Walk', risk: 'onTrack', streakCount: 3 })).toBeNull();
         expect(getSlippingReason({ habitName: 'Walk', risk: 'streakAtRisk', streakCount: 0 })).toBeNull();
