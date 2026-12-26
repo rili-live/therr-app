@@ -102,6 +102,14 @@ describe('getChallengeActions', () => {
         expect(getChallengeActions(challenge({ status: 'cancelled' })).canJoin).toBe(false);
     });
 
+    it('lets a host the challenge passed to leave it or end it, when the server says so', () => {
+        const viewer = { isMember: true, isCreator: true, rank: 1 };
+        expect(getChallengeActions(challenge({ viewer: { ...viewer, canLeave: true } })))
+            .toMatchObject({ canLeave: true, canEnd: true });
+        expect(getChallengeActions(challenge({ viewer: { ...viewer, canLeave: false } })))
+            .toMatchObject({ canLeave: false, canEnd: true });
+    });
+
     it('lets a member leave and the creator end, never both', () => {
         const member = getChallengeActions(challenge({ viewer: { isMember: true, isCreator: false, rank: 2 } }));
         expect(member).toMatchObject({ canJoin: false, canOpenHabit: true, canLeave: true, canEnd: false });
