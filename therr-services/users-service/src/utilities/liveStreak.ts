@@ -17,7 +17,7 @@ import { normalizeDateString } from './streakHelpers';
  *
  * Pure. It asks the same question the check-in will ask — how many of the habit's periods went
  * unmet since the last completion, and do the remaining freezes cover them — through
- * `countMissedPeriods`, so it can never disagree with what the next check-in does.
+ * `countMissedPeriods`, given the same pauses and pact-covered days as the check-in.
  */
 
 export type LiveStreakRisk = 'safe' | 'at_risk' | 'critical';
@@ -41,6 +41,11 @@ export interface ILiveStreakInput {
      * because the last completion is the latest one, so it is the only week that needs the rows.
      */
     completedDates?: Set<string> | string[];
+    /**
+     * Days the user's pacts won since the last completion (for a weekly quota, since that week's
+     * Monday). The check-in does not hold them against the streak, so neither does this (#3803).
+     */
+    coveredDates?: Set<string>;
 }
 
 export interface ILiveStreak {
@@ -86,13 +91,28 @@ export const computeLiveStreak = (input: ILiveStreakInput): ILiveStreak => {
         completedDates = new Set(getWeekDates(lastCompleted));
     }
 
-    const missedThrough = (throughDate: string) => (throughDate <= lastCompleted ? 0 : countMissedPeriods(input.cadence, {
-        lastCompletedDate: lastCompleted,
-        throughDate,
-        completedDates,
-        effectiveFrom: input.effectiveFrom,
-        excusedDates: input.excusedDates,
-    }));
+    // Applied the way the check-in applies it (`handlers/habitCheckins.ts`): a covered day counts
+    // towards a quota's week, and is subtracted from the misses of a habit judged by the day.
+    const coveredDates = [...(input.coveredDates || [])];
+    const isQuota = input.cadence.kind === 'weeklyQuota';
+    if (isQuota && coveredDates.length) {
+        completedDates = new Set([...(completedDates || []), ...coveredDates]);
+    }
+
+    const missedThrough = (throughDate: string) => {
+        if (throughDate <= lastCompleted) {
+            return 0;
+        }
+        const missed = countMissedPeriods(input.cadence, {
+            lastCompletedDate: lastCompleted,
+            throughDate,
+            completedDates,
+            effectiveFrom: input.effectiveFrom,
+            excusedDates: input.excusedDates,
+        });
+        const covered = isQuota ? 0 : coveredDates.filter((day) => day > lastCompleted && day < throughDate).length;
+        return Math.max(0, missed - covered);
+    };
 
     const missedPeriods = missedThrough(input.today);
     if (missedPeriods > freezesRemaining) {
