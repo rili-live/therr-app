@@ -17,6 +17,7 @@ import basePersistConfig from 'therr-react/redux/persistConfig';
 import SecureStorage from './utilities/SecureStorage';
 import rootReducer from './redux/reducers';
 import socketIOMiddleWare, { updateSocketToken } from './socket-io-middleware';
+import { resetInterestsRedirectBypass } from './utilities/interestsRedirectGuard';
 
 // Redux-logger serializes the full prev/next state on every dispatch, which
 // stalls the JS thread during action bursts (route transitions + REST responses).
@@ -58,6 +59,11 @@ let persistor: Persistor | null = null;
 // tear-down) from a single point.
 const purgeOnLogoutMiddleware = () => (next: any) => (action: any) => {
     const result = next(action);
+
+    if (action?.type === SocketClientActionTypes.LOGOUT) {
+        // The next person to sign in on this phone has not skipped anything
+        resetInterestsRedirectBypass();
+    }
 
     if (action?.type === SocketClientActionTypes.LOGOUT && persistor) {
         persistor.purge().catch((err) => {

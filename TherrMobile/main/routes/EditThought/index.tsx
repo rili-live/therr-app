@@ -31,6 +31,7 @@ import {
 import Alert from '../../components/Alert';
 import formatHashtags from '../../utilities/formatHashtags';
 import RoundInput from '../../components/Input/Round';
+import MentionComposer from '../../components/Input/MentionComposer';
 import RoundTextInput from '../../components/Input/TextInput/Round';
 import HashtagsContainer from '../../components/UserContent/HashtagsContainer';
 import BaseStatusBar from '../../components/BaseStatusBar';
@@ -41,6 +42,8 @@ import { SheetManager } from 'react-native-actions-sheet';
 import { getPostSubmitDestination } from './postSubmitDestination';
 
 const { width: viewportWidth } = Dimensions.get('window');
+
+const MAX_MESSAGE_LENGTH = 255;
 
 const hapticFeedbackOptions = {
     enableVibrateFallback: false,
@@ -237,6 +240,7 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
             ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
 
             this.setState({
+                errorMsg: '',
                 isSubmitting: true,
             });
 
@@ -278,6 +282,8 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
                     // 409, a 429, or any rejection that never reached the API, so the form
                     // sat there with no explanation. See getApiErrorDetail.
                     this.setState({
+                        // Otherwise Post stays disabled until the text is edited
+                        isSubmitting: false,
                         errorMsg: getApiErrorDetail(error)
                             || this.translate('forms.editThought.backendErrorMessage'),
                     });
@@ -440,20 +446,30 @@ export class EditThought extends React.Component<IEditThoughtProps, IEditThought
                         ]}
                     >
                         <Pressable accessible={false} style={this.themeAccentLayout.styles.container} onPress={Keyboard.dismiss}>
-                            <RoundTextInput
-                                autoFocus
-                                placeholder={this.translate(
-                                    'forms.editThought.labels.message'
-                                )}
+                            <MentionComposer
+                                context="post"
+                                // This box is at the top of the screen
+                                listPlacement="below"
+                                maxLength={MAX_MESSAGE_LENGTH}
+                                onChangeText={(text) => this.onInputChange('message', text)}
+                                theme={this.theme}
+                                translate={this.translate}
                                 value={inputs.message}
-                                onChangeText={(text) =>
-                                    this.onInputChange('message', text)
-                                }
-                                minHeight={150}
-                                numberOfLines={7}
-                                maxLength={255}
-                                themeForms={this.themeForms}
-                            />
+                            >
+                                {(mentionProps) => (
+                                    <RoundTextInput
+                                        autoFocus
+                                        placeholder={this.translate(
+                                            'forms.editThought.labels.message'
+                                        )}
+                                        {...mentionProps}
+                                        minHeight={150}
+                                        numberOfLines={7}
+                                        maxLength={MAX_MESSAGE_LENGTH}
+                                        themeForms={this.themeForms}
+                                    />
+                                )}
+                            </MentionComposer>
                             <RoundInput
                                 containerStyle={{ marginBottom: 12 }}
                                 autoCorrect={false}

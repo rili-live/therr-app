@@ -110,6 +110,17 @@ export const searchUsersValidation = [
     body('withMedia').isBoolean().optional(),
 ];
 
+/** Everything but a new post is about something, and the id of that thing decides who may be suggested. */
+export const mentionSuggestionsValidation = [
+    query('query').optional().isString().isLength({ max: 50 }),
+    query('context').isString().bail().isIn(['post', 'reply', 'group', 'pact', 'direct-message']),
+    query('contextId')
+        .if(query('context').not().equals('post'))
+        .isString()
+        .bail()
+        .isUUID(),
+];
+
 export const verifyUserAccountValidation = [
     oneOf([
         body('type').exists().isString().equals('email'),
@@ -176,15 +187,6 @@ export const reportUserValidation = [
 
 export const deleteUserValidation = [
     param('id').exists().isUUID(4),
-];
-
-export const createNotificationValidation = [
-    body('userId').exists().isUUID(4),
-    body('type').exists().isString().isLength({ max: 100 }),
-    body('associationId').optional().isUUID(4),
-    body('isUnread').optional().isBoolean(),
-    body('messageLocaleKey').optional().isString().isLength({ max: 200 }),
-    body('messageParams').optional().isObject(),
 ];
 
 // The user id comes from the path, and the device token is resolved server-side,

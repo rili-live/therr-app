@@ -12,12 +12,14 @@ import { bindActionCreators } from 'redux';
 import { Button as PaperButton, Divider, Text as PaperText, TextInput as PaperTextInput } from 'react-native-paper';
 import { KeyboardAwareScrollView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { IContentState, IUserState } from 'therr-react/types';
-import { FeatureFlags } from 'therr-js-utilities/constants';
+import { FeatureFlags, ErrorCodes } from 'therr-js-utilities/constants';
 import { ContentActions } from 'therr-react/redux/actions';
 import UsersActions from '../../redux/actions/UsersActions';
 import ReactNativeHapticFeedback from 'react-native-haptic-feedback';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import getConfig from '../../utilities/getConfig';
+import useIsMounted from '../../hooks/useIsMounted';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import translator from '../../utilities/translator';
 import { isDarkTheme } from '../../styles/themes';
 import { buildStyles } from '../../styles';
@@ -29,6 +31,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import ThoughtDisplay from '../../components/UserContent/ThoughtDisplay';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import RepostModal from '../../components/Modals/RepostModal';
+import MentionComposer from '../../components/Input/MentionComposer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { isMyContent as checkIsMyContent } from '../../utilities/content';
 import { SheetManager } from 'react-native-actions-sheet';
@@ -38,7 +41,10 @@ import TherrIcon from '../../components/TherrIcon';
 import { HAPTIC_FEEDBACK_TYPE } from '../../constants';
 import { navToViewContent } from '../../utilities/postViewHelpers';
 import { showToast } from '../../utilities/toasts';
+import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import getRepostErrorKey from '../../utilities/repostErrors';
+
+const MAX_REPLY_LENGTH = 255;
 
 const localStyles = StyleSheet.create({
     contentContainer: {
@@ -191,7 +197,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     createOrUpdateThoughtReaction: ContentActions.createOrUpdateThoughtReaction,
 }, dispatch);
 
-const ViewThought = ({
+export const ViewThought = ({
     user,
     navigation,
     route,
@@ -205,11 +211,15 @@ const ViewThought = ({
         [user.settings?.locale]
     );
 
+    const isMounted = useIsMounted();
+
     // State
     // Seeded from the thought handed over in route params (the opening screen loaded it
     // `withReplies`), so the thread is on screen before the details refetch resolves.
     const [replies, setReplies] = useState<any[]>(() => sortReplies(route.params?.thought?.replies));
     const [inputMessage, setInputMessage] = useState('');
+    const latestInputMessageRef = useRef(inputMessage);
+    latestInputMessageRef.current = inputMessage;
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [isDeleteDialogVisible, setIsDeleteDialogVisible] = useState(false);
@@ -256,6 +266,12 @@ const ViewThought = ({
     // already carry it, so the banner renders before the fetch resolves.
     const parentThought = fetchedThought?.parent || thought.parent;
     const isFormDisabled = !inputMessage || isSubmitting;
+    // No first or last name: a private author's is not for everyone. The server sends it to those who may see it.
+    const author = {
+        id: thoughtInView.fromUserId,
+        userName: thoughtInView.fromUserName,
+        media: thoughtInView.fromUserMedia,
+    };
     // Applies any repost the user made in this session on top of the server's count.
     const withRepostBump = useCallback((target: any) => {
         const bump = repostCountBumps[target?.id];
@@ -289,7 +305,8 @@ const ViewThought = ({
             // from flashing "we couldn't load the replies" over content the user can plainly see,
             // while a deep link straight into a thought (which carries no preloaded replies) still
             // reports the failure.
-            if (!sortReplies(thought.replies).length) {
+            // Nor is it about the thought on screen once another one has been opened.
+            if (isMounted() && !sortReplies(thought.replies).length) {
                 showToast.error({
                     text1: translate('alertTitles.backendErrorMessage'),
                     text2: translate('pages.viewThought.repliesFailed'),
@@ -393,15 +410,18 @@ const ViewThought = ({
 
     const handleUpdateThoughtReaction = useCallback((thoughtId, data, contentUserId) => {
         if (thoughtId === thought.id) {
-            navigation.setParams({
-                thought: {
-                    ...thought,
-                    reaction: {
-                        ...thought.reaction,
-                        ...data,
+            // The options sheet can outlive this thought: its params must not replace the next one's
+            if (isMounted()) {
+                navigation.setParams({
+                    thought: {
+                        ...thought,
+                        reaction: {
+                            ...thought.reaction,
+                            ...data,
+                        },
                     },
-                },
-            });
+                });
+            }
         } else {
             // A reply was reacted to. Keep its reaction in local state so the control stays
             // toggled if this screen re-renders before the next details fetch.
@@ -422,7 +442,7 @@ const ViewThought = ({
             contentUserId || thought.fromUserId,
             user.details.userName,
         );
-    }, [thought, navigation, createOrUpdateThoughtReaction, user.details.userName]);
+    }, [thought, navigation, createOrUpdateThoughtReaction, user.details.userName, isMounted]);
 
     const handleThoughtOptionSelect = useCallback((type: IContentSelectionType, selectedThought: any) => {
         const requestArgs: any = getReactionUpdateArgs(type);
@@ -449,6 +469,7 @@ const ViewThought = ({
                 .then(() => {
                     setIsDeleting(false);
                     setIsDeleteDialogVisible(false);
+                    if (!isMounted()) { return; }
                     const isAreasEnabled = getConfig().featureFlags?.[FeatureFlags.ENABLE_AREAS] === true;
                     if (isAreasEnabled) {
                         navigation.navigate('Areas');
@@ -464,7 +485,7 @@ const ViewThought = ({
                     setIsDeleteDialogVisible(false);
                 });
         }
-    }, [thought, user, deleteThought, navigation]);
+    }, [thought, user, deleteThought, navigation, isMounted]);
 
     const handleRepostPress = useCallback((selectedThought: any) => {
         setRepostTarget(selectedThought);
@@ -553,8 +574,26 @@ const ViewThought = ({
         ReactNativeHapticFeedback.trigger(HAPTIC_FEEDBACK_TYPE, hapticFeedbackOptions);
         setIsSubmitting(true);
 
+        const clearComposer = () => {
+            setIsSubmitting(false);
+            // More was typed while this one was on its way: that is not sent yet, so it stays
+            if (latestInputMessageRef.current !== inputMessage) {
+                return;
+            }
+            setInputMessage('');
+            if (replyInputRef.current && Platform.OS === 'android') {
+                replyInputRef.current?.clear();
+            }
+            // Someone may be typing a reply to another thought by now: leave their keyboard open
+            if (isMounted()) {
+                Keyboard.dismiss();
+                scrollViewRef.current?.scrollToEnd?.({ animated: true });
+            }
+        };
+
         createThought(createArgs)
             .then((newReply) => {
+                clearComposer();
                 // The create response has no reaction columns; seeding them keeps the new
                 // reply's like control interactive without waiting for a details refetch.
                 setReplies((prev) => [{ likeCount: 0, replyCount: 0, ...newReply }, ...prev]);
@@ -569,22 +608,39 @@ const ViewThought = ({
                 }).catch((err) => console.log(err));
             })
             .catch((error: any) => {
-                if (error.statusCode === 400 || error.statusCode === 401 || error.statusCode === 404) {
-                    console.log(`${error.message}${error.parameters ? '(' + error.parameters.toString() + ')' : ''}`);
-                } else if (error.statusCode >= 500) {
-                    console.log(translate('forms.editThought.backendErrorMessage'));
+                // Refused as a duplicate, yet not on screen: it was saved the first time and only the
+                // answer was lost. Show it instead of an error the person can do nothing about.
+                const isSentReply = (reply) => reply.message === inputMessage
+                    && String(reply.fromUserId) === String(user.details.id);
+                if (error?.errorCode !== ErrorCodes.DUPLICATE_POST || replies.some(isSentReply)) {
+                    throw error;
                 }
+
+                return getThoughtDetails(thought.id, { withUser: true, withReplies: true, withParent: true })
+                    .catch(() => undefined)
+                    .then((response) => {
+                        const latestReplies = sortReplies(response?.thought?.replies);
+                        if (!latestReplies.some(isSentReply)) {
+                            throw error;
+                        }
+                        setReplies(latestReplies);
+                        clearComposer();
+                    });
             })
-            .finally(() => {
-                setInputMessage('');
-                if (replyInputRef.current && Platform.OS === 'android') {
-                    replyInputRef.current?.clear();
-                }
+            .catch((error: any) => {
+                // The text stays in the box, so sending again is one tap. Shown even if the person
+                // has moved on: it is their only sign that the reply was not posted.
                 setIsSubmitting(false);
-                Keyboard.dismiss();
-                scrollViewRef.current?.scrollToEnd?.({ animated: true });
+                // On Android an open keyboard covers the toast
+                if (isMounted()) {
+                    Keyboard.dismiss();
+                }
+                showToast.error({
+                    text1: translate('alertTitles.backendErrorMessage'),
+                    text2: getApiErrorDetail(error) || translate('pages.viewThought.replyFailed'),
+                });
             });
-    }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, translate]);
+    }, [isFormDisabled, inputMessage, thought.id, user.details.id, createThought, getThoughtDetails, replies, translate, isMounted]);
 
     const getReplyUserName = useCallback((reply) => {
         return checkIsMyContent(reply, user) ? user.details.userName : reply.fromUserName;
@@ -704,35 +760,47 @@ const ViewThought = ({
                   * the user is typing on screen on both platforms.
                   */}
                 <KeyboardStickyView>
-                    <View style={[themeThought.styles.replyInputContainer]}>
-                        <PaperTextInput
-                            ref={replyInputRef}
-                            mode="outlined"
-                            placeholder={translate('forms.editThought.labels.messageReply')}
-                            value={inputMessage}
-                            onChangeText={setInputMessage}
-                            maxLength={255}
-                            dense
-                            // A reply is a paragraph, not a search term: the return key inserts a
-                            // newline (so `onSubmitEditing` never fires here) and sending is the
-                            // send icon's job.
-                            multiline
-                            style={localStyles.replyInput}
-                            contentStyle={localStyles.replyInputContent}
-                            outlineStyle={localStyles.replyInputOutline}
-                            outlineColor={isDarkMode ? theme.colors.accentDivider : theme.colors.tertiary}
-                            activeOutlineColor={theme.colors.primary3}
-                            textColor={isDarkMode ? theme.colors.accentTextWhite : theme.colors.tertiary}
-                            placeholderTextColor={isDarkMode ? theme.colorVariations?.accentTextWhiteFade : theme.colors.textGray}
-                            right={
-                                <PaperTextInput.Icon
-                                    icon={renderSendIcon}
-                                    onPress={handleSubmitReply}
-                                    disabled={isFormDisabled}
+                    <MentionComposer
+                        context="reply"
+                        contextId={thought.id}
+                        maxLength={MAX_REPLY_LENGTH}
+                        onChangeText={setInputMessage}
+                        people={checkIsMyContent(thoughtInView, user) ? [] : [author]}
+                        theme={theme}
+                        translate={translate}
+                        value={inputMessage}
+                    >
+                        {(mentionProps) => (
+                            <View style={[themeThought.styles.replyInputContainer]}>
+                                <PaperTextInput
+                                    ref={replyInputRef}
+                                    mode="outlined"
+                                    placeholder={translate('forms.editThought.labels.messageReply')}
+                                    {...mentionProps}
+                                    maxLength={MAX_REPLY_LENGTH}
+                                    dense
+                                    // A reply is a paragraph, not a search term: the return key inserts a
+                                    // newline (so `onSubmitEditing` never fires here) and sending is the
+                                    // send icon's job.
+                                    multiline
+                                    style={localStyles.replyInput}
+                                    contentStyle={localStyles.replyInputContent}
+                                    outlineStyle={localStyles.replyInputOutline}
+                                    outlineColor={isDarkMode ? theme.colors.accentDivider : theme.colors.tertiary}
+                                    activeOutlineColor={theme.colors.primary3}
+                                    textColor={isDarkMode ? theme.colors.accentTextWhite : theme.colors.tertiary}
+                                    placeholderTextColor={isDarkMode ? theme.colorVariations?.accentTextWhiteFade : theme.colors.textGray}
+                                    right={
+                                        <PaperTextInput.Icon
+                                            icon={renderSendIcon}
+                                            onPress={handleSubmitReply}
+                                            disabled={isFormDisabled}
+                                        />
+                                    }
                                 />
-                            }
-                        />
-                    </View>
+                            </View>
+                        )}
+                    </MentionComposer>
 
                     {/*
                       * Footer. Hidden while the keyboard is up so the composer sits directly on
@@ -798,4 +866,4 @@ const ViewThought = ({
     );
 };
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewThought);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewThought), 'thought.id');

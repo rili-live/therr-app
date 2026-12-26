@@ -15,6 +15,7 @@ import {
 import { NotificationActions, SocketActions, MessageActions } from 'therr-react/redux/actions';
 import { UsersService } from 'therr-react/services';
 import { captureAttribution } from 'therr-react/utilities/attribution';
+import subscribeToSocketReconnect from 'therr-react/utilities/subscribeToSocketReconnect';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
 // import { Alerts } from '../library/alerts'
 // import { Loader } from '../library/loader';
@@ -91,9 +92,7 @@ const mapDispatchToProps = (dispatch: Dispatch) => bindActionCreators({
 
 // TODO: Animation between view change is not working when wrapped around a Switch
 export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState> {
-    private handleReconnectAttempt: (() => void) | undefined;
-
-    private handleReconnect: (() => void) | undefined;
+    private unsubscribeFromReconnect: (() => void) | undefined;
 
     constructor(props: ILayoutProps, state: ILayoutState) {
         super(props);
@@ -138,20 +137,15 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
 
         // Read the user when the socket reconnects, not now: at mount this is still the server's
         // signed-out user (#3556). For the same reason componentDidUpdate fetches the notifications.
-        this.handleReconnectAttempt = () => {
-            // Only send event when user is already logged in and refreshes the page
-            updateSocketToken(this.props.user);
-        };
-        socketIO.on('reconnect_attempt', this.handleReconnectAttempt);
-
-        this.handleReconnect = () => {
-            // Only send event when user is already logged in and refreshes the page
-            const { user } = this.props;
-            if (user && user.isAuthenticated) {
-                refreshConnection(user);
-            }
-        };
-        socketIO.on('reconnect', this.handleReconnect);
+        this.unsubscribeFromReconnect = subscribeToSocketReconnect(socketIO, {
+            onAttempt: () => updateSocketToken(this.props.user),
+            onReconnect: () => {
+                const { user } = this.props;
+                if (user && user.isAuthenticated) {
+                    refreshConnection(user);
+                }
+            },
+        });
     }
 
     componentDidUpdate() {
@@ -173,12 +167,7 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
 
     componentWillUnmount() { // eslint-disable-line
         document.removeEventListener('click', this.handleClick);
-        if (this.handleReconnectAttempt) {
-            socketIO.off('reconnect_attempt', this.handleReconnectAttempt);
-        }
-        if (this.handleReconnect) {
-            socketIO.off('reconnect', this.handleReconnect);
-        }
+        this.unsubscribeFromReconnect?.();
     }
 
     handleClick = (event: any) => {

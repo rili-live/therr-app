@@ -23,7 +23,7 @@ import {
     IUserConnectionsState,
 } from 'therr-react/types';
 import { TabBar } from 'react-native-tab-view';
-import { UserConnectionTypes } from 'therr-js-utilities/constants';
+import { FeatureFlags, UserConnectionTypes } from 'therr-js-utilities/constants';
 import { showToast } from '../../utilities/toasts';
 import permissions from '../../utilities/permissionsOrchestrator';
 import getRepostErrorKey from '../../utilities/repostErrors';
@@ -39,7 +39,7 @@ import { buildStyles as buildLoaderStyles } from '../../styles/loaders';
 import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMenu';
 import { buildStyles as buildUserStyles } from '../../styles/user-content/user-display';
 import translator from '../../utilities/translator';
-import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
+import { getConnectAnswerErrorToast, getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import LottieLoader, { ILottieId } from '../../components/LottieLoader';
 import UserDisplayHeader from './UserDisplayHeader';
@@ -56,6 +56,7 @@ import { SheetManager } from 'react-native-actions-sheet';
 import { IContentSelectionType } from '../../components/ActionSheet/ContentOptionsSheet';
 import { handleAreaReaction, handleThoughtReaction, navToViewContent } from '../../utilities/postViewHelpers';
 import TherrIcon from '../../components/TherrIcon';
+import getConfig from '../../utilities/getConfig';
 import getDirections from '../../utilities/getDirections';
 import { PEOPLE_CAROUSEL_TABS, PROFILE_CAROUSEL_TABS } from '../../constants';
 import { buttonMenuHeight } from '../../styles/navigation/buttonMenu';
@@ -145,6 +146,7 @@ class ViewUser extends React.Component<
     IViewUserProps,
     IViewUserState
 > {
+    private isAcceptingConnection = false;
     private carouselMomentsRef;
     private carouselThoughtsRef;
     private flatListRef: any;
@@ -601,26 +603,35 @@ class ViewUser extends React.Component<
 
     onAcceptConnectionRequest = (selectedUser) => {
         const { updateUserConnection, updateUserInView, user } = this.props;
+        if (this.isAcceptingConnection) {
+            return Promise.resolve();
+        }
+        this.isAcceptingConnection = true;
 
-        updateUserConnection({
+        return updateUserConnection({
             connection: {
                 otherUserId: selectedUser.id,
                 requestStatus: UserConnectionTypes.COMPLETE,
             },
             user: user.details,
-        });
-        updateUserInView({
-            isNotConnected: false,
-            isPendingConnection: false,
-            hasIncomingConnectionRequest: false,
-        });
-        showToast.success({
-            text1: this.translate('alertTitles.connectionAccepted'),
-        });
+        }).then(() => {
+            updateUserInView({
+                isNotConnected: false,
+                isPendingConnection: false,
+                hasIncomingConnectionRequest: false,
+            });
+            showToast.success({
+                text1: this.translate('alertTitles.connectionAccepted'),
+            });
 
-        // Same engagement-anchored soft-ask as accepting from the Notifications list
-        permissions.requestIfAppropriate('notifications', {
-            trigger: 'firstConnectionAccepted',
+            // Same engagement-anchored soft-ask as accepting from the Notifications list
+            permissions.requestIfAppropriate('notifications', {
+                trigger: 'firstConnectionAccepted',
+            });
+        }).catch((error) => {
+            showToast.error(getConnectAnswerErrorToast(error, this.translate));
+        }).finally(() => {
+            this.isAcceptingConnection = false;
         });
     };
 
@@ -658,20 +669,37 @@ class ViewUser extends React.Component<
             this.setState({ isConfirmProcessing: false, activeConfirmModal: '' });
         };
 
+        const showNotSaved = () => {
+            showToast.error({
+                text1: this.translate('alertTitles.backendErrorMessage'),
+                text2: this.translate('alertMessages.backendErrorMessage'),
+            });
+        };
+
+        // Friends with Habits has no Areas screen, and navigating to a missing screen does nothing.
+        const leaveProfile = () => {
+            if (getConfig().featureFlags?.[FeatureFlags.ENABLE_AREAS] === true) {
+                navigation.navigate('Areas');
+            } else if (navigation.isFocused()) {
+                // goBack closes the top screen, which is another one if a push was opened meanwhile.
+                navigation.goBack();
+            }
+        };
+
+        // Both answers wait for the server: someone who reads "blocked" stops looking out for that person.
         if (activeConfirmModal === 'report-user') {
-            UsersService.report(user?.userInView.id);
-            showToast.success({
-                text1: this.translate('alertTitles.userReportSent'),
-            });
-            resetProcessing();
+            UsersService.report(user?.userInView.id).then(() => {
+                showToast.success({
+                    text1: this.translate('alertTitles.userReportSent'),
+                });
+            }).catch(showNotSaved).finally(resetProcessing);
         } else if (activeConfirmModal === 'block-user') {
-            // TODO: RMOBILE-35: ...
-            blockUser(user.userInView?.id, user.details.blockedUsers);
-            showToast.success({
-                text1: this.translate('alertTitles.userBlocked'),
-            });
-            resetProcessing();
-            navigation.navigate('Areas');
+            blockUser(user.userInView?.id, user.details.blockedUsers).then(() => {
+                showToast.success({
+                    text1: this.translate('alertTitles.userBlocked'),
+                });
+                leaveProfile();
+            }).catch(showNotSaved).finally(resetProcessing);
         } else if (activeConfirmModal === 'send-connection-request') {
             createUserConnection({
                 requestingUserId: user.details.id,
@@ -699,12 +727,12 @@ class ViewUser extends React.Component<
                     otherUserId: user.userInView?.id,
                 },
                 user: user.details,
-            });
-            showToast.success({
-                text1: this.translate('alertTitles.connectionRemoved'),
-            });
-            resetProcessing();
-            navigation.navigate('Areas');
+            }).then(() => {
+                showToast.success({
+                    text1: this.translate('alertTitles.connectionRemoved'),
+                });
+                leaveProfile();
+            }).catch(showNotSaved).finally(resetProcessing);
         } else {
             resetProcessing();
         }
@@ -933,6 +961,7 @@ class ViewUser extends React.Component<
                 }
                 <ConfirmModal
                     isConfirming={isConfirmProcessing}
+                    isDismissable={!isConfirmProcessing}
                     isVisible={!!activeConfirmModal}
                     onCancel={this.onCancelConfirmModal}
                     onConfirm={this.onAcceptConfirmModal}

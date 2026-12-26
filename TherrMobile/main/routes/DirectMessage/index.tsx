@@ -17,12 +17,14 @@ import { buildStyles as buildMessageStyles } from '../../styles/user-content/mes
 import translator from '../../utilities/translator';
 import TextMessage from '../../components/TextMessage';
 import RoundInput from '../../components/Input/Round';
+import MentionComposer from '../../components/Input/MentionComposer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import TherrIcon from '../../components/TherrIcon';
 import LoadingPlaceholder from './LoadingPlaceholder';
 import spacingStyles from '../../styles/layouts/spacing';
 import ListEmpty from '../../components/ListEmpty';
 import permissions from '../../utilities/permissionsOrchestrator';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import { bottomSafeAreaInset } from '../../styles/navigation/buttonMenu';
 import {
     applyMyReaction,
@@ -112,7 +114,7 @@ const mapDispatchToProps = (dispatch: any) =>
         dispatch
     );
 
-class DirectMessage extends React.Component<
+export class DirectMessage extends React.Component<
     IDirectMessageProps,
     IDirectMessageState
 > {
@@ -393,26 +395,37 @@ class DirectMessage extends React.Component<
                                         />
                                     </View>
                         }
-                        <View style={this.themeMessage.styles.sendInputsContainer}>
-                            <RoundInput
-                                value={msgInputVal}
-                                onChangeText={this.handleInputChange}
-                                placeholder={this.translate(
-                                    'pages.directMessage.inputPlaceholder'
-                                )}
-                                onSubmitEditing={this.handleSend}
-                                containerStyle={this.themeMessage.styles.inputContainer}
-                                errorStyle={this.theme.styles.displayNone}
-                                themeForms={this.themeForms}
-                            />
-                            <Button
-                                icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
-                                buttonStyle={this.themeMessage.styles.sendBtn}
-                                containerStyle={this.themeMessage.styles.sendBtnContainer}
-                                onPress={this.handleSend}
-                                disabled={isSending || !msgInputVal}
-                            />
-                        </View>
+                        <MentionComposer
+                            context="direct-message"
+                            contextId={connectionDetails.id}
+                            onChangeText={this.handleInputChange}
+                            people={[connectionDetails]}
+                            theme={this.theme}
+                            translate={this.translate}
+                            value={msgInputVal}
+                        >
+                            {(mentionProps) => (
+                                <View style={this.themeMessage.styles.sendInputsContainer}>
+                                    <RoundInput
+                                        {...mentionProps}
+                                        placeholder={this.translate(
+                                            'pages.directMessage.inputPlaceholder'
+                                        )}
+                                        onSubmitEditing={this.handleSend}
+                                        containerStyle={this.themeMessage.styles.inputContainer}
+                                        errorStyle={this.theme.styles.displayNone}
+                                        themeForms={this.themeForms}
+                                    />
+                                    <Button
+                                        icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
+                                        buttonStyle={this.themeMessage.styles.sendBtn}
+                                        containerStyle={this.themeMessage.styles.sendBtnContainer}
+                                        onPress={this.handleSend}
+                                        disabled={isSending || !msgInputVal}
+                                    />
+                                </View>
+                            )}
+                        </MentionComposer>
                     </KeyboardInsetView>
                 </SafeAreaView>
             </>
@@ -420,4 +433,4 @@ class DirectMessage extends React.Component<
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(DirectMessage);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(DirectMessage), 'connectionDetails.id');

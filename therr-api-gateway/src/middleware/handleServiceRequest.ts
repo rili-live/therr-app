@@ -5,6 +5,7 @@ import { getClientIp } from '../utilities/clientIp';
 import handleHttpError from '../utilities/handleHttpError';
 import getIdentityHeaders from '../utilities/getIdentityHeaders';
 import restRequest from '../utilities/restRequest';
+import isAmbiguousPath from '../utilities/isAmbiguousPath';
 import isBlacklisted, { isBlacklistedEmail } from '../utilities/isBlacklisted';
 import { hostRegex } from '../utilities/patterns';
 
@@ -19,6 +20,14 @@ const handleServiceRequest = ({
     method,
     overrideUrl,
 }: IHandleServiceRequestArgs, updateCache?: (result: any, reqBody?: any, req?: any) => void) => (req, res) => {
+    if (isAmbiguousPath(overrideUrl || req.url || '')) {
+        return handleHttpError({
+            res,
+            message: 'Invalid request path',
+            statusCode: 400,
+        });
+    }
+
     const config: any = {
         headers: {
             authorization: req.headers.authorization || '',

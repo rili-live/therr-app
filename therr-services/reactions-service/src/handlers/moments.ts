@@ -174,6 +174,7 @@ const searchActiveMomentsByIds = async (req: any, res: any) => {
                     withUser,
                     lastContentCreatedAt: new Date(),
                     shouldHideExpired: true,
+                    isDraft: false,
                 },
             });
         })

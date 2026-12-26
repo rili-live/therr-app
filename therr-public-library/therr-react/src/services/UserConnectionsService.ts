@@ -23,6 +23,12 @@ interface IInviteConnectionsBody {
     }[]
 }
 
+interface IUpdateConnectionBody {
+    interactionCount?: number;
+    isConnectionBroken?: boolean;
+    requestStatus?: string;
+}
+
 class UserConnectionsService {
     create = (data: ICreateConnectionBody) => axios({
         method: 'post',
@@ -42,7 +48,7 @@ class UserConnectionsService {
         data,
     });
 
-    update = (otherUserId: number, data: ICreateConnectionBody) => axios({
+    update = (otherUserId: string, data: IUpdateConnectionBody) => axios({
         method: 'put',
         url: '/users-service/users/connections',
         data: {

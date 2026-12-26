@@ -1,12 +1,9 @@
 import {
     body,
-    header,
     param,
 } from 'express-validator';
 
 export const getThoughtDetailsValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     param('thoughtId').exists(),
     body('withUser').isBoolean().optional(),
     body('withReplies').isBoolean().optional(),

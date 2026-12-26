@@ -14,6 +14,12 @@ export interface ICreateUserConnectionParams {
     requestStatus: UserConnectionTypes; // auto-complete should only be available internally
 }
 
+export interface ICreatedUserConnection {
+    id: string;
+    requestingUserId: string;
+    acceptingUserId: string;
+}
+
 export interface IUpdateUserConnectionConditions {
     requestingUserId: string;
     acceptingUserId: string;
@@ -151,6 +157,19 @@ export default class UserConnectionsStore {
         return this.db.read.query(queryString).then((response) => Array.from(new Set<string>(response.rows
             .map((row) => (row.requestingUserId === userId ? row.acceptingUserId : row.requestingUserId))
             .filter((id) => !!id && id !== userId))));
+    }
+
+    /** Everyone with a live connection to `userId`: accepted and not broken. */
+    getLiveConnectionUserIds(userId: string): Promise<string[]> {
+        const queryString = knexBuilder.select(['requestingUserId', 'acceptingUserId'])
+            .from(USER_CONNECTIONS_TABLE_NAME)
+            .where({ requestStatus: UserConnectionTypes.COMPLETE, isConnectionBroken: false })
+            .andWhere((builder) => builder.where({ requestingUserId: userId }).orWhere({ acceptingUserId: userId }))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => [...new Set<string>(response.rows
+            .map((row) => (row.requestingUserId === userId ? row.acceptingUserId : row.requestingUserId))
+            .filter((id) => !!id && id !== userId))]);
     }
 
     getMightKnowUserConnections(userId: string, conditions = {}, limit = 100) {
@@ -327,7 +346,7 @@ export default class UserConnectionsStore {
 
     findUserConnections(userId: string, otherUserIds: string[]) {
         const queryString = knexBuilder
-            .select(['acceptingUserId', 'requestingUserId'])
+            .select(['acceptingUserId', 'requestingUserId', 'requestStatus', 'isConnectionBroken'])
             .from(USER_CONNECTIONS_TABLE_NAME)
             .where((builder) => {
                 builder.where({ requestingUserId: userId }).and.whereIn('acceptingUserId', otherUserIds);
@@ -348,7 +367,16 @@ export default class UserConnectionsStore {
         return this.db.write.query(queryString).then((response) => response.rows);
     }
 
-    createUserConnections(userId: string, otherUserIds: string[]) {
+    /**
+     * Sends a request from `userId` to each of `otherUserIds`. Someone who already has a row with
+     * `userId`, in either direction, is skipped rather than failing the whole insert, so the rows
+     * returned are the requests that were really created.
+     */
+    createUserConnections(userId: string, otherUserIds: string[]): Promise<ICreatedUserConnection[]> {
+        // Knex emits an empty string for `.insert([])`
+        if (!otherUserIds.length) {
+            return Promise.resolve([]);
+        }
         const newConnections = otherUserIds.map((otherUserId) => ({
             requestingUserId: userId,
             acceptingUserId: otherUserId,
@@ -356,6 +384,8 @@ export default class UserConnectionsStore {
         }));
         const queryString = knexBuilder.insert(newConnections)
             .into(USER_CONNECTIONS_TABLE_NAME)
+            .onConflict()
+            .ignore()
             .returning(['id', 'acceptingUserId', 'requestingUserId'])
             .toString();
 
@@ -368,6 +398,42 @@ export default class UserConnectionsStore {
             .onConflict()
             .ignore()
             .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Turns an existing row (a "might know" suggestion or a removed connection) into a pending
+     * request from `requestingUserId`, whichever of the two the row was stored under.
+     *
+     * The direction has to be rewritten along with the status. Contact sync stores a suggestion
+     * under the person who synced, and who may accept a request is read from the direction, so
+     * keeping it would offer "Accept" to the sender and nothing to the recipient.
+     *
+     * Resolves with no rows when the pair no longer has `fromRow`'s state (a concurrent request).
+     */
+    convertToPendingRequest(
+        requestingUserId: string,
+        acceptingUserId: string,
+        fromRow: { requestStatus: UserConnectionTypes; isConnectionBroken: boolean },
+    ) {
+        const queryString = knexBuilder.update({
+            requestingUserId,
+            acceptingUserId,
+            requestStatus: UserConnectionTypes.PENDING,
+            isConnectionBroken: false,
+            updatedAt: new Date(),
+        })
+            .into(USER_CONNECTIONS_TABLE_NAME)
+            .where({
+                requestStatus: fromRow.requestStatus,
+                isConnectionBroken: fromRow.isConnectionBroken,
+            })
+            .andWhere((builder) => builder
+                .where({ requestingUserId, acceptingUserId })
+                .orWhere({ requestingUserId: acceptingUserId, acceptingUserId: requestingUserId }))
+            .returning('*')
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows);

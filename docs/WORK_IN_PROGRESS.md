@@ -102,6 +102,19 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
 
+## Deleting an account keeps shared habits (added 2026-12-25, #3728)
+
+- [ ] (2026-12-25) After users-service deploys: with two throwaway production accounts, create a pact, accept it and check in on both. Delete the account that created the pact. The other account still shows the habit, its check-in and its streak, and the pact has no error when opened. Check that the migration `20261225000001_habits.handedOverAt` ran: until it does, the referral progress screen fails.
+
+## Leaving a pact or challenge that passed to you (added 2026-12-25, #3730)
+
+- [ ] (2026-12-25) After users-service and push-notifications-service deploy: with three throwaway accounts, A starts a pact and a challenge on the same habit and B, then C, join both. Delete A. B gets "You host this pact now" and "You host this challenge now", and C gets "Your pact has a new host". B abandons the pact: it goes on, and C reads "Your pact partner left".
+- [ ] (2026-12-25) **On a device or simulator, before approving a Friends with Habits release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. Continue with B and C above: (a) B opens the challenge and sees "Leave challenge" above "End challenge", both readable without running into each other or the tab bar, in the light and dark themes and with large text; (b) Leave asks "Leave this challenge?" and returns to the previous screen, and C now sees "End challenge" only; (c) someone who started a challenge still sees only "End challenge".
+
+## Feeds for Google Play's test devices (added 2026-12-25)
+
+- [ ] (2026-12-25) After the api-gateway deploy and the next Play upload of either app: in Honeycomb (`therr-api-gateway`), count status 400 on `/v1/reactions-service` where `validation.parameters` = `x-userid`. It should be 0. It was 179 in the last hours of 2026-12-24, nearly all from Google Play's test devices.
+
 ## Photos on private posts (added 2026-12-22, #2840)
 
 - [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
@@ -110,6 +123,139 @@ append new items here rather than only printing them once.
 ## Details cache serves signed-out callers only (added 2026-12-24)
 
 - [ ] (2026-12-24) After api-gateway deploys: open one of your own private moments in the Therr app, then open its link in a private browser window within 5 minutes. The signed-out page must not show the moment.
+
+## Live connection notifications (added 2026-12-25, #3724)
+
+- [ ] (2026-12-25) After users-service and websocket-service deploy, with two accounts in the same app: open the notification list on both, send a request from A and accept it on B. "… accepted your connection request" appears on A without a refresh, once, in A's language.
+
+## Leaving a pact that grew from two people (added 2026-12-25)
+
+- [ ] (2026-12-25) After users-service and push-notifications-service deploy, with three accounts in Friends with Habits: start a pact between two, add the third and let them accept, then tap Abandon Pact as the first partner. The pact is still running for the other two. Then end it as the creator: the third account gets "Your group pact ended".
+- [ ] (2026-12-25) After users-service deploys, and before posting the January challenge (#3279): join a challenge from its link with an account that has no pact with its creator, then open Friends with Habits. The habit is on the dashboard and under My Habits, and can be checked in.
+
+## Inviting a friend to a habit you already track, at the free limit (added 2026-12-25)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With a free account that tracks 3 habits: open one of them, invite a friend to it, and pick a connection. The review step shows no "free limit" notice, Send creates the pact, and the paywall doesn't open. Then start a fourth habit from the wizard: the notice and the paywall still show. Until both are out, Send opens the paywall as before; only "Invite with a link" starts working with the server alone.
+
+## A push tapped while the same kind of screen is open (added 2026-12-25, #3745)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. With an account in two pacts, A and B, and a second account to trigger the pushes: (a) open A, put the app in the background and tap a push about B: B loads, and Back returns to where you were before A; (b) open A's chat, type without sending and tap a chat push from B: B's name and messages show, the box is empty, and a message you send lands in B; (c) open A and tap a push about A: it refreshes in place, without a blank screen; (d) follow "continued as" on a renewed pact, and renew one: the next cycle opens with no "Pact not found"; (e) repeat (a) with two habits, and with two challenges.
+
+## A message push tapped while another conversation is open (added 2026-12-25, #3748)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. With one test account signed in, and two others to send messages: (a) open the chat with A, type without sending and tap a push from B: B's name and messages show, the box is empty, and a message you send reaches B and not A; (b) with a half-typed message to A, tap a push from A: the text is still there; (c) in Therr, repeat (a) with two groups, and check that Back leaves the chat instead of returning to the first group, and that new messages in the second group arrive live; (d) with the keyboard open when you tap the push, the message box still sits above the keyboard afterwards; (e) in Therr, open a group from a push, tap a member, tap Message, and go back twice: the group's name is still in the header and new messages arrive live.
+- [ ] (2026-12-25, PR #3762) **On an Android device or emulator, before approving a Friends with Habits release that carries this (`/quality-peer-review-niche`).** Screens are frozen once two others are on top. (a) Dashboard → a pact → its chat → back twice: the dashboard's refresh spinner stops. (b) Open a habit, go two screens deeper and come back, then flip a notification switch: the spinner turns back into the switch. (c) Do the same with a pact, then abandon it: the screen closes.
+
+## A push or link opened while another post is on screen (added 2026-12-25, #3752)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. (a) Open a thought, type a reply without sending, put the app in the background and tap a push about another thought: the second one shows with its own replies, and the box is empty; (b) in Therr, open a moment, then a link to another moment from outside the app: the second one's photo, text and header title show; repeat with an event and a space; (c) tap a push about the item already on screen: it stays as it is, with no blank screen; (d) like a moment and an event from their own screens: the screen doesn't reload; (e) delete your own thought: you still leave the screen.
+- [ ] (2026-12-25, #3763) **On an Android device or emulator, before approving a Friends with Habits release that carries this (`/quality-peer-review-niche`).** Open Add members, the pact wizard, the first check-in and a badge, go two screens deeper where the screen allows it, and come back: loading spinners stop, and the wizard still lists the people found in your contacts.
+
+## A post or reply that fails to send (added 2026-12-25, #3764)
+
+- [ ] (2026-12-25) **On an Android device or emulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. (a) Open a thought, type a reply, turn on airplane mode and tap Send: the keyboard closes, the error is readable, and the text is still in the box; turn airplane mode off and tap Send: the reply shows once and the box is empty; (b) post a new thought (a goal in Friends with Habits) in airplane mode: an error shows and Post works again without editing the text; (c) in Therr, do the same with a moment and an event that have a photo: "Image Upload Failed" shows, the form keeps the photo and text, and it posts once you are back online; (d) repeat (c) without a photo, and from the second step where you pick a nearby space.
+
+## Pressing a tagged @username (added 2026-12-25, #3754)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. In a direct message, a group chat and a thought: (a) press `@Name` typed with a capital: the profile opens; (b) press a tag for a name nobody has: "User Not Found" shows, also with the keyboard open, readable in the light and dark themes; (c) press a tag in airplane mode: a connection error shows, not "User Not Found"; (d) a long-press that starts on a tag in a direct message still opens the reactions.
+- [ ] (2026-12-26) **On a device or simulator, before approving a Friends with Habits release that carries #3755 (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. In pact chat, on your own message, a partner's message and a check-in note that each hold `@Name` and a web address: (a) press the tag: the profile opens, and Back returns to the chat; (b) press the web address: the browser opens; (c) hold the tag, then the address: the reactions open, and nothing else happens on release; (d) both are readable in the light and dark themes and with large text. Then open a habit, tap a day whose note holds a tag, and press it: the sheet closes and the profile opens. With a name nobody has, "User Not Found" shows above the sheet, which stays open. Also hold a tag in a direct message, in either app: the reactions open.
+- [x] (2026-12-25) Before users-service deploys, count usernames the new rules affect (`prod-db` skill, main.users): `SELECT count(*) FILTER (WHERE "userName" <> lower("userName")) AS mixed_case, count(*) FILTER (WHERE lower("userName") !~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$') AS untaggable FROM main.users;`. Profile and tag lookups now search in lowercase, so a mixed-case name would stop being found: lowercase those rows first. If there are any, first list names that differ only in case (`SELECT lower("userName"), count(*) FROM main.users GROUP BY 1 HAVING count(*) > 1;`): lowercasing both fails on the unique index, so decide per person. People whose name has a misplaced period (#3780) or a character like a hyphen or a space (#3781) keep it, but can't be tagged until they change it, and `@a..b` still tags `a`. _(Counted 2026-12-26: of 2,934 usernames none has a capital and none differ only in case, so nothing to lowercase. 140 can't be tagged and keep their name.)_
+- [ ] (2026-12-25) When `general` is merged into `niche/HABITS-general`: keep `mentionedUserNotFound` under `alertTitles` and `alertMessages` in all three mobile dictionaries. They conflict because the niche copies are indented differently, and the parity check passes when all three lose a key.
+
+## Being told you were tagged in a chat (added 2026-12-26, #3761)
+
+- [ ] (2026-12-26) **Deploy push-notifications-service, users-service and websocket-service, in any order.** Until all three run the new version, a tagged member gets the usual chat push.
+- [ ] (2026-12-26) **On an Android phone or emulator and an iPhone or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`), and after the deploy above.** Unit tests cover the logic, but nobody has tapped through it. With accounts A, B and C: (a) in a group chat A tags B: B gets one push, "A mentioned you in <group>", C gets the usual one, and B's push opens the group's chat, with the app open, in the background and closed; (b) B's in-app row says the same, with the names and "mentioned you" highlighted in English, Spanish and French, and opens the chat; (c) B mutes the group and A tags B again: nothing arrives; (d) in Friends with Habits, A sends B two pact messages without a tag, then one with: two pushes, and the second says "A mentioned you: …" and opens the pact chat (it comes about 15 minutes after the first, because queued pushes are spaced; B must not open the chat before then); (e) the same with the chat open on B's phone: no push.
+
+## Being told you were tagged (added 2026-12-26, #3760)
+
+- [ ] (2026-12-26) **Deploy push-notifications-service before or together with users-service.** An older push service doesn't know the new type, so the push is lost. The in-app notification is saved either way. Then, with two throwaway accounts, tag one from the other in a public post: one push and one in-app notification arrive.
+- [ ] (2026-12-26) **On an Android phone or emulator and an iPhone or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`), and after the deploy above.** Unit tests cover the logic, but nobody has tapped through it. With accounts A and B: (a) A tags B in a public post: B's push opens that post, with the app open, in the background and closed; (b) A replies to someone else's public post and tags B: the push and the in-app row open the post that was answered; (c) A tags B in a private post: B gets nothing; (d) the in-app row reads "A mentioned you in a post", with the name and "mentioned you" highlighted, in English, Spanish and French; (e) in Settings, Manage Email Settings, "Push Preferences" is below the e-mail switches and readable in the light and dark themes and with large text. Turn mentions off, save, leave and come back: it is still off, and A's next tag gives B the in-app row but no push.
+- [ ] (2026-12-26) When `general` is merged into `niche/HABITS-general`: `ManageNotifications.tsx` and the three mobile dictionaries conflict, because Friends with Habits already has a "Push Preferences" section. Keep one section and one `pageHeaderPushSettings`, and put the mentions switch in that section, outside anything that only shows for habits.
+
+## Suggestions while typing @ (added 2026-12-26, #3758)
+
+- [ ] (2026-12-26) **Deploy api-gateway and users-service before releasing a mobile build with this change.** Until then the app asks a route that isn't there, and no list opens.
+- [ ] (2026-12-26) **On an Android phone or emulator and an iPhone or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`), and after the deploy above.** Unit tests cover the logic, but nobody has tapped through it, and the cursor and the keyboard can't be checked without a device. In a new post, a reply, a repost with a comment, a direct message and a group chat, with the keyboard open: (a) type `@`: the list opens and the keyboard doesn't cover it; (b) one tap on a row inserts the name, the keyboard stays open, and what you type next lands after the space; (c) put the cursor in the middle of a sentence, type `@` and two letters, and pick someone: the rest of the sentence is still there, and the cursor is behind the name; (d) type an e-mail address: no list; (e) in the group, only members are listed; (f) in airplane mode no list opens, and typing and sending work as before; (g) the rows are readable in the light and dark themes and with large text, and TalkBack or VoiceOver reads "Tag" and the name. (h) on an iPhone, pick someone in a direct message and in a reply and send at once: the box is empty, and typing starts at the beginning. In the new post and repost boxes, also check on a small phone that the text box and at least one row show above the keyboard.
+- [ ] (2026-12-26) After `general` is merged into `niche/HABITS-general`: wrap the pact chat box in `MentionComposer` with `context="pact"` (the last box of #3758).
+
+## Blocking and reporting someone (added 2026-12-26)
+
+- [ ] (2026-12-26) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With two throwaway accounts: (a) report the other one: "User Report Sent" appears and the profile stays open; (b) block them: "User Blocked" appears and the profile closes, to the map feed in Therr and to the previous screen in Friends with Habits; (c) in airplane mode, both show an error and the profile stays open, with the button usable again.
+
+## Your own message bubbles (added 2026-12-26, #3786)
+
+- [ ] (2026-12-26) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** A unit test checks the contrast of both brands' colors, but nobody has looked at it on a screen. Send a direct message that holds `@Name` and a web address, and have the other person send one too. In the light and dark themes, and retro in Therr (Friends with Habits doesn't offer it): (a) the text, the tag, the address and the time are readable in both bubbles; (b) the tag and the address are bold and underlined, in the same color as the text; (c) in Friends with Habits, check the same in pact chat. The dark theme matters most there: your own text is now white on plum.
+
+## Requests that never get an answer (added 2026-12-25, #3770)
+
+- [ ] (2026-12-25) **On an Android device or emulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** An API request now fails after 25 seconds without an answer (`REQUEST_TIMEOUT_MS` in `TherrMobile/main/interceptors.ts`); one that has to wait for a token refresh can take longer. Unit tests run it on React Native's own fetch classes, but nobody has tried it on a phone. Against a local stack: (a) freeze the gateway so connections open and nothing answers (`kill -STOP <gateway pid>`; `kill -CONT` to resume), then post a thought: after about 25 seconds an error shows, the text is still there, and Post works again once the gateway runs; (b) the same on Forgot Password and on the first two onboarding steps: each shows "Connection error"; (c) with the gateway frozen, open a screen that was loaded before: its content stays; (d) with the gateway running and the emulator network set to EDGE, sync contacts (load a few thousand test contacts first, a handful proves nothing) and open the map: both still finish.
+
+## Onboarding when the connection fails (added 2026-12-25, #3774)
+
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. (a) In Therr, sign up, turn on airplane mode before the interests load, and go to that step: it says they couldn't be loaded, with Retry and "Skip for now", readable in the light and dark themes; Retry back online shows the list, and Skip goes to the picture step; (b) in both apps, on the picture step, let the photo upload and then stop the gateway so that saving it fails: "Photo Not Saved" shows and the preview goes back to the old picture; (c) in Therr, with an account that has chosen interests, open the app in airplane mode and go to the feed: it stays there and doesn't open Content Settings.
+- [ ] (2026-12-25) When `general` is merged into `niche/HABITS-general`: in `CreateProfile/index.tsx`, `onSkipInterests` must call `this.advanceFrom('interests')` instead of setting the `picture` stage. It merges without a conflict, so check it in `/quality-peer-review-niche`. Then: Finish your profile → Interests in airplane mode → Skip returns to the checklist.
+
+## A pact invite sent twice (added 2026-12-25, #3773)
+
+- [ ] (2026-12-25) After users-service deploys, with two test accounts in Friends with Habits: invite the second to a new habit, then send the same `POST /v1/users-service/habits/pacts/bulk-invite` body again within 5 minutes (for example with curl). The answer is a 200 with the first pact's id, and the second account has one invite, one push and one notification. Then invite a third account to the same habit: that makes a new pact.
+
+## Photo uploads that storage refuses (added 2026-12-25, #3767, #3768)
+
+- [ ] (2026-12-25) **On an Android device or emulator (and an iPhone if one is at hand), before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. A photo upload now fails unless storage accepts it, so check that good ones still pass: (a) in Therr, post a moment with a photo as public, then one as private: both show their photo; (b) the same for an event, a space, a new group and a drop, and change your profile picture; (c) in Friends with Habits, add a photo to a check-in: it saves and the photo shows; (d) in airplane mode, save a group with a photo: "Image Upload Failed" shows and the button stops spinning; (e) on a slow connection, tap Next on a moment with a photo and pick a nearby space at once: Submit stays off until the draft is saved, then posts one moment; (f) reply to a thought while online: the reply shows once and the box is empty.
+
+## A pact ends for someone who archived the habit (added 2026-12-26, #3742)
+
+- [ ] (2026-12-26) After users-service deploys, the next time a pact ends whose member archived the habit in its last week: both members get "pact ended" with Renew, not "Cycle N started". Read-only check in production: `habits.pacts` has no row whose `"renewedFromPactId"` is that pact.
+
+## Renewing a pact on an archived habit (added 2026-12-25, #3739)
+
+- [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, no pact is created: installed builds show a message about the limit, and builds with #3743 open the upgrade screen.
+- [ ] (2026-12-25, #3743) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With a free account that tracks 3 habits and has a pact on a fourth, archived habit: (a) once the pact has ended, tap Renew on the dashboard, on the pact and on the push: each opens the upgrade screen, and closing it leaves you on the dashboard or the pact; (b) tap Start New Cycle on the "pact ends soon" push: after closing the upgrade screen, the pact shows Renew next to Abandon Pact, and it works after archiving another habit; (c) tap Accept on the push of an invite to a new habit: the upgrade screen, then the pact with Accept still there. Repeat (b) with the app closed.
+
+## Missed days a pact covered, and changed targets (added 2026-12-26, #3803, #3802)
+
+- [ ] (2026-12-26, #3803) After users-service deploys, with a pact of three on a daily habit: let one member with a running streak and no freezes left skip a day on which the other two check in. The day after, that member's habit card still shows the streak, and checking in continues it.
+- [ ] (2026-12-26, #3802) In the same deploy: in the morning, US time (the change is stamped with the UTC date), change a pact habit to daily and don't check in that day. The next morning the partner gets no "missed a day" push. Skip the next day too, and the partner gets one.
+
+## First week of a weekly habit (added 2026-12-25)
+
+- [ ] (2026-12-25) **Deploy users-service before Monday 2027-01-04.** January 1 is a Friday, so everyone who starts a "5x per week" habit that day has a three-day first week. Until the deploy, their check-in on January 4 spends a freeze or resets the streak even if they did all three days. To check: start a 5x per week habit late in a week, check in every day left, then check in on Monday. The streak goes on and no freeze is used.
+- [ ] (2026-12-26, #3736) In the same deploy, for the same date: a 5x per week pact created before January 1 and accepted on it, and a habit whose streak had ended, restored on it. To check: create such a pact early in a week and have the partner accept late in it, then check in every day left as the creator, and again on Monday. The streak goes on, no freeze is used, and no push that week says the streak is at risk.
+- [ ] (2026-12-26, #3797) After push-notifications-service and users-service deploy: on a habit with a running streak, change the target to 5x per week in the middle of a week. For the rest of that week no push says the streak is at risk, and the habit's card has no red outline in the evening.
+- [ ] (2026-12-26, #3799) After users-service deploys: pause a 5x per week habit with a running streak and resume it in the middle of a week. For the rest of that week no push says the streak is at risk, and the habit's card has no red outline in the evening. Then change a habit with a running streak to daily: the same holds for that day, and the next day's reminder names the streak again.
+- [ ] (2026-12-26, #3797) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`).** Low risk: one line of text is left out. With a 5x per week habit whose streak began on Friday, and another habit checked in, open Done on Saturday. The card with the habits still open shows no "4 sessions left with 2 days in the week", and has no empty gap where that line was.
+
+## Undoing a check-in (added 2026-12-25, #3732)
+
+- [ ] (2026-12-25) After users-service deploys, in Friends with Habits on a phone: check in on a habit with a streak, tap Undo under Done, and the habit's streak goes back down by one. Check in again: the habit's streak and the daily streak both count today, and no second milestone push arrives.
+- [ ] (2026-12-25) After users-service deploys and its migrations have run, with two accounts in one pact: check in on both, then undo one within 5 minutes. The pact's shared streak goes back down by one. Then check in on a paused habit and undo it: the habit is paused again.
+
+## Names on challenge pages (added 2026-12-25)
+
+- [ ] (2026-12-25) After users-service and client-web deploy: make a test account's profile private, join a challenge with it, and open the challenge link in a private browser window. The board shows its username and not its first name, and `/c/<token>/card.png` shows the board, not the generic brand picture. A card already cached can stay old for about an hour, and one already unfurled in a chat app stays as it was.
+
+## Connection requests between people who already have a row (added 2026-12-25, #3715)
+
+- [ ] (2026-12-25) **Right after users-service deploys, repair pending requests stored backwards.** Before this change, a request to someone whose own contact sync had suggested you kept the suggestion's direction. The person who was asked can no longer accept such a row, because only `acceptingUserId` may accept. Count them on `main` in the users database first, then swap `requestingUserId` and `acceptingUserId` on exactly those rows:
+      `SELECT c.id FROM main."userConnections" c WHERE c."requestStatus" = 'pending' AND NOT c."isConnectionBroken" AND c."requestingUserId" = (SELECT n."userId" FROM main.notifications n WHERE n."associationId" = c.id AND n.type = 'CONNECTION_REQUEST_RECEIVED' ORDER BY n."createdAt" DESC LIMIT 1);`
+      Zero rows means there is nothing to do. Until it is done, those people see their Accept or Decline as saved in the app, but it is refused.
+- [ ] (2026-12-25) After the same deploy, with two test accounts: sync contacts on account A so it finds B, then send A a request from B. A sees Accept on B's profile, B sees "Request Pending". A accepts, and B (not A) gets the "You're Connected!" push.
+
+## Answering a connection request on the web (added 2026-12-25, #3718, #3719)
+
+- [ ] (2026-12-25) After client-web, the dashboard and users-service deploy, with two test accounts: send a request from B to A, then sign in as A on therr.com and tap Accept in the notifications menu. After a reload the request is still accepted, and "Break the Ice" shows progress for both A and B. Repeat with Deny on the dashboard. The buttons have unit tests only and have not been clicked in a browser against a server.
+
+## Refused answers to a connection request (added 2026-12-25, #3721)
+
+- [ ] (2026-12-25) **Deploy users-service (#3715, #3719) and websocket-service before releasing a mobile build with this change.** The app now saves an answer over HTTP and then sends the socket event marked `isSaved`. The websocket-service on `main` ignores that mark and saves a second time, and the users-service on `main` sends the "accepted" push and email on every save, so each answer would send them twice (and credit an accept twice).
+- [ ] (2026-12-25) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review`, `/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. With two test accounts: (a) accept and decline from Notifications: the buttons go away after a short wait and stay away after a refresh; (b) in airplane mode, Accept leaves the buttons and shows "Your answer wasn't saved"; (c) remove a connection from a profile: the dialog closes, then the app leaves the profile; (d) tap **Accept on the push notification itself**: the app opens the sender's profile, connected. Before this change (d) saved the answer and then threw, so the profile never opened.
+
+## Private items in search and on public pages (added 2026-12-24)
+
+- [ ] (2026-12-24) After maps-service deploys: in the Therr app, save one moment set to Friends Only and one as a draft, near a city that has a page on therr.com. Signed out, neither shows on that city's page. Signed in as someone who is not a connection, neither shows on the map. Your own map still shows both.
+- [ ] (2026-12-24) After the same deploy: post an event that is not public in a group with a second member. The member sees it on the group page and can open it (it used to answer "not activated"). Signed out, the group page doesn't list it.
+- [ ] (2026-12-24) After the same deploy, wait an hour for the events sitemap to refresh, then check that no private event or draft is listed (`main.events`, `"isPublic" = false OR "isDraft"`). In Search Console, request removal of any event page that was listed but is private.
 
 ## Joining groups (added 2026-12-24)
 
@@ -197,7 +343,7 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 - [ ] (2026-11-29, #3278) **Check the study link before merging.** The habits landing's "Why it works" paragraph cites Matthews (2015) at `https://www.dominican.edu/sites/default/files/2020-02/gailmatthews-harvard-goals-researchsummary.pdf`. The session couldn't reach dominican.edu, so it is unverified. If it 404s, replace the link in `views/habits/landing.hbs` (`.why-source`) with the study's current home.
 - [ ] (2026-11-29, #3280) **Get es-MX and fr-CA sign-off** on the rewritten landing (`habitsLocales/es`, `fr-ca`: French moved from *vous* to *tu*), the invite page copy (`invite` keys), sign-up, sign-in, email and phone verification and sign-out (`auth` keys), the French challenge guides (`habitsChallengeLocales/fr-ca`, moved to *tu* on 2026-12-22), and the habits push copy, against `docs/niche-sub-apps/habits/HABITS_BRAND_GLOSSARY.md`. Record names and dates at the bottom of the glossary.
 - [ ] (2026-11-29, #3268) **After the client-web deploy, check the localized invite and its link preview.** Open `https://habits.therr.com/es/invite/<a real username>?habit=Correr`: it should render in Spanish and say "<name> quiere hacer Correr contigo". `/og/es/invite/<username>?lang=es&habit=Correr` should return a 1200x630 PNG. Paste the invite link into WhatsApp and check the preview shows the card. The app's new share text (on `niche/HABITS-general`) adds `?habit=` and `?lang=` to the link, so this full check needs that release.
-- [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. In Spanish communities add `&lang=es` (French: `&lang=fr`): it sets the page and the link preview, but only once the 2026-12-23 change that localizes `/c/<token>` is on production. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
+- [ ] (by 2026-12-26, #3279) **Create the public January challenge and post its link.** In the app, from the founder account, start a 30-day challenge on a broad template (e.g. "Two-minute start" or "Hit 10,000 steps") titled for January. A challenge holds 50 people (`maxMembers`, set by the database default): after that the page says it is full and nobody else can join, so use one challenge per community or raise the limit first. Share `https://habits.therr.com/c/<token>?utm_source=<community>&utm_medium=organic&utm_campaign=new_year_2027` in each community post, one `utm_source` per channel. In Spanish communities add `&lang=es` (French: `&lang=fr`): it sets the page and the link preview, but only once the 2026-12-23 change that localizes `/c/<token>` is on production. After Jan 21, read joins from `habits.challenge_members` for that challenge. The landing page's New Year line turns itself on Dec 26 and off after Jan 15 (`isHabitsNewYearSeason`), so there is nothing to revert. The Dec 31 push is #3296 (see below).
 - [ ] (deploy by 2026-12-29, #3296) **Ship the New Year pact push to production before the Dec 30 14:00 UTC digest run.** It is `general`-only (`therr-js-utilities` enum, push-notifications-service, users-service) and needs no app release. Deploy push-notifications-service before or with users-service: rows queued for a type the push service doesn't know are dropped as unsendable. Then run `./_bin/push-debug.sh --user <a test habits user> --token <jwt> --brand habits --production-path` with type `habits-new-year-pact` and check that the title and body render with the year. After the Dec 30 run, read `onboardingNurture.newYearPact` in the digest response or logs: `queued` should be about the number of reachable users, `capped` should be false, and `errors` should be 0. To stop it, set `HABIT_NEW_YEAR_PACT_ENABLED=false` on users-service.
 - [ ] (2026-12-31, #3296) **Handset check:** with a test account on a device, confirm the push arrives in the Friends with Habits app (not Therr) on the morning of Dec 31, and that tapping it opens the app.
 - [ ] (2026-12-26, #3279) **Play Console promotional content:** check whether Store presence → Promotional content is offered for `com.therr.habits`. If it is, add a "New year, new pact" card for Dec 26 – Jan 15, with no outcome claims.
@@ -1271,6 +1417,10 @@ backend change needed — it refuses to treat Play's own
 > `[ ] (YYYY-MM-DD, /<skill-name>) <action> — <why>`
 
 <!-- skill-followups:start -->
+- [ ] (2026-12-25, /work-plan) **Two weeks after the gateway and users-service deploy, check that the new ownership checks
+  refuse nobody they should not.** In Honeycomb (`therr-api-gateway`, last 14 days), count people with a 404 on
+  `/v1/users-service/users/notifications/*`, and on POST to `/habits/checkins`, `/habits/pacts`, `/habits/user-habits` and
+  `/habits/journal`. Each should be about 0. Also look for 400s with the message "Invalid request path": no app sends one.
 - [ ] (2026-12-24, /work-plan #3666) **In the review of the next Therr release and the next Friends with Habits release,
   check on a phone or simulator that these screens are current after you come back to them:** Achievements,
   Groups, Drops and My Drafts, plus My QR Codes in Therr and Journal in Friends with Habits. They now load once when they open instead of twice. Open
@@ -1457,7 +1607,8 @@ backend change needed — it refuses to treat Play's own
   "we couldn't share this check-in" toast) and `moderateProofs` failed closed, flagging every
   proof. The manifest now mirrors maps-service. After `stage → main`: (1) share a check-in
   with a photo and confirm a 201 and the post at the top of the author's Feed; (2) check
-  `habits.proofs` rows written after the roll reach `'auto_verified'` rather than `'flagged'`;
+  `habits.proofs` rows written after the roll reach `'auto_verified'`, not `'flagged'` and not a
+  lingering `'pending'` (what a check that cannot run leaves since 2026-12-24);
   (3) decide what to do with the proofs flagged before the fix — they were rejected for lack
   of credentials, not for content, so a one-off re-moderation of
   `verificationStatus = 'flagged' AND "moderationFlags"->>'provider' = 'sightengine'` rows
@@ -1701,10 +1852,10 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-08-08, notification-queue) **Most push preferences are still not honored
   server-side — fix before raising send frequency further.** `settingsPushMarketing`,
   `settingsPushBackground`, `settingsPushInvites`, `settingsPushLikes`,
-  `settingsPushMentions` and `settingsPushTopics` are real columns, settable through the
+  and `settingsPushTopics` are real columns, settable through the
   API and carried by `therr-react`, and `sendEmailAndOrPushNotification` reads none of them
   (it checks only `isUnclaimed`). `TherrMobile/main/routes/Settings/ManageNotifications.tsx`
-  renders email toggles only. So a user's sole control over most push types is the OS
+  has a push toggle for mentions only (#3760). So a user's sole control over most push types is the OS
   switch, which is all-or-nothing.
   **Closed for the two habits columns only, and that pair is the template for the rest:**
   the digest reads `settingsPushHabitReminders` (both daily slots) and
@@ -1713,7 +1864,7 @@ backend change needed — it refuses to treat Play's own
   path are now in (toggles on `niche/HABITS-general` `c45a0bc5`, and the two allow-lists in
   `handlers/users.ts` / `UsersStore.updateUser` that had silently dropped them, guarded on
   `!= null` rather than truthiness so an explicit `false` is the only value that mutes).
-  The six columns above still have no server-side reader at all.
+  The five columns above still have no server-side reader at all.
 - [ ] (2026-08-26, habits-daily-notifications) **Watch the first week of daily-reminder
   volume, then decide on `morningMotivation` / `eveningCheckIn`.** `dailyHabitReminder`
   now has a producer: the digest's reminder pass walks `habits.user_habits` and queues one
@@ -2490,6 +2641,15 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-24, /work-plan) **Two weeks after api-gateway deploys, count refused friend requests in Honeycomb.** `therr-api-gateway`, `span.kind = server`, `POST /v1/users-service/users/connections`, status 429: 16 refusals from 2 connections in the 30 days to 2026-12-24. It should be close to zero, because the cap is now 30 an hour per user instead of 10 an hour per IP address.
 - [ ] (2026-12-24, /quality-peer-review) **After the next Therr release, check background location with two accounts on one phone.** Signed in as the first, turn on airplane mode and move until a location is queued, then log out from the header menu. Go online and sign in as the second without restarting the app: `main."userLocations"` gets no row for the second account from the first one's places, and the second account's own uploads still answer 200 a day later.
 - [ ] (2026-12-24, /quality-peer-review) **After users-service deploys, decline a pact invite that others can still accept.** Invite two people to one pact and decline as the first: the invite leaves their list, the pact stays pending, and the second person can still accept.
+- [ ] (2026-12-24, /work-plan) **After users-service and websocket-service deploy, check that a removed member stops getting live messages (#3682).** Open one private group's chat with two accounts, the second on two devices. Remove the second account (`PUT /v1/users-service/users-groups/:id` with `status: denied`; no app has a button for it) and post as the first: neither device shows the message without reopening the chat. Repeat with the second account leaving the group.
+- [ ] (2026-12-24, /work-plan) **After users-service, messages-service and websocket-service deploy, check the other two ways people lose a group's live chat (#3684).** Open a public group's chat with its creator, a member and someone who is not in it. As the creator, edit the group to private and post: the member sees the message live, the third person does not. Then sign a throwaway account in on two devices, open a group chat on one and delete the account on the other: the first gets no more live messages. Last, without restarting the app, sign in as another account on the phone that deleted it: live messages arrive there.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Therr or Friends with Habits release, check on a phone or simulator that live messages survive signing back in (#3687)** (for `quality-peer-review` and `quality-peer-review-niche`: tests cover the socket, not the real screens). With a second account ready to write: sign in, log out from the header menu, and sign in again as the same person without restarting the app. A direct message from the second account shows up live. Repeat, declining the terms instead of logging out. After websocket-service deploys, the same works on an app version that is already installed.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Therr or Friends with Habits release, check on a phone or simulator that live messages and the online dot survive a dropped connection (#3690)** (for `quality-peer-review` and `quality-peer-review-niche`: tests cover the socket, not the real screens). Deploy websocket-service first. Use two connected accounts, A on the new build. Restart A's app while signed in, turn on airplane mode for a minute, then turn it off: B's Connections list shows A as online again, and a direct message from B shows up live. Then log A out from the header menu: B's green dot for A turns grey, and A is still in the list.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Therr or Friends with Habits release, check on a phone or simulator that an open group chat survives a dropped connection (#3692)** (for `quality-peer-review` and `quality-peer-review-niche`: tests cover the socket and the screen's code, not the real screens). Deploy websocket-service first, or each reconnect shows a "joined the room" message to others in the chat. Use two members of one group, A on the new build with the chat open. Turn on airplane mode on A for a minute, send a message as B, then turn it off: B's message appears on A, B's next message arrives live, and neither chat shows a new "joined the room". Repeat with the chat open on therr.com once client-web deploys.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Therr or Friends with Habits release, check on a phone or simulator that the first chat message after an expired login arrives (#3698)** (for `quality-peer-review` and `quality-peer-review-niche`: tests cover the socket and the token refresh, not the real screens). Against a local stack, shorten the login token in `createUserToken` (`users-service/src/utilities/userHelpers.ts`) to 4 minutes and don't commit that (the app refreshes 2 minutes early, so a shorter one is always treated as expired). Sign in, open a group chat, wait 5 minutes without touching the app, then send two messages: both arrive at the other member once, and show in the sender's chat. Repeat with a direct message, and once with the app in the background for the 5 minutes.
+- [ ] (2026-12-24, /work-plan) **After client-web deploys, check on therr.com that live messages survive an expired login (#3695, #3696)** (for `quality-peer-review`: tests and a real socket server cover the code, not a browser against production). Use two members of one group, both signed in without "remember me". Leave A's group chat open for more than a day, then send two messages as A: both arrive at B once (#3698), and B's next message shows up on A without a reload. Then log out as A and open a public group: the events show and the page does not go to `/login`.
+- [ ] (2026-12-24, /work-plan) **Before approving the next Therr or Friends with Habits release, check on a phone or simulator that logging out during a token refresh leaves the person signed out (#3701)** (for `quality-peer-review` and `quality-peer-review-niche`: tests cover the refresh with a stand-in for the Keychain, not the real one). Against a local stack, shorten the login token in `createUserToken` (`users-service/src/utilities/userHelpers.ts`) to 1 minute and add a 5-second delay to the token refresh handler; don't commit either. Sign in, wait 2 minutes, open a screen that loads data and log out within the 5 seconds. Restart the app: it opens signed out. Then sign in as another account: it stays signed in and shows that account's data.
+- [ ] (2026-12-24, /work-plan) **After websocket-service deploys, check that chat messages sent together keep their order (#3700).** In a group chat, turn on airplane mode, send three messages, then turn it off: both members see them in the order they were written, also after reopening the chat. In Honeycomb (`websocket-service`), "A chat message took too long; going on with the next one" should be rare. Many of them mean messages-service is slow to save.
 <!-- skill-followups:end -->
 
 ---
@@ -2599,6 +2759,12 @@ Closed 2026-12-23 (#3625): the person's thoughts are erased with the account
 (`ThoughtsStore.eraseByUserId`). A thought somebody else replied to is emptied and shown as
 "Deleted account", so the replies survive (user decision); the rest are deleted. If that fails,
 their media is kept. Accounts deleted earlier need `scripts/erase-orphaned-thoughts`.
+
+Closed 2026-12-25 (#3728): deleting an account no longer deletes what others did on habits,
+pacts and challenges the person started. They are handed to someone still in them, in the same
+transaction (`UsersStore.deleteAccount`). A new `habits.*` table that names its creator with
+`ON DELETE CASCADE` and holds other people's rows needs a statement in `handOverSharedHabitsSql.ts`.
+Data lost before this can't be recovered from the app database.
 
 **Not effective until the buckets allow it.** See § Account deletion removes uploaded
 photos under Manual Operational Follow-ups.
@@ -2918,7 +3084,7 @@ paid campaign — whichever comes first.
 ### 2.3 Direct-message engagement loop
 
 Whether a DM recipient is online is now decided by the server, not by the socket id in the
-sender's payload (`getRecipientSockets` in `websocket-service/src/handlers/messages.ts`).
+sender's payload (`getRecipientSockets` in `websocket-service/src/utilities/getRecipientSockets.ts`).
 
 - `therr-services/websocket-service/src/handlers/messages.ts` (`sendDirectMessage`,
   `sendForumMessage`) — RSERV-36: Emit error message to user. The clients clear the input on send
@@ -3263,8 +3429,8 @@ Two things worth not re-deriving:
   `medias` columns. Without them the containment probe is a sequential scan on every
   nearby-feed render carrying another user's private image.
 
-**Proof images are now moderated.** `utilities/moderateProofs` runs the same
-`checkIsMediaSafeForWork` the moments upload path runs and writes `isSafeForWork` /
+**Proof images are now moderated.** `utilities/moderateProofs` runs the same content check
+the moments upload path runs (`checkMediaSafety`) and writes `isSafeForWork` /
 `verificationStatus` / `moderationFlags` via `ProofsStore.setModerationResult`.
 
 Deliberately **not awaited** by the check-in handler and unable to fail it: the check-in
@@ -3275,9 +3441,10 @@ a gate on check-in.
 
 One asymmetry is load-bearing: `checkIsMediaSafeForWork` fails **closed**, returning false
 when signing or Sightengine throws. That is right for a share gate and wrong for a
-permanent record, so a thrown error is recorded as `pending` — still unverified, still not
-shareable — rather than as `rejected`, which would accuse a user of posting something
-unsafe because a vendor had an outage. Anything that exposes a proof beyond its owner must
+permanent record, so `moderateProofs` reads `checkMediaSafety` instead, and a proof that could
+not be checked stays `pending` — still unverified, still not shareable — rather than `flagged`,
+which would accuse a user of posting something unsafe because a vendor had an outage. (Until
+2026-12-24 the code did record `flagged`.) Nothing checks a `pending` proof again. Anything that exposes a proof beyond its owner must
 therefore read `verificationStatus === 'auto_verified'`, never `isSafeForWork` alone: rows
 sit briefly at their insert defaults (`pending` / `isSafeForWork: true`).
 

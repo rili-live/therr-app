@@ -31,7 +31,7 @@ import updateAchievements from './helpers/updateAchievements';
 import { isTextUnsafe } from '../utilities/contentSafety';
 import userMetricsService from '../api/userMetricsService';
 import areaMetricsService from '../api/areaMetricsService';
-import getUserGroup from '../utilities/getUserGroup';
+import getUserGroup, { getReadableGroupIds } from '../utilities/getUserGroup';
 import getGroupDetails from '../utilities/getGroupDetails';
 import { DEFAULT_RADIUS_MEDIUM } from '../store/SpacesStore';
 import { countReactions } from '../utilities/getReactions';
@@ -668,7 +668,8 @@ const getEventDetails = (req, res) => {
             let userHasAccessPromise = () => Promise.resolve(true);
             const isOwnEvent = userId === event?.fromUserId;
 
-            if (!event) {
+            // A draft is only its author's, whatever its visibility will be once posted
+            if (!event || (event.isDraft && !isOwnEvent && !userAccessLevels?.includes(AccessLevels.SUPER_ADMIN))) {
                 return handleHttpError({
                     res,
                     message: 'Event not found',
@@ -990,8 +991,7 @@ const searchMyEvents: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:EVENTS_ROUTES:ERROR' }));
 };
 
-// TODO: Make sure this endpoint is only available internally to ensure the requesting user
-// is in the group and has permission to view the event
+// NOTE: Internal endpoint, called by messages-service for the group page. That page is also read signed out.
 const searchGroupEvents: RequestHandler = async (req: any, res: any) => {
     const userId = req.headers['x-userid'];
     const {
@@ -1005,9 +1005,22 @@ const searchGroupEvents: RequestHandler = async (req: any, res: any) => {
         withMedia,
     } = req.query;
 
+    // Without the membership list the group page still shows the group's public events
+    const readableGroupIds = !userId ? [] : await getReadableGroupIds(req.headers).catch((err) => {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to look up groups; showing public group events only'],
+            traceArgs: { 'error.message': err?.message, 'user.id': userId },
+        });
+        return [];
+    });
+
     const searchPromise = Store.events.findGroupEvents(req.headers, groupIds || [], {
         withUser,
         withMedia,
+        readableGroupIds,
+        userId,
     });
 
     return Promise.all([searchPromise]).then(([result]) => {

@@ -1,12 +1,9 @@
 import {
     body,
-    header,
     oneOf,
 } from 'express-validator';
 
 export const searchActiveAreasValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     body('offset').exists(),
     body('limit').optional(),
     body('order').optional(),
@@ -21,8 +18,6 @@ export const searchActiveAreasValidation = [
 ];
 
 export const searchActiveAreasByIdsValidation = [
-    header('authorization').exists(),
-    header('x-userid').exists(),
     body('blockedUsers').exists().isArray(),
     body('shouldHideMatureContent').exists().isBoolean(),
     body('withMedia').isBoolean().optional(),

@@ -69,6 +69,11 @@
       min-width: 0;
     }
 
+    .notification-error {
+      color: var(--therr-alert-error, $therr-alert-error);
+      margin: .5rem 0 0;
+    }
+
     .action-buttons {
       margin-top: .5rem;
 

@@ -6,6 +6,7 @@ interface IGoogleSignInButtonWebProps {
     isLoading?: boolean;
     onSuccess: (ssoData: {
         isSSO: boolean;
+        rememberMe: boolean;
         idToken: string;
         ssoProvider: string;
         userFirstName: string;
@@ -43,6 +44,8 @@ const GoogleSignInButtonWeb: React.FC<IGoogleSignInButtonWebProps> = ({
             const payload = JSON.parse(atob(payloadBase64));
             const ssoData = {
                 isSSO: true,
+                // As password sign-in does by default. Without it the login ends with the tab (#3710)
+                rememberMe: true,
                 idToken: credential,
                 ssoProvider: 'google',
                 userFirstName: payload.given_name || '',

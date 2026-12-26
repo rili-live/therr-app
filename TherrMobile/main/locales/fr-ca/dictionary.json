@@ -38,6 +38,7 @@
     "edit": "Modifier"
   },
   "alertTitles": {
+    "mentionedUserNotFound": "Utilisateur introuvable",
     "joinGroupFailed": "Impossible de rejoindre le groupe",
     "connectRequestFailed": "Demande non envoyée",
     "activityCreated": "Activité créée",
@@ -90,6 +91,9 @@
     "repostSuccess": "Republié"
   },
   "alertMessages": {
+    "mentionedUserNotFound": "Personne n'a le nom d'utilisateur @{userName}.",
+    "connectionRequestRefused": "Il n'est plus possible de répondre à cette demande.",
+    "connectionRequestNotSaved": "Ta réponse n'a pas été enregistrée. Réessaie.",
     "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",
     "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
     "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
@@ -341,6 +345,10 @@
     "confirmCount": "{{count}} confirmé(s)"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "Des personnes que tu peux identifier sont affichées.",
+      "tagPerson": "Identifier {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "Il n'y a actuellement aucune connexion active dans votre réseau",
       "title": "Contacts actifs"
@@ -952,6 +960,7 @@
         "settingsEmailMessages": "Courriels de messages",
         "settingsEmailReminders": "Courriels de rappel de l'application",
         "settingsEmailBackground": "Courriels automatisés de l'application",
+        "settingsPushMentions": "Mentions (quand quelqu'un te tague)",
         "on": "Activé",
         "off": "Désactivé",
         "myQRCodes": "Gérer mes codes QR"
@@ -1618,6 +1627,7 @@
     "manageNotifications": {
       "headerTitle": "Paramètres de courriel et alertes",
       "pageHeaderEmailSettings": "Préférences de courriel",
+      "pageHeaderPushSettings": "Préférences de notifications",
       "alertTitles": {
         "notificationSettingsUpdated": "Compte mis à jour",
         "accountError": "Erreur inconnue"
@@ -2116,6 +2126,7 @@
       "reply": "Répondre",
       "replies": "Réponses",
       "repliesFailed": "Impossible de charger les réponses. Réessayez dans un instant.",
+      "replyFailed": "Votre réponse n'a pas été envoyée. Veuillez réessayer.",
       "headerTitleReply": "Réponse",
       "partOfThread": "Fait partie d'un fil",
       "replyingTo": "En réponse à {userName}",

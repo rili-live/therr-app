@@ -314,8 +314,41 @@ export const checkHabitCapacity = async ({
     }
 };
 
+/**
+ * `checkHabitCapacity` for an action that puts `userId` on one particular habit.
+ *
+ * The caps are on habits, so a habit the user already tracks actively is let through whatever the
+ * counts say: a pact on it takes no slot and is not a start. Without this a free account at the
+ * active cap met the paywall for inviting a friend to a habit it was already doing. Bringing an
+ * archived habit back takes a slot but is not a start.
+ *
+ * If the tracking row can't be read, the ordinary check decides.
+ */
+export const checkHabitCapacityForGoal = async ({
+    habitGoalId,
+    ...params
+}: {
+    userId: string;
+    habitGoalId: string;
+    brandVariation?: string;
+    locale?: string;
+    guestSeat?: boolean;
+}): Promise<IHabitCapacityDenial | null> => {
+    if (params.brandVariation !== BrandVariations.HABITS) {
+        return null;
+    }
+
+    const tracking = await Store.userHabits.getByUserAndHabit(params.userId, habitGoalId).catch(() => undefined);
+    if (tracking?.status === 'active') {
+        return null;
+    }
+
+    return checkHabitCapacity({ ...params, countsAsStart: tracking?.status !== 'archived' });
+};
+
 export default {
     checkHabitCapacity,
+    checkHabitCapacityForGoal,
     getHabitCapacityStatus,
     isHabitCapExempt,
 };

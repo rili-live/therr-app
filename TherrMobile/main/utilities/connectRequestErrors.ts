@@ -16,3 +16,11 @@ export const getConnectRequestErrorToast = (error: any, translate: Function) => 
     text1: translate('alertTitles.connectRequestFailed'),
     text2: getConnectRequestError(error, translate),
 });
+
+/** For an answer to a friend request (accept or decline) that the server did not save. */
+export const getConnectAnswerErrorToast = (error: any, translate: Function) => ({
+    text1: translate('alertTitles.backendErrorMessage'),
+    text2: translate([403, 404].includes(Number(error?.statusCode))
+        ? 'alertMessages.connectionRequestRefused'
+        : 'alertMessages.connectionRequestNotSaved'),
+});
