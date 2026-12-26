@@ -31,6 +31,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import ThoughtDisplay from '../../components/UserContent/ThoughtDisplay';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import RepostModal from '../../components/Modals/RepostModal';
+import MentionComposer from '../../components/Input/MentionComposer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { isMyContent as checkIsMyContent } from '../../utilities/content';
 import { SheetManager } from 'react-native-actions-sheet';
@@ -42,6 +43,8 @@ import { navToViewContent } from '../../utilities/postViewHelpers';
 import { showToast } from '../../utilities/toasts';
 import { getApiErrorDetail } from '../../utilities/apiErrorMessage';
 import getRepostErrorKey from '../../utilities/repostErrors';
+
+const MAX_REPLY_LENGTH = 255;
 
 const localStyles = StyleSheet.create({
     contentContainer: {
@@ -263,6 +266,12 @@ export const ViewThought = ({
     // already carry it, so the banner renders before the fetch resolves.
     const parentThought = fetchedThought?.parent || thought.parent;
     const isFormDisabled = !inputMessage || isSubmitting;
+    // No first or last name: a private author's is not for everyone. The server sends it to those who may see it.
+    const author = {
+        id: thoughtInView.fromUserId,
+        userName: thoughtInView.fromUserName,
+        media: thoughtInView.fromUserMedia,
+    };
     // Applies any repost the user made in this session on top of the server's count.
     const withRepostBump = useCallback((target: any) => {
         const bump = repostCountBumps[target?.id];
@@ -751,35 +760,47 @@ export const ViewThought = ({
                   * the user is typing on screen on both platforms.
                   */}
                 <KeyboardStickyView>
-                    <View style={[themeThought.styles.replyInputContainer]}>
-                        <PaperTextInput
-                            ref={replyInputRef}
-                            mode="outlined"
-                            placeholder={translate('forms.editThought.labels.messageReply')}
-                            value={inputMessage}
-                            onChangeText={setInputMessage}
-                            maxLength={255}
-                            dense
-                            // A reply is a paragraph, not a search term: the return key inserts a
-                            // newline (so `onSubmitEditing` never fires here) and sending is the
-                            // send icon's job.
-                            multiline
-                            style={localStyles.replyInput}
-                            contentStyle={localStyles.replyInputContent}
-                            outlineStyle={localStyles.replyInputOutline}
-                            outlineColor={isDarkMode ? theme.colors.accentDivider : theme.colors.tertiary}
-                            activeOutlineColor={theme.colors.primary3}
-                            textColor={isDarkMode ? theme.colors.accentTextWhite : theme.colors.tertiary}
-                            placeholderTextColor={isDarkMode ? theme.colorVariations?.accentTextWhiteFade : theme.colors.textGray}
-                            right={
-                                <PaperTextInput.Icon
-                                    icon={renderSendIcon}
-                                    onPress={handleSubmitReply}
-                                    disabled={isFormDisabled}
+                    <MentionComposer
+                        context="reply"
+                        contextId={thought.id}
+                        maxLength={MAX_REPLY_LENGTH}
+                        onChangeText={setInputMessage}
+                        people={checkIsMyContent(thoughtInView, user) ? [] : [author]}
+                        theme={theme}
+                        translate={translate}
+                        value={inputMessage}
+                    >
+                        {(mentionProps) => (
+                            <View style={[themeThought.styles.replyInputContainer]}>
+                                <PaperTextInput
+                                    ref={replyInputRef}
+                                    mode="outlined"
+                                    placeholder={translate('forms.editThought.labels.messageReply')}
+                                    {...mentionProps}
+                                    maxLength={MAX_REPLY_LENGTH}
+                                    dense
+                                    // A reply is a paragraph, not a search term: the return key inserts a
+                                    // newline (so `onSubmitEditing` never fires here) and sending is the
+                                    // send icon's job.
+                                    multiline
+                                    style={localStyles.replyInput}
+                                    contentStyle={localStyles.replyInputContent}
+                                    outlineStyle={localStyles.replyInputOutline}
+                                    outlineColor={isDarkMode ? theme.colors.accentDivider : theme.colors.tertiary}
+                                    activeOutlineColor={theme.colors.primary3}
+                                    textColor={isDarkMode ? theme.colors.accentTextWhite : theme.colors.tertiary}
+                                    placeholderTextColor={isDarkMode ? theme.colorVariations?.accentTextWhiteFade : theme.colors.textGray}
+                                    right={
+                                        <PaperTextInput.Icon
+                                            icon={renderSendIcon}
+                                            onPress={handleSubmitReply}
+                                            disabled={isFormDisabled}
+                                        />
+                                    }
                                 />
-                            }
-                        />
-                    </View>
+                            </View>
+                        )}
+                    </MentionComposer>
 
                     {/*
                       * Footer. Hidden while the keyboard is up so the composer sits directly on

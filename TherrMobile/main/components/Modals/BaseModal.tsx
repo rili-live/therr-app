@@ -86,7 +86,8 @@ const BaseModal = ({
                     </View>
                 ) : null}
                 <Dialog.ScrollArea style={[localStyles.body, localStyles.transparentBorder]}>
-                    <ScrollView>
+                    {/* 'handled', or the first tap on something in the body only closes the keyboard */}
+                    <ScrollView keyboardShouldPersistTaps="handled">
                         {children}
                     </ScrollView>
                 </Dialog.ScrollArea>

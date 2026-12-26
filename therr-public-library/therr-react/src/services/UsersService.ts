@@ -69,6 +69,17 @@ export interface ISearchUsersArgs {
     offset?: number;
 }
 
+/** Where the text is being written, which decides who can be suggested after `@`. */
+export type MentionContext = 'post' | 'reply' | 'group' | 'pact' | 'direct-message';
+
+export interface IGetMentionSuggestionsArgs {
+    context: MentionContext;
+    /** The post being answered, the group, the pact, or the other person's user id. Not needed for a new post. */
+    contextId?: string;
+    /** What was typed after `@`. Empty means "whoever comes first". */
+    query: string;
+}
+
 interface IUpdateUser {
     firstName: string;
     lastName: string;
@@ -204,6 +215,13 @@ class UsersService {
     getMe = () => axios({
         method: 'get',
         url: '/users-service/users/me',
+    });
+
+    /** The people to offer after someone types `@`. Answers `{ suggestions }`, at most 8. */
+    getMentionSuggestions = ({ context, contextId, query }: IGetMentionSuggestionsArgs) => axios({
+        method: 'get',
+        url: '/users-service/users/mention-suggestions',
+        params: { context, contextId, query },
     });
 
     search = (args: ISearchUsersArgs) => axios({

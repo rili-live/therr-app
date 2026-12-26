@@ -345,6 +345,10 @@
     "confirmCount": "{{count}} confirmaron"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "Se muestran personas que puedes etiquetar.",
+      "tagPerson": "Etiquetar a {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "Actualmente no hay conexiones activas en tu red",
       "title": "Contactos activos"

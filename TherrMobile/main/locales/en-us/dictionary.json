@@ -345,6 +345,10 @@
     "confirmCount": "{{count}} confirmed"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "People you can tag are listed.",
+      "tagPerson": "Tag {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "There are currently no active connections in your network",
       "title": "Active Contacts"

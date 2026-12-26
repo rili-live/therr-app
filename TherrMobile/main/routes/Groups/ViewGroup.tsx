@@ -38,6 +38,7 @@ import BaseStatusBar from '../../components/BaseStatusBar';
 import { getUserContentUri, getUserImageUri } from '../../utilities/content';
 import { GROUPS_CAROUSEL_TABS, GROUP_CAROUSEL_TABS } from '../../constants';
 import RoundInput from '../../components/Input/Round';
+import MentionComposer from '../../components/Input/MentionComposer';
 import TherrIcon from '../../components/TherrIcon';
 import ForumMessage from './ForumMessage';
 import ListEmpty from '../../components/ListEmpty';
@@ -907,26 +908,38 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
                         behavior="padding"
                         automaticOffset
                     >
-                        <View style={this.themeChat.styles.footer}>
-                            <RoundInput
-                                value={msgInputVal}
-                                onChangeText={this.handleInputChange}
-                                placeholder={this.translate(canPost ? 'pages.directMessage.inputPlaceholder' : 'pages.viewGroup.membersOnlyPlaceholder')}
-                                disabled={!canPost}
-                                onSubmitEditing={this.handleSend}
-                                containerStyle={this.themeMessage.styles.inputContainer}
-                                inputContainerStyle={[this.themeForms.styles.inputContainerRound, { height: 40 }]}
-                                errorStyle={this.theme.styles.displayNone}
-                                themeForms={this.themeForms}
-                            />
-                            <Button
-                                icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
-                                buttonStyle={this.themeMessage.styles.sendBtn}
-                                containerStyle={[this.themeMessage.styles.sendBtnContainer, this.themeChat.styles.sendBtnContainer]}
-                                onPress={this.handleSend}
-                                disabled={!canPost || isSending || !msgInputVal}
-                            />
-                        </View>
+                        <MentionComposer
+                            context="group"
+                            contextId={forumId}
+                            onChangeText={this.handleInputChange}
+                            theme={this.theme}
+                            translate={this.translate}
+                            value={msgInputVal}
+                        >
+                            {(mentionProps) => (
+                                <View style={this.themeChat.styles.footer}>
+                                    <RoundInput
+                                        {...mentionProps}
+                                        placeholder={this.translate(canPost
+                                            ? 'pages.directMessage.inputPlaceholder'
+                                            : 'pages.viewGroup.membersOnlyPlaceholder')}
+                                        disabled={!canPost}
+                                        onSubmitEditing={this.handleSend}
+                                        containerStyle={this.themeMessage.styles.inputContainer}
+                                        inputContainerStyle={[this.themeForms.styles.inputContainerRound, { height: 40 }]}
+                                        errorStyle={this.theme.styles.displayNone}
+                                        themeForms={this.themeForms}
+                                    />
+                                    <Button
+                                        icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
+                                        buttonStyle={this.themeMessage.styles.sendBtn}
+                                        containerStyle={[this.themeMessage.styles.sendBtnContainer, this.themeChat.styles.sendBtnContainer]}
+                                        onPress={this.handleSend}
+                                        disabled={!canPost || isSending || !msgInputVal}
+                                    />
+                                </View>
+                            )}
+                        </MentionComposer>
                     </KeyboardAvoidingView>
                 </SafeAreaView>
                 {/* <ViewGroupButtonMenu navigation={this.props.navigation} translate={this.translate} user={user} /> */}

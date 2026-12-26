@@ -345,6 +345,10 @@
     "confirmCount": "{{count}} confirmé(s)"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "Des personnes que tu peux identifier sont affichées.",
+      "tagPerson": "Identifier {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "Il n'y a actuellement aucune connexion active dans votre réseau",
       "title": "Contacts actifs"
