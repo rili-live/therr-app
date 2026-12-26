@@ -71,31 +71,6 @@ const getUserGroups = (req, res) => Store.userGroups.get({
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
 
-const getGroupMembers = (req, res) => Store.userGroups.get({
-    groupId: req.params.id,
-    status: GroupRequestStatuses.APPROVED,
-}, {
-    limit: req.query.limit,
-    returning: req.query.returning,
-    shouldIncludePending: true,
-})
-    .then((results) => Store.users.findUsers({
-        ids: results.map((r) => r.userId),
-    }).then((users) => {
-        const usersById = users.reduce((acc, cur) => ({
-            ...acc,
-            [cur.id]: cur,
-        }), {});
-
-        return res.status(200).send({
-            userGroups: results.map((userGroup) => ({
-                ...userGroup,
-                user: usersById[userGroup.userId] || {},
-            })),
-        });
-    }))
-    .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' }));
-
 /**
  * Takes everyone who may no longer read a group out of its live chat, after messages-service made it
  * private (#3684). The members, the people invited to it and the caller, its creator, stay: the same
@@ -229,6 +204,68 @@ const fetchGroup = (headers: any, groupId: string, timeout?: number) => {
 };
 
 const GROUP_LOOKUP_TIMEOUT_MS = 3000;
+
+/**
+ * Whether the caller may see who is in a group: the same people `getForumAccess` in
+ * messages-service lets read it. Members and invited people are known here; only for anyone else is
+ * the group itself looked up.
+ */
+const canSeeGroupMembers = async (headers: any, groupId: string): Promise<boolean> => {
+    const { userId } = parseHeaders(headers);
+    const [membership] = await Store.userGroups.get({ userId, groupId });
+
+    if ([GroupRequestStatuses.APPROVED, GroupRequestStatuses.PENDING].includes(membership?.status)) {
+        return true;
+    }
+
+    const group = await fetchGroup(headers, groupId, GROUP_LOOKUP_TIMEOUT_MS).catch((err) => {
+        if (err?.response?.status === 404) {
+            return undefined;
+        }
+        throw err;
+    });
+
+    return !!group && (!!group.isPublic || group.authorId === userId);
+};
+
+const getGroupMembers = async (req, res) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const groupId = req.params.id;
+
+    try {
+        // Without a user id the membership lookup would match any member of the group
+        if (!userId || !(await canSeeGroupMembers(req.headers, groupId))) {
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.userGroups.membersPrivate'),
+                statusCode: 403,
+                errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
+
+        const userGroups = await Store.userGroups.get({
+            groupId,
+            status: GroupRequestStatuses.APPROVED,
+        }, {
+            limit: req.query.limit,
+            returning: req.query.returning,
+            shouldIncludePending: true,
+        });
+        const users = await Store.users.findUsers({
+            ids: userGroups.map((userGroup) => userGroup.userId),
+        });
+        const usersById = new Map(users.map((user) => [user.id, user]));
+
+        return res.status(200).send({
+            userGroups: userGroups.map((userGroup) => ({
+                ...userGroup,
+                user: usersById.get(userGroup.userId) || {},
+            })),
+        });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:USER_GROUPS_ROUTES:ERROR' });
+    }
+};
 
 /**
  * Takes someone whose membership ended out of the group's live chat (#3682). A public group is

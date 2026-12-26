@@ -22,6 +22,7 @@
         "userGroups": {
             "cannotRejoin": "You can't rejoin this group",
             "invalidUpdate": "That group membership change isn't valid",
+            "membersPrivate": "Only members of this group can see who is in it",
             "notFound": "We couldn't find that group membership",
             "notPermitted": "You don't have permission to change this group membership"
         },
