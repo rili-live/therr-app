@@ -69,6 +69,8 @@ describe('UserHabitsStore', () => {
             expect(sql).to.match(/c2\."scheduledDate" >= '2026-08-24'/);
             expect(sql).to.match(/c2\."scheduledDate" < '2026-08-26'/);
             expect(sql).to.match(/g\."cadenceEffectiveFrom"/);
+            // The day the latest pause ended: a week with a paused day is not judged (#3799).
+            expect(sql).to.match(/MAX\(hp2\."resumedOn"\)::text[\s\S]*AS "lastResumedOn"/);
             // Still one query for the whole run.
             expect(mockConnection.read.query.callCount).to.equal(1);
         });

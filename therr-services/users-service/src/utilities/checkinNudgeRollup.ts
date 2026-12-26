@@ -55,12 +55,11 @@ export interface ICheckinNudgeCandidate {
      */
     isRequiredToday?: boolean;
     /**
-     * True in the week the current streak began or the cadence changed, when that was after Monday
-     * (`isInUnjudgedFirstWeek`).
-     * The habit is still worth a reminder, but its streak can't be lost this week, so the reminder
-     * must not say that it is at risk.
+     * True when the habit's streak can't be lost today (`isStreakSafeOn`): in a week a weekly target is
+     * not judged on, and on the day a habit became daily or got fixed weekdays.
+     * The habit is still worth a reminder, but the reminder must not say its streak is at risk.
      */
-    isStreakSafeThisWeek?: boolean;
+    isStreakSafeToday?: boolean;
     /**
      * Where the user stands in this habit's week — completed so far, what a full week asks for,
      * and how many days remain including today. Only meaningful for a single-habit nudge, for
@@ -191,12 +190,12 @@ export const lastChanceNudgeDedupeKey = (today: string): string => `last-chance:
 /**
  * The streak this candidate is allowed to contribute to the roll-up.
  *
- * Zero for a habit whose streak alerts are muted, or whose streak can't be lost this week, so that one call site — rather
+ * Zero for a habit whose streak alerts are muted, or whose streak can't be lost today, so that one call site — rather
  * than each of framing, primary-habit selection, the payload's `streakCount` and
  * the evening escalation — decides what "muted" means.
  */
 const effectiveStreak = (candidate: ICheckinNudgeCandidate): number => (
-    candidate.allowsStreakAlerts === false || candidate.isStreakSafeThisWeek ? 0 : Number(candidate.streakCount || 0)
+    candidate.allowsStreakAlerts === false || candidate.isStreakSafeToday ? 0 : Number(candidate.streakCount || 0)
 );
 
 const hasLiveStreak = (candidate: ICheckinNudgeCandidate): boolean => effectiveStreak(candidate) > 0;

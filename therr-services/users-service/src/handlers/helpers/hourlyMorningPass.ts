@@ -7,7 +7,7 @@ import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNoti
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
 import { getWeekStart } from '../../utilities/dailyStreak';
 import {
-    describeWeekProgress, getCadence, getStreakJudgedFrom, isInUnjudgedFirstWeek, IWeekProgress,
+    describeWeekProgress, getCadence, getWarnableFrom, isStreakSafeOn, IWeekProgress,
 } from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
@@ -323,7 +323,12 @@ export const runHourlyMorningPass = async ({
                 continue;
             }
             const cadence = getCadence(habit);
-            const judgedFrom = getStreakJudgedFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate);
+            const warnableFrom = getWarnableFrom(
+                cadence,
+                habit.cadenceEffectiveFrom,
+                habit.currentStreakStartDate,
+                habit.lastResumedOn,
+            );
             // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
             nudges.add(habit.userId, {
                 habitGoalId: habit.habitGoalId,
@@ -359,9 +364,9 @@ export const runHourlyMorningPass = async ({
                     cadence,
                     localToday,
                     Number(habit.completionsEarlierThisWeek) || 0,
-                    judgedFrom,
+                    warnableFrom,
                 )),
-                isStreakSafeThisWeek: isInUnjudgedFirstWeek(cadence, localToday, judgedFrom),
+                isStreakSafeToday: isStreakSafeOn(cadence, localToday, warnableFrom),
             });
         }
         counters.leftToDailyRun += leftUsers.size;

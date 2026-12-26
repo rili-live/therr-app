@@ -90,6 +90,7 @@ const stubDigestReads = (goal: Record<string, any>, completedDates: string[], jo
 
     // A live streak, so streakAtRisk is a candidate on cadence grounds alone.
     sinon.stub(Store.streaks, 'getByUserAndHabit').resolves({ isActive: true, currentStreak: 5 } as any);
+    sinon.stub(Store.habitPauses, 'getLastClosed').resolves(undefined);
     sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
     sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
@@ -199,6 +200,28 @@ describe('Habits digest — cadence gates on the pact loop', () => {
 
         expect(counters.streakAtRiskSent).to.equal(0);
         expect(queue.typesSent()).to.include('daily-habit-reminder');
+    });
+
+    it('does not warn in a week with a paused day (#3799)', async () => {
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, [MONDAY]);
+        const getLastClosed = Store.habitPauses.getLastClosed as sinon.SinonStub;
+        getLastClosed.resolves({ resumedOn: WEDNESDAY });
+
+        expect((await runDigest()).streakAtRiskSent).to.equal(0);
+        expect(queue.typesSent()).to.include('daily-habit-reminder');
+        expect(getLastClosed.firstCall.args[1]).to.equal(HABIT_GOAL_ID);
+    });
+
+    it('still warns when the pause can\'t be read, or ended on this week\'s Monday', async () => {
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, [MONDAY]);
+        const getLastClosed = Store.habitPauses.getLastClosed as sinon.SinonStub;
+        getLastClosed.onFirstCall().rejects(new Error('db down'));
+        getLastClosed.resolves({ resumedOn: MONDAY });
+
+        const counters = await runDigest();
+
+        expect(counters.streakAtRiskSent).to.equal(2);
+        expect(counters.errors).to.equal(0);
     });
 
     it('still reports it when the joining week left enough days', async () => {

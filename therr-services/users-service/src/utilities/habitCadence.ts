@@ -269,6 +269,44 @@ export const isInUnjudgedFirstWeek = (
     && getWeekStart(localDate) < judgedFrom;
 
 /**
+ * The date from which a warning about a habit's streak can be true: `getStreakJudgedFrom`, or the
+ * day the latest pause ended when that is later. `countMissedPeriods` skips a quota week with a
+ * paused day in it, and a pause that ended after Monday left such a day in the week.
+ *
+ * Only for `isStreakSafeOn` and what is built on it. As the verdict's own `effectiveFrom` it would
+ * also forgive the weeks missed before the pause.
+ */
+export const getWarnableFrom = (
+    cadence: Cadence,
+    effectiveFrom?: string | null,
+    startedOn?: string | null,
+    lastResumedOn?: string | null,
+): string | null => {
+    const judgedFrom = getStreakJudgedFrom(cadence, effectiveFrom, startedOn);
+    return cadence.kind === 'weeklyQuota' ? laterDate(judgedFrom, lastResumedOn) : judgedFrom;
+};
+
+/**
+ * Is `localDate` a day on which the habit's own streak can't be lost, so that nothing may call it
+ * at risk? `warnableFrom` comes from `getWarnableFrom`.
+ *
+ * A quota is let off by the week (`isInUnjudgedFirstWeek`). A daily or fixed-weekday habit is let off
+ * on the day its cadence changed: `countMissedPeriods` counts from the day after it.
+ *
+ * This is not about the daily streak, which can still require the day (`computeRequiredDates`).
+ */
+export const isStreakSafeOn = (
+    cadence: Cadence,
+    localDate: string,
+    warnableFrom?: string | null,
+): boolean => {
+    if (cadence.kind === 'weeklyQuota') {
+        return isInUnjudgedFirstWeek(cadence, localDate, warnableFrom);
+    }
+    return !!warnableFrom && isDateString(warnableFrom) && isDateString(localDate) && localDate <= warnableFrom;
+};
+
+/**
  * The narrower case: the run also began too late to reach the week's target. The daily streak
  * requires no such day either, so it costs nothing at all.
  *
@@ -357,9 +395,10 @@ export const QUOTA_REMINDER_SLACK_DAYS = 1;
  *
  *   - `required`  skipping today costs the week (daily, a scheduled weekday, or a quota with no
  *                 slack left) — the same rule as `isRequiredOn`.
- *   - `soon`      a quota that can skip today, but not today *and* tomorrow. Also a day of a first
+ *   - `soon`      a quota that can skip today, but not today *and* tomorrow. Also a day of a
  *                 week that is not judged: worth a nudge, but the streak can't be lost.
- *   - `flexible`  a quota with more room than that.
+ *   - `flexible`  a quota with more room than that. Also the day a habit became daily or got fixed
+ *                 weekdays: it isn't judged, and no week's target is running out.
  *   - `rest`      a fixed-weekday habit on one of its off days.
  *   - `met`       a quota already discharged this week.
  *
@@ -372,7 +411,7 @@ export const getCheckinUrgency = (
     cadence: Cadence,
     localDate: string,
     completionsEarlierThisWeek = 0,
-    judgedFrom: string | null = null,
+    warnableFrom: string | null = null,
 ): CheckinUrgency => {
     if (cadence.kind === 'weekdays' && isDateString(localDate)
         && !cadence.days.includes(getDayOfWeekSundayFirst(localDate))) {
@@ -382,7 +421,10 @@ export const getCheckinUrgency = (
         return 'met';
     }
     if (isRequiredOn(cadence, localDate, completionsEarlierThisWeek)) {
-        return isInUnjudgedFirstWeek(cadence, localDate, judgedFrom) ? 'soon' : 'required';
+        if (!isStreakSafeOn(cadence, localDate, warnableFrom)) {
+            return 'required';
+        }
+        return cadence.kind === 'weeklyQuota' ? 'soon' : 'flexible';
     }
     if (cadence.kind !== 'weeklyQuota' || !isDateString(localDate)) {
         return 'rest';
@@ -692,7 +734,7 @@ export interface IWeekProgress {
     target: number;
     /** Days from the date through Sunday, inclusive. */
     daysLeft: number;
-    /** Whether skipping the date would put the target out of reach, in a week the streak is judged on. */
+    /** Whether skipping the date would put the target out of reach, on a day the streak can be lost. */
     isRequiredToday: boolean;
     /** Whether the week's obligation is already discharged. */
     isMet: boolean;
@@ -703,13 +745,13 @@ export interface IWeekProgress {
 /**
  * The week's state as of `localDate`, for push copy and for the client's progress chip.
  * `completionsEarlierThisWeek` excludes `localDate` itself, the same convention as
- * `isRequiredOn`. `judgedFrom` is the same date `isInUnjudgedFirstWeek` takes.
+ * `isRequiredOn`. `warnableFrom` comes from `getWarnableFrom`.
  */
 export const describeWeekProgress = (
     cadence: Cadence,
     localDate: string,
     completionsEarlierThisWeek = 0,
-    judgedFrom: string | null = null,
+    warnableFrom: string | null = null,
 ): IWeekProgress => {
     const done = Math.max(0, completionsEarlierThisWeek);
     const target = getWeeklyTarget(cadence);
@@ -717,8 +759,8 @@ export const describeWeekProgress = (
         done,
         target,
         daysLeft: isDateString(localDate) ? getDaysRemainingInWeek(localDate) : 0,
-        isRequiredToday: isRequiredOn(cadence, localDate, done) && !isInUnjudgedFirstWeek(cadence, localDate, judgedFrom),
+        isRequiredToday: isRequiredOn(cadence, localDate, done) && !isStreakSafeOn(cadence, localDate, warnableFrom),
         isMet: done >= target,
-        urgency: getCheckinUrgency(cadence, localDate, done, judgedFrom),
+        urgency: getCheckinUrgency(cadence, localDate, done, warnableFrom),
     };
 };
