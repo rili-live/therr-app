@@ -221,6 +221,10 @@ export class CreateUserProfileComponent extends React.Component<ICreateUserProfi
                     this.translate('pages.createProfile.createProfileError'),
                 );
             }
+            // Lets the person correct a refused username and try again
+            this.setState({
+                isSubmitting: false,
+            });
         });
     };
 
