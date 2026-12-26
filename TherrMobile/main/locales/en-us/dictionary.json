@@ -38,6 +38,7 @@
     "edit": "Edit"
   },
   "alertTitles": {
+    "mentionedUserNotFound": "User Not Found",
     "joinGroupFailed": "Couldn't Join Group",
     "connectRequestFailed": "Request Not Sent",
     "activityCreated": "Activity Created",
@@ -90,6 +91,7 @@
     "repostSuccess": "Reposted"
   },
   "alertMessages": {
+    "mentionedUserNotFound": "There is no one with the username @{userName}.",
     "connectionRequestRefused": "This request can no longer be answered.",
     "connectionRequestNotSaved": "Your answer wasn't saved. Please try again.",
     "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",

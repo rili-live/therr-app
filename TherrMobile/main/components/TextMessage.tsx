@@ -78,7 +78,7 @@ const TextMessage = ({
                     style={isLeft ? themeMessage.styles.messageTextLeft : themeMessage.styles.messageTextRight}
                     text={message.text}
                     linkStyle={theme.styles.link}
-                    onMentionPress={(username) => handleMentionPress(username, goToUser)}
+                    onMentionPress={(username) => handleMentionPress(username, goToUser, translate)}
                 />
                 <Text style={isLeft ? themeMessage.styles.messageDateLeft : themeMessage.styles.messageDateRight}>
                     {formatMessageTime(message.createdAtUnformatted, message.time, locale)}

@@ -1,10 +1,7 @@
 import React from 'react';
 import { Text } from 'react-native';
 import Autolink from 'react-native-autolink';
-
-// Supports letters, digits, underscores, and periods (per username sanitizer)
-// Periods are allowed mid-username but stripped from the end to avoid matching trailing punctuation
-const mentionRegex = /(^|[\s(])@([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)/g;
+import { parseMentions } from 'therr-js-utilities/mentions';
 
 interface IRichTextProps {
     text: string;
@@ -14,32 +11,6 @@ interface IRichTextProps {
     numberOfLines?: number;
     selectable?: boolean;
 }
-
-const parseMentions = (text: string) => {
-    const parts: { type: 'text' | 'mention'; value: string }[] = [];
-    let lastIndex = 0;
-    const matches = text.matchAll(mentionRegex);
-
-    for (const match of matches) {
-        const fullMatch = match[0];
-        const prefix = match[1]; // whitespace or paren before @
-        const username = match[2];
-        const matchStart = match.index!;
-
-        if (matchStart + prefix.length > lastIndex) {
-            parts.push({ type: 'text', value: text.slice(lastIndex, matchStart + prefix.length) });
-        }
-
-        parts.push({ type: 'mention', value: username });
-        lastIndex = matchStart + fullMatch.length;
-    }
-
-    if (lastIndex < text.length) {
-        parts.push({ type: 'text', value: text.slice(lastIndex) });
-    }
-
-    return parts;
-};
 
 const RichText: React.FC<IRichTextProps> = ({
     text,

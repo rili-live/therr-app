@@ -38,6 +38,7 @@
     "edit": "Modifier"
   },
   "alertTitles": {
+    "mentionedUserNotFound": "Utilisateur introuvable",
     "joinGroupFailed": "Impossible de rejoindre le groupe",
     "connectRequestFailed": "Demande non envoyée",
     "activityCreated": "Activité créée",
@@ -90,6 +91,7 @@
     "repostSuccess": "Republié"
   },
   "alertMessages": {
+    "mentionedUserNotFound": "Personne n'a le nom d'utilisateur @{userName}.",
     "connectionRequestRefused": "Il n'est plus possible de répondre à cette demande.",
     "connectionRequestNotSaved": "Ta réponse n'a pas été enregistrée. Réessaie.",
     "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",

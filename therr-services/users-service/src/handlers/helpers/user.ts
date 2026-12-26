@@ -325,6 +325,14 @@ const getUserHelper = ({
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 
+// A username can't end in a period: "@sam." at the end of a sentence tags "sam", so nobody could tag "sam.".
+// Someone who already has such a name keeps it, because the apps send the username with every profile save.
+const isRefusedUserName = (userName?: string | null, currentUserName?: string | null): boolean => {
+    const nextUserName = userName?.trim().toLowerCase() || '';
+
+    return nextUserName.endsWith('.') && nextUserName !== currentUserName?.toLowerCase();
+};
+
 // Access-level transitions for profile/settings saves.
 // Returns a JSON-stringified accessLevels array when a transition applies, or
 // undefined when the caller should leave accessLevels untouched.
@@ -1044,6 +1052,7 @@ const getUserOrgsIdsFromHeaders = (userOrgs: { [key: string]: string[] }, access
 
 export {
     getUserHelper,
+    isRefusedUserName,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,
     computeSSOLoginAccessLevels,

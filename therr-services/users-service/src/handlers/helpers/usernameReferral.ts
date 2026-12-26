@@ -39,7 +39,8 @@ const logFailure = (message: string, err: any, traceArgs: Record<string, any> = 
 
 /** The inviter's id for a username referral code, or undefined. Never throws. */
 export const findReferralInviterId = (code: string): Promise<string | undefined> => Store.users
-    .findUser({ userName: code }, ['id'])
+    // Stored in lowercase, but phone keyboards capitalize
+    .findUser({ userName: code.toLowerCase() }, ['id'])
     .then((rows: any[]) => rows?.[0]?.id)
     .catch((err) => {
         logFailure(`failed to look up referral inviter, ${code}`, err);
