@@ -110,6 +110,17 @@ export const searchUsersValidation = [
     body('withMedia').isBoolean().optional(),
 ];
 
+/** Everything but a new post is about something, and the id of that thing decides who may be suggested. */
+export const mentionSuggestionsValidation = [
+    query('query').optional().isString().isLength({ max: 50 }),
+    query('context').isString().bail().isIn(['post', 'reply', 'group', 'pact', 'direct-message']),
+    query('contextId')
+        .if(query('context').not().equals('post'))
+        .isString()
+        .bail()
+        .isUUID(),
+];
+
 export const verifyUserAccountValidation = [
     oneOf([
         body('type').exists().isString().equals('email'),

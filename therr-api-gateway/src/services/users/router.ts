@@ -34,6 +34,7 @@ import {
     forgotPasswordValidation,
     reportUserValidation,
     resendVerificationValidation,
+    mentionSuggestionsValidation,
     searchUsersValidation,
     sendUserPushDiagnosticsTestValidation,
     updateUserValidation,
@@ -68,6 +69,7 @@ import {
     multiInviteLimiter,
     findPeopleLimiter,
     joinGroupLimiter,
+    mentionSuggestionsLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,
@@ -606,6 +608,12 @@ usersServiceRouter.put('/users/change-password', changePasswordValidation, valid
 usersServiceRouter.delete('/users/:id', deleteUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
+}));
+
+// People to suggest after `@`, by where the text is being written
+usersServiceRouter.get('/users/mention-suggestions', mentionSuggestionsLimiter, mentionSuggestionsValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
 }));
 
 usersServiceRouter.post('/users/search', searchUsersValidation, handleServiceRequest({
