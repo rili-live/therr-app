@@ -4,7 +4,7 @@ import {
     it, describe, expect, jest,
 } from '@jest/globals';
 
-/** Being tagged with @username: the row in the notifications list, and the switch that mutes the push (#3760). */
+/** Being tagged with @username: the row in the notifications list, and the switch that mutes the push (#3760, #3761). */
 
 jest.mock('therr-react/redux/actions', () => ({ NotificationActions: {}, UserConnectionsActions: {} }));
 jest.mock('../../main/redux/actions/UsersActions', () => ({ __esModule: true, default: {} }));
@@ -48,10 +48,20 @@ describe('being tagged', () => {
         }));
     });
 
+    it('opens the chat of the group the user was tagged in', () => {
+        const screen = buildScreen(NotificationsScreen);
+        screen.navigateToNotificationContext({ type: 'GROUP_MENTION', associationId: 'group-1' });
+
+        expect(screen.props.navigation.navigate).toHaveBeenCalledWith('ViewGroup', { activeTab: 'chat', id: 'group-1' });
+    });
+
     it.each([['en-us', en, 'mentioned you'], ['es', es, 'te mencionó'], ['fr-ca', fr, 't\'a mentionné']])(
         'highlights the words that say so in %s',
-        (locale, dictionary: any, phrase) => {
-            const message = dictionary.notifications.newThoughtMention.replace('{fromUserName}', 'sam');
+        (locale, dictionary: any, phrase) => [
+            ['THOUGHT_MENTION', dictionary.notifications.newThoughtMention],
+            ['GROUP_MENTION', dictionary.notifications.newGroupMention],
+        ].forEach(([type, text]) => {
+            const message = text.replace('{fromUserName}', 'sam').replace('{groupName}', 'Runners');
             let component: renderer.ReactTestRenderer;
             act(() => {
                 component = renderer.create(
@@ -60,7 +70,7 @@ describe('being tagged', () => {
                         handlePress={jest.fn() as any}
                         handlePressAndNavigate={jest.fn() as any}
                         isUnread
-                        notification={{ id: '1', type: 'THOUGHT_MENTION', message, messageParams: { fromUserName: 'sam' } }}
+                        notification={{ id: '1', type, message, messageParams: { fromUserName: 'sam' } }}
                         translate={(key: string) => key}
                         themeNotification={buildStyles('light') as any}
                     />
@@ -69,7 +79,7 @@ describe('being tagged', () => {
             const pieces = component!.root.findAllByType(Text).map((node) => node.props.children);
 
             expect(pieces).toEqual(expect.arrayContaining(['sam', phrase]));
-        },
+        }),
     );
 
     it.each([[undefined, true], [null, true], [true, true], [false, false]])(

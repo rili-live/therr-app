@@ -51,8 +51,9 @@ const getHighlightValues = (notification: any): string[] => {
         // `notifications.newThoughtRepostReceived`, or the highlight silently
         // does nothing for non-English users.
         values.push('reposted your post', 'republicó tu publicación', 'a republié ta publication');
-    } else if (type === NotificationEnums.Types.THOUGHT_MENTION) {
-        // Must match users-service `notifications.newThoughtMention` in each locale.
+    } else if (type === NotificationEnums.Types.THOUGHT_MENTION
+        || type === NotificationEnums.Types.GROUP_MENTION) {
+        // Must match users-service `notifications.newThoughtMention` and `newGroupMention` in each locale.
         values.push('mentioned you', 'te mencionó', 't\'a mentionné');
     } else if (type === NotificationEnums.Types.NEW_DM_RECEIVED) {
         values.push('direct message', 'mensaje directo', 'Nouveau message');
