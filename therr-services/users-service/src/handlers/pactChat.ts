@@ -10,6 +10,7 @@ import { resolveHabitDisplayName, resolveUserDisplayName } from '../utilities/no
 import { isUserInPact } from '../utilities/pactHelpers';
 import { isOpenPactBonusEligible, LeaderboardXpValues } from '../utilities/leaderboardHelpers';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
+import { getTaggedMembers } from './helpers/mentionNotifications';
 import {
     IPactChatCheckinRow,
     IPactChatReactionRow,
@@ -60,6 +61,12 @@ export const buildPactMessageDedupeKey = (
     const readAt = recipientLastReadAt ? new Date(recipientLastReadAt) : undefined;
     return readAt && !Number.isNaN(readAt.getTime()) ? `${key}:read-${readAt.toISOString()}` : key;
 };
+
+/**
+ * The dedupe key of the push for being tagged: one per message, so the hourly limit above can't
+ * swallow it and a retry still can't double it.
+ */
+export const buildPactMentionDedupeKey = (pactId: string, messageId: string): string => `pact-mention:${pactId}:${messageId}`;
 
 export const buildMessagePreview = (text: string): string => {
     const firstLine = String(text || '').split('\n').map((line) => line.trim()).find(Boolean) || '';
@@ -287,7 +294,8 @@ const getPactChat: RequestHandler = async (req: any, res: any) => {
 };
 
 /**
- * Queues one chat push per other active, unmuted member who has not blocked the sender. Never
+ * Queues one chat push per other active, unmuted member who has not blocked the sender. A member
+ * the message tags gets the push that says so instead, unless they turned mention pushes off. Never
  * throws: the message is already saved, and a notification failure must not fail the send.
  */
 export const enqueuePactMessagePushes = async ({
@@ -304,11 +312,17 @@ export const enqueuePactMessagePushes = async ({
             return { queued: 0, failed: 0 };
         }
 
-        const recipientRows = await Store.users.findUsers({ ids: candidates.map((m: any) => m.userId) }, ['id', 'blockedUsers']);
+        const recipientRows = await Store.users.findUsers(
+            { ids: candidates.map((m: any) => m.userId) },
+            ['id', 'blockedUsers', 'userName', 'settingsPushMentions'],
+        );
         const blockersOfSender = new Set(recipientRows
             .filter((row: any) => Array.isArray(row.blockedUsers) && row.blockedUsers.includes(senderUserId))
             .map((row: any) => row.id));
         const recipients = candidates.filter((member: any) => !blockersOfSender.has(member.userId));
+        const taggedUserIds = new Set(getTaggedMembers(message.text, recipientRows.filter((row: any) => !blockersOfSender.has(row.id)))
+            .filter((row: any) => row.settingsPushMentions !== false)
+            .map((row: any) => row.id));
 
         const [senderName, habitName] = await Promise.all([
             resolveUserDisplayName(senderUserId),
@@ -322,7 +336,9 @@ export const enqueuePactMessagePushes = async ({
             brandVariation: BrandVariations.HABITS,
             toUserId: member.userId,
             type: PushNotifications.Types.pactMessage,
-            dedupeKey: buildPactMessageDedupeKey(pact.id, message.createdAt, member.chatLastReadAt),
+            dedupeKey: taggedUserIds.has(member.userId)
+                ? buildPactMentionDedupeKey(pact.id, message.id)
+                : buildPactMessageDedupeKey(pact.id, message.createdAt, member.chatLastReadAt),
             scheduledFor,
             payload: {
                 locale,
@@ -332,6 +348,7 @@ export const enqueuePactMessagePushes = async ({
                 habitName,
                 pactId: pact.id,
                 messagePreview: buildMessagePreview(message.text),
+                isMention: taggedUserIds.has(member.userId),
                 // The freshness gate compares this with the recipient's read watermark.
                 messageCreatedAt: toIso(message.createdAt),
             },
