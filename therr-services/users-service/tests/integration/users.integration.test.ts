@@ -451,4 +451,57 @@ describe('Integration Tests - User Flows', () => {
             expect(isWrongPasswordValid).to.be.eq(false);
         });
     });
+
+    describe('Blocking and reporting', () => {
+        const createPerson = async (name: string): Promise<string> => {
+            const [user] = await usersStore.createUser({
+                email: `${TEST_EMAIL_PREFIX}${name}${TEST_EMAIL_DOMAIN}`,
+                password: 'nobody-signs-in',
+                userName: name,
+                hasAgreedToTerms: true,
+                accessLevels: JSON.stringify([AccessLevels.DEFAULT]),
+                verificationCodes: JSON.stringify({ email: {} }),
+            } as any);
+            createdUserIds.push(user.id);
+            return user.id;
+        };
+        const readBlocked = (id: string) => usersStore.findUser({ id }, ['blockedUsers']).then((rows) => rows[0].blockedUsers);
+
+        it('adds to the caller\'s list only, once, and keeps two blocks sent at the same time', async function run() {
+            if (skipTests) this.skip();
+            const [me, sam, ann, other] = await Promise.all(['blockme', 'blocksam', 'blockann', 'blockother'].map(createPerson));
+            await usersStore.addBlockedUser(sam, other);
+
+            await Promise.all([usersStore.addBlockedUser(me, sam), usersStore.addBlockedUser(me, ann)]);
+            const [{ blockedUsers }] = await usersStore.addBlockedUser(me, sam);
+
+            expect(blockedUsers).to.have.members([sam, ann]);
+            expect(await readBlocked(me)).to.have.members([sam, ann]);
+            expect(await readBlocked(sam)).to.deep.equal([other]);
+        });
+
+        it('records every reporter once, also on a row that never held a list', async function run() {
+            if (skipTests) this.skip();
+            const [sam, me, ann] = await Promise.all(['reportsam', 'reportme', 'reportann'].map(createPerson));
+            await getTestConnection().write.query('UPDATE main.users SET "wasReportedBy" = NULL WHERE id = $1', [sam]);
+
+            await Promise.all([usersStore.addReporter(sam, me), usersStore.addReporter(sam, ann)]);
+            const [{ wasReportedBy }] = await usersStore.addReporter(sam, me);
+
+            expect(wasReportedBy).to.have.length(2);
+            expect(wasReportedBy).to.have.members([me, ann]);
+        });
+
+        ['NULL', "'null'::jsonb"].forEach((empty) => {
+            it(`starts a list when the column holds ${empty}`, async function run() {
+                if (skipTests) this.skip();
+                const [me, sam] = await Promise.all(['blockme', 'blocksam'].map(createPerson));
+                await getTestConnection().write.query(`UPDATE main.users SET "blockedUsers" = ${empty} WHERE id = $1`, [me]);
+
+                await usersStore.addBlockedUser(me, sam);
+
+                expect(await readBlocked(me)).to.deep.equal([sam]);
+            });
+        });
+    });
 });

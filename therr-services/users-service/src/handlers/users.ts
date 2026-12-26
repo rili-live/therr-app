@@ -1277,10 +1277,39 @@ const updateUserCoins = (req, res) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 };
 
-const blockUser = (req, res) => Store.users.findUser({ id: req.params.id })
-    .then((findResults) => {
-        const userId = req.headers['x-userid'];
+// The list lives on the caller's own row. The request body still carries the app's copy of it, which
+// is ignored: that copy can be out of date, and nothing in it is new to the server.
+const blockUser = (req, res) => {
+    const userId = req.headers['x-userid'];
 
+    return Store.users.findUser({ id: req.params.id }, ['id'])
+        .then((findResults) => {
+            if (!findResults.length) {
+                return handleHttpError({
+                    res,
+                    message: 'User not found',
+                    statusCode: 404,
+                });
+            }
+
+            // The id as stored: the filters compare text, and the one in the path may be in capitals.
+            const blockedUserId = findResults[0].id;
+            if (blockedUserId === userId) {
+                return handleHttpError({
+                    res,
+                    message: 'You cannot block yourself',
+                    statusCode: 400,
+                });
+            }
+
+            return Store.users.addBlockedUser(userId, blockedUserId)
+                .then((rows) => res.status(200).send({ blockedUsers: rows[0].blockedUsers }));
+        })
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+};
+
+const reportUser = (req, res) => Store.users.findUser({ id: req.params.id }, ['id'])
+    .then((findResults) => {
         if (!findResults.length) {
             return handleHttpError({
                 res,
@@ -1289,44 +1318,10 @@ const blockUser = (req, res) => Store.users.findUser({ id: req.params.id })
             });
         }
 
-        return Store.users
-            .updateUser({
-                // TODO: Should this included the existing blocked users? (verify this update works)
-                // remove duplicates using Set()
-                blockedUsers: [...new Set([...findResults[0].blockedUsers, ...(req.body.blockedUsers || []), req.params.id])],
-            }, {
-                id: userId,
-            }).then((response) => res.status(200).send({ blockedUsers: response[0].blockedUsers }));
-    }).catch((e) => handleHttpError({
-        res,
-        message: e.message,
-        statusCode: 400,
-    }));
-
-const reportUser = (req, res) => Store.users.findUser({ id: req.params.id })
-    .then((findResults) => {
-        const userId = req.headers['x-userid'];
-
-        if (!findResults.length) {
-            return handleHttpError({
-                res,
-                message: 'User not found',
-                statusCode: 404,
-            });
-        }
-
-        return Store.users
-            .updateUser({
-                // remove duplicates using Set()
-                wasReportedBy: [...new Set([...findResults[0].wasReportedBy, userId])],
-            }, {
-                id: req.params.id,
-            }).then(() => res.status(200).send());
-    }).catch((e) => handleHttpError({
-        res,
-        message: e.message,
-        statusCode: 400,
-    }));
+        return Store.users.addReporter(findResults[0].id, req.headers['x-userid'])
+            .then(() => res.status(200).send());
+    })
+    .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 
 // UPDATE PASSWORD
 const updateUserPassword = (req, res) => Store.users.findUser({ id: req.headers['x-userid'] })

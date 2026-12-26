@@ -10,7 +10,7 @@ import {
     redactUserCreds,
 } from '../../src/handlers/helpers/user';
 import {
-    createUser, getMe, updateUser, updateUserCoins,
+    blockUser, createUser, getMe, reportUser, updateUser, updateUserCoins,
 } from '../../src/handlers/users';
 // Aliased: two existing tests below declare a local `UsersStore` via require().
 import UsersStoreClass from '../../src/store/UsersStore';
@@ -964,6 +964,49 @@ describe('Users Handler', () => {
                 expect(res.statusCode).to.equal(400);
                 expect(updateStub.called).to.equal(false);
             });
+        });
+    });
+
+    describe('blockUser', () => {
+        const block = async (id: string, body: any = {}) => {
+            const res = makeRes();
+            await (blockUser as any)({ headers: { 'x-userid': 'me' }, params: { id }, body }, res);
+            return res;
+        };
+
+        it('adds the person to the caller\'s own list, not to a copy of the blocked person\'s', async () => {
+            sinon.stub(Store.users, 'findUser').resolves([{ id: 'sam', blockedUsers: ['me', 'someone-sam-blocked'] }]);
+            const addBlockedUser = sinon.stub(Store.users, 'addBlockedUser').resolves([{ blockedUsers: ['earlier', 'sam'] }]);
+
+            // The app sends the list it has stored, which can be out of date.
+            const res = await block('SAM', { blockedUsers: ['stale'] });
+
+            expect(addBlockedUser.args).to.deep.equal([['me', 'sam']]);
+            expect(res.statusCode).to.equal(200);
+            expect(res.body).to.deep.equal({ blockedUsers: ['earlier', 'sam'] });
+        });
+
+        it('refuses an unknown person, and yourself', async () => {
+            const findUser = sinon.stub(Store.users, 'findUser').resolves([]);
+            const addBlockedUser = sinon.stub(Store.users, 'addBlockedUser');
+
+            expect((await block('nobody')).statusCode).to.equal(404);
+            findUser.resolves([{ id: 'me' }]);
+            expect((await block('me')).statusCode).to.equal(400);
+            expect(addBlockedUser.called).to.equal(false);
+        });
+    });
+
+    describe('reportUser', () => {
+        it('records the reporter on the reported person\'s row', async () => {
+            sinon.stub(Store.users, 'findUser').resolves([{ id: 'sam' }]);
+            const addReporter = sinon.stub(Store.users, 'addReporter').resolves([{ wasReportedBy: ['me'] }]);
+            const res = makeRes();
+
+            await (reportUser as any)({ headers: { 'x-userid': 'me' }, params: { id: 'SAM' }, body: {} }, res);
+
+            expect(addReporter.args).to.deep.equal([['sam', 'me']]);
+            expect(res.statusCode).to.equal(200);
         });
     });
 
