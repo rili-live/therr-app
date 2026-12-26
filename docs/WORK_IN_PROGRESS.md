@@ -106,6 +106,11 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) After users-service deploys: with two throwaway production accounts, create a pact, accept it and check in on both. Delete the account that created the pact. The other account still shows the habit, its check-in and its streak, and the pact has no error when opened. Check that the migration `20261225000001_habits.handedOverAt` ran: until it does, the referral progress screen fails.
 
+## Leaving a pact or challenge that passed to you (added 2026-12-25, #3730)
+
+- [ ] (2026-12-25) After users-service and push-notifications-service deploy: with three throwaway accounts, A starts a pact and a challenge on the same habit and B, then C, join both. Delete A. B gets "You host this pact now" and "You host this challenge now", and C gets "Your pact has a new host". B abandons the pact: it goes on, and C reads "Your pact partner left".
+- [ ] (2026-12-25) **On a device or simulator, before approving a Friends with Habits release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. Continue with B and C above: (a) B opens the challenge and sees "Leave challenge" above "End challenge", both readable without running into each other or the tab bar, in the light and dark themes and with large text; (b) Leave asks "Leave this challenge?" and returns to the previous screen, and C now sees "End challenge" only; (c) someone who started a challenge still sees only "End challenge".
+
 ## Feeds for Google Play's test devices (added 2026-12-25)
 
 - [ ] (2026-12-25) After the api-gateway deploy and the next Play upload of either app: in Honeycomb (`therr-api-gateway`), count status 400 on `/v1/reactions-service` where `validation.parameters` = `x-userid`. It should be 0. It was 179 in the last hours of 2026-12-24, nearly all from Google Play's test devices.
