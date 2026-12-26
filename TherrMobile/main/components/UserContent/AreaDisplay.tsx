@@ -793,7 +793,7 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
                     style={themeViewArea.styles.areaMessage}
                     text={area.message}
                     linkStyle={theme.styles.link}
-                    onMentionPress={!isSpace ? (username) => handleMentionPress(username, goToViewUser) : undefined}
+                    onMentionPress={!isSpace ? (username) => handleMentionPress(username, goToViewUser, this.props.translate) : undefined}
                     numberOfLines={isExpanded ? undefined : 3}
                 />
                 {

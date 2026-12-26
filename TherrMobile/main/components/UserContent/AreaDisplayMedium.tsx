@@ -250,6 +250,7 @@ export const AreaDisplayContent = ({
     theme,
     themeForms,
     themeViewArea,
+    translate,
 }: IAreaDisplayContentProps) => {
     // const [mediaWidth, setMediaWidth] = useState<number>(viewportWidth / 4);
     const [mediaWidth] = useState<number>(viewportWidth / 4);
@@ -339,7 +340,7 @@ export const AreaDisplayContent = ({
                     style={themeViewArea.styles.areaMessage}
                     text={area.message}
                     linkStyle={theme.styles.link}
-                    onMentionPress={goToViewUser ? (username) => handleMentionPress(username, goToViewUser) : undefined}
+                    onMentionPress={goToViewUser ? (username) => handleMentionPress(username, goToViewUser, translate) : undefined}
                     numberOfLines={3}
                 />
                 <View>
