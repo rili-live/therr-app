@@ -144,7 +144,9 @@ describe('Integration Tests - mention suggestions (#3757)', () => {
         const nullLists = await createUser('nulllists', { blockedUsers: null });
         await Promise.all([blocked, blocker, deleted, unnamed, dashed, dotted, nullLists].map((id) => connect(viewerId, id)));
 
-        expect((await ask({ context: 'post' })).names).to.deep.equal(['nulllists']);
+        // Nothing is typed yet, so strangers already in the database can fill up the list. Only ours count.
+        const { body } = await ask({ context: 'post' });
+        expect(body.suggestions.map(({ id }: any) => id).filter((id: string) => userIds.includes(id))).to.deep.equal([nullLists]);
     });
 
     it('stays inside the app, and hides test accounts and unverified strangers', async () => {

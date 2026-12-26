@@ -1,0 +1,8 @@
+Novedades de esta actualización:
+• Escribe @ para etiquetar a alguien y recibe un aviso cuando te etiqueten
+• Si una publicación, respuesta o foto no se envía, la app te avisa y conserva tu texto
+• Al tocar una notificación se abre el chat o la publicación correcta
+• Los chats de grupo siguen en vivo tras perder la conexión
+• Los formularios ya no se quedan cargando
+
+¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.

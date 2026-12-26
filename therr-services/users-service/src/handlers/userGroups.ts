@@ -525,7 +525,8 @@ const notifyGroupMembers = (req, res) => {
                 const mentionPushIds = new Set(taggedMembers
                     .filter((member) => member.settingsPushMentions !== false)
                     .map((member) => member.id));
-                const groupTitle = groupName || groupResponse.data?.title;
+                // The stored title first: `groupName` is whatever the sender's client called the room
+                const groupTitle = groupResponse.data?.title || groupName;
                 let senderName: string | undefined;
                 if (taggedMembers.length) {
                     // The socket's token can hold an old username, and its requests carry none. A missing name is
@@ -534,7 +535,7 @@ const notifyGroupMembers = (req, res) => {
                     senderName = sender?.userName || undefined;
                     await notifyTaggedGroupMembers({
                         groupId,
-                        groupName: groupResponse.data?.title || groupName,
+                        groupName: groupTitle,
                         members: taggedMembers,
                         fromUserName: senderName,
                         headers: req.headers,

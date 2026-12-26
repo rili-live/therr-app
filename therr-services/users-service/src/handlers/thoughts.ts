@@ -418,6 +418,17 @@ const createThought = async (req, res) => {
                         });
                     }
                 }
+            }).catch((err) => {
+                // Always catch: an unhandled rejection exits the process (see index.ts)
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Error while loading the author to notify people about a new thought'],
+                    traceArgs: {
+                        'error.message': err?.message,
+                        'thought.id': thought.id,
+                    },
+                });
             });
 
             return internalRestRequest({

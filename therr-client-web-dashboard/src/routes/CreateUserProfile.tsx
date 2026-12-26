@@ -319,6 +319,7 @@ export class CreateUserProfileComponent extends React.Component<ICreateUserProfi
             alertTitle,
             alertMessage,
             isPhoneNumberValid,
+            isSubmitting,
             isVerifyingPhone,
             userName,
             firstName,
@@ -349,6 +350,7 @@ export class CreateUserProfileComponent extends React.Component<ICreateUserProfi
                                             onPhoneInputChange={this.onPhoneInputChange}
                                             onInputChange={this.onInputChange}
                                             isPhoneNumberValid={isPhoneNumberValid}
+                                            isSubmitting={isSubmitting}
                                             translate={this.translate}
                                             onSubmit={this.onSubmitVerifyPhone}
                                             user={user}

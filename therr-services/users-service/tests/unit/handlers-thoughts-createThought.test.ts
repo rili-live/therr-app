@@ -135,6 +135,26 @@ describe('handlers/thoughts createThought (replying to a thought you cannot see)
         expect(hasUserReactedStub.called).to.equal(false);
     });
 
+    it('still saves the thought, with no unhandled rejection, when the author cannot be loaded afterwards', async () => {
+        (Store.users.getUserById as sinon.SinonStub).rejects(new Error('timeout exceeded when trying to connect'));
+        const unhandled = sinon.stub();
+        // Mocha listens too and would end the run, so its listeners are set aside for this test
+        const listeners = process.listeners('unhandledRejection');
+        process.removeAllListeners('unhandledRejection');
+        process.on('unhandledRejection', unhandled);
+
+        try {
+            const statusCode = await postReply({ message: 'a new post' });
+            await new Promise((resolve) => { setTimeout(resolve, 10); });
+
+            expect(statusCode).to.equal(201);
+            expect(unhandled.called).to.equal(false);
+        } finally {
+            process.removeAllListeners('unhandledRejection');
+            listeners.forEach((listener) => process.on('unhandledRejection', listener));
+        }
+    });
+
     it('credits the reply to the author of the parent thought, not to the replier', async () => {
         withParent({
             id: PARENT_ID,

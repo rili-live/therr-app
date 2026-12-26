@@ -1238,6 +1238,9 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
         }
     }
 
+    // The copy opens with this name, and someone who signed in with Google or Apple may not have a username
+    const leaverName = userName || await resolveUserDisplayName(userId);
+
     if (!userIsCreator && (pact.partnerUserId !== userId || hasOtherPartners)) {
         try {
             await Store.pactMembers.leave(id, userId);
@@ -1248,7 +1251,7 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
 
         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
             authorization,
-            fromUser: { id: userId, userName },
+            fromUser: { id: userId, userName: leaverName },
             locale,
             toUserId: pact.creatorUserId,
             type: PushNotifications.Types.pactDeclined,
@@ -1292,7 +1295,7 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
             recipientIds.forEach((toUserId) => {
                 sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                     authorization,
-                    fromUser: { id: userId, userName },
+                    fromUser: { id: userId, userName: leaverName },
                     locale,
                     toUserId,
                     type: PushNotifications.Types.pactDeclined, // Reuse declined type for abandoned

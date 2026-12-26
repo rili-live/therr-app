@@ -164,6 +164,19 @@ describe('abandonPact', () => {
         });
     });
 
+    it('names someone without a username by their first name in both pushes', async () => {
+        (Store.users.findUser as sinon.SinonStub).resolves([{ userName: null, firstName: 'Sam' }]);
+        stubPact({ partnerUserId: null });
+        getByPactId.resolves([CREATOR, PARTNER, GROUP_MEMBER].map((id) => ({ userId: id, role: 'partner', status: 'active' })));
+        const push = sinon.stub(sendEmailAndOrPushModule, 'default').resolves({} as any);
+
+        await callHandler(GROUP_MEMBER); // leaves
+        await callHandler(CREATOR); // ends it for the others
+
+        expect(push.args.map(([, , { toUserId, fromUser }]) => [toUserId, fromUser?.userName]))
+            .to.deep.equal([[CREATOR, 'Sam'], [PARTNER, 'Sam'], [GROUP_MEMBER, 'Sam']]);
+    });
+
     it('still refuses someone with no active membership', async () => {
         stubPact({ partnerUserId: null });
         getByPactId.resolves([{
