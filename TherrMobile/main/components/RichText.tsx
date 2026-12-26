@@ -11,6 +11,8 @@ interface IRichTextProps {
     linkStyle?: any;
     style?: any;
     onMentionPress?: (username: string) => void;
+    /** Pass what the surrounding Pressable does: a tag or link takes the touch, so its own long-press never fires. */
+    onLongPress?: () => void;
     numberOfLines?: number;
     selectable?: boolean;
 }
@@ -46,6 +48,7 @@ const RichText: React.FC<IRichTextProps> = ({
     linkStyle,
     style,
     onMentionPress,
+    onLongPress,
     numberOfLines,
     selectable,
 }) => {
@@ -64,6 +67,7 @@ const RichText: React.FC<IRichTextProps> = ({
                 text={text}
                 linkStyle={linkStyle}
                 phone="sms"
+                onLongPress={onLongPress ? () => onLongPress() : undefined}
                 numberOfLines={numberOfLines}
                 selectable={selectable}
             />
@@ -79,6 +83,7 @@ const RichText: React.FC<IRichTextProps> = ({
                             key={index}
                             style={onMentionPress ? linkStyle : undefined}
                             onPress={onMentionPress ? () => onMentionPress(part.value) : undefined}
+                            onLongPress={onLongPress}
                         >
                             @{part.value}
                         </Text>
@@ -91,6 +96,7 @@ const RichText: React.FC<IRichTextProps> = ({
                         text={part.value}
                         linkStyle={linkStyle}
                         phone="sms"
+                        onLongPress={onLongPress ? () => onLongPress() : undefined}
                         selectable={selectable}
                     />
                 );
