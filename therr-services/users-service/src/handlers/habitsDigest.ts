@@ -21,10 +21,10 @@ import {
     describeWeekProgress,
     getCadence,
     getRequiredFrom,
-    getStreakJudgedFrom,
+    getWarnableFrom,
     isCheckinPressing,
     isInShortFirstWeek,
-    isInUnjudgedFirstWeek,
+    isStreakSafeOn,
     isRequiredOn,
     IWeekProgress,
 } from '../utilities/habitCadence';
@@ -1316,12 +1316,19 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                             )
                             : 0;
                         const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
-                        const judgedFrom = getStreakJudgedFrom(
+                        // A pause only changes the answer for a weekly quota, so only that cadence
+                        // pays for the read. A failed one leaves the warning as it would be without a pause.
+                        const lastPause = streak && pactCadence.kind === 'weeklyQuota'
+                            // eslint-disable-next-line no-await-in-loop
+                            ? await Store.habitPauses.getLastClosed(member.userId, pact.habitGoalId).catch(() => undefined)
+                            : undefined;
+                        const warnableFrom = getWarnableFrom(
                             pactCadence,
                             cadenceEffectiveFrom,
                             storedStreak?.currentStreakStartDate
                                 ? normalizeDateString(storedStreak.currentStreakStartDate)
                                 : null,
+                            lastPause?.resumedOn,
                         );
                         if (streak) {
                             // Claimed either way — queued, tapered, muted or
@@ -1349,9 +1356,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                     habitName,
                                     streakCount: streak.currentStreak,
                                     ...toNudgeWeekProgress(
-                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, judgedFrom),
+                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, warnableFrom),
                                     ),
-                                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(pactCadence, today, judgedFrom),
+                                    isStreakSafeToday: isStreakSafeOn(pactCadence, today, warnableFrom),
                                     // Selects the body that names the safety
                                     // net. Telling someone their streak is on
                                     // the line while silently holding a freeze
@@ -1564,7 +1571,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 nudgedPairs.add(key);
 
                 const cadence = getCadence(habit);
-                const judgedFrom = getStreakJudgedFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate);
+                const warnableFrom = getWarnableFrom(
+                    cadence,
+                    habit.cadenceEffectiveFrom,
+                    habit.currentStreakStartDate,
+                    habit.lastResumedOn,
+                );
                 // Recorded into the same accumulator the pact loop feeds. A solo
                 // habit with a live streak still gets the loss-aversion framing
                 // and one without still gets the reminder framing — that choice
@@ -1611,9 +1623,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                         cadence,
                         today,
                         Number(habit.completionsEarlierThisWeek) || 0,
-                        judgedFrom,
+                        warnableFrom,
                     )),
-                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(cadence, today, judgedFrom),
+                    isStreakSafeToday: isStreakSafeOn(cadence, today, warnableFrom),
                 });
             } catch (err: any) {
                 counters.errors += 1;

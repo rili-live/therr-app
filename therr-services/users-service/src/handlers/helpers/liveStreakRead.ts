@@ -16,7 +16,8 @@ import { loadExcusedDatesForHabit } from './habitPause';
  *
  * Reads only what a lapsed streak needs: the goals' cadence in one query, and — only for a streak
  * that has a gap to judge — that habit's pauses and, for a weekly quota, the last completion's
- * week and the day the habit was started. An ordinary streak checked in yesterday or today costs one goals read for the batch.
+ * week and the day the habit was started. An ordinary streak checked in yesterday or today costs one goals read for the batch. A
+ * weekly quota whose week closes tonight unmet also reads its pauses.
  *
  * Fails open to the stored values: a read error never makes a streak look broken.
  */
@@ -122,6 +123,15 @@ export const loadLiveStreaks = async <T extends IStreakLike>(
                     excusedDates,
                     completedDates,
                 });
+            } else if (base.cadence.kind === 'weeklyQuota' && live.risk !== 'safe') {
+                // Nothing missed yet, but the week closes tonight unmet. A paused day in it means it
+                // won't be judged (#3799). Only the warning changes, never the count, and a failed
+                // read keeps the warning.
+                const pausedDays = await loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, getWeekStart(today), today)
+                    .catch(() => new Set<string>());
+                if (pausedDays.size) {
+                    live = { ...live, risk: 'safe' };
+                }
             }
             result.set(streak, live);
         } catch {

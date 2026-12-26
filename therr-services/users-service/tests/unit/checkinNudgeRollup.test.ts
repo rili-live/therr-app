@@ -41,7 +41,7 @@ describe('check-in nudge roll-up', () => {
             habitGoalId: 'g1',
             habitName: 'Reading',
             streakCount: 2,
-            isStreakSafeThisWeek: true,
+            isStreakSafeToday: true,
             isRequiredToday: true,
             weekDone: 1,
             weekTarget: 5,
@@ -49,7 +49,7 @@ describe('check-in nudge roll-up', () => {
         });
         // Another habit's streak is still named.
         acc.add(USER_B, {
-            habitGoalId: 'g1', habitName: 'Reading', streakCount: 9, isStreakSafeThisWeek: true,
+            habitGoalId: 'g1', habitName: 'Reading', streakCount: 9, isStreakSafeToday: true,
         });
         acc.add(USER_B, {
             habitGoalId: 'g2', habitName: 'Gym', streakCount: 3, isRequiredToday: true,

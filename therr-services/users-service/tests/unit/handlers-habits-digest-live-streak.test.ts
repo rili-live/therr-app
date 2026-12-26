@@ -108,6 +108,27 @@ describe('Habits digest — the streak it cites is the live one (#3285)', () => 
         expect(calls.map((call) => call.type)).to.deep.equal(['daily-habit-reminder']);
     });
 
+    it('names no streak in a week with a paused day, or on the day a habit became daily (#3799)', async () => {
+        // Friday 17 July, back from a pause on Wednesday, 5x per week.
+        clock.setSystemTime(new Date('2026-07-17T14:00:00.000Z'));
+        const old = { currentStreakStartDate: '2026-06-01', completionsEarlierThisWeek: 1 };
+        const weekly = {
+            ...old, frequencyType: 'weekly', frequencyCount: 5, lastCompletedDate: '2026-07-15',
+        };
+        const typesFor = async (row: Record<string, any>) => {
+            sinon.restore();
+            clock = sinon.useFakeTimers({ now: new Date('2026-07-17T14:00:00.000Z').getTime(), toFake: ['Date'] });
+            return (await run([habitRow(row)])).map((call) => call.type);
+        };
+
+        expect(await typesFor({ ...weekly, lastResumedOn: '2026-07-15' })).to.deep.equal(['daily-habit-reminder']);
+        expect(await typesFor({ ...weekly, lastResumedOn: '2026-07-13' })).to.include('streak-at-risk');
+
+        const daily = { ...old, lastCompletedDate: '2026-07-16' };
+        expect(await typesFor({ ...daily, cadenceEffectiveFrom: '2026-07-17' })).to.deep.equal(['daily-habit-reminder']);
+        expect(await typesFor({ ...daily, cadenceEffectiveFrom: '2026-07-16' })).to.include('streak-at-risk');
+    });
+
     it('names no streak in the week the cadence changed (#3797)', async () => {
         // Friday 17 July. The streak is old; the habit became 5x per week on Wednesday.
         clock.setSystemTime(new Date('2026-07-17T14:00:00.000Z'));

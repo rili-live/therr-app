@@ -204,6 +204,8 @@ export interface IUserHabitReminderRow extends IUserHabitNotificationPreferences
     completedToday: boolean;
     /** Completed check-ins for this habit earlier in the current week, excluding today. */
     completionsEarlierThisWeek: number;
+    /** The day this habit's most recent finished pause ended. A week with a paused day is not judged. */
+    lastResumedOn?: string | null;
     activePactId: string | null;
 }
 
@@ -695,6 +697,13 @@ export default class UserHabitsStore {
                         AND c2."scheduledDate" < ?::date
                         AND c2."status" = 'completed'
                 ) AS "completionsEarlierThisWeek",
+                (
+                    SELECT MAX(hp2."resumedOn")::text
+                    FROM ${HABIT_PAUSES_TABLE_NAME} hp2
+                    WHERE hp2."userId" = uh."userId"
+                        AND hp2."habitGoalId" = uh."habitGoalId"
+                        AND hp2."resumedOn" IS NOT NULL
+                ) AS "lastResumedOn",
                 (
                     SELECT p."id"
                     FROM ${PACT_MEMBERS_TABLE_NAME} pm
