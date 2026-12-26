@@ -5,6 +5,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import { SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION } from 'therr-js-utilities/constants';
 import { IInternalConfig } from 'therr-js-utilities/internal-rest-request';
 import redisSessions from '../store/redisSessions';
+import tokenRevocation from '../store/tokenRevocation';
 import notifyConnections from '../utilities/notify-connections';
 import { COMMON_DATE_FORMAT, UserStatus } from '../constants';
 
@@ -147,8 +148,50 @@ export const isLogoutFromEarlierSession = (data: Partial<ILoginData> | undefined
 };
 
 /**
+ * The person's session when it is on another socket: they signed in on a second device, or in our
+ * other app, and that one registered last. `isOnline` is false when that socket has closed, or its
+ * token was revoked ("log out of all devices") and the sweep is about to close it.
+ *
+ * An expired session is on no socket, so another device that is still connected is not found.
+ *
+ * Never rejects. When Redis or another pod can't answer, the logout is announced, as for a single device.
+ */
+const findSessionOnAnotherSocket = async (socket: socketio.Socket, userId: string): Promise<{ socketId: string; isOnline: boolean } | null> => {
+    try {
+        const session = await redisSessions.getUserById(userId);
+        if (!session?.socketId || session.socketId === socket.id) {
+            return null;
+        }
+
+        const [otherSocket] = await socket.nsp.in(session.socketId).fetchSockets();
+
+        return {
+            socketId: session.socketId,
+            isOnline: !!otherSocket && !(await tokenRevocation.isRevoked(otherSocket.data?.decodedToken)),
+        };
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'REDIS_SESSION_ERROR',
+            messages: err?.toString(),
+            traceArgs: {
+                'error.message': err?.message,
+                'socket.id': socket.id,
+                'user.id': userId,
+                source: 'auth.findSessionOnAnotherSocket',
+            },
+        });
+
+        return null;
+    }
+};
+
+/**
  * Closes this socket's own session. The user's connections are told only when the token says who
- * the user is; a payload id is never trusted to announce someone else as logged out.
+ * the user is; a payload id is never trusted to announce someone else as logged out. They are not
+ * told when the user is still online on another device, whose session stays (#3812). A session left on
+ * a closed or signed-out device ends here too, unless its `userSockets` entry expired first; then it
+ * runs out by itself.
  *
  * The token may be revoked (a per-device logout revokes it over HTTP first) but must be genuine.
  *
@@ -174,24 +217,35 @@ const logout = (internalConfig: IInternalConfig, {
     // TODO: RFRONT-25 - localize dates
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT);
     const promises: any[] = [];
+    const socketIdsToRemove = [socket.id];
     const user = decodedAuthenticationToken?.id ? getSessionUser(data, decodedAuthenticationToken) : undefined;
 
     if (user) {
-        const promise = notifyConnections(
-            internalConfig,
-            socket,
-            user,
-            SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT,
-            false,
-            decodedAuthenticationToken,
-        );
+        const promise = findSessionOnAnotherSocket(socket, user.id).then((otherSession) => {
+            if (otherSession?.isOnline) {
+                return undefined;
+            }
+
+            if (otherSession) {
+                socketIdsToRemove.push(otherSession.socketId);
+            }
+
+            return notifyConnections(
+                internalConfig,
+                socket,
+                user,
+                SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT,
+                false,
+                decodedAuthenticationToken,
+            );
+        });
 
         promises.push(promise);
     }
 
     if (socket.handshake && (socket.handshake.headers as any) && (socket.handshake.headers as any).host) {
         Promise.all(promises).then(() => {
-            redisSessions.remove(socket.id).catch((err: any) => {
+            Promise.all(socketIdsToRemove.map((socketId) => redisSessions.remove(socketId))).catch((err: any) => {
                 logSpan({
                     level: 'info',
                     messageOrigin: 'REDIS_SESSION_ERROR',
