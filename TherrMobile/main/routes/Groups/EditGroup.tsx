@@ -306,7 +306,7 @@ class EditChat extends React.Component<IEditChatProps, IEditChatState> {
                         showToast.error({
                             text1: this.translate('alertTitles.backendErrorMessage'),
                             text2: error?.errorCode === ErrorCodes.DUPLICATE_POST
-                                ? this.translate('alertTitles.duplicatePost')
+                                ? this.translate('alertMessages.duplicatePost')
                                 : (getApiErrorDetail(error) || this.translate('forms.editGroup.backendErrorMessage')),
                         });
                     })

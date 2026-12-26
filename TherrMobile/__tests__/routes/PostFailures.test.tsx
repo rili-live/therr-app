@@ -27,8 +27,10 @@ jest.mock('../../main/utilities/pickImage', () => ({ __esModule: true, default: 
 jest.mock('../../main/utilities/toasts', () => ({ showToast: { error: jest.fn(), success: jest.fn(), warn: jest.fn() } }));
 
 import RNFB from 'react-native-blob-util';
+import { ErrorCodes } from 'therr-js-utilities/constants';
 import { MapsService } from 'therr-react/services';
 import { showToast } from '../../main/utilities/toasts';
+import translator from '../../main/utilities/translator';
 import { EditMoment } from '../../main/routes/EditMoment';
 import { EditThought } from '../../main/routes/EditThought';
 import { EditEvent } from '../../main/routes/Events/EditEvent';
@@ -203,6 +205,21 @@ describe('a group the server did not accept', () => {
 
         expect(showToast.error).toHaveBeenCalledTimes(1);
         expect(form.isFormDisabled()).toBe(false);
+    });
+
+    it.each([
+        ['en-us', 'Duplicate post'],
+        ['es', 'Publicación duplicada'],
+        ['fr-ca', 'Publication en double'],
+    ])('says in words that the group already exists (%s)', async (locale, text) => {
+        // Reachable by pressing Create again after an answer that got lost
+        const send = jest.fn(() => Promise.reject({ statusCode: 400, errorCode: ErrorCodes.DUPLICATE_POST }));
+        const { form } = buildForm((EditGroup as any).WrappedComponent, send, {}, { title: 'Book club', description: 'Thursdays' });
+        form.translate = (key: string, params?: any) => translator(locale, key, params);
+        form.onSubmit({});
+        await settle();
+
+        expect((showToast.error as any).mock.calls[0][0].text2).toBe(text);
     });
 });
 
