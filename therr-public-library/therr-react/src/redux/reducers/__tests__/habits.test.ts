@@ -171,6 +171,18 @@ describe('habits reducer', () => {
         expect(result.pacts[0].id).toBe('p1');
     });
 
+    it('does not list a created pact twice when the same request was sent again (#3773)', () => {
+        const fetched = reducer(initialState, {
+            type: HabitsActionTypes.GET_USER_PACTS,
+            data: [{ id: 'p2', status: 'active' }, { id: 'p1', status: 'pending' }],
+        });
+        const result = reducer(fetched, {
+            type: HabitsActionTypes.CREATE_PACT,
+            data: { id: 'p1', status: 'pending' },
+        });
+        expect(result.pacts.map((p: any) => p.id)).toEqual(['p1', 'p2']);
+    });
+
     // RENEW_PACT, not CREATE_PACT. A renewal is a new pact on the same habit goal, so
     // prepending it and leaving the cycle it continued in place is what made a re-commit
     // look like the app had duplicated the pact — with the old cycle still offering its
