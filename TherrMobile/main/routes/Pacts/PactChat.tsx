@@ -30,10 +30,12 @@ import { bottomSafeAreaInset } from '../../styles/navigation/buttonMenu';
 import translator from '../../utilities/translator';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import { logAppEvent } from '../../utilities/analyticsEvents';
+import handleMentionPress from '../../utilities/handleMentionPress';
 import remountOnParamChange from '../../utilities/remountOnParamChange';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import BaseInput from '../../components/Input';
 import { Button } from '../../components/BaseButton';
+import RichText from '../../components/RichText';
 import TherrIcon from '../../components/TherrIcon';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import PactChatProofPhoto from '../../components/Habits/PactChatProofPhoto';
@@ -104,6 +106,28 @@ const KeyboardInsetView = ({ children, style }: { children: React.ReactNode; sty
     const paddingBottom = Math.max(keyboardHeight - bottomSafeAreaInset, 0);
     return <View style={[style, { paddingBottom }]}>{children}</View>;
 };
+
+interface IChatTextProps {
+    itemId: string;
+    text: string;
+    style: any;
+    linkStyle: any;
+    onMentionPress: (userName: string) => void;
+    onToggleSelected: (itemId: string) => void;
+}
+
+/** A message or note with its tags and links. Memoized: typing re-renders the list, and there is no need to look for links again. */
+const ChatText = React.memo(({
+    itemId, text, style, linkStyle, onMentionPress, onToggleSelected,
+}: IChatTextProps) => (
+    <RichText
+        text={text}
+        style={style}
+        linkStyle={linkStyle}
+        onMentionPress={onMentionPress}
+        onLongPress={() => onToggleSelected(itemId)}
+    />
+));
 
 export const PactChat: React.FC<IPactChatProps> = ({
     user, habits, navigation, route,
@@ -394,6 +418,14 @@ export const PactChat: React.FC<IPactChatProps> = ({
         navigation.navigate('ViewUser', { userInView: { id: userId } });
     }, [navigation]);
 
+    const onMentionPress = useCallback((userName: string) => {
+        handleMentionPress(userName, goToProfile, translate);
+    }, [goToProfile, translate]);
+
+    const onToggleSelected = useCallback((itemId: string) => {
+        setSelectedItemId((current) => (current === itemId ? null : itemId));
+    }, []);
+
     const renderReactions = (item: IChatListItem, alignStyle: any) => {
         const summaries = summarizeReactions(item.reactions, viewerUserId);
         if (!summaries.length) return null;
@@ -465,7 +497,7 @@ export const PactChat: React.FC<IPactChatProps> = ({
         const authorName = isMine
             ? translate('pages.pactChat.you')
             : getAuthorName(users, item.userId, translate('pages.pactChat.partnerFallback'));
-        const toggleSelected = () => setSelectedItemId((current) => (current === item.id ? null : item.id));
+        const toggleSelected = () => onToggleSelected(item.id);
 
         if (item.kind === 'checkin') {
             const habitLabel = [item.checkin?.habitGoalEmoji, item.checkin?.habitGoalName].filter(Boolean).join(' ');
@@ -489,7 +521,14 @@ export const PactChat: React.FC<IPactChatProps> = ({
                             />
                         )}
                         {!!item.checkin?.notes && (
-                            <Text style={chatStyles.checkinNotes}>{item.checkin.notes}</Text>
+                            <ChatText
+                                itemId={item.id}
+                                style={chatStyles.checkinNotes}
+                                text={item.checkin.notes}
+                                linkStyle={chatStyles.textLink}
+                                onMentionPress={onMentionPress}
+                                onToggleSelected={onToggleSelected}
+                            />
                         )}
                         <Text style={chatStyles.checkinMeta}>
                             {item.checkin?.hasProof && !shownProofPhotos[item.id] ? `${translate('pages.pactChat.withPhoto')} · ` : ''}
@@ -522,7 +561,14 @@ export const PactChat: React.FC<IPactChatProps> = ({
                         pending?.sendState === 'sending' && chatStyles.pendingBubble,
                     ]}
                 >
-                    <Text style={isMine ? messageStyles.messageTextRight : messageStyles.messageTextLeft}>{item.text}</Text>
+                    <ChatText
+                        itemId={item.id}
+                        style={isMine ? messageStyles.messageTextRight : messageStyles.messageTextLeft}
+                        text={item.text || ''}
+                        linkStyle={chatStyles.textLink}
+                        onMentionPress={onMentionPress}
+                        onToggleSelected={onToggleSelected}
+                    />
                     <Text style={isMine ? messageStyles.messageDateRight : messageStyles.messageDateLeft}>
                         {formatChatTime(item.createdAt, locale)}
                     </Text>

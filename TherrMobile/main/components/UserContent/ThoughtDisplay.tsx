@@ -351,7 +351,7 @@ const ThreadPreview = ({
     topReply,
     translate,
 }) => {
-    const onMentionPress = (username: string) => handleMentionPress(username, goToViewUser);
+    const onMentionPress = (username: string) => handleMentionPress(username, goToViewUser, translate);
 
     return (
         <Pressable style={themeViewContent.styles.threadPreviewContainer} onPress={() => inspectThought(thought)}>
@@ -410,7 +410,7 @@ const RepostEmbed = ({
     repostOf,
     translate,
 }) => {
-    const onMentionPress = (username: string) => handleMentionPress(username, goToViewUser);
+    const onMentionPress = (username: string) => handleMentionPress(username, goToViewUser, translate);
     // Same reason as the message and the attached image: the embed's own right margin only
     // balances against the avatar column, which the expanded layout does not have.
     const containerStyle = isExpanded
@@ -486,7 +486,7 @@ const ThoughtContent = ({
     translate,
 }) => {
     const totalReplies = replyCount ?? thought.replyCount ?? thought.replies?.length;
-    const onMentionPress = (username: string) => handleMentionPress(username, goToViewUser);
+    const onMentionPress = (username: string) => handleMentionPress(username, goToViewUser, translate);
     // A post written in another Therr-family app (a Friends with Habits goal, say) reads as
     // a bare sentence here with nothing saying where it came from. See crossBrandPostLabel.
     const message = formatCrossBrandMessage({

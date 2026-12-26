@@ -64,6 +64,7 @@ const TextMessage = ({
     const onUserPress = () => goToUser(isYou() ? userDetails.id : connectionDetails.id);
     const canReact = !!onReact && isReactableMessage(message);
     const viewerUserId = userDetails?.id || '';
+    const onLongPress = canReact ? () => onLongPressMessage?.(message) : undefined;
     const summaries = canReact ? summarizeReactions(message.reactions, viewerUserId) : [];
     const myReaction = canReact ? getMyReaction(message.reactions, viewerUserId) : null;
 
@@ -71,14 +72,15 @@ const TextMessage = ({
         <>
             <Pressable
                 accessibilityHint={canReact ? translate('pages.directMessage.reactHint') : undefined}
-                onLongPress={canReact ? () => onLongPressMessage?.(message) : undefined}
+                onLongPress={onLongPress}
                 style={isLeft ? themeMessage.styles.messageContainerLeft : themeMessage.styles.messageContainerRight}
             >
                 <RichText
                     style={isLeft ? themeMessage.styles.messageTextLeft : themeMessage.styles.messageTextRight}
                     text={message.text}
                     linkStyle={theme.styles.link}
-                    onMentionPress={(username) => handleMentionPress(username, goToUser)}
+                    onMentionPress={(username) => handleMentionPress(username, goToUser, translate)}
+                    onLongPress={onLongPress}
                 />
                 <Text style={isLeft ? themeMessage.styles.messageDateLeft : themeMessage.styles.messageDateRight}>
                     {formatMessageTime(message.createdAtUnformatted, message.time, locale)}
