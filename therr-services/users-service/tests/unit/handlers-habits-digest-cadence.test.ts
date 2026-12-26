@@ -224,6 +224,26 @@ describe('Habits digest — cadence gates on the pact loop', () => {
         expect(counters.errors).to.equal(0);
     });
 
+    it('does not report a miss on the day the habit became daily, and does the day after (#3802)', async () => {
+        // Yesterday is Friday the 18th.
+        stubDigestReads({ frequencyType: 'daily', cadenceEffectiveFrom: '2026-09-18' }, []);
+        expect((await runDigest()).partnerMissedSent).to.equal(0);
+
+        (Store.habitGoals.getById as sinon.SinonStub)
+            .resolves({ name: 'Morning run', frequencyType: 'daily', cadenceEffectiveFrom: THURSDAY });
+        expect((await runDigest()).partnerMissedSent).to.equal(2);
+    });
+
+    it('does not report a miss in the week a weekly target changed, and does the week after (#3802)', async () => {
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4, cadenceEffectiveFrom: WEDNESDAY }, [MONDAY]);
+        expect((await runDigest()).partnerMissedSent).to.equal(0);
+
+        (Store.habitGoals.getById as sinon.SinonStub).resolves({
+            name: 'Morning run', frequencyType: 'weekly', frequencyCount: 4, cadenceEffectiveFrom: '2026-09-09',
+        });
+        expect((await runDigest()).partnerMissedSent).to.equal(2);
+    });
+
     it('still reports it when the joining week left enough days', async () => {
         // Four days for a target of four: skipping Friday did put the week out of reach.
         stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, [], `${THURSDAY}T12:00:00.000Z`);

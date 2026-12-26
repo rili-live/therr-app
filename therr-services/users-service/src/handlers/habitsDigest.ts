@@ -1408,11 +1408,18 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && !missIsNews) {
                         counters.retention.partnerMissedBackedOff += Math.max(0, members.length - 1);
                     }
+                    // Nor a day up to and including the one the habit's target changed (for a weekly
+                    // target, that whole week): the member's own streak doesn't count it (#3802).
                     // Nor a day of the week their current streak began in, when that was too short to
                     // meet the target: someone who broke a streak and started again on Friday.
-                    // Read last, so only a miss that is about to be reported costs the query.
+                    // Read last, so only a miss that is about to be reported costs the queries.
                     let missCostNothing = false;
-                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews) {
+                        // eslint-disable-next-line no-await-in-loop
+                        const cadenceEffectiveFrom = await getHabitCadenceEffectiveFrom(pact.habitGoalId);
+                        missCostNothing = isStreakSafeOn(pactCadence, yesterday, cadenceEffectiveFrom);
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing
                         && pactCadence.kind === 'weeklyQuota') {
                         // eslint-disable-next-line no-await-in-loop
                         const missedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
