@@ -94,6 +94,11 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             textAlign: 'center',
             marginTop: space.xs,
         },
+        // No color of its own: it takes the bubble's text color, which is readable on both bubbles in every theme.
+        textLink: {
+            fontWeight: '600',
+            textDecorationLine: 'underline',
+        },
         reactionRow: {
             flexDirection: 'row',
             flexWrap: 'wrap',
