@@ -211,6 +211,7 @@ append new items here rather than only printing them once.
 ## First week of a weekly habit (added 2026-12-25)
 
 - [ ] (2026-12-25) **Deploy users-service before Monday 2027-01-04.** January 1 is a Friday, so everyone who starts a "5x per week" habit that day has a three-day first week. Until the deploy, their check-in on January 4 spends a freeze or resets the streak even if they did all three days. To check: start a 5x per week habit late in a week, check in every day left, then check in on Monday. The streak goes on and no freeze is used.
+- [ ] (2026-12-26, #3736) In the same deploy, for the same date: a 5x per week pact created before January 1 and accepted on it, and a habit whose streak had ended, restored on it. To check: create such a pact early in a week and have the partner accept late in it, then check in every day left as the creator, and again on Monday. The streak goes on, no freeze is used, and no push that week says the streak is at risk.
 
 ## Undoing a check-in (added 2026-12-25, #3732)
 
