@@ -719,9 +719,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             }
 
             // Auto-continue (#3271, helpers/pactAutoContinue.ts): a pact whose members all checked
-            // in during its final week starts its next cycle with everyone still active, instead
-            // of ending and asking the partner to accept again. Anything that fails here falls
-            // through to the ordinary end below, which is what every run before this one did.
+            // in during its final week, and still track the habit, starts its next cycle with
+            // everyone still active, instead of ending and asking the partner to accept again.
+            // Anything that fails here falls through to the ordinary end below, which is what every run before this one did.
             let continuedPact: any = null;
             let continuingMembers: any[] = [];
             try {

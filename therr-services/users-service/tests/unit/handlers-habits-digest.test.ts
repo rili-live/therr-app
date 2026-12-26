@@ -525,6 +525,7 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
 
     let queue: ReturnType<typeof buildFakeQueue>;
     let completedCount: sinon.SinonStub;
+    let trackingRow: sinon.SinonStub;
     let createPact: sinon.SinonStub;
     let createMembers: sinon.SinonStub;
     let activatePact: sinon.SinonStub;
@@ -544,6 +545,7 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
             endDate: endDate.toISOString(),
         }] as any);
         completedCount = sinon.stub(Store.habitCheckins, 'getCompletedCountForPeriod').resolves(2);
+        trackingRow = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ status: 'active' } as any);
         createPact = sinon.stub(Store.pacts, 'create').resolves({ id: NEXT_PACT, durationDays: 30, renewalCycleNumber: 2 } as any);
         createMembers = sinon.stub(Store.pactMembers, 'createBulk').resolves([] as any);
         activatePact = sinon.stub(Store.pacts, 'activate')
@@ -597,6 +599,17 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
 
         expect(createPact.called).to.equal(false);
         expect(counters.pactsAutoContinued).to.equal(0);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('ends the pact, offering Renew to everyone, when a member archived the habit (#3742)', async () => {
+        trackingRow.callsFake((userId: string) => Promise.resolve({ status: userId === MEMBER_B ? 'archived' : 'active' }));
+
+        const counters = await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect(counters.pactsAutoContinued).to.equal(0);
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
         expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
     });
 

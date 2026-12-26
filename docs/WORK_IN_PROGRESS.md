@@ -167,6 +167,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) **On an Android device or emulator (and an iPhone if one is at hand), before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, but nobody has tapped through it. A photo upload now fails unless storage accepts it, so check that good ones still pass: (a) in Therr, post a moment with a photo as public, then one as private: both show their photo; (b) the same for an event, a space, a new group and a drop, and change your profile picture; (c) in Friends with Habits, add a photo to a check-in: it saves and the photo shows; (d) in airplane mode, save a group with a photo: "Image Upload Failed" shows and the button stops spinning; (e) on a slow connection, tap Next on a moment with a photo and pick a nearby space at once: Submit stays off until the draft is saved, then posts one moment; (f) reply to a thought while online: the reply shows once and the box is empty.
 
+## A pact ends for someone who archived the habit (added 2026-12-26, #3742)
+
+- [ ] (2026-12-26) After users-service deploys, the next time a pact ends whose member archived the habit in its last week: both members get "pact ended" with Renew, not "Cycle N started". Read-only check in production: `habits.pacts` has no row whose `"renewedFromPactId"` is that pact.
+
 ## Renewing a pact on an archived habit (added 2026-12-25, #3739)
 
 - [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, no pact is created: installed builds show a message about the limit, and builds with #3743 open the upgrade screen.
