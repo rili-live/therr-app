@@ -119,7 +119,7 @@
             "maxOrgs": "Max organizations reached",
             "misMatchUserIDs": "UserIds do not match",
             "uniqueUserName": "This username is already taken",
-            "userNameEndsWithPeriod": "A username can't end with a period"
+            "userNameMisplacedPeriod": "A username can't start or end with a period, or have two in a row"
         },
         "userAchievements": {
             "invalidAchievementClass": "Invalid achievement class. Nothing found in config.",

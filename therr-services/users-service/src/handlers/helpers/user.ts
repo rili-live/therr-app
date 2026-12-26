@@ -325,12 +325,15 @@ const getUserHelper = ({
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 
-// A username can't end in a period: "@sam." at the end of a sentence tags "sam", so nobody could tag "sam.".
-// Someone who already has such a name keeps it, because the apps send the username with every profile save.
+// Periods go only between other characters, one at a time, because a tag reads a username that way (`parseMentions`
+// in therr-js-utilities): "@sam." tags "sam", "@a..b" tags "a", and "@.sam" tags nobody. Someone who already has such a name
+// keeps it, because the apps send the username with every profile save.
+const UNTAGGABLE_PERIODS = /^\.|\.\.|\.$/;
+
 const isRefusedUserName = (userName?: string | null, currentUserName?: string | null): boolean => {
     const nextUserName = userName?.trim().toLowerCase() || '';
 
-    return nextUserName.endsWith('.') && nextUserName !== currentUserName?.toLowerCase();
+    return UNTAGGABLE_PERIODS.test(nextUserName) && nextUserName !== currentUserName?.toLowerCase();
 };
 
 // Access-level transitions for profile/settings saves.

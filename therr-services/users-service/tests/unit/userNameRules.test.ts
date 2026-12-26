@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
+import { getMentionedUserNames } from 'therr-js-utilities/mentions';
 import Store from '../../src/store';
 import { createUser, getUserByUserName, updateUser } from '../../src/handlers/users';
 import { isRefusedUserName } from '../../src/handlers/helpers/user';
@@ -51,8 +52,24 @@ describe('Username rules', () => {
             expect(isRefusedUserName('sam.', 'sam')).to.equal(true);
         });
 
-        it('accepts a period inside the name, and no name at all', () => {
+        it('refuses a new name that starts with a period or has two in a row', () => {
+            expect(isRefusedUserName('.sam')).to.equal(true);
+            expect(isRefusedUserName('sam..smith')).to.equal(true);
+            expect(isRefusedUserName('a.b...c', 'a.b.c')).to.equal(true);
+            expect(isRefusedUserName('.')).to.equal(true);
+        });
+
+        it('refuses exactly the names a tag cannot reach, among letters, digits, underscores and periods', () => {
+            ['sam', 'sam.smith', 'a.b.c', '_sam_', '.sam', 'sam.', 'a..b', '..', 'sam._.b'].forEach((name) => {
+                const canBeTagged = getMentionedUserNames(`@${name}`)[0] === name;
+
+                expect(isRefusedUserName(name), name).to.equal(!canBeTagged);
+            });
+        });
+
+        it('accepts single periods inside the name, and no name at all', () => {
             expect(isRefusedUserName('sam.smith')).to.equal(false);
+            expect(isRefusedUserName('s.a.m')).to.equal(false);
             expect(isRefusedUserName(undefined, 'sam')).to.equal(false);
             expect(isRefusedUserName(null)).to.equal(false);
             expect(isRefusedUserName('')).to.equal(false);
@@ -60,6 +77,8 @@ describe('Username rules', () => {
 
         it('lets someone keep the name they already have', () => {
             expect(isRefusedUserName('Sam.', 'sam.')).to.equal(false);
+            expect(isRefusedUserName('.sam', '.sam')).to.equal(false);
+            expect(isRefusedUserName('a..b', 'a..b')).to.equal(false);
         });
     });
 
@@ -77,12 +96,26 @@ describe('Username rules', () => {
             const { res, update } = await save({ userName: 'sam.', settingsBio: 'hi' }, 'sam');
 
             expect(res.statusCode).to.equal(400);
-            expect(res.body.message).to.equal("A username can't end with a period");
+            expect(res.body.message).to.equal("A username can't start or end with a period, or have two in a row");
             expect(update.called).to.equal(false);
         });
 
         it('still saves the profile of someone who already has such a name', async () => {
             const { res, update } = await save({ userName: 'sam.', settingsBio: 'hi' }, 'sam.');
+
+            expect(res.statusCode).to.equal(202);
+            expect(update.calledOnce).to.equal(true);
+        });
+
+        it('answers 400 and saves nothing when a new name has two periods in a row', async () => {
+            const { res, update } = await save({ userName: 'sam..smith' }, 'sam');
+
+            expect(res.statusCode).to.equal(400);
+            expect(update.called).to.equal(false);
+        });
+
+        it('still saves the profile of someone whose name has two periods in a row', async () => {
+            const { res, update } = await save({ userName: 'sam..smith', settingsBio: 'hi' }, 'sam..smith');
 
             expect(res.statusCode).to.equal(202);
             expect(update.calledOnce).to.equal(true);
