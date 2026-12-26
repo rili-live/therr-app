@@ -156,6 +156,7 @@ const loadRequiredDaysHabits = async (userIds: string[]): Promise<Map<string, IR
                 habitGoalId: row.habitGoalId,
                 cadence,
                 startedOn,
+                runStartedOn: row.currentStreakStartDate || null,
                 effectiveFrom: getRequiredFrom(cadence, null, startedOn),
                 pausedRanges: Array.isArray(row.pausedRanges) ? row.pausedRanges : [],
             });

@@ -3,6 +3,7 @@ import {
     Cadence,
     getCadence,
     getCadenceEffectiveFrom,
+    getRunStartedOn,
     getStreakJudgedFrom,
 } from '../../utilities/habitCadence';
 import { getLocalDate, getWeekStart, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
@@ -26,6 +27,8 @@ interface IStreakLike {
     currentStreak: number;
     isActive?: boolean;
     lastCompletedDate?: string | Date | null;
+    /** Decides whether the week the streak began in is judged. Not optional, so that a caller cannot forget it. */
+    currentStreakStartDate: string | Date | null | undefined;
     gracePeriodDays?: number;
     graceDaysUsed?: number;
 }
@@ -106,9 +109,16 @@ export const loadLiveStreaks = async <T extends IStreakLike>(
                         .filter((row: any) => row.status === 'completed')
                         .map((row: any) => normalizeDateString(row.scheduledDate)))
                     : undefined;
+                const streakStartedOn = streak.currentStreakStartDate
+                    ? normalizeDateString(streak.currentStreakStartDate)
+                    : null;
                 live = computeLiveStreak({
                     ...base,
-                    effectiveFrom: getStreakJudgedFrom(base.cadence, base.effectiveFrom, startedOn),
+                    effectiveFrom: getStreakJudgedFrom(
+                        base.cadence,
+                        base.effectiveFrom,
+                        getRunStartedOn(startedOn, streakStartedOn),
+                    ),
                     excusedDates,
                     completedDates,
                 });

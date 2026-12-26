@@ -22,6 +22,8 @@ import {
     getCadence,
     getRequiredFrom,
     isCheckinPressing,
+    isInShortFirstWeek,
+    isInUnjudgedFirstWeek,
     isRequiredOn,
     IWeekProgress,
 } from '../utilities/habitCadence';
@@ -1311,6 +1313,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                             )
                             : 0;
                         const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
+                        const streakStartedOn = storedStreak?.currentStreakStartDate
+                            ? normalizeDateString(storedStreak.currentStreakStartDate)
+                            : null;
                         if (streak) {
                             // Claimed either way — queued, tapered, muted or
                             // failed. The reminder pass below covers every tracked
@@ -1337,8 +1342,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                     habitName,
                                     streakCount: streak.currentStreak,
                                     ...toNudgeWeekProgress(
-                                        describeWeekProgress(pactCadence, today, completionsBeforeToday),
+                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, streakStartedOn),
                                     ),
+                                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(pactCadence, today, streakStartedOn),
                                     // Selects the body that names the safety
                                     // net. Telling someone their streak is on
                                     // the line while silently holding a freeze
@@ -1388,7 +1394,21 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && !missIsNews) {
                         counters.retention.partnerMissedBackedOff += Math.max(0, members.length - 1);
                     }
-                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews) {
+                    // Nor a day of the week their current streak began in, when that was too short to
+                    // meet the target: someone who broke a streak and started again on Friday.
+                    // Read last, so only a miss that is about to be reported costs the query.
+                    let missCostNothing = false;
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews
+                        && pactCadence.kind === 'weeklyQuota') {
+                        // eslint-disable-next-line no-await-in-loop
+                        const missedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
+                        missCostNothing = !!missedStreak?.currentStreakStartDate && isInShortFirstWeek(
+                            pactCadence,
+                            yesterday,
+                            normalizeDateString(missedStreak.currentStreakStartDate),
+                        );
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing) {
                         // eslint-disable-next-line no-await-in-loop
                         const partnerName = await getUserDisplayName(member.userId);
                         const otherMembers = members.filter((m: any) => m.userId !== member.userId);
@@ -1561,6 +1581,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                 currentStreak: Number(habit.currentStreak),
                                 isActive: habit.streakIsActive,
                                 lastCompletedDate: habit.lastCompletedDate,
+                                currentStreakStartDate: habit.currentStreakStartDate,
                                 gracePeriodDays: Number(habit.gracePeriodDays),
                                 graceDaysUsed: Number(habit.graceDaysUsed),
                             },
@@ -1581,7 +1602,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                         getCadence(habit),
                         today,
                         Number(habit.completionsEarlierThisWeek) || 0,
+                        habit.currentStreakStartDate,
                     )),
+                    isStreakSafeThisWeek: isInUnjudgedFirstWeek(getCadence(habit), today, habit.currentStreakStartDate),
                 });
             } catch (err: any) {
                 counters.errors += 1;

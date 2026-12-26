@@ -125,6 +125,7 @@ const withWeekProgress = (userHabits: IUserHabitDetail[], today: string) => user
             getCadence(habit),
             today,
             Number(habit.completionsEarlierThisWeek) || 0,
+            habit.currentStreakStartDate,
         ),
     };
 });
@@ -162,6 +163,7 @@ const withLiveStreaks = async <T extends IUserHabitDetail>(rows: T[], today: str
                 currentStreak: Number(row.currentStreak),
                 isActive: row.streakIsActive,
                 lastCompletedDate: row.lastCompletedDate,
+                currentStreakStartDate: row.currentStreakStartDate,
                 gracePeriodDays: Number(row.gracePeriodDays),
                 graceDaysUsed: Number(row.graceDaysUsed),
             },

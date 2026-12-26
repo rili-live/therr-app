@@ -123,6 +123,7 @@ export interface IUserHabitDetail extends IUserHabitRow {
     /** The streak row's own fields, for the live-streak check. */
     streakIsActive?: boolean;
     lastCompletedDate?: string | null;
+    currentStreakStartDate?: string | null;
     gracePeriodDays?: number;
     graceDaysUsed?: number;
     /** Set by the read handler: the stored count when it differs from the live one. */
@@ -199,6 +200,7 @@ export interface IUserHabitReminderRow extends IUserHabitNotificationPreferences
     gracePeriodDays: number;
     graceDaysUsed: number;
     lastCompletedDate: string | null;
+    currentStreakStartDate?: string | null;
     completedToday: boolean;
     /** Completed check-ins for this habit earlier in the current week, excluding today. */
     completionsEarlierThisWeek: number;
@@ -216,6 +218,8 @@ export interface IUserHabitCadence {
     frequencyCount: number | null;
     targetDaysOfWeek: number[] | null;
     cadenceEffectiveFrom: string | null;
+    /** First check-in of the current streak; null before the first check-in and while no streak is running. */
+    currentStreakStartDate?: string | null;
     /**
      * Every pause on this habit, as `{ from, until }` local days (`until` exclusive, null while
      * open). A paused day is not required by the habit. Absent on rows from a stub or an older
@@ -412,6 +416,7 @@ export default class UserHabitsStore {
                 g."frequencyCount" AS "frequencyCount",
                 g."targetDaysOfWeek" AS "targetDaysOfWeek",
                 g."cadenceEffectiveFrom"::text AS "cadenceEffectiveFrom",
+                s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 -- Every pause on the habit, carried here rather than read separately so the
                 -- daily streak walk keeps one cadence read with one failure mode: a failed read
                 -- fails the evaluation instead of quietly treating paused days as required.
@@ -425,6 +430,9 @@ export default class UserHabitsStore {
                 ), '[]'::json) AS "pausedRanges"
             FROM ${USER_HABITS_TABLE_NAME} uh
             INNER JOIN ${HABIT_GOALS_TABLE_NAME} g ON g."id" = uh."habitGoalId"
+            -- LEFT: a habit with no check-in yet has no streak row and must stay in the walk.
+            LEFT JOIN ${STREAKS_TABLE_NAME} s
+                ON s."userId" = uh."userId" AND s."habitGoalId" = uh."habitGoalId"
             WHERE uh."userId" IN (${userIds.map(() => '?::uuid').join(', ')})
                 AND uh."status" = 'active'`,
             userIds,
@@ -531,6 +539,7 @@ export default class UserHabitsStore {
                 -- count against, so the list never shows a streak that is already broken.
                 COALESCE(s."isActive", false) AS "streakIsActive",
                 s."lastCompletedDate"::text AS "lastCompletedDate",
+                s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
                 COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
                 COALESCE(pact_counts."activePactCount", 0) AS "activePactCount",
@@ -663,6 +672,7 @@ export default class UserHabitsStore {
                 COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
                 COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
                 s."lastCompletedDate" AS "lastCompletedDate",
+                s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 EXISTS (
                     SELECT 1
                     FROM ${HABIT_CHECKINS_TABLE_NAME} c

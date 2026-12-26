@@ -96,4 +96,29 @@ describe('Habits digest — the streak it cites is the live one (#3285)', () => 
         expect(morning.type).to.equal('streak-at-risk');
         expect(morning.payload.streakCount).to.equal(12);
     });
+
+    it('names no streak in the week it began, when that was too short for the target (#3736)', async () => {
+        // Friday 17 July, 5x per week, first check-in on Thursday: four days for a target of five.
+        clock.setSystemTime(new Date('2026-07-17T14:00:00.000Z'));
+        const weekly = {
+            frequencyType: 'weekly', frequencyCount: 5, currentStreak: 1, lastCompletedDate: '2026-07-16', completionsEarlierThisWeek: 1,
+        };
+        const calls = await run([habitRow({ ...weekly, currentStreakStartDate: '2026-07-16' })]);
+
+        expect(calls.map((call) => call.type)).to.deep.equal(['daily-habit-reminder']);
+    });
+
+    it('still names one that had the whole week', async () => {
+        clock.setSystemTime(new Date('2026-07-17T14:00:00.000Z'));
+        const calls = await run([habitRow({
+            frequencyType: 'weekly',
+            frequencyCount: 5,
+            currentStreak: 1,
+            lastCompletedDate: '2026-07-16',
+            completionsEarlierThisWeek: 1,
+            currentStreakStartDate: '2026-07-13',
+        })]);
+
+        expect(calls.map((call) => call.type)).to.include('streak-at-risk');
+    });
 });

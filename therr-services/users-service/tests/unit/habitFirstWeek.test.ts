@@ -6,7 +6,10 @@ import { createCheckin } from '../../src/handlers/habitCheckins';
 import { getIsAtStakeToday, IDailyStreakView } from '../../src/handlers/helpers/dailyStreak';
 import { loadRetentionContext } from '../../src/handlers/helpers/retentionMessaging';
 import { loadLiveStreaks } from '../../src/handlers/helpers/liveStreakRead';
-import { getCadence, getRequiredFrom, getStreakJudgedFrom } from '../../src/utilities/habitCadence';
+import {
+    computeRequiredDates, countMissedPeriods, describeWeekProgress, getCadence, getRequiredFrom, getRunStartedOn, getStreakJudgedFrom,
+    isInShortFirstWeek, isInUnjudgedFirstWeek,
+} from '../../src/utilities/habitCadence';
 import { computeNextPactStreak } from '../../src/utilities/pactStreak';
 
 /**
@@ -21,6 +24,7 @@ const STREAK_ID = 'dddddddd-0000-4000-8000-0000000000f1';
 
 // 2026-12-28 is a Monday.
 const LAST_MONDAY = '2026-12-28';
+const THU = '2026-12-31';
 const FRI = '2027-01-01';
 const SAT = '2027-01-02';
 const SUN = '2027-01-03';
@@ -61,6 +65,59 @@ describe('First week of a weekly-quota habit', () => {
         });
     });
 
+    describe('a run that began later than the habit (#3736)', () => {
+        const threePerWeek = getCadence({ frequencyType: 'weekly', frequencyCount: 3 });
+
+        it('starts at the later of the habit and the current streak', () => {
+            expect(getRunStartedOn('2026-12-23', FRI)).to.equal(FRI);
+            expect(getRunStartedOn(FRI, null)).to.equal(FRI);
+            expect(getRunStartedOn(null, null)).to.equal(null);
+        });
+
+        it('calls only the rest of that week free, and only when the target was out of reach', () => {
+            expect(isInShortFirstWeek(fivePerWeek, THU, FRI)).to.equal(false);
+            expect(isInShortFirstWeek(fivePerWeek, SAT, FRI)).to.equal(true);
+            expect(isInShortFirstWeek(fivePerWeek, MON, FRI)).to.equal(false);
+            expect(isInShortFirstWeek(threePerWeek, SAT, FRI)).to.equal(false);
+            expect(isInShortFirstWeek(getCadence({ frequencyType: 'daily' }), SAT, FRI)).to.equal(false);
+            expect(isInShortFirstWeek(fivePerWeek, SAT, null)).to.equal(false);
+        });
+
+        it('agrees with the verdict on Monday about which streaks can be lost', () => {
+            // Three days for a target of three: the daily streak asks for them, the habit's streak can't be lost.
+            const missedOnMonday = (runStartedOn: string) => countMissedPeriods(threePerWeek, {
+                lastCompletedDate: FRI,
+                throughDate: MON,
+                completedDates: [FRI],
+                effectiveFrom: getStreakJudgedFrom(threePerWeek, null, runStartedOn),
+            });
+            expect(missedOnMonday(FRI)).to.equal(0);
+            expect(missedOnMonday(LAST_MONDAY)).to.equal(1);
+            expect(isInUnjudgedFirstWeek(threePerWeek, SAT, FRI)).to.equal(true);
+            expect(describeWeekProgress(threePerWeek, SAT, 1, FRI)).to.include({ isRequiredToday: false });
+            expect(isInUnjudgedFirstWeek(threePerWeek, SAT, LAST_MONDAY)).to.equal(false);
+            expect(isInUnjudgedFirstWeek(threePerWeek, MON, FRI)).to.equal(false);
+        });
+
+        it('does not call such a day required, but still asks for it', () => {
+            expect(describeWeekProgress(fivePerWeek, SAT, 1, FRI)).to.include({ isRequiredToday: false, urgency: 'soon' });
+            expect(describeWeekProgress(fivePerWeek, SAT, 1, LAST_MONDAY)).to.include({ isRequiredToday: true, urgency: 'required' });
+        });
+
+        it('keeps the days missed before a restart required', () => {
+            const required = computeRequiredDates({
+                habits: [{
+                    habitGoalId: GOAL_ID, cadence: fivePerWeek, startedOn: '2026-11-01', runStartedOn: FRI,
+                }],
+                fromDate: LAST_MONDAY,
+                upTo: MON,
+                completions: [{ habitGoalId: GOAL_ID, localDate: FRI }],
+            });
+            // Five were owed from Wednesday on. The week after is a full one, with room on Monday.
+            expect([...required]).to.deep.equal(['2026-12-30', THU]);
+        });
+    });
+
     describe('the pact streak', () => {
         const next = (pactStartDate: string | null, streakDate = MON) => computeNextPactStreak({
             lastPactStreakDate: SUN,
@@ -94,7 +151,7 @@ describe('First week of a weekly-quota habit', () => {
             }],
             pendingCelebration: null,
         };
-        const isAtStake = (frequencyCount: number, startedOn: string, settingsTimezone = 'UTC') => {
+        const isAtStake = (frequencyCount: number, startedOn: string, settingsTimezone = 'UTC', currentStreakStartDate: string | null = null) => {
             sinon.stub(Store.users, 'getUserById').resolves([{ id: USER_ID, settingsTimezone }] as any);
             sinon.stub(Store.userHabits, 'getActiveCadencesByUser').resolves([{
                 habitGoalId: GOAL_ID,
@@ -103,6 +160,7 @@ describe('First week of a weekly-quota habit', () => {
                 frequencyCount,
                 targetDaysOfWeek: null,
                 cadenceEffectiveFrom: null,
+                currentStreakStartDate,
             }] as any);
             sinon.stub(Store.habitCheckins, 'getCompletedHabitLocalDates').resolves([]);
             return getIsAtStakeToday(USER_ID, view);
@@ -114,6 +172,10 @@ describe('First week of a weekly-quota habit', () => {
 
         it('still requires it when the habit had the whole week', async () => {
             expect(await isAtStake(5, LAST_MONDAY)).to.equal(true);
+        });
+
+        it('does not require it when the streak began too late, however old the habit is', async () => {
+            expect(await isAtStake(5, '2026-12-23', 'UTC', FRI)).to.equal(false);
         });
 
         it('still requires it when the start left enough days', async () => {
@@ -133,7 +195,7 @@ describe('First week of a weekly-quota habit', () => {
 
     describe('the lapse count', () => {
         // Checked in on Friday only, read on Monday.
-        const classify = async (startedOn: string) => {
+        const classify = async (startedOn: string, currentStreakStartDate: string | null = null) => {
             sinon.stub(Store.onboardingMessages, 'getRetentionProfiles').resolves([{
                 userId: USER_ID, lastCheckinDate: FRI, firstCheckinDate: FRI, lastCheckinWeekCompletions: [{ habitGoalId: GOAL_ID, localDate: FRI }],
             }] as any);
@@ -145,6 +207,7 @@ describe('First week of a weekly-quota habit', () => {
                 frequencyCount: 5,
                 targetDaysOfWeek: null,
                 cadenceEffectiveFrom: null,
+                currentStreakStartDate,
             }] as any);
             const context = await loadRetentionContext([USER_ID], MON, {} as any);
             return context.classifications.get(USER_ID)?.state;
@@ -154,6 +217,10 @@ describe('First week of a weekly-quota habit', () => {
             expect(await classify(FRI)).to.equal('active');
         });
 
+        it('does not either when only the streak began on Friday', async () => {
+            expect(await classify(LAST_MONDAY, FRI)).to.equal('active');
+        });
+
         it('still does for a habit that had the whole week', async () => {
             expect(await classify(LAST_MONDAY)).to.equal('lapsed');
         });
@@ -161,13 +228,14 @@ describe('First week of a weekly-quota habit', () => {
 
     describe('the live streak read', () => {
         // Read on the Monday after a second, empty week: that one is a miss, the first is not.
-        const read = async (startedOn: string) => {
+        const read = async (startedOn: string, currentStreakStartDate: string | Date | null = null) => {
             const streak = {
                 userId: USER_ID,
                 habitGoalId: GOAL_ID,
                 currentStreak: 3,
                 isActive: true,
                 lastCompletedDate: SUN,
+                currentStreakStartDate,
                 gracePeriodDays: 1,
                 graceDaysUsed: 0,
             };
@@ -186,6 +254,11 @@ describe('First week of a weekly-quota habit', () => {
             expect(live?.isBroken).to.equal(false);
         });
 
+        it('goes by the first check-in of the streak when the habit is older', async () => {
+            // The driver returns a `date` column as a Date at local midnight.
+            expect((await read('2026-12-23', new Date(2027, 0, 1)))?.missedPeriods).to.equal(1);
+        });
+
         it('counts both weeks for a habit that had the whole first one', async () => {
             const live = await read(LAST_MONDAY);
             expect(live?.missedPeriods).to.equal(2);
@@ -199,14 +272,15 @@ describe('First week of a weekly-quota habit', () => {
         let updatePactStreak: sinon.SinonStub;
 
         const checkIn = async ({
-            startedAt, gracePeriodDays = 0, settingsTimezone = 'UTC',
-        }: { startedAt: string; gracePeriodDays?: number; settingsTimezone?: string }) => {
+            startedAt, gracePeriodDays = 0, settingsTimezone = 'UTC', currentStreakStartDate, week = [FRI, SAT, SUN],
+        }: {
+            startedAt: string; gracePeriodDays?: number; settingsTimezone?: string; currentStreakStartDate?: string; week?: string[];
+        }) => {
             // Midday on Monday in both zones used below.
             clock = sinon.useFakeTimers({ now: new Date(`${MON}T12:00:00Z`), toFake: ['Date'] });
             const streak = {
-                id: STREAK_ID, currentStreak: 3, longestStreak: 3, lastCompletedDate: SUN, gracePeriodDays, graceDaysUsed: 0,
+                id: STREAK_ID, currentStreak: 3, longestStreak: 3, lastCompletedDate: SUN, gracePeriodDays, graceDaysUsed: 0, currentStreakStartDate,
             };
-            const week = [FRI, SAT, SUN];
 
             sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({
                 id: GOAL_ID, goalType: 'build_good', frequencyType: 'weekly', frequencyCount: 5,
@@ -279,6 +353,20 @@ describe('First week of a weekly-quota habit', () => {
             expect(useGraceDay.called, 'spent a freeze').to.equal(false);
             expect(resetStreak.called, 'reset the streak').to.equal(false);
             expect(updatePactStreak.firstCall.args[1].currentPactStreak).to.equal(4);
+        });
+
+        it('keeps the streak and the freeze of a creator whose partner accepted on Friday, and of a habit restored after its streak ended', async () => {
+            // Both read the same: an old `startedAt`, and a streak that began on Friday.
+            await checkIn({ startedAt: '2026-12-23T12:00:00Z', currentStreakStartDate: FRI, gracePeriodDays: 1 });
+
+            expect(useGraceDay.called, 'spent a freeze').to.equal(false);
+            expect(resetStreak.called, 'reset the streak').to.equal(false);
+        });
+
+        it('still resets a streak that had the whole week and fell short', async () => {
+            await checkIn({ startedAt: '2026-12-23T12:00:00Z', currentStreakStartDate: LAST_MONDAY, week: [LAST_MONDAY, SAT, SUN] });
+
+            expect(resetStreak.calledOnce).to.equal(true);
         });
 
         it('still resets a habit that had the whole week', async () => {

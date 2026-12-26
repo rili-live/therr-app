@@ -176,6 +176,19 @@ describe('Habits digest — cadence gates on the pact loop', () => {
         expect((await runDigest()).partnerMissedSent).to.equal(2);
     });
 
+    it('neither warns nor reports a miss in the week a streak began too late to meet the target (#3736)', async () => {
+        // A long-standing member who started again on Thursday: four days for a target of five.
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 5 }, [THURSDAY]);
+        (Store.streaks.getByUserAndHabit as sinon.SinonStub)
+            .resolves({ isActive: true, currentStreak: 1, currentStreakStartDate: new Date(2026, 8, 17) });
+
+        const counters = await runDigest();
+
+        expect(counters.partnerMissedSent).to.equal(0);
+        // Still reminded, without the streak.
+        expect(queue.typesSent()).to.deep.equal(['daily-habit-reminder']);
+    });
+
     it('still reports it when the joining week left enough days', async () => {
         // Four days for a target of four: skipping Friday did put the week out of reach.
         stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, [], `${THURSDAY}T12:00:00.000Z`);

@@ -195,6 +195,7 @@ const loadRequiredDates = async (userId: string, fromDate: string, upTo: string)
                 habitGoalId: habit.habitGoalId,
                 cadence,
                 startedOn,
+                runStartedOn: habit.currentStreakStartDate || null,
                 effectiveFrom: getRequiredFrom(cadence, getCadenceEffectiveFrom(habit), localStart),
                 // A paused day is not required by this habit, so a day only paused habits would
                 // have required is a rest day: no break, no freeze (utilities/habitPause.ts).

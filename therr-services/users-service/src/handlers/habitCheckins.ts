@@ -23,6 +23,7 @@ import {
 import {
     getCadence,
     getCadenceEffectiveFrom,
+    getRunStartedOn,
     getStreakJudgedFrom,
     getWeeklyTarget,
     countMissedPeriods,
@@ -367,12 +368,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
 
-    // The week this habit was started in is never held to a full weekly quota.
-    const streakJudgedFrom = getStreakJudgedFrom(
-        cadence,
-        cadenceEffectiveFrom,
-        trackedHabit?.startedAt ? getLocalDate(timeZone, new Date(trackedHabit.startedAt)) : null,
-    );
+    const habitStartedOn = trackedHabit?.startedAt ? getLocalDate(timeZone, new Date(trackedHabit.startedAt)) : null;
 
     // Push registration is the only other writer of `settingsTimezone`, so an account with no
     // push token would otherwise stay on the America/Chicago fallback for the weekly recap,
@@ -810,7 +806,12 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             lastCompletedDate: lastCompletedStr,
                             throughDate: checkinDate,
                             completedDates: completedDatesInGap,
-                            effectiveFrom: streakJudgedFrom,
+                            // The week this run began in is never held to a full weekly quota.
+                            effectiveFrom: getStreakJudgedFrom(
+                                cadence,
+                                cadenceEffectiveFrom,
+                                getRunStartedOn(habitStartedOn, toDateStringOrNull(streak.currentStreakStartDate)),
+                            ),
                             excusedDates,
                         });
                     } else {
