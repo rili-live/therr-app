@@ -17,6 +17,7 @@ import { buildStyles as buildMessageStyles } from '../../styles/user-content/mes
 import translator from '../../utilities/translator';
 import TextMessage from '../../components/TextMessage';
 import RoundInput from '../../components/Input/Round';
+import MentionComposer from '../../components/Input/MentionComposer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import TherrIcon from '../../components/TherrIcon';
 import LoadingPlaceholder from './LoadingPlaceholder';
@@ -394,26 +395,37 @@ export class DirectMessage extends React.Component<
                                         />
                                     </View>
                         }
-                        <View style={this.themeMessage.styles.sendInputsContainer}>
-                            <RoundInput
-                                value={msgInputVal}
-                                onChangeText={this.handleInputChange}
-                                placeholder={this.translate(
-                                    'pages.directMessage.inputPlaceholder'
-                                )}
-                                onSubmitEditing={this.handleSend}
-                                containerStyle={this.themeMessage.styles.inputContainer}
-                                errorStyle={this.theme.styles.displayNone}
-                                themeForms={this.themeForms}
-                            />
-                            <Button
-                                icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
-                                buttonStyle={this.themeMessage.styles.sendBtn}
-                                containerStyle={this.themeMessage.styles.sendBtnContainer}
-                                onPress={this.handleSend}
-                                disabled={isSending || !msgInputVal}
-                            />
-                        </View>
+                        <MentionComposer
+                            context="direct-message"
+                            contextId={connectionDetails.id}
+                            onChangeText={this.handleInputChange}
+                            people={[connectionDetails]}
+                            theme={this.theme}
+                            translate={this.translate}
+                            value={msgInputVal}
+                        >
+                            {(mentionProps) => (
+                                <View style={this.themeMessage.styles.sendInputsContainer}>
+                                    <RoundInput
+                                        {...mentionProps}
+                                        placeholder={this.translate(
+                                            'pages.directMessage.inputPlaceholder'
+                                        )}
+                                        onSubmitEditing={this.handleSend}
+                                        containerStyle={this.themeMessage.styles.inputContainer}
+                                        errorStyle={this.theme.styles.displayNone}
+                                        themeForms={this.themeForms}
+                                    />
+                                    <Button
+                                        icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
+                                        buttonStyle={this.themeMessage.styles.sendBtn}
+                                        containerStyle={this.themeMessage.styles.sendBtnContainer}
+                                        onPress={this.handleSend}
+                                        disabled={isSending || !msgInputVal}
+                                    />
+                                </View>
+                            )}
+                        </MentionComposer>
                     </KeyboardInsetView>
                 </SafeAreaView>
             </>
