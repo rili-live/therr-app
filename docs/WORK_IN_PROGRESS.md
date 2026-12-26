@@ -162,6 +162,12 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-25) Before users-service deploys, count usernames the new rules affect (`prod-db` skill, main.users): `SELECT count(*) FILTER (WHERE "userName" <> lower("userName")) AS mixed_case, count(*) FILTER (WHERE lower("userName") !~ '^[a-z0-9_]+(\.[a-z0-9_]+)*$') AS untaggable FROM main.users;`. Profile and tag lookups now search in lowercase, so a mixed-case name would stop being found: lowercase those rows first. If there are any, first list names that differ only in case (`SELECT lower("userName"), count(*) FROM main.users GROUP BY 1 HAVING count(*) > 1;`): lowercasing both fails on the unique index, so decide per person. People whose name has a misplaced period (#3780) or a character like a hyphen or a space (#3781) keep it, but can't be tagged until they change it, and `@a..b` still tags `a`.
 - [ ] (2026-12-25) When `general` is merged into `niche/HABITS-general`: keep `mentionedUserNotFound` under `alertTitles` and `alertMessages` in all three mobile dictionaries. They conflict because the niche copies are indented differently, and the parity check passes when all three lose a key.
 
+## Being told you were tagged (added 2026-12-26, #3760)
+
+- [ ] (2026-12-26) **Deploy push-notifications-service before or together with users-service.** An older push service doesn't know the new type, so the push is lost. The in-app notification is saved either way. Then, with two throwaway accounts, tag one from the other in a public post: one push and one in-app notification arrive.
+- [ ] (2026-12-26) **On an Android phone or emulator and an iPhone or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`), and after the deploy above.** Unit tests cover the logic, but nobody has tapped through it. With accounts A and B: (a) A tags B in a public post: B's push opens that post, with the app open, in the background and closed; (b) A replies to someone else's public post and tags B: the push and the in-app row open the post that was answered; (c) A tags B in a private post: B gets nothing; (d) the in-app row reads "A mentioned you in a post", with the name and "mentioned you" highlighted, in English, Spanish and French; (e) in Settings, Manage Email Settings, "Push Preferences" is below the e-mail switches and readable in the light and dark themes and with large text. Turn mentions off, save, leave and come back: it is still off, and A's next tag gives B the in-app row but no push.
+- [ ] (2026-12-26) When `general` is merged into `niche/HABITS-general`: `ManageNotifications.tsx` and the three mobile dictionaries conflict, because Friends with Habits already has a "Push Preferences" section. Keep one section and one `pageHeaderPushSettings`, and put the mentions switch in that section, outside anything that only shows for habits.
+
 ## Suggestions while typing @ (added 2026-12-26, #3758)
 
 - [ ] (2026-12-26) **Deploy api-gateway and users-service before releasing a mobile build with this change.** Until then the app asks a route that isn't there, and no list opens.
@@ -1832,10 +1838,10 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-08-08, notification-queue) **Most push preferences are still not honored
   server-side — fix before raising send frequency further.** `settingsPushMarketing`,
   `settingsPushBackground`, `settingsPushInvites`, `settingsPushLikes`,
-  `settingsPushMentions` and `settingsPushTopics` are real columns, settable through the
+  and `settingsPushTopics` are real columns, settable through the
   API and carried by `therr-react`, and `sendEmailAndOrPushNotification` reads none of them
   (it checks only `isUnclaimed`). `TherrMobile/main/routes/Settings/ManageNotifications.tsx`
-  renders email toggles only. So a user's sole control over most push types is the OS
+  has a push toggle for mentions only (#3760). So a user's sole control over most push types is the OS
   switch, which is all-or-nothing.
   **Closed for the two habits columns only, and that pair is the template for the rest:**
   the digest reads `settingsPushHabitReminders` (both daily slots) and
@@ -1844,7 +1850,7 @@ backend change needed — it refuses to treat Play's own
   path are now in (toggles on `niche/HABITS-general` `c45a0bc5`, and the two allow-lists in
   `handlers/users.ts` / `UsersStore.updateUser` that had silently dropped them, guarded on
   `!= null` rather than truthiness so an explicit `false` is the only value that mutes).
-  The six columns above still have no server-side reader at all.
+  The five columns above still have no server-side reader at all.
 - [ ] (2026-08-26, habits-daily-notifications) **Watch the first week of daily-reminder
   volume, then decide on `morningMotivation` / `eveningCheckIn`.** `dailyHabitReminder`
   now has a producer: the digest's reminder pass walks `habits.user_habits` and queues one
