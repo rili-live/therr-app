@@ -975,6 +975,8 @@ const updateUser = (req, res) => {
                 settingsPushStreakAlerts: req.body.settingsPushStreakAlerts,
                 // Leaderboard race alerts (rank lost / podium within reach). Mutes on `false` only.
                 settingsPushLeaderboardAlerts: req.body.settingsPushLeaderboardAlerts,
+                // Tagged in a post, reply or repost (`handlers/helpers/mentionNotifications.ts`). Mutes on `false` only.
+                settingsPushMentions: req.body.settingsPushMentions,
                 settingsLocale: req.body.settingsLocale,
                 settingsTimezone: rawTimezone,
                 settingsPreferredReminderTime: reminderTimeUpdates.settingsPreferredReminderTime,

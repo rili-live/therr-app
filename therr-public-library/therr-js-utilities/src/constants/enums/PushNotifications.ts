@@ -18,6 +18,9 @@ export enum Types {
     proximityRequiredSpace = 'proximity-required-space',
     newThoughtReplyReceived = 'new-thought-reply-received',
     newThoughtRepostReceived = 'new-thought-repost-received',
+    // Tagged with @username in a post, reply or repost. Reuses the NEW_THOUGHT_REPLY_RECEIVED intent action, so it
+    // needs no native change.
+    newThoughtMention = 'new-thought-mention',
     reportConfirmed = 'report-confirmed',
 
     // Drops (docs/DROPS.md): a note or photo a connection left at a place for one person, which

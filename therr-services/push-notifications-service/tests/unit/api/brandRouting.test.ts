@@ -54,6 +54,7 @@ const DATA_ONLY_TYPES = [
     PushNotifications.Types.nudgeSpaceEngagement,
     PushNotifications.Types.newThoughtReplyReceived,
     PushNotifications.Types.newThoughtRepostReceived,
+    PushNotifications.Types.newThoughtMention,
     PushNotifications.Types.dropReceived,
     PushNotifications.Types.dropOpened,
     PushNotifications.Types.leaderboardRankMilestone,
@@ -214,6 +215,20 @@ describe('firebaseAdmin brand routing', () => {
             expect(message.data.clickActionId).to.equal('com.therr.mobile.habits.LEADERBOARD_RANK_MILESTONE');
             expect(message.data.notificationPressActionId).to.equal(PushNotifications.PressActionIds.leaderboardView);
             expect(message.data.notificationBody).to.contain('partner').and.to.contain('#4');
+        });
+
+        it('routes the mention push through the reply intent action so existing installs can open the post', () => {
+            const message: any = createMessage(
+                PushNotifications.Types.newThoughtMention,
+                { thought: { id: 'thought-1' } } as any,
+                config,
+                BrandVariations.HABITS,
+            );
+
+            expect(message.data.clickActionId).to.equal('com.therr.mobile.habits.NEW_THOUGHT_REPLY_RECEIVED');
+            expect(message.data.notificationPressActionId).to.equal(PushNotifications.PressActionIds.thoughtView);
+            expect(JSON.parse(message.data.thought)).to.deep.equal({ id: 'thought-1' });
+            expect(message.data.notificationBody).to.contain('mentioned you');
         });
 
         it('renders the podium-within-reach gap and countdown, opening the leaderboard', () => {

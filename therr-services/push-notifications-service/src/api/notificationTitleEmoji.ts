@@ -29,6 +29,7 @@ export const NOTIFICATION_TITLE_EMOJI: Record<PushNotifications.Types, string> =
     [PushNotifications.Types.newSuperLikeReceived]: '💖',
     [PushNotifications.Types.newThoughtReplyReceived]: '↩️',
     [PushNotifications.Types.newThoughtRepostReceived]: '🔃',
+    [PushNotifications.Types.newThoughtMention]: '🏷️',
     [PushNotifications.Types.reportConfirmed]: '🛡️',
     [PushNotifications.Types.leaderboardRankMilestone]: '📈',
     [PushNotifications.Types.leaderboardRankLost]: '📉',

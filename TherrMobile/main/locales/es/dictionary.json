@@ -960,6 +960,7 @@
         "settingsEmailMessages": "Correos de 'mensajes' de usuarios",
         "settingsEmailReminders": "Correos de recordatorios de la app social",
         "settingsEmailBackground": "Correos automatizados de la app social",
+        "settingsPushMentions": "Menciones (cuando alguien te etiqueta)",
         "on": "Activado",
         "off": "Desactivado",
         "myQRCodes": "Gestionar mis códigos QR"
@@ -1626,6 +1627,7 @@
     "manageNotifications": {
       "headerTitle": "Configuración de correo y alertas",
       "pageHeaderEmailSettings": "Preferencias de correo electrónico",
+      "pageHeaderPushSettings": "Preferencias de notificaciones",
       "alertTitles": {
         "notificationSettingsUpdated": "Cuenta actualizada",
         "accountError": "Error desconocido"

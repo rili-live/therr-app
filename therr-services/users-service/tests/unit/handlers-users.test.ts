@@ -859,7 +859,7 @@ describe('Users Handler', () => {
             return updateStub;
         };
 
-        it('forwards an explicit false for both preferences to the store', async () => {
+        it('forwards an explicit false for every push preference to the store', async () => {
             sinon.stub(Store.users, 'getUserById').resolves([{
                 id: 'user-1',
                 phoneNumber: '+1 317-555-1234',
@@ -875,12 +875,14 @@ describe('Users Handler', () => {
                 settingsPushHabitReminders: false,
                 settingsPushStreakAlerts: false,
                 settingsPushLeaderboardAlerts: false,
+                settingsPushMentions: false,
             }), res);
 
             expect(res.statusCode).to.equal(202);
             expect(updateStub.firstCall.args[0].settingsPushHabitReminders).to.equal(false);
             expect(updateStub.firstCall.args[0].settingsPushStreakAlerts).to.equal(false);
             expect(updateStub.firstCall.args[0].settingsPushLeaderboardAlerts).to.equal(false);
+            expect(updateStub.firstCall.args[0].settingsPushMentions).to.equal(false);
         });
 
         it('leaves both undefined when the save does not mention them', async () => {

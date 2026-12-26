@@ -44,6 +44,7 @@ import { createReactions } from '../api/reactions';
 import { checkIsMediaSafeForWork } from './helpers';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { evaluateReferralRewardsAfterCheckin } from './helpers/referralReward';
+import { getTaggedUsers, notifyTaggedUsers } from './helpers/mentionNotifications';
 import { resolvePactPartnerIds } from './helpers/pactPartners';
 import { checkHabitCapacity } from './helpers/habitCapacity';
 import { describeSoloGrace, SOLO_GRACE_DAYS, SOLO_GRACE_KEEP_INVITE_COUNT } from './helpers/soloHabitAccess';
@@ -1502,6 +1503,8 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
     // (handlers/thoughts.ts createThought): the reviewer still sees it on their own profile.
     const isTestAccountShare = isTestAccount(req.headers);
 
+    const taggedUsers = await getTaggedUsers(userId, leadIn, brandVariation);
+
     let thought;
     try {
         [thought] = await Store.thoughts.create(brandVariation, {
@@ -1509,6 +1512,7 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
             locale,
             isPublic: !isTestAccountShare,
             message: leadIn,
+            mentionsIds: taggedUsers.map((user) => user.id).join(','),
             // Marks this post as a shared check-in rather than a composed goal update.
             // The Therr feed reads it to decide whether to prefix the "Goals update:"
             // cross-brand label (composed goals get it; check-in posts do not — they
@@ -1578,6 +1582,20 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
             }));
 
         return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
+    }
+
+    // Only now that the post is final: every failure above takes it back
+    if (taggedUsers.length) {
+        Store.users.getUserById(userId, ['userName'])
+            .then(([author]) => notifyTaggedUsers({
+                thought, taggedUsers, fromUserName: author?.userName, brandVariation, headers: req.headers,
+            }))
+            .catch((err) => logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: ['Error while notifying the people tagged in a shared check-in'],
+                traceArgs: { 'error.message': err?.message, 'thought.id': thought.id },
+            }));
     }
 
     // The post exists, but the feed only renders thoughts the viewer has an activated

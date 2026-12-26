@@ -123,6 +123,37 @@ describe('HABITS check-in public share', () => {
         expect(updateCheckinStub.firstCall.args[1]).to.deep.equal({ sharedThoughtId: 'thought-1' });
     });
 
+    describe('when the text tags someone (#3760)', () => {
+        let notificationStub: sinon.SinonStub;
+
+        const shareWithTag = async (thought: any) => {
+            createThoughtStub.resolves([{ id: 'thought-1', fromUserId: 'user-1', ...thought }]);
+            sinon.stub(Store.users, 'getTaggedUsers').resolves([
+                {
+                    id: 'sam-id', userName: 'sam', isBlocked: false, settingsPushMentions: false,
+                },
+            ]);
+            sinon.stub(Store.users, 'getUserById').resolves([{ userName: 'runner' }]);
+            notificationStub = sinon.stub(Store.notifications, 'createNotification').resolves([{}] as any);
+            await shareCheckin(makeReq({ body: { message: 'ran with @sam' } }) as any, makeRes(), (() => {}) as any);
+            await new Promise((resolve) => { setTimeout(resolve, 5); });
+        };
+
+        it('records and notifies them once the post is final', async () => {
+            await shareWithTag({ isPublic: true });
+
+            expect(createThoughtStub.firstCall.args[1].mentionsIds).to.equal('sam-id');
+            expect(notificationStub.callCount).to.equal(1);
+            expect(notificationStub.args[0][1]).to.include({ userId: 'sam-id', type: 'THOUGHT_MENTION', associationId: 'thought-1' });
+        });
+
+        it('notifies nobody when the post is taken back', async () => {
+            await shareWithTag({ isPublic: false, isMatureContent: true });
+
+            expect(notificationStub.called).to.equal(false);
+        });
+    });
+
     // A shared check-in must be distinguishable from a composed goal update at read time so
     // the Therr feed can suppress the "Goals update:" cross-brand label on it. The marker is
     // the thought's category; the reader (crossBrandPostLabel) keys off HABIT_CHECKIN_THOUGHT_CATEGORY.

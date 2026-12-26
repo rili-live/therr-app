@@ -1310,6 +1310,26 @@ const createMessage = (
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'NEW_THOUGHT_REPOST_RECEIVED'), brandVariation);
             return baseMessage;
+        case PushNotifications.Types.newThoughtMention:
+            // Borrows the reply push's intent action, so Android installs from before this type can open it.
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, 'notifications.newThoughtMention.title'),
+                    notificationBody: translate(config.userLocale, 'notifications.newThoughtMention.body', {
+                        userName: String(config.fromUserName || ''),
+                    }),
+                    notificationPressActionId: PushNotifications.PressActionIds.thoughtView,
+                    notificationLinkPressActions: JSON.stringify([
+                        {
+                            id: PushNotifications.PressActionIds.thoughtView,
+                            title: translate(config.userLocale, 'notifications.newThoughtMention.pressActionView'),
+                        },
+                    ]),
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, 'NEW_THOUGHT_REPLY_RECEIVED'), brandVariation);
+            return baseMessage;
 
         // Drops (docs/DROPS.md). Data-only like the thought pushes above, so the `dropView` press
         // action can carry the drop into the tap. `drop` is already in `modifiedData` (stringified
@@ -2315,6 +2335,7 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.newSuperLikeReceived,
     PushNotifications.Types.newThoughtReplyReceived,
     PushNotifications.Types.newThoughtRepostReceived,
+    PushNotifications.Types.newThoughtMention,
     PushNotifications.Types.nudgeSpaceEngagement,
     PushNotifications.Types.pactAccepted,
     PushNotifications.Types.pactCompleted,

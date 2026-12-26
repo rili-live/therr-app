@@ -39,6 +39,7 @@ const DISPLAY_BY_TYPE: { [key: string]: INotificationDisplay } = {
     [NotificationEnums.Types.DISCOVERED_UNIQUE_SPACE]: { icon: 'map-pin', tone: 'discovery' },
     [NotificationEnums.Types.THOUGHT_REPLY]: { icon: 'reply', tone: 'message' },
     [NotificationEnums.Types.THOUGHT_REPOST]: { icon: 'retweet', tone: 'engagement' },
+    [NotificationEnums.Types.THOUGHT_MENTION]: { icon: 'at', tone: 'message' },
     [NotificationEnums.Types.INVITE_FRIENDS_REMINDER]: { icon: 'paper-plane', tone: 'social' },
     [NotificationEnums.Types.DROP_RECEIVED]: { icon: 'map-marker-alt', tone: 'discovery' },
     [NotificationEnums.Types.DROP_OPENED]: { icon: 'unlock', tone: 'engagement' },

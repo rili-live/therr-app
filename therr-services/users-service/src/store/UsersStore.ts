@@ -148,6 +148,16 @@ export interface IMentionSuggestion {
     media?: any;
 }
 
+/** Someone whose `@username` is in a post. */
+export interface ITaggedUser {
+    id: string;
+    userName: string;
+    settingsLocale?: string | null;
+    settingsPushMentions?: boolean | null;
+    /** Either of the two blocked the other. They are still tagged, but never told. */
+    isBlocked: boolean;
+}
+
 export interface IGetMentionSuggestionsArgs {
     /** What was typed after `@`. Empty means "whoever comes first". */
     query?: string;
@@ -935,6 +945,11 @@ export default class UsersStore {
             modifiedParams.settingsPushLeaderboardAlerts = params.settingsPushLeaderboardAlerts;
         }
 
+        // Same contract: mutes the push for being tagged with @username
+        if (params.settingsPushMentions != null) {
+            modifiedParams.settingsPushMentions = params.settingsPushMentions;
+        }
+
         // `!== undefined`, unlike the booleans above: `null` is a real value here. It
         // clears the user's chosen reminder time and hands the slot back to the
         // digest's default (`utilities/localReminderSchedule.ts`), which is what the
@@ -1069,6 +1084,28 @@ export default class UsersStore {
             .toString();
 
         return known.concat((await this.db.read.query(strangersQuery)).rows);
+    }
+
+    /** The accounts on this brand behind the usernames a post tags, which are in lowercase as they are stored. */
+    getTaggedUsers(authorId: string, userNames: string[], brandVariation: string): Promise<ITaggedUser[]> {
+        const queryString = knexBuilder
+            .select(['id', 'userName', 'settingsLocale', 'settingsPushMentions'].map((name) => `${USERS_TABLE_NAME}.${name}`))
+            .select(knexBuilder.raw(
+                `(COALESCE(main.users."blockedUsers", '[]'::jsonb) @> ?::jsonb
+                    OR EXISTS (
+                        SELECT 1 FROM main.users AS author
+                        WHERE author.id = ? AND author."blockedUsers" @> jsonb_build_array(main.users.id::text)
+                    )) AS "isBlocked"`,
+                [JSON.stringify([authorId]), authorId],
+            ))
+            .from(USERS_TABLE_NAME)
+            .whereIn(`${USERS_TABLE_NAME}.userName`, userNames)
+            .whereNot(`${USERS_TABLE_NAME}.id`, authorId)
+            .whereRaw('main.users."settingsIsAccountSoftDeleted" IS NOT TRUE')
+            .where(brandContainment(brandVariation, USERS_TABLE_NAME))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
     }
 
     /** Adds one person to `userId`'s own block list. */

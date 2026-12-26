@@ -148,6 +148,16 @@ const withMedia = (thought: any) => {
     return modified;
 };
 
+/** A longer message is cut when it is stored. */
+export const THOUGHT_MESSAGE_MAX_LENGTH = 255;
+
+export interface IThreadPost {
+    id: string;
+    fromUserId: string;
+    isPublic: boolean;
+    isMatureContent?: boolean;
+}
+
 export interface ICreateThoughtParams {
     parentId?: string;
     areaType?: string;
@@ -768,6 +778,28 @@ export default class ThoughtsStore {
         return this.db.read.query(query.toString()).then((response) => response.rows as IThoughtJournalRow[]);
     }
 
+    /** A post and the ones it answers, nearest first, ending with the thread's first post. */
+    getThread(brand: BrandValue, thoughtId: string): Promise<IThreadPost[]> {
+        const readable = getReadableBrands(brand);
+        const brandClause = (table: string) => (readable === 'all' ? '' : `AND ${table}."brandVariation" = ANY(?::text[])`);
+        const brands = readable === 'all' ? [] : [`{${readable.join(',')}}`];
+        const queryString = knexBuilder.raw(
+            `WITH RECURSIVE thread AS (
+                SELECT t.id, t."parentId", t."fromUserId", t."isPublic", t."isMatureContent", 0 AS depth
+                FROM main.thoughts AS t WHERE t.id = ? ${brandClause('t')}
+                UNION ALL
+                SELECT parent.id, parent."parentId", parent."fromUserId", parent."isPublic", parent."isMatureContent", thread.depth + 1
+                FROM main.thoughts AS parent
+                INNER JOIN thread ON parent.id = thread."parentId"
+                WHERE thread.depth < 50 ${brandClause('parent')}
+            )
+            SELECT id, "fromUserId", "isPublic", "isMatureContent" FROM thread ORDER BY depth ASC`,
+            [thoughtId, ...brands, ...brands],
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
     /**
      * Who wrote a thought, and whether anyone may read it. A reply is always stored as private and
      * follows the thread it is in, so `isPublic` here is that of the thread's first post.
@@ -1268,7 +1300,7 @@ export default class ThoughtsStore {
             // "isRepost with nothing reposted" state.
             isRepost: !!params.repostThoughtId,
             repostThoughtId: params.repostThoughtId || undefined,
-            message: params.message.substring(0, 255),
+            message: params.message.substring(0, THOUGHT_MESSAGE_MAX_LENGTH),
             mentionsIds: params.mentionsIds || '',
             parentId: params.parentId,
             hashTags: params.hashTags || '',

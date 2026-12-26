@@ -102,6 +102,11 @@
       "body": "{userName} republicó tu publicación — está llegando a más gente",
       "pressActionView": "Ver publicación"
     },
+    "newThoughtMention": {
+      "title": "Te mencionaron",
+      "body": "{userName} te mencionó — mira lo que dijo",
+      "pressActionView": "Ver publicación"
+    },
     "dropReceived": {
       "title": "{userName} te dejó un drop",
       "body": "Te espera en {placeName}. Ve allí para abrirlo",

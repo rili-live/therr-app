@@ -404,6 +404,18 @@ describe('UsersStore', () => {
             expect(mockStore.write.query.args[0][0].includes(`"settingsPushLeaderboardAlerts" = false`)).to.be.equal(true);
         });
 
+        it('writes an explicit false for the mentions preference', () => {
+            const mockStore = {
+                write: {
+                    query: sinon.stub().callsFake(() => Promise.resolve({})),
+                },
+            };
+            const store = new UsersStore(mockStore);
+            store.updateUser({ settingsPushMentions: false }, { id: 5 });
+
+            expect(mockStore.write.query.args[0][0].includes('"settingsPushMentions" = false')).to.be.equal(true);
+        });
+
         it('omits the habits push preferences when they are not submitted', () => {
             const mockStore = {
                 write: {

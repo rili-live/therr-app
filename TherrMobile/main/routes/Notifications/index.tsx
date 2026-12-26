@@ -240,6 +240,19 @@ class Notifications extends React.Component<
                     });
                 }
             }
+        } else if (notification.type === NotificationsEmuns.Types.THOUGHT_MENTION) {
+            // Someone else's post, or the thread of the reply that names the user
+            const thoughtId = notification.messageParams?.thoughtId || notification.associationId;
+            if (thoughtId) {
+                navigation.navigate('ViewThought', {
+                    isMyContent: notification.messageParams?.contentUserId === this.props.user.details.id,
+                    previousView: 'Notifications',
+                    thought: {
+                        id: thoughtId,
+                    },
+                    thoughtDetails: {},
+                });
+            }
         } else if (notification.type === NotificationsEmuns.Types.ACHIEVEMENT_COMPLETED) {
             navigation.navigate('Achievements');
         } else if (notification.type === NotificationsEmuns.Types.CONNECTION_REQUEST_ACCEPTED) {

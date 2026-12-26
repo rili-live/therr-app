@@ -205,6 +205,7 @@
         "reactionSuperLikeReceived": "{userName} a super-aimé ta publication!",
         "newThoughtReplyReceived": "{userName} a répondu à ta publication",
         "newThoughtRepostReceived": "{userName} a republié ta publication",
+        "newThoughtMention": "{fromUserName} t'a mentionné dans une publication",
         "newDmReceived": "Nouveau message de {userName} pendant ton absence",
         "newGroupMembers": "{members} vient de rejoindre ton groupe, {groupName}",
         "newGroupInvite": "{inviterUserName} t'a invité à rejoindre {groupName}",

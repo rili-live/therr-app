@@ -28,6 +28,7 @@ import Store from '../store';
 import notifyUserOfUpdate from '../utilities/notifyUserOfUpdate';
 import { createOrUpdateAchievement } from './helpers/achievements';
 import { headersForOtherUser } from './helpers/awardHabitAchievements';
+import { getTaggedUsers, notifyTaggedUsers } from './helpers/mentionNotifications';
 
 // CREATE
 const createThought = async (req, res) => {
@@ -159,8 +160,12 @@ const createThought = async (req, res) => {
         });
     }
 
+    const taggedUsers = await getTaggedUsers(userId, req.body.message, brand);
+
     return Store.thoughts.create(brand, {
         ...req.body,
+        // Read from the message, never from the request: these are the people who get notified
+        mentionsIds: taggedUsers.map(({ id }) => id).join(','),
         // A repost is always a top-level post. Letting it also carry a parentId would file it
         // as a reply, where `ThoughtsStore.find` never surfaces it and the reply-side isPublic
         // assumptions do not hold.
@@ -195,6 +200,25 @@ const createThought = async (req, res) => {
 
             Store.users.getUserById(userId, ['userName']).then((usersResponse) => {
                 const user = usersResponse[0] || {};
+
+                notifyTaggedUsers({
+                    thought,
+                    taggedUsers,
+                    fromUserName: user.userName,
+                    repostedUserId: originalThought?.fromUserId,
+                    brandVariation: brand,
+                    headers: req.headers,
+                }).catch((err) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Error while notifying the people tagged in a thought'],
+                        traceArgs: {
+                            'error.message': err?.message,
+                            'thought.id': thought.id,
+                        },
+                    });
+                });
 
                 if (thought.parentId) {
                     // Reward the parent thought's author for the reply

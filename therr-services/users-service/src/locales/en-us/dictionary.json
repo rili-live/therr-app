@@ -205,6 +205,7 @@
         "reactionSuperLikeReceived": "{userName} super-liked your post!",
         "newThoughtReplyReceived": "{userName} replied to your post",
         "newThoughtRepostReceived": "{userName} reposted your post",
+        "newThoughtMention": "{fromUserName} mentioned you in a post",
         "newDmReceived": "New message from {userName} while you were away",
         "newGroupMembers": "{members} just joined your group, {groupName}",
         "newGroupInvite": "{inviterUserName} invited you to join {groupName}",
