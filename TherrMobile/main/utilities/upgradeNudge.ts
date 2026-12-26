@@ -34,6 +34,10 @@ export type PaywallSource =
     | 'create-pact'
     | 'create-pact-wizard'
     | 'pact-accept'
+    // Renewing a pact whose habit was archived takes a slot again (#3739).
+    | 'pact-renew'
+    // The Check in button on a push. The dashboard and habit screens report their own.
+    | 'push-checkin'
     // Accepting an open-pact approval the server held because they had no free slot (joinRequestHeld).
     | 'open-pact-approved'
     | 'open-pacts'

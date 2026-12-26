@@ -53,7 +53,8 @@ export interface IChallenge {
     isFull: boolean;
     rankedBy: 'amount' | 'checkinDays';
     standings: IChallengeStanding[];
-    viewer: { isMember: boolean; isCreator: boolean; rank: number | null } | null;
+    /** `canLeave` is missing from a server older than #3730. */
+    viewer: { isMember: boolean; isCreator: boolean; canLeave?: boolean; rank: number | null } | null;
 }
 
 /**
@@ -114,7 +115,9 @@ export const getChallengeActions = (challenge: Pick<IChallenge, 'viewer' | 'hasE
         canJoin: !isMember && isRunning && !challenge.isFull,
         canShare: isRunning,
         canOpenHabit: isMember,
-        canLeave: isMember && !isCreator,
+        // Whoever started it can only end it. Someone it passed to may also leave it to the others,
+        // which only the server can tell apart.
+        canLeave: challenge.viewer?.canLeave ?? (isMember && !isCreator),
         canEnd: isCreator && isRunning,
     };
 };

@@ -38,6 +38,7 @@
         "edit": "Editar"
     },
     "alertTitles": {
+        "mentionedUserNotFound": "Usuario no encontrado",
         "joinGroupFailed": "No se pudo unir al grupo",
         "connectRequestFailed": "Solicitud no enviada",
         "activityCreated": "Actividad creada",
@@ -94,6 +95,7 @@
         "ssoEmailNotVerified": "Correo sin verificar"
     },
     "alertMessages": {
+        "mentionedUserNotFound": "No hay nadie con el nombre de usuario @{userName}.",
         "tooManyGroupJoins": "Te uniste a muchos grupos en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "tooManyConnectRequests": "Has enviado muchas solicitudes de amistad en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",
@@ -2757,6 +2759,7 @@
             "loadError": "No se pudo cargar el chat",
             "retry": "Reintentar",
             "sendFailed": "No se envió. Toca para reintentar.",
+            "sendFailedAway": "Tu mensaje del chat no se envió",
             "mute": "Silenciar",
             "unmute": "Activar",
             "mutedToast": "Las notificaciones de este pacto están silenciadas",

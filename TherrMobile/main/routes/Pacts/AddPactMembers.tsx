@@ -82,7 +82,6 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
     private theme = buildStyles();
     private themeButtons = buildButtonStyles();
     private themeHabits = buildHabitStyles();
-    private isUnmounted = false;
 
     constructor(props: IAddPactMembersProps) {
         super(props);
@@ -106,10 +105,6 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
         this.loadConnections();
     }
 
-    componentWillUnmount() {
-        this.isUnmounted = true;
-    }
-
     /**
      * Nothing else in Friends with Habits loads the full connection list — without this the
      * screen saw only whoever was online at that moment (see utilities/pactConnections.ts).
@@ -125,9 +120,7 @@ export class AddPactMembers extends React.Component<IAddPactMembersProps, IAddPa
         Promise.resolve(searchUserConnections(buildPactConnectionsQuery(currentUserId), currentUserId))
             .catch(() => undefined)
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isLoadingConnections: false });
-                }
+                this.setState({ isLoadingConnections: false });
             });
     };
 

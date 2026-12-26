@@ -245,33 +245,76 @@ describe('PactDetail navigation links', () => {
     });
 
     /**
-     * Following a renewal chain re-points this screen instead of stacking a copy of
-     * itself, which means the refetch has to be told where it is going. `setParams` is
-     * a navigation dispatch, not a synchronous prop write: `route.params` still names
-     * the pact being left for the rest of the call stack. A refetch reading it would
-     * fetch the cycle the user just navigated away from and never the one they asked
-     * for — and because the list read leaves superseded cycles out of Redux, the screen
-     * would sit on "Pact not found" until a manual pull-to-refresh.
+     * Following a renewal chain re-points this screen instead of stacking a copy of itself. The new
+     * id remounts it (`remountOnParamChange`, #3745), and the mount does the one load. Fetching here
+     * too would either load the cycle twice or, reading `route.params` before the dispatch lands,
+     * load the one being left.
      */
     describe('renewal lineage navigation', () => {
-        it('refetches the pact it is navigating to, not the one it is leaving', () => {
+        it('points the screen at the other cycle and leaves the loading to the remount', () => {
             const { instance, setParams } = buildInstance();
 
             instance.goToPactDetail('pact-2');
 
             expect(setParams).toHaveBeenCalledWith({ pactId: 'pact-2' });
-            expect(instance.props.getPactDetails).toHaveBeenCalledWith('pact-2');
-            expect(instance.props.getPactDetails).not.toHaveBeenCalledWith('pact-1');
+            expect(instance.props.getPactDetails).not.toHaveBeenCalled();
         });
 
-        it('refetches the renewed cycle rather than the one that was just superseded', async () => {
+        it('does the same for the cycle a renewal creates', async () => {
             const { instance, setParams } = buildInstance();
             instance.props.renewPact = jest.fn(() => Promise.resolve({ id: 'pact-2', durationDays: 30 }));
 
             await instance.handleRenew();
 
             expect(setParams).toHaveBeenCalledWith({ pactId: 'pact-2' });
-            expect(instance.props.getPactDetails).toHaveBeenCalledWith('pact-2');
+            expect(instance.props.getPactDetails).not.toHaveBeenCalled();
+        });
+
+        it('leaves the next pact alone when an answer for this one arrives after the switch', async () => {
+            const { instance, setParams, props } = buildInstance();
+            props.navigation.goBack = jest.fn();
+            props.renewPact = jest.fn(() => Promise.resolve({ id: 'pact-2', durationDays: 30 }));
+            props.abandonPact = jest.fn(() => Promise.resolve({}));
+            instance.componentWillUnmount();
+
+            await instance.handleRenew();
+            instance.state = { ...instance.state, confirmAction: 'abandon' };
+            await instance.handleConfirmAction();
+            await new Promise<void>((resolve) => { setImmediate(resolve); });
+
+            expect(props.renewPact).toHaveBeenCalled();
+            expect(props.abandonPact).toHaveBeenCalled();
+            expect(setParams).not.toHaveBeenCalled();
+            expect(props.navigation.goBack).not.toHaveBeenCalled();
+        });
+
+        it('still closes after abandoning a pact that was frozen behind other screens', async () => {
+            const { instance, props } = buildInstance();
+            props.navigation.goBack = jest.fn();
+            props.abandonPact = jest.fn(() => Promise.resolve({}));
+            instance.handleRefresh = jest.fn() as any;
+            // Freezing and thawing unmounts and mounts the same instance
+            instance.componentDidMount();
+            instance.componentWillUnmount();
+            instance.componentDidMount();
+
+            instance.state = { ...instance.state, confirmAction: 'abandon' };
+            await instance.handleConfirmAction();
+            await new Promise<void>((resolve) => { setImmediate(resolve); });
+
+            expect(props.navigation.goBack).toHaveBeenCalledTimes(1);
+            instance.componentWillUnmount();
+        });
+
+        it('reloads when a push about the pact already on screen is tapped, and on nothing else', () => {
+            const { instance, props } = buildInstance();
+
+            instance.componentDidUpdate({ ...props, habits: {} });
+            expect(props.getPactDetails).not.toHaveBeenCalled();
+
+            instance.componentDidUpdate({ ...props, route: { params: { pactId: 'pact-1' } } });
+            expect(props.getPactDetails).toHaveBeenCalledTimes(1);
+            expect(props.getPactDetails).toHaveBeenCalledWith('pact-1');
         });
 
         it('still refetches the pact in route params on pull-to-refresh', () => {
@@ -329,6 +372,63 @@ describe('PactDetail accept at the habit cap', () => {
         expect(navigate).not.toHaveBeenCalledWith('UpgradePaywall', expect.anything());
         expect((Toast.show as any).mock.calls).toHaveLength(1);
         expect(((Toast.show as any).mock.calls[0][0] as any).type).toBe('error');
+    });
+
+    it('routes a renewal refused at the cap to the paywall and stays on the pact (#3743)', async () => {
+        const { instance, navigate, props, setParams } = buildInstance();
+        props.renewPact = jest.fn(() => Promise.reject({ statusCode: 402, error: 'habit-limit-reached', limit: 3 }));
+
+        instance.handleRenew();
+        await flushPromises();
+
+        expect(navigate).toHaveBeenCalledWith('UpgradePaywall', {
+            reason: 'habit-limit-reached',
+            limit: 3,
+            source: 'pact-renew',
+        });
+        expect(setParams).not.toHaveBeenCalled();
+        expect(Toast.show).not.toHaveBeenCalled();
+    });
+
+    describe('renewing before the end, after the push was refused at the cap', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const running = { ...PACT, endDate: new Date(Date.now() + 2 * DAY).toISOString() };
+        const buildScreen = (params: any, pact: any = running) => {
+            const { instance, props } = buildInstance({ pacts: [pact], activePacts: [pact] });
+            props.route.params = { pactId: 'pact-1', ...params };
+            const elements = flattenElements(instance.render());
+            return {
+                canRenew: elements.some((el) => el.props?.onPress === instance.handleRenew),
+                canAbandon: elements.some((el) => el.props?.onPress === instance.handleAbandon),
+                saysFinished: elements.some((el) => `${el.props?.children}`.includes('This pact has finished')),
+            };
+        };
+
+        it('offers Renew next to Abandon, without saying the pact has finished', () => {
+            expect(buildScreen({ renewEarlyPactId: 'pact-1' })).toEqual({ canRenew: true, canAbandon: true, saysFinished: false });
+        });
+
+        it('offers it on no other running pact', () => {
+            expect(buildScreen({}).canRenew).toBe(false);
+            // The params outlive a move to the next cycle, so the id has to match.
+            expect(buildScreen({ renewEarlyPactId: 'pact-0' }).canRenew).toBe(false);
+            expect(buildScreen({ renewEarlyPactId: 'pact-1' }, { ...running, supersededByPactId: 'pact-2' }).canRenew).toBe(false);
+        });
+
+        it('still says so once the pact has ended', () => {
+            expect(buildScreen({}, PACT)).toEqual({ canRenew: true, canAbandon: false, saysFinished: true });
+        });
+    });
+
+    it('still reports any other renewal failure as an error', async () => {
+        const { instance, navigate, props } = buildInstance();
+        props.renewPact = jest.fn(() => Promise.reject({ statusCode: 409, message: 'This pact has already been renewed' }));
+
+        instance.handleRenew();
+        await flushPromises();
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(((Toast.show as any).mock.calls[0][0] as any).text2).toBe('This pact has already been renewed');
     });
 
     it('re-reads the pact when an accept is refused, so a withdrawn invite stops offering it', async () => {

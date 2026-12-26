@@ -24,6 +24,7 @@ import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import { getHabitCapPaywallParams } from '../../utilities/habitCapPaywall';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
@@ -121,6 +122,15 @@ export const ChallengeDetail: React.FC<IChallengeDetailProps> = ({ user, navigat
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Opened again while already on screen, most often from "someone joined your challenge": the
+    // standings shown are older than the news. Another challenge remounts instead (see the export).
+    const lastParams = useRef(route?.params);
+    useEffect(() => {
+        if (lastParams.current === route?.params) return;
+        lastParams.current = route?.params;
+        load();
+    }, [route?.params, load]);
+
     const handleShare = useCallback((source: string) => {
         if (!challenge) return;
         logAppEvent('habit_challenge_share', { userId: user.details?.id, source });
@@ -187,7 +197,8 @@ export const ChallengeDetail: React.FC<IChallengeDetailProps> = ({ user, navigat
         request
             .then(() => {
                 logAppEvent(action === 'end' ? 'habit_challenge_end' : 'habit_challenge_leave', { userId: user.details?.id });
-                navigation.goBack();
+                // Unmounted here means a push moved this route to another challenge; leave that open.
+                if (isMounted.current) navigation.goBack();
             })
             .catch((error: any) => {
                 Toast.show({
@@ -292,28 +303,32 @@ export const ChallengeDetail: React.FC<IChallengeDetailProps> = ({ user, navigat
 
     const renderManage = (current: IChallenge) => {
         const actions = getChallengeActions(current);
-        if (!actions.canLeave && !actions.canEnd) {
-            return null;
-        }
-        const action = actions.canEnd ? 'end' : 'leave';
-        const label = translate(action === 'end' ? 'pages.challenges.end' : 'pages.challenges.leave');
+        // Both for a host the challenge passed to. Leave comes first: it only affects them.
+        const available = [
+            ...(actions.canLeave ? ['leave' as const] : []),
+            ...(actions.canEnd ? ['end' as const] : []),
+        ];
 
-        return (
-            <View style={styles.habitDangerZone}>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    disabled={isBusy}
-                    onPress={() => setConfirm(action)}
-                    style={({ pressed }) => [styles.habitArchiveAction, (pressed || isBusy) && styles.pressedOpacity]}
-                >
-                    <Text style={styles.habitArchiveActionText}>{label}</Text>
-                </Pressable>
-                <Text style={styles.habitArchiveHint}>
-                    {translate(action === 'end' ? 'pages.challenges.endHint' : 'pages.challenges.leaveHint')}
-                </Text>
-            </View>
-        );
+        return available.map((action) => {
+            const label = translate(action === 'end' ? 'pages.challenges.end' : 'pages.challenges.leave');
+
+            return (
+                <View key={action} style={styles.habitDangerZone}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={label}
+                        disabled={isBusy}
+                        onPress={() => setConfirm(action)}
+                        style={({ pressed }) => [styles.habitArchiveAction, (pressed || isBusy) && styles.pressedOpacity]}
+                    >
+                        <Text style={styles.habitArchiveActionText}>{label}</Text>
+                    </Pressable>
+                    <Text style={styles.habitArchiveHint}>
+                        {translate(action === 'end' ? 'pages.challenges.endHint' : 'pages.challenges.leaveHint')}
+                    </Text>
+                </View>
+            );
+        });
     };
 
     return (
@@ -390,4 +405,4 @@ export const ChallengeDetail: React.FC<IChallengeDetailProps> = ({ user, navigat
     );
 };
 
-export default connect(mapStateToProps)(ChallengeDetail);
+export default remountOnParamChange(connect(mapStateToProps)(ChallengeDetail), 'joinToken');

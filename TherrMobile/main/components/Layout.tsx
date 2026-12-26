@@ -123,7 +123,7 @@ import getDeviceTimeZone from '../utilities/deviceTimeZone';
 import { takeInstallChallengeToken, takeInstallInviteUrl } from '../utilities/installReferrer';
 import { clearHabitsWidget, getWidgetActionRoute } from '../utilities/habitsWidget';
 import { JOIN_TOKEN_RE, parseChallengeUrl } from '../routes/Challenges/challengeFormat';
-import { isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
+import { getHabitCapPaywallParams, IHabitCapPaywallParams, isHabitCapPaywallAvailable } from '../utilities/habitCapPaywall';
 import refreshHabitsWidgetInBackground, { shouldRefreshWidgetForPush } from '../utilities/habitsWidgetRefresh';
 import { onHabitCheckinCompleted } from '../utilities/habitCheckinMoments';
 import { recheckBlockedAndroidLocation } from '../utilities/requestOSPermissions';
@@ -274,7 +274,7 @@ const mapDispatchToProps = (dispatch: any) =>
         dispatch
     );
 
-class Layout extends React.Component<ILayoutProps, ILayoutState> {
+export class Layout extends React.Component<ILayoutProps, ILayoutState> {
     private authCredentialListener;
     private fcmOpenedUnsubscribe;
     private nativeEventListener;
@@ -1848,6 +1848,19 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
     };
 
     /**
+     * Where a push action button leaves the user. When the free-tier cap refused the action, the
+     * upgrade screen opens on top of the destination, so closing it (or buying) lands on the pact
+     * or habit, where the action can be tried again.
+     */
+    navigateFromPushAction = (routeName: string, routeParams: any, paywallParams: IHabitCapPaywallParams | null) => {
+        RootNavigation.navigate(routeName, routeParams);
+
+        if (paywallParams) {
+            RootNavigation.navigate('UpgradePaywall', paywallParams);
+        }
+    };
+
+    /**
      * Abstract handler for all/most notifee push notification interactions
      */
     handleNotifeeNotificationEvent = (event: Event, isInForeground: boolean, didCauseAppOpen = false): Promise<any> => {
@@ -2250,14 +2263,18 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                         text1: this.translate('alertTitles.checkinSucceeded'),
                         text2: this.translate('alertMessages.checkinSucceeded'),
                     });
-                }).catch(() => {
+                }).catch((error: any) => {
+                    const paywallParams = getHabitCapPaywallParams(error, 'push-checkin');
+
+                    if (!paywallParams) {
+                        showToast.error({
+                            text1: this.translate('alertTitles.checkinFailed'),
+                        });
+                    }
                     // Falls through to the habit rather than only toasting: the
                     // press already dismissed the notification, so an error with
                     // no destination leaves the user with nothing to act on.
-                    showToast.error({
-                        text1: this.translate('alertTitles.checkinFailed'),
-                    });
-                    RootNavigation.navigate('HabitDetail', { habitGoalId: checkinHabitGoalId });
+                    this.navigateFromPushAction('HabitDetail', { habitGoalId: checkinHabitGoalId }, paywallParams);
                 });
             }
 
@@ -2286,16 +2303,23 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
 
                 // Mirrors the connection-request branch above: mutate, report,
                 // then land the user on the thing they just acted on either way.
+                let acceptPaywallParams: IHabitCapPaywallParams | null = null;
+
                 return this.props.acceptPact(acceptPactId).then(() => {
                     showToast.success({
                         text1: this.translate('alertTitles.pactAccepted'),
                     });
-                }).catch(() => {
+                }).catch((error: any) => {
+                    acceptPaywallParams = getHabitCapPaywallParams(error, 'pact-accept');
+                    if (acceptPaywallParams) {
+                        return;
+                    }
+
                     showToast.error({
                         text1: this.translate('alertTitles.backendErrorMessage'),
                     });
                 }).finally(() => {
-                    RootNavigation.navigate('PactDetail', pactRouteParams);
+                    this.navigateFromPushAction('PactDetail', pactRouteParams, acceptPaywallParams);
                 });
             }
 
@@ -2345,6 +2369,8 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 // Reuses the dashboard CTA's strings rather than adding a second
                 // set: the two entry points renew the same thing, and copy that
                 // drifts between them is copy a user can catch us on.
+                let renewPaywallParams: IHabitCapPaywallParams | null = null;
+
                 return this.props.renewPact(renewPactId).then(() => {
                     showToast.success({
                         text1: this.translate('pages.pacts.renew.successTitle'),
@@ -2353,6 +2379,12 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                             : undefined,
                     });
                 }).catch((error: any) => {
+                    // 402 at the free-tier cap, when the pact's habit was archived.
+                    renewPaywallParams = getHabitCapPaywallParams(error, 'pact-renew');
+                    if (renewPaywallParams) {
+                        return;
+                    }
+
                     // The server re-checks renewability and 409s a stale CTA —
                     // most often because a partner already renewed, leaving a
                     // live cycle on the habit. That body is localized and names
@@ -2371,7 +2403,13 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                     // Land on the pact either way. A renewal that succeeded has
                     // a new cycle to show, and one that failed needs somewhere
                     // to act — the press already dismissed the notification.
-                    RootNavigation.navigate('PactDetail', renewRouteParams);
+                    this.navigateFromPushAction('PactDetail', {
+                        ...renewRouteParams,
+                        // The "ends soon" push renews a pact that is still running, and the pact
+                        // screen offers Renew only once it has ended. Without this, someone who
+                        // just made room would find no button to try again with.
+                        ...(renewPaywallParams ? { renewEarlyPactId: renewPactId } : {}),
+                    }, renewPaywallParams);
                 });
             }
 

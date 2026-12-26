@@ -84,7 +84,6 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
     private theme = buildStyles();
     private themeButtons = buildButtonStyles();
     private themeHabits = buildHabitStyles();
-    private isUnmounted = false;
 
     constructor(props: IFirstCheckinProps) {
         super(props);
@@ -99,10 +98,6 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
         this.props.navigation.setOptions({
             title: this.translate('pages.firstCheckin.title'),
         });
-    }
-
-    componentWillUnmount() {
-        this.isUnmounted = true;
     }
 
     getHabit = () => {
@@ -157,9 +152,7 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
                 // screen that used to sit in front of the dashboard before the user had done
                 // anything.
                 permissions.requestIfAppropriate('notifications', { trigger: 'firstCheckin' }).catch(() => {});
-                if (!this.isUnmounted) {
-                    this.setState({ isDone: true });
-                }
+                this.setState({ isDone: true });
             })
             .catch((err: any) => {
                 const paywallParams = getHabitCapPaywallParams(err, 'first-checkin');
@@ -173,9 +166,7 @@ export class FirstCheckin extends React.Component<IFirstCheckinProps, IFirstChec
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isSubmitting: false });
-                }
+                this.setState({ isSubmitting: false });
             });
     };
 

@@ -60,7 +60,8 @@ const buildWizard = ({
     eligibility,
     eligibilityError,
     cachedEligibility = null,
-}: { eligibility?: any; eligibilityError?: any; cachedEligibility?: any }) => {
+    params = {},
+}: { eligibility?: any; eligibilityError?: any; cachedEligibility?: any; params?: any }) => {
     const props: any = {
         user: { settings: {}, isAuthenticated: true, details: { id: 'me' } },
         habits: {
@@ -68,7 +69,7 @@ const buildWizard = ({
         },
         userConnections: { connections: [] },
         navigation: { navigate: jest.fn(), goBack: jest.fn(), setOptions: jest.fn() },
-        route: { params: {} },
+        route: { params },
         getTemplates: jest.fn(),
         createGoal: jest.fn(),
         bulkInvitePact: jest.fn(() => Promise.resolve()),
@@ -112,6 +113,22 @@ describe('create-pact wizard — habit cap', () => {
             limit: 5,
             source: 'create-pact-wizard',
         });
+    });
+
+    it('lets a capped user invite a friend to a habit they already track, which takes no slot', async () => {
+        const { instance, props } = buildWizard({
+            eligibility: AT_CAP,
+            cachedEligibility: AT_CAP,
+            params: { habitGoalId: 'goal-1', habitName: 'Read' },
+        });
+        // Guards the fixture: without an existing habit this would test nothing.
+        expect(instance.getExistingHabit()).toBeTruthy();
+
+        await instance.handleSend();
+
+        expect(props.bulkInvitePact).toHaveBeenCalledWith(expect.objectContaining({ habitGoalId: 'goal-1' }));
+        expect(props.navigation.navigate).not.toHaveBeenCalledWith('UpgradePaywall', expect.anything());
+        expect(instance.renderHabitLimitNotice()).toBeNull();
     });
 
     it('guards the solo path the same way', async () => {

@@ -23,10 +23,11 @@ import {
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
 import {
-    isPactRenewable, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
+    isPactRenewable, isPactSuperseded, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
 import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import getConfig from '../../utilities/getConfig';
 import { pactShowsOpenPactSupport } from '../../utilities/openPactsSupport';
 import {
@@ -152,6 +153,11 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     private themeMenu = buildMenuStyles();
     private themeModal = buildModalStyles();
     private themeChat = buildChatStyles();
+    /**
+     * Set on teardown. The screen for the next pact keeps this one's route, so an answer that
+     * arrives after the switch must not close or re-point it.
+     */
+    private isUnmounted = false;
     private unsubscribeTransitionEnd: (() => void) | null = null;
     private transitionFallbackTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -187,6 +193,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     }
 
     componentDidMount = () => {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
         this.props.navigation.setOptions({
             title: this.translate('pages.pacts.detailTitle'),
         });
@@ -201,7 +209,19 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         this.handleRefresh();
     };
 
+    /**
+     * New params on this mount mean another tap about the pact already on screen, such as a push
+     * saying the partner checked in: what is shown is older than the news. A different pact never
+     * reaches here, because the export below remounts the screen for it.
+     */
+    componentDidUpdate(prevProps: IPactDetailProps) {
+        if (prevProps.route.params !== this.props.route.params) {
+            this.handleRefresh();
+        }
+    }
+
     componentWillUnmount() {
+        this.isUnmounted = true;
         this.unsubscribeTransitionEnd?.();
         this.unsubscribeTransitionEnd = null;
         if (this.transitionFallbackTimeout) {
@@ -231,18 +251,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             || habits.activePacts.find((p: IPact) => p.id === pactId);
     };
 
-    /**
-     * `overridePactId` exists because `navigation.setParams` is a dispatch, not a
-     * synchronous prop write: `route.params` on `this.props` still names the pact we are
-     * leaving for the rest of this call stack. A refetch that read it would fetch the old
-     * cycle and never the one just navigated to, leaving the screen on "Pact not found"
-     * until the user pulled to refresh. Callers that change the pact pass the new id here.
-     * `onRefresh` on the RefreshControl is called with no arguments, so the default holds
-     * for pull-to-refresh.
-     */
-    handleRefresh = (overridePactId?: string) => {
+    handleRefresh = () => {
         const { getPactDetails, getUserGoals, route } = this.props;
-        const pactId = overridePactId || route.params.pactId;
+        const { pactId } = route.params;
 
         const startedAt = Date.now();
         this.setState({ isRefreshing: true });
@@ -510,15 +521,14 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     /**
      * Moves this screen onto another pact rather than pushing a second copy of itself.
      *
-     * `setParams` + refetch is what `handleRenew` already does for the pact it creates,
-     * and following a renewal chain has the same shape: it is one habit's history, and
-     * stacking a screen per cycle would leave the back button walking the chain in
+     * `setParams` is what `handleRenew` already does for the pact it creates, and following a
+     * renewal chain has the same shape: it is one habit's history, and stacking a screen per cycle would leave the back button walking the chain in
      * reverse instead of returning to the list the user came from.
+     *
+     * No refetch here: the new id remounts the screen (see the export), and the mount loads it.
      */
     goToPactDetail = (pactId: string) => {
-        this.setState({ chatOpenedAt: null });
         this.props.navigation.setParams({ pactId });
-        this.handleRefresh(pactId);
     };
 
     goToChat = (pact: IPact) => {
@@ -694,7 +704,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     text2: this.translate(`pages.pacts.${successKey}`),
                     visibilityTime: 2000,
                 });
-                navigation.goBack();
+                if (!this.isUnmounted) {
+                    navigation.goBack();
+                }
             })
             .catch(() => {
                 Toast.show({
@@ -808,14 +820,25 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     visibilityTime: 3000,
                 });
 
+                if (this.isUnmounted) {
+                    return;
+                }
                 if (renewed?.id) {
+                    // Remounts on the new cycle, which loads it.
                     navigation.setParams({ pactId: renewed.id });
-                    this.handleRefresh(renewed.id);
                 } else {
                     navigation.goBack();
                 }
             })
             .catch((error: any) => {
+                // 402 at the free-tier cap, when the pact's habit was archived. See
+                // `Dashboard.handleRenewPact`.
+                const paywallParams = getHabitCapPaywallParams(error, 'pact-renew');
+                if (paywallParams) {
+                    navigation.navigate('UpgradePaywall', paywallParams);
+                    return;
+                }
+
                 // Localized by the API and names the real reason — most often that
                 // someone else renewed this pact first, leaving a live cycle on the
                 // habit. The axios interceptor rejects with the body verbatim, so the
@@ -1317,6 +1340,11 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         // window must offer re-commit, not abandon.
         const isRenewable = !isInvitedUser && !formerMember && isPactRenewable(pact);
         const isActive = pact?.status === 'active' && !isRenewable;
+        // Renew tapped on the "ends soon" push and refused at the habit limit. The server takes a
+        // renewal in a pact's last days, so the button is here for a second try. Tied to the pact's
+        // id because the route params outlive a move to the next cycle.
+        const canRenewEarly = isActive && !isInvitedUser && !formerMember && !isPactSuperseded(pact)
+            && (this.props.route.params as { pactId: string; renewEarlyPactId?: string })?.renewEarlyPactId === pact?.id;
         const linkableHabitGoalId = pact && this.getLinkableHabitGoalId(pact);
         const currentUserPledge = getValidPledge(currentUserMember);
         // Shown whatever state the pact is in: a week is often answered after the cycle has ended.
@@ -1601,11 +1629,13 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                             </View>
                         )}
 
-                        {isRenewable && (
+                        {(isRenewable || canRenewEarly) && (
                             <View style={this.themeHabits.styles.streakWidgetContainer}>
-                                <Text style={this.themeHabits.styles.pactCardInvitePrompt}>
-                                    {this.translate('pages.pacts.renew.prompt')}
-                                </Text>
+                                {isRenewable && (
+                                    <Text style={this.themeHabits.styles.pactCardInvitePrompt}>
+                                        {this.translate('pages.pacts.renew.prompt')}
+                                    </Text>
+                                )}
                                 {/* `renewPact` creates fresh member rows, so a pledge stays with
                                     the cycle it was made on. Said up front rather than letting a
                                     renewal silently drop a promise the member thinks they kept. */}
@@ -1653,4 +1683,4 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(PactDetail);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(PactDetail), 'pactId');
