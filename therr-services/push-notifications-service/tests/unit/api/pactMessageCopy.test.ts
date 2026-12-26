@@ -34,6 +34,16 @@ describe('pact message push', () => {
         expect(message.data.notificationBody).to.contain('Done! 5k before work');
     });
 
+    [['en-us', 'mentioned you'], ['es', 'te mencionó'], ['fr-ca', "t'a mentionné"]].forEach(([userLocale, phrase]) => {
+        it(`says that the message tags the recipient, and still opens the chat, in ${userLocale}`, () => {
+            const message = build({ isMention: true, userLocale });
+
+            expect(message.data.notificationBody).to.contain(`Sam ${phrase}`).and.contain('Done! 5k before work');
+            expect(message.data.type).to.equal(build().data.type);
+            expect(message.data.clickActionId).to.equal('com.therr.mobile.habits.PACT_MESSAGE');
+        });
+    });
+
     it('falls back to a generic body when there is no preview', () => {
         const message = build({ messagePreview: undefined });
 

@@ -71,6 +71,8 @@
     "newGroupMessage": {
       "title": "Nuevo mensaje de grupo",
       "body": "Tienes mensajes sin leer en {groupName} — únete a la conversación",
+      "titleMention": "Te mencionaron",
+      "bodyMention": "{userName} te mencionó en {groupName}",
       "pressActionReply": "Responder",
       "pressActionView": "Ver"
     },
@@ -180,6 +182,7 @@
     "pactMessage": {
       "title": "Pacto de {habitName}",
       "body": "{userName}: {messagePreview}",
+      "bodyMention": "{userName} te mencionó: {messagePreview}",
       "bodyNoPreview": "{userName} envió un mensaje a tu pacto."
     },
     "partnerCelebrated": {
