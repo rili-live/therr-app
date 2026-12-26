@@ -132,6 +132,7 @@ export interface ISlippingReasonInput {
  * The Done filter's "closest to slipping" line (#3459): why the most pressing open habit needs
  * today. Only the three risks that are about today get a line. An `onTrack` habit is not slipping,
  * and naming it as if it were would be the warning-we-cannot-back-up noise `getHabitRisk` avoids.
+ * Nor does a week whose target is out of reach: "4 sessions left with 2 days in the week" can't be done.
  */
 export const getSlippingReason = ({
     habitName, risk, streakCount, weekProgress, isCheckinStreak,
@@ -146,6 +147,10 @@ export const getSlippingReason = ({
     if ((risk === 'dueToday' || risk === 'dueSoon')
         && weekProgress && !weekProgress.isMet && weekProgress.target < 7) {
         const left = Math.max(1, weekProgress.target - weekProgress.done);
+        // A week that began late or changed its target can owe more sessions than it has days left.
+        if (left > weekProgress.daysLeft) {
+            return null;
+        }
         const sessions = left === 1 ? 'oneSession' : 'sessions';
         const days = weekProgress.daysLeft > 1 ? 'DaysLeft' : 'LastDay';
         return {

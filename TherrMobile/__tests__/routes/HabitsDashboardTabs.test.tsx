@@ -331,6 +331,25 @@ describe('HabitsDashboard what-is-left card on Done (#3459)', () => {
         expect(text).toContain('Walk');
     });
 
+    it('names the next habit when the most pressing one can no longer finish its week (#3797)', () => {
+        const instance = onDone();
+        const row = (id: string, name: string, target: number) => ({
+            kind: 'habit',
+            risk: 'dueSoon',
+            entry: {
+                goal: { id, name, frequencyType: 'weekly', frequencyCount: target },
+                userHabit: { weekProgress: { done: 1, target, daysLeft: 2, isRequiredToday: false, isMet: false, urgency: 'soon' } },
+            },
+        });
+        const rows = [row('a', 'Gym', 5), row('b', 'Piano', 3)];
+        const getRows = instance.getHabitsRows;
+        instance.getHabitsRows = (tab: string) => (tab === 'todo' ? rows : getRows(tab));
+
+        const text = textOf(instance.renderWhatsLeftCard()).join(' ');
+        expect(text).toContain('Piano');
+        expect(text).not.toContain('Gym');
+    });
+
     it('is not shown on To do, or before anything is checked in today', () => {
         const onTodo: any = buildInstance('todo', habitsFixture);
         onTodo.state = { ...onTodo.state, hasFetched: true };
