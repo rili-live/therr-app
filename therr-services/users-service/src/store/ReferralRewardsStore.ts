@@ -42,6 +42,13 @@ export interface IReferredFriendRow {
 }
 
 /**
+ * A pact or challenge can change hands (`handedOverAt`). Its new host did not bring in the people
+ * who were already there, only those who joined since.
+ */
+const JOINED_PACT_UNDER_HOST_SQL = '(p."handedOverAt" IS NULL OR pm."createdAt" > p."handedOverAt")';
+const JOINED_CHALLENGE_UNDER_HOST_SQL = '(c."handedOverAt" IS NULL OR cm."createdAt" > c."handedOverAt")';
+
+/**
  * Who a user brought into Friends with Habits, through any of the three ways in:
  *
  *   1. A pact they created, as a partner.
@@ -68,6 +75,7 @@ const BROUGHT_BY_REFERRER_SQL = `
     WHERE p."creatorUserId" = :referrerUserId
         AND pm.role = 'partner'
         AND pm."userId" <> :referrerUserId
+        AND ${JOINED_PACT_UNDER_HOST_SQL}
         AND fu."createdAt" >= pm."createdAt" - interval '${REFERRAL_ACCOUNT_AGE_TOLERANCE}'
     UNION
     SELECT cm."userId" AS "friendId"
@@ -76,6 +84,7 @@ const BROUGHT_BY_REFERRER_SQL = `
     INNER JOIN ${USERS_TABLE_NAME} fu ON fu.id = cm."userId"
     WHERE c."creatorUserId" = :referrerUserId
         AND cm."userId" <> :referrerUserId
+        AND ${JOINED_CHALLENGE_UNDER_HOST_SQL}
         AND fu."createdAt" >= cm."joinedAt" - interval '${REFERRAL_ACCOUNT_AGE_TOLERANCE}'
     UNION
     SELECT fu.id AS "friendId"
@@ -97,6 +106,7 @@ const REFERRERS_OF_FRIEND_SQL = `
     WHERE pm."userId" = :friendUserId
         AND pm.role = 'partner'
         AND p."creatorUserId" <> :friendUserId
+        AND ${JOINED_PACT_UNDER_HOST_SQL}
         AND fu."createdAt" >= pm."createdAt" - interval '${REFERRAL_ACCOUNT_AGE_TOLERANCE}'
     UNION
     SELECT c."creatorUserId" AS "referrerUserId"
@@ -105,6 +115,7 @@ const REFERRERS_OF_FRIEND_SQL = `
     INNER JOIN ${USERS_TABLE_NAME} fu ON fu.id = cm."userId"
     WHERE cm."userId" = :friendUserId
         AND c."creatorUserId" <> :friendUserId
+        AND ${JOINED_CHALLENGE_UNDER_HOST_SQL}
         AND fu."createdAt" >= cm."joinedAt" - interval '${REFERRAL_ACCOUNT_AGE_TOLERANCE}'
     UNION
     SELECT i."requestingUserId" AS "referrerUserId"

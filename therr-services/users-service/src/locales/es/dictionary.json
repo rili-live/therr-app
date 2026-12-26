@@ -159,7 +159,6 @@
         },
         "habitGoals": {
             "amountUnitOnSavings": "Un hábito de ahorro se cuenta en su moneda, así que no puede tener también una unidad",
-            "cannotDelete": "Solo puedes eliminar un hábito que hayas creado",
             "cannotModifyTemplate": "Este hábito es una de nuestras plantillas, así que no se puede editar",
             "invalidAmountUnit": "Elige una unidad de la lista, como minutos o páginas",
             "nameRequired": "Ponle un nombre a este hábito",

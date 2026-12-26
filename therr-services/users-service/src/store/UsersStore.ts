@@ -5,6 +5,13 @@ import formatSQLJoinAsJSON from 'therr-js-utilities/format-sql-join-as-json';
 import normalizeEmail from 'normalize-email';
 import { IConnection } from './connection';
 import {
+    HAND_OVER_CHALLENGES_SQL,
+    HAND_OVER_GOALS_SQL,
+    HAND_OVER_PACTS_SQL,
+    LOCK_OWNED_HABITS_SQL,
+    MARK_HANDED_OVER_SQL,
+} from './handOverSharedHabitsSql';
+import {
     INTERESTS_TABLE_NAME,
     SOCIAL_SYNCS_TABLE_NAME,
     USERS_TABLE_NAME,
@@ -168,6 +175,15 @@ export interface IHabitReminderPreferenceRow {
     settingsPushHabitReminders: boolean | null;
     settingsPushStreakAlerts: boolean | null;
 }
+
+const PG_DEADLOCK_DETECTED = '40P01';
+const PG_UNDEFINED_COLUMN = '42703';
+
+const getDeleteUsersQuery = (conditions: any): string => knexBuilder.delete()
+    .from(USERS_TABLE_NAME)
+    .returning(['id', 'email', 'userName', 'loginCount', 'isBusinessAccount'])
+    .where(conditions)
+    .toString();
 
 export default class UsersStore {
     db: IConnection;
@@ -1108,6 +1124,7 @@ export default class UsersStore {
         return this.db.read.query(queryString).then((response) => response.rows);
     }
 
+    /** Deletes the row and everything that cascades from it. For a person's account, use `deleteAccount`. */
     deleteUsers(conditions) {
         const normalizedConditions: any = { ...conditions };
 
@@ -1121,12 +1138,57 @@ export default class UsersStore {
             throw new Error('User ID or email is required to call deleteUser'); // Prevent deleting all users
         }
 
-        const queryString = knexBuilder.delete()
-            .from(USERS_TABLE_NAME)
-            .returning(['id', 'email', 'userName', 'loginCount', 'isBusinessAccount'])
-            .where(normalizedConditions)
-            .toString();
+        return this.db.write.query(getDeleteUsersQuery(normalizedConditions)).then((response) => response.rows);
+    }
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+    /**
+     * Deletes a person's account. Habits, pacts and challenges that others still take part in are
+     * handed over first, because deleting their creator would delete them for everyone (see
+     * handOverSharedHabitsSql). All in one transaction: if the handover fails, nothing is deleted
+     * and the person can try again. Resolves with the same row as `deleteUsers`.
+     */
+    async deleteAccount(userId: string) {
+        if (!userId) {
+            throw new Error('User ID is required to call deleteAccount');
+        }
+
+        return this.handOverAndDelete(userId).catch((err) => {
+            if (err?.code !== PG_DEADLOCK_DETECTED) {
+                throw err;
+            }
+            return this.handOverAndDelete(userId);
+        });
+    }
+
+    private async handOverAndDelete(userId: string) {
+        const client = await this.db.write.connect();
+        const run = async (statements: string[]) => {
+            // eslint-disable-next-line no-restricted-syntax
+            for (const statement of statements) {
+                // eslint-disable-next-line no-await-in-loop
+                await client.query(statement, [userId]);
+            }
+        };
+
+        try {
+            await client.query('BEGIN');
+            await run(LOCK_OWNED_HABITS_SQL);
+            await client.query('SAVEPOINT mark_handed_over');
+            await run(MARK_HANDED_OVER_SQL).catch((err) => {
+                if (err?.code !== PG_UNDEFINED_COLUMN) {
+                    throw err;
+                }
+                return client.query('ROLLBACK TO SAVEPOINT mark_handed_over');
+            });
+            await run([HAND_OVER_PACTS_SQL, HAND_OVER_CHALLENGES_SQL, HAND_OVER_GOALS_SQL]);
+            const response = await client.query(getDeleteUsersQuery({ id: userId }));
+            await client.query('COMMIT');
+            return response.rows;
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => undefined);
+            throw err;
+        } finally {
+            client.release();
+        }
     }
 }

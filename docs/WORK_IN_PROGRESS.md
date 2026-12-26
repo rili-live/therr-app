@@ -102,6 +102,10 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
 
+## Deleting an account keeps shared habits (added 2026-12-25, #3728)
+
+- [ ] (2026-12-25) After users-service deploys: with two throwaway production accounts, create a pact, accept it and check in on both. Delete the account that created the pact. The other account still shows the habit, its check-in and its streak, and the pact has no error when opened. Check that the migration `20261225000001_habits.handedOverAt` ran: until it does, the referral progress screen fails.
+
 ## Feeds for Google Play's test devices (added 2026-12-25)
 
 - [ ] (2026-12-25) After the api-gateway deploy and the next Play upload of either app: in Honeycomb (`therr-api-gateway`), count status 400 on `/v1/reactions-service` where `validation.parameters` = `x-userid`. It should be 0. It was 179 in the last hours of 2026-12-24, nearly all from Google Play's test devices.
@@ -2705,6 +2709,12 @@ Closed 2026-12-23 (#3625): the person's thoughts are erased with the account
 (`ThoughtsStore.eraseByUserId`). A thought somebody else replied to is emptied and shown as
 "Deleted account", so the replies survive (user decision); the rest are deleted. If that fails,
 their media is kept. Accounts deleted earlier need `scripts/erase-orphaned-thoughts`.
+
+Closed 2026-12-25 (#3728): deleting an account no longer deletes what others did on habits,
+pacts and challenges the person started. They are handed to someone still in them, in the same
+transaction (`UsersStore.deleteAccount`). A new `habits.*` table that names its creator with
+`ON DELETE CASCADE` and holds other people's rows needs a statement in `handOverSharedHabitsSql.ts`.
+Data lost before this can't be recovered from the app database.
 
 **Not effective until the buckets allow it.** See § Account deletion removes uploaded
 photos under Manual Operational Follow-ups.

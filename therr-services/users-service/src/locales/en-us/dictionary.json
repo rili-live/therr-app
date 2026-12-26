@@ -159,7 +159,6 @@
         },
         "habitGoals": {
             "amountUnitOnSavings": "A savings habit is counted in its currency, so it can't also have a unit",
-            "cannotDelete": "You can only delete a habit you created",
             "cannotModifyTemplate": "This habit is one of our templates, so it can't be edited",
             "invalidAmountUnit": "Choose a unit from the list, like minutes or pages",
             "nameRequired": "Give this habit a name",

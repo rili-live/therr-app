@@ -56,14 +56,6 @@ const Habits = {
             return response.data;
         }),
 
-    deleteGoal: (id: string) => (dispatch: any) => HabitGoalsService.delete(id).then((response) => {
-        dispatch({
-            type: HabitsActionTypes.DELETE_HABIT_GOAL,
-            data: { id },
-        });
-        return response.data;
-    }),
-
     // Pacts
     getUserPacts: (status?: string, limit?: number, offset?: number) => (dispatch: any) => {
         dispatch({ type: HabitsActionTypes.HABITS_LOADING });

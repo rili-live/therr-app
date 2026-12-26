@@ -828,10 +828,6 @@ usersServiceRouter.put('/habits/goals/:id', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));
-usersServiceRouter.delete('/habits/goals/:id', handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'delete',
-}));
 
 // HABITS — Pacts
 usersServiceRouter.get('/habits/pacts/active', handleServiceRequest({

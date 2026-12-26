@@ -159,7 +159,6 @@
         },
         "habitGoals": {
             "amountUnitOnSavings": "Une habitude d'épargne se compte dans sa devise, elle ne peut donc pas avoir aussi une unité",
-            "cannotDelete": "Tu ne peux supprimer qu'une habitude que tu as créée",
             "cannotModifyTemplate": "Cette habitude est l'un de nos modèles, elle ne peut donc pas être modifiée",
             "invalidAmountUnit": "Choisis une unité dans la liste, comme minutes ou pages",
             "nameRequired": "Donne un nom à cette habitude",
