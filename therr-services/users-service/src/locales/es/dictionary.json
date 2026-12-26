@@ -206,6 +206,7 @@
         "newThoughtReplyReceived": "{userName} respondió a tu publicación",
         "newThoughtRepostReceived": "{userName} republicó tu publicación",
         "newThoughtMention": "{fromUserName} te mencionó en una publicación",
+        "newGroupMention": "{fromUserName} te mencionó en {groupName}",
         "newDmReceived": "Nuevo mensaje de {userName} mientras estabas ausente",
         "newGroupMembers": "{members} se unió a tu grupo, {groupName}",
         "newGroupInvite": "{inviterUserName} te invitó a unirte a {groupName}",

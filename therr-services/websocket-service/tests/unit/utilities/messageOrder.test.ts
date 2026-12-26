@@ -154,8 +154,10 @@ describe('chat message order (#3700)', () => {
         sinon.stub(redisHelper, 'getUserById').resolves(null);
         sinon.stub(redisHelper, 'throttleDmNotifications').resolves(false as any);
         const stored: string[] = [];
+        const notified: string[] = [];
         sinon.stub(restRequestModule, 'default').callsFake((async (_config: any, { url, data }: any) => {
             if (url.endsWith('/notify-members')) {
+                notified.push(data.message);
                 return deferred().promise;
             }
             if (data.message === 'first') {
@@ -180,5 +182,7 @@ describe('chat message order (#3700)', () => {
         await flush();
         expect(stored).to.deep.equal(['first', 'second', 'third', 'fourth']);
         expect(relayed).to.deep.equal(['first', 'second', 'third', 'fourth']);
+        // users-service reads the tags from the text
+        expect(notified).to.deep.equal(['first', 'second']);
     });
 });

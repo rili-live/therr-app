@@ -52,6 +52,57 @@ export const getTaggedUsers = async (authorId: string, message: unknown, brandVa
 };
 
 /**
+ * The members a chat message tags, in the order it names them, at most `MAX_MENTION_NOTIFICATIONS`.
+ * Only members are matched, so tagging anyone else tells nobody about the chat.
+ */
+export const getTaggedMembers = <T extends { id: string; userName?: string | null; settingsPushMentions?: boolean | null }>(
+    message: unknown,
+    members: T[],
+): T[] => {
+    if (typeof message !== 'string') {
+        return [];
+    }
+
+    const membersByName = new Map(members.map((member) => [member.userName?.toLowerCase(), member]));
+
+    return getMentionedUserNames(message)
+        .map((userName) => membersByName.get(userName))
+        .filter((member): member is T => !!member)
+        .slice(0, MAX_MENTION_NOTIFICATIONS);
+};
+
+interface INotifyTaggedGroupMembersArgs {
+    groupId: string;
+    groupName?: string;
+    members: { id: string }[];
+    fromUserName?: string | null;
+    headers: InternalConfigHeaders;
+}
+
+/** Saves the in-app notification of a tag in a group chat. The push is sent with the group's other pushes. Never rejects. */
+export const notifyTaggedGroupMembers = async ({
+    groupId, groupName, members, fromUserName, headers,
+}: INotifyTaggedGroupMembersArgs): Promise<void> => {
+    await Promise.all(members.map(({ id }) => notifyUserOfUpdate(headers, {
+        userId: id,
+        type: Notifications.Types.GROUP_MENTION,
+        associationId: groupId,
+        isUnread: true,
+        messageLocaleKey: Notifications.MessageKeys.GROUP_MENTION,
+        messageParams: { groupId, groupName, fromUserName },
+    }, { toUserId: id }, {
+        shouldCreateDBNotification: true,
+        shouldSendPushNotification: false,
+        shouldSendEmail: false,
+    }).catch((err) => logSpan({
+        level: 'error',
+        messageOrigin: 'API_SERVER',
+        messages: ['Error while creating notification for a member tagged in a group chat'],
+        traceArgs: { 'error.message': err?.message, 'group.id': groupId },
+    }))));
+};
+
+/**
  * The post in the thread that a tap should open, or undefined when the person can open none of them.
  * Nearest first, by the rule `getThoughtDetails` applies: public, written by them, or activated for
  * them, on the post itself or on the one it answers.
