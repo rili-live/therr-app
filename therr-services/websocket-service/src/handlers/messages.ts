@@ -200,6 +200,8 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                 groupId: data.roomId,
                 groupName: data.roomName,
                 excludedMembers: [sender.id],
+                // Read for @username tags: a tagged member is told so instead of getting the generic push
+                message: data.message,
             },
         }, socket, decodedAuthenticationToken).catch((err) => {
             logSpan({
