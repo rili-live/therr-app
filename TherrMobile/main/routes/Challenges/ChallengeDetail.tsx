@@ -303,28 +303,32 @@ export const ChallengeDetail: React.FC<IChallengeDetailProps> = ({ user, navigat
 
     const renderManage = (current: IChallenge) => {
         const actions = getChallengeActions(current);
-        if (!actions.canLeave && !actions.canEnd) {
-            return null;
-        }
-        const action = actions.canEnd ? 'end' : 'leave';
-        const label = translate(action === 'end' ? 'pages.challenges.end' : 'pages.challenges.leave');
+        // Both for a host the challenge passed to. Leave comes first: it only affects them.
+        const available = [
+            ...(actions.canLeave ? ['leave' as const] : []),
+            ...(actions.canEnd ? ['end' as const] : []),
+        ];
 
-        return (
-            <View style={styles.habitDangerZone}>
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={label}
-                    disabled={isBusy}
-                    onPress={() => setConfirm(action)}
-                    style={({ pressed }) => [styles.habitArchiveAction, (pressed || isBusy) && styles.pressedOpacity]}
-                >
-                    <Text style={styles.habitArchiveActionText}>{label}</Text>
-                </Pressable>
-                <Text style={styles.habitArchiveHint}>
-                    {translate(action === 'end' ? 'pages.challenges.endHint' : 'pages.challenges.leaveHint')}
-                </Text>
-            </View>
-        );
+        return available.map((action) => {
+            const label = translate(action === 'end' ? 'pages.challenges.end' : 'pages.challenges.leave');
+
+            return (
+                <View key={action} style={styles.habitDangerZone}>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={label}
+                        disabled={isBusy}
+                        onPress={() => setConfirm(action)}
+                        style={({ pressed }) => [styles.habitArchiveAction, (pressed || isBusy) && styles.pressedOpacity]}
+                    >
+                        <Text style={styles.habitArchiveActionText}>{label}</Text>
+                    </Pressable>
+                    <Text style={styles.habitArchiveHint}>
+                        {translate(action === 'end' ? 'pages.challenges.endHint' : 'pages.challenges.leaveHint')}
+                    </Text>
+                </View>
+            );
+        });
     };
 
     return (
