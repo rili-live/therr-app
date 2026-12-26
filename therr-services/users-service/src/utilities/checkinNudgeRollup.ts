@@ -55,6 +55,12 @@ export interface ICheckinNudgeCandidate {
      */
     isRequiredToday?: boolean;
     /**
+     * True in the week the current streak began, when that was after Monday (`isInUnjudgedFirstWeek`).
+     * The habit is still worth a reminder, but its streak can't be lost this week, so the reminder
+     * must not say that it is at risk.
+     */
+    isStreakSafeThisWeek?: boolean;
+    /**
      * Where the user stands in this habit's week — completed so far, what a full week asks for,
      * and how many days remain including today. Only meaningful for a single-habit nudge, for
      * the same reason `freezesRemaining` is: these are per-habit numbers and naming one while
@@ -184,12 +190,12 @@ export const lastChanceNudgeDedupeKey = (today: string): string => `last-chance:
 /**
  * The streak this candidate is allowed to contribute to the roll-up.
  *
- * Zero for a habit whose streak alerts are muted, so that one call site — rather
+ * Zero for a habit whose streak alerts are muted, or whose streak can't be lost this week, so that one call site — rather
  * than each of framing, primary-habit selection, the payload's `streakCount` and
  * the evening escalation — decides what "muted" means.
  */
 const effectiveStreak = (candidate: ICheckinNudgeCandidate): number => (
-    candidate.allowsStreakAlerts === false ? 0 : Number(candidate.streakCount || 0)
+    candidate.allowsStreakAlerts === false || candidate.isStreakSafeThisWeek ? 0 : Number(candidate.streakCount || 0)
 );
 
 const hasLiveStreak = (candidate: ICheckinNudgeCandidate): boolean => effectiveStreak(candidate) > 0;
@@ -236,6 +242,11 @@ export const createCheckinNudgeAccumulator = () => {
             );
             const isAtRisk = candidates.some(hasLiveStreak);
             const isSingle = candidates.length === 1;
+            // A streak begun on Friday can't reach five by Sunday, and "1 of 5, 2 days left to finish
+            // it" would ask for that. Without the week's numbers the push uses its plain copy.
+            const isTargetOutOfReach = !!primary.isStreakSafeThisWeek
+                && Number(primary.weekTarget || 0) - Number(primary.weekDone || 0) > Number(primary.daysLeft || 0);
+            const showsWeek = isSingle && !isTargetOutOfReach;
             // Both conditions on the *same* habit. A user with a live streak on a 4x/week habit
             // that is not due today and a zero streak on one that is has nothing at stake
             // tonight, and testing the two separately would say otherwise.
@@ -265,9 +276,9 @@ export const createCheckinNudgeAccumulator = () => {
                     // Same single-habit rule as the freeze count above — and `weekTarget` is
                     // what the push service keys the weekly body off, so withholding it here is
                     // also what keeps a roll-up on the plural copy.
-                    weekDone: isSingle ? primary.weekDone : undefined,
-                    weekTarget: isSingle ? primary.weekTarget : undefined,
-                    daysLeft: isSingle ? primary.daysLeft : undefined,
+                    weekDone: showsWeek ? primary.weekDone : undefined,
+                    weekTarget: showsWeek ? primary.weekTarget : undefined,
+                    daysLeft: showsWeek ? primary.daysLeft : undefined,
                     // Only a single-habit nudge can carry a check-in target or a
                     // deep link. With several, "Check In" has nothing
                     // unambiguous to complete and the tap belongs on the list.

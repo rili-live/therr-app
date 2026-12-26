@@ -35,6 +35,37 @@ describe('check-in nudge roll-up', () => {
         expect(acc.candidateCount()).to.equal(3);
     });
 
+    it('cites no streak that cannot be lost this week, and no last chance for it', () => {
+        const acc = createCheckinNudgeAccumulator();
+        acc.add(USER_A, {
+            habitGoalId: 'g1',
+            habitName: 'Reading',
+            streakCount: 2,
+            isStreakSafeThisWeek: true,
+            isRequiredToday: true,
+            weekDone: 1,
+            weekTarget: 5,
+            daysLeft: 2,
+        });
+        // Another habit's streak is still named.
+        acc.add(USER_B, {
+            habitGoalId: 'g1', habitName: 'Reading', streakCount: 9, isStreakSafeThisWeek: true,
+        });
+        acc.add(USER_B, {
+            habitGoalId: 'g2', habitName: 'Gym', streakCount: 3, isRequiredToday: true,
+        });
+
+        const [safe, mixed] = acc.drain();
+
+        expect(safe.type).to.equal(PushNotifications.Types.dailyHabitReminder);
+        expect(safe.hasLiveStreak).to.equal(false);
+        expect(safe.hasStreakAtStakeToday).to.equal(false);
+        // Four more in two days can't be done, so the push doesn't count down to it.
+        expect(safe.payload.weekTarget).to.equal(undefined);
+        expect(mixed.type).to.equal(PushNotifications.Types.streakAtRisk);
+        expect(mixed.payload).to.include({ habitName: 'Gym', streakCount: 3 });
+    });
+
     it('keeps users separate', () => {
         const acc = createCheckinNudgeAccumulator();
         acc.add(USER_A, { habitGoalId: 'g1', habitName: 'Reading' });

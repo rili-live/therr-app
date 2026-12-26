@@ -6,7 +6,9 @@ import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
 import { getWeekStart } from '../../utilities/dailyStreak';
-import { describeWeekProgress, getCadence, IWeekProgress } from '../../utilities/habitCadence';
+import {
+    describeWeekProgress, getCadence, isInUnjudgedFirstWeek, IWeekProgress,
+} from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
     createCheckinNudgeAccumulator,
@@ -337,6 +339,7 @@ export const runHourlyMorningPass = async ({
                             currentStreak: Number(habit.currentStreak),
                             isActive: habit.streakIsActive,
                             lastCompletedDate: habit.lastCompletedDate,
+                            currentStreakStartDate: habit.currentStreakStartDate,
                             gracePeriodDays: Number(habit.gracePeriodDays),
                             graceDaysUsed: Number(habit.graceDaysUsed),
                         },
@@ -354,7 +357,9 @@ export const runHourlyMorningPass = async ({
                     getCadence(habit),
                     localToday,
                     Number(habit.completionsEarlierThisWeek) || 0,
+                    habit.currentStreakStartDate,
                 )),
+                isStreakSafeThisWeek: isInUnjudgedFirstWeek(getCadence(habit), localToday, habit.currentStreakStartDate),
             });
         }
         counters.leftToDailyRun += leftUsers.size;

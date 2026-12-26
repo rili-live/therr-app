@@ -199,8 +199,23 @@ const laterDate = (a?: string | null, b?: string | null): string | null => {
 };
 
 /**
- * The `effectiveFrom` to judge a streak from, given the day it started (the habit, or the pact for
- * a pact streak).
+ * The day a user's current go at a habit began: the first check-in of the current streak, or the
+ * day the habit was started when that is later or no streak is running.
+ *
+ * The habit's own start day is not enough. A pact creator's habit is dated when the pact is
+ * created, not when the partner accepts, and an archived habit keeps its first date when it is
+ * restored. Both begin partway through a week that their start day says they had in full (#3736).
+ * A habit restored while its old streak still stands is not covered: that run began long ago.
+ * The cost, accepted: whoever breaks a streak and starts again midweek gets that week free too.
+ */
+export const getRunStartedOn = (
+    habitStartedOn?: string | null,
+    currentStreakStartDate?: string | null,
+): string | null => laterDate(habitStartedOn, currentStreakStartDate);
+
+/**
+ * The `effectiveFrom` to judge a streak from, given the day it started (`getRunStartedOn`, or the
+ * pact's start for a pact streak).
  *
  * A weekly quota is judged by whole weeks, and a week that began before the habit did cannot be
  * held to the full target: "5x per week" started on a Friday leaves three days, so checking in on
@@ -235,6 +250,36 @@ export const getRequiredFrom = (
     }
     return laterDate(effectiveFrom, addDays(getWeekStart(startedOn), DAYS_PER_WEEK));
 };
+
+/**
+ * Is `localDate` in the week a run began in, when that run began after Monday? `countMissedPeriods`
+ * never judges such a week, so the habit's streak can't be lost in it and nothing may call it at risk.
+ */
+export const isInUnjudgedFirstWeek = (
+    cadence: Cadence,
+    localDate: string,
+    runStartedOn?: string | null,
+): boolean => cadence.kind === 'weeklyQuota'
+    && !!runStartedOn && isDateString(runStartedOn) && isDateString(localDate)
+    && localDate >= runStartedOn
+    && getWeekStart(localDate) === getWeekStart(runStartedOn)
+    && runStartedOn !== getWeekStart(runStartedOn);
+
+/**
+ * The narrower case: the run also began too late to reach the week's target. The daily streak
+ * requires no such day either, so it costs nothing at all.
+ *
+ * The same rule as `getRequiredFrom`, for a start that is not the habit's own: it says nothing
+ * about days before `runStartedOn`. Moving `effectiveFrom` instead would forgive the misses that
+ * ended the previous streak.
+ */
+export const isInShortFirstWeek = (
+    cadence: Cadence,
+    localDate: string,
+    runStartedOn?: string | null,
+): boolean => cadence.kind === 'weeklyQuota'
+    && isInUnjudgedFirstWeek(cadence, localDate, runStartedOn)
+    && getDaysRemainingInWeek(runStartedOn as string) < cadence.count;
 
 /**
  * Is this habit *required* on `localDate` — i.e. does skipping it cost something?
@@ -308,7 +353,8 @@ export const QUOTA_REMINDER_SLACK_DAYS = 1;
  *
  *   - `required`  skipping today costs the week (daily, a scheduled weekday, or a quota with no
  *                 slack left) — the same rule as `isRequiredOn`.
- *   - `soon`      a quota that can skip today, but not today *and* tomorrow.
+ *   - `soon`      a quota that can skip today, but not today *and* tomorrow. Also a day of a first
+ *                 week that is not judged: worth a nudge, but the streak can't be lost.
  *   - `flexible`  a quota with more room than that.
  *   - `rest`      a fixed-weekday habit on one of its off days.
  *   - `met`       a quota already discharged this week.
@@ -322,6 +368,7 @@ export const getCheckinUrgency = (
     cadence: Cadence,
     localDate: string,
     completionsEarlierThisWeek = 0,
+    runStartedOn: string | null = null,
 ): CheckinUrgency => {
     if (cadence.kind === 'weekdays' && isDateString(localDate)
         && !cadence.days.includes(getDayOfWeekSundayFirst(localDate))) {
@@ -331,7 +378,7 @@ export const getCheckinUrgency = (
         return 'met';
     }
     if (isRequiredOn(cadence, localDate, completionsEarlierThisWeek)) {
-        return 'required';
+        return isInUnjudgedFirstWeek(cadence, localDate, runStartedOn) ? 'soon' : 'required';
     }
     if (cadence.kind !== 'weeklyQuota' || !isDateString(localDate)) {
         return 'rest';
@@ -541,6 +588,8 @@ export interface IRequiredDaysHabit {
     cadence: Cadence;
     /** The habit's own local start day. Days before it were never this habit's to require. */
     startedOn?: string | null;
+    /** First check-in of the current streak. A week it was too late to complete requires nothing from that day on. */
+    runStartedOn?: string | null;
     /** `cadenceEffectiveFrom`; days before it are judged by no cadence at all. */
     effectiveFrom?: string | null;
     /** Pauses on this habit. A paused day is never required by it. */
@@ -598,6 +647,9 @@ export const computeRequiredDates = ({
                 // retroactively holding the user to rules that were not in force.
                 return false;
             }
+            if (isInShortFirstWeek(habit.cadence, localDate, habit.runStartedOn)) {
+                return false;
+            }
             if (isDateExcused(localDate, habit.pausedRanges)) {
                 // Paused: the user told us in advance not to expect this one. If every habit that
                 // would have required the day is paused, the daily streak sees a rest day.
@@ -636,7 +688,7 @@ export interface IWeekProgress {
     target: number;
     /** Days from the date through Sunday, inclusive. */
     daysLeft: number;
-    /** Whether skipping the date would put the target out of reach. */
+    /** Whether skipping the date would put the target out of reach, in a week the streak is judged on. */
     isRequiredToday: boolean;
     /** Whether the week's obligation is already discharged. */
     isMet: boolean;
@@ -647,12 +699,13 @@ export interface IWeekProgress {
 /**
  * The week's state as of `localDate`, for push copy and for the client's progress chip.
  * `completionsEarlierThisWeek` excludes `localDate` itself, the same convention as
- * `isRequiredOn`.
+ * `isRequiredOn`. `runStartedOn` is the first check-in of the current streak.
  */
 export const describeWeekProgress = (
     cadence: Cadence,
     localDate: string,
     completionsEarlierThisWeek = 0,
+    runStartedOn: string | null = null,
 ): IWeekProgress => {
     const done = Math.max(0, completionsEarlierThisWeek);
     const target = getWeeklyTarget(cadence);
@@ -660,8 +713,8 @@ export const describeWeekProgress = (
         done,
         target,
         daysLeft: isDateString(localDate) ? getDaysRemainingInWeek(localDate) : 0,
-        isRequiredToday: isRequiredOn(cadence, localDate, done),
+        isRequiredToday: isRequiredOn(cadence, localDate, done) && !isInUnjudgedFirstWeek(cadence, localDate, runStartedOn),
         isMet: done >= target,
-        urgency: getCheckinUrgency(cadence, localDate, done),
+        urgency: getCheckinUrgency(cadence, localDate, done, runStartedOn),
     };
 };

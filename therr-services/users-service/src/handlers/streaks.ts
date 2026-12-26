@@ -299,7 +299,8 @@ const useGraceDay: RequestHandler = async (req: any, res: any) => {
  *
  * `currentStreakStartDate` is left as it is: the reset cleared the old run's start
  * and history does not hold it, so the date marks the rebuilt run. Only the count is
- * restored, which is what every surface renders.
+ * restored, which is what every surface renders. The date also decides whether a weekly habit's
+ * first week is judged (`getRunStartedOn`), so a repair made midweek gets that week free.
  */
 const repairStreak: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
