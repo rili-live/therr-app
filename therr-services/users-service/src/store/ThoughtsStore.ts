@@ -768,6 +768,33 @@ export default class ThoughtsStore {
         return this.db.read.query(query.toString()).then((response) => response.rows as IThoughtJournalRow[]);
     }
 
+    /**
+     * Who wrote a thought, and whether anyone may read it. A reply is always stored as private and
+     * follows the thread it is in, so `isPublic` here is that of the thread's first post.
+     */
+    getAuthorAndVisibility(
+        brand: BrandValue,
+        thoughtId: string,
+    ): Promise<{ fromUserId: string; parentId: string | null; isPublic: boolean } | undefined> {
+        const readable = getReadableBrands(brand);
+        const brandClause = readable === 'all' ? '' : 'AND "brandVariation" = ANY(?::text[])';
+        const queryString = knexBuilder.raw(
+            `WITH RECURSIVE thread AS (
+                SELECT id, "parentId", "fromUserId", "isPublic", "parentId" AS "repliedToId", 0 AS depth
+                FROM main.thoughts WHERE id = ? ${brandClause}
+                UNION ALL
+                SELECT parent.id, parent."parentId", thread."fromUserId", parent."isPublic", thread."repliedToId", thread.depth + 1
+                FROM main.thoughts AS parent
+                INNER JOIN thread ON parent.id = thread."parentId"
+                WHERE thread.depth < 50
+            )
+            SELECT "fromUserId", "repliedToId" AS "parentId", "isPublic" FROM thread ORDER BY depth DESC LIMIT 1`,
+            readable === 'all' ? [thoughtId] : [thoughtId, `{${readable.join(',')}}`],
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows[0]);
+    }
+
     getById(brand: BrandValue, thoughtId, filters, options: any = {}) {
         // hard limit to prevent overloading client
         let query = knexBuilder
