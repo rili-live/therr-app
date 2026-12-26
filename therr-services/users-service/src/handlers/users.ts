@@ -30,7 +30,7 @@ import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../u
 import sendUserDeletedEmail from '../api/email/admin/sendUserDeletedEmail';
 import sendSpaceClaimRequestEmail from '../api/email/admin/sendSpaceClaimRequestEmail';
 import {
-    createUserHelper, getUserHelper, isUserProfileIncomplete, computeAccessLevelsAfterProfileUpdate, redactUserCreds,
+    createUserHelper, getUserHelper, isRefusedUserName, isUserProfileIncomplete, computeAccessLevelsAfterProfileUpdate, redactUserCreds,
 } from './helpers/user';
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
@@ -91,6 +91,14 @@ const createUser: RequestHandler = (req: any, res: any) => {
             message: 'Invalid Registration',
             statusCode: 400,
             err: new Error(`Attempted spam registration with email ${req.body.email}`),
+        });
+    }
+
+    if (isRefusedUserName(req.body.userName)) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.user.userNameEndsWithPeriod'),
+            statusCode: 400,
         });
     }
 
@@ -608,7 +616,8 @@ const getUserByUserName = (req, res) => {
         isAuthorized,
         requestingUserId: userId,
         targetUserParams: {
-            userName,
+            // Stored in lowercase, but phone keyboards capitalize: "@Sam" has to find "sam"
+            userName: userName.toLowerCase(),
         },
         res,
     });
@@ -770,6 +779,15 @@ const updateUser = (req, res) => {
                     res,
                     message: `No user found with id, ${userId}.`,
                     statusCode: 404,
+                });
+            }
+
+            // Before anything is saved, since the password change below starts at once
+            if (isRefusedUserName(userName, userSearchResults[0].userName)) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.user.userNameEndsWithPeriod'),
+                    statusCode: 400,
                 });
             }
 

@@ -118,7 +118,8 @@
             "invalidUserNamePassword": "La combinaison utilisateur/mot de passe est incorrecte",
             "maxOrgs": "Nombre maximum d'organisations atteint",
             "misMatchUserIDs": "Les identifiants d'utilisateur ne correspondent pas",
-            "uniqueUserName": "Ce nom d'utilisateur est déjà pris"
+            "uniqueUserName": "Ce nom d'utilisateur est déjà pris",
+            "userNameEndsWithPeriod": "Un nom d'utilisateur ne peut pas se terminer par un point"
         },
         "userAchievements": {
             "invalidAchievementClass": "Classe de réalisation invalide. Rien trouvé dans la configuration.",

@@ -118,7 +118,8 @@
             "invalidUserNamePassword": "User/password combination is incorrect",
             "maxOrgs": "Max organizations reached",
             "misMatchUserIDs": "UserIds do not match",
-            "uniqueUserName": "This username is already taken"
+            "uniqueUserName": "This username is already taken",
+            "userNameEndsWithPeriod": "A username can't end with a period"
         },
         "userAchievements": {
             "invalidAchievementClass": "Invalid achievement class. Nothing found in config.",
