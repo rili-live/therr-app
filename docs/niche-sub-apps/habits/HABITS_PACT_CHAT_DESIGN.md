@@ -103,6 +103,11 @@ has not blocked the sender:
   a row skipped as `already-read` (below) still holds its key: without it, a partner who read the
   hour's first message in the app and then left was not told about anything else that hour. The key
   comes from stored timestamps, never from `Date.now()`.
+- A message that tags the recipient with `@username` uses `pact-mention:<pactId>:<messageId>` instead, so the
+  hourly limit can't swallow it, and `isMention` in the payload selects "{name} mentioned you: {first line}".
+  Someone who turned mention pushes off gets the usual push. The delay, the freshness check and the
+  daily cap apply to it unchanged (#3761). Accepted cost: over the cap a tag's push is dropped for good,
+  and a partner who tags in every message can use up the day's five pushes. Muting the pact stops it.
 - `scheduledFor = now + 90 s`. At send time a freshness check (`utilities/pactMessageFreshness.ts`)
   skips the row as `already-read` when the recipient's `chatLastReadAt` has passed the message, and also
   when they have muted the pact or are no longer an active member. A partner who is in the chat
@@ -195,5 +200,5 @@ At ~25 installs/week this is a directional read and will not reach significance.
 Showing a partner's proof photo inline (needs the proofs endpoint opened to pact members; the
 check-in shows a marker for now), media upload in chat, editing or deleting messages, typing
 indicators and presence, websocket real-time, a chat-only mute, an email fallback for chat pushes,
-chat on pending pacts, suggesting names while typing `@` (#3758) and notifying the person tagged (#3761;
-pressing a tag does open the profile, #3755), link previews, search, and a web client.
+chat on pending pacts, suggesting names while typing `@` (#3758; pressing a tag does open the
+profile, #3755, and the person tagged is told, § 7), link previews, search, and a web client.
