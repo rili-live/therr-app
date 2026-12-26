@@ -102,6 +102,11 @@
       "body": "{userName} a republié ta publication — elle rejoint un nouveau public",
       "pressActionView": "Voir la publication"
     },
+    "newThoughtMention": {
+      "title": "On t'a mentionné",
+      "body": "{userName} t'a mentionné — regarde la publication",
+      "pressActionView": "Voir la publication"
+    },
     "dropReceived": {
       "title": "{userName} t'a laissé un drop",
       "body": "Il t'attend à {placeName}. Vas-y pour l'ouvrir",

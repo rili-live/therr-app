@@ -102,6 +102,11 @@
       "body": "{userName} reposted your post — it's reaching a new audience",
       "pressActionView": "View Post"
     },
+    "newThoughtMention": {
+      "title": "You Were Mentioned",
+      "body": "{userName} mentioned you — see what they said",
+      "pressActionView": "View Post"
+    },
     "dropReceived": {
       "title": "{userName} left you a drop",
       "body": "It's waiting at {placeName}. Go there to open it",
