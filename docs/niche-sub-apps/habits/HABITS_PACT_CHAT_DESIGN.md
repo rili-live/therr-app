@@ -195,4 +195,5 @@ At ~25 installs/week this is a directional read and will not reach significance.
 Showing a partner's proof photo inline (needs the proofs endpoint opened to pact members; the
 check-in shows a marker for now), media upload in chat, editing or deleting messages, typing
 indicators and presence, websocket real-time, a chat-only mute, an email fallback for chat pushes,
-chat on pending pacts, @mentions, link previews, search, and a web client.
+chat on pending pacts, suggesting names while typing `@` (#3758) and notifying the person tagged (#3761;
+pressing a tag does open the profile, #3755), link previews, search, and a web client.
