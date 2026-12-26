@@ -52,6 +52,9 @@ class IncompleteProfileBanner extends React.Component<IIncompleteProfileBannerPr
     }
 
     componentDidMount() {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
+
         const { user } = this.props;
 
         // Both reads must land before `isReady` flips. Flipping it on the flags read

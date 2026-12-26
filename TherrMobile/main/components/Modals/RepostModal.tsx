@@ -7,6 +7,7 @@ import { fontSizes, fontWeights } from '../../styles/text';
 import { therrFontFamily } from '../../styles/font';
 import { space } from '../../styles/layouts/spacing';
 import { radius } from '../../styles/radii';
+import MentionComposer from '../Input/MentionComposer';
 import BaseModal from './BaseModal';
 import ModalButton from './ModalButton';
 
@@ -45,7 +46,14 @@ const RepostModal = ({
 }: IRepostModalProps) => {
     const themeName = useSelector((state: any) => state?.user?.settings?.mobileThemeName);
     const therrTheme = getTheme(themeName);
+    const viewerId = useSelector((state: any) => state?.user?.details?.id);
     const [message, setMessage] = useState('');
+    // No first or last name: a private author's is not for everyone. The server sends it to those who may see it.
+    const author = {
+        id: thought?.fromUserId,
+        userName: thought?.fromUserName,
+        media: thought?.fromUserMedia,
+    };
 
     // The modal stays mounted between openings, so without this the previous quote would be
     // pre-filled the next time any thought is reposted.
@@ -83,18 +91,31 @@ const RepostModal = ({
                 </>
             }
         >
-            <PaperTextInput
-                mode="outlined"
-                placeholder={translate('modals.repostModal.placeholder')}
-                value={message}
-                onChangeText={setMessage}
+            <MentionComposer
+                context="reply"
+                contextId={thought?.id}
+                listPlacement="below"
                 maxLength={MAX_MESSAGE_LENGTH}
-                multiline
-                numberOfLines={3}
-                disabled={isSubmitting}
-                style={localStyles.input}
-                outlineStyle={localStyles.inputOutline}
-            />
+                onChangeText={setMessage}
+                people={author.id === viewerId ? [] : [author]}
+                theme={therrTheme}
+                translate={translate}
+                value={message}
+            >
+                {(mentionProps) => (
+                    <PaperTextInput
+                        mode="outlined"
+                        placeholder={translate('modals.repostModal.placeholder')}
+                        {...mentionProps}
+                        maxLength={MAX_MESSAGE_LENGTH}
+                        multiline
+                        numberOfLines={3}
+                        disabled={isSubmitting}
+                        style={localStyles.input}
+                        outlineStyle={localStyles.inputOutline}
+                    />
+                )}
+            </MentionComposer>
             <Text style={[localStyles.counterText, { color: therrTheme.colors.onSurfaceMuted }]}>
                 {`${message.length}/${MAX_MESSAGE_LENGTH}`}
             </Text>

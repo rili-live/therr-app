@@ -73,6 +73,17 @@ describe('Socket authentication', () => {
             expect(await authenticate(socket)).to.be.eq(false);
             expect(socket.data.decodedToken).to.be.eq(undefined);
         });
+
+        it('remembers whose socket it is after the token expires (#3684)', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1' }));
+            await authenticate(socket);
+
+            socket.handshake.query.token = signToken({ id: 'user-1', exp: Math.floor(Date.now() / 1000) - 10 });
+            await authenticate(socket, { skipCache: true });
+
+            expect(socket.data.decodedToken).to.be.eq(undefined);
+            expect(socket.data.verifiedUserId).to.equal('user-1');
+        });
     });
 
     // #3379: a token revoked at the gateway (logout, password change, log out everywhere) used to

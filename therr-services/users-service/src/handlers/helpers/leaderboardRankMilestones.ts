@@ -1,5 +1,5 @@
 import { PushNotifications } from 'therr-js-utilities/constants';
-import { getBrandContext, parseHeaders } from 'therr-js-utilities/http';
+import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
@@ -136,37 +136,47 @@ const detectAndCelebrateRankMilestones = async (
         // Respect the leaderboard opt-out: a hidden user gets no rank celebrations.
         const [user] = await Store.users.getUserById(
             userId,
-            ['id', 'userName', 'settingsIsLeaderboardEnabled', 'settingsIsAccountSoftDeleted'],
+            ['id', 'userName', 'accessLevels', 'settingsLocale', 'settingsIsLeaderboardEnabled', 'settingsIsAccountSoftDeleted'],
         );
         if (!user || user.settingsIsAccountSoftDeleted || !user.settingsIsLeaderboardEnabled) {
             return null;
         }
 
-        // One push for the best (lowest) threshold crossed in this hop.
-        sendEmailAndOrPushNotification(Store.users.findUser, headers, {
-            authorization,
-            fromUser: { id: userId, userName: userName || user.userName },
-            locale,
-            toUserId: userId,
-            type: PushNotifications.Types.leaderboardRankMilestone,
-            rank: newRank,
-            whiteLabelOrigin,
-            brandVariation,
-        }, {
-            shouldSendPushNotification: true,
-            shouldSendEmail: false,
-        }).catch((err) => logSpan({
-            level: 'error',
-            messageOrigin: 'API_SERVER',
-            messages: ['Failed to send leaderboard rank milestone notification'],
-            traceArgs: { 'error.message': err?.message, 'user.id': userId },
-        }));
+        // The climber isn't always the caller: accepting a request or replying to a post earns XP for
+        // the other person (`headersForOtherUser`). So the name and language come from the climber's
+        // own row, and a store-review account can't push to real users by earning them XP (#3073).
+        const climberName = user.userName || userName;
+        const climberLocale = user.settingsLocale || locale;
+        const canNotify = !isTestAccount(headers as Record<string, any>) || isTestAccount(user.accessLevels);
 
-        if (crossedMilestones.includes(LEADERBOARD_DISPLACEMENT_THRESHOLD)) {
+        // One push for the best (lowest) threshold crossed in this hop.
+        if (canNotify) {
+            // The header decides the push's language; it overrides the `locale` param
+            sendEmailAndOrPushNotification(Store.users.findUser, { ...headers, 'x-localecode': climberLocale }, {
+                authorization,
+                fromUser: { id: userId, userName: climberName },
+                locale: climberLocale,
+                toUserId: userId,
+                type: PushNotifications.Types.leaderboardRankMilestone,
+                rank: newRank,
+                whiteLabelOrigin,
+                brandVariation,
+            }, {
+                shouldSendPushNotification: true,
+                shouldSendEmail: false,
+            }).catch((err) => logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: ['Failed to send leaderboard rank milestone notification'],
+                traceArgs: { 'error.message': err?.message, 'user.id': userId },
+            }));
+        }
+
+        if (canNotify && crossedMilestones.includes(LEADERBOARD_DISPLACEMENT_THRESHOLD)) {
             notifyUsersDisplacedFromPodium({
                 brandVariation,
                 periodStart,
-                climber: { id: userId, userName: userName || user.userName },
+                climber: { id: userId, userName: climberName },
                 prevPoints,
                 newPoints,
                 whiteLabelOrigin,

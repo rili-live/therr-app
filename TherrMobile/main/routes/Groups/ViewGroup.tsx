@@ -19,6 +19,7 @@ import { Dialog, Portal, Button as PaperButton, Text as PaperText } from 'react-
 import { ContentActions, ForumActions, MessageActions, SocketActions, UserConnectionsActions } from 'therr-react/redux/actions';
 import { IContentState, IForumsState, IMessageState, IUserState, IUserConnectionsState } from 'therr-react/types';
 import { ForumsService, UsersService } from 'therr-react/services';
+import subscribeToRoomRejoin from 'therr-react/utilities/subscribeToRoomRejoin';
 import { Content, GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import translator from '../../utilities/translator';
 import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
@@ -37,6 +38,7 @@ import BaseStatusBar from '../../components/BaseStatusBar';
 import { getUserContentUri, getUserImageUri } from '../../utilities/content';
 import { GROUPS_CAROUSEL_TABS, GROUP_CAROUSEL_TABS } from '../../constants';
 import RoundInput from '../../components/Input/Round';
+import MentionComposer from '../../components/Input/MentionComposer';
 import TherrIcon from '../../components/TherrIcon';
 import ForumMessage from './ForumMessage';
 import ListEmpty from '../../components/ListEmpty';
@@ -44,9 +46,11 @@ import LazyPlaceholder from '../../components/LazyPlaceholder';
 import TabViewLoadingOverlay from '../../components/TabViewLoadingOverlay';
 import UserSearchItem from '../Connect/components/UserSearchItem';
 import UsersActions from '../../redux/actions/UsersActions';
+import { socketIO } from '../../socket-io-middleware';
 import AreaDisplay from '../../components/UserContent/AreaDisplay';
 import { navToViewContent } from '../../utilities/postViewHelpers';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import { getDisplayTitle } from './groupUtils';
 
 const { width: viewportWidth } = Dimensions.get('window');
@@ -154,12 +158,15 @@ const mapDispatchToProps = (dispatch: any) =>
         dispatch
     );
 
-class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
+export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     private hashtags;
     private chatListRef;
     private eventsListRef;
     private membersListRef;
     private unsubscribeFocusListener;
+    private unsubscribeFromRejoin;
+    private joinedRoom;
+    private isUnmounted = false;
     private translate: Function;
     private theme = buildStyles();
     private themeChat = buildChatStyles();
@@ -212,6 +219,9 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     }
 
     componentDidMount() {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
+
         const {
             joinForum,
             navigation,
@@ -220,7 +230,14 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
         } = this.props;
         const { title, id: forumId } = route.params;
 
+        // The header belongs to the route, so after a push about another group it still names the
+        // previous one. A push brings no title: show none until the group has loaded.
+        navigation.setOptions({ title: getDisplayTitle(title || this.joinedRoom?.roomName) });
+
         ForumsService.getForum(forumId).then((response) => {
+            // The route may show another group by now: its title, params and room are not ours to set
+            if (this.isUnmounted) { return; }
+
             this.setState({
                 groupEvents: response.data?.events || [],
             });
@@ -239,18 +256,26 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 navigation.setParams({ isPublic: response.data.isPublic });
             }
 
-            joinForum({
+            this.joinedRoom = {
                 roomId: forumId,
                 roomName: resolvedTitle,
                 userId: user.details.id,
                 userName: user.details.userName,
                 userImgSrc: getUserImageUri(user, 100),
-            });
+            };
+            joinForum(this.joinedRoom);
         }).catch((err) => {
             console.log(err);
+            if (this.isUnmounted) { return; }
             this.props.navigation.navigate('Groups', {
                 activeTab: GROUPS_CAROUSEL_TABS.GROUPS,
             });
+        });
+
+        this.unsubscribeFromRejoin = subscribeToRoomRejoin(socketIO, {
+            getRoom: () => this.joinedRoom,
+            joinForum,
+            onRejoined: this.reloadNewestMessages,
         });
 
         this.markReadIfMember();
@@ -261,9 +286,11 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     }
 
     componentWillUnmount() {
+        this.isUnmounted = true;
         if (this.unsubscribeFocusListener) {
             this.unsubscribeFocusListener();
         }
+        this.unsubscribeFromRejoin?.();
         // Again on the way out, so messages that arrived while the chat was open are not counted
         // as unread in Your Groups.
         this.markReadIfMember();
@@ -307,6 +334,12 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                 isLoading: false,
             }, () => resolve(null));
         }));
+    };
+
+    /** Page one replaces the loaded messages, so scrolling back starts again from page two. */
+    reloadNewestMessages = () => {
+        this.setState({ pageNumber: 1 });
+        return this.searchForumMsgsByPage(1);
     };
 
     searchGroupMembers = () => {
@@ -875,26 +908,38 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
                         behavior="padding"
                         automaticOffset
                     >
-                        <View style={this.themeChat.styles.footer}>
-                            <RoundInput
-                                value={msgInputVal}
-                                onChangeText={this.handleInputChange}
-                                placeholder={this.translate(canPost ? 'pages.directMessage.inputPlaceholder' : 'pages.viewGroup.membersOnlyPlaceholder')}
-                                disabled={!canPost}
-                                onSubmitEditing={this.handleSend}
-                                containerStyle={this.themeMessage.styles.inputContainer}
-                                inputContainerStyle={[this.themeForms.styles.inputContainerRound, { height: 40 }]}
-                                errorStyle={this.theme.styles.displayNone}
-                                themeForms={this.themeForms}
-                            />
-                            <Button
-                                icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
-                                buttonStyle={this.themeMessage.styles.sendBtn}
-                                containerStyle={[this.themeMessage.styles.sendBtnContainer, this.themeChat.styles.sendBtnContainer]}
-                                onPress={this.handleSend}
-                                disabled={!canPost || isSending || !msgInputVal}
-                            />
-                        </View>
+                        <MentionComposer
+                            context="group"
+                            contextId={forumId}
+                            onChangeText={this.handleInputChange}
+                            theme={this.theme}
+                            translate={this.translate}
+                            value={msgInputVal}
+                        >
+                            {(mentionProps) => (
+                                <View style={this.themeChat.styles.footer}>
+                                    <RoundInput
+                                        {...mentionProps}
+                                        placeholder={this.translate(canPost
+                                            ? 'pages.directMessage.inputPlaceholder'
+                                            : 'pages.viewGroup.membersOnlyPlaceholder')}
+                                        disabled={!canPost}
+                                        onSubmitEditing={this.handleSend}
+                                        containerStyle={this.themeMessage.styles.inputContainer}
+                                        inputContainerStyle={[this.themeForms.styles.inputContainerRound, { height: 40 }]}
+                                        errorStyle={this.theme.styles.displayNone}
+                                        themeForms={this.themeForms}
+                                    />
+                                    <Button
+                                        icon={<TherrIcon name="send" size={26} style={this.themeMessage.styles.icon} />}
+                                        buttonStyle={this.themeMessage.styles.sendBtn}
+                                        containerStyle={[this.themeMessage.styles.sendBtnContainer, this.themeChat.styles.sendBtnContainer]}
+                                        onPress={this.handleSend}
+                                        disabled={!canPost || isSending || !msgInputVal}
+                                    />
+                                </View>
+                            )}
+                        </MentionComposer>
                     </KeyboardAvoidingView>
                 </SafeAreaView>
                 {/* <ViewGroupButtonMenu navigation={this.props.navigation} translate={this.translate} user={user} /> */}
@@ -925,4 +970,4 @@ class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState> {
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewGroup);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewGroup), 'id');

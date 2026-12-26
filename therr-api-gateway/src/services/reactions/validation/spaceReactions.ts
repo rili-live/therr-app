@@ -1,13 +1,11 @@
 import {
     body,
-    header,
     param,
     query,
 } from 'express-validator';
 import { Reactions } from 'therr-js-utilities/constants';
 
 export const createOrUpdateSpaceReactionValidation = [
-    header('x-userid').exists(),
     param('spaceId').isString().exists(),
     body('userViewCount').isInt({
         min: Reactions.USER_VIEW_COUNT_MIN,
@@ -31,20 +29,17 @@ export const createOrUpdateSpaceReactionValidation = [
 ];
 
 export const getSpaceReactionsValidation = [
-    header('x-userid').exists(),
     query('spaceId').optional(),
     query('spaceIds').optional(),
     query('limit').optional(),
 ];
 
 export const getSpaceReactionsBySpaceIdValidation = [
-    header('x-userid').exists(),
     param('spaceId').exists(),
     query('limit').optional(),
 ];
 
 export const findSpaceReactionsDynamicValidation = [
-    header('x-userid').exists(),
     body('spaceIds').exists(),
     body('userHasActivated').optional(),
     body('limit').optional(),

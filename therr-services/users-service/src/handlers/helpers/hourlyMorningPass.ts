@@ -6,7 +6,9 @@ import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
 import { getWeekStart } from '../../utilities/dailyStreak';
-import { describeWeekProgress, getCadence, IWeekProgress } from '../../utilities/habitCadence';
+import {
+    describeWeekProgress, getCadence, getWarnableFrom, isStreakSafeOn, IWeekProgress,
+} from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
     createCheckinNudgeAccumulator,
@@ -320,6 +322,13 @@ export const runHourlyMorningPass = async ({
                 // eslint-disable-next-line no-continue
                 continue;
             }
+            const cadence = getCadence(habit);
+            const warnableFrom = getWarnableFrom(
+                cadence,
+                habit.cadenceEffectiveFrom,
+                habit.currentStreakStartDate,
+                habit.lastResumedOn,
+            );
             // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
             nudges.add(habit.userId, {
                 habitGoalId: habit.habitGoalId,
@@ -337,10 +346,11 @@ export const runHourlyMorningPass = async ({
                             currentStreak: Number(habit.currentStreak),
                             isActive: habit.streakIsActive,
                             lastCompletedDate: habit.lastCompletedDate,
+                            currentStreakStartDate: habit.currentStreakStartDate,
                             gracePeriodDays: Number(habit.gracePeriodDays),
                             graceDaysUsed: Number(habit.graceDaysUsed),
                         },
-                        getCadence(habit),
+                        cadence,
                         habit.cadenceEffectiveFrom,
                         localToday,
                     )
@@ -351,10 +361,12 @@ export const runHourlyMorningPass = async ({
                 ),
                 allowsStreakAlerts: habit.notifyStreakAlerts,
                 ...toNudgeWeekProgress(describeWeekProgress(
-                    getCadence(habit),
+                    cadence,
                     localToday,
                     Number(habit.completionsEarlierThisWeek) || 0,
+                    warnableFrom,
                 )),
+                isStreakSafeToday: isStreakSafeOn(cadence, localToday, warnableFrom),
             });
         }
         counters.leftToDailyRun += leftUsers.size;

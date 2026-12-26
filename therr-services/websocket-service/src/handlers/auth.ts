@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import moment from 'moment';
 import * as socketio from 'socket.io';
 import logSpan from 'therr-js-utilities/log-or-update-span';
@@ -121,15 +122,55 @@ const login = (internalConfig: IInternalConfig, {
 };
 
 /**
+ * Whether a LOGOUT belongs to a session that ended before this connection was opened.
+ *
+ * socket.io-client holds back what it could not send. App versions released before #3687 did not
+ * drop it at logout, so a LOGOUT sent on a closed socket goes out on the connection of whoever
+ * signs in next on the device. It names someone else, or carries the token of the earlier session,
+ * or no token at all (a second logout, when the first had already cleared the stored user).
+ *
+ * The payload's token is decoded without being verified: it can only make this socket's own logout
+ * be ignored. A client that meant it disconnects right after, which marks the user as away.
+ */
+export const isLogoutFromEarlierSession = (data: Partial<ILoginData> | undefined, decodedAuthenticationToken: any): boolean => {
+    if (!decodedAuthenticationToken?.id) {
+        return false;
+    }
+
+    if (!data?.idToken || (data.id && `${data.id}` !== `${decodedAuthenticationToken.id}`)) {
+        return true;
+    }
+
+    const loggedOutToken = jwt.decode(data.idToken) as { iat?: number } | null;
+
+    return !!loggedOutToken?.iat && loggedOutToken.iat < decodedAuthenticationToken.iat;
+};
+
+/**
  * Closes this socket's own session. The user's connections are told only when the token says who
  * the user is; a payload id is never trusted to announce someone else as logged out.
  *
  * The token may be revoked (a per-device logout revokes it over HTTP first) but must be genuine.
+ *
+ * A logout left over from an earlier session is ignored (see `isLogoutFromEarlierSession`).
  */
 const logout = (internalConfig: IInternalConfig, {
     socket,
     data,
 }: ILogoutArgs, decodedAuthenticationToken?: any) => {
+    if (isLogoutFromEarlierSession(data, decodedAuthenticationToken)) {
+        logSpan({
+            level: 'info',
+            messageOrigin: 'SOCKET_IO_LOGS',
+            messages: 'Ignored a logout left over from an earlier session',
+            traceArgs: {
+                'socket.id': socket.id,
+                'user.id': decodedAuthenticationToken.id,
+            },
+        });
+        return;
+    }
+
     // TODO: RFRONT-25 - localize dates
     const now = moment(Date.now()).format(COMMON_DATE_FORMAT);
     const promises: any[] = [];
@@ -195,7 +236,50 @@ const logout = (internalConfig: IInternalConfig, {
     });
 };
 
+/**
+ * Marks the person as away when their socket closes, and tells their connections.
+ *
+ * Only for the socket the session is on. After a network change the app is back on a new connection
+ * before the server gives up on the old one, and that late disconnect must not mark someone who is
+ * online as away (#3690).
+ *
+ * Never rejects: it runs in a socket listener, where an unhandled rejection would stop the service.
+ */
+const markAwayOnDisconnect = async (internalConfig: IInternalConfig, socket: socketio.Socket) => {
+    try {
+        const user = await redisSessions.getUserBySocketId(socket.id);
+        if (!user || user.socketId !== socket.id) {
+            return;
+        }
+
+        // Started together: telling the connections does not depend on the status being stored
+        await Promise.all([
+            redisSessions.updateStatus(user, UserStatus.AWAY),
+            notifyConnections(
+                internalConfig,
+                socket,
+                { ...user, status: UserStatus.AWAY },
+                SocketServerActionTypes.ACTIVE_CONNECTION_DISCONNECTED,
+                false,
+                socket.data?.decodedToken || {},
+            ),
+        ]);
+    } catch (err: any) {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'REDIS_SESSION_ERROR',
+            messages: err?.toString(),
+            traceArgs: {
+                'error.message': err?.message,
+                'socket.id': socket.id,
+                source: 'auth.markAwayOnDisconnect',
+            },
+        });
+    }
+};
+
 export {
     login,
     logout,
+    markAwayOnDisconnect,
 };

@@ -138,10 +138,10 @@ describe('MomentsStore', () => {
             }, []);
 
             const query = mockStore.read.query.args[0][0];
-            // Should have the grouped condition with OR isPublic
+            // Only public items are searched
             expect(query).to.include('"isPublic" = true');
             // Should NOT have a duplicate bare andWhere before the grouped condition
-            // The filter should appear exactly once in the main clause (inside the grouped condition)
+            // The filter should appear exactly once in the main clause
             const categoryMatches = query.match(/"category" = 'food'/g);
             expect(categoryMatches).to.have.lengthOf(1);
         });

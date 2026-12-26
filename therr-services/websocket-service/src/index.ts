@@ -22,8 +22,7 @@ import { connectToRedis } from './store/redisClient';
 import authenticate from './utilities/authenticate';
 import createActionHandler from './utilities/createActionHandler';
 import { startRevokedSocketSweep } from './utilities/revokedSocketSweep';
-import notifyConnections from './utilities/notify-connections';
-import { UserStatus } from './constants';
+import subscribeToGroupAccessEnded from './store/groupAccessEvents';
 import { FORUM_PREFIX } from './handlers/rooms';
 import config, { validateEnv } from './config';
 
@@ -115,6 +114,9 @@ const startExpressSocketIOServer = () => {
     // Disconnects sockets whose token was revoked since they last sent an action (#3379)
     startRevokedSocketSweep(io);
 
+    // Takes people out of a private group's live chat when they lose access to it (#3682, #3684)
+    subscribeToGroupAccessEnded(io);
+
     io.of('/').adapter.on('error', (err) => {
         logSpan({
             level: 'error',
@@ -157,7 +159,7 @@ const startExpressSocketIOServer = () => {
         });
 
         // Event sent from socket.io, redux store middleware
-        socket.on(SOCKET_MIDDLEWARE_ACTION, createActionHandler(socket, async (action) => {
+        socket.on(SOCKET_MIDDLEWARE_ACTION, createActionHandler(socket, async (action, myTurn) => {
             // Skip JWT cache for actions that may carry a refreshed token
             const shouldSkipCache = action.type === SocketClientActionTypes.LOGIN
                 || action.type === SocketClientActionTypes.UPDATE_SESSION;
@@ -228,6 +230,7 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.SEND_DIRECT_MESSAGE:
                     if (decodedAuthenticationToken) {
+                        await myTurn;
                         await socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
@@ -238,7 +241,8 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.SEND_MESSAGE:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await myTurn;
+                        await socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.UPDATE_NOTIFICATION:
@@ -295,18 +299,7 @@ const startExpressSocketIOServer = () => {
 
             // TODO: RSERV-34 - Lower expire ttl of associated redis cache (socket, userId)
             // Consider implications for "remember me?" localStorage
-            const user = await redisSessions.getUserBySocketId(socket.id);
-            if (user) {
-                redisSessions.updateStatus(user, UserStatus.AWAY);
-                notifyConnections(
-                    internalRestConfig,
-                    socket,
-                    { ...user, status: UserStatus.AWAY },
-                    SocketServerActionTypes.ACTIVE_CONNECTION_DISCONNECTED,
-                    false,
-                    socket.data?.decodedToken || {},
-                );
-            }
+            await socketHandlers.markAwayOnDisconnect(internalRestConfig, socket);
         });
     });
 };

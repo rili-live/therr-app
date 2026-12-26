@@ -47,6 +47,8 @@ const call = async (handler: any, {
     params = { token: TOKEN },
     body = {},
     query = {},
+    locale = 'en-us',
+    userName = userId === CREATOR ? 'creator_name' : 'joiner_name',
 }: any = {}) => {
     const captured: { statusCode?: number; body?: any } = {};
     const res = {
@@ -57,8 +59,8 @@ const call = async (handler: any, {
     } as any;
     await handler({
         headers: {
-            ...(userId ? { 'x-userid': userId, 'x-username': userId === CREATOR ? 'creator_name' : 'joiner_name' } : {}),
-            'x-localecode': 'en-us',
+            ...(userId ? { 'x-userid': userId, 'x-username': userName } : {}),
+            'x-localecode': locale,
             'x-brand-variation': 'habits',
         },
         params,
@@ -111,6 +113,7 @@ describe('challenges — endpoints', () => {
         it('hands back the running challenge on this habit instead of starting a second one', async () => {
             sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ id: 'uh', status: 'active' } as any);
             // A friend's challenge the creator joined counts too: one board per habit.
+            sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
             sinon.stub(Store.challenges, 'getRunningForMemberAndGoal').resolves(detail({ creatorUserId: JOINER }) as any);
             const count = sinon.stub(Store.challenges, 'countActiveCreatedBy');
             const create = sinon.stub(Store.challenges, 'create');
@@ -132,6 +135,7 @@ describe('challenges — endpoints', () => {
             sinon.stub(Store.challenges, 'countActiveCreatedBy').resolves(0);
             const create = sinon.stub(Store.challenges, 'create').resolves({ id: CHALLENGE_ID });
             const addMember = sinon.stub(Store.challenges, 'upsertActiveMember').resolves({ member: {} as any, wasJustJoined: true });
+            sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
             sinon.stub(Store.challenges, 'getDetailById').resolves(detail() as any);
 
             const out = await call(createChallenge, { userId: CREATOR, body: { habitGoalId: GOAL_ID, title: '  October miles  ' } });
@@ -184,6 +188,44 @@ describe('challenges — endpoints', () => {
             });
             expect(JSON.stringify(out.body.standings)).to.not.include(CREATOR);
         });
+
+        it('still counts a deactivated member as a member, though the board leaves them out', async () => {
+            sinon.stub(Store.challenges, 'getDetailByToken').resolves(detail() as any);
+            const getMember = sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
+
+            const out = await call(getChallengeByToken, {});
+            expect(out.body.viewer).to.deep.equal({
+                isMember: true, isCreator: false, canLeave: true, rank: null,
+            });
+
+            getMember.resolves({ status: 'left' } as any);
+            const left = await call(getChallengeByToken, {});
+            expect(left.body.viewer.isMember).to.equal(false);
+        });
+
+        it('names people by username when the profile is private, and "Someone" when there is none', async () => {
+            sinon.restore();
+            // The store returns firstName for public profiles only.
+            sinon.stub(Store.challenges, 'getDetailByToken').resolves(detail({ creatorFirstName: null }) as any);
+            const tally = {
+                firstName: null, joinedAt: new Date(), checkinDays: 3, totalAmount: 0, lastCheckinDate: null,
+            };
+            sinon.stub(Store.challenges, 'getStandings').resolves([
+                { ...tally, userId: CREATOR, userName: 'creator_name' },
+                // Google or Apple sign-in, no username chosen yet.
+                {
+                    ...tally, userId: JOINER, userName: null, checkinDays: 1,
+                },
+            ]);
+
+            const out = await call(getChallengeByToken, { userId: null });
+            expect(out.body.creator.displayName).to.equal('creator_name');
+            expect(out.body.standings.map((row: any) => row.displayName)).to.deep.equal(['creator_name', 'Someone']);
+            expect(out.body.standings[1].userName).to.equal('');
+
+            const spanish = await call(getChallengeByToken, { userId: null, locale: 'es' });
+            expect(spanish.body.standings[1].displayName).to.equal('Alguien');
+        });
     });
 
     describe('POST /habits/challenges/by-token/:token/join', () => {
@@ -215,6 +257,35 @@ describe('challenges — endpoints', () => {
             expect(args.dedupeKey).to.equal(`challenge-joined:${CHALLENGE_ID}:${JOINER}`);
             // The tap opens this challenge; without the token it could only open the habits list.
             expect(args.payload.joinToken).to.equal(TOKEN);
+            expect(args.payload.locale, 'the queue worker sends in English without it').to.be.a('string');
+        });
+
+        const stubNames = (joinerUserName: string | null) => {
+            sinon.stub(Store.challenges, 'upsertActiveMember').resolves({ member: {} as any, wasJustJoined: true });
+            (Store.users.findUser as sinon.SinonStub).callsFake(({ id }: any) => Promise.resolve([
+                id === CREATOR
+                    ? { accessLevels: [], settingsLocale: 'fr-ca' }
+                    : { accessLevels: [], userName: joinerUserName },
+            ]));
+        };
+
+        it('names a joiner with no username in the creator\'s language', async () => {
+            stubJoinable();
+            stubNames(null);
+
+            await call(joinChallenge, { userName: '' });
+
+            expect(enqueue.callCount).to.equal(1);
+            expect(JSON.stringify(enqueue.firstCall.args)).to.include('Quelqu\'un');
+        });
+
+        it('uses the username just chosen, even while the login token has none', async () => {
+            stubJoinable();
+            stubNames('new_name');
+
+            await call(joinChallenge, { userName: '' });
+
+            expect(JSON.stringify(enqueue.firstCall.args)).to.include('new_name');
         });
 
         it('is a quiet no-op for someone already in', async () => {
@@ -276,6 +347,47 @@ describe('challenges — endpoints', () => {
             expect((await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } })).statusCode).to.equal(400);
             expect((await call(leaveChallenge, { params: { id: CHALLENGE_ID } })).statusCode).to.equal(200);
             expect(setMemberStatus.calledOnceWith(CHALLENGE_ID, JOINER, 'left')).to.equal(true);
+        });
+
+        it('lets someone who took it over leave it to the next member', async () => {
+            sinon.stub(Store.challenges, 'getDetailById').resolves(detail({ handedOverAt: '2026-12-25T00:00:00Z' }) as any);
+            const passToNextMember = sinon.stub(Store.challenges, 'passToNextMember').resolves({
+                id: CHALLENGE_ID, habitGoalId: GOAL_ID, title: 'Run', joinToken: TOKEN, creatorUserId: JOINER, isRunning: true,
+            });
+            sinon.stub(Store.users, 'findUsers').resolves([{ id: JOINER, settingsLocale: 'es' }] as any);
+
+            expect((await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } })).statusCode).to.equal(200);
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(passToNextMember.calledOnceWith(CHALLENGE_ID, CREATOR)).to.equal(true);
+            expect(enqueue.calledOnce).to.equal(true);
+            expect(enqueue.firstCall.args[1]).to.deep.include({ userId: JOINER, type: 'challenge-joined' });
+            expect(enqueue.firstCall.args[1].payload).to.include({ challengeJoinedReason: 'handoffHost', joinToken: TOKEN, locale: 'es' });
+
+            // With nobody to take it, ending it is the only way out.
+            passToNextMember.resolves(undefined);
+            const getMember = sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
+            const refused = await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } });
+            expect(refused.statusCode).to.equal(400);
+            expect(refused.body.message).to.contain('Nobody else');
+
+            getMember.resolves({ status: 'left' } as any);
+            expect((await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } })).statusCode, 'sent twice').to.equal(200);
+        });
+
+        it('tells the app who can leave', async () => {
+            const getDetail = sinon.stub(Store.challenges, 'getDetailByToken');
+            sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
+            const canLeave = async (userId: string, overrides: any) => {
+                getDetail.resolves(detail(overrides) as any);
+                return (await call(getChallengeByToken, { userId, params: { token: TOKEN } })).body.viewer.canLeave;
+            };
+            const handedOverAt = '2026-12-25T00:00:00Z';
+
+            expect(await canLeave(JOINER, {})).to.equal(true);
+            expect(await canLeave(CREATOR, { activeMemberCount: 2 })).to.equal(false);
+            expect(await canLeave(CREATOR, { activeMemberCount: 2, handedOverAt })).to.equal(true);
+            expect(await canLeave(CREATOR, { activeMemberCount: 1, handedOverAt })).to.equal(false);
         });
 
         it('lets only the creator cancel', async () => {

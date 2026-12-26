@@ -29,12 +29,12 @@ import {
 import {
     blockUserValidation,
     changePasswordValidation,
-    createNotificationValidation,
     createUserValidation,
     deleteUserValidation,
     forgotPasswordValidation,
     reportUserValidation,
     resendVerificationValidation,
+    mentionSuggestionsValidation,
     searchUsersValidation,
     sendUserPushDiagnosticsTestValidation,
     updateUserValidation,
@@ -69,6 +69,7 @@ import {
     multiInviteLimiter,
     findPeopleLimiter,
     joinGroupLimiter,
+    mentionSuggestionsLimiter,
     subscribeAttemptLimiter,
     unsubscribeAttemptLimiter,
     iosInterestLimiter,
@@ -609,6 +610,12 @@ usersServiceRouter.delete('/users/:id', deleteUserValidation, validate, handleSe
     method: 'delete',
 }));
 
+// People to suggest after `@`, by where the text is being written
+usersServiceRouter.get('/users/mention-suggestions', mentionSuggestionsLimiter, mentionSuggestionsValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+
 usersServiceRouter.post('/users/search', searchUsersValidation, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
@@ -672,10 +679,9 @@ usersServiceRouter.delete('/users-groups/:id', handleServiceRequest({
 }));
 
 // Notifications
-usersServiceRouter.post('/users/notifications', createNotificationValidation, validate, handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'post',
-}));
+// There is no POST /users/notifications here on purpose. The body names the recipient, the sender and
+// the text, so any signed-in person could write into anyone's list. Our own services create
+// notifications by calling users-service directly.
 
 // A tap on a push sent through the notification queue. Fire-and-forget from the device;
 // see users-service recordPushOpen.
@@ -829,10 +835,6 @@ usersServiceRouter.get('/habits/goals/:id', handleServiceRequest({
 usersServiceRouter.put('/habits/goals/:id', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}));
-usersServiceRouter.delete('/habits/goals/:id', handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'delete',
 }));
 
 // HABITS — Pacts
@@ -1095,10 +1097,6 @@ usersServiceRouter.get('/habits/streaks/active', handleServiceRequest({
     method: 'get',
 }));
 usersServiceRouter.get('/habits/streaks/milestones', handleServiceRequest({
-    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
-    method: 'get',
-}));
-usersServiceRouter.get('/habits/streaks/top', handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));

@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { PushNotifications } from 'therr-js-utilities/constants';
+import { HABITS_FREE_HABIT_LIMIT, HABITS_FREE_HABIT_STARTS_PER_WINDOW, PushNotifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { renewPact } from '../../src/handlers/pacts';
 import * as dispatchPactInvitationModule from '../../src/utilities/dispatchPactInvitation';
@@ -167,6 +167,8 @@ describe('Pact renewal — handler', () => {
             return Promise.resolve(rows.map((row, i) => ({ id: `bulk-${i}`, ...row })));
         });
         sinon.stub(Store.userHabits, 'getOrCreate').resolves({} as any);
+        sinon.stub(Store.userHabits, 'reviveArchivedByHabit').resolves(undefined);
+        sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ status: 'active' } as any);
         sinon.stub(Store.users, 'findUser').resolves([] as any);
         sinon.stub(Store.notifications, 'createNotification').resolves([] as any);
     };
@@ -567,6 +569,8 @@ describe('Pact renewal — a second tap does not make a second pact', () => {
             (rows: any[]) => Promise.resolve(rows.map((row, i) => ({ id: `bulk-${i}`, ...row }))),
         );
         sinon.stub(Store.userHabits, 'getOrCreate').resolves({} as any);
+        sinon.stub(Store.userHabits, 'reviveArchivedByHabit').resolves(undefined);
+        sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ status: 'active' } as any);
         sinon.stub(Store.users, 'findUser').resolves([] as any);
     });
 
@@ -621,7 +625,7 @@ describe('Pact renewal — a second tap does not make a second pact', () => {
         (Store.pacts.activate as sinon.SinonStub).resolves({ ...pendingRenewal, status: 'active' } as any);
         const memberActivate = sinon.stub(Store.pactMembers, 'activate').resolves({} as any);
         sinon.stub(Store.streaks, 'getOrCreate').resolves({} as any);
-        sinon.stub(Store.userHabits, 'reviveArchivedByHabit').resolves({} as any);
+        sinon.stub(Store.pactJoinRequests, 'getAwaitingCapacityByPactAndRequester').resolves(undefined);
         sinon.stub(Store.userConnections, 'getUserConnections').resolves([] as any);
         sinon.stub(Store.userConnections, 'createUserConnection').resolves([] as any);
 
@@ -673,5 +677,138 @@ describe('Pact renewal — a second tap does not make a second pact', () => {
 
         expect(statusCode).to.equal(201);
         expect(created.renewedFromPactId).to.equal(PACT_ID);
+    });
+});
+
+/**
+ * Renewing brings an archived habit back (#3739). Before, it stayed archived: a running pact with no
+ * reminders and no place on the dashboard. Bringing it back takes a slot, so it is gated like a restore.
+ */
+describe('Pact renewal — a habit the renewer had archived', () => {
+    let createPactRow: sinon.SinonStub;
+    let revive: sinon.SinonStub;
+    let countActive: sinon.SinonStub;
+    let memberActivate: sinon.SinonStub;
+    let getRenewal: sinon.SinonStub;
+    let getMembers: sinon.SinonStub;
+    let getTracking: sinon.SinonStub;
+
+    const run = async () => {
+        const captured: { statusCode?: number; body?: any } = {};
+        await renewPact({
+            headers: { 'x-userid': RENEWER, 'x-localecode': 'en-us', 'x-brand-variation': 'habits' },
+            params: { id: PACT_ID },
+            body: {},
+        } as any, {
+            status: (statusCode: number) => {
+                captured.statusCode = statusCode;
+                return { send: (payload: any) => { captured.body = payload; return payload; } };
+            },
+        } as any, (() => undefined) as any);
+        return captured;
+    };
+
+    beforeEach(() => {
+        getTracking = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ status: 'archived' } as any);
+        countActive = sinon.stub(Store.userHabits, 'countActiveByUser').resolves(HABITS_FREE_HABIT_LIMIT);
+        // At the start limit throughout: bringing a habit back is not a new start.
+        sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(HABITS_FREE_HABIT_STARTS_PER_WINDOW);
+        sinon.stub(Store.userHabits, 'getOrCreate').resolves({} as any);
+        revive = sinon.stub(Store.userHabits, 'reviveArchivedByHabit').resolves({} as any);
+        sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [] }] as any);
+        sinon.stub(Store.pacts, 'getById').resolves({
+            id: PACT_ID,
+            creatorUserId: RENEWER,
+            partnerUserId: PARTNER,
+            habitGoalId: HABIT_GOAL_ID,
+            pactType: 'accountability',
+            status: 'expired',
+            durationDays: 30,
+            endDate: yesterday(),
+        } as any);
+        getMembers = sinon.stub(Store.pactMembers, 'getByPactId').resolves([{ userId: RENEWER, status: 'active', role: 'creator' }] as any);
+        getRenewal = sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
+        sinon.stub(Store.pacts, 'getUnfinishedByUserAndHabitGoal').resolves([] as any);
+        sinon.stub(Store.habitGoals, 'getById').resolves({ id: HABIT_GOAL_ID, name: 'Morning run' } as any);
+        sinon.stub(Store.habitGoals, 'incrementUsageCount').resolves({} as any);
+        createPactRow = sinon.stub(Store.pacts, 'create').resolves({ id: 'pact-2', status: 'pending', habitGoalId: HABIT_GOAL_ID } as any);
+        sinon.stub(Store.pacts, 'activate').resolves({ id: 'pact-2', status: 'active' } as any);
+        sinon.stub(Store.pactMembers, 'create').resolves({ id: 'member-1' } as any);
+        memberActivate = sinon.stub(Store.pactMembers, 'activate').resolves({} as any);
+        sinon.stub(Store.pactJoinRequests, 'getAwaitingCapacityByPactAndRequester').resolves(undefined);
+        sinon.stub(Store.streaks, 'getOrCreate').resolves({} as any);
+        sinon.stub(Store.userConnections, 'getUserConnections').resolves([] as any);
+        sinon.stub(Store.userConnections, 'createUserConnection').resolves([] as any);
+        sinon.stub(sendEmailAndOrPushModule, 'default').resolves(undefined as any);
+    });
+
+    afterEach(() => sinon.restore());
+
+    it('brings the habit back when there is a free slot', async () => {
+        countActive.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+
+        expect((await run()).statusCode).to.equal(201);
+        expect(revive.calledOnceWithExactly(RENEWER, HABIT_GOAL_ID)).to.equal(true);
+    });
+
+    it('answers 402 with a message for the person, and creates nothing, when there is none', async () => {
+        const { statusCode, body } = await run();
+
+        expect(statusCode).to.equal(402);
+        expect(body).to.include({ error: 'habit-limit-reached', upgradeRequired: true });
+        expect(body.message).to.be.a('string').and.not.equal('');
+        expect(createPactRow.called).to.equal(false);
+        expect(revive.called).to.equal(false);
+    });
+
+    it('never gates a habit that is still tracked', async () => {
+        getTracking.resolves({ status: 'active' } as any);
+        countActive.resolves(HABITS_FREE_HABIT_LIMIT + 5);
+
+        expect((await run()).statusCode).to.equal(201);
+    });
+
+    describe('when a partner already renewed, so the tap accepts their cycle', () => {
+        beforeEach(() => {
+            getRenewal.resolves({
+                id: 'pact-2', status: 'pending', creatorUserId: PARTNER, habitGoalId: HABIT_GOAL_ID, renewedFromPactId: PACT_ID,
+            } as any);
+            getMembers.withArgs('pact-2').resolves([
+                { userId: PARTNER, status: 'active', role: 'creator' },
+                { userId: RENEWER, status: 'pending', role: 'partner' },
+            ] as any);
+        });
+
+        it('gives them the guest seat, as accepting the invite would', async () => {
+            expect((await run()).statusCode).to.equal(200);
+            expect(revive.calledWith(RENEWER, HABIT_GOAL_ID)).to.equal(true);
+        });
+
+        it('leaves the invite pending past the guest seat', async () => {
+            countActive.resolves(HABITS_FREE_HABIT_LIMIT + 1);
+
+            expect((await run()).statusCode).to.equal(402);
+            expect(memberActivate.called).to.equal(false);
+        });
+    });
+    describe('when they are already in the next cycle', () => {
+        beforeEach(() => {
+            getRenewal.resolves({
+                id: 'pact-2', status: 'active', creatorUserId: RENEWER, habitGoalId: HABIT_GOAL_ID, renewedFromPactId: PACT_ID,
+            } as any);
+            getMembers.withArgs('pact-2').resolves([{ userId: RENEWER, status: 'active', role: 'creator' }] as any);
+        });
+
+        it('brings the habit back when there is a free slot', async () => {
+            countActive.resolves(HABITS_FREE_HABIT_LIMIT - 1);
+
+            expect((await run()).statusCode).to.equal(200);
+            expect(revive.calledOnceWithExactly(RENEWER, HABIT_GOAL_ID)).to.equal(true);
+        });
+
+        it('answers 402 rather than a false success when there is none', async () => {
+            expect((await run()).statusCode).to.equal(402);
+            expect(revive.called).to.equal(false);
+        });
     });
 });

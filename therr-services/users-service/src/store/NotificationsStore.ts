@@ -27,6 +27,8 @@ export interface ICreateNotificationParams {
 
 export interface IUpdateNotificationConditions {
     id: string;
+    /** The person it is addressed to. Pass it for anything a client asked for. */
+    userId?: string;
 }
 
 export interface IUpdateNotificationParams {
