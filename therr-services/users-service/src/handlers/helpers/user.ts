@@ -16,6 +16,7 @@ import { sanitizeUserAcquisition } from '../../store/UserAcquisitionStore';
 import { hashPassword } from '../../utilities/userHelpers';
 import { validatePassword } from '../../utilities/passwordUtils';
 import generateCode from '../../utilities/generateCode';
+import TAGGABLE_USER_NAME_PATTERN from '../../utilities/taggableUserName';
 import { sendVerificationEmail } from '../../api/email';
 import generateOneTimePassword from '../../utilities/generateOneTimePassword';
 import sendSSONewUserEmail from '../../api/email/sendSSONewUserEmail';
@@ -329,7 +330,7 @@ const getUserHelper = ({
 // hold (`parseMentions` in therr-js-utilities): "@sam-smith" and "@sam." tag "sam", who may be someone else, and
 // "@.sam" tags nobody. Someone who already has another kind of name keeps it, because the apps send the username
 // with every profile save.
-const TAGGABLE_USER_NAME = /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/;
+const TAGGABLE_USER_NAME = new RegExp(TAGGABLE_USER_NAME_PATTERN);
 
 const isRefusedUserName = (userName?: string | null, currentUserName?: string | null): boolean => {
     if (!userName) {

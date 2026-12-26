@@ -15,6 +15,10 @@
             "duplicatePost": "Duplicate posts are not allowed",
             "duplicateRepost": "You already reposted this"
         },
+        "mentions": {
+            "invalidContext": "Pick a post, group, pact or conversation to tag people in",
+            "notGroupMember": "You're not a member of this group"
+        },
         "userGroups": {
             "cannotRejoin": "You can't rejoin this group",
             "invalidUpdate": "That group membership change isn't valid",

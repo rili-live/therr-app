@@ -15,6 +15,10 @@
             "duplicatePost": "No se permiten publicaciones duplicadas",
             "duplicateRepost": "Ya republicaste esta publicación"
         },
+        "mentions": {
+            "invalidContext": "Elige una publicación, un grupo, un pacto o una conversación para etiquetar personas",
+            "notGroupMember": "No eres miembro de este grupo"
+        },
         "userGroups": {
             "cannotRejoin": "No puedes volver a unirte a este grupo",
             "invalidUpdate": "Ese cambio en la membresía del grupo no es válido",

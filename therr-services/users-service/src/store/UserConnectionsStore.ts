@@ -159,6 +159,19 @@ export default class UserConnectionsStore {
             .filter((id) => !!id && id !== userId))));
     }
 
+    /** Everyone with a live connection to `userId`: accepted and not broken. */
+    getLiveConnectionUserIds(userId: string): Promise<string[]> {
+        const queryString = knexBuilder.select(['requestingUserId', 'acceptingUserId'])
+            .from(USER_CONNECTIONS_TABLE_NAME)
+            .where({ requestStatus: UserConnectionTypes.COMPLETE, isConnectionBroken: false })
+            .andWhere((builder) => builder.where({ requestingUserId: userId }).orWhere({ acceptingUserId: userId }))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => [...new Set<string>(response.rows
+            .map((row) => (row.requestingUserId === userId ? row.acceptingUserId : row.requestingUserId))
+            .filter((id) => !!id && id !== userId))]);
+    }
+
     getMightKnowUserConnections(userId: string, conditions = {}, limit = 100) {
         const queryString = knexBuilder.select('*')
             .from(USER_CONNECTIONS_TABLE_NAME)

@@ -20,6 +20,7 @@ import {
     USER_CONNECTIONS_TABLE_NAME,
     USER_INTERESTS_TABLE_NAME,
 } from './tableNames';
+import TAGGABLE_USER_NAME_PATTERN from '../utilities/taggableUserName';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
@@ -131,6 +132,74 @@ export interface IFindUserArgs {
     userName?: string;
     phoneNumber?: string;
 }
+
+/** Usernames that match come before first and last names that do. */
+const MENTION_ORDER_SQL = '(main.users."userName" ILIKE ?) DESC, main.users."userName" ASC';
+
+/** `_` is common in usernames, and LIKE would read it as "any character". */
+const toLikePrefix = (query?: string) => `${(query || '').replace(/[\\%_]/g, '\\$&')}%`;
+
+/** One person offered in the list that opens after `@`. */
+export interface IMentionSuggestion {
+    id: string;
+    userName: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    media?: any;
+}
+
+export interface IGetMentionSuggestionsArgs {
+    /** What was typed after `@`. Empty means "whoever comes first". */
+    query?: string;
+    /** People the viewer may see whatever their privacy setting: connections, or fellow members. */
+    knownIds: string[];
+    /** Fill what is left with other people who have a public profile. */
+    includeStrangers?: boolean;
+    /** Listed before everyone else: the post's author or the chat partner. */
+    firstUserId?: string;
+    brandVariation: string;
+    hideTestAccounts: boolean;
+    limit: number;
+}
+
+/** What holds for everyone suggested after `@`, known or not. */
+const buildMentionSuggestionsQuery = (viewerId: string, { query, brandVariation, hideTestAccounts }: IGetMentionSuggestionsArgs) => {
+    const column = (name: string) => `${USERS_TABLE_NAME}.${name}`;
+    const prefix = toLikePrefix(query);
+
+    let queryBuilder: any = knexBuilder
+        .select(['id', 'userName', 'firstName', 'lastName', 'media'].map(column))
+        .from(USERS_TABLE_NAME)
+        .whereNot(column('id'), viewerId)
+        // Older usernames can hold what a tag can't: "@sam-smith" would tag "sam", someone else
+        .where(column('userName'), '~', TAGGABLE_USER_NAME_PATTERN)
+        .whereRaw('main.users."settingsIsAccountSoftDeleted" IS NOT TRUE')
+        .where(brandContainment(brandVariation, USERS_TABLE_NAME))
+        // Blocked, in either direction
+        .whereRaw('NOT (COALESCE(main.users."blockedUsers", \'[]\'::jsonb) @> ?::jsonb)', [JSON.stringify([viewerId])])
+        .whereRaw(
+            `NOT EXISTS (
+                SELECT 1 FROM main.users AS viewer
+                WHERE viewer.id = ? AND viewer."blockedUsers" @> jsonb_build_array(main.users.id::text)
+            )`,
+            [viewerId],
+        );
+
+    if (hideTestAccounts) {
+        queryBuilder = queryBuilder.where(excludeTestAccounts());
+    }
+
+    if (!query) {
+        return queryBuilder.orderBy(column('userName'), 'asc');
+    }
+
+    return queryBuilder
+        .where((builder) => builder
+            .where(column('userName'), 'ilike', prefix)
+            .orWhere(column('firstName'), 'ilike', prefix)
+            .orWhere(column('lastName'), 'ilike', prefix))
+        .orderByRaw(MENTION_ORDER_SQL, [prefix]);
+};
 
 interface IFindUsersArgs {
     ids?: string[];
@@ -953,6 +1022,53 @@ export default class UsersStore {
             .toString();
 
         return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * People to suggest after `@`, best match first. Deliberately separate from `searchUsers`, which
+     * is discovery: newest accounts first, letters matched anywhere, private profiles left out.
+     *
+     * A private profile is suggested only when it is in `knownIds`. That holds for `firstUserId`
+     * too, so an id picked by the caller can't reveal a private account.
+     *
+     * Known people are read by id and strangers only fill the rest. Checking every account for a
+     * connection in one query took 0.8 seconds for a bare `@` among 50,000 accounts.
+     */
+    async getMentionSuggestions(viewerId: string, args: IGetMentionSuggestionsArgs): Promise<IMentionSuggestion[]> {
+        const {
+            knownIds, includeStrangers, firstUserId, limit,
+        } = args;
+        const isPublic = { [`${USERS_TABLE_NAME}.settingsIsProfilePublic`]: true };
+
+        let known: IMentionSuggestion[] = [];
+        if (knownIds.length || firstUserId) {
+            let knownQuery = buildMentionSuggestionsQuery(viewerId, args).where((builder) => {
+                builder.whereIn(`${USERS_TABLE_NAME}.id`, knownIds);
+                if (firstUserId) {
+                    builder.orWhere({ [`${USERS_TABLE_NAME}.id`]: firstUserId, ...isPublic });
+                }
+            });
+            if (firstUserId) {
+                knownQuery = knownQuery.clearOrder()
+                    .orderByRaw('(main.users.id = ?) DESC', [firstUserId])
+                    .orderByRaw(MENTION_ORDER_SQL, [toLikePrefix(args.query)]);
+            }
+            known = (await this.db.read.query(knownQuery.limit(limit).toString())).rows;
+        }
+
+        if (!includeStrangers || known.length >= limit) {
+            return known;
+        }
+
+        const strangersQuery = buildMentionSuggestionsQuery(viewerId, args)
+            .where(isPublic)
+            // Verified, as in people search
+            .whereRaw(`main.users."accessLevels" \\?| ARRAY['${AccessLevels.MOBILE_VERIFIED}', '${AccessLevels.EMAIL_VERIFIED}']::text[]`)
+            .whereNotIn(`${USERS_TABLE_NAME}.id`, firstUserId ? [...knownIds, firstUserId] : knownIds)
+            .limit(limit - known.length)
+            .toString();
+
+        return known.concat((await this.db.read.query(strangersQuery)).rows);
     }
 
     /** Adds one person to `userId`'s own block list. */
