@@ -1,0 +1,6 @@
+Nouveautés :
+• Tape @ dans une publication, une réponse ou un message pour identifier quelqu'un
+• On t'identifie dans une publication, une réponse ou le clavardage du pacte ? Tu reçois une notification
+• Touche un nom identifié dans le clavardage ou une note pour ouvrir son profil
+• Limite gratuite atteinte ? Tu peux encore inviter quelqu'un à une habitude que tu suis déjà
+• Si une publication, une réponse ou une photo ne part pas, l'appli te le dit
