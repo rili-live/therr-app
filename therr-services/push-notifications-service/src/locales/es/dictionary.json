@@ -240,7 +240,11 @@
       "bodyBuddyMatched": "{userName} también empezó {habitName} y ahora están emparejados. Salúdale en el chat del pacto y registra tu progreso hoy.",
       "titleAwaitingCapacity": "Te aprobaron: falta un paso",
       "bodyAwaitingCapacity": "{userName} aceptó tu solicitud para su pacto de {habitName}. Llegaste a tu límite de hábitos gratis: archiva un hábito y luego acepta la invitación para unirte.",
-      "bodyAwaitingCapacityStartLimit": "{userName} aceptó tu solicitud para su pacto de {habitName}. Ya usaste tus inicios de hábitos gratis por ahora. Tu invitación está guardada: ábrela para ver cómo unirte."
+      "bodyAwaitingCapacityStartLimit": "{userName} aceptó tu solicitud para su pacto de {habitName}. Ya usaste tus inicios de hábitos gratis por ahora. Tu invitación está guardada: ábrela para ver cómo unirte.",
+      "titleHostLeft": "Ahora organizas este pacto",
+      "bodyHostLeft": "Quien organizaba tu pacto de {habitName} se fue, así que ahora lo organizas tú. Tus registros y tu racha no cambian.",
+      "titlePartnerLeft": "Tu compañero de pacto se fue",
+      "bodyPartnerLeft": "Ahora solo quedas tú en tu pacto de {habitName}. Tus registros y tu racha siguen aquí. Invita a alguien para continuar en compañía."
     },
     "openPactSuggestion": {
       "title": "¿Sigues esperando a un compañero?",
@@ -276,7 +280,9 @@
     },
     "challengeJoined": {
       "title": "{userName} se unió a tu reto",
-      "body": "Tu reto de {habitName} acaba de crecer. Registra hoy para mantenerte adelante."
+      "body": "Tu reto de {habitName} acaba de crecer. Registra hoy para mantenerte adelante.",
+      "titleHandoffHost": "Ahora organizas este reto",
+      "bodyHandoffHost": "Quien organizaba el reto de {habitName} se fue, así que ahora lo organizas tú. La tabla y tus registros siguen igual."
     },
     "habitsReferralRewardEarned": {
       "title": "Desbloqueaste Friends with Habits Plus de por vida",

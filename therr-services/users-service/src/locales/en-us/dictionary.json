@@ -27,6 +27,7 @@
             "ended": "This challenge has ended",
             "full": "This challenge is full",
             "invalidDuration": "A challenge can run for {allowed} days",
+            "lastMemberCannotLeave": "Nobody else is in this challenge, so you can't leave it. You can end it instead.",
             "notCreator": "Only the person who started this challenge can do that",
             "notFound": "We couldn't find that challenge",
             "notTrackingHabit": "Start tracking this habit before you challenge friends to it",

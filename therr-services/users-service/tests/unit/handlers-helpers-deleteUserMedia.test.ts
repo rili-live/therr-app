@@ -5,6 +5,7 @@ import { storage } from '../../src/api/aws';
 import Store from '../../src/store';
 import { deleteUser } from '../../src/handlers/users';
 import * as publishModule from '../../src/store/publishGroupAccessEnded';
+import * as handoverNotifications from '../../src/handlers/helpers/handoverNotifications';
 import deleteUserMedia, { getUserMediaPrefix } from '../../src/handlers/helpers/deleteUserMedia';
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
@@ -247,7 +248,7 @@ describe('deleteUserMedia', () => {
 
         // Until the person's own content is gone, all of their photos still count as in use.
         it('deletes media only after every service has deleted its rows', async () => {
-            sinon.stub(Store.users, 'deleteAccount').resolves([{ id: USER_ID }]);
+            sinon.stub(Store.users, 'deleteAccount').resolves({ deletedUser: { id: USER_ID }, handedOverPacts: [], handedOverChallenges: [] });
             sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
             const eraseThoughts = sinon.stub(Store.thoughts, 'eraseByUserId').resolves({ blanked: 0, deleted: 1 });
@@ -270,9 +271,36 @@ describe('deleteUserMedia', () => {
             expect(deleted).to.deep.equal([`${PUBLIC_BUCKET}:${USER_ID}/content/a.jpg`]);
         });
 
+        it('tells the people who took over a pact or challenge', async () => {
+            const pact = {
+                id: 'pact-1', habitGoalId: 'goal-1', creatorUserId: OTHER_USER_ID, status: 'active',
+            };
+            const challenge = {
+                id: 'challenge-1', habitGoalId: 'goal-1', title: 'Run', joinToken: 'AbCdEf123456', creatorUserId: OTHER_USER_ID, isRunning: true,
+            };
+            sinon.stub(Store.users, 'deleteAccount')
+                .resolves({ deletedUser: { id: USER_ID }, handedOverPacts: [pact], handedOverChallenges: [challenge] });
+            sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
+            sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
+            sinon.stub(Store.thoughts, 'eraseByUserId').resolves({ blanked: 0, deleted: 0 });
+            sinon.stub(Store.blacklistedEmails, 'get').resolves([]);
+            const tellPact = sinon.stub(handoverNotifications, 'notifyPactHandedOver').resolves();
+            const tellChallenge = sinon.stub(handoverNotifications, 'notifyChallengeHandedOver').resolves();
+            stubStorage({});
+            stubReferences();
+            const res = mockRes();
+
+            await (deleteUser as any)({ headers: headersFor(USER_ID), params: { id: USER_ID } }, res);
+            await flush();
+
+            expect(res.status.firstCall.args[0]).to.equal(200);
+            expect(tellPact.calledOnceWithExactly(pact, USER_ID, false)).to.equal(true);
+            expect(tellChallenge.calledOnceWithExactly(challenge, USER_ID, false)).to.equal(true);
+        });
+
         // A thought that could not be erased would be left pointing at a missing image.
         it('keeps the media when the thoughts could not be erased', async () => {
-            sinon.stub(Store.users, 'deleteAccount').resolves([{ id: USER_ID }]);
+            sinon.stub(Store.users, 'deleteAccount').resolves({ deletedUser: { id: USER_ID }, handedOverPacts: [], handedOverChallenges: [] });
             sinon.stub(Store.notifications, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.notificationQueue, 'deleteByUserId').resolves([] as any);
             sinon.stub(Store.thoughts, 'eraseByUserId').rejects(new Error('timeout'));

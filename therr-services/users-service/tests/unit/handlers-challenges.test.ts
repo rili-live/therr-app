@@ -194,7 +194,9 @@ describe('challenges — endpoints', () => {
             const getMember = sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
 
             const out = await call(getChallengeByToken, {});
-            expect(out.body.viewer).to.deep.equal({ isMember: true, isCreator: false, rank: null });
+            expect(out.body.viewer).to.deep.equal({
+                isMember: true, isCreator: false, canLeave: true, rank: null,
+            });
 
             getMember.resolves({ status: 'left' } as any);
             const left = await call(getChallengeByToken, {});
@@ -255,6 +257,7 @@ describe('challenges — endpoints', () => {
             expect(args.dedupeKey).to.equal(`challenge-joined:${CHALLENGE_ID}:${JOINER}`);
             // The tap opens this challenge; without the token it could only open the habits list.
             expect(args.payload.joinToken).to.equal(TOKEN);
+            expect(args.payload.locale, 'the queue worker sends in English without it').to.be.a('string');
         });
 
         const stubNames = (joinerUserName: string | null) => {
@@ -344,6 +347,47 @@ describe('challenges — endpoints', () => {
             expect((await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } })).statusCode).to.equal(400);
             expect((await call(leaveChallenge, { params: { id: CHALLENGE_ID } })).statusCode).to.equal(200);
             expect(setMemberStatus.calledOnceWith(CHALLENGE_ID, JOINER, 'left')).to.equal(true);
+        });
+
+        it('lets someone who took it over leave it to the next member', async () => {
+            sinon.stub(Store.challenges, 'getDetailById').resolves(detail({ handedOverAt: '2026-12-25T00:00:00Z' }) as any);
+            const passToNextMember = sinon.stub(Store.challenges, 'passToNextMember').resolves({
+                id: CHALLENGE_ID, habitGoalId: GOAL_ID, title: 'Run', joinToken: TOKEN, creatorUserId: JOINER, isRunning: true,
+            });
+            sinon.stub(Store.users, 'findUsers').resolves([{ id: JOINER, settingsLocale: 'es' }] as any);
+
+            expect((await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } })).statusCode).to.equal(200);
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(passToNextMember.calledOnceWith(CHALLENGE_ID, CREATOR)).to.equal(true);
+            expect(enqueue.calledOnce).to.equal(true);
+            expect(enqueue.firstCall.args[1]).to.deep.include({ userId: JOINER, type: 'challenge-joined' });
+            expect(enqueue.firstCall.args[1].payload).to.include({ challengeJoinedReason: 'handoffHost', joinToken: TOKEN, locale: 'es' });
+
+            // With nobody to take it, ending it is the only way out.
+            passToNextMember.resolves(undefined);
+            const getMember = sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
+            const refused = await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } });
+            expect(refused.statusCode).to.equal(400);
+            expect(refused.body.message).to.contain('Nobody else');
+
+            getMember.resolves({ status: 'left' } as any);
+            expect((await call(leaveChallenge, { userId: CREATOR, params: { id: CHALLENGE_ID } })).statusCode, 'sent twice').to.equal(200);
+        });
+
+        it('tells the app who can leave', async () => {
+            const getDetail = sinon.stub(Store.challenges, 'getDetailByToken');
+            sinon.stub(Store.challenges, 'getMember').resolves({ status: 'active' } as any);
+            const canLeave = async (userId: string, overrides: any) => {
+                getDetail.resolves(detail(overrides) as any);
+                return (await call(getChallengeByToken, { userId, params: { token: TOKEN } })).body.viewer.canLeave;
+            };
+            const handedOverAt = '2026-12-25T00:00:00Z';
+
+            expect(await canLeave(JOINER, {})).to.equal(true);
+            expect(await canLeave(CREATOR, { activeMemberCount: 2 })).to.equal(false);
+            expect(await canLeave(CREATOR, { activeMemberCount: 2, handedOverAt })).to.equal(true);
+            expect(await canLeave(CREATOR, { activeMemberCount: 1, handedOverAt })).to.equal(false);
         });
 
         it('lets only the creator cancel', async () => {

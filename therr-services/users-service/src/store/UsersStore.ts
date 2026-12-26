@@ -8,6 +8,8 @@ import {
     HAND_OVER_CHALLENGES_SQL,
     HAND_OVER_GOALS_SQL,
     HAND_OVER_PACTS_SQL,
+    IHandedOverChallenge,
+    IHandedOverPact,
     LOCK_OWNED_HABITS_SQL,
     MARK_HANDED_OVER_SQL,
 } from './handOverSharedHabitsSql';
@@ -1145,7 +1147,8 @@ export default class UsersStore {
      * Deletes a person's account. Habits, pacts and challenges that others still take part in are
      * handed over first, because deleting their creator would delete them for everyone (see
      * handOverSharedHabitsSql). All in one transaction: if the handover fails, nothing is deleted
-     * and the person can try again. Resolves with the same row as `deleteUsers`.
+     * and the person can try again. Resolves with the deleted row and what changed hands, so that the
+     * new hosts can be told.
      */
     async deleteAccount(userId: string) {
         if (!userId) {
@@ -1162,12 +1165,15 @@ export default class UsersStore {
 
     private async handOverAndDelete(userId: string) {
         const client = await this.db.write.connect();
+        // Resolves with the rows of the last statement.
         const run = async (statements: string[]) => {
+            let rows: any[] = [];
             // eslint-disable-next-line no-restricted-syntax
             for (const statement of statements) {
                 // eslint-disable-next-line no-await-in-loop
-                await client.query(statement, [userId]);
+                ({ rows } = await client.query(statement, [userId]));
             }
+            return rows;
         };
 
         try {
@@ -1180,10 +1186,12 @@ export default class UsersStore {
                 }
                 return client.query('ROLLBACK TO SAVEPOINT mark_handed_over');
             });
-            await run([HAND_OVER_PACTS_SQL, HAND_OVER_CHALLENGES_SQL, HAND_OVER_GOALS_SQL]);
+            const handedOverPacts: IHandedOverPact[] = await run([HAND_OVER_PACTS_SQL]);
+            const handedOverChallenges: IHandedOverChallenge[] = await run([HAND_OVER_CHALLENGES_SQL]);
+            await run([HAND_OVER_GOALS_SQL]);
             const response = await client.query(getDeleteUsersQuery({ id: userId }));
             await client.query('COMMIT');
-            return response.rows;
+            return { deletedUser: response.rows[0], handedOverPacts, handedOverChallenges };
         } catch (err) {
             await client.query('ROLLBACK').catch(() => undefined);
             throw err;

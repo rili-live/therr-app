@@ -27,6 +27,7 @@
             "ended": "Ce défi est terminé",
             "full": "Ce défi est complet",
             "invalidDuration": "Un défi peut durer {allowed} jours",
+            "lastMemberCannotLeave": "Il n'y a personne d'autre dans ce défi, tu ne peux donc pas le quitter. Tu peux plutôt y mettre fin.",
             "notCreator": "Seule la personne qui a lancé ce défi peut faire ça",
             "notFound": "Nous n'avons pas trouvé ce défi",
             "notTrackingHabit": "Commence à suivre cette habitude avant de mettre tes amis au défi",
