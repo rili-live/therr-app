@@ -51,6 +51,7 @@ describe('Pacts handler — the free habit limit and a habit already tracked', (
         sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [], isUnclaimed: true, userName: 'creator' }] as any);
         sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, name: 'Read' });
         sinon.stub(Store.habitGoals, 'incrementUsageCount').resolves({});
+        sinon.stub(Store.pacts, 'getResentPact').resolves(undefined);
         createPactRow = sinon.stub(Store.pacts, 'create').resolves({ id: PACT_ID, habitGoalId: GOAL_ID, status: 'pending' } as any);
         sinon.stub(Store.pactMembers, 'create').resolves({ id: 'member-1' } as any);
         sinon.stub(Store.pactMembers, 'createBulk').resolves([{ id: 'member-2', userId: FRIEND }] as any);
