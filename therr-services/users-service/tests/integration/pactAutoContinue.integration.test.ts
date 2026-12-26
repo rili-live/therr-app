@@ -53,6 +53,7 @@ describe('Integration Tests - pact auto-continue (#3271)', () => {
             [id],
         ).catch(() => null)));
         await Promise.all(goalIds.map((id) => write.query('DELETE FROM habits.pacts WHERE "habitGoalId" = $1', [id]).catch(() => null)));
+        await Promise.all(goalIds.map((id) => write.query('DELETE FROM habits.user_habits WHERE "habitGoalId" = $1', [id]).catch(() => null)));
         await Promise.all(goalIds.map((id) => write.query('DELETE FROM habits.habit_goals WHERE id = $1', [id]).catch(() => null)));
         await Promise.all(userIds.map((id) => cleanupTestData('users', { id }).catch(() => null)));
         userIds = [];
@@ -156,5 +157,26 @@ describe('Integration Tests - pact auto-continue (#3271)', () => {
         await checkIn(partner.id, goal.id, new Date(endDate.getTime() - 10 * DAY_MS));
 
         expect(await shouldAutoContinuePact(pact, await activeMembers(pact.id))).to.equal(false);
+    });
+
+    it('does not continue for a member who checked in, then archived the habit (#3742)', async () => {
+        if (skipTests) return;
+        const {
+            creator, partner, goal, pact, endDate,
+        } = await createEndedPact();
+        await checkIn(creator.id, goal.id, new Date(endDate.getTime() - 2 * DAY_MS));
+        await checkIn(partner.id, goal.id, new Date(endDate.getTime() - 5 * DAY_MS));
+        await Store.userHabits.getOrCreate(creator.id, goal.id);
+        const tracked = await Store.userHabits.getOrCreate(partner.id, goal.id);
+        const members = await activeMembers(pact.id);
+        expect(await shouldAutoContinuePact(pact, members)).to.equal(true);
+
+        const { write } = getTestConnection();
+        await write.query('UPDATE habits.user_habits SET "status" = \'archived\' WHERE id = $1', [tracked.id]);
+        expect(await shouldAutoContinuePact(pact, members)).to.equal(false);
+
+        // Bringing the habit back before the end counts as still being in.
+        await Store.userHabits.reviveArchivedByHabit(partner.id, goal.id);
+        expect(await shouldAutoContinuePact(pact, members)).to.equal(true);
     });
 });

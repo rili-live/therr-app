@@ -8,8 +8,9 @@
  *
  * The rule: a pact the digest is about to expire continues, with every member still **active**,
  * when it has at least two active members and each of them completed at least one check-in on the
- * pact's habit in its final AUTO_CONTINUE_RECENT_DAYS days. Anything else ends exactly as before
- * (`pactEnded`, with its one-tap renew offer). The fixed cycle keeps its landmark — members get a
+ * pact's habit in its final AUTO_CONTINUE_RECENT_DAYS days and still tracks it: someone who archived
+ * the habit chose to stop, so the pact is not started again for them (#3742). Anything else ends
+ * exactly as before (`pactEnded`, with its one-tap renew offer; renewing brings the habit back). The fixed cycle keeps its landmark — members get a
  * "Cycle N started — leave anytime" push instead of a second invitation to accept.
  *
  * The new cycle is built the way `renewPact` builds one: same habit goal, type, duration and
@@ -47,13 +48,20 @@ export const getFinalWindow = (endDate: Date | string): { startDate: string; end
 
 /**
  * Whether this ending pact should continue. `activeMembers` are its member rows already filtered to
- * `status === 'active'`. Reads one count per member, so only call it for pacts that are ending.
+ * `status === 'active'`. Reads two rows per member, so only call it for pacts that are ending.
  */
 export const shouldAutoContinuePact = async (pact: any, activeMembers: any[]): Promise<boolean> => {
     if (!isPactAutoContinueEnabled() || !pact?.endDate || !pact?.habitGoalId) {
         return false;
     }
     if (activeMembers.length < AUTO_CONTINUE_MIN_ACTIVE_MEMBERS) {
+        return false;
+    }
+
+    // Only an archived row stops it. A member with no tracking row at all never archived anything.
+    const trackingRows = await Promise.all(activeMembers.map((member) => Store.userHabits
+        .getByUserAndHabit(member.userId, pact.habitGoalId)));
+    if (trackingRows.some((row) => row?.status === 'archived')) {
         return false;
     }
 
