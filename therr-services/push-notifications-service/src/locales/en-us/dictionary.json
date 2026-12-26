@@ -240,7 +240,11 @@
       "bodyBuddyMatched": "{userName} just started {habitName} too, and you're paired up. Say hi in the pact chat and check in today.",
       "titleAwaitingCapacity": "You're approved — one step left",
       "bodyAwaitingCapacity": "{userName} approved you for their {habitName} pact. You're at your free habit limit: archive a habit, then accept the invite to join.",
-      "bodyAwaitingCapacityStartLimit": "{userName} approved you for their {habitName} pact. You've used your free habit starts for now. Your invite is saved: open it to see how to join."
+      "bodyAwaitingCapacityStartLimit": "{userName} approved you for their {habitName} pact. You've used your free habit starts for now. Your invite is saved: open it to see how to join.",
+      "titleHostLeft": "You host this pact now",
+      "bodyHostLeft": "The host of your {habitName} pact left, so it's yours to run now. Your check-ins and streak haven't changed.",
+      "titlePartnerLeft": "Your pact partner left",
+      "bodyPartnerLeft": "You're the only one in your {habitName} pact now. Your check-ins and streak are still here. Invite someone to keep going together."
     },
     "openPactSuggestion": {
       "title": "Still waiting on a partner?",
@@ -276,7 +280,9 @@
     },
     "challengeJoined": {
       "title": "{userName} joined your challenge",
-      "body": "Your {habitName} challenge just got bigger. Check in today to stay ahead."
+      "body": "Your {habitName} challenge just got bigger. Check in today to stay ahead.",
+      "titleHandoffHost": "You host this challenge now",
+      "bodyHandoffHost": "The host of the {habitName} challenge left, so it's yours to run now. The board and your check-ins stay as they are."
     },
     "habitsReferralRewardEarned": {
       "title": "You unlocked Friends with Habits Plus for life",

@@ -240,7 +240,11 @@
       "bodyBuddyMatched": "{userName} vient aussi de commencer {habitName}, et vous êtes jumelés. Dis-lui bonjour dans le clavardage du pacte et fais ton suivi aujourd'hui.",
       "titleAwaitingCapacity": "Demande acceptée — il reste une étape",
       "bodyAwaitingCapacity": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as atteint ta limite d'habitudes gratuites : archive une habitude, puis accepte l'invitation pour te joindre.",
-      "bodyAwaitingCapacityStartLimit": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as utilisé tes débuts d'habitudes gratuits pour l'instant. Ton invitation est conservée : ouvre-la pour voir comment te joindre."
+      "bodyAwaitingCapacityStartLimit": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as utilisé tes débuts d'habitudes gratuits pour l'instant. Ton invitation est conservée : ouvre-la pour voir comment te joindre.",
+      "titleHostLeft": "Tu animes maintenant ce pacte",
+      "bodyHostLeft": "La personne qui animait ton pacte {habitName} est partie : c'est toi qui l'animes maintenant. Tes suivis et ta série ne changent pas.",
+      "titlePartnerLeft": "Ton partenaire de pacte est parti",
+      "bodyPartnerLeft": "Il ne reste que toi dans ton pacte {habitName}. Tes suivis et ta série sont toujours là. Invite quelqu'un pour continuer à deux."
     },
     "openPactSuggestion": {
       "title": "Toujours en attente d'un partenaire?",
@@ -276,7 +280,9 @@
     },
     "challengeJoined": {
       "title": "{userName} a rejoint ton défi",
-      "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance."
+      "body": "Ton défi {habitName} vient de grandir. Fais ton suivi aujourd'hui pour garder l'avance.",
+      "titleHandoffHost": "Tu animes maintenant ce défi",
+      "bodyHandoffHost": "La personne qui animait le défi {habitName} est partie : c'est toi qui l'animes maintenant. Le classement et tes suivis restent les mêmes."
     },
     "habitsReferralRewardEarned": {
       "title": "Tu as débloqué Friends with Habits Plus à vie",
