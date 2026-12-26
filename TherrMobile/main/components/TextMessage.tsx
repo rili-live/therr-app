@@ -78,7 +78,7 @@ const TextMessage = ({
                 <RichText
                     style={isLeft ? themeMessage.styles.messageTextLeft : themeMessage.styles.messageTextRight}
                     text={message.text}
-                    linkStyle={theme.styles.link}
+                    linkStyle={themeMessage.styles.messageLink}
                     onMentionPress={(username) => handleMentionPress(username, goToUser, translate)}
                     onLongPress={onLongPress}
                 />
