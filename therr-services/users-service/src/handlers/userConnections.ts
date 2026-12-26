@@ -55,6 +55,15 @@ const getTherrFromPhoneNumber = (receivingPhoneNumber: string) => {
     return process.env.TWILIO_SENDER_PHONE_NUMBER;
 };
 
+/**
+ * What a push or an e-mail calls someone. First and last names are optional, and printing them as they
+ * are said "null null". Never the e-mail address: the reader may not be a connection yet.
+ */
+const getSenderName = (
+    { firstName, lastName, userName }: { firstName?: string | null; lastName?: string | null; userName?: string | null },
+    locale: string,
+): string => [firstName, lastName].filter(Boolean).join(' ') || userName || translate(locale, 'notifications.unknownSender');
+
 const failsafeBlackListRequest = (email) => Store.blacklistedEmails.get({
     email,
 }).catch((err) => {
@@ -76,16 +85,17 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
         acceptingUserPhoneNumber,
         acceptingUserEmail,
     } = req.body;
-    const fromUserFullName = `${requestingUserFirstName} ${requestingUserLastName}`;
 
     const {
         authorization,
         locale,
         userId,
+        userName,
         whiteLabelOrigin,
         brandVariation,
         platform,
     } = parseHeaders(req.headers);
+    const fromUserFullName = getSenderName({ firstName: requestingUserFirstName, lastName: requestingUserLastName, userName }, locale);
 
     let acceptingUser: {
         id?: string,
@@ -305,6 +315,7 @@ const createUserConnection: RequestHandler = async (req: any, res: any) => {
                         userId: requestingUserId,
                         firstName: requestingUserFirstName,
                         lastName: requestingUserLastName,
+                        userName,
                     },
                 }).then(([notification]) => ({
                     ...userConnection,
@@ -339,15 +350,15 @@ const createOrInviteUserConnections: RequestHandler = async (req: any, res: any)
         requestingUserEmail,
         inviteList,
     } = req.body;
-    // TODO: Use email instead?
-    const fromUserFullName = `${requestingUserFirstName} ${requestingUserLastName}`;
     const {
         authorization,
         locale,
         userId,
+        userName,
         whiteLabelOrigin,
         brandVariation,
     } = parseHeaders(req.headers);
+    const fromUserFullName = getSenderName({ firstName: requestingUserFirstName, lastName: requestingUserLastName, userName }, locale);
     let coinRewardsTotal = 0;
 
     if (requestingUserId !== userId) {
@@ -663,6 +674,7 @@ const createOrInviteUserConnections: RequestHandler = async (req: any, res: any)
                         userId,
                         firstName: requestingUserFirstName,
                         lastName: requestingUserLastName,
+                        userName,
                     },
                 }, {
                     toUserId: userConnection.acceptingUserId,
@@ -1027,8 +1039,8 @@ const updateUserConnection = (req, res) => {
             }
 
             if (isAccepting && !isAlreadyAccepted) {
-                Store.users.getUserById(userId, ['userName', 'email']).then((accepterRows) => {
-                    const accepterName = accepterRows[0]?.userName || accepterRows[0]?.email;
+                Store.users.getUserById(userId, ['userName', 'firstName', 'lastName']).then((accepterRows) => {
+                    const accepterName = accepterRows[0]?.userName || getSenderName(accepterRows[0] || {}, locale);
 
                     Promise.all([
                         // For sender
@@ -1060,7 +1072,7 @@ const updateUserConnection = (req, res) => {
                         authorization,
                         fromUser: {
                             id: userId,
-                            userName: accepterName || '',
+                            userName: accepterName,
                         },
                         locale,
                         toUserId: existing.requestingUserId,

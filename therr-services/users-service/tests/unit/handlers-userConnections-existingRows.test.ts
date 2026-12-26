@@ -137,7 +137,21 @@ describe('connection requests when the two people already have a row', () => {
             expect(params.userId).to.equal('new');
             expect(params.type).to.equal(Notifications.Types.CONNECTION_REQUEST_RECEIVED);
             expect(params.associationId).to.equal('row-sender-new');
-            expect(params.messageParams).to.deep.equal({ userId: SENDER, firstName: 'Sam', lastName: 'Sender' });
+            expect(params.messageParams).to.deep.equal({
+                userId: SENDER, firstName: 'Sam', lastName: 'Sender', userName: '',
+            });
+        });
+
+        it('names a sender without a first or last name by their username, in the list and in the push', async () => {
+            sinon.stub(Store.users, 'findUsersByContactInfo').resolves([account('new')] as any);
+            sinon.stub(Store.userConnections, 'findUserConnections').resolves([]);
+            const body = { inviteList: [{ email: 'new@example.com' }], requestingUserFirstName: null, requestingUserLastName: undefined };
+
+            await call(createOrInviteUserConnections, body, { 'x-username': 'sam' });
+            await call(createOrInviteUserConnections, body);
+
+            expect(createNotification.args.map(([, params]) => params.messageParams.userName)).to.deep.equal(['sam', '']);
+            expect(send.args.map((args) => args[2].fromUser.userName)).to.deep.equal(['sam', 'Someone']);
         });
 
         it('leaves a real user no notification when a store-review account asks', async () => {
@@ -218,9 +232,9 @@ describe('connection requests when the two people already have a row', () => {
     describe('answering a request', () => {
         let update: sinon.SinonStub;
 
-        const answer = async (existing: any, body: Record<string, unknown>) => {
+        const answer = async (existing: any, body: Record<string, unknown>, accepter: any = { userName: 'sam' }) => {
             sinon.stub(Store.userConnections, 'getUserConnections').resolves([existing] as any);
-            sinon.stub(Store.users, 'getUserById').resolves([{ userName: 'sam' }] as any);
+            sinon.stub(Store.users, 'getUserById').resolves([accepter] as any);
             update = sinon.stub(Store.userConnections, 'updateUserConnection').resolves([] as any);
             sinon.stub(Store.userConnections, 'getExpandedUserConnections').resolves([{ id: existing.id }] as any);
             const result = await call(updateUserConnection, { otherUserId: 'other', ...body });
@@ -236,6 +250,17 @@ describe('connection requests when the two people already have a row', () => {
             expect(send.callCount).to.equal(1);
             expect(send.args[0][2].toUserId).to.equal('other');
             expect(send.args[0][2].fromUser).to.deep.equal({ id: SENDER, userName: 'sam' });
+        });
+
+        [
+            { accepter: { userName: null, email: 'sam@example.com', firstName: 'Sam' }, name: 'Sam' },
+            { accepter: { userName: null, email: 'sam@example.com' }, name: 'Someone' },
+        ].forEach(({ accepter, name }) => {
+            it(`calls someone without a username "${name}", never their e-mail address`, async () => {
+                await answer(row('other', SENDER, UserConnectionTypes.PENDING), { requestStatus: 'complete' }, accepter);
+
+                expect(send.args[0][2].fromUser.userName).to.equal(name);
+            });
         });
 
         it('credits each of the two people once for the new connection', async () => {

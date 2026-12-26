@@ -71,6 +71,7 @@ describe('notifyGroupMembers and @username tags', () => {
         const mentionPush = pushes.find((push) => push.isMention);
         expect(mentionPush.type).to.equal(PushNotifications.Types.newGroupMessage);
         expect(mentionPush.fromUserDetails).to.deep.equal({ id: 'sender', userName: 'sam' });
+        expect(pushes.map((push) => push.groupDetails.name)).to.deep.equal(['Runners', 'Runners']);
         expect(saved).to.have.length(1);
         expect(saved[0]).to.deep.include({
             userId: 'pat',
