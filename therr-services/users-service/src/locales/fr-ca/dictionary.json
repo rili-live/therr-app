@@ -119,7 +119,7 @@
             "maxOrgs": "Nombre maximum d'organisations atteint",
             "misMatchUserIDs": "Les identifiants d'utilisateur ne correspondent pas",
             "uniqueUserName": "Ce nom d'utilisateur est déjà pris",
-            "userNameEndsWithPeriod": "Un nom d'utilisateur ne peut pas se terminer par un point"
+            "userNameMisplacedPeriod": "Un nom d'utilisateur ne peut pas commencer ni se terminer par un point, ni en contenir deux de suite"
         },
         "userAchievements": {
             "invalidAchievementClass": "Classe de réalisation invalide. Rien trouvé dans la configuration.",
