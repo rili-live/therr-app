@@ -298,7 +298,7 @@
     },
     "dailyHabitReminder": {
       "title": "Time to check in",
-      "body": "Log {habitName} today — one check-in gets your streak going.",
+      "body": "Log {habitName} today — one check-in is all it takes.",
       "bodyMultiple": "{habitCount} habits are waiting today — {habitNames}. One check-in gets you started.",
       "bodyWeekly": "{weekDone} of {weekTarget} on {habitName} this week — {daysLeft} day(s) left to finish it."
     },
