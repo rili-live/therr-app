@@ -1471,6 +1471,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 return { targetRouteView: 'Map', targetRouteParams: {} };
             case PushNotifications.Types.newThoughtReplyReceived:
             case PushNotifications.Types.newThoughtRepostReceived:
+            case PushNotifications.Types.newThoughtMention:
                 if (thought?.id) return buildThoughtRoute(thought);
                 return { targetRouteView: 'Notifications', targetRouteParams: {} };
             case PushNotifications.Types.dropReceived:
