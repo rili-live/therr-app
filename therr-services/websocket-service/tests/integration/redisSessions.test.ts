@@ -14,6 +14,7 @@ import {
     checkRedisConnection,
     cleanupTestData,
 } from './testRedisConnection';
+import { RedisHelper } from '../../src/utilities/redisHelper';
 
 describe('Redis Session Management - Integration', () => {
     const TEST_USER_ID = 'session-test-user-id';
@@ -222,6 +223,27 @@ describe('Redis Session Management - Integration', () => {
 
             expect(socketMapping).to.be.eq(null);
             expect(userData).to.be.eq(null);
+        });
+
+        it('should keep the session of a second device when the first one logs out (#3812)', async () => {
+            if (skipTests) return;
+
+            const helper = new RedisHelper(getTestRedisPub());
+            const signIn = (socketId: string) => helper.storeOrUpdateUser({
+                app: 'therrChat', socketId, ip: '10.0.0.1', data: { id: TEST_USER_ID },
+            });
+
+            await signIn(TEST_SOCKET_ID);
+            await signIn(TEST_SOCKET_ID_2);
+
+            await helper.removeUser(TEST_SOCKET_ID);
+
+            expect((await helper.getUserById(TEST_USER_ID)).socketId).to.equal(TEST_SOCKET_ID_2);
+            expect(await helper.getUserBySocketId(TEST_SOCKET_ID)).to.equal(null);
+
+            await helper.removeUser(TEST_SOCKET_ID_2);
+
+            expect(await helper.getUserById(TEST_USER_ID)).to.equal(null);
         });
     });
 
