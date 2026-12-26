@@ -13,6 +13,7 @@ import { expect } from 'chai';
 import { randomUUID } from 'crypto';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
+import { autoContinuePact } from '../../src/handlers/helpers/pactAutoContinue';
 import { getTestConnection, closeTestConnection, checkConnection } from './testDbConnection';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -127,7 +128,11 @@ describe('Integration Tests - deleting an account that started shared habits (#3
 
         const deleted = await Store.users.deleteAccount(ownerId);
 
-        expect(deleted.map((user) => user.id)).to.deep.equal([ownerId]);
+        expect(deleted.deletedUser.id).to.equal(ownerId);
+        expect(deleted.handedOverPacts).to.deep.equal([{
+            id: pactId, habitGoalId: goalId, creatorUserId: partnerId, status: 'active',
+        }]);
+        expect(deleted.handedOverChallenges).to.deep.equal([]);
         expect(await query('SELECT id FROM main.users WHERE id = $1', [ownerId])).to.have.length(0);
         expect(await findById('habit_checkins', ownersCheckinId)).to.equal(undefined);
         expect(await findById('habit_checkins', partnersCheckinId)).to.include({ userId: partnerId, pactId });
@@ -276,6 +281,92 @@ describe('Integration Tests - deleting an account that started shared habits (#3
 
         expect(await query('SELECT id FROM main.users WHERE id = $1', [ownerId])).to.have.length(0);
         expect((await findById('pacts', pactId)).creatorUserId).to.equal(partnerId);
+    });
+
+    describe('a host who took it over leaves (#3730)', () => {
+        const membersOf = (pactId: string) => query(
+            'SELECT "userId", role, status FROM habits.pact_members WHERE "pactId" = $1 ORDER BY role, "userId"',
+            [pactId],
+        );
+
+        it('passes a pact to the next member, and ends nothing', async function run() {
+            if (skipTests) this.skip();
+            const goalId = await createGoal(ownerId);
+            await Promise.all([track(partnerId, goalId), track(thirdId, goalId)]);
+            const pactId = await createPact(goalId, 'active', { partnerUserId: thirdId });
+            await addMember(pactId, partnerId, 'active', 9);
+            await addMember(pactId, thirdId, 'active', 3);
+            expect(await Store.pacts.passToNextMember(pactId, ownerId), 'whoever started it').to.equal(undefined);
+
+            await Store.users.deleteAccount(ownerId);
+            const passedOn = await Store.pacts.passToNextMember(pactId, partnerId);
+
+            expect(passedOn).to.include({
+                id: pactId, creatorUserId: thirdId, partnerUserId: null, status: 'active',
+            });
+            expect(await membersOf(pactId)).to.deep.equal([
+                { userId: thirdId, role: 'creator', status: 'active' },
+                { userId: partnerId, role: 'partner', status: 'left' },
+            ]);
+            // Nobody is left to take it, and a second call by the one who left changes nothing.
+            expect(await Store.pacts.passToNextMember(pactId, thirdId)).to.equal(undefined);
+            expect(await Store.pacts.passToNextMember(pactId, partnerId)).to.equal(undefined);
+            expect(await membersOf(pactId)).to.deep.include({ userId: thirdId, role: 'creator', status: 'active' });
+        });
+
+        it('still knows, after the digest continues the pact, that its host did not start it', async function run() {
+            if (skipTests) this.skip();
+            const goalId = await createGoal(ownerId);
+            await Promise.all([track(partnerId, goalId), track(thirdId, goalId)]);
+            const pactId = await createPact(goalId, 'active', { endDate: new Date() });
+            await addMember(pactId, partnerId, 'active', 9);
+            await addMember(pactId, thirdId, 'active', 3);
+            const continueCycle = async (id: string) => autoContinuePact(
+                await findById('pacts', id),
+                (await Store.pactMembers.getByPactId(id)).filter((member: any) => member.status === 'active'),
+            );
+            const ownersCycle = await continueCycle(pactId);
+            expect((await findById('pacts', ownersCycle.id)).handedOverAt).to.equal(null);
+
+            await Store.users.deleteAccount(ownerId);
+            const next = await continueCycle(ownersCycle.id);
+
+            // Both joined the owner's second cycle at once, so either may host it.
+            const [hostId, otherId] = next.creatorUserId === partnerId ? [partnerId, thirdId] : [thirdId, partnerId];
+            expect(await Store.referralRewards.getReferredFriends(hostId)).to.deep.equal([]);
+            expect((await Store.pacts.passToNextMember(next.id, hostId))?.creatorUserId).to.equal(otherId);
+        });
+
+        it('passes a challenge to the next member', async function run() {
+            if (skipTests) this.skip();
+            const goalId = await createGoal(ownerId);
+            await Promise.all([track(partnerId, goalId), track(thirdId, goalId)]);
+            const challengeId = await createChallenge(goalId, [partnerId, thirdId]);
+            expect((await Store.challenges.getDetailById(challengeId))?.handedOverAt).to.equal(null);
+            expect(await Store.challenges.passToNextMember(challengeId, ownerId), 'whoever started it').to.equal(undefined);
+
+            const { handedOverChallenges } = await Store.users.deleteAccount(ownerId);
+            expect(handedOverChallenges).to.have.length(1);
+            expect(handedOverChallenges[0]).to.include({ id: challengeId, creatorUserId: partnerId, isRunning: true });
+            expect((await Store.challenges.getDetailById(challengeId))?.handedOverAt).to.be.a('string');
+
+            expect(await Store.challenges.passToNextMember(challengeId, partnerId))
+                .to.include({ id: challengeId, creatorUserId: thirdId, isRunning: true });
+            expect((await Store.challenges.getMember(challengeId, partnerId))?.status).to.equal('left');
+            expect(await Store.challenges.passToNextMember(challengeId, thirdId)).to.equal(undefined);
+            expect((await Store.challenges.getMember(challengeId, thirdId))?.status).to.equal('active');
+        });
+
+        it('opens a challenge while handedOverAt does not exist', async function run() {
+            if (skipTests) this.skip();
+            const challengeId = await createChallenge(await createGoal(ownerId), []);
+            await query('ALTER TABLE habits.challenges RENAME COLUMN "handedOverAt" TO "handedOverAtHidden"');
+            try {
+                expect(await Store.challenges.getDetailById(challengeId)).to.include({ id: challengeId, handedOverAt: null });
+            } finally {
+                await query('ALTER TABLE habits.challenges RENAME COLUMN "handedOverAtHidden" TO "handedOverAt"');
+            }
+        });
     });
 
     it('leaves other people\'s habits and pacts with their owners', async function run() {

@@ -101,6 +101,51 @@ describe('abandonPact', () => {
         expect(deactivate.called).to.equal(false);
     });
 
+    describe('a host the pact passed to (#3730)', () => {
+        const member = (userId: string, role = 'partner') => ({ userId, role, status: 'active' });
+
+        it('leaves it to the next member, who is told in their language', async () => {
+            stubPact({ partnerUserId: null, handedOverAt: new Date(), habitGoalId: 'goal-1' });
+            getByPactId.resolves([member(CREATOR, 'creator'), member(PARTNER), member(GROUP_MEMBER)]);
+            const passToNextMember = sinon.stub(Store.pacts, 'passToNextMember').resolves({
+                id: PACT_ID, creatorUserId: PARTNER, habitGoalId: 'goal-1', status: 'active',
+            });
+            sinon.stub(Store.habitGoals, 'getById').resolves({ name: 'Read' } as any);
+            sinon.stub(Store.users, 'findUsers').resolves([{ id: PARTNER, settingsLocale: 'fr-ca' }, { id: GROUP_MEMBER }] as any);
+            const enqueue = sinon.stub(Store.notificationQueue, 'enqueue').resolves({ id: 'queued-1' } as any);
+
+            const captured = await callHandler(CREATOR);
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(captured.statusCode).to.equal(200);
+            expect(captured.body.creatorUserId).to.equal(PARTNER);
+            expect(passToNextMember.calledOnceWith(PACT_ID, CREATOR)).to.equal(true);
+            expect(abandon.called, 'ended the pact for the others').to.equal(false);
+            expect(enqueue.args.map(([, { userId, payload }]) => [userId, payload?.pactJoinApprovedReason, payload?.locale]))
+                .to.deep.equal([[PARTNER, 'hostLeft', 'fr-ca'], [GROUP_MEMBER, 'handoffPartner', 'en-us']]);
+        });
+
+        it('does not end the pact when it changed in between', async () => {
+            stubPact({ partnerUserId: null, handedOverAt: new Date() });
+            getByPactId.resolves([member(CREATOR, 'creator'), member(PARTNER)]);
+            sinon.stub(Store.pacts, 'passToNextMember').resolves(undefined);
+            const getMember = sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ status: 'active' } as any);
+
+            expect((await callHandler(CREATOR)).statusCode).to.equal(500);
+            getMember.resolves({ status: 'left' } as any);
+            expect((await callHandler(CREATOR)).statusCode, 'the same request, sent twice').to.equal(200);
+            expect(abandon.called).to.equal(false);
+        });
+
+        it('ends it when nobody else is in it', async () => {
+            stubPact({ partnerUserId: null, handedOverAt: new Date() });
+            getByPactId.resolves([member(CREATOR, 'creator')]);
+
+            expect((await callHandler(CREATOR)).statusCode).to.equal(200);
+            expect(abandon.calledOnceWith(PACT_ID, CREATOR, true)).to.equal(true);
+        });
+    });
+
     it('tells the creator a member left, rather than that the pact was declined', async () => {
         stubPact({ partnerUserId: null });
         getByPactId.resolves([{

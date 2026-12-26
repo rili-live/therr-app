@@ -68,6 +68,7 @@ SET "creatorUserId" = hosts."userId",
     "updatedAt" = NOW()
 FROM hosts
 WHERE p.id = hosts."pactId"
+RETURNING p.id, p."habitGoalId", p."creatorUserId", p.status
 `;
 
 /**
@@ -88,6 +89,8 @@ UPDATE habits.challenges AS c
 SET "creatorUserId" = hosts."userId", "updatedAt" = NOW()
 FROM hosts
 WHERE c.id = hosts."challengeId"
+RETURNING c.id, c."habitGoalId", c.title, c."joinToken", c."creatorUserId",
+    (c.status = 'active' AND c."endDate" >= CURRENT_DATE) AS "isRunning"
 `;
 
 /**
@@ -126,3 +129,96 @@ SET "createdByUserId" = owners."userId", "updatedAt" = NOW()
 FROM owners
 WHERE g.id = owners.id AND owners."userId" IS NOT NULL
 `;
+
+/**
+ * The same for a host who took a running pact over (`handedOverAt`) and now leaves it: the pact goes
+ * to the longest-standing other active member, and the host's own row becomes a partner who left.
+ * One statement, so the pact is never left without a host. $1 is the pact, $2 the leaving host. Writes
+ * and returns nothing when they no longer host it or nobody else is in it.
+ */
+export const PASS_PACT_ON_SQL = `
+WITH pact AS (
+    SELECT id FROM habits.pacts
+    WHERE id = $1 AND "creatorUserId" = $2 AND status = 'active' AND "handedOverAt" IS NOT NULL
+    FOR UPDATE
+),
+host AS (
+    SELECT pm.id, pm."userId"
+    FROM habits.pact_members AS pm
+    INNER JOIN pact ON pact.id = pm."pactId"
+    INNER JOIN main.users AS u ON u.id = pm."userId"
+    WHERE pm."userId" <> $2 AND pm.status = 'active'
+    ORDER BY COALESCE(u."settingsIsAccountSoftDeleted", false), pm."joinedAt" ASC NULLS LAST, pm."createdAt" ASC, pm.id
+    LIMIT 1
+    FOR UPDATE OF pm
+),
+promoted AS (
+    UPDATE habits.pact_members AS pm
+    SET role = 'creator', "updatedAt" = NOW()
+    FROM host
+    WHERE pm.id = host.id
+),
+departed AS (
+    UPDATE habits.pact_members AS pm
+    SET role = 'partner', status = 'left', "leftAt" = NOW(), "updatedAt" = NOW()
+    FROM host
+    WHERE pm."pactId" = $1 AND pm."userId" = $2
+)
+UPDATE habits.pacts AS p
+SET "creatorUserId" = host."userId",
+    "partnerUserId" = CASE WHEN p."partnerUserId" = host."userId" THEN NULL ELSE p."partnerUserId" END,
+    "handedOverAt" = NOW(),
+    "updatedAt" = NOW()
+FROM host
+WHERE p.id = $1
+RETURNING p.*
+`;
+
+/** `PASS_PACT_ON_SQL` for a challenge: $1 is the challenge, $2 the leaving host. */
+export const PASS_CHALLENGE_ON_SQL = `
+WITH challenge AS (
+    SELECT id FROM habits.challenges
+    WHERE id = $1 AND "creatorUserId" = $2 AND "handedOverAt" IS NOT NULL
+    FOR UPDATE
+),
+host AS (
+    SELECT cm.id, cm."userId"
+    FROM habits.challenge_members AS cm
+    INNER JOIN challenge ON challenge.id = cm."challengeId"
+    INNER JOIN main.users AS u ON u.id = cm."userId"
+    WHERE cm."userId" <> $2 AND cm.status = 'active'
+    ORDER BY COALESCE(u."settingsIsAccountSoftDeleted", false), cm."joinedAt" ASC, cm.id
+    LIMIT 1
+    FOR UPDATE OF cm
+),
+departed AS (
+    UPDATE habits.challenge_members AS cm
+    SET status = 'left', "updatedAt" = NOW()
+    FROM host
+    WHERE cm."challengeId" = $1 AND cm."userId" = $2
+)
+UPDATE habits.challenges AS c
+SET "creatorUserId" = host."userId", "handedOverAt" = NOW(), "updatedAt" = NOW()
+FROM host
+WHERE c.id = $1
+RETURNING c.id, c."habitGoalId", c.title, c."joinToken", c."creatorUserId",
+    (c.status = 'active' AND c."endDate" >= CURRENT_DATE) AS "isRunning"
+`;
+
+export interface IHandedOverPact {
+    id: string;
+    habitGoalId: string;
+    /** The new host. */
+    creatorUserId: string;
+    status: string;
+}
+
+export interface IHandedOverChallenge {
+    id: string;
+    habitGoalId: string;
+    title: string | null;
+    joinToken: string;
+    /** The new host. */
+    creatorUserId: string;
+    isRunning: boolean;
+}

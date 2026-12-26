@@ -109,6 +109,7 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
         pactDeclineReason,
         // Which `pactJoinApproved` story to tell (an open pact handed off by the digest) — copy only.
         pactJoinApprovedReason,
+        challengeJoinedReason,
         // Pact chat — the first line of the message being announced. Copy only.
         messagePreview,
         // Which retention story a `dailyHabitReminder` tells (first-checkin, day-two, comeback, …).
@@ -192,6 +193,7 @@ const predictAndSendPushNotification: RequestHandler = (req, res) => {
             charityKey,
             pactDeclineReason,
             pactJoinApprovedReason,
+            challengeJoinedReason,
             messagePreview,
             messageVariant: typeof messageVariant === 'string' ? messageVariant : undefined,
         },
@@ -309,6 +311,7 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
         pactDeclineReason,
         // Which `pactJoinApproved` story to tell (an open pact handed off by the digest) — copy only.
         pactJoinApprovedReason,
+        challengeJoinedReason,
         // Pact chat — the first line of the message being announced. Copy only.
         messagePreview,
         // Which retention story a `dailyHabitReminder` tells (first-checkin, day-two, comeback, …).
@@ -381,6 +384,7 @@ const predictAndSendMultiPushNotification: RequestHandler = (req, res) => {
             charityKey,
             pactDeclineReason,
             pactJoinApprovedReason,
+            challengeJoinedReason,
             messagePreview,
             messageVariant: typeof messageVariant === 'string' ? messageVariant : undefined,
         },

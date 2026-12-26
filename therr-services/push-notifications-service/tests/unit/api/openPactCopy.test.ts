@@ -55,6 +55,25 @@ describe('open pact push copy', () => {
         expect(message.notification.body).to.contain('Morning run');
     });
 
+    // #3730. An unknown reason falls back to "{userName} let you in", so each one is pinned per locale.
+    ['en-us', 'es', 'fr-ca'].forEach((userLocale) => {
+        it(`tells whoever a pact or challenge passed to that its host left (${userLocale})`, () => {
+            const texts = [
+                build(PushNotifications.Types.pactJoinApproved, { userLocale }),
+                build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason: 'hostLeft' }),
+                build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason: 'partnerLeft' }),
+                build(PushNotifications.Types.challengeJoined, { userLocale }),
+                build(PushNotifications.Types.challengeJoined, { userLocale, challengeJoinedReason: 'handoffHost' }),
+            ].map(({ notification }) => notification);
+
+            expect(new Set(texts.map(({ title }) => title)).size).to.equal(5);
+            texts.forEach(({ title, body }) => {
+                expect(body).to.contain('Morning run');
+                expect(`${title}${body}`).to.not.match(/[{}]|notifications\./);
+            });
+        });
+    });
+
     // The sender does not know the phone type, and nothing is for sale on iOS (#3223), so an
     // approval held at the free limit may not tell anyone to upgrade.
     describe('an approval held at the free limit', () => {

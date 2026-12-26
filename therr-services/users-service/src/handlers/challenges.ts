@@ -1,7 +1,7 @@
 import { randomBytes } from 'crypto';
 import { RequestHandler } from 'express';
 import { BrandVariations, PushNotifications } from 'therr-js-utilities/constants';
-import { parseHeaders } from 'therr-js-utilities/http';
+import { isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
 import { IChallengeDetailRow } from '../store/ChallengesStore';
 import handleHttpError from '../utilities/handleHttpError';
@@ -19,6 +19,7 @@ import {
     rankChallengeStandings,
 } from '../utilities/challengeStandings';
 import { checkHabitCapacity } from './helpers/habitCapacity';
+import { notifyChallengeHandedOver } from './helpers/handoverNotifications';
 import resolveWeekBounds from './helpers/weekBounds';
 
 /**
@@ -68,6 +69,7 @@ const serializeChallenge = async (
     const isMember = !!viewerRow
         || (!!viewerUserId && (await Store.challenges.getMember(challenge.id, viewerUserId))?.status === 'active');
     const timing = describeChallengeTiming(challenge.startDate, challenge.endDate, today);
+    const isCreator = !!viewerUserId && challenge.creatorUserId === viewerUserId;
 
     return {
         id: challenge.id,
@@ -101,7 +103,9 @@ const serializeChallenge = async (
         })),
         viewer: viewerUserId ? {
             isMember,
-            isCreator: challenge.creatorUserId === viewerUserId,
+            isCreator,
+            // Whoever started it can only end it. Someone it passed to can leave it to the others.
+            canLeave: isMember && (!isCreator || (!!challenge.handedOverAt && challenge.activeMemberCount > 1)),
             rank: viewerRow?.rank ?? null,
         } : null,
     };
@@ -310,14 +314,15 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
             // someone who has just chosen a username, so ask the database before giving up. With no
             // username at all the push would open with a blank; its text is fixed when it is queued,
             // so the stand-in is in the creator's language.
+            const [creator] = await Store.users.findUser({ id: challenge.creatorUserId }, ['settingsLocale']).catch(() => []);
+            const creatorLocale = creator?.settingsLocale || locale;
             let joinerName = userName;
             if (!joinerName) {
                 const [joiner] = await Store.users.findUser({ id: userId }, ['userName']).catch(() => []);
                 joinerName = joiner?.userName;
             }
             if (!joinerName) {
-                const [creator] = await Store.users.findUser({ id: challenge.creatorUserId }, ['settingsLocale']).catch(() => []);
-                joinerName = translate(creator?.settingsLocale || locale, 'notifications.unknownSender');
+                joinerName = translate(creatorLocale, 'notifications.unknownSender');
             }
             // Queued, not sent inline: it is not something the creator is waiting on, and the
             // dedupe key makes a leave-and-rejoin announce once.
@@ -333,6 +338,8 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
                     habitName: challenge.title || challenge.goalName,
                     // Lets the tap open this challenge rather than the list of the creator's habits.
                     joinToken: challenge.joinToken,
+                    // The queue worker sends in English without it.
+                    locale: creatorLocale,
                 },
             });
         }
@@ -347,7 +354,8 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
 
 /**
  * Leave a challenge. The habit stays tracked — leaving a scoreboard is not quitting the habit,
- * and archiving is one tap away if that is what they meant.
+ * and archiving is one tap away if that is what they meant. Whoever started it can only end it, but
+ * someone it passed to when the creator left can leave too: the next member takes it over (#3730).
  */
 const leaveChallenge: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
@@ -358,9 +366,21 @@ const leaveChallenge: RequestHandler = async (req: any, res: any) => {
             return sendNotFound(res, locale);
         }
         if (challenge.creatorUserId === userId) {
+            const passedOnChallenge = challenge.handedOverAt
+                ? await Store.challenges.passToNextMember(challenge.id, userId)
+                : undefined;
+            if (passedOnChallenge) {
+                notifyChallengeHandedOver(passedOnChallenge, userId, isTestAccount(req.headers));
+                return res.status(200).send({ left: true });
+            }
+            if (challenge.handedOverAt && (await Store.challenges.getMember(challenge.id, userId))?.status === 'left') {
+                return res.status(200).send({ left: true }); // the same request, sent twice
+            }
             return handleHttpError({
                 res,
-                message: translate(locale, 'errorMessages.challenges.creatorCannotLeave'),
+                message: translate(locale, challenge.handedOverAt
+                    ? 'errorMessages.challenges.lastMemberCannotLeave'
+                    : 'errorMessages.challenges.creatorCannotLeave'),
                 statusCode: 400,
             });
         }
