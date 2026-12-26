@@ -83,9 +83,10 @@ const buildWizard = ({
     const instance = new CreatePactInvite(props);
     instance.setState = jest.fn() as any;
     instance.state = { ...instance.state, selectedPartnerIds: ['partner-1'] };
+    const { resolveHabitGoalId } = instance;
     instance.resolveHabitGoalId = jest.fn(() => Promise.resolve('goal-1')) as any;
 
-    return { instance, props };
+    return { instance, props, resolveHabitGoalId };
 };
 
 const AT_CAP = {
@@ -129,6 +130,23 @@ describe('create-pact wizard — habit cap', () => {
         expect(props.bulkInvitePact).toHaveBeenCalledWith(expect.objectContaining({ habitGoalId: 'goal-1' }));
         expect(props.navigation.navigate).not.toHaveBeenCalledWith('UpgradePaywall', expect.anything());
         expect(instance.renderHabitLimitNotice()).toBeNull();
+    });
+
+    it('lets an invite be sent again when the first one was saved but its answer was lost', async () => {
+        const { instance, props, resolveHabitGoalId } = buildWizard({ eligibility: UNDER_CAP });
+        // The real one, which remembers the goal the first try created
+        instance.resolveHabitGoalId = resolveHabitGoalId;
+        instance.createHabitGoal = jest.fn(() => Promise.resolve('goal-1')) as any;
+        props.bulkInvitePact.mockRejectedValueOnce({ message: 'timeout' });
+
+        await instance.handleSend();
+        // The lost invite took the last slot
+        props.getUserHabitEligibility.mockResolvedValue(AT_CAP);
+        await instance.handleSend();
+
+        expect(props.bulkInvitePact).toHaveBeenCalledTimes(2);
+        expect(instance.createHabitGoal).toHaveBeenCalledTimes(1);
+        expect(props.navigation.navigate).not.toHaveBeenCalledWith('UpgradePaywall', expect.anything());
     });
 
     it('guards the solo path the same way', async () => {

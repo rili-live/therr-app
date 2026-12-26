@@ -3799,7 +3799,7 @@
             "createError": "We couldn't start that challenge. Try again in a moment.",
             "headerTitle": "Challenge",
             "eyebrow": "{days}-day challenge",
-            "meta": "Started by {name} · {count} in",
+            "meta": "Hosted by {name} · {count} in",
             "you": "{name} (you)",
             "youLower": "you",
             "timeDaysLeft": "{count} days left",

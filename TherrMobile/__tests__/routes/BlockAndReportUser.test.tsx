@@ -26,6 +26,8 @@ jest.mock('react-redux', () => ({ connect: () => (component: any) => component }
 jest.mock('@notifee/react-native', () => ({
     __esModule: true, default: {}, AndroidImportance: { DEFAULT: 3, HIGH: 4, LOW: 2 }, AndroidChannel: {},
 }));
+// Only this branch's profile shows habits. Their components load native modules (camera, analytics).
+jest.mock('../../main/components/Habits', () => ({}));
 jest.mock('react-native-vector-icons/FontAwesome5', () => 'FontAwesome5Icon');
 jest.mock('../../main/components/BaseStatusBar', () => 'BaseStatusBar');
 jest.mock('../../main/components/ButtonMenu/MainButtonMenu', () => 'MainButtonMenu');

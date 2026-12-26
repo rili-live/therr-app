@@ -201,6 +201,14 @@ describe('CreateProfile (HABITS onboarding)', () => {
             expect(ref.current!.state.stage).toBe('picture');
         });
 
+        it('returns to the profile checklist when the interests are skipped (#3774)', () => {
+            const props = buildProps({ route: { params: { stage: 'interests', isGuidedStep: true } } });
+            const { ref } = renderCreateProfile(props);
+            act(() => { ref.current!.onSkipInterests(); });
+            expect(props.navigation.goBack).toHaveBeenCalled();
+            expect(ref.current!.state.stage).toBe('interests');
+        });
+
         it('steps back from invite to picture', () => {
             const { ref } = renderCreateProfile(buildProps({ route: { params: { stage: 'invite' } } }));
             act(() => { ref.current!.onGoBackStage(); });

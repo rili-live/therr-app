@@ -313,12 +313,9 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
     };
 
     /** Offered only when the interests could not be loaded. Like the skip in ManagePreferences, it holds until logout or an app restart. */
-    // niche/HABITS-general: use `this.advanceFrom('interests')` in place of setState, as onSubmitInterests does there
     onSkipInterests = () => {
         bypassInterestsRedirect();
-        this.setState({
-            stage: 'picture',
-        });
+        this.advanceFrom('interests');
     };
 
     onSubmit = (stage: StageType, shouldSkipAdvance: boolean = false, verifiedPhoneNumber?: string) => {

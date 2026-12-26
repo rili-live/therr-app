@@ -419,7 +419,10 @@ export const PactChat: React.FC<IPactChatProps> = ({
     }, [navigation]);
 
     const onMentionPress = useCallback((userName: string) => {
-        handleMentionPress(userName, goToProfile, translate);
+        handleMentionPress(userName, (userId) => {
+            // Left the chat before the answer came
+            if (isMounted.current) goToProfile(userId);
+        }, translate);
     }, [goToProfile, translate]);
 
     const onToggleSelected = useCallback((itemId: string) => {

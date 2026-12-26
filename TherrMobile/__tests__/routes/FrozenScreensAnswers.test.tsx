@@ -12,6 +12,21 @@ import {
  */
 
 jest.mock('lottie-react-native', () => 'LottieView');
+jest.mock('@react-native-firebase/analytics', () => ({
+    __esModule: true,
+    getAnalytics: jest.fn(() => ({})),
+    logEvent: jest.fn(() => Promise.resolve()),
+}));
+jest.mock('react-native-permissions', () => ({ __esModule: true, PERMISSIONS: { IOS: {}, ANDROID: {} }, RESULTS: {} }));
+jest.mock('react-native-image-crop-picker', () => ({ __esModule: true, default: {} }));
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn(), wrap: jest.fn() }));
+jest.mock('@notifee/react-native', () => ({
+    __esModule: true, default: {}, AndroidImportance: { DEFAULT: 3, HIGH: 4, LOW: 2 }, AndroidChannel: {},
+}));
+jest.mock('../../main/utilities/streakRepair', () => ({
+    ...(jest.requireActual('../../main/utilities/streakRepair') as any),
+    requestStreakRepair: jest.fn(),
+}));
 jest.mock('react-native-gesture-handler', () => ({ ScrollView: 'ScrollView' }));
 jest.mock('react-native-vector-icons/FontAwesome5', () => ({ __esModule: true, default: () => null }));
 jest.mock('react-native-toast-message', () => ({ __esModule: true, default: { show: jest.fn() } }));
@@ -46,7 +61,10 @@ jest.mock('../../main/utilities/profileCompletion', () => ({ markContactsSynced:
 import { synceMobileContacts } from '../../main/utilities/contacts';
 import { triggerRewardCelebration } from '../../main/utilities/rewardFeedback';
 import { AchievementClaim } from '../../main/routes/Achievements/AchievementClaim';
+import { HabitsDashboard } from '../../main/routes/Habits/Dashboard';
 import { FirstCheckin } from '../../main/routes/Habits/FirstCheckin';
+import { HabitDetail } from '../../main/routes/Habits/HabitDetail';
+import { requestStreakRepair } from '../../main/utilities/streakRepair';
 import { AddPactMembers } from '../../main/routes/Pacts/AddPactMembers';
 import { CreatePactInvite } from '../../main/routes/Pacts/CreatePactInvite';
 
@@ -68,6 +86,23 @@ const buildProps = (params: any = {}): any => ({
     userConnections: { activeConnections: [], connections: [] },
     habits: { templates: [{ id: 'template-1' }], habitGoals: [], pacts: [] },
 });
+
+/** For the habit screens, which load a lot when they open */
+const buildHabitProps = (params: any = {}) => {
+    const props = buildProps(params);
+    const loaders = [
+        'getActivePacts', 'getActiveStreaks', 'getCheckinsByRange', 'getPendingInvites', 'getStreakByHabit',
+        'getTodayCheckins', 'getUserGoals', 'getUserHabitEligibility', 'getUserHabits', 'getUserPacts',
+    ];
+    return {
+        ...props,
+        ...Object.fromEntries(loaders.map((name) => [name, resolved()])),
+        navigation: { ...props.navigation, addListener: jest.fn(() => jest.fn()) },
+        habits: {
+            ...props.habits, userHabits: [], activePacts: [], pendingInvites: [], todayCheckins: [], activeStreaks: [],
+        },
+    };
+};
 
 const row = {
     id: 'ua-1',
@@ -193,6 +228,40 @@ describe('a screen back from being frozen behind two others', () => {
             expect(instance.state).toEqual(expect.objectContaining({ isClaimRequestPending: false, isSharePromptVisible: false }));
             expect(Object.values(instance.state.claimedKeys)).toEqual([true]);
             expect(triggerRewardCelebration).not.toHaveBeenCalled();
+            await close(tree);
+        });
+
+        it('habit: Pause works again', async () => {
+            const { request, resolve } = deferred();
+            const props = buildHabitProps({ habitGoalId: 'goal-1' });
+            const { instance, tree } = await openFreezeAndReturn(HabitDetail, {
+                ...props,
+                habits: { ...props.habits, userHabits: [{ id: 'uh-1', habitGoalId: 'goal-1', status: 'active' }] },
+                pauseUserHabit: request,
+            }, {
+                before: (habit) => {
+                    habit.handleConfirmPause();
+                    expect(request).toHaveBeenCalled();
+                },
+                during: resolve,
+            });
+
+            expect(instance.state.isPauseUpdating).toBe(false);
+            await close(tree);
+        });
+
+        it('dashboard: Repair streak works again', async () => {
+            const { request, resolve } = deferred();
+            (requestStreakRepair as any).mockImplementationOnce(request);
+            const { instance, tree } = await openFreezeAndReturn(HabitsDashboard, buildHabitProps(), {
+                before: (dashboard) => {
+                    dashboard.setState({ pendingStreakRepair: { streakId: 'streak-1', streakBefore: 9 } }, dashboard.handleRepairStreak);
+                },
+                during: resolve,
+            });
+
+            expect(request).toHaveBeenCalled();
+            expect(instance.state.isRepairingStreak).toBe(false);
             await close(tree);
         });
     });

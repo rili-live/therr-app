@@ -154,6 +154,18 @@ describe('a tag in pact chat', () => {
         expect(navigation.navigate).toHaveBeenCalledWith(...profile('sam-id'));
     });
 
+    it('stays put when the chat was left before the answer came', async () => {
+        let answer: (response: any) => void = () => undefined;
+        mockGetByUserName.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        const { component, navigation } = await renderChat([message('partner')]);
+
+        await act(async () => { findTag(component, 'Sam').props.onPress(); });
+        act(() => component.unmount());
+        await act(async () => { answer({ data: { id: 'sam-id' } }); });
+
+        expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['a message', message('partner')],
         ['a check-in note', checkin],

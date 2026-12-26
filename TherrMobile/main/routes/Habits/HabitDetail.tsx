@@ -186,8 +186,8 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     private themeConfirmModal = buildConfirmModalStyles();
     private themeButtons = buildButtonsStyles();
     /**
-     * Set on teardown so the archive write, which pops this screen on success,
-     * does not then set state on an unmounted component.
+     * Also true while the screen is frozen behind two others, and then it comes back with its state.
+     * So use it to skip navigation, never to skip a setState that ends a wait (#3763).
      */
     private isUnmounted = false;
     private unsubscribeFocus?: () => void;
@@ -539,9 +539,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
         updateGoal(habitGoal.id, amountTrackingToGoalFields(draftAmountTracking, isMeasuredHabitGoal(habitGoal)))
             .then(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ draftAmountTracking: null });
-                }
+                this.setState({ draftAmountTracking: null });
                 showToast.success({
                     text1: this.translate('pages.habits.amounts.editSaved'),
                 });
@@ -556,9 +554,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isSavingAmountTracking: false });
-                }
+                this.setState({ isSavingAmountTracking: false });
             });
     };
 
@@ -791,9 +787,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
             .then(() => {
                 // Closed only on success. A failed save leaves the editor open on the user's
                 // draft, so they can retry instead of rebuilding the schedule from scratch.
-                if (!this.isUnmounted) {
-                    this.setState({ draftCadence: null });
-                }
+                this.setState({ draftCadence: null });
                 showToast.success({
                     text1: this.translate('pages.habits.cadence.editSaved'),
                 });
@@ -811,9 +805,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isSavingCadence: false });
-                }
+                this.setState({ isSavingCadence: false });
             });
     };
 
@@ -863,12 +855,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                // Guarded because the success path above pops this screen — a bare
-                // setState here would write into a torn-down tree on every
-                // successful archive, which is the common case rather than the edge.
-                if (!this.isUnmounted) {
-                    this.setState({ isArchiving: false });
-                }
+                this.setState({ isArchiving: false });
             });
     };
 
@@ -922,9 +909,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 this.props.getUserHabits(undefined, getDeviceTimeZone() || undefined);
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isPauseUpdating: false });
-                }
+                this.setState({ isPauseUpdating: false });
             });
     };
 
@@ -968,9 +953,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isPauseUpdating: false });
-                }
+                this.setState({ isPauseUpdating: false });
             });
     };
 

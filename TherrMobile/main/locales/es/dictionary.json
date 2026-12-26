@@ -3799,7 +3799,7 @@
             "createError": "No pudimos crear ese reto. Inténtalo de nuevo en un momento.",
             "headerTitle": "Reto",
             "eyebrow": "Reto de {days} días",
-            "meta": "Creado por {name} · {count} participantes",
+            "meta": "Organizado por {name} · {count} participantes",
             "you": "{name} (tú)",
             "youLower": "ti",
             "timeDaysLeft": "Quedan {count} días",

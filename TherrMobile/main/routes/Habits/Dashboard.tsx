@@ -620,7 +620,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     text2: this.translate('pages.habits.streakRepair.failed'),
                 });
             })
-            .finally(() => { if (!this.isUnmounted) { this.setState({ isRepairingStreak: false }); } });
+            .finally(() => {
+                // Not guarded: a frozen screen keeps its state, and the button would stay disabled
+                this.setState({ isRepairingStreak: false });
+            });
     };
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
@@ -1057,10 +1060,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.setState((prev) => ({ undoingCheckinIds: new Set(prev.undoingCheckinIds).add(checkin.id) }));
         replaceTodayCheckins?.((this.props.habits?.todayCheckins || []).filter((c: IHabitCheckin) => c.id !== checkin.id));
 
+        // Not guarded either, for the same reason as the streak repair
         const settle = () => {
-            if (this.isUnmounted) {
-                return;
-            }
             this.setState((prev) => {
                 const undoingCheckinIds = new Set(prev.undoingCheckinIds);
                 undoingCheckinIds.delete(checkin.id);

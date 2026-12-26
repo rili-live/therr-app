@@ -3799,7 +3799,7 @@
             "createError": "Impossible de lancer ce défi. Réessaie dans un instant.",
             "headerTitle": "Défi",
             "eyebrow": "Défi de {days} jours",
-            "meta": "Lancé par {name} · {count} participants",
+            "meta": "Organisé par {name} · {count} participants",
             "you": "{name} (toi)",
             "youLower": "toi",
             "timeDaysLeft": "{count} jours restants",

@@ -957,6 +957,21 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
     };
 
     /**
+     * The cadence belongs in this key. Without it, changing the cadence after a failed
+     * invite and tapping again would hit the cache and silently reuse the goal created with
+     * the OLD cadence — a habit on the wrong schedule, with nothing to indicate it.
+     */
+    getGoalSelectionKey = (): string => {
+        const { selectedTemplateId, customHabitName, cadence } = this.state;
+
+        return [
+            selectedTemplateId || '',
+            customHabitName.trim(),
+            cadenceCacheKey(cadence),
+        ].join('|');
+    };
+
+    /**
      * Resolve the habit the user composed on the pick and configure views into a real habit goal.
      *
      * Shared by the pact path and the solo path so the two cannot drift on how
@@ -980,16 +995,7 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
             return existingHabit.habitGoalId;
         }
 
-        const { selectedTemplateId, customHabitName, cadence } = this.state;
-
-        // The cadence belongs in this key. Without it, changing the cadence after a failed
-        // invite and tapping again would hit the cache and silently reuse the goal created with
-        // the OLD cadence — a habit on the wrong schedule, with nothing to indicate it.
-        const selectionKey = [
-            selectedTemplateId || '',
-            customHabitName.trim(),
-            cadenceCacheKey(cadence),
-        ].join('|');
+        const selectionKey = this.getGoalSelectionKey();
 
         if (this.resolvedGoal && this.resolvedGoal.selectionKey === selectionKey) {
             return this.resolvedGoal.habitGoalId;
@@ -1250,10 +1256,14 @@ export class CreatePactInvite extends React.Component<ICreatePactInviteProps, IC
      * Skipped for a habit the user already tracks: a pact on it takes no slot, and there is no
      * goal to orphan. The server decides, and answers 402 if the habit was archived meanwhile.
      *
+     * Skipped on a retry too, once an earlier attempt has created the goal. That attempt may have
+     * been saved with only its answer lost, and then the new habit fills the last slot: checking
+     * here would show the paywall for a pact that exists. The server returns the first pact.
+     *
      * Returns true when the caller may proceed.
      */
     confirmHabitCapacity = async (): Promise<boolean> => {
-        if (this.getExistingHabit()) {
+        if (this.getExistingHabit() || this.resolvedGoal?.selectionKey === this.getGoalSelectionKey()) {
             return true;
         }
 
