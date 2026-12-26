@@ -46,7 +46,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     updateUser: UsersActions.update,
 }, dispatch);
 
-class ForgotPassword extends React.Component<IForgotPasswordProps, IForgotPasswordState> {
+export class ForgotPassword extends React.Component<IForgotPasswordProps, IForgotPasswordState> {
     private scrollViewRef;
     private translate: Function;
     private theme = buildStyles();
@@ -96,6 +96,7 @@ class ForgotPassword extends React.Component<IForgotPasswordProps, IForgotPasswo
 
         if (!this.isFormDisabled()) {
             this.setState({
+                errorMsg: '',
                 isSubmitting: true,
             });
             VerificationCodesService.requestOneTimePassword(email?.toLowerCase())
@@ -120,7 +121,7 @@ class ForgotPassword extends React.Component<IForgotPasswordProps, IForgotPasswo
                                     : ''
                             }`,
                         });
-                    } else if (error.statusCode >= 500) {
+                    } else if (!error.statusCode || error.statusCode >= 500) {
                         this.setState({
                             errorMsg: this.translate('forms.forgotPassword.backendErrorMessage'),
                         });

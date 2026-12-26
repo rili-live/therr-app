@@ -11,7 +11,7 @@
  * can be unit-tested directly — the handler wires them to the stores.
  */
 import { normalizeDateString } from './streakHelpers';
-import { Cadence, countMissedPeriods } from './habitCadence';
+import { Cadence, countMissedPeriods, getStreakJudgedFrom } from './habitCadence';
 
 /**
  * A pact must keep at least this many members to remain a pact. Below it the
@@ -63,6 +63,8 @@ export const hasReachedMajority = (
  * inside the gap. They are only consulted for a weekly quota, where a week's verdict
  * needs the whole week's tally rather than just the gap endpoints; daily and fixed-
  * weekday pacts ignore them entirely and the caller may omit them.
+ *
+ * `pactStartDate` keeps a weekly quota from judging the week the pact began partway through.
  */
 export const computeNextPactStreak = ({
     lastPactStreakDate,
@@ -71,6 +73,7 @@ export const computeNextPactStreak = ({
     cadence,
     creditedDates,
     cadenceEffectiveFrom,
+    pactStartDate,
 }: {
     lastPactStreakDate: string | Date | null | undefined;
     currentPactStreak: number;
@@ -78,6 +81,8 @@ export const computeNextPactStreak = ({
     cadence: Cadence;
     creditedDates?: Set<string> | string[];
     cadenceEffectiveFrom?: string | null;
+    /** YYYY-MM-DD, the local day the pact became active. */
+    pactStartDate?: string | null;
 }): number => {
     const current = Math.max(0, Math.floor(Number(currentPactStreak) || 0));
 
@@ -94,7 +99,7 @@ export const computeNextPactStreak = ({
         lastCompletedDate: lastStr,
         throughDate: streakDate,
         completedDates: creditedDates,
-        effectiveFrom: cadenceEffectiveFrom,
+        effectiveFrom: getStreakJudgedFrom(cadence, cadenceEffectiveFrom, pactStartDate),
     });
 
     return missed > 0 ? 1 : current + 1;

@@ -7,7 +7,9 @@ const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 // 'daily-streak': the random bonus at the first check-in of a local day (sourceKey = that day).
 // 'buddy-quest': the point for winning the habit buddy's mini game, once per local day
 //                (sourceKey = that day). See handlers/buddyQuest.ts.
-export type DailyBonusSource = 'daily-streak' | 'buddy-quest';
+// 'streak-day':  the fixed daily-streak XP for the first check-in of a local day (sourceKey = that
+//                day). Claimed so a check-in on another habit after an undo is not paid again (#3732).
+export type DailyBonusSource = 'daily-streak' | 'buddy-quest' | 'streak-day';
 
 export interface IDBDailyBonus {
     id: string;

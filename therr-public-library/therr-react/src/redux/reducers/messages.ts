@@ -28,6 +28,17 @@ const appendOlderPage = (thread: any[], olderPage: any[]) => {
     thread.push(...olderPage.filter((message) => !message.id || !loadedIds.has(message.id)));
 };
 
+// Page one replaces the thread, but a message can arrive live after the server read the page and before
+// its answer gets here. Keep those: newer than everything on the page, and not on it.
+const keepNewerLiveMessages = (thread: any[], newestPage: any[]) => {
+    const newestTime = Date.parse(newestPage[0]?.createdAtUnformatted);
+    const pageIds = new Set(newestPage.map((message) => message.id));
+    const newer = thread.filter((message) => message.id && !message.isAnnouncement && !pageIds.has(message.id)
+        && Date.parse(message.createdAtUnformatted) > newestTime);
+
+    return [...newer, ...newestPage];
+};
+
 const messages = produce((draft: IMessagesState, action: any) => {
     switch (action.type) {
         // FORUMS
@@ -49,7 +60,7 @@ const messages = produce((draft: IMessagesState, action: any) => {
             if (action.data.isLastPage && initialMsgsList.length) {
                 initialMsgsList[initialMsgsList.length - 1].isFirstMessage = true;
             }
-            draft.forumMsgs[action.data.roomId] = initialMsgsList;
+            draft.forumMsgs[action.data.roomId] = keepNewerLiveMessages(draft.forumMsgs[action.data.roomId] as any[] || [], initialMsgsList);
             break;
         }
         case MessageActionTypes.GET_MORE_FORUM_MESSAGES: {

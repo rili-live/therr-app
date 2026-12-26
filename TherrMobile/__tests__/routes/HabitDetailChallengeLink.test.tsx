@@ -131,6 +131,22 @@ describe('habit detail challenge row', () => {
         expect(props.navigation.navigate).toHaveBeenCalledWith('ChallengeDetail', { joinToken: 'AbCdEf123456' });
     });
 
+    it('shows a challenge started while the screen was frozen behind others', async () => {
+        const { instance } = buildInstance();
+        instance.handleRefresh = jest.fn() as any;
+        instance.loadPacts = jest.fn() as any;
+        const getMine = jest.spyOn(HabitsChallengesService, 'getMine').mockResolvedValue({ data: { challenges: [] } } as never);
+        // Freezing and thawing unmounts and mounts the same instance
+        instance.componentDidMount();
+        instance.componentWillUnmount();
+        instance.componentDidMount();
+        await loadWith(instance, [challenge()]);
+
+        expect(instance.state.runningChallenge?.joinToken).toBe('AbCdEf123456');
+        instance.componentWillUnmount();
+        getMine.mockRestore();
+    });
+
     it('ignores ended challenges and challenges on another habit', async () => {
         const { instance } = buildInstance();
         await loadWith(instance, [

@@ -18,6 +18,7 @@ const buildSocket = () => {
     const rooms = new Set<string>();
     return {
         id: 'socket-1',
+        connected: true,
         rooms,
         join: sinon.spy((key: string) => rooms.add(key)),
         leave: sinon.spy((key: string) => rooms.delete(key)),
@@ -108,6 +109,77 @@ describe('joinRoom and private groups', () => {
 
         expect(rest.calledOnce).to.be.eq(true);
         expect(socket.join.called).to.be.eq(false);
+    });
+});
+
+describe('joinRoom after a dropped connection (#3692)', () => {
+    const rejoin = { ...room, isRejoin: true };
+
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('lets them back in without storing or announcing a join, and tells their client', async () => {
+        const rest = sinon.stub(restRequestModule, 'default').resolves({ data: { results: [] } } as any);
+        const socket = buildSocket();
+
+        joinRoom(config, socket, rejoin, token);
+        expect(socket.join.called).to.be.eq(false);
+        await flush();
+
+        expect(rest.args.map(([, request]) => request.method)).to.deep.equal(['get']);
+        expect(rest.args[0][1].url).to.contain('/forums-messages/forum-1?');
+        expect(socket.rooms.has(ROOM_KEY)).to.be.eq(true);
+        expect(socket.broadcast.to.called).to.be.eq(false);
+        expect(socket.emit.args).to.have.lengthOf(1);
+        expect(socket.emit.args[0][1]).to.deep.equal({
+            type: SocketServerActionTypes.JOINED_ROOM,
+            data: { roomId: 'forum-1', isRejoin: true, userName: 'u' },
+        });
+    });
+
+    it('keeps out someone who lost access while they were away', async () => {
+        // The read route refuses without saying `canRead`
+        sinon.stub(restRequestModule, 'default').rejects(refusal());
+        const socket = buildSocket();
+
+        joinRoom(config, socket, rejoin, token);
+        await flush();
+
+        expect(socket.join.called).to.be.eq(false);
+        expect(socket.emit.args[0][1].data.isRejoin).to.be.eq(true);
+    });
+
+    it('keeps trying while messages-service restarts, timeouts included', async () => {
+        const clock = sinon.useFakeTimers({ toFake: ['setTimeout'] });
+        const rest = sinon.stub(restRequestModule, 'default');
+        rest.onCall(0).rejects(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }));
+        rest.onCall(1).rejects(Object.assign(new Error('503'), { response: { status: 503 } }));
+        rest.onCall(2).resolves({ data: { results: [] } } as any);
+        const socket = buildSocket();
+
+        joinRoom(config, socket, rejoin, token);
+        await flush();
+        await clock.tickAsync(1000);
+        await flush();
+        await clock.tickAsync(2000);
+        await flush();
+
+        expect(rest.callCount).to.equal(3);
+        expect(socket.rooms.has(ROOM_KEY)).to.be.eq(true);
+    });
+
+    it('does not bring back someone who left before the answer', async () => {
+        sinon.stub(restRequestModule, 'default').resolves({ data: { results: [] } } as any);
+        const socket = buildSocket();
+
+        joinRoom(config, socket, rejoin, token);
+        leaveRoom(config, socket, room, token);
+        socket.emit.resetHistory();
+        await flush();
+
+        expect(socket.join.called).to.be.eq(false);
+        expect(socket.emit.called).to.be.eq(false);
     });
 });
 

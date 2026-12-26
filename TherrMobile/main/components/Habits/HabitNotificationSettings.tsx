@@ -68,12 +68,6 @@ class HabitNotificationSettings extends React.Component<
     IHabitNotificationSettingsProps,
     IHabitNotificationSettingsState
 > {
-    /**
-     * The write outlives the screen: a user can flip a switch and immediately
-     * swipe back, and the settle below would then set state on a torn-down tree.
-     */
-    private isUnmounted = false;
-
     constructor(props: IHabitNotificationSettingsProps) {
         super(props);
 
@@ -81,10 +75,6 @@ class HabitNotificationSettings extends React.Component<
             pendingValues: {},
             savingCategories: [],
         };
-    }
-
-    componentWillUnmount() {
-        this.isUnmounted = true;
     }
 
     handleToggle = (category: UserHabitNotificationCategory, currentValue: boolean) => {
@@ -96,10 +86,9 @@ class HabitNotificationSettings extends React.Component<
             savingCategories: [...prev.savingCategories, category],
         }));
 
+        // Not guarded against an unmounted screen: React ignores a late setState there, while a screen
+        // frozen in the background (`freezeOnBlur`) looks unmounted and needs this to stop its spinner.
         const settle = (keepOverride: boolean) => {
-            if (this.isUnmounted) {
-                return;
-            }
             this.setState((prev) => {
                 const pendingValues = { ...prev.pendingValues };
                 if (!keepOverride) {

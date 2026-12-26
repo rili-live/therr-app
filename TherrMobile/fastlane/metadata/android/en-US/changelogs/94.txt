@@ -1,0 +1,7 @@
+What's new:
+• Type @ in a post, reply or message to pick a friend to tag
+• Tagged in a post, a reply or your pact chat? You now get a notification
+• Press a tagged name in pact chat or a check-in note to open their profile
+• At the free habit limit? You can still invite a friend to a habit you already track
+• When a post, reply or photo can't be sent, the app says so and you can try again
+• Your own messages are easier to read

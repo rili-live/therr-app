@@ -30,6 +30,7 @@ import UsersActions from '../../redux/actions/UsersActions';
 import UserSearchItem from './components/UserSearchItem';
 import { PEOPLE_CAROUSEL_TABS } from '../../constants';
 import { hoursDaysOrYearsSince } from '../../utilities/formatDate';
+import { sortConnectionsByPresence } from '../../utilities/connectionPresence';
 import PeopleYouMayKnow from './components/PeopleYouMayKnow';
 import ReferralStats from '../../components/UserContent/ReferralStats';
 
@@ -448,15 +449,6 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
         listRef?.scrollToOffset({ animated: true, offset: 0 });
     };
 
-    sortConnections = () => {
-        const { userConnections } = this.props;
-        const activeConnections = [...(userConnections?.activeConnections || [])].map(a => ({ ...a, isActive: true }));
-        const inactiveConnections = userConnections?.connections
-            ?.filter(c => !activeConnections.find(a => a.id === c.requestingUserId || a.id === c.acceptingUserId)) || [];
-
-        return activeConnections.concat(inactiveConnections);
-    };
-
     sortMessages = (): any[] => {
         const { myDMs, user } = this.props;
         const blockedUsers = user?.details?.blockedUsers || [];
@@ -613,7 +605,7 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
                     />
                 );
             case PEOPLE_CAROUSEL_TABS.CONNECTIONS:
-                const connections = this.sortConnections();
+                const connections = sortConnectionsByPresence(this.props.userConnections);
 
                 return (
                     <FlatList

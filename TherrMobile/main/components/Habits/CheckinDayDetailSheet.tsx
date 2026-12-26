@@ -8,6 +8,7 @@ import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { IHabitCheckin } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
 import ModalButton from '../Modals/ModalButton';
+import RichText from '../RichText';
 import {
     IResolvedProofUri, formatDayTitle, getStatusLabelKey, isDayInFuture,
 } from '../../routes/Habits/checkinDayDetail';
@@ -45,6 +46,8 @@ interface ICheckinDayDetailSheetProps {
      * `sharedThoughtId`; the sheet renders a "View post" action when both this and the id exist.
      */
     onViewSharedPost?: () => void;
+    /** A tagged @username in the note was pressed. */
+    onMentionPress: (userName: string) => void;
     translate: (key: string, params?: any) => string;
     themeConfirmModal: {
         colors: ITherrThemeColors;
@@ -94,6 +97,7 @@ const CheckinDayDetailSheet: React.FC<ICheckinDayDetailSheetProps> = ({
     onClose,
     onRetryProofs,
     onViewSharedPost,
+    onMentionPress,
     translate,
     themeConfirmModal,
     themeButtons,
@@ -186,14 +190,23 @@ const CheckinDayDetailSheet: React.FC<ICheckinDayDetailSheetProps> = ({
                     </Text>
                 )}
 
-                <Text style={[
-                    themeConfirmModal.styles.bodyText,
-                    localStyles.notes,
-                    !notes && localStyles.notesPlaceholder,
-                    !notes && { color: themeConfirmModal.colors.textGray },
-                ]}>
-                    {notes || translate('pages.habits.dayDetail.noNote')}
-                </Text>
+                {notes ? (
+                    <RichText
+                        style={[themeConfirmModal.styles.bodyText, localStyles.notes]}
+                        text={notes}
+                        linkStyle={localStyles.notesLink}
+                        onMentionPress={onMentionPress}
+                    />
+                ) : (
+                    <Text style={[
+                        themeConfirmModal.styles.bodyText,
+                        localStyles.notes,
+                        localStyles.notesPlaceholder,
+                        { color: themeConfirmModal.colors.textGray },
+                    ]}>
+                        {translate('pages.habits.dayDetail.noNote')}
+                    </Text>
+                )}
 
                 {!!checkin.selfRating && (
                     <RatingRow
@@ -290,6 +303,11 @@ const localStyles = StyleSheet.create({
     },
     notesPlaceholder: {
         fontStyle: 'italic',
+    },
+    // Takes the note's own color, which is readable in every theme
+    notesLink: {
+        fontWeight: '600',
+        textDecorationLine: 'underline',
     },
     sharedRow: {
         flexDirection: 'row',

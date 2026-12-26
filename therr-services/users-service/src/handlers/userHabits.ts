@@ -18,7 +18,7 @@ import {
     SOLO_GRACE_KEEP_INVITE_COUNT,
     spendSoloGraceIfNeeded,
 } from './helpers/soloHabitAccess';
-import { describeWeekProgress, getCadence } from '../utilities/habitCadence';
+import { describeWeekProgress, getCadence, getWarnableFrom } from '../utilities/habitCadence';
 import { attachAmountTotals } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
 import { queuePauseReminders } from './helpers/habitPause';
@@ -119,12 +119,14 @@ const withWeekProgress = (userHabits: IUserHabitDetail[], today: string) => user
         return withPause;
     }
 
+    const cadence = getCadence(habit);
     return {
         ...withPause,
         weekProgress: describeWeekProgress(
-            getCadence(habit),
+            cadence,
             today,
             Number(habit.completionsEarlierThisWeek) || 0,
+            getWarnableFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate, habit.lastResumedOn),
         ),
     };
 });
@@ -162,6 +164,7 @@ const withLiveStreaks = async <T extends IUserHabitDetail>(rows: T[], today: str
                 currentStreak: Number(row.currentStreak),
                 isActive: row.streakIsActive,
                 lastCompletedDate: row.lastCompletedDate,
+                currentStreakStartDate: row.currentStreakStartDate,
                 gracePeriodDays: Number(row.gracePeriodDays),
                 graceDaysUsed: Number(row.graceDaysUsed),
             },
@@ -286,7 +289,7 @@ const createUserHabit: RequestHandler = async (req: any, res: any) => {
             });
             resolvedGoalId = createdGoal.id;
         } else {
-            const existingGoal = await Store.habitGoals.getById(resolvedGoalId);
+            const existingGoal = await Store.habitGoals.getByIdForUser(resolvedGoalId, userId);
 
             if (!existingGoal) {
                 return handleHttpError({

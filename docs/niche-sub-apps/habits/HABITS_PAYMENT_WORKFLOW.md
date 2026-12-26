@@ -163,6 +163,24 @@ punished exactly the behaviour the app exists to encourage — a user with one
 habit and four accountability partners was at the limit, while a user with five
 solo habits and no friends was not.
 
+**A pact on a habit already tracked is free (2026-12-25).** It takes no slot and is
+not a start, so a free account at the cap can still invite a friend to one of its
+habits. Every pact path asks `checkHabitCapacityForGoal`, which looks for an active
+tracking row on that goal first. Until then those paths counted slots only and refused.
+Joining a stranger's pact usually means their copy of the habit, which still needs a slot.
+
+**A stranger's pact on a habit you already do still needs a slot (decided 2026-12-26, #3738).**
+"The same habit" is matched by template or name, but each person has their own goal row, so
+joining would leave a free account tracking the habit twice, one over the limit. At the limit,
+`POST /habits/pacts/buddies` answers 402 when somebody is waiting on that habit and queues the
+request when nobody is. Asking to join an open pact follows the same rule. The app doesn't offer
+a buddy on a habit already tracked.
+
+**Renewing brings an archived habit back (2026-12-25, #3739).** `PUT /habits/pacts/:id/renew`
+costs nothing on a habit still tracked. On an archived one it takes a slot, so it answers the
+same 402 when none is free. A partner whose Renew tap accepts a cycle somebody else already
+renewed gets the guest seat below, as with any other accept.
+
 **Accepting an invite gets one guest seat (2026-12, #3314).** The invitee is the
 growth loop, not the revenue, so a friend's invitation no longer meets the
 paywall at the cap: accepting may go one habit over the active cap

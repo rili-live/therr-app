@@ -67,7 +67,14 @@ const getSignedUrlResponse = (req, res, bucket) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:MOMENTS_ROUTES:ERROR' }));
 };
 
-const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promise<boolean> => {
+/**
+ * - `safe` / `unsafe`: the content check ran and answered.
+ * - `unchecked`: it could not run or gave no verdict (signing failed, no bucket, vendor outage).
+ *   Never treat it as safe, and never record it against the person who uploaded the media.
+ */
+export type MediaSafety = 'safe' | 'unsafe' | 'unchecked';
+
+const checkMediaSafety = (media: { type: string, path: string }[]): Promise<MediaSafety> => {
     const startTime = Date.now();
     // TODO: Fine tune and test with various types of content
     if (media?.length) {
@@ -88,10 +95,6 @@ const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promi
 
             return Promise.all(signingPromises).then((responses) => {
                 const urls = responses.map((response) => response[0]);
-                if (!urls.length) {
-                    return false;
-                }
-
                 const sightenginePromises: Promise<any>[] = [];
                 urls.forEach((url) => sightenginePromises.push(
                     axios.get('https://api.sightengine.com/1.0/check-workflow.json', {
@@ -106,25 +109,36 @@ const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promi
                 ));
 
                 return Promise.all(sightenginePromises).then((sightEnginResponses) => {
-                    let isSafeForWork = true;
-                    // Short circuit if any media is unsafe
-                    sightEnginResponses.some((response) => {
-                        if (response?.data?.summary?.action !== 'accept') {
-                            isSafeForWork = false;
-                            return true;
-                        }
-
-                        return false;
-                    });
+                    const actions = sightEnginResponses.map((response) => response?.data?.summary?.action);
+                    let safety: MediaSafety = 'safe';
+                    if (actions.some((action) => action && action !== 'accept')) {
+                        safety = 'unsafe';
+                    } else if (actions.some((action) => !action)) {
+                        safety = 'unchecked';
+                    }
                     logSpan({
                         level: 'info',
                         messageOrigin: 'API_SERVER',
                         messages: ['sightengine metrics'],
                         traceArgs: {
                             'sightengine.durationMs': Date.now() - startTime,
+                            'sightengine.safety': safety,
                         },
                     });
-                    return isSafeForWork;
+                    // After the metrics log: both write to the same span, and the last one wins.
+                    if (safety === 'unchecked') {
+                        const unanswered = sightEnginResponses.find((response) => !response?.data?.summary?.action);
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['sightengine gave no verdict'],
+                            traceArgs: {
+                                'sightengine.status': unanswered?.data?.status,
+                                'error.message': unanswered?.data?.error?.message,
+                            },
+                        });
+                    }
+                    return safety;
                 });
             }).catch((err) => {
                 // TODO: Send email to admin
@@ -138,7 +152,7 @@ const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promi
                     },
                 });
 
-                return false;
+                return 'unchecked' as MediaSafety;
             });
         }
 
@@ -146,9 +160,9 @@ const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promi
         // BUCKET_PUBLIC_USER_DATA / BUCKET_PRIVATE_USER_DATA env var, so this is an
         // unset or misspelled variable, not a content decision. Returning true here
         // silently auto-approved every image: no signed URL, no Sightengine call, no
-        // log line, and the two call sites that gate on this (utilities/moderateProofs
-        // and the check-in public share in handlers/habitCheckins) both document it as
-        // failing closed. Fail closed for real, and say why.
+        // log line, although the callers (utilities/moderateProofs and the check-in public
+        // share in handlers/habitCheckins) rely on it failing closed. `unchecked` is never
+        // treated as safe, and the log says why.
         logSpan({
             level: 'error',
             messageOrigin: 'API_SERVER',
@@ -159,12 +173,16 @@ const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promi
             },
         });
 
-        return Promise.resolve(false);
+        return Promise.resolve('unchecked');
     }
 
     // No media supplied — nothing to moderate, so nothing to reject.
-    return Promise.resolve(true);
+    return Promise.resolve('safe');
 };
+
+/** The yes/no gate for publishing media. Fails closed: media that could not be checked is refused. */
+const checkIsMediaSafeForWork = (media: { type: string, path: string }[]): Promise<boolean> => checkMediaSafety(media)
+    .then((safety) => safety === 'safe');
 
 const streamUploadFile = (fileUrl, filename, {
     requestId,
@@ -199,6 +217,7 @@ const streamUploadFile = (fileUrl, filename, {
 export {
     fetchSignedUrl,
     checkIsMediaSafeForWork,
+    checkMediaSafety,
     getSignedUrlResponse,
     streamUploadFile,
 };

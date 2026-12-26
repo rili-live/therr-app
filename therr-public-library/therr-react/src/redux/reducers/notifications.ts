@@ -12,9 +12,14 @@ const notifications = produce((draft: INotificationsState, action: any) => {
             draft.messages = action.data;
             break;
         case NotificationActionTypes.ADD_NOTIFICATION:
-        case SocketServerActionTypes.NOTIFICATION_CREATED:
-            draft.messages.unshift(action.data);
+        case SocketServerActionTypes.NOTIFICATION_CREATED: {
+            // The list may have been loaded between the save and the live event
+            const isListed = action.data?.id && draft.messages.some((message) => message.id === action.data.id);
+            if (!isListed) {
+                draft.messages.unshift(action.data);
+            }
             break;
+        }
         case NotificationActionTypes.NOTIFICATION_UPDATED:
         case SocketServerActionTypes.NOTIFICATION_UPDATED: {
             const idx = draft.messages.findIndex((message) => message.id === action.data.id);

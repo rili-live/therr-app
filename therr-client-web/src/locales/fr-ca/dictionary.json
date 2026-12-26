@@ -209,6 +209,8 @@
       }
     },
     "userMenu": {
+      "connectionRequestRefused": "Il n'est plus possible de répondre à cette demande.",
+      "connectionRequestNotSaved": "Ta réponse n'a pas été enregistrée. Réessaie.",
       "buttons": {
         "changePassword": "Changer le mot de passe",
         "bookmarks": "Mes signets",

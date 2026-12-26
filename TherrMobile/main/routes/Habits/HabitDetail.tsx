@@ -69,6 +69,8 @@ import { DURATION, showToast } from '../../utilities/toasts';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
 import { IChallenge, isChallenge } from '../Challenges/challengeFormat';
 import { formatCalendarDate } from '../../utilities/formatCalendarDate';
+import handleMentionPress from '../../utilities/handleMentionPress';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import {
     getFirstPauseReminderDate,
     getNextPauseReminderDate,
@@ -184,8 +186,8 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     private themeConfirmModal = buildConfirmModalStyles();
     private themeButtons = buildButtonsStyles();
     /**
-     * Set on teardown so the archive write, which pops this screen on success,
-     * does not then set state on an unmounted component.
+     * Also true while the screen is frozen behind two others, and then it comes back with its state.
+     * So use it to skip navigation, never to skip a setState that ends a wait (#3763).
      */
     private isUnmounted = false;
     private unsubscribeFocus?: () => void;
@@ -225,6 +227,8 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     }
 
     componentDidMount = () => {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
         const habitGoal = this.getHabitGoal();
         this.props.navigation.setOptions({
             title: habitGoal?.name || this.translate('pages.habits.detailTitle'),
@@ -535,9 +539,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
         updateGoal(habitGoal.id, amountTrackingToGoalFields(draftAmountTracking, isMeasuredHabitGoal(habitGoal)))
             .then(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ draftAmountTracking: null });
-                }
+                this.setState({ draftAmountTracking: null });
                 showToast.success({
                     text1: this.translate('pages.habits.amounts.editSaved'),
                 });
@@ -552,9 +554,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isSavingAmountTracking: false });
-                }
+                this.setState({ isSavingAmountTracking: false });
             });
     };
 
@@ -787,9 +787,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
             .then(() => {
                 // Closed only on success. A failed save leaves the editor open on the user's
                 // draft, so they can retry instead of rebuilding the schedule from scratch.
-                if (!this.isUnmounted) {
-                    this.setState({ draftCadence: null });
-                }
+                this.setState({ draftCadence: null });
                 showToast.success({
                     text1: this.translate('pages.habits.cadence.editSaved'),
                 });
@@ -807,9 +805,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isSavingCadence: false });
-                }
+                this.setState({ isSavingCadence: false });
             });
     };
 
@@ -847,7 +843,10 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                     text1: this.translate('pages.habits.habitArchived.successTitle'),
                     text2: this.translate('pages.habits.habitArchived.successMessage'),
                 });
-                navigation.goBack();
+                // Unmounted here means a push moved this route to another habit; leave that open.
+                if (!this.isUnmounted) {
+                    navigation.goBack();
+                }
             })
             .catch(() => {
                 showToast.error({
@@ -856,12 +855,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                // Guarded because the success path above pops this screen — a bare
-                // setState here would write into a torn-down tree on every
-                // successful archive, which is the common case rather than the edge.
-                if (!this.isUnmounted) {
-                    this.setState({ isArchiving: false });
-                }
+                this.setState({ isArchiving: false });
             });
     };
 
@@ -915,9 +909,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 this.props.getUserHabits(undefined, getDeviceTimeZone() || undefined);
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isPauseUpdating: false });
-                }
+                this.setState({ isPauseUpdating: false });
             });
     };
 
@@ -961,9 +953,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 });
             })
             .finally(() => {
-                if (!this.isUnmounted) {
-                    this.setState({ isPauseUpdating: false });
-                }
+                this.setState({ isPauseUpdating: false });
             });
     };
 
@@ -1490,6 +1480,22 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         });
     };
 
+    // The sheet sits above every screen, so it has to close before the profile opens. It stays
+    // open when the name can't be found.
+    handleNoteMentionPress = (userName: string) => {
+        const { selectedDay } = this.state;
+
+        handleMentionPress(userName, (userId) => {
+            // Closed, or on another day, before the answer came
+            if (!selectedDay || this.state.selectedDay !== selectedDay) {
+                return;
+            }
+
+            this.handleDayDetailClose();
+            this.props.navigation.navigate('ViewUser', { userInView: { id: userId } });
+        }, this.translate);
+    };
+
     getTodayCheckin = (): IHabitCheckin | undefined => {
         const { habits, route } = this.props;
         const { habitGoalId } = route.params;
@@ -1830,6 +1836,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                     onViewSharedPost={selectedDayCheckin?.sharedThoughtId
                         ? this.handleViewSharedPost
                         : undefined}
+                    onMentionPress={this.handleNoteMentionPress}
                     translate={this.translate}
                     themeConfirmModal={this.themeConfirmModal}
                     themeButtons={this.themeButtons}
@@ -1936,4 +1943,4 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     }
 }
 
-export default connect(mapStateToProps, mapDispatchToProps)(HabitDetail);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(HabitDetail), 'habitGoalId');

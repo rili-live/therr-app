@@ -20,7 +20,11 @@ import { getWeekStart } from '../utilities/dailyStreak';
 import {
     describeWeekProgress,
     getCadence,
+    getRequiredFrom,
+    getWarnableFrom,
     isCheckinPressing,
+    isInShortFirstWeek,
+    isStreakSafeOn,
     isRequiredOn,
     IWeekProgress,
 } from '../utilities/habitCadence';
@@ -718,9 +722,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             }
 
             // Auto-continue (#3271, helpers/pactAutoContinue.ts): a pact whose members all checked
-            // in during its final week starts its next cycle with everyone still active, instead
-            // of ending and asking the partner to accept again. Anything that fails here falls
-            // through to the ordinary end below, which is what every run before this one did.
+            // in during its final week, and still track the habit, starts its next cycle with
+            // everyone still active, instead of ending and asking the partner to accept again.
+            // Anything that fails here falls through to the ordinary end below, which is what every run before this one did.
             let continuedPact: any = null;
             let continuingMembers: any[] = [];
             try {
@@ -1295,6 +1299,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     if (!completedToday && pactWantsCheckinToday) {
                         // eslint-disable-next-line no-await-in-loop
                         const storedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
+                        // Cached per run, so asking for every member costs one read per habit.
+                        // eslint-disable-next-line no-await-in-loop
+                        const cadenceEffectiveFrom = await getHabitCadenceEffectiveFrom(pact.habitGoalId);
                         // The live count, not the stored one (#3285): a streak the freezes can
                         // no longer save is not "on the line", it is gone, and this push must
                         // never name it. Such a member falls through to the reminder pass,
@@ -1304,12 +1311,25 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                             ? await liveStreakCountForNudge(
                                 storedStreak,
                                 pactCadence,
-                                // eslint-disable-next-line no-await-in-loop
-                                await getHabitCadenceEffectiveFrom(pact.habitGoalId),
+                                cadenceEffectiveFrom,
                                 today,
                             )
                             : 0;
                         const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
+                        // A pause only changes the answer for a weekly quota, so only that cadence
+                        // pays for the read. A failed one leaves the warning as it would be without a pause.
+                        const lastPause = streak && pactCadence.kind === 'weeklyQuota'
+                            // eslint-disable-next-line no-await-in-loop
+                            ? await Store.habitPauses.getLastClosed(member.userId, pact.habitGoalId).catch(() => undefined)
+                            : undefined;
+                        const warnableFrom = getWarnableFrom(
+                            pactCadence,
+                            cadenceEffectiveFrom,
+                            storedStreak?.currentStreakStartDate
+                                ? normalizeDateString(storedStreak.currentStreakStartDate)
+                                : null,
+                            lastPause?.resumedOn,
+                        );
                         if (streak) {
                             // Claimed either way — queued, tapered, muted or
                             // failed. The reminder pass below covers every tracked
@@ -1336,8 +1356,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                     habitName,
                                     streakCount: streak.currentStreak,
                                     ...toNudgeWeekProgress(
-                                        describeWeekProgress(pactCadence, today, completionsBeforeToday),
+                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, warnableFrom),
                                     ),
+                                    isStreakSafeToday: isStreakSafeOn(pactCadence, today, warnableFrom),
                                     // Selects the body that names the safety
                                     // net. Telling someone their streak is on
                                     // the line while silently holding a freeze
@@ -1367,7 +1388,15 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     const memberJoinedAt = member.joinedAt || member.createdAt;
                     const joinedBeforeYesterday = !memberJoinedAt
                         || normalizeDateString(memberJoinedAt) < yesterday;
-                    const yesterdayWasRequired = isRequiredOn(
+                    // Nor a day of the week they joined in, when too few days were left to meet the
+                    // weekly target. A renewed pact dates its members anew although they kept the
+                    // habit all along, so its first week is an ordinary one.
+                    const requiredFrom = getRequiredFrom(
+                        pactCadence,
+                        null,
+                        memberJoinedAt && !pact.renewedFromPactId ? normalizeDateString(memberJoinedAt) : null,
+                    );
+                    const yesterdayWasRequired = (!requiredFrom || yesterday >= requiredFrom) && isRequiredOn(
                         pactCadence,
                         yesterday,
                         completionsBeforeYesterday,
@@ -1379,7 +1408,28 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && !missIsNews) {
                         counters.retention.partnerMissedBackedOff += Math.max(0, members.length - 1);
                     }
+                    // Nor a day up to and including the one the habit's target changed (for a weekly
+                    // target, that whole week): the member's own streak doesn't count it (#3802).
+                    // Nor a day of the week their current streak began in, when that was too short to
+                    // meet the target: someone who broke a streak and started again on Friday.
+                    // Read last, so only a miss that is about to be reported costs the queries.
+                    let missCostNothing = false;
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews) {
+                        // eslint-disable-next-line no-await-in-loop
+                        const cadenceEffectiveFrom = await getHabitCadenceEffectiveFrom(pact.habitGoalId);
+                        missCostNothing = isStreakSafeOn(pactCadence, yesterday, cadenceEffectiveFrom);
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing
+                        && pactCadence.kind === 'weeklyQuota') {
+                        // eslint-disable-next-line no-await-in-loop
+                        const missedStreak = await Store.streaks.getByUserAndHabit(member.userId, pact.habitGoalId);
+                        missCostNothing = !!missedStreak?.currentStreakStartDate && isInShortFirstWeek(
+                            pactCadence,
+                            yesterday,
+                            normalizeDateString(missedStreak.currentStreakStartDate),
+                        );
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing) {
                         // eslint-disable-next-line no-await-in-loop
                         const partnerName = await getUserDisplayName(member.userId);
                         const otherMembers = members.filter((m: any) => m.userId !== member.userId);
@@ -1527,6 +1577,13 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
 
                 nudgedPairs.add(key);
 
+                const cadence = getCadence(habit);
+                const warnableFrom = getWarnableFrom(
+                    cadence,
+                    habit.cadenceEffectiveFrom,
+                    habit.currentStreakStartDate,
+                    habit.lastResumedOn,
+                );
                 // Recorded into the same accumulator the pact loop feeds. A solo
                 // habit with a live streak still gets the loss-aversion framing
                 // and one without still gets the reminder framing — that choice
@@ -1552,10 +1609,11 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                 currentStreak: Number(habit.currentStreak),
                                 isActive: habit.streakIsActive,
                                 lastCompletedDate: habit.lastCompletedDate,
+                                currentStreakStartDate: habit.currentStreakStartDate,
                                 gracePeriodDays: Number(habit.gracePeriodDays),
                                 graceDaysUsed: Number(habit.graceDaysUsed),
                             },
-                            getCadence(habit),
+                            cadence,
                             habit.cadenceEffectiveFrom,
                             today,
                         )
@@ -1569,10 +1627,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // the copy. `completionsEarlierThisWeek` comes back on the same reminder
                     // query, so this costs nothing extra.
                     ...toNudgeWeekProgress(describeWeekProgress(
-                        getCadence(habit),
+                        cadence,
                         today,
                         Number(habit.completionsEarlierThisWeek) || 0,
+                        warnableFrom,
                     )),
+                    isStreakSafeToday: isStreakSafeOn(cadence, today, warnableFrom),
                 });
             } catch (err: any) {
                 counters.errors += 1;

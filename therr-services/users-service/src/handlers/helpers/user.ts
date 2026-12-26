@@ -16,6 +16,7 @@ import { sanitizeUserAcquisition } from '../../store/UserAcquisitionStore';
 import { hashPassword } from '../../utilities/userHelpers';
 import { validatePassword } from '../../utilities/passwordUtils';
 import generateCode from '../../utilities/generateCode';
+import TAGGABLE_USER_NAME_PATTERN from '../../utilities/taggableUserName';
 import { sendVerificationEmail } from '../../api/email';
 import generateOneTimePassword from '../../utilities/generateOneTimePassword';
 import sendSSONewUserEmail from '../../api/email/sendSSONewUserEmail';
@@ -324,6 +325,22 @@ const getUserHelper = ({
         });
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+
+// A username is letters (a-z), digits, underscores, and single periods between them, because that is all a tag can
+// hold (`parseMentions` in therr-js-utilities): "@sam-smith" and "@sam." tag "sam", who may be someone else, and
+// "@.sam" tags nobody. Someone who already has another kind of name keeps it, because the apps send the username
+// with every profile save.
+const TAGGABLE_USER_NAME = new RegExp(TAGGABLE_USER_NAME_PATTERN);
+
+const isRefusedUserName = (userName?: string | null, currentUserName?: string | null): boolean => {
+    if (!userName) {
+        return false;
+    }
+
+    const nextUserName = userName.trim().toLowerCase();
+
+    return !TAGGABLE_USER_NAME.test(nextUserName) && nextUserName !== currentUserName?.trim().toLowerCase();
+};
 
 // Access-level transitions for profile/settings saves.
 // Returns a JSON-stringified accessLevels array when a transition applies, or
@@ -1044,6 +1061,7 @@ const getUserOrgsIdsFromHeaders = (userOrgs: { [key: string]: string[] }, access
 
 export {
     getUserHelper,
+    isRefusedUserName,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,
     computeSSOLoginAccessLevels,

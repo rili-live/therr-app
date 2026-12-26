@@ -6,6 +6,7 @@ import {
     MantineButton,
     MantineInput,
 } from 'therr-react/components/mantine';
+import { sanitizeUserName } from 'therr-js-utilities/sanitizers';
 import withTranslation from '../../wrappers/withTranslation';
 
 // Regular component props
@@ -75,7 +76,7 @@ export class CreateProfileFormComponent extends React.Component<ICreateProfileFo
         };
 
         if (name === 'userName') {
-            newInputChanges[name] = value.toLowerCase();
+            newInputChanges[name] = sanitizeUserName(value);
         }
 
         this.setState({

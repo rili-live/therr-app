@@ -30,11 +30,11 @@ import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../u
 import sendUserDeletedEmail from '../api/email/admin/sendUserDeletedEmail';
 import sendSpaceClaimRequestEmail from '../api/email/admin/sendSpaceClaimRequestEmail';
 import {
-    createUserHelper, getUserHelper, isUserProfileIncomplete, computeAccessLevelsAfterProfileUpdate, redactUserCreds,
+    createUserHelper, getUserHelper, isRefusedUserName, isUserProfileIncomplete, computeAccessLevelsAfterProfileUpdate, redactUserCreds,
 } from './helpers/user';
 import { resolveAccessLevelsForAccountEmail } from './helpers/checkoutSessionAccessLevels';
 import { isClaimCodePreVerified, isMatchingInvitee } from './helpers/pactRedemption';
-import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
+import { activatePactMembership } from './helpers/pactMembership';
 import { issueUserSession } from './auth';
 import {
     asUsernameReferralCode,
@@ -46,6 +46,7 @@ import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { isValidTimeZone, normalizePreferredReminderTimeInput } from '../utilities/localReminderSchedule';
 import deleteUserMedia from './helpers/deleteUserMedia';
 import requestToDeleteUserData from './helpers/requestToDeleteUserData';
+import { notifyChallengeHandedOver, notifyPactHandedOver } from './helpers/handoverNotifications';
 import { publishUserDeleted } from '../store/publishGroupAccessEnded';
 import { checkIsMediaSafeForWork } from './helpers';
 import { getAccessForCodeType } from '../store/InviteCodesStore';
@@ -91,6 +92,14 @@ const createUser: RequestHandler = (req: any, res: any) => {
             message: 'Invalid Registration',
             statusCode: 400,
             err: new Error(`Attempted spam registration with email ${req.body.email}`),
+        });
+    }
+
+    if (isRefusedUserName(req.body.userName)) {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.user.userNameNotAllowed'),
+            statusCode: 400,
         });
     }
 
@@ -247,14 +256,6 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 : null;
 
             const referralCode = pactClaimCode ? null : asUsernameReferralCode(inviteCode);
-            if (referralCode) {
-                // TODO: Send confirmation e-mail to inviter
-                findReferralInviterId(referralCode).then((inviterId) => {
-                    if (inviterId) {
-                        rewardReferralInviter(req.headers, inviterId);
-                    }
-                });
-            }
 
             return getSubsAccessLvlsPromise.then(async (levels) => {
                 // A registration carrying a valid PACT-XXXX claim whose
@@ -319,10 +320,14 @@ const createUser: RequestHandler = (req: any, res: any) => {
                 // Username-referral path (share link / "invite code" field):
                 // the registrant explicitly entered the inviter's code, so
                 // connect them immediately. Fire-and-forget — registration
-                // must succeed even if the referral linkage fails.
+                // must succeed even if the referral linkage fails. The inviter is
+                // rewarded here too, so a refused sign-up earns nothing. By now the new
+                // account can be found as well, so a code naming itself is ignored.
+                // TODO: Send confirmation e-mail to inviter
                 if (referralCode && user?.id) {
                     findReferralInviterId(referralCode).then((inviterId) => {
-                        if (inviterId) {
+                        if (inviterId && inviterId !== user.id) {
+                            rewardReferralInviter(req.headers, inviterId);
                             connectReferralInviter(inviterId, user.id);
                         }
                     });
@@ -369,44 +374,16 @@ const createUser: RequestHandler = (req: any, res: any) => {
                                 await Store.pactMembers.rebindUserId(member.id, user.id);
                             }
                             const pact = await Store.pacts.getById(member.pactId);
-                            // Only flip pact → active on the first acceptance.
-                            // For an already-active group pact this would reset
-                            // startDate/endDate; for completed/abandoned pacts
-                            // it would resurrect them.
-                            if (pact && pact.status === 'pending') {
-                                await Store.pacts.activate(member.pactId);
-                                await Store.pactMembers.activate(member.pactId, pact.creatorUserId);
-                            }
+                            // A completed or abandoned pact must not be resurrected.
                             if (pact && (pact.status === 'pending' || pact.status === 'active')) {
-                                await Store.pactMembers.activate(member.pactId, user.id);
+                                // Same effects as accepting in the app: member rows, streaks,
+                                // tracked habit and connection, for the creator too when this
+                                // is the first person to join.
+                                await activatePactMembership(pact, user.id);
 
                                 recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_ACCEPTED, user.id, {
                                     brandVariation: brandVariation || '',
                                     via: 'signup-claim',
-                                });
-
-                                // Mirror acceptPact's post-activation effects — without
-                                // these, a signup-time redemption left the pact with no
-                                // streak rows (check-ins would start from a broken state)
-                                // and the inviter never learned their invitee joined.
-                                const streakPromises: Promise<any>[] = [
-                                    Store.streaks.getOrCreate(user.id, pact.habitGoalId, member.pactId),
-                                ];
-                                if (pact.status === 'pending') {
-                                    streakPromises.push(Store.streaks.getOrCreate(pact.creatorUserId, pact.habitGoalId, member.pactId));
-                                }
-                                await Promise.all(streakPromises);
-
-                                // Invited-user-is-connected-to-inviter contract: the
-                                // pact creator and the newly registered invitee become
-                                // connections immediately.
-                                ensureCompletedUserConnection(pact.creatorUserId, user.id).catch((connErr) => {
-                                    logSpan({
-                                        level: 'error',
-                                        messageOrigin: 'API_SERVER',
-                                        messages: ['Failed to connect pact creator and claimed invitee on signup'],
-                                        traceArgs: { 'error.message': connErr?.message, pactId: member.pactId },
-                                    });
                                 });
 
                                 // Re-engage the inviter: their friend just joined and
@@ -640,7 +617,8 @@ const getUserByUserName = (req, res) => {
         isAuthorized,
         requestingUserId: userId,
         targetUserParams: {
-            userName,
+            // Stored in lowercase, but phone keyboards capitalize: "@Sam" has to find "sam"
+            userName: userName.toLowerCase(),
         },
         res,
     });
@@ -802,6 +780,15 @@ const updateUser = (req, res) => {
                     res,
                     message: `No user found with id, ${userId}.`,
                     statusCode: 404,
+                });
+            }
+
+            // Before anything is saved, since the password change below starts at once
+            if (isRefusedUserName(userName, userSearchResults[0].userName)) {
+                return handleHttpError({
+                    res,
+                    message: translate(locale, 'errorMessages.user.userNameNotAllowed'),
+                    statusCode: 400,
                 });
             }
 
@@ -988,6 +975,8 @@ const updateUser = (req, res) => {
                 settingsPushStreakAlerts: req.body.settingsPushStreakAlerts,
                 // Leaderboard race alerts (rank lost / podium within reach). Mutes on `false` only.
                 settingsPushLeaderboardAlerts: req.body.settingsPushLeaderboardAlerts,
+                // Tagged in a post, reply or repost (`handlers/helpers/mentionNotifications.ts`). Mutes on `false` only.
+                settingsPushMentions: req.body.settingsPushMentions,
                 settingsLocale: req.body.settingsLocale,
                 settingsTimezone: rawTimezone,
                 settingsPreferredReminderTime: reminderTimeUpdates.settingsPreferredReminderTime,
@@ -1290,10 +1279,39 @@ const updateUserCoins = (req, res) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 };
 
-const blockUser = (req, res) => Store.users.findUser({ id: req.params.id })
-    .then((findResults) => {
-        const userId = req.headers['x-userid'];
+// The list lives on the caller's own row. The request body still carries the app's copy of it, which
+// is ignored: that copy can be out of date, and nothing in it is new to the server.
+const blockUser = (req, res) => {
+    const userId = req.headers['x-userid'];
 
+    return Store.users.findUser({ id: req.params.id }, ['id'])
+        .then((findResults) => {
+            if (!findResults.length) {
+                return handleHttpError({
+                    res,
+                    message: 'User not found',
+                    statusCode: 404,
+                });
+            }
+
+            // The id as stored: the filters compare text, and the one in the path may be in capitals.
+            const blockedUserId = findResults[0].id;
+            if (blockedUserId === userId) {
+                return handleHttpError({
+                    res,
+                    message: 'You cannot block yourself',
+                    statusCode: 400,
+                });
+            }
+
+            return Store.users.addBlockedUser(userId, blockedUserId)
+                .then((rows) => res.status(200).send({ blockedUsers: rows[0].blockedUsers }));
+        })
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+};
+
+const reportUser = (req, res) => Store.users.findUser({ id: req.params.id }, ['id'])
+    .then((findResults) => {
         if (!findResults.length) {
             return handleHttpError({
                 res,
@@ -1302,44 +1320,10 @@ const blockUser = (req, res) => Store.users.findUser({ id: req.params.id })
             });
         }
 
-        return Store.users
-            .updateUser({
-                // TODO: Should this included the existing blocked users? (verify this update works)
-                // remove duplicates using Set()
-                blockedUsers: [...new Set([...findResults[0].blockedUsers, ...(req.body.blockedUsers || []), req.params.id])],
-            }, {
-                id: userId,
-            }).then((response) => res.status(200).send({ blockedUsers: response[0].blockedUsers }));
-    }).catch((e) => handleHttpError({
-        res,
-        message: e.message,
-        statusCode: 400,
-    }));
-
-const reportUser = (req, res) => Store.users.findUser({ id: req.params.id })
-    .then((findResults) => {
-        const userId = req.headers['x-userid'];
-
-        if (!findResults.length) {
-            return handleHttpError({
-                res,
-                message: 'User not found',
-                statusCode: 404,
-            });
-        }
-
-        return Store.users
-            .updateUser({
-                // remove duplicates using Set()
-                wasReportedBy: [...new Set([...findResults[0].wasReportedBy, userId])],
-            }, {
-                id: req.params.id,
-            }).then(() => res.status(200).send());
-    }).catch((e) => handleHttpError({
-        res,
-        message: e.message,
-        statusCode: 400,
-    }));
+        return Store.users.addReporter(findResults[0].id, req.headers['x-userid'])
+            .then(() => res.status(200).send());
+    })
+    .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 
 // UPDATE PASSWORD
 const updateUserPassword = (req, res) => Store.users.findUser({ id: req.headers['x-userid'] })
@@ -1412,10 +1396,15 @@ const deleteUser = (req, res) => {
         });
     }
 
-    return Store.users.deleteUsers({ id: req.params.id })
-        .then(([deletedUser]) => {
+    return Store.users.deleteAccount(req.params.id)
+        .then(({ deletedUser, handedOverPacts, handedOverChallenges }) => {
             // Their other devices would otherwise go on receiving live messages (#3684)
             publishUserDeleted({ userId });
+
+            // Not awaited, and neither of them throws: the people who took these over are told later
+            const isFromTestAccount = isTestAccount(req.headers);
+            handedOverPacts.forEach((pact) => notifyPactHandedOver(pact, userId, isFromTestAccount));
+            handedOverChallenges.forEach((challenge) => notifyChallengeHandedOver(challenge, userId, isFromTestAccount));
 
             // Notifications live in this service, so they are deleted directly rather than
             // over the internal fan-out. Both are unscoped by brand — the identity row is

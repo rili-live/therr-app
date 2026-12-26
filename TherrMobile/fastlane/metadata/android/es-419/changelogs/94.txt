@@ -1,0 +1,6 @@
+Novedades:
+• Escribe @ en una publicación, respuesta o mensaje para etiquetar a alguien
+• ¿Te etiquetaron en una publicación, respuesta o en el chat del pacto? Ahora te llega una notificación
+• Toca un nombre etiquetado en el chat del pacto o en una nota para abrir su perfil
+• ¿Llegaste al límite gratuito? Aún puedes invitar a alguien a un hábito que ya sigues
+• Si una publicación, respuesta o foto no se envía, te avisamos y puedes reintentar

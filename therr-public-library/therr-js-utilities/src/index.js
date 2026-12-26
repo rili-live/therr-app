@@ -45,6 +45,7 @@ const utilities = [
     'is-valid-password',
     'is-valid-signup-age',
     'localization',
+    'mentions',
     'promiser',
     'sanitizers',
     'scroll-to',

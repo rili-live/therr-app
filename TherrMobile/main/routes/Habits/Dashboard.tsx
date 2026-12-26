@@ -424,6 +424,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     }
 
     componentDidMount = () => {
+        // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
+        this.isUnmounted = false;
         this.props.navigation.setOptions({
             title: this.translate('pages.habits.headerTitle'),
         });
@@ -618,7 +620,10 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     text2: this.translate('pages.habits.streakRepair.failed'),
                 });
             })
-            .finally(() => { if (!this.isUnmounted) { this.setState({ isRepairingStreak: false }); } });
+            .finally(() => {
+                // Not guarded: a frozen screen keeps its state, and the button would stay disabled
+                this.setState({ isRepairingStreak: false });
+            });
     };
 
     isLeaderboardEnabled = (): boolean => getConfig().featureFlags?.[FeatureFlags.ENABLE_ACHIEVEMENTS] === true;
@@ -1055,10 +1060,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.setState((prev) => ({ undoingCheckinIds: new Set(prev.undoingCheckinIds).add(checkin.id) }));
         replaceTodayCheckins?.((this.props.habits?.todayCheckins || []).filter((c: IHabitCheckin) => c.id !== checkin.id));
 
+        // Not guarded either, for the same reason as the streak repair
         const settle = () => {
-            if (this.isUnmounted) {
-                return;
-            }
             this.setState((prev) => {
                 const undoingCheckinIds = new Set(prev.undoingCheckinIds);
                 undoingCheckinIds.delete(checkin.id);
@@ -1483,21 +1486,25 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             return null;
         }
 
-        // To do is already ordered most pressing first, so its first habit is the one to name.
-        const closest = this.getHabitsRows('todo').find((row) => row.kind === 'habit' && !row.isAwaitingPartner && !row.isSettling);
+        // To do is already ordered most pressing first, so the first habit with a reason is the one to
+        // name. A more pressing one has none when its week can no longer be finished (#3797).
         let reasonText = '';
-        if (closest && closest.kind === 'habit') {
-            const { goal, userHabit } = closest.entry;
+        this.getHabitsRows('todo').some((row) => {
+            if (row.kind !== 'habit' || row.isAwaitingPartner || row.isSettling) {
+                return false;
+            }
+            const { goal, userHabit } = row.entry;
             const streak = this.getStreakForHabit(goal.id);
             const reason = getSlippingReason({
                 habitName: goal.name,
-                risk: closest.risk,
+                risk: row.risk,
                 streakCount: streak?.isActive ? Number(streak.currentStreak) || 0 : 0,
                 weekProgress: userHabit?.weekProgress,
                 isCheckinStreak: isCheckinStreakUnit(fromGoal(goal).kind),
             });
             reasonText = reason ? this.translate(reason.key, reason.params) : '';
-        }
+            return !!reasonText;
+        });
         const title = leftCount === 1
             ? this.translate('pages.habits.whatsLeft.titleOne')
             : this.translate('pages.habits.whatsLeft.title', { count: leftCount });
@@ -1701,6 +1708,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 this.handleRefresh();
             })
             .catch((error: any) => {
+                // Renewing a pact on an archived habit brings the habit back, which takes a
+                // slot: at the free-tier cap that answers 402, like an accept.
+                const paywallParams = getHabitCapPaywallParams(error, 'pact-renew');
+                if (paywallParams) {
+                    this.props.navigation.navigate('UpgradePaywall', paywallParams);
+                    return;
+                }
+
                 // The server re-checks renewability and 409s a stale CTA — most often
                 // because someone else already renewed this pact, leaving a live cycle
                 // on the habit. Its body is localized and names the actual reason, and

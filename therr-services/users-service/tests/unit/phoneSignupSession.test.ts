@@ -13,6 +13,7 @@ import TherrEventEmitter from '../../src/api/TherrEventEmitter';
 import * as userHelpers from '../../src/utilities/userHelpers';
 import * as authUserHelpers from '../../src/handlers/helpers/user';
 import * as inviteAcceptance from '../../src/handlers/helpers/inviteAcceptance';
+import * as usernameReferral from '../../src/handlers/helpers/usernameReferral';
 import * as recordFunnelMetricModule from '../../src/utilities/recordFunnelMetric';
 
 const PHONE = '+13175551234';
@@ -68,6 +69,42 @@ describe('createUser — session for a phone-first sign-up', () => {
         } else {
             process.env.JWT_SECRET = originalSecret;
         }
+    });
+
+    describe('the inviter\'s reward', () => {
+        let findInviter: sinon.SinonStub;
+        let reward: sinon.SinonStub;
+
+        beforeEach(() => {
+            findInviter = sinon.stub(usernameReferral, 'findReferralInviterId').resolves('inviter-1');
+            sinon.stub(usernameReferral, 'connectReferralInviter');
+            reward = sinon.stub(usernameReferral, 'rewardReferralInviter');
+        });
+
+        it('is paid once the account exists', async () => {
+            await register({ inviteCode: 'sam' });
+
+            expect(reward.callCount).to.equal(1);
+            expect(reward.args[0][1]).to.equal('inviter-1');
+        });
+
+        it('is not paid to someone who enters their own new username', async () => {
+            findInviter.resolves(NEW_USER.id);
+
+            await register({ inviteCode: 'new-username' });
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(reward.called).to.equal(false);
+        });
+
+        it('is not paid when the sign-up is refused', async () => {
+            (authUserHelpers.createUserHelper as sinon.SinonStub).rejects(new Error('invalid-password'));
+
+            await register({ inviteCode: 'sam' });
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(reward.called).to.equal(false);
+        });
     });
 
     it('answers with tokens for the new account and runs the first-login steps', async () => {

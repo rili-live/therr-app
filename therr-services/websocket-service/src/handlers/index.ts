@@ -1,5 +1,5 @@
 import { joinRoom, leaveRoom } from './rooms';
-import { login, logout } from './auth';
+import { login, logout, markAwayOnDisconnect } from './auth';
 import updateSession from './sessions';
 import { relayDirectMessageReaction, sendDirectMessage, sendForumMessage } from './messages';
 import updateNotification from './notifications';
@@ -10,6 +10,7 @@ export {
     // Auth
     login,
     logout,
+    markAwayOnDisconnect,
 
     // Sessions
     updateSession,

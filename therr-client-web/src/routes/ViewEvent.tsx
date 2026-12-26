@@ -402,7 +402,7 @@ export class ViewEventComponent extends React.Component<IViewEventProps, IViewEv
         const { content, map, user } = this.props;
         const { eventId, accessRestricted, isGroupPublic } = this.state;
         const event = map?.events[eventId];
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
 
         if (!event) {
             return this.renderSkeleton();

@@ -227,7 +227,8 @@ export const scanMultiHabitConsistency = async (
  * recipient. Authorization is intentionally cleared — the requester's JWT
  * does not authenticate the partner, and the achievement notification will
  * skip its push send because of the missing token. The DB row still
- * persists, which is the part that matters for tier progression.
+ * persists, which is the part that matters for tier progression. The
+ * requester's name is cleared too, so nothing announces the other user under it.
  */
 export const headersForOtherUser = (
     headers: InternalConfigHeaders,
@@ -235,6 +236,7 @@ export const headersForOtherUser = (
 ): InternalConfigHeaders => ({
     ...headers,
     'x-userid': otherUserId,
+    'x-username': '',
     authorization: undefined,
 });
 

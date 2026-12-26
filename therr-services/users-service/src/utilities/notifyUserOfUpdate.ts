@@ -29,6 +29,8 @@ const getPushNotificationType = (notificationType: Notifications.Types): PushNot
         pushNotificationType = PushNotifications.Types.newThoughtReplyReceived;
     } else if (notificationType === Notifications.Types.THOUGHT_REPOST) {
         pushNotificationType = PushNotifications.Types.newThoughtRepostReceived;
+    } else if (notificationType === Notifications.Types.THOUGHT_MENTION) {
+        pushNotificationType = PushNotifications.Types.newThoughtMention;
     } else if (notificationType === Notifications.Types.NEW_GROUP_MEMBERS) {
         pushNotificationType = PushNotifications.Types.newGroupMembers;
     } else if (notificationType === Notifications.Types.NEW_GROUP_INVITE) {

@@ -26,6 +26,7 @@ import {
     getUserPushDiagnostics,
     sendUserPushDiagnosticsTest,
 } from '../handlers/users';
+import getMentionSuggestions from '../handlers/mentionSuggestions';
 import { getInviteByToken } from '../handlers/userConnections';
 
 const router = express.Router();
@@ -41,6 +42,8 @@ router.get('/invites/:token', getInviteByToken);
 // See docs/PUSH_NOTIFICATIONS_DEBUGGING.md.
 router.get('/:id/push-diagnostics', getUserPushDiagnostics);
 router.post('/:id/push-diagnostics/send-test', sendUserPushDiagnosticsTest);
+// People to suggest after `@`. Has to stay above `/:id`.
+router.get('/mention-suggestions', getMentionSuggestions);
 router.get('/:id', getUser);
 router.get('/', getUsers);
 router.get('/by-phone/:phoneNumber', getUserByPhoneNumber);

@@ -8,7 +8,6 @@ import EditFormFooter from '../../components/EditFormFooter';
 import LottieView from 'lottie-react-native';
 import { Image } from '../../components/BaseImage';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import RNFB from 'react-native-blob-util';
 import { GOOGLE_APIS_ANDROID_KEY, GOOGLE_APIS_IOS_KEY } from 'react-native-dotenv';
 import { IUserState, IMapState, IContentState } from 'therr-react/types';
 import { ILocationState } from '../../types/redux/location';
@@ -51,7 +50,8 @@ import RoundTextInput from '../../components/Input/TextInput/Round';
 import HashtagsContainer from '../../components/UserContent/HashtagsContainer';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { addAddressParams, getImagePreviewPath } from '../../utilities/areaUtils';
-import { getUserContentUri, signImageUrl } from '../../utilities/content';
+import { getUserContentUri } from '../../utilities/content';
+import uploadImage from '../../utilities/uploadImage';
 import pickImage, { ImageSource } from '../../utilities/pickImage';
 import { SheetManager } from 'react-native-actions-sheet';
 import TherrIcon from '../../components/TherrIcon';
@@ -338,49 +338,21 @@ export class EditSpace extends React.PureComponent<IEditSpaceProps, IEditSpaceSt
             notificationMsg,
             isPublic,
         } = this.state.inputs;
-        const {
-            route,
-        } = this.props;
-        const {
-        } = route.params;
-        const imageDetails = selectedImage;
-        const filePathSplit = imageDetails?.path?.split('.');
-        const fileExtension = filePathSplit ? `${filePathSplit[filePathSplit.length - 1]}` : 'jpeg';
 
-        // TODO: This is too slow
-        return signImageUrl(isPublic, {
-            action: 'write',
-            filename: `${FilePaths.CONTENT}/${(notificationMsg || message.substring(0, 20)).replace(/[^a-zA-Z0-9]/g,'_')}.${fileExtension}`,
-        }).then((response) => {
-            const signedUrl = response?.data?.url && response?.data?.url[0];
-            createArgs.media = [{}];
-            createArgs.media[0].altText = notificationMsg;
-            createArgs.media[0].type = isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE;
-            createArgs.media[0].path = response?.data?.path;
+        return uploadImage(
+            isPublic,
+            `${FilePaths.CONTENT}/${(notificationMsg || message.substring(0, 20)).replace(/[^a-zA-Z0-9]/g, '_')}`,
+            selectedImage,
+        ).then(({ path }) => {
+            createArgs.media = [{
+                altText: notificationMsg,
+                type: isPublic ? Content.mediaTypes.USER_IMAGE_PUBLIC : Content.mediaTypes.USER_IMAGE_PRIVATE,
+                path,
+            }];
             // TODO: Replace media with medias after migrations
             createArgs.medias = createArgs.media;
 
-            const localFileCroppedPath = `${imageDetails?.path}`;
-
-            // Upload to Google Cloud
-            return RNFB.fetch(
-                'PUT',
-                signedUrl,
-                {
-                    'Content-Type': imageDetails.mime,
-                    'Content-Length': imageDetails.size.toString(),
-                    'Content-Disposition': 'inline',
-                },
-                RNFB.wrap(localFileCroppedPath),
-            ).then((uploadResp) => {
-                // RNFB always populates info() on a resolved upload; a missing info()
-                // is treated as a failure since we can't confirm the HTTP status.
-                const status = uploadResp!.info().status;
-                if (!status || status < 200 || status >= 300) {
-                    throw new Error(`Image upload failed with status ${status ?? 'unknown'}`);
-                }
-                return createArgs;
-            });
+            return createArgs;
         });
     };
 

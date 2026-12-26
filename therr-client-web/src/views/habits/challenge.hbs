@@ -159,7 +159,7 @@
                         {{#each standings}}
                             <li data-username="{{userName}}">
                                 <span class="rank">{{rank}}</span>
-                                <span class="who">{{displayName}} <small>@{{userName}}</small></span>
+                                <span class="who">{{displayName}}{{#if userName}} <small>@{{userName}}</small>{{/if}}</span>
                                 <span class="score">{{score}}</span>
                             </li>
                         {{/each}}
@@ -287,7 +287,9 @@
                     if (out.body.viewer.isMember) {
                         if (!out.body.hasEnded) { memberActions.hidden = false; }
                         document.getElementById('join-note').textContent = COPY.memberNote;
-                        var row = document.querySelector('[data-username="' + (storedUser.userName || '').replace(/"/g, '') + '"]');
+                        // Members without a username all carry an empty one, so it identifies nobody.
+                        var row = storedUser.userName
+                            && document.querySelector('[data-username="' + storedUser.userName.replace(/"/g, '') + '"]');
                         if (row) { row.className = 'me'; }
                     } else if (IS_JOINABLE) {
                         joinActions.hidden = false;

@@ -11,6 +11,7 @@ import findUsers from '../utilities/findUsers';
 import { isTextUnsafe } from '../utilities/contentSafety';
 import { ICreateAreaParams, IDeleteAreasParams } from './common/models';
 import { sanitizeNotificationMsg } from './common/utils';
+import whereSearchIsVisible from './common/whereSearchIsVisible';
 import { getRatings } from '../utilities/getReactions';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
@@ -219,26 +220,7 @@ export default class EventsStore {
                 isMatureContent: false, // content that has been blocked
             });
 
-        if ((conditions.filterBy && conditions.filterBy !== 'distance') && conditions.query != undefined) { // eslint-disable-line eqeqeq
-            const operator = conditions.filterOperator || '=';
-            const query = operator === 'ilike' ? `%${conditions.query}%` : conditions.query;
-
-            if (conditions.filterBy === 'fromUserIds') {
-                queryString = queryString.andWhere((builder) => {
-                    builder.whereIn('fromUserId', fromUserIds);
-                    if (includePublicResults) {
-                        builder.orWhere({ isPublic: true });
-                    }
-                });
-            } else {
-                queryString = queryString.andWhere((builder) => {
-                    builder.where(conditions.filterBy, operator, query);
-                    if (includePublicResults) {
-                        builder.orWhere({ isPublic: true });
-                    }
-                });
-            }
-        }
+        queryString = whereSearchIsVisible(queryString, conditions, fromUserIds, includePublicResults);
 
         // Sort by distance (nearest first) since geo coordinates are always required by ST_DWithin
         queryString = queryString
@@ -423,19 +405,29 @@ export default class EventsStore {
         });
     }
 
-    findGroupEvents(internalReqHeaders: InternalConfigHeaders, groupIds: string[], overrides = {
-        withMedia: false,
-        withUser: false,
-    }, limit = 100, offset = 0) {
+    /**
+     * Events posted in these groups: public ones for anyone, private ones for `readableGroupIds`
+     * (the groups the caller is in) and for their author. Never a draft.
+     */
+    findGroupEvents(internalReqHeaders: InternalConfigHeaders, groupIds: string[], overrides: {
+        withMedia?: boolean;
+        withUser?: boolean;
+        readableGroupIds?: string[];
+        userId?: string;
+    } = {}, limit = 100, offset = 0) {
         const now = new Date();
         const query = knexBuilder
             .from(EVENTS_TABLE_NAME)
             .limit(limit)
             .offset(offset)
             .whereIn('groupId', groupIds)
-            // .where({
-            //     isPublic: true,
-            // })
+            .where({ isDraft: false })
+            .andWhere((builder) => {
+                builder.where({ isPublic: true }).orWhereIn('groupId', overrides.readableGroupIds || []);
+                if (overrides.userId) {
+                    builder.orWhere({ fromUserId: overrides.userId });
+                }
+            })
             .where('scheduleStartAt', '>', new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000))
             .orderBy('scheduleStartAt', 'desc');
 
@@ -485,6 +477,7 @@ export default class EventsStore {
             .whereIn('spaceId', spaceIds)
             .where({
                 isPublic: true,
+                isDraft: false,
             })
             .where('scheduleStartAt', '>', new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000));
 

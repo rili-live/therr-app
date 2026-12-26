@@ -404,6 +404,18 @@ describe('UsersStore', () => {
             expect(mockStore.write.query.args[0][0].includes(`"settingsPushLeaderboardAlerts" = false`)).to.be.equal(true);
         });
 
+        it('writes an explicit false for the mentions preference', () => {
+            const mockStore = {
+                write: {
+                    query: sinon.stub().callsFake(() => Promise.resolve({})),
+                },
+            };
+            const store = new UsersStore(mockStore);
+            store.updateUser({ settingsPushMentions: false }, { id: 5 });
+
+            expect(mockStore.write.query.args[0][0].includes('"settingsPushMentions" = false')).to.be.equal(true);
+        });
+
         it('omits the habits push preferences when they are not submitted', () => {
             const mockStore = {
                 write: {
@@ -591,6 +603,60 @@ describe('UsersStore', () => {
             });
 
             expect(delUser).to.throw('User ID or email is required to call deleteUser');
+        });
+    });
+
+    // What the handover keeps is covered on a real schema in deleteAccountSharedHabits.integration.test.ts.
+    describe('deleteAccount', () => {
+        const mockClient = (failOn?: RegExp, code = 'XX000', failures = Infinity) => {
+            let failed = 0;
+            return {
+                query: sinon.stub().callsFake((sql: string) => {
+                    if (failOn?.test(sql) && failed < failures) {
+                        failed += 1;
+                        return Promise.reject(Object.assign(new Error('query failed'), { code }));
+                    }
+                    return Promise.resolve({ rows: [{ id: 'user-1' }] });
+                }),
+                release: sinon.stub(),
+            };
+        };
+        const storeWith = (client: any) => new UsersStore({ write: { connect: () => Promise.resolve(client) } } as any);
+
+        it('hands over shared habits before deleting the user, in one transaction', async () => {
+            const client = mockClient();
+
+            const deleted = await storeWith(client).deleteAccount('user-1');
+
+            const statements = client.query.args.map(([sql]) => sql.trim());
+            expect(deleted.deletedUser).to.deep.equal({ id: 'user-1' });
+            expect(statements[0]).to.equal('BEGIN');
+            expect(statements[statements.length - 2]).to.match(/^delete from "main"."users" where "id" = 'user-1'/);
+            expect(statements[statements.length - 1]).to.equal('COMMIT');
+            expect(client.release.calledOnce).to.equal(true);
+        });
+
+        it('deletes nothing when the handover fails', async () => {
+            const client = mockClient(/UPDATE habits\.habit_goals/);
+
+            const error = await storeWith(client).deleteAccount('user-1').catch((err) => err);
+
+            const statements = client.query.args.map(([sql]) => sql.trim());
+            expect(error.message).to.equal('query failed');
+            expect(statements.some((sql) => sql.startsWith('delete from'))).to.equal(false);
+            expect(statements[statements.length - 1]).to.equal('ROLLBACK');
+            expect(client.release.calledOnce).to.equal(true);
+        });
+
+        it('tries once more after a deadlock', async () => {
+            const once = mockClient(/UPDATE habits\.habit_goals/, '40P01', 1);
+            expect((await storeWith(once).deleteAccount('user-1')).deletedUser).to.deep.equal({ id: 'user-1' });
+            expect(once.release.calledTwice).to.equal(true);
+
+            const always = mockClient(/UPDATE habits\.habit_goals/, '40P01');
+            const error = await storeWith(always).deleteAccount('user-1').catch((err) => err);
+            expect(error.code).to.equal('40P01');
+            expect(always.release.calledTwice).to.equal(true);
         });
     });
 
