@@ -925,6 +925,47 @@ export default class UsersStore {
     }
 
     /**
+     * Adds one user id to a list column of `userId`'s row, and returns the new list.
+     *
+     * One statement, so two additions sent at the same time both stay. The type check covers rows
+     * whose column is NULL or JSON null.
+     */
+    private addToUserIdList(column: 'blockedUsers' | 'wasReportedBy', userId: string, addedUserId: string) {
+        if (!userId || !addedUserId) {
+            throw new Error(`Adding to ${column} requires both user ids`);
+        }
+
+        const entry = JSON.stringify([addedUserId]);
+        const queryString = knexBuilder.update({
+            [column]: knexBuilder.raw(
+                `CASE
+                    WHEN jsonb_typeof(??) IS DISTINCT FROM 'array' THEN ?::jsonb
+                    WHEN ?? @> ?::jsonb THEN ??
+                    ELSE ?? || ?::jsonb
+                END`,
+                [column, entry, column, entry, column, column, entry],
+            ),
+            updatedAt: new Date().toISOString(),
+        })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning([column])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /** Adds one person to `userId`'s own block list. */
+    addBlockedUser(userId: string, blockedUserId: string): Promise<{ blockedUsers: string[] }[]> {
+        return this.addToUserIdList('blockedUsers', userId, blockedUserId);
+    }
+
+    /** Records on `reportedUserId`'s row that `reporterId` reported them. */
+    addReporter(reportedUserId: string, reporterId: string): Promise<{ wasReportedBy: string[] }[]> {
+        return this.addToUserIdList('wasReportedBy', reportedUserId, reporterId);
+    }
+
+    /**
      * Sets a new password hash and ends every other session, in one statement.
      *
      * Bumping "tokenVersion" is what revokes the sessions (see `getTokenVersion` in
