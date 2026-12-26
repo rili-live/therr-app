@@ -59,9 +59,20 @@ describe('Username rules', () => {
             expect(isRefusedUserName('.')).to.equal(true);
         });
 
-        it('refuses exactly the names a tag cannot reach, among letters, digits, underscores and periods', () => {
-            ['sam', 'sam.smith', 'a.b.c', '_sam_', '.sam', 'sam.', 'a..b', '..', 'sam._.b'].forEach((name) => {
-                const canBeTagged = getMentionedUserNames(`@${name}`)[0] === name;
+        it('refuses a new name with a character a tag cannot hold', () => {
+            expect(isRefusedUserName('sam-smith')).to.equal(true);
+            expect(isRefusedUserName('sam smith')).to.equal(true);
+            expect(isRefusedUserName('josé')).to.equal(true);
+            expect(isRefusedUserName('sam-smith', 'sam')).to.equal(true);
+            expect(isRefusedUserName('   ')).to.equal(true);
+        });
+
+        it('refuses exactly the names a tag cannot reach', () => {
+            [
+                'sam', 'sam.smith', 'a.b.c', '_sam_', '.sam', 'sam.', 'a..b', '..', 'sam._.b',
+                'sam-smith', 'sam smith', 'josé', 'sam@home', '-sam', 'sam\n',
+            ].forEach((name) => {
+                const canBeTagged = getMentionedUserNames(`@${name}`)[0] === name.trim();
 
                 expect(isRefusedUserName(name), name).to.equal(!canBeTagged);
             });
@@ -79,6 +90,8 @@ describe('Username rules', () => {
             expect(isRefusedUserName('Sam.', 'sam.')).to.equal(false);
             expect(isRefusedUserName('.sam', '.sam')).to.equal(false);
             expect(isRefusedUserName('a..b', 'a..b')).to.equal(false);
+            expect(isRefusedUserName('Sam-Smith', 'sam-smith')).to.equal(false);
+            expect(isRefusedUserName('sam smith', 'sam smith ')).to.equal(false);
         });
     });
 
@@ -96,7 +109,7 @@ describe('Username rules', () => {
             const { res, update } = await save({ userName: 'sam.', settingsBio: 'hi' }, 'sam');
 
             expect(res.statusCode).to.equal(400);
-            expect(res.body.message).to.equal("A username can't start or end with a period, or have two in a row");
+            expect(res.body.message).to.match(/^A username can only have letters/);
             expect(update.called).to.equal(false);
         });
 
@@ -116,6 +129,20 @@ describe('Username rules', () => {
 
         it('still saves the profile of someone whose name has two periods in a row', async () => {
             const { res, update } = await save({ userName: 'sam..smith', settingsBio: 'hi' }, 'sam..smith');
+
+            expect(res.statusCode).to.equal(202);
+            expect(update.calledOnce).to.equal(true);
+        });
+
+        it('answers 400 and saves nothing when a new name has a hyphen', async () => {
+            const { res, update } = await save({ userName: 'sam-smith' }, 'sam');
+
+            expect(res.statusCode).to.equal(400);
+            expect(update.called).to.equal(false);
+        });
+
+        it('still saves the profile of someone whose name has a hyphen', async () => {
+            const { res, update } = await save({ userName: 'sam-smith', settingsBio: 'hi' }, 'sam-smith');
 
             expect(res.statusCode).to.equal(202);
             expect(update.calledOnce).to.equal(true);
