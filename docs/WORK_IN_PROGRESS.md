@@ -213,6 +213,11 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-25) After users-service deploys, with a test account in Friends with Habits: archive a habit whose pact has ended, then tap Renew on that pact. With a free slot, the habit is back on the dashboard. At the free limit, no pact is created: installed builds show a message about the limit, and builds with #3743 open the upgrade screen.
 - [ ] (2026-12-25, #3743) **On a device or simulator, before approving a mobile release that carries this (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With a free account that tracks 3 habits and has a pact on a fourth, archived habit: (a) once the pact has ended, tap Renew on the dashboard, on the pact and on the push: each opens the upgrade screen, and closing it leaves you on the dashboard or the pact; (b) tap Start New Cycle on the "pact ends soon" push: after closing the upgrade screen, the pact shows Renew next to Abandon Pact, and it works after archiving another habit; (c) tap Accept on the push of an invite to a new habit: the upgrade screen, then the pact with Accept still there. Repeat (b) with the app closed.
 
+## Missed days a pact covered, and changed targets (added 2026-12-26, #3803, #3802)
+
+- [ ] (2026-12-26, #3803) After users-service deploys, with a pact of three on a daily habit: let one member with a running streak and no freezes left skip a day on which the other two check in. The day after, that member's habit card still shows the streak, and checking in continues it.
+- [ ] (2026-12-26, #3802) In the same deploy: in the morning, US time (the change is stamped with the UTC date), change a pact habit to daily and don't check in that day. The next morning the partner gets no "missed a day" push. Skip the next day too, and the partner gets one.
+
 ## First week of a weekly habit (added 2026-12-25)
 
 - [ ] (2026-12-25) **Deploy users-service before Monday 2027-01-04.** January 1 is a Friday, so everyone who starts a "5x per week" habit that day has a three-day first week. Until the deploy, their check-in on January 4 spends a freeze or resets the streak even if they did all three days. To check: start a 5x per week habit late in a week, check in every day left, then check in on Monday. The streak goes on and no freeze is used.

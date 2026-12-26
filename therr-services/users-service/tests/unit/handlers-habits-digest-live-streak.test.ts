@@ -46,6 +46,7 @@ const run = async (habits: any[], pauses: any[] = []) => {
     sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
     sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: GOAL, frequencyType: 'daily' }] as any);
     sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses as any);
+    sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
 
     await runDailyHabitsDigest(
         { headers: { 'x-brand-variation': 'habits', 'x-localecode': 'en-us' } } as any,

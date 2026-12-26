@@ -146,7 +146,7 @@ describe('Days on which a streak can\'t be lost (#3799)', () => {
             expect(await read(new Error('db down'))).to.include({ liveStreak: 8, risk: 'critical' });
         });
 
-        it('never calls the streak broken over last week, whose pact-covered days are not in this read', async () => {
+        it('gives last week the benefit of the doubt until a later week is missed', async () => {
             // One check-in of their own against five: a pact may have covered the rest.
             expect(await read([], 5)).to.include({ liveStreak: 8, isBroken: false, risk: 'critical' });
         });
