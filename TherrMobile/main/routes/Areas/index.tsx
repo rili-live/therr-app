@@ -14,7 +14,6 @@ import {
     IUserState,
 } from 'therr-react/types';
 import { TabBar, TabView } from 'react-native-tab-view';
-import { UsersService } from 'therr-react/services';
 import { IUIState } from '../../types/redux/ui';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildAreaStyles } from '../../styles/user-content/areas';
@@ -25,6 +24,7 @@ import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMe
 import { buildStyles as buildFormStyles } from '../../styles/forms';
 import translator from '../../utilities/translator';
 import { hasBypassedInterestsRedirect } from '../../utilities/interestsRedirectGuard';
+import { loadUserInterests } from '../../utilities/loadInterests';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import { SheetManager } from 'react-native-actions-sheet';
@@ -249,14 +249,17 @@ class Areas extends React.PureComponent<IAreasProps, IAreasState> {
         });
 
         if (isUserAuthenticated(user) && !hasBypassedInterestsRedirect()) {
-            UsersService.getUserInterests().then((response) => {
-                if (!response?.data?.length && !hasBypassedInterestsRedirect()) {
+            loadUserInterests().then((userInterests) => {
+                if (!userInterests.length && !hasBypassedInterestsRedirect()) {
                     updateTour({
                         isTouring: false,
                         isNavigationTouring: false,
                     }, user?.details.id);
                     navigation.navigate('ManagePreferences');
                 }
+            }).catch((err) => {
+                // Not knowing is no reason to ask for them again
+                console.log(err);
             });
         }
 

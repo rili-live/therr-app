@@ -2,7 +2,12 @@ import 'react-native';
 import React from 'react';
 import { Provider } from 'react-redux';
 import Toast from 'react-native-toast-message';
+import { UsersService } from 'therr-react/services';
 import { CreateProfile } from '../../main/routes/CreateProfile/index';
+import CreateProfileInterests from '../../main/components/0_First_Time_UI/onboarding-stages/CreateProfileInterests';
+import CreateProfilePicture from '../../main/components/0_First_Time_UI/onboarding-stages/CreateProfilePicture';
+import InterestsLoadError from '../../main/components/0_First_Time_UI/onboarding-stages/InterestsLoadError';
+import { hasBypassedInterestsRedirect, resetInterestsRedirectBypass } from '../../main/utilities/interestsRedirectGuard';
 
 // Note: test renderer must be required after react-native.
 import renderer, { act } from 'react-test-renderer';
@@ -72,6 +77,12 @@ jest.mock('therr-react/services', () => ({
         verifyPhone: jest.fn().mockResolvedValue({}),
         validateCode: jest.fn().mockResolvedValue({}),
     },
+}));
+
+const mockUploadImage = jest.fn();
+jest.mock('../../main/utilities/uploadImage', () => ({
+    __esModule: true,
+    default: (...args: any[]) => mockUploadImage(...args),
 }));
 
 jest.mock('../../main/utilities/content', () => ({
@@ -328,6 +339,101 @@ describe('CreateProfile (onboarding flow)', () => {
 
             expect(props.navigation.goBack).toHaveBeenCalled();
             expect(props.navigation.navigate).not.toHaveBeenCalledWith('Map');
+        });
+    });
+
+    describe('Interests that do not load', () => {
+        const getInterests = UsersService.getInterests as jest.Mock<any>;
+        const interests = {
+            'categories.music': [{ id: 'i1', categoryKey: 'categories.music', emoji: '🎸', displayNameKey: 'interests.rock' }],
+        };
+        const renderInterestsStage = async () => {
+            const result = renderCreateProfile(buildProps({ route: { params: { stage: 'interests' } } }));
+            await act(async () => {});
+            return result;
+        };
+
+        beforeEach(() => resetInterestsRedirectBypass());
+
+        it.each([
+            // What the interceptor makes of a GET without a connection
+            ['no connection', () => getInterests.mockResolvedValueOnce({ data: {}, isOfflineFallback: true })],
+            ['a server error', () => getInterests.mockRejectedValueOnce({ statusCode: 500 })],
+            ['an empty list', () => getInterests.mockResolvedValueOnce({ data: {} })],
+        ])('offers Retry after %s, and shows the list once it loads', async (_, failOnce) => {
+            failOnce();
+            const { component } = await renderInterestsStage();
+            expect(component.root.findAllByType(CreateProfileInterests)).toHaveLength(0);
+
+            getInterests.mockResolvedValueOnce({ data: interests });
+            await act(async () => { component.root.findByType(InterestsLoadError).props.onRetry(); });
+
+            expect(component.root.findAllByType(InterestsLoadError)).toHaveLength(0);
+            expect(component.root.findByType(CreateProfileInterests).props).toMatchObject({
+                availableInterests: interests,
+                isLoading: false,
+            });
+        });
+
+        it('offers a way past the step, which is not asked again right away', async () => {
+            getInterests.mockResolvedValueOnce({ data: {}, isOfflineFallback: true });
+            const { ref, component } = await renderInterestsStage();
+
+            await act(async () => { component.root.findByType(InterestsLoadError).props.onSkip(); });
+
+            expect(ref.current!.state.stage).toBe('picture');
+            expect(hasBypassedInterestsRedirect()).toBe(true);
+            expect(mockMarkInterestsSelected).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Profile picture', () => {
+        const pickPicture = async (updateUser: any) => {
+            mockUploadImage.mockImplementation(() => Promise.resolve({ path: 'stored/picture.jpg' }));
+            const { ref, component } = renderCreateProfile(buildProps({ route: { params: { stage: 'picture' } }, updateUser }));
+            await act(async () => {
+                (component.root.findByType(CreateProfilePicture).instance as any).onDoneCropping({ path: 'local/picture.jpg' });
+            });
+            return ref;
+        };
+
+        it('says so, and drops the preview, when the uploaded picture could not be saved', async () => {
+            const updateUser = jest.fn(() => Promise.reject(new Error('timeout of 25000ms exceeded')));
+            const ref = await pickPicture(updateUser);
+
+            expect(updateUser).toHaveBeenCalledTimes(1);
+            expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: 'Photo Not Saved' }));
+            expect(ref.current!.state.croppedImageDetails).toEqual({});
+        });
+
+        it('gives the reason when the server refuses the picture', async () => {
+            await pickPicture(jest.fn(() => Promise.reject({ statusCode: 400, message: 'Restricted Media' })));
+
+            expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({ text1: 'Photo Not Saved', text2: 'Restricted Media' }));
+        });
+
+        it('keeps a second picture when the first one fails late', async () => {
+            let failFirst: any;
+            const updateUser = jest.fn()
+                .mockImplementationOnce(() => new Promise((_, reject) => { failFirst = reject; }))
+                .mockImplementation(() => Promise.resolve({}));
+            mockUploadImage.mockImplementation(() => Promise.resolve({ path: 'stored/picture.jpg' }));
+            const { ref, component } = renderCreateProfile(buildProps({ route: { params: { stage: 'picture' } }, updateUser }));
+            const step = component.root.findByType(CreateProfilePicture).instance as any;
+
+            await act(async () => { step.onDoneCropping({ path: 'local/first.jpg' }); });
+            await act(async () => { step.onDoneCropping({ path: 'local/second.jpg' }); });
+            await act(async () => { failFirst(new Error('timeout of 25000ms exceeded')); });
+
+            expect(Toast.show).not.toHaveBeenCalled();
+            expect(ref.current!.state.croppedImageDetails).toEqual({ path: 'local/second.jpg' });
+        });
+
+        it('keeps the preview, without an error, when it was saved', async () => {
+            const ref = await pickPicture(jest.fn(() => Promise.resolve({})));
+
+            expect(Toast.show).not.toHaveBeenCalled();
+            expect(ref.current!.state.croppedImageDetails).toEqual({ path: 'local/picture.jpg' });
         });
     });
 
