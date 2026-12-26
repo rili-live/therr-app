@@ -24,19 +24,21 @@ jest.mock('@react-native-firebase/analytics', () => ({
 
 const mockGetByToken = jest.fn<(...args: any[]) => Promise<any>>();
 const mockJoin = jest.fn<(...args: any[]) => Promise<any>>();
+const mockLeave = jest.fn<(...args: any[]) => Promise<any>>(() => Promise.resolve({}));
+const mockCancel = jest.fn<(...args: any[]) => Promise<any>>(() => Promise.resolve({}));
 jest.mock('therr-react/services', () => ({
     HabitsChallengesService: {
         getByToken: (...args: any[]) => mockGetByToken(...args),
         join: (...args: any[]) => mockJoin(...args),
-        leave: jest.fn(() => Promise.resolve({})),
-        cancel: jest.fn(() => Promise.resolve({})),
+        leave: (...args: any[]) => mockLeave(...args),
+        cancel: (...args: any[]) => mockCancel(...args),
     },
 }));
 
-// Reads the theme from redux; this screen's leave/end confirmation is not under test here.
+// Reads the theme from redux. The stub keeps the props, so a test can read the question and confirm it.
 jest.mock('../../main/components/Modals/ConfirmModal', () => ({
     __esModule: true,
-    default: () => null,
+    default: function MockConfirmModal() { return null; },
 }));
 
 jest.mock('../../main/utilities/habitCapPaywall', () => ({
@@ -164,6 +166,30 @@ describe('ChallengeDetail', () => {
             findPressableByLabel(component.root, 'Check in on this habit').props.onPress();
         });
         expect(navigation.navigate).toHaveBeenCalledWith('HabitDetail', { habitGoalId: 'g1' });
+    });
+
+    it('gives a host the challenge passed to both, and each button does its own thing', async () => {
+        const viewer = { isMember: true, isCreator: true, canLeave: true, rank: 1 };
+        mockGetByToken.mockResolvedValue({ data: challenge({ viewer }) });
+        const pressAndConfirm = async (label: string) => {
+            const { component } = await renderScreen();
+            const getModal = () => component.root.findAll((node) => typeof node.props?.onConfirm === 'function')[0];
+            await act(async () => { findPressableByLabel(component.root, label).props.onPress(); });
+            const question = getModal().props.text;
+            await act(async () => {
+                getModal().props.onConfirm();
+                await flushPromises();
+            });
+            return question;
+        };
+
+        expect(await pressAndConfirm('Leave challenge')).toContain('Leave this challenge?');
+        expect(mockLeave).toHaveBeenCalledWith('c1');
+        expect(mockCancel).not.toHaveBeenCalled();
+
+        expect(await pressAndConfirm('End challenge')).toContain('for everyone');
+        expect(mockCancel).toHaveBeenCalledWith('c1');
+        expect(mockLeave).toHaveBeenCalledTimes(1);
     });
 
     it('opens the share sheet once for a challenge just created', async () => {
