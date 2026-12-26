@@ -111,9 +111,15 @@ describe('Integration Tests - tagged users (#3760)', () => {
         const thread = await Store.thoughts.getThread(BrandVariations.HABITS, nestedId);
 
         expect(thread).to.deep.equal([
-            { id: nestedId, fromUserId: authorId, isPublic: false, isMatureContent: false },
-            { id: replyId, fromUserId: authorId, isPublic: false, isMatureContent: false },
-            { id: rootId, fromUserId: authorId, isPublic: true, isMatureContent: false },
+            {
+                id: nestedId, fromUserId: authorId, isPublic: false, isMatureContent: false,
+            },
+            {
+                id: replyId, fromUserId: authorId, isPublic: false, isMatureContent: false,
+            },
+            {
+                id: rootId, fromUserId: authorId, isPublic: true, isMatureContent: false,
+            },
         ]);
     });
 
