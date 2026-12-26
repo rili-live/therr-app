@@ -54,7 +54,7 @@ const ForumMessage = ({
                         style={[themeChat.styles.messageText, themeChat.styles.messageTextOwn]}
                         text={item.text}
                         linkStyle={[theme.styles.link, themeChat.styles.messageTextOwn]}
-                        onMentionPress={(username) => handleMentionPress(username, goToUser)}
+                        onMentionPress={(username) => handleMentionPress(username, goToUser, translate)}
                         selectable
                     />
                     {!!timeDisplay && <Text style={[themeChat.styles.messageTime, themeChat.styles.messageTimeOwn]}>{timeDisplay}</Text>}
@@ -91,7 +91,7 @@ const ForumMessage = ({
                     style={themeChat.styles.messageText}
                     text={item.text}
                     linkStyle={theme.styles.link}
-                    onMentionPress={(username) => handleMentionPress(username, goToUser)}
+                    onMentionPress={(username) => handleMentionPress(username, goToUser, translate)}
                     selectable
                 />
                 {!!timeDisplay && <Text style={themeChat.styles.messageTime}>{timeDisplay}</Text>}

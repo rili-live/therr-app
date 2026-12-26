@@ -38,6 +38,7 @@
         "edit": "Editar"
     },
     "alertTitles": {
+        "mentionedUserNotFound": "Usuario no encontrado",
         "joinGroupFailed": "No se pudo unir al grupo",
         "connectRequestFailed": "Solicitud no enviada",
         "activityCreated": "Actividad creada",
@@ -94,6 +95,7 @@
         "ssoEmailNotVerified": "Correo sin verificar"
     },
     "alertMessages": {
+        "mentionedUserNotFound": "No hay nadie con el nombre de usuario @{userName}.",
         "tooManyGroupJoins": "Te uniste a muchos grupos en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "tooManyConnectRequests": "Has enviado muchas solicitudes de amistad en poco tiempo. Espera una hora e inténtalo de nuevo.",
         "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",

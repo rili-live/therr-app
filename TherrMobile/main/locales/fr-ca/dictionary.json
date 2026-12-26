@@ -38,6 +38,7 @@
         "edit": "Modifier"
     },
     "alertTitles": {
+        "mentionedUserNotFound": "Utilisateur introuvable",
         "joinGroupFailed": "Impossible de rejoindre le groupe",
         "connectRequestFailed": "Demande non envoyée",
         "activityCreated": "Activité créée",
@@ -94,6 +95,7 @@
         "ssoEmailNotVerified": "Courriel non vérifié"
     },
     "alertMessages": {
+        "mentionedUserNotFound": "Personne n'a le nom d'utilisateur @{userName}.",
         "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",
         "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
         "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
