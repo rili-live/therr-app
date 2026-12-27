@@ -56,6 +56,9 @@ Socket events follow Redux action pattern:
 - `redisSessions.ts` - stores user socket sessions
 - Tracks which users are online
 - Used for presence features
+- One session per person, on the socket that registered last. It expires after 30 minutes; the socket
+  does not. To find all of a person's open sockets, use their room (`utilities/userRoom.ts`), which
+  every verified socket joins. When listing `socket.rooms`, use `getForumRoomKeys`, which leaves it out.
 
 ### Authentication Flow
 1. Client connects with JWT in handshake
