@@ -27,6 +27,8 @@ const buildSocket = () => ({
     id: 'socket-1',
     handshake: { headers: { host: '10.0.0.1:7743' }, query: { token: 'jwt' } },
     emit: sinon.spy(),
+    leave: sinon.spy(),
+    nsp: { in: () => ({ fetchSockets: async () => [] as any[] }) },
 }) as any;
 
 const internalConfig = { headers: {} } as any;
@@ -123,22 +125,37 @@ describe('Socket session identity', () => {
         expect(notify.args[0][3]).to.equal(SocketServerActionTypes.ACTIVE_CONNECTION_LOGGED_OUT);
     });
 
-    describe('logout and the device the session is on (#3812)', () => {
-        const otherToken = { id: 'caller-id', jti: 'jti-2' };
-        let isRevoked: sinon.SinonStub;
+    describe('logout and the person\'s other devices (#3812, #3824)', () => {
+        let findRevoked: sinon.SinonStub;
+        let update: sinon.SinonStub;
 
-        beforeEach(() => {
-            isRevoked = sinon.stub(tokenRevocation, 'isRevoked').resolves(false);
+        const otherSocket = (id: string, { issued = 1, brandVariation = 'therr' } = {}) => ({
+            id,
+            data: { decodedToken: { id: 'caller-id', jti: `jti-of-${id}` } },
+            handshake: { issued, headers: { host: '10.0.0.2:7743' }, query: { token: `id-token-of-${id}`, brandVariation } },
         });
 
-        const sendLogout = async (otherSockets: any[] = [{ data: { decodedToken: otherToken } }]) => {
+        beforeEach(() => {
+            findRevoked = sinon.stub(tokenRevocation, 'findRevoked').callsFake(async (tokens) => tokens.map(() => false));
+            update = sinon.stub(redisSessions, 'update').callsFake(async ({ socketId, data }) => {
+                getUserById.resolves({ user: data, socketId });
+            });
+        });
+
+        const sendLogout = async (otherSockets: any[]) => {
             const remove = sinon.stub(redisSessions, 'remove').resolves([]);
             const socket = buildSocket();
             const inRoom = sinon.stub();
-            inRoom.withArgs('socket-2').returns({ fetchSockets: async () => otherSockets });
+            // The person's room holds this socket too, when the lookup runs before it has left
+            const ownSocket = { ...otherSocket(socket.id), data: { decodedToken: token } };
+            inRoom.withArgs('USER:caller-id').returns({ fetchSockets: async () => [ownSocket, ...otherSockets] });
             socket.nsp = { in: inRoom };
 
-            logout(internalConfig, { socket, data: { id: 'caller-id', idToken: idTokenIssuedAt(CONNECTION_IAT) } as any }, token);
+            logout(internalConfig, {
+                socket,
+                data: { id: 'caller-id', idToken: idTokenIssuedAt(CONNECTION_IAT) } as any,
+            }, token);
+            expect(socket.leave.calledOnceWithExactly('USER:caller-id')).to.equal(true);
             await flush();
             await flush();
             await flush();
@@ -150,13 +167,57 @@ describe('Socket session identity', () => {
         it('announces nothing when the session is on another device, and still closes this one', async () => {
             getUserById.resolves({ user: { id: 'caller-id' }, socketId: 'socket-2' });
 
-            const { remove, types } = await sendLogout();
+            const { remove, types } = await sendLogout([otherSocket('socket-2'), otherSocket('socket-3', { issued: 9 })]);
 
             expect(getUserById.calledOnceWithExactly('caller-id')).to.equal(true);
             expect(notify.called).to.equal(false);
+            expect(update.called).to.equal(false);
             expect(remove.calledOnceWithExactly('socket-1')).to.equal(true);
             expect(types).to.include(SocketServerActionTypes.SESSION_CLOSED);
             expect(types).to.include(SocketServerActionTypes.USER_LOGOUT_SUCCESS);
+        });
+
+        it('gives the session to the other device when it has expired, and announces nothing', async () => {
+            getUserById.resolves(null);
+
+            const { remove } = await sendLogout([otherSocket('socket-2')]);
+
+            expect(notify.called).to.equal(false);
+            expect(update.calledOnce).to.equal(true);
+            const { ttl, socketId, data } = update.args[0][0];
+            expect(ttl).to.equal(1800);
+            expect(socketId).to.equal('socket-2');
+            expect(data).to.include({
+                id: 'caller-id', userName: 'caller', socketId: 'socket-2', previousSocketId: null, idToken: 'id-token-of-socket-2', status: 'active',
+            });
+            expect(update.calledBefore(remove)).to.equal(true);
+        });
+
+        it('moves the session from this device to the one that connected last', async () => {
+            await sendLogout([otherSocket('socket-2', { issued: 5 }), otherSocket('socket-3', { issued: 9 }), otherSocket('socket-4', { issued: 7 })]);
+
+            expect(notify.called).to.equal(false);
+            expect(update.args[0][0].socketId).to.equal('socket-3');
+            expect(update.args[0][0].data.previousSocketId).to.equal('socket-1');
+        });
+
+        it('leaves the session with a device that registers during the logout', async () => {
+            getUserById.onFirstCall().resolves({ user: { id: 'caller-id' }, socketId: 'socket-1' });
+            getUserById.resolves({ user: { id: 'caller-id' }, socketId: 'socket-3' });
+
+            const { remove } = await sendLogout([otherSocket('socket-2', { issued: 9 }), otherSocket('socket-3')]);
+
+            expect(update.called).to.equal(false);
+            expect(notify.called).to.equal(false);
+            expect(remove.calledOnceWithExactly('socket-1')).to.equal(true);
+        });
+
+        it('prefers a device on the same app, and keeps the names of the session', async () => {
+            getUserById.resolves({ user: { id: 'caller-id', firstName: 'Cal', lastName: 'Ler' }, socketId: 'socket-1' });
+
+            await sendLogout([otherSocket('socket-2', { issued: 9, brandVariation: 'habits' }), otherSocket('socket-3', { issued: 5 })]);
+
+            expect(update.args[0][0].data).to.include({ socketId: 'socket-3', firstName: 'Cal', lastName: 'Ler' });
         });
 
         it('announces the logout and removes the other session when that device has disconnected', async () => {
@@ -165,31 +226,43 @@ describe('Socket session identity', () => {
             const { remove } = await sendLogout([]);
 
             expect(notify.calledOnce).to.equal(true);
+            expect(update.called).to.equal(false);
             expect(remove.args).to.deep.equal([['socket-1'], ['socket-2']]);
         });
 
         it('announces the logout and removes the other session after "log out of all devices"', async () => {
             getUserById.resolves({ user: { id: 'caller-id' }, socketId: 'socket-2' });
-            isRevoked.withArgs(otherToken).resolves(true);
+            findRevoked.callsFake(async (tokens) => tokens.map(() => true));
 
-            const { remove } = await sendLogout();
+            const { remove } = await sendLogout([otherSocket('socket-2')]);
 
             expect(notify.calledOnce).to.equal(true);
             expect(remove.args).to.deep.equal([['socket-1'], ['socket-2']]);
         });
 
-        it('announces the logout when the session has expired', async () => {
-            getUserById.resolves(null);
+        [
+            ['the same login, as another tab or a dropped connection', { id: 'caller-id', jti: 'jti-1' }],
+            ['no valid token any more', undefined],
+        ].forEach(([description, decodedToken]) => {
+            it(`does not count a socket with ${description}`, async () => {
+                await sendLogout([{ ...otherSocket('socket-2'), data: { decodedToken } }]);
 
-            await sendLogout();
+                expect(notify.calledOnce).to.equal(true);
+                expect(update.called).to.equal(false);
+            });
+        });
+
+        it('announces the logout on the only device', async () => {
+            const { remove } = await sendLogout([]);
 
             expect(notify.calledOnce).to.equal(true);
+            expect(remove.calledOnceWithExactly('socket-1')).to.equal(true);
         });
 
         it('announces the logout and closes the session when Redis cannot say where the session is', async () => {
             getUserById.rejects(new Error('Connection is closed'));
 
-            const { remove, types } = await sendLogout();
+            const { remove, types } = await sendLogout([]);
 
             expect(notify.calledOnce).to.equal(true);
             expect(remove.calledOnceWithExactly('socket-1')).to.equal(true);
