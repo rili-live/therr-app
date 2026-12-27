@@ -6,7 +6,7 @@ import {
 
 /**
  * A check-in with a photo fails in two places: the photo upload, or the save after it. The message
- * has to name the one that failed (#3819).
+ * has to name the one that failed (#3819), and saving again must not send a stored photo twice (#3820).
  */
 
 const mockUpload = jest.fn<any>();
@@ -50,6 +50,16 @@ describe('a check-in detail that fails to save', () => {
     const createCheckin = jest.fn<any>();
     let tree: any;
 
+    const pressSave = async () => {
+        // Cancel comes first, Save last.
+        const buttons = tree.root.findAll((node: any) => typeof node.props.onPress === 'function');
+        await act(async () => { buttons[buttons.length - 1].props.onPress(); });
+    };
+
+    const changeDraft = (image: any, notes = 'Done') => act(() => {
+        tree.root.findByType('CheckinDetailForm').props.onChange({ notes, image, sharePublicly: false });
+    });
+
     const save = async (image: any) => {
         await act(async () => {
             tree = renderer.create(
@@ -64,12 +74,8 @@ describe('a check-in detail that fails to save', () => {
                 />,
             );
         });
-        act(() => {
-            tree.root.findByType('CheckinDetailForm').props.onChange({ notes: 'Done', image, sharePublicly: false });
-        });
-        // Cancel comes first, Save last.
-        const buttons = tree.root.findAll((node: any) => typeof node.props.onPress === 'function');
-        await act(async () => { buttons[buttons.length - 1].props.onPress(); });
+        changeDraft(image);
+        await pressSave();
         return mockToastError.mock.calls.map(([toast]: any) => toast.text2);
     };
 
@@ -98,5 +104,60 @@ describe('a check-in detail that fails to save', () => {
     it('names the check-in when there is no photo', async () => {
         createCheckin.mockRejectedValue(new Error('timeout'));
         expect(await save(null)).toEqual([SAVE_FAILED]);
+    });
+
+    it('sends the stored photo again without uploading it, even when the note changed', async () => {
+        createCheckin.mockRejectedValueOnce(new Error('timeout'));
+        await save(photo);
+        changeDraft(photo, 'Done, and longer');
+        await pressSave();
+
+        expect(mockUpload).toHaveBeenCalledTimes(1);
+        expect(createCheckin).toHaveBeenCalledTimes(2);
+        expect(createCheckin).toHaveBeenLastCalledWith(expect.objectContaining({
+            notes: 'Done, and longer',
+            proofMedias: [{ path: 'stored.jpg', type: 'image' }],
+        }));
+    });
+
+    it('names the check-in when saving the stored photo again fails too', async () => {
+        createCheckin.mockRejectedValue(new Error('timeout'));
+        await save(photo);
+        await pressSave();
+
+        expect(mockToastError.mock.calls.map(([toast]: any) => toast.text2)).toEqual([SAVE_FAILED, SAVE_FAILED]);
+    });
+
+    it('uploads another photo picked in between, even from the same file path', async () => {
+        createCheckin.mockRejectedValueOnce(new Error('timeout'));
+        await save(photo);
+        mockUpload.mockResolvedValue({ path: 'second.jpg', type: 'image' });
+        const otherPhoto = { ...photo };
+        changeDraft(otherPhoto);
+        await pressSave();
+
+        expect(mockUpload).toHaveBeenCalledTimes(2);
+        expect(mockUpload.mock.calls[1][1]).toBe(otherPhoto);
+        expect(createCheckin).toHaveBeenLastCalledWith(expect.objectContaining({
+            proofMedias: [{ path: 'second.jpg', type: 'image' }],
+        }));
+    });
+
+    it('sends no photo when it was removed before saving again', async () => {
+        createCheckin.mockRejectedValueOnce(new Error('timeout'));
+        await save(photo);
+        changeDraft(null);
+        await pressSave();
+
+        expect(createCheckin.mock.calls[1][0].proofMedias).toBeUndefined();
+    });
+
+    it('uploads a photo again when its upload failed', async () => {
+        mockUpload.mockRejectedValueOnce(new Error('refused'));
+        await save(photo);
+        await pressSave();
+
+        expect(mockUpload).toHaveBeenCalledTimes(2);
+        expect(createCheckin).toHaveBeenCalledTimes(1);
     });
 });
