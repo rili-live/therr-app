@@ -6,9 +6,7 @@ import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
 import { getWeekStart } from '../../utilities/dailyStreak';
-import {
-    describeWeekProgress, getCadence, getWarnableFrom, isStreakSafeOn, IWeekProgress,
-} from '../../utilities/habitCadence';
+import { getCadence, getWarnableFrom } from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
     createCheckinNudgeAccumulator,
@@ -34,7 +32,7 @@ import {
     withLearnedReminderTimes,
 } from './learnedReminderTimes';
 import { isSoloGraceCheckinRefused } from './soloHabitAccess';
-import { liveStreakCountForNudge } from './liveStreakRead';
+import { createPlusLookup, loadNudgeStreak } from './liveStreakRead';
 import {
     emptyRetentionCounters,
     isUserBackedOff,
@@ -166,14 +164,6 @@ export const getMorningPassLocalDates = (now: Date): string[] => {
     return [...dates].sort();
 };
 
-/** Same mapping as the daily digest's: `describeWeekProgress` and the payload name fields differently. */
-const toNudgeWeekProgress = (progress: IWeekProgress) => ({
-    weekDone: progress.done,
-    weekTarget: progress.target,
-    daysLeft: progress.daysLeft,
-    isRequiredToday: progress.isRequiredToday,
-});
-
 interface IRunArgs {
     now?: Date;
     counters?: IHourlyMorningPassCounters;
@@ -281,6 +271,7 @@ export const runHourlyMorningPass = async ({
             : EMPTY_LIFECYCLE_CONTEXT;
 
         const nudges = createCheckinNudgeAccumulator();
+        const isPlus = createPlusLookup();
         const leftUsers = new Set<string>();
         // eslint-disable-next-line no-restricted-syntax
         for (const habit of windowHabits) {
@@ -336,38 +327,28 @@ export const runHourlyMorningPass = async ({
                 habitName: habit.goalName,
                 isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
                 currencyCode: habit.currencyCode || undefined,
-                // Live, not stored (#3285): a broken streak reads 0 and gets the plain reminder.
-                streakCount: habit.streakIsActive
-                    // eslint-disable-next-line no-await-in-loop
-                    ? await liveStreakCountForNudge(
-                        {
-                            userId: habit.userId,
-                            habitGoalId: habit.habitGoalId,
-                            currentStreak: Number(habit.currentStreak),
-                            isActive: habit.streakIsActive,
-                            lastCompletedDate: habit.lastCompletedDate,
-                            currentStreakStartDate: habit.currentStreakStartDate,
-                            gracePeriodDays: Number(habit.gracePeriodDays),
-                            graceDaysUsed: Number(habit.graceDaysUsed),
-                            shieldRefilledAt: habit.shieldRefilledAt,
-                        },
-                        cadence,
-                        habit.cadenceEffectiveFrom,
-                        localToday,
-                    )
-                    : 0,
-                freezesRemaining: Math.max(
-                    0,
-                    Number(habit.gracePeriodDays || 0) - Number(habit.graceDaysUsed || 0),
-                ),
                 allowsStreakAlerts: habit.notifyStreakAlerts,
-                ...toNudgeWeekProgress(describeWeekProgress(
+                // A broken streak reads 0 and gets the plain reminder.
+                // eslint-disable-next-line no-await-in-loop
+                ...await loadNudgeStreak({
+                    streak: {
+                        userId: habit.userId,
+                        habitGoalId: habit.habitGoalId,
+                        currentStreak: Number(habit.currentStreak),
+                        isActive: !!habit.streakIsActive,
+                        lastCompletedDate: habit.lastCompletedDate,
+                        currentStreakStartDate: habit.currentStreakStartDate,
+                        gracePeriodDays: Number(habit.gracePeriodDays),
+                        graceDaysUsed: Number(habit.graceDaysUsed),
+                        shieldRefilledAt: habit.shieldRefilledAt,
+                    },
                     cadence,
-                    localToday,
-                    Number(habit.completionsEarlierThisWeek) || 0,
+                    effectiveFrom: habit.cadenceEffectiveFrom,
                     warnableFrom,
-                )),
-                isStreakSafeToday: isStreakSafeOn(cadence, localToday, warnableFrom),
+                    today: localToday,
+                    completionsEarlierThisWeek: Number(habit.completionsEarlierThisWeek) || 0,
+                    isPlus,
+                }),
             });
         }
         counters.leftToDailyRun += leftUsers.size;
