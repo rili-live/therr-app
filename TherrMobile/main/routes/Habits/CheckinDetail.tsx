@@ -14,7 +14,7 @@ import BaseStatusBar from '../../components/BaseStatusBar';
 import CheckinDetailForm, { ICheckinDetailDraft } from '../../components/Habits/CheckinDetailForm';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import celebrationQueue from '../../utilities/celebrationQueue';
-import uploadCheckinProofImage from '../../utilities/checkinProofUpload';
+import uploadCheckinProofImage, { ISelectedProofImage, IUploadedProofMedia } from '../../utilities/checkinProofUpload';
 import { CHECKIN_PROOF_XP } from '../../constants/checkinProofXp';
 import getConfig from '../../utilities/getConfig';
 import { isFirstCompletionResponse, logAppEvent } from '../../utilities/analyticsEvents';
@@ -103,6 +103,10 @@ export const CheckinDetail = ({
         image: null,
         sharePublicly: false,
     });
+    // The photo already in storage, kept so that Save after a failed save doesn't send it again
+    // (#3820). Matched on the image object: the form makes a new one for every pick, while two
+    // picks can share a file path.
+    const uploadedProofRef = useRef<{ image: ISelectedProofImage; media: IUploadedProofMedia } | null>(null);
     // Today's check-in for this habit, if one exists, so the form opens showing what was
     // already saved instead of an empty note and an amount of 0. Seeded from the store for
     // an instant first paint, then refreshed from the server below — an amount may have
@@ -220,14 +224,21 @@ export const CheckinDetail = ({
         const scheduledDate = toLocalDateKey(new Date());
         const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+        const uploadedMedia = image && uploadedProofRef.current?.image === image
+            ? uploadedProofRef.current.media
+            : undefined;
         // Tells the catch below which half failed: the photo, or the check-in it belongs to (#3819).
-        let isUploadingPhoto = !!image;
-        const uploadPromise = image
-            ? uploadCheckinProofImage(habitGoalId, image).then((media) => {
+        let isUploadingPhoto = !!image && !uploadedMedia;
+        let uploadPromise: Promise<IUploadedProofMedia[] | undefined> = Promise.resolve(undefined);
+        if (uploadedMedia) {
+            uploadPromise = Promise.resolve([uploadedMedia]);
+        } else if (image) {
+            uploadPromise = uploadCheckinProofImage(habitGoalId, image).then((media) => {
                 isUploadingPhoto = false;
+                uploadedProofRef.current = { image, media };
                 return [media];
-            })
-            : Promise.resolve(undefined);
+            });
+        }
 
         uploadPromise
             .then((proofMedias) => createCheckin({
