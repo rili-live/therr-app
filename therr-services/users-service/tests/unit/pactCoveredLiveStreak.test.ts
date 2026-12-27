@@ -3,8 +3,8 @@ import sinon from 'sinon';
 import { AccessLevels, BrandVariations } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { createCheckin } from '../../src/handlers/habitCheckins';
-import { liveStreakCountForNudge, loadLiveStreaks } from '../../src/handlers/helpers/liveStreakRead';
-import { getCadence } from '../../src/utilities/habitCadence';
+import { liveStreakCountForNudge, loadLiveStreaks, loadNudgeStreak } from '../../src/handlers/helpers/liveStreakRead';
+import { getCadence, getWarnableFrom } from '../../src/utilities/habitCadence';
 
 /**
  * A day the user's pact won is not held against their own streak at the next check-in. The screens
@@ -45,6 +45,7 @@ interface IFacts {
     /** What the login token says, when it is older than the purchase or the lapse. */
     isPlusInToken?: boolean;
     shieldRefilledAt?: Date | null;
+    pactEndDate?: string;
 }
 
 describe('A streak that pact-covered days save (#3803)', () => {
@@ -60,7 +61,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
 
     const stubFacts = ({
         goal, today, lastCompletedDate, ownDays = [lastCompletedDate], coveredDays, freezes = 0, hasPact = true,
-        otherPactCoveredDays, isPlus = false, shieldRefilledAt = null,
+        otherPactCoveredDays, isPlus = false, shieldRefilledAt = null, pactEndDate,
     }: IFacts) => {
         clock = sinon.useFakeTimers({ now: new Date(`${today}T12:00:00Z`), toFake: ['Date'] });
         const streak = {
@@ -91,6 +92,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
             habitGoalId: GOAL_ID,
             status: 'active',
             startDate: new Date(STARTED),
+            endDate: pactEndDate ? new Date(pactEndDate) : null,
             currentPactStreak: 0,
             longestPactStreak: 0,
         }));
@@ -333,7 +335,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
     });
 
     [
-        { name: 'a daily habit checked in yesterday', goal: daily, lastCompletedDate: '2026-12-22' },
+        { name: 'a daily habit checked in today', goal: daily, lastCompletedDate: '2026-12-23' },
         { name: 'a 3x per week habit checked in this week', goal: threePerWeek, lastCompletedDate: '2026-12-22' },
         {
             name: 'a once a week habit checked in last week',
@@ -355,6 +357,203 @@ describe('A streak that pact-covered days save (#3803)', () => {
             Store.users.findUser,
         ].forEach((read) => expect((read as sinon.SinonStub).called).to.equal(false));
     }));
+
+    it('costs the dashboard no extra reads for a daily habit checked in yesterday', async () => {
+        const streak = stubFacts({
+            goal: daily, lastCompletedDate: '2026-12-22', today: '2026-12-23', coveredDays: [], isPlus: true,
+        });
+        expect(await liveStreakCountForNudge(streak, getCadence(daily), null, '2026-12-23')).to.equal(8);
+        expect((Store.pacts.getActiveByUserAndHabitGoal as sinon.SinonStub).called).to.equal(false);
+        expect((Store.users.findUser as sinon.SinonStub).called).to.equal(false);
+    });
+
+    describe('the warning on a day the pact has won (#3815)', () => {
+        const riskOf = async (facts: IFacts) => {
+            const streak = stubFacts(facts);
+            return (await loadLiveStreaks([streak], () => facts.today)).get(streak)?.risk;
+        };
+        const reset = () => {
+            clock?.restore();
+            sinon.restore();
+        };
+
+        it('is safe for a daily habit, and critical without the pact\'s day', async () => {
+            const facts = { goal: daily, lastCompletedDate: '2026-12-22', today: '2026-12-23' };
+            expect(await riskOf({ ...facts, coveredDays: ['2026-12-23'] })).to.equal('safe');
+            reset();
+            expect(await riskOf({ ...facts, coveredDays: [] })).to.equal('critical');
+        });
+
+        it('is safe for weekly targets on a Sunday', async () => {
+            const sunday = { lastCompletedDate: '2026-12-19', today: '2026-12-27' };
+            const once = { goal: { frequencyType: 'weekly', frequencyCount: 1 }, ...sunday };
+            expect(await riskOf({ ...once, coveredDays: ['2026-12-27'] })).to.equal('safe');
+            reset();
+            expect(await riskOf({ ...once, coveredDays: [] })).to.equal('critical');
+            reset();
+            const thrice = { goal: threePerWeek, ...sunday, ownDays: ['2026-12-14', '2026-12-15', '2026-12-19'] };
+            expect(await riskOf({ ...thrice, coveredDays: ['2026-12-23', '2026-12-25', '2026-12-27'] })).to.equal('safe');
+            reset();
+            expect(await riskOf({ ...thrice, coveredDays: ['2026-12-23', '2026-12-25'] })).to.equal('critical');
+        });
+
+        it('keeps the warning when the pact\'s days can\'t be read', async () => {
+            const streak = stubFacts({
+                goal: daily, lastCompletedDate: '2026-12-22', today: '2026-12-23', coveredDays: ['2026-12-23'],
+            });
+            (Store.pactStreakDays.getCreditedDatesForPacts as sinon.SinonStub).rejects(new Error('db down'));
+            expect((await loadLiveStreaks([streak], () => '2026-12-23')).get(streak)?.risk).to.equal('critical');
+        });
+
+        it('counts a Plus member\'s due freeze (#3807)', async () => {
+            const facts = {
+                goal: daily, lastCompletedDate: '2026-12-22', today: '2026-12-23', coveredDays: [], isPlus: true,
+            };
+            expect(await riskOf(facts)).to.equal('at_risk');
+            reset();
+            expect(await riskOf({ ...facts, shieldRefilledAt: new Date('2026-12-20T12:00:00Z') })).to.equal('critical');
+        });
+    });
+
+    describe('what a reminder says', () => {
+        const nudgeFor = (facts: IFacts, { arrivesOn, failing }: { arrivesOn?: string; failing?: () => sinon.SinonStub } = {}) => {
+            const streak = stubFacts(facts);
+            failing?.().rejects(new Error('db down'));
+            const cadence = getCadence(facts.goal);
+            const thisWeek = (facts.ownDays || [facts.lastCompletedDate]).filter((day) => day >= '2026-12-21' && day < facts.today);
+            return loadNudgeStreak({
+                streak,
+                cadence,
+                effectiveFrom: null,
+                warnableFrom: getWarnableFrom(cadence, null, STARTED),
+                today: facts.today,
+                completionsEarlierThisWeek: thisWeek.length,
+                getArrivalDate: arrivesOn ? async () => arrivesOn : undefined,
+            });
+        };
+        const oneMissed = {
+            goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-23', coveredDays: [],
+        };
+
+        it('leaves out the freeze a missed day already needs (#3807)', async () => {
+            expect(await nudgeFor({ ...oneMissed, freezes: 1 })).to.include({ streakCount: 8, freezesRemaining: 0 });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({ ...oneMissed, freezes: 2 })).to.include({ streakCount: 8, freezesRemaining: 1 });
+        });
+
+        it('counts a Plus member\'s due freeze, for a daily habit and a weekly target (#3807)', async () => {
+            expect(await nudgeFor({ ...oneMissed, freezes: 1, isPlus: true })).to.include({ freezesRemaining: 1 });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({ ...oneMissed, lastCompletedDate: '2026-12-22', isPlus: true })).to.include({ freezesRemaining: 1 });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({
+                goal: threePerWeek, lastCompletedDate: '2026-12-22', today: '2026-12-26', coveredDays: [], isPlus: true,
+            })).to.include({ freezesRemaining: 1, isRequiredToday: true });
+        });
+
+        it('calls nothing at risk for a daily habit on a day the pact has won (#3815)', async () => {
+            const yesterday = { ...oneMissed, lastCompletedDate: '2026-12-22' };
+            expect(await nudgeFor({ ...yesterday, coveredDays: ['2026-12-23'] })).to.include({
+                streakCount: 8, isStreakSafeToday: true, isRequiredToday: false,
+            });
+            clock?.restore();
+            sinon.restore();
+            // An earlier missed day still needs its freeze, but skipping today costs nothing more.
+            expect(await nudgeFor({ ...oneMissed, freezes: 1, coveredDays: ['2026-12-23'] })).to.include({
+                freezesRemaining: 0, isStreakSafeToday: true,
+            });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor(yesterday)).to.include({ isStreakSafeToday: false, isRequiredToday: true });
+        });
+
+        it('adds the pact\'s days to a weekly target, without counting a shared day twice (#3815)', async () => {
+            // Saturday 26 December, 3x per week, one check-in on Tuesday: both days left are needed.
+            const saturday = { goal: threePerWeek, lastCompletedDate: '2026-12-22', today: '2026-12-26' };
+            const cases: [string[], Record<string, any>][] = [
+                [['2026-12-26'], { isStreakSafeToday: true, isRequiredToday: false }],
+                [['2026-12-23', '2026-12-24'], { isStreakSafeToday: true, isRequiredToday: false }],
+                // Two of three: Sunday could still do it, so tonight isn't the last chance.
+                [['2026-12-23'], { isStreakSafeToday: false, isRequiredToday: false }],
+                [['2026-12-22'], { isStreakSafeToday: false, isRequiredToday: true }],
+            ];
+            // eslint-disable-next-line no-restricted-syntax
+            for (const [coveredDays, expected] of cases) {
+                // The week's numbers stay the person's own.
+                // eslint-disable-next-line no-await-in-loop
+                expect(await nudgeFor({ ...saturday, coveredDays }), coveredDays.join()).to.include({ ...expected, weekDone: 1, weekTarget: 3 });
+                clock?.restore();
+                sinon.restore();
+            }
+        });
+
+        it('keeps the warning when the pact ends before tomorrow\'s check-in, which then won\'t count its days', async () => {
+            const won = { ...oneMissed, lastCompletedDate: '2026-12-22', coveredDays: ['2026-12-23'] };
+            expect(await nudgeFor({ ...won, pactEndDate: '2026-12-24T06:00:00Z' })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
+            const streak = await Store.streaks.getById('streak-1');
+            expect((await loadLiveStreaks([streak], () => won.today)).get(streak)?.risk).to.equal('critical');
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({ ...won, pactEndDate: '2027-01-20T06:00:00Z' })).to.include({ isStreakSafeToday: true });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({
+                goal: threePerWeek, lastCompletedDate: '2026-12-22', today: '2026-12-26', coveredDays: ['2026-12-26'], pactEndDate: '2026-12-27T06:00:00Z',
+            })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
+        });
+
+        it('keeps it for a weekly target when the pact ends before next week\'s first check-in', async () => {
+            // Friday. The week is judged from Monday the 28th on.
+            const friday = {
+                goal: threePerWeek,
+                lastCompletedDate: '2026-12-20',
+                ownDays: ['2026-12-18', '2026-12-19', '2026-12-20'],
+                today: '2026-12-25',
+                coveredDays: ['2026-12-25'],
+            };
+            expect(await nudgeFor({ ...friday, pactEndDate: '2026-12-28T06:00:00Z' })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({ ...friday, pactEndDate: '2027-01-20T06:00:00Z' })).to.include({ isStreakSafeToday: true });
+        });
+
+        it('promises no freeze that a day won by an ending pact will need', async () => {
+            const facts = {
+                goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-23', coveredDays: ['2026-12-22'], freezes: 1,
+            };
+            expect(await nudgeFor({ ...facts, pactEndDate: '2026-12-24T06:00:00Z' })).to.include({ streakCount: 8, freezesRemaining: 0 });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor({ ...facts, pactEndDate: '2027-01-20T06:00:00Z' })).to.include({ streakCount: 8, freezesRemaining: 1 });
+        });
+
+        it('keeps the warning when the push arrives on a later day than the one the pact won', async () => {
+            const won = { ...oneMissed, lastCompletedDate: '2026-12-22', coveredDays: ['2026-12-23'] };
+            expect(await nudgeFor(won, { arrivesOn: '2026-12-24' })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor(won, { arrivesOn: '2026-12-23' })).to.include({ isStreakSafeToday: true });
+        });
+
+        it('promises no freeze, and no safety, when a streak that looks broken can\'t be confirmed', async () => {
+            const broken = {
+                ...oneMissed, lastCompletedDate: '2026-12-19', freezes: 1, coveredDays: ['2026-12-23'],
+            };
+            expect(await nudgeFor(broken, { failing: () => Store.pacts.getActiveByUserAndHabitGoal as sinon.SinonStub }))
+                .to.include({ streakCount: 8, freezesRemaining: undefined, isStreakSafeToday: false });
+            clock?.restore();
+            sinon.restore();
+            expect(await nudgeFor(broken, { failing: () => Store.users.findUser as sinon.SinonStub }))
+                .to.include({ streakCount: 8, freezesRemaining: undefined, isStreakSafeToday: false });
+        });
+
+        it('still names no streak once it is broken', async () => {
+            expect(await nudgeFor(oneMissed)).to.include({ streakCount: 0, freezesRemaining: 0 });
+        });
+    });
 
     it('keeps the stored streak when the covered days can\'t be read', async () => {
         const streak = stubFacts({
