@@ -349,6 +349,7 @@ export const runHourlyMorningPass = async ({
                             currentStreakStartDate: habit.currentStreakStartDate,
                             gracePeriodDays: Number(habit.gracePeriodDays),
                             graceDaysUsed: Number(habit.graceDaysUsed),
+                            shieldRefilledAt: habit.shieldRefilledAt,
                         },
                         cadence,
                         habit.cadenceEffectiveFrom,

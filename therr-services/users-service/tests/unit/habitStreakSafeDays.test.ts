@@ -119,7 +119,9 @@ describe('Days on which a streak can\'t be lost (#3799)', () => {
                 currentStreakStartDate: STARTED,
                 gracePeriodDays: 0,
                 graceDaysUsed: 0,
+                shieldRefilledAt: new Date(),
             };
+            sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: 'goal-1', frequencyType: 'weekly', frequencyCount }] as any);
             const getOverlapping = sinon.stub(Store.habitPauses, 'getOverlapping');
             if (pauses instanceof Error) {
@@ -146,9 +148,9 @@ describe('Days on which a streak can\'t be lost (#3799)', () => {
             expect(await read(new Error('db down'))).to.include({ liveStreak: 8, risk: 'critical' });
         });
 
-        it('gives last week the benefit of the doubt until a later week is missed', async () => {
-            // One check-in of their own against five: a pact may have covered the rest.
-            expect(await read([], 5)).to.include({ liveStreak: 8, isBroken: false, risk: 'critical' });
+        it('judges last week on what was done in it, as the next check-in will (#3805)', async () => {
+            // One check-in against five, and no pact that covered the rest.
+            expect(await read([], 5)).to.include({ liveStreak: 0, isBroken: true });
         });
     });
 });
