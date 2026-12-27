@@ -221,6 +221,7 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-26, #3803) After users-service deploys, with a pact of three on a daily habit: let one member with a running streak and no freezes left skip a day on which the other two check in. The day after, that member's habit card still shows the streak, and checking in continues it.
 - [ ] (2026-12-26, #3802) In the same deploy: in the morning, US time (the change is stamped with the UTC date), change a pact habit to daily and don't check in that day. The next morning the partner gets no "missed a day" push. Skip the next day too, and the partner gets one.
+- [ ] (2026-12-27, #3802) After users-service deploys, with two test accounts in a pact on a daily habit: pause the habit on one and don't check in. The next morning the other gets no "missed a day" push. Resume, skip a day without pausing, and the push comes the morning after.
 - [ ] (2026-12-26, #3805) After users-service deploys, with a test account that has no freezes left and a 3x per week habit with a running streak: check in only once in a week. From the next Monday the habit's card shows no running streak, and checking in starts at 1. Before the deploy the card kept the old number until that check-in.
 
 ## First week of a weekly habit (added 2026-12-25)

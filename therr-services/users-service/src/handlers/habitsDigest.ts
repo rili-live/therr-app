@@ -16,7 +16,7 @@ import {
     IHabitPair,
 } from '../utilities/habitLifecycleContext';
 import { getTodayDateString, shouldNudgeToday, normalizeDateString } from '../utilities/streakHelpers';
-import { getWeekStart } from '../utilities/dailyStreak';
+import { addDays, getWeekStart } from '../utilities/dailyStreak';
 import {
     describeWeekProgress,
     getCadence,
@@ -1412,6 +1412,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // target, that whole week): the member's own streak doesn't count it (#3802).
                     // Nor a day of the week their current streak began in, when that was too short to
                     // meet the target: someone who broke a streak and started again on Friday.
+                    // Nor a day they had the habit paused (#3802): they said in advance they would skip it.
+                    // For a weekly target that is any week with a paused day, which `countMissedPeriods`
+                    // doesn't judge either.
                     // Read last, so only a miss that is about to be reported costs the queries.
                     let missCostNothing = false;
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews) {
@@ -1428,6 +1431,24 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                             yesterday,
                             normalizeDateString(missedStreak.currentStreakStartDate),
                         );
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing) {
+                        const isWeekly = pactCadence.kind === 'weeklyQuota';
+                        const judgedFrom = isWeekly ? getWeekStart(yesterday) : yesterday;
+                        // When it can't be read, nobody is told: a missing push is better than a wrong one about someone else.
+                        // eslint-disable-next-line no-await-in-loop
+                        missCostNothing = await Store.habitPauses
+                            .getOverlapping(member.userId, judgedFrom, isWeekly ? addDays(judgedFrom, 6) : yesterday, pact.habitGoalId)
+                            .then((pauses) => pauses.length > 0)
+                            .catch((err: any) => {
+                                logSpan({
+                                    level: 'warn',
+                                    messageOrigin: 'API_SERVER',
+                                    messages: ['Habits digest: could not read pauses; not telling partners about a miss'],
+                                    traceArgs: { 'error.message': err?.message, 'pact.id': pact.id },
+                                });
+                                return true;
+                            });
                     }
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing) {
                         // eslint-disable-next-line no-await-in-loop
