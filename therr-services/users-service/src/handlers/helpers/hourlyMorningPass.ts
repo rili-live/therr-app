@@ -40,6 +40,7 @@ import { createPlusLookup, loadNudgeStreak } from './liveStreakRead';
 import {
     decideNudgeRetention,
     emptyRetentionCounters,
+    isDayTwoCandidate,
     isNewUserMessageCandidate,
     isUserBackedOff,
     loadRetentionContext,
@@ -66,7 +67,9 @@ import {
  * WHAT IT LEAVES TO THE DAILY RUN. Everything else: partner pushes, pact expiry, the lifecycle
  * milestones and phase writes, the comeback ladder, the weekly recap, and the first-checkin /
  * day-two messages for users it reaches the same day. East of about UTC+7 it is night when that run
- * decides, so this pass sends those two pushes there, judged on the day they arrive (#3835). With
+ * decides, so this pass sends those two pushes there, judged on the day they arrive (#3835). Someone
+ * without a device gets "Day 2" by e-mail, which has no queue to wait in: where the daily run is past
+ * midnight, a second look at 08:00 local sends it, once that day's daytime has begun (#3837). With
  * the flag on, the daily run keys its own check-in nudges by the user's local date as well, so a
  * user this pass already reached collides on the queue's UNIQUE (brandVariation, userId, dedupeKey)
  * and gets no second row — and a user it missed (a skipped hour, a pod restart) still gets the
@@ -95,6 +98,13 @@ export const MORNING_PASS_LOCAL_HOUR = 4;
  * everyone else, and in Hawaii it runs between the two, so a second look could undo its decision.
  */
 const MORNING_PASS_READ_HOURS = [MORNING_PASS_LOCAL_HOUR, MORNING_PASS_LOCAL_HOUR + 1];
+
+/**
+ * The local hours in which "Day 2" is e-mailed to users without a device whom the daily run would reach
+ * on day three (#3837). The second makes up a missed tick or a failed read, not an e-mail SES refused:
+ * that one is claimed already, and the claim is what keeps it to one e-mail.
+ */
+const DAY_TWO_EMAIL_LOCAL_HOURS = [8, 9];
 
 /** When Cloud Scheduler fires the daily run: `0 9 * * *` America/Chicago (docs/CROSS_REPO_INTEGRATION.md). */
 const DAILY_RUN_TIME_ZONE = 'America/Chicago';
@@ -131,7 +141,9 @@ export interface IHourlyMorningPassCounters {
     /** "Day 1" and "Day 2" pushes, for users the daily run would reach a day late (#3835). In `morningQueued` too. */
     firstCheckinQueued: number;
     dayTwoQueued: number;
-    /** Lapsed users, and the first-checkin / day-two ones the daily run reaches in time or e-mails. */
+    /** "Day 2" e-mails, for users without a device the daily run would reach on day three (#3837). */
+    dayTwoEmailed: number;
+    /** Lapsed users, and the first-checkin / day-two ones the daily run reaches in time or whose message is an e-mail. */
     leftToDailyRun: number;
     habitsCapped: boolean;
     errors: number;
@@ -156,6 +168,7 @@ export const emptyHourlyMorningPassCounters = (): IHourlyMorningPassCounters => 
     nudgesTapered: 0,
     firstCheckinQueued: 0,
     dayTwoQueued: 0,
+    dayTwoEmailed: 0,
     leftToDailyRun: 0,
     habitsCapped: false,
     errors: 0,
@@ -198,13 +211,40 @@ export const getMorningPassLocalDates = (now: Date, localHour: number = MORNING_
     return [...dates].sort();
 };
 
+/** When the daily run of `localDate` decides on nudges, at the latest. */
+const getDailyRunInstant = (localDate: string): Date | null => {
+    const [year, month, day] = localDate.split('-').map(Number);
+    return localTimeToInstant(DAILY_RUN_TIME_ZONE, { year, month, day }, DAILY_RUN_MINUTES + DAILY_RUN_MARGIN_MINUTES);
+};
+
+/**
+ * True when the daily run of `localDate` comes on a later date in this zone, so an e-mail it sends for
+ * that date is a day late. An e-mail goes out at once, so only the clock counts. Pure.
+ */
+export const isPastMidnightAtDailyRun = (timeZone: string, localDate: string): boolean => {
+    const runAt = getDailyRunInstant(localDate);
+    const local = runAt && getLocalParts(timeZone.trim(), runAt);
+    return !!local && local.date > localDate;
+};
+
+/**
+ * The local dates to read at `now` for `localHour`'s "Day 2" e-mails: only those where some zone in that
+ * hour can be past midnight at the daily run. Everywhere else the read would find nobody. Pure.
+ */
+export const getDayTwoEmailDates = (now: Date, localHour: number): string[] => getMorningPassLocalDates(now, localHour)
+    .filter((localToday) => {
+        // The earliest their next midnight can be: they are at most a minute short of the next hour.
+        const nextMidnight = now.getTime() + (23 - localHour) * 60 * 60 * 1000;
+        const runAt = getDailyRunInstant(localToday);
+        return !!runAt && nextMidnight < runAt.getTime();
+    });
+
 /**
  * True when a push from the daily run of `localDate` would still reach this user on that date. It asks
  * the same schedule the run does, so quiet hours and chosen times count. Pure.
  */
 export const isReachedByDailyRun = (userId: string, preferences: IReminderPreferences, localDate: string): boolean => {
-    const [year, month, day] = localDate.split('-').map(Number);
-    const runAt = localTimeToInstant(DAILY_RUN_TIME_ZONE, { year, month, day }, DAILY_RUN_MINUTES + DAILY_RUN_MARGIN_MINUTES);
+    const runAt = getDailyRunInstant(localDate);
     return !!runAt && resolveReminderSchedule(preferences, runAt, { jitterSeed: userId }).morningLocalDate <= localDate;
 };
 
@@ -224,7 +264,7 @@ export interface IDailyRunNudge {
  * Only users this pass will really decide on. Anyone else would hear nothing, so the daily run keeps:
  * - a zone the database doesn't list, which the pass's read never matches;
  * - a user whose 04:00 hour on that date is already over.
- * The caller keeps new users without a device, whose message is an e-mail.
+ * The caller keeps new users without a device while their message can still be e-mailed in time.
  *
  * Someone who counts as lapsed on that date hears nothing that morning. The next daily run sends the
  * comeback, which reaches them the morning after. Someone whose day two is the run's date gets this
@@ -282,20 +322,25 @@ export const runHourlyMorningPass = async ({
     counters: providedCounters,
 }: IRunArgs = {}): Promise<IHourlyMorningPassCounters> => {
     // Filled in place, so a caller that passed its own object (the tick) reads the same counts.
-    const counters = providedCounters || emptyHourlyMorningPassCounters();
+    const allCounters = providedCounters || emptyHourlyMorningPassCounters();
     const brand = BrandVariations.HABITS;
-    counters.ran = true;
+    allCounters.ran = true;
 
     if (!areDailyRemindersEnabled()) {
-        return counters;
+        return allCounters;
     }
 
     const windows = MORNING_PASS_READ_HOURS.flatMap((localHour) => getMorningPassLocalDates(now, localHour)
         .filter((localToday) => localHour === MORNING_PASS_LOCAL_HOUR || localToday > now.toISOString().slice(0, 10))
-        .map((localToday) => ({ localHour, localToday })));
+        .map((localToday) => ({ localHour, localToday, isEmailOnly: false })));
+    // Nothing but the "Day 2" e-mail comes from these, and only its own counter and errors move.
+    windows.push(...DAY_TWO_EMAIL_LOCAL_HOURS.flatMap((localHour) => getDayTwoEmailDates(now, localHour)
+        .map((localToday) => ({ localHour, localToday, isEmailOnly: true }))));
 
     // eslint-disable-next-line no-restricted-syntax
-    for (const { localHour, localToday } of windows) {
+    for (const { localHour, localToday, isEmailOnly } of windows) {
+        // The e-mail hours count nothing but their e-mails and errors: the other counters describe the 04:00 hour.
+        const counters = isEmailOnly ? emptyHourlyMorningPassCounters() : allCounters;
         // eslint-disable-next-line no-await-in-loop
         const habits: IUserHabitReminderRow[] = await Store.userHabits
             .getActiveForReminders(localToday, getWeekStart(localToday), MORNING_PASS_MAX_HABITS, {
@@ -303,7 +348,7 @@ export const runHourlyMorningPass = async ({
                 localHour,
             })
             .catch((err: any) => {
-                counters.errors += 1;
+                allCounters.errors += 1;
                 logSpan({
                     level: 'error',
                     messageOrigin: 'API_SERVER',
@@ -316,7 +361,7 @@ export const runHourlyMorningPass = async ({
             // The read is already one hour's cohort, so this is a real overflow: the habits past
             // the cap get the daily run's nudge instead, or none if that run left them to this pass
             // (#3833). Loud, so it is seen before it is common.
-            counters.habitsCapped = true;
+            allCounters.habitsCapped = true;
             logSpan({
                 level: 'warn',
                 messageOrigin: 'API_SERVER',
@@ -335,7 +380,7 @@ export const runHourlyMorningPass = async ({
         const preferences = await Store.users
             .getHabitReminderPreferences([...new Set(habits.map((habit) => habit.userId))])
             .catch((err: any) => {
-                counters.errors += 1;
+                allCounters.errors += 1;
                 logSpan({
                     level: 'error',
                     messageOrigin: 'API_SERVER',
@@ -363,22 +408,38 @@ export const runHourlyMorningPass = async ({
         const retention = await loadRetentionContext([...inWindow], localToday, retentionCounters);
         const isReadAgain = localHour === MORNING_PASS_LOCAL_HOUR && localToday > now.toISOString().slice(0, 10);
         if (retentionCounters.profileReadFailed) {
-            counters.errors += 1;
+            allCounters.errors += 1;
             // Without the history a new user gets the plain nudge, and it takes the key their message needs.
             if (isReadAgain) {
                 // eslint-disable-next-line no-continue
                 continue;
             }
         }
-        const lateNewUsers = [...inWindow].filter((userId) => isNewUserMessageCandidate(retention, userId)
-            && !isReachedByDailyRun(userId, preferences[userId] || {}, localToday));
-        // Without a device the message is an e-mail, which stays with the daily run. When the devices
-        // can't be read, the 05:00 tick tries again; the last tick sends the plain nudge and claims nothing.
+        const lateNewUsers = [...inWindow].filter((userId) => (isEmailOnly
+            ? isDayTwoCandidate(retention, userId) && isPastMidnightAtDailyRun(String(preferences[userId]?.settingsTimezone), localToday)
+            : isNewUserMessageCandidate(retention, userId) && !isReachedByDailyRun(userId, preferences[userId] || {}, localToday)));
+        // Without a device the message is an e-mail: "Day 1" stays with the daily run, "Day 2" goes out in
+        // the e-mail hours. When the devices can't be read, the 05:00 tick tries again; the last tick
+        // sends the plain nudge and claims nothing.
         // eslint-disable-next-line no-await-in-loop
         const usersWithDevice = await loadUsersWithDevice(brand, lateNewUsers);
-        const newUsersHere = new Set(lateNewUsers.filter((userId) => (usersWithDevice ? usersWithDevice.has(userId) : !isReadAgain)));
-        const isLeftToDailyRun = (userId: string): boolean => isUserBackedOff(retention, userId)
-            || (isNewUserMessageCandidate(retention, userId) && !newUsersHere.has(userId));
+        if (isEmailOnly && !usersWithDevice) {
+            allCounters.errors += 1;
+        }
+        const newUsersHere = new Set(lateNewUsers.filter((userId) => {
+            if (isEmailOnly) {
+                return !!usersWithDevice && !usersWithDevice.has(userId);
+            }
+            return usersWithDevice ? usersWithDevice.has(userId) : !isReadAgain;
+        }));
+        if (isEmailOnly && !newUsersHere.size) {
+            // eslint-disable-next-line no-continue
+            continue;
+        }
+        const isLeftToDailyRun = (userId: string): boolean => (isEmailOnly
+            ? !newUsersHere.has(userId)
+            : isUserBackedOff(retention, userId)
+                || (isNewUserMessageCandidate(retention, userId) && !newUsersHere.has(userId)));
 
         // The phase engine's taper, read but never written: milestones and phase writes stay with
         // the daily run.
@@ -474,6 +535,43 @@ export const runHourlyMorningPass = async ({
         counters.leftToDailyRun += leftUsers.size;
 
         const rows = nudges.drain();
+
+        const names = createNameResolvers();
+        /** The other active member's name, for the "Day 1" and "Day 2" copy. */
+        const getPartnerName = async (pactId: string | undefined, userId: string): Promise<string | undefined> => {
+            const members: any[] = pactId ? await Store.pactMembers.getByPactId(pactId).catch(() => []) : [];
+            const partner = members.find((member) => member.status === 'active' && member.userId !== userId);
+            return partner ? names.getUserDisplayName(partner.userId) : undefined;
+        };
+
+        if (isEmailOnly) {
+            // eslint-disable-next-line no-restricted-syntax
+            for (const row of rows) {
+                // The same switch the daily run asks before it sends this e-mail.
+                if (preferences[row.userId]?.settingsPushHabitReminders === false) {
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                // Claims the once-ever message, so neither the next hour nor the daily run sends a second one.
+                // eslint-disable-next-line no-await-in-loop
+                await decideNudgeRetention(
+                    row,
+                    retention,
+                    usersWithDevice,
+                    // eslint-disable-next-line no-await-in-loop
+                    await getPartnerName(row.payload.pactId, row.userId),
+                    // No request here to take an origin from; without one the brand decides the links.
+                    { brandVariation: brand, whiteLabelOrigin: '' },
+                    retentionCounters,
+                    { push: localToday, email: localToday },
+                );
+            }
+            allCounters.dayTwoEmailed += retentionCounters.dayTwo.emailed;
+            allCounters.errors += retentionCounters.dayTwo.errors;
+            // eslint-disable-next-line no-continue
+            continue;
+        }
+
         // eslint-disable-next-line no-await-in-loop
         await markPauseOffers(rows, localToday).catch(() => 0);
 
@@ -500,14 +598,6 @@ export const runHourlyMorningPass = async ({
             return localeByUser.get(userId) as Promise<string>;
         };
 
-        const names = createNameResolvers();
-        /** The other active member's name, for the "Day 1" and "Day 2" copy. */
-        const getPartnerName = async (pactId: string | undefined, userId: string): Promise<string | undefined> => {
-            const members: any[] = pactId ? await Store.pactMembers.getByPactId(pactId).catch(() => []) : [];
-            const partner = members.find((member) => member.status === 'active' && member.userId !== userId);
-            return partner ? names.getUserDisplayName(partner.userId) : undefined;
-        };
-
         const queue = async (
             userId: string,
             type: PushNotifications.Types,
@@ -527,7 +617,7 @@ export const runHourlyMorningPass = async ({
             if (outcome === 'duplicate') {
                 counters.deduped += 1;
             } else if (outcome === 'failed') {
-                counters.errors += 1;
+                allCounters.errors += 1;
             }
             return outcome;
         };
@@ -563,7 +653,7 @@ export const runHourlyMorningPass = async ({
                     // Never used: everyone here has a device, and only a user without one gets an e-mail.
                     { brandVariation: brand, whiteLabelOrigin: '' },
                     retentionCounters,
-                    schedule.morningLocalDate,
+                    { push: schedule.morningLocalDate, email: localToday },
                 );
                 if (decision.action === 'push') {
                     variant = decision.variant;
@@ -625,10 +715,10 @@ export const runHourlyMorningPass = async ({
                 counters.lastChanceQueued += 1;
             }
         }
-        counters.errors += retentionCounters.firstCheckin.errors + retentionCounters.dayTwo.errors;
+        allCounters.errors += retentionCounters.firstCheckin.errors + retentionCounters.dayTwo.errors;
     }
 
-    return counters;
+    return allCounters;
 };
 
 /**

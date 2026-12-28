@@ -233,6 +233,20 @@ export const isNewUserMessageCandidate = (context: IRetentionContext, userId: st
     return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
 };
 
+/** True when this user's first-ever check-in was yesterday, so the "Day 2" message is due. */
+export const isDayTwoCandidate = (context: IRetentionContext, userId: string): boolean => {
+    const classification = context.classifications.get(userId);
+    return !!classification && classification.state !== 'never-new' && classification.isDayTwo;
+};
+
+/**
+ * True when a "Day 2" message reaching this user on `arrivalDate` (their own date) would come after day
+ * two. It says "yesterday you started", so it is then not sent at all (#3835, #3837).
+ */
+export const isTooLateForDayTwo = (context: IRetentionContext, userId: string, arrivalDate: string): boolean => (
+    isDayTwoCandidate(context, userId) && arrivalDate > context.today
+);
+
 const canEmail = (profile: IRetentionProfileRow | undefined): profile is IRetentionProfileRow & { email: string } => !!profile
     && !!profile.email
     && !profile.isUnclaimed
@@ -263,6 +277,14 @@ export type NudgeRetentionDecision =
     | { action: 'push'; variant: RetentionMessageVariant }
     | { action: 'emailed'; variant: RetentionMessageVariant };
 
+/** The user's own dates when a message would reach them. */
+export interface IArrivalDates {
+    /** A push waits for their morning slot. */
+    push: string;
+    /** An email goes out at once. */
+    email: string;
+}
+
 export interface IEmailContext {
     brandVariation: BrandVariations;
     whiteLabelOrigin: string;
@@ -274,8 +296,8 @@ export interface IEmailContext {
  * by email otherwise. A variant is claimed before it is returned, so a re-run sends the plain
  * nudge, never a second "Day 2".
  *
- * `arrivalDate` is the user's own date when the push would reach them. A "Day 2, yesterday you
- * started" that would arrive after day two stays a plain nudge and claims nothing (#3835).
+ * A "Day 2, yesterday you started" that would arrive after day two stays a plain nudge and claims
+ * nothing, by push (#3835) and by email (#3837).
  */
 export const decideNudgeRetention = async (
     row: ICheckinNudgeRow,
@@ -284,7 +306,7 @@ export const decideNudgeRetention = async (
     partnerName: string | undefined,
     emailContext: IEmailContext,
     counters: IRetentionCounters,
-    arrivalDate: string,
+    arrivalDates: IArrivalDates,
 ): Promise<NudgeRetentionDecision> => {
     if (isUserBackedOff(context, row.userId)) {
         counters.nudgesBackedOff += 1; // eslint-disable-line no-param-reassign
@@ -318,7 +340,7 @@ export const decideNudgeRetention = async (
     // A null device set means the token read failed: assume push, which is what the worker would
     // have attempted anyway.
     const hasDevice = usersWithDevice === null || usersWithDevice.has(row.userId);
-    if (hasDevice && variant === 'day-two' && arrivalDate > context.today) {
+    if (isTooLateForDayTwo(context, row.userId, hasDevice ? arrivalDates.push : arrivalDates.email)) {
         return { action: 'normal' };
     }
     const emailable = canEmail(profile);

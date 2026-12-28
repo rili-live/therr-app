@@ -103,6 +103,7 @@ import {
     emptyRetentionCounters,
     IRetentionCounters,
     isNewUserMessageCandidate,
+    isTooLateForDayTwo,
     isUserBackedOff,
     loadRetentionContext,
     loadUsersWithDevice,
@@ -1737,12 +1738,16 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
 
         // Nudges that would arrive on a later day than this run judged go to the hourly pass (#3833).
         // Kept here: a user this run already backed off; one with no device, whose first-checkin or
-        // day-two message is an email sent now; and a pact habit the user doesn't track, which that pass never reads.
+        // day-two message is an email sent now, unless their day two is over (#3837); and a pact habit
+        // the user doesn't track, which that pass never reads.
+        const isEmailedNow = (userId: string): boolean => variantCandidateSet.has(userId)
+            && !!usersWithDevice && !usersWithDevice.has(userId)
+            && !isTooLateForDayTwo(retention, userId, (schedules.get(userId) as IReminderSchedule).localDate);
         const trackedHabits = new Set(remindableHabits.map((habit) => pairKey(habit.userId, habit.habitGoalId)));
         const leftToHourlyPass = await findUsersLeftToHourlyPass(
             nudgeRows
                 .filter((row) => !isUserBackedOff(retention, row.userId)
-                    && !(variantCandidateSet.has(row.userId) && usersWithDevice && !usersWithDevice.has(row.userId))
+                    && !isEmailedNow(row.userId)
                     && row.payload.habitGoalIds.every((habitGoalId) => trackedHabits.has(pairKey(row.userId, habitGoalId))))
                 .map((row) => ({
                     userId: row.userId,
@@ -1785,6 +1790,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 // eslint-disable-next-line no-await-in-loop
                 ? await getPartnerName(row.payload.pactId, row.userId)
                 : undefined;
+            const { morningLocalDate, localDate } = schedules.get(row.userId) as IReminderSchedule;
             // eslint-disable-next-line no-await-in-loop
             const retentionDecision = await decideNudgeRetention(
                 row,
@@ -1793,7 +1799,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 partnerName,
                 { brandVariation: brand, whiteLabelOrigin },
                 counters.retention,
-                (schedules.get(row.userId) as IReminderSchedule).morningLocalDate,
+                { push: morningLocalDate, email: localDate },
             );
             if (retentionDecision.action === 'backed-off' || retentionDecision.action === 'emailed') {
                 // eslint-disable-next-line no-continue
