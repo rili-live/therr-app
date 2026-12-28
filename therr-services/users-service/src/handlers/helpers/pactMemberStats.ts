@@ -82,7 +82,7 @@ const withPactSummary = (pact: any, members: any[]) => {
  * distinguish "no progress" from "never computed".
  *
  * Batched across the whole page: the number of queries doesn't grow with the
- * pacts or members passed in. Six, up to seven more when someone's streak looks
+ * pacts or members passed in. Six, up to eight more when someone's streak looks
  * ended (see `loadLiveStreakCounts`), and one for each member who paused.
  */
 export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
