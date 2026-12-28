@@ -305,9 +305,9 @@ export interface IDailyStreakDayResult {
 export interface IDailyStreakWalkEvents {
     /** Milestones reached for the first time ever (streak length exceeded the previous longest). */
     milestonesReached: number[];
-    /** A Monday–Sunday week closed with all seven days upheld. */
+    /** Perfect Monday–Sunday weeks that closed (`isWeekPerfectThrough`). */
     perfectWeeksClosed: number;
-    /** `consecutivePerfectWeeks` hit CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT during this walk. */
+    /** A week closed during this walk with `consecutivePerfectWeeks` at CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT or more. */
     reachedConsecutivePerfectWeeks: boolean;
     /** At least one day in this walk was saved by a freeze. */
     freezeSaved: boolean;
@@ -358,6 +358,35 @@ export interface IDailyStreakWalkResult {
     freezesBorrowed: Map<string, number>;
     events: IDailyStreakWalkEvents;
 }
+
+/**
+ * Whether the week containing `dateString` is perfect *so far through that day* — nothing has
+ * gone wrong on a day something was asked, and at least one day was upheld. On a Sunday this is
+ * the full perfect week; earlier in the week it is "on track". The celebration copy uses the
+ * Sunday form.
+ *
+ * The one rule for a perfect week: the walk below, the recount after a day is re-opened and the
+ * daily bonus all use it (#3860). A rest day is neutral, so a 4x/week user who trained Mon–Thu has
+ * a perfect week. A frozen or missed day breaks it, and so does a day with no status at all. Needing
+ * one upheld day keeps a week in which nothing was ever required from being celebrated.
+ */
+export const isWeekPerfectThrough = (
+    dateString: string,
+    statuses: Map<string, DailyStreakDayStatus | 'future' | 'pending'>,
+): boolean => {
+    const weekStart = getWeekStart(dateString);
+    const dayIndex = getDayOfWeekMondayFirst(dateString);
+    let upheldCount = 0;
+    for (let i = 0; i <= dayIndex; i += 1) {
+        const dayStatus = statuses.get(addDays(weekStart, i));
+        if (dayStatus === 'upheld') {
+            upheldCount += 1;
+        } else if (dayStatus !== 'rest') {
+            return false;
+        }
+    }
+    return upheldCount > 0;
+};
 
 /**
  * Evaluate every local day in [fromDate, upTo], one by one, applying the rules above. Pure:
@@ -459,28 +488,12 @@ export const walkDailyStreakDays = ({
         });
 
         if (isWeekEnd(localDate)) {
-            const weekStart = getWeekStart(localDate);
-            // Perfect = nothing went wrong on a day something was asked, and something was asked.
-            // A rest day is neutral, so a 4x/week user who trained Mon–Thu has a perfect week;
-            // a frozen or missed day is not, and neither is a day with no ledger row at all
-            // (`undefined` falls into the else, which is the pre-cadence "absent counts as
-            // missed" rule). `upheldCount > 0` keeps a week in which nothing was ever required
-            // from being celebrated as perfect.
-            let isPerfect = true;
-            let upheldCount = 0;
-            for (let i = 0; i < 7; i += 1) {
-                const dayStatus = weekStatuses.get(addDays(weekStart, i));
-                if (dayStatus === 'upheld') {
-                    upheldCount += 1;
-                } else if (dayStatus !== 'rest') {
-                    isPerfect = false;
-                    break;
-                }
-            }
-            if (isPerfect && upheldCount > 0) {
+            if (isWeekPerfectThrough(localDate, weekStatuses)) {
                 events.perfectWeeksClosed += 1;
                 state.consecutivePerfectWeeks += 1;
-                if (state.consecutivePerfectWeeks === CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT) {
+                // Not `===`: a recount after a re-opened Sunday can take the run from below the mark
+                // to past it (#3860). The achievement has one rung, so repeats do nothing.
+                if (state.consecutivePerfectWeeks >= CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT) {
                     events.reachedConsecutivePerfectWeeks = true;
                 }
             } else {
@@ -492,33 +505,6 @@ export const walkDailyStreakDays = ({
     return {
         days, state, freezesBorrowed, events,
     };
-};
-
-/**
- * Whether the week containing `dateString` is perfect *so far through that day* — nothing has
- * gone wrong on a day something was asked, and something has been asked at least once. On a
- * Sunday this is the full perfect week; earlier in the week it is "on track". The celebration
- * copy uses the Sunday form.
- *
- * Mirrors the week-end check inside `walkDailyStreakDays`: rest days are neutral, everything
- * else that is not 'upheld' — including a day with no status at all — breaks it.
- */
-export const isWeekPerfectThrough = (
-    dateString: string,
-    statuses: Map<string, DailyStreakDayStatus | 'future' | 'pending'>,
-): boolean => {
-    const weekStart = getWeekStart(dateString);
-    const dayIndex = getDayOfWeekMondayFirst(dateString);
-    let upheldCount = 0;
-    for (let i = 0; i <= dayIndex; i += 1) {
-        const dayStatus = statuses.get(addDays(weekStart, i));
-        if (dayStatus === 'upheld') {
-            upheldCount += 1;
-        } else if (dayStatus !== 'rest') {
-            return false;
-        }
-    }
-    return upheldCount > 0;
 };
 
 /**

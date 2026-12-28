@@ -363,3 +363,41 @@ describe('sendEmailAndOrPushNotification (test-account actor)', () => {
         expect(requestStub.calledOnce).to.equal(true);
     });
 });
+
+// #3850: pact messages are sent inline, so the queue worker's check for deactivated accounts never saw them.
+describe('sendEmailAndOrPushNotification (deactivated recipient)', () => {
+    const send = async (type: string, settingsIsAccountSoftDeleted: boolean | null) => {
+        sinon.stub(Store.userDeviceTokens, 'getTokensForUser').resolves([{ token: 'token-1' }] as any);
+        const requestStub = sinon.stub(internalRestRequestModule, 'internalRestRequest').resolves({ data: {} } as any);
+        const findUser = sinon.stub().resolves([{ email: 'a@example.com', isUnclaimed: false, settingsIsAccountSoftDeleted }]);
+
+        await sendEmailAndOrPushNotification(findUser as any, {} as any, {
+            toUserId: 'user-1',
+            locale: 'en-us',
+            type,
+            brandVariation: 'habits',
+            whiteLabelOrigin: '',
+        } as any);
+
+        expect(findUser.firstCall.args[1], 'the flag is read').to.include('settingsIsAccountSoftDeleted');
+        return requestStub;
+    };
+
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    ['pact-invitation', 'pact-nudge', 'pact-accepted', 'pact-declined', 'pact-join-requested', 'pact-join-approved'].forEach((type) => {
+        it(`sends no ${type}`, async () => {
+            expect((await send(type, true)).called).to.equal(false);
+        });
+    });
+
+    it('still sends to an account where the column is null', async () => {
+        expect((await send('pact-invitation', null)).calledOnce).to.equal(true);
+    });
+
+    it('leaves social messages as they were', async () => {
+        expect((await send('connection-request-accepted', true)).calledOnce).to.equal(true);
+    });
+});

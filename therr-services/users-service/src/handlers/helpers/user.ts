@@ -568,9 +568,10 @@ const createUserHelper = (
                 phoneNumber: userDetails.phoneNumber || undefined,
                 userName: userDetails.userName || undefined,
                 verificationCodes: JSON.stringify({
-                    [codeDetails.type]: {
-                        code: codeDetails.code,
-                    },
+                    // A provider vouched for an SSO e-mail, and an invite link was opened from the invited
+                    // one, so the code counts as used (`isEmailProven`). A pact claim (`isPreVerified`)
+                    // doesn't count: it can match on the phone number alone.
+                    [codeDetails.type]: (isSSO || emailChannelVerified) ? {} : { code: codeDetails.code },
                 }),
             });
         })
@@ -925,6 +926,11 @@ const getSSOIdentity = async (ssoProvider: string | undefined, response: any): P
     }
     if (ssoProvider === 'facebook-instagram') {
         const me = (await facebook.getMe(response.access_token))?.data;
+        // getMe resolves a failed request to `{ errors }`, and `errors` is undefined when Facebook never
+        // answered. That is an outage, not a person without an e-mail.
+        if (!me || 'errors' in me) {
+            throw new Error('Facebook profile request failed');
+        }
         return { email: me?.email, firstName: me?.first_name, lastName: me?.last_name };
     }
     return {};
@@ -936,21 +942,60 @@ const getSSOIdentity = async (ssoProvider: string | undefined, response: any): P
  */
 const toGatewayEmail = (email: string): string => normalizeEmailAsGateway(email) || email;
 
-/** Accounts made through Facebook were saved without the gateway's rewrite, so the address as it is comes first. */
-const findUsersBySSOEmail = async (email: string): Promise<any[]> => {
-    const exactEmail = normalizeEmail(email);
-    const exactMatches = await Store.users.getUserByConditions({ email: exactEmail });
-    const storedEmail = normalizeEmail(toGatewayEmail(email));
+/**
+ * The ways a provider's e-mail can be stored. Accounts made through Facebook were saved without the
+ * gateway's rewrite, so the address as it is comes first.
+ */
+const getStoredSSOEmails = (email: string): string[] => [...new Set([normalizeEmail(email), normalizeEmail(toGatewayEmail(email))])];
 
-    return exactMatches.length || storedEmail === exactEmail
+const findUsersBySSOEmail = async (email: string): Promise<any[]> => {
+    const [exactEmail, storedEmail] = getStoredSSOEmails(email);
+    const exactMatches = await Store.users.getUserByConditions({ email: exactEmail });
+
+    return exactMatches.length || !storedEmail
         ? exactMatches
         : Store.users.getUserByConditions({ email: storedEmail });
 };
 
 /**
+ * Whether somebody has shown that the account's e-mail is theirs: they used the link sent to it, signed
+ * up from an invite sent to it, or a sign-in provider vouched for it. Each clears the code on the row. Being let in is not enough,
+ * because a phone-first sign-up is let in on the strength of the phone. SSO accounts made before
+ * 2026-12-28 kept their code, so they count as unproven until their next SSO sign-in.
+ */
+const isEmailProven = (user: any): boolean => !user.verificationCodes?.email?.code
+    && [AccessLevels.EMAIL_VERIFIED, AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES]
+        .some((level) => user.accessLevels?.includes(level));
+
+/**
+ * The owner of the account's e-mail is here, and nobody has proven that e-mail before. Whoever set up the
+ * account's other ways in may be someone else, so those stop working: password, phone number, sessions,
+ * API keys and push devices. Rejects when a step fails, so that nobody is signed in half way. The account
+ * itself changes last, because that is what marks the e-mail as proven: a retry then does it all again.
+ */
+const resetUnprovenAccount = async (user: any): Promise<any> => {
+    await Promise.all([
+        Store.userDeviceTokens.deleteAllForUserAcrossBrands(user.id),
+        Store.apiKeys.invalidateAllForUser(user.id),
+    ]);
+    const [updated] = await Store.users.resetUnprovenCredentials(user.id, await hashPassword(generateOneTimePassword(16)));
+    if (!updated) {
+        throw new Error('Failed to reset the credentials of an account with an unproven e-mail');
+    }
+    logSpan({
+        level: 'info',
+        messageOrigin: 'API_SERVER',
+        messages: ['Reset the credentials of an account with an unproven e-mail on SSO sign-in'],
+        traceArgs: { 'user.id': user.id },
+    });
+    return updated;
+};
+
+/**
  * Resolves to `[isValid, userDetails, providerResponse, matchedUsers]`. For SSO, `matchedUsers` is the
  * account the provider's e-mail belongs to, looked up here (empty when this sign-in created it), and
- * `userSearchResults` is used only when `isSignedIn`.
+ * `userSearchResults` is used only when `isSignedIn`. For SSO, `isValid` is false only when the provider
+ * shares no verified e-mail; a token or a request that fails rejects.
  */
 const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, {
     locale,
@@ -1051,11 +1096,17 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
                 });
             }
 
+            // Someone linking a provider with another e-mail proves nothing about their account's own.
+            const isAccountEmail = !!identity.email && getStoredSSOEmails(identity.email).includes(matchedUsers[0].email);
+            const user = isAccountEmail && !isEmailProven(matchedUsers[0])
+                ? await resetUnprovenAccount(matchedUsers[0])
+                : matchedUsers[0];
+
             // Verify user because they are using email SSO
-            const isMissingUserProps = isUserProfileIncomplete(matchedUsers[0], false);
+            const isMissingUserProps = isUserProfileIncomplete(user, false);
             return [true, {
-                ...matchedUsers[0],
-                accessLevels: computeSSOLoginAccessLevels(matchedUsers[0].accessLevels, isMissingUserProps),
+                ...user,
+                accessLevels: computeSSOLoginAccessLevels(user.accessLevels, isMissingUserProps),
             }, response, matchedUsers];
         });
     }

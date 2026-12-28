@@ -36,7 +36,7 @@ export const hasAlreadySentEmail = (spaceId: string): Promise<boolean> => Store.
  */
 const logEmailSentMetric = (spaceId: string, businessEmail: string): Promise<any> => Store.userMetrics.create({
     name: MetricNames.SPACE_UNCLAIMED_EMAIL_SENT,
-    userId: '', // system-level metric, no user context
+    userId: null, // system-level metric, no user context
     value: '1',
     valueType: MetricValueTypes.NUMBER,
     dimensions: JSON.stringify({ spaceId, businessEmail }),

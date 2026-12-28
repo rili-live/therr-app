@@ -448,6 +448,19 @@ describe('Daily streak — walkDailyStreakDays', () => {
         expect(result.events.reachedConsecutivePerfectWeeks).to.equal(true);
     });
 
+    it('still reports the four-week run when a recount already put it past four (#3860)', () => {
+        const result = walkDailyStreakDays({
+            state: state({ currentStreak: 42, longestStreak: 42, consecutivePerfectWeeks: 6 }),
+            fromDate: '2026-09-07',
+            upTo: '2026-09-13',
+            upheldDates: new Set(['2026-09-07', '2026-09-08', '2026-09-09', '2026-09-10', '2026-09-11', '2026-09-12', '2026-09-13']),
+            freezeSources: [],
+        });
+
+        expect(result.state.consecutivePerfectWeeks).to.equal(7);
+        expect(result.events.reachedConsecutivePerfectWeeks).to.equal(true);
+    });
+
     // Case 9
     it('reports a milestone once — the first time that length is reached', () => {
         const first = walkDailyStreakDays({

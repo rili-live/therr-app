@@ -159,8 +159,9 @@ usersServiceRouter.post('/users/leaderboards/app-opens', handleServiceRequest({
 
 /**
  * A password change answers with new tokens for the device that made it, minted at the user's new
- * token version. Recording that version lets `authenticate` refuse every older access token now,
- * rather than when it expires. Responses without an idToken (any other profile update) are skipped.
+ * token version. So does an SSO sign-in that resets an account whose e-mail nobody had proven.
+ * Recording that version lets `authenticate` refuse every older access token now, rather than when it
+ * expires. Responses without an idToken (any other profile update) are skipped.
  */
 const recordPasswordChangeRevocation = (responseData) => {
     try {
@@ -204,10 +205,10 @@ export const trackIssuedRefreshToken = (responseData: any) => {
 };
 
 /**
- * A password change answers with fresh tokens for the device that made it (see
- * recordPasswordChangeRevocation), so its refresh token is recorded like a login's.
+ * For a response that may carry fresh tokens and end every older session: a password change, or a
+ * sign-in (see recordPasswordChangeRevocation). Its refresh token is recorded like any login's.
  */
-const recordPasswordChangeSession = (responseData) => {
+export const recordNewSession = (responseData) => {
     recordPasswordChangeRevocation(responseData);
     trackIssuedRefreshToken(responseData);
 };
@@ -274,7 +275,7 @@ export const refuseRevokedRefreshToken = async (req, res, next) => {
 usersServiceRouter.post('/auth', authenticateOptional, loginAttemptLimiter, authenticateUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'post',
-}, trackIssuedRefreshToken));
+}, recordNewSession));
 
 /**
  * A `scope=all` logout bumps the user's token version in users-service, which answers with the new
@@ -614,7 +615,7 @@ usersServiceRouter.put('/users/:id/report', reportUserValidation, validate, hand
 usersServiceRouter.put('/users/change-password', changePasswordValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}, recordPasswordChangeSession));
+}, recordNewSession));
 
 usersServiceRouter.delete('/users/:id', deleteUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
@@ -1321,7 +1322,7 @@ usersServiceRouter.get('/users/:id', authenticateOptional, handleServiceRequest(
 usersServiceRouter.put('/users/:id', updateUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}, recordPasswordChangeSession));
+}, recordNewSession));
 
 usersServiceRouter.post('/users/:id', [param('id').exists().isUUID(4)], validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,

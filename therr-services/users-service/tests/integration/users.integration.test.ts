@@ -208,6 +208,59 @@ describe('Integration Tests - User Flows', () => {
         });
     });
 
+    describe('Resetting an account whose e-mail nobody had proven', () => {
+        const create = async (name: string, overrides: any) => {
+            const [created] = await usersStore.createUser({
+                email: `${TEST_EMAIL_PREFIX}${name}${TEST_EMAIL_DOMAIN}`,
+                password: 'old-hash',
+                userName: name,
+                hasAgreedToTerms: true,
+                accessLevels: JSON.stringify([AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED, AccessLevels.MOBILE_VERIFIED]),
+                verificationCodes: JSON.stringify({ email: { code: '123456' }, mobile: {} }),
+                ...overrides,
+            } as ICreateUserParams);
+            createdUserIds.push(created.id);
+            return created;
+        };
+
+        it('leaves no earlier way in, and changes nobody else', async () => {
+            if (skipTests) return;
+
+            const created = await create('resetunproven', { phoneNumber: '+13175559911' });
+            const bystander = await create('resetbystander', { phoneNumber: '+13175559912' });
+            await usersStore.updateUser({
+                oneTimePassword: 'one-time:1', deviceMobileFirebaseToken: 'device-token',
+            }, { id: created.id });
+
+            const [updated] = await usersStore.resetUnprovenCredentials(created.id, 'new-hash');
+
+            expect(updated).to.include({
+                id: created.id,
+                password: 'new-hash',
+                oneTimePassword: null,
+                phoneNumber: null,
+                deviceMobileFirebaseToken: '',
+                tokenVersion: created.tokenVersion + 1,
+            });
+            expect(updated.accessLevels).to.have.members([AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED]);
+            expect(updated.verificationCodes).to.deep.equal({ email: {}, mobile: {} });
+            expect(await usersStore.getAllByPhoneNumber('+13175559911')).to.have.length(0);
+
+            const [untouched] = await usersStore.getUserByConditions({ id: bystander.id });
+            expect(untouched).to.include({ password: 'old-hash', tokenVersion: bystander.tokenVersion, phoneNumber: bystander.phoneNumber });
+        });
+
+        it('keeps the placeholder an Apple sign-up has instead of a phone number', async () => {
+            if (skipTests) return;
+
+            const created = await create('resetapple', { phoneNumber: 'apple-sso', verificationCodes: null });
+            const [updated] = await usersStore.resetUnprovenCredentials(created.id, 'new-hash');
+
+            expect(updated.phoneNumber).to.equal('apple-sso');
+            expect(updated.verificationCodes).to.deep.equal({ email: {} });
+        });
+    });
+
     describe('User Update Flow', () => {
         it('should update user profile fields', async () => {
             if (skipTests) return;
