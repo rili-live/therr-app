@@ -274,12 +274,31 @@ interface ISendPushNotificationAndOrEmailConfig {
     shouldThrowOnError?: boolean;
 }
 
+/**
+ * The pact messages sent the moment somebody else acts. A deactivated account gets none of them
+ * (#3850), as it gets no reminder and no queued push (`notificationQueueWorker`, 'account-deactivated').
+ * A new pact message sent inline belongs here too.
+ *
+ * Therr's social messages share this sender and are left out: what a deactivated account hears from
+ * those is not decided. So are `streakMilestone` and `streakFreezeUsed`, which answer the
+ * recipient's own check-in.
+ */
+const TYPES_WITHHELD_FROM_DEACTIVATED: ReadonlySet<PushNotifications.Types> = new Set([
+    PushNotifications.Types.pactInvitation,
+    PushNotifications.Types.pactNudge,
+    PushNotifications.Types.pactAccepted,
+    PushNotifications.Types.pactDeclined,
+    PushNotifications.Types.pactJoinRequested,
+    PushNotifications.Types.pactJoinApproved,
+]);
+
 const sendUnguarded = (
     findUser: (args: IFindUserArgs, returning: any[]) => Promise<{
         deviceMobileFirebaseToken: string;
         email: string;
         isUnclaimed: boolean;
         settingsEmailInvites: boolean;
+        settingsIsAccountSoftDeleted?: boolean | null;
     }[]>,
     headers: InternalConfigHeaders,
     {
@@ -345,11 +364,29 @@ const sendUnguarded = (
         shouldSendPushNotification: true,
         shouldSendEmail: true,
     },
-): Promise<any> => findUser({ id: toUserId }, ['deviceMobileFirebaseToken', 'email', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale'])
+): Promise<any> => findUser(
+    { id: toUserId },
+    ['deviceMobileFirebaseToken', 'email', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale', 'settingsIsAccountSoftDeleted'],
+)
     .then(async (userResults) => {
         const destinationUser = userResults?.[0];
         if (!destinationUser || destinationUser.isUnclaimed) {
             // Don't send notification/email
+            return Promise.resolve({});
+        }
+        if (destinationUser.settingsIsAccountSoftDeleted && TYPES_WITHHELD_FROM_DEACTIVATED.has(type)) {
+            logSpan({
+                level: 'info',
+                messageOrigin: 'API_SERVER',
+                messages: ['Pact message skipped: recipient has deactivated their account'],
+                traceArgs: {
+                    'pushNotification.skipReason': 'account-deactivated',
+                    'pushNotification.type': type,
+                    'pushNotification.brandVariation': brandVariation,
+                    'user.id': toUserId,
+                    source: 'users-service',
+                },
+            });
             return Promise.resolve({});
         }
         const resolvedDeviceToken = await resolveDeviceTokenForBrand(brandVariation, toUserId);
