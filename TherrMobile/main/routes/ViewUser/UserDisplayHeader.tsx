@@ -238,14 +238,14 @@ const UserDisplayHeader = ({
 }) => {
     // eslint-disable-next-line eqeqeq
     const isMe = user.details?.id == userInView.id;
+    const { heading, isPrivate } = getProfileHeading(userInView);
+    const privateLabel = isPrivate ? translate('user.profile.labels.profileIsPublicName') : '';
     const { areAllEnabled } = useFeatureFlags();
     const actionsList = getActionableOptions(
         isMe,
         userInView,
         areAllEnabled([FeatureFlags.ENABLE_DROPS, FeatureFlags.ENABLE_MAP]),
     );
-    const { heading, isPrivate } = getProfileHeading(userInView);
-    const privateLabel = isPrivate ? translate('user.profile.labels.profileIsPublicName') : '';
     const topStreak = IS_HABITS && isMe ? pickTopStreak(activeStreaks) : null;
 
     const handleAction = (action: IUserProfileAction) => {

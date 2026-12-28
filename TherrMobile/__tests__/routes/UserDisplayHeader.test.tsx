@@ -11,7 +11,6 @@ jest.mock('react-native-actions-sheet', () => ({ SheetManager: { show: jest.fn()
 jest.mock('../../main/components/BaseButton', () => ({ Button: () => null }));
 jest.mock('../../main/components/BaseImage', () => ({ Image: () => null }));
 jest.mock('../../main/components/TherrIcon', () => ({ __esModule: true, default: () => null }));
-jest.mock('../../main/components/Habits/StreakWidget', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../main/utilities/content', () => ({ getUserImageUri: () => '' }));
 jest.mock('../../main/context/FeatureFlagContext', () => ({ useFeatureFlags: () => ({ areAllEnabled: () => false }) }));
 
@@ -21,7 +20,13 @@ import UserDisplayHeader from '../../main/routes/ViewUser/UserDisplayHeader';
 
 const PRIVATE = 'user.profile.labels.profileIsPublicName';
 const theme: any = { colors: {}, styles: { profileImage: {}, profileFullName: {} } };
-const noop = () => undefined;
+const props: any = {
+    navigation: { navigate: jest.fn() },
+    themeForms: theme,
+    themeUser: theme,
+    translate: (key: string) => key,
+    user: { details: { id: 'me' }, settings: {} },
+};
 
 const mounted: renderer.ReactTestRenderer[] = [];
 afterEach(() => {
@@ -32,24 +37,7 @@ const getTexts = (userInView: any) => {
     let component: renderer.ReactTestRenderer;
     act(() => {
         component = renderer.create(
-            <UserDisplayHeader
-                goToConnections={noop}
-                navigation={{ navigate: jest.fn() }}
-                isDarkMode={false}
-                onAcceptConnectionRequest={noop}
-                onBlockUser={noop}
-                onConnectionRequest={noop}
-                onMessageUser={noop}
-                onReportUser={noop}
-                onProfilePicturePress={noop}
-                themeForms={theme}
-                themeUser={theme}
-                themeHabits={theme}
-                translate={(key: string) => key}
-                user={{ details: { id: 'me' }, settings: {} }}
-                userInView={userInView}
-                activeStreaks={[]}
-            />,
+            <UserDisplayHeader {...props} userInView={userInView} />,
         );
     });
     mounted.push(component!);
