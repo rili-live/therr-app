@@ -1357,12 +1357,13 @@ const completePact: RequestHandler = async (req: any, res: any) => {
     // Derive final stats from check-ins/streaks and freeze them onto
     // pact_members before persisting status=completed. The stored columns are
     // the only record left once the pact is over — the derived window closes
-    // with it — so this is the one place they must be written.
+    // with it — so this is the one place they must be written. The streak is
+    // frozen as stored; whether it should be the live one is open in #3843.
     const { members: refreshedMembers } = await attachMemberStatsToPact({ ...pact, members });
     await Promise.all(refreshedMembers.map((m: any) => Store.pactMembers.update(m.id, {
         totalCheckins: m.totalCheckins,
         completedCheckins: m.completedCheckins,
-        currentStreak: m.currentStreak,
+        currentStreak: m.storedCurrentStreak,
         longestStreak: m.longestStreak,
         completionRate: m.completionRate,
     })));

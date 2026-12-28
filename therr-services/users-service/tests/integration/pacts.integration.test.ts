@@ -236,7 +236,8 @@ describe('Integration Tests - Pact resolution from a habit goal', () => {
         });
 
         expect(await pauses.getLastClosed(user.id, goal.id)).to.include({ pausedOn: '2026-12-28', resumedOn: '2027-01-01', streakAtPause: 6 });
-        const overlapping = async (from: string, upTo: string) => (await pauses.getOverlappingForUsers([user.id], from, upTo)).length;
+        const pairs = [{ userId: user.id, habitGoalId: goal.id }];
+        const overlapping = async (from: string, upTo: string) => (await pauses.getOverlappingForPairs(pairs, from, upTo)).length;
         expect(await overlapping('2026-12-31', '2027-01-05')).to.equal(1);
         expect(await overlapping('2027-01-01', '2027-01-05')).to.equal(0);
         expect(await overlapping('2026-12-01', '2026-12-27')).to.equal(0);

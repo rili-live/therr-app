@@ -53,7 +53,7 @@ describe('Paused days in a pact (#3830)', () => {
         ));
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').callsFake(async (userId) => done[userId]
             .map((scheduledDate) => ({ scheduledDate, status: 'completed' })) as any);
-        sinon.stub(Store.habitPauses, 'getOverlappingForUsers')
+        sinon.stub(Store.habitPauses, 'getOverlappingForPairs')
             .resolves((pause ? [{ userId: CREATOR, habitGoalId: GOAL, ...pause }] : []) as any);
     };
 

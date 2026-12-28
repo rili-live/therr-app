@@ -13,6 +13,7 @@ import { expandExcusedDates } from '../../utilities/habitCadence';
 import { groupExcusedRangesByHabit } from '../../utilities/habitPause';
 import { normalizeDateString } from '../../utilities/streakHelpers';
 import { canContinueSolo } from '../../utilities/pactStreak';
+import { loadLiveStreakCounts } from './liveStreakRead';
 
 interface IStatsTarget {
     key: string;
@@ -33,7 +34,7 @@ const withStats = (member: any, stats: IPactMemberStats) => ({ ...member, ...sta
 const loadPausedDays = async (targets: IStatsTarget[]): Promise<Record<string, Set<string>>> => {
     const from = targets.map((target) => target.startDate).sort()[0];
     const upTo = targets.map((target) => target.endDate).sort().pop() as string;
-    const pauses = await Store.habitPauses.getOverlappingForUsers([...new Set(targets.map((target) => target.userId))], from, upTo);
+    const pauses = await Store.habitPauses.getOverlappingForPairs(targets, from, upTo);
     if (!pauses.length) {
         return {};
     }
@@ -80,8 +81,9 @@ const withPactSummary = (pact: any, members: any[]) => {
  * streaks. Every member comes back with numeric stats, so clients never have to
  * distinguish "no progress" from "never computed".
  *
- * Batched across the whole page: the number of queries does not grow with the
- * pacts or members passed in, except one more for each member who paused.
+ * Batched across the whole page: the number of queries doesn't grow with the
+ * pacts or members passed in. Six, up to seven more when someone's streak looks
+ * ended (see `loadLiveStreakCounts`), and one for each member who paused.
  */
 export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
     if (!pacts.length) {
@@ -164,6 +166,7 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
         acc[`${streak.userId}:${streak.habitGoalId}`] = streak;
         return acc;
     }, {});
+    const liveStreaks = await loadLiveStreakCounts(streaks, goalsById, (userId) => localDateByUserId[userId]);
 
     // The cadence is a property of the habit goal, so every member of a pact
     // shares the same denominator — compute it once per pact. Only a member who
@@ -187,20 +190,22 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
             return withPactSummary(pact, members.map((member: any) => withStats(member, ZERO_PACT_MEMBER_STATS)));
         }
 
-        return withPactSummary(pact, members.map((member: any) => withStats(member, buildPactMemberStats({
-            scheduledCount: pausedDays[statsKey(pact.id, member.userId)]
-                ? countScheduledAroundPauses(
-                    statsWindow.startDate,
-                    statsWindow.endDate,
-                    goalsById[pact.habitGoalId],
-                    pausedDays[statsKey(pact.id, member.userId)],
-                )
-                : scheduledByPactId[pact.id] || 0,
-            fullScheduledCount: scheduledByPactId[pact.id] || 0,
-            completedCheckins: completedCounts[statsKey(pact.id, member.userId)] || 0,
-            streak: streaksByPair[`${member.userId}:${pact.habitGoalId}`],
-            checkedInToday: completedToday.has(`${member.userId}:${pact.habitGoalId}`),
-        }))));
+        return withPactSummary(pact, members.map((member: any) => {
+            const pairKey = `${member.userId}:${pact.habitGoalId}`;
+            const streak = streaksByPair[pairKey];
+            const paused = pausedDays[statsKey(pact.id, member.userId)];
+            const fullScheduledCount = scheduledByPactId[pact.id] || 0;
+            return withStats(member, buildPactMemberStats({
+                scheduledCount: paused
+                    ? countScheduledAroundPauses(statsWindow.startDate, statsWindow.endDate, goalsById[pact.habitGoalId], paused)
+                    : fullScheduledCount,
+                fullScheduledCount,
+                completedCheckins: completedCounts[statsKey(pact.id, member.userId)] || 0,
+                streak,
+                liveStreak: liveStreaks.get(streak),
+                checkedInToday: completedToday.has(pairKey),
+            }));
+        }));
     });
 };
 

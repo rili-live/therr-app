@@ -104,17 +104,20 @@ export default class HabitPausesStore {
         return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
     }
 
-    /** Every pause of these users' that overlaps [fromDate, upTo], on any habit. Same rule as `getOverlapping`. */
-    getOverlappingForUsers(userIds: string[], fromDate: string, upTo: string): Promise<IHabitPauseRow[]> {
-        if (!userIds.length) {
+    /** `getOverlapping` for many (user, habit goal) pairs in one read. */
+    getOverlappingForPairs(pairs: { userId: string; habitGoalId: string }[], fromDate: string, upTo: string): Promise<IHabitPauseRow[]> {
+        if (!pairs.length) {
             return Promise.resolve([]);
         }
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
         const queryString = knexBuilder.raw(
             `SELECT ${SELECT_COLUMNS} FROM ${HABIT_PAUSES_TABLE_NAME}
-             WHERE "userId" IN (${userIds.map(() => '?::uuid').join(', ')})
+             WHERE ("userId", "habitGoalId") IN (${values})
                 AND "pausedOn" <= ?::date
-                AND ("resumedOn" IS NULL OR "resumedOn" > ?::date)`,
-            [...userIds, upTo, fromDate],
+                AND ("resumedOn" IS NULL OR "resumedOn" > ?::date)
+             ORDER BY "pausedOn" ASC`,
+            [...bindings, upTo, fromDate],
         ).toString();
         return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
     }
