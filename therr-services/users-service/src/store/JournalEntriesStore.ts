@@ -30,6 +30,7 @@ export interface IJournalEntryRow {
     userId: string;
     habitGoalId: string | null;
     checkinId: string | null;
+    clientEntryId?: string | null;
     body: string;
     entryDate: string;
     occurredAt: Date;
@@ -44,6 +45,7 @@ export interface ICreateJournalEntryParams {
     body: string;
     entryDate: string;
     occurredAt?: string | null;
+    clientEntryId?: string;
 }
 
 /**
@@ -84,8 +86,16 @@ export default class JournalEntriesStore {
             .then((response) => response.rows[0] as IJournalEntryRow | undefined);
     }
 
+    /**
+     * A `clientEntryId` the user already has an entry for means the app is trying a save again whose
+     * answer it never got. That updates the first entry instead of adding a second one. Updates, not
+     * just returns it: the composer stays open in between, so the text may have changed since.
+     *
+     * The last write wins. A first save so slow that it lands after its retry (the app waits 25 seconds)
+     * would put the older text back; that is accepted rather than ordering the attempts.
+     */
     create(params: ICreateJournalEntryParams): Promise<IJournalEntryRow> {
-        const queryString = knexBuilder
+        const insert = knexBuilder
             .insert({
                 userId: params.userId,
                 habitGoalId: params.habitGoalId ?? null,
@@ -93,10 +103,20 @@ export default class JournalEntriesStore {
                 body: params.body,
                 entryDate: params.entryDate,
                 ...(params.occurredAt ? { occurredAt: params.occurredAt } : {}),
+                ...(params.clientEntryId ? { clientEntryId: params.clientEntryId } : {}),
             })
             .into(JOURNAL_ENTRIES_TABLE_NAME)
-            .returning('*')
-            .toString();
+            .returning('*');
+
+        if (params.clientEntryId) {
+            insert.onConflict(['userId', 'clientEntryId']).merge({
+                body: params.body,
+                habitGoalId: params.habitGoalId ?? null,
+                updatedAt: new Date(),
+            });
+        }
+
+        const queryString = insert.toString();
 
         return this.db.write.query(queryString)
             .then((response) => response.rows[0] as IJournalEntryRow);

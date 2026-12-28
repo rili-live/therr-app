@@ -175,6 +175,15 @@ pushes were discarded that way in one 30-day window against 19 that went out.**
 promote any field the client needs into the data map (a value used only to render
 the body is dropped, which is why taps could only ever open a list).
 
+A new field has to be listed at every hop, and a hop that misses it drops it with no error:
+
+1. `users-service/src/utilities/sendEmailAndOrPushNotification.ts`: the parameters **and** the request body
+2. `push-notifications-service/src/handlers/notifications.ts`: the destructure **and** the config, in each handler
+   that sends the type
+3. `routingIds` in `push-notifications-service/src/api/firebaseAdmin.ts`, if the client reads it
+
+Test each hop; a test of one passes while another drops the field.
+
 ---
 
 ## Step 4: Producers

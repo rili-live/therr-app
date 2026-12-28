@@ -337,10 +337,17 @@ export default class PactMembersStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
+    /**
+     * Someone who is active already keeps the day they joined: approving a leftover join request runs
+     * this again, and the days the pact won since then protect their streak (`loadDaysWonAsMember`).
+     */
     activate(pactId: string, userId: string) {
         return this.updateByPactAndUser(pactId, userId, {
             status: 'active',
-            joinedAt: new Date(),
+            joinedAt: knexBuilder.raw(
+                'CASE WHEN "status" = \'active\' THEN COALESCE("joinedAt", ?::timestamptz) ELSE ?::timestamptz END',
+                Array(2).fill(new Date().toISOString()),
+            ) as any,
             claimToken: null,
             claimCode: null,
             claimTokenExpiresAt: null,

@@ -992,6 +992,7 @@
                 "settingsPushMentions": "Mentions (quand quelqu'un te tague)",
                 "on": "Activé",
                 "off": "Désactivé",
+                "blockedUsers": "Personnes bloquées",
                 "myQRCodes": "Gérer mes codes QR",
                 "settingsPushHabitReminders": "Rappels quotidiens d’habitudes",
                 "settingsPushStreakAlerts": "Rappels de série en soirée",
@@ -1751,6 +1752,21 @@
                 "morningReminderTime": "Rappel du matin",
                 "eveningReminderTime": "Rappel du soir",
                 "defaultReminderTime": "Par défaut (vers {time})"
+            }
+        },
+        "blockedUsers": {
+            "headerTitle": "Personnes bloquées",
+            "description": "Vous ne voyez ni leurs publications dans votre fil ni leurs messages directs.",
+            "emptyTitle": "Personne n'est bloqué",
+            "emptyBody": "Pour bloquer quelqu'un, ouvrez son profil et choisissez Bloquer dans le menu.",
+            "loadError": "Impossible de charger cette liste. Veuillez réessayer.",
+            "buttons": {
+                "unblock": "Débloquer",
+                "unblockUser": "Débloquer {userName}",
+                "retry": "Réessayer"
+            },
+            "alertTitles": {
+                "unblocked": "Vous avez débloqué {userName}"
             }
         },
         "managePreferences": {

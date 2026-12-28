@@ -9,7 +9,7 @@ import {
 } from 'therr-js-utilities/constants';
 import restRequest from '../utilities/restRequest';
 import redisHelper from '../utilities/redisHelper';
-import getRecipientSockets, { getBrand } from '../utilities/getRecipientSockets';
+import getRecipientSockets, { getBrand, isSessionHandedOver } from '../utilities/getRecipientSockets';
 import globalConfig from '../../../../global-config';
 import { getRoomKey } from './rooms';
 import { COMMON_DATE_FORMAT } from '../constants';
@@ -27,8 +27,9 @@ const sendDirectMessage = async (internalConfig: IInternalConfig, socket: socket
     const sender = getSender(decodedAuthenticationToken);
     const recipientSockets = await getRecipientSockets(socket, data.to.id, getBrand(internalConfig), data.to.socketId);
     // An open socket is not proof that anyone is looking: a backgrounded app keeps its socket for a
-    // while. So the notification is skipped only when the sender's app also showed the recipient online.
-    const isRecipientActive = recipientSockets.length > 0 && !!data.to.socketId;
+    // while. So the notification is skipped only when the sender's app also showed the recipient online,
+    // and not on a device that only took over the session when the one in use closed.
+    const isRecipientActive = recipientSockets.length > 0 && !!data.to.socketId && !(await isSessionHandedOver(data.to.id));
 
     return restRequest(internalConfig, {
         method: 'post',

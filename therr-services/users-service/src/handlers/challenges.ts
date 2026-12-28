@@ -19,6 +19,7 @@ import {
     rankChallengeStandings,
 } from '../utilities/challengeStandings';
 import { checkHabitCapacity } from './helpers/habitCapacity';
+import { excuseArchivedDays } from './helpers/habitPause';
 import { notifyChallengeHandedOver } from './helpers/handoverNotifications';
 import resolveWeekBounds from './helpers/weekBounds';
 
@@ -301,8 +302,8 @@ const joinChallenge: RequestHandler = async (req: any, res: any) => {
             }
 
             const userHabit = await Store.userHabits.getOrCreate(userId, challenge.habitGoalId);
-            if (userHabit.status === 'archived') {
-                await Store.userHabits.setStatus(userHabit.id, userId, 'active');
+            if (userHabit.status === 'archived' && await Store.userHabits.setStatus(userHabit.id, userId, 'active')) {
+                await excuseArchivedDays(userHabit);
             }
             await Store.streaks.getOrCreate(userId, challenge.habitGoalId);
         }

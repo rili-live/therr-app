@@ -31,7 +31,7 @@ const habitRow = (overrides: Record<string, any> = {}) => ({
     ...overrides,
 });
 
-const run = async (habits: any[], pauses: any[] = []) => {
+const run = async (habits: any[], pauses: any[] = [], pactDays: string[] = [], settingsTimezone = '') => {
     const calls: any[] = [];
     sinon.stub(Store.notificationQueue, 'enqueue').callsFake((_brand: any, args: any) => {
         calls.push(args);
@@ -42,11 +42,16 @@ const run = async (habits: any[], pauses: any[] = []) => {
     sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     sinon.stub(Store.pacts, 'get').resolves([] as any);
     sinon.stub(Store.users, 'findUser').resolves([{ settingsLocale: 'en-us' }] as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
-    sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
+    sinon.stub(Store.users, 'getHabitReminderPreferences')
+        .resolves((settingsTimezone ? { [USER]: { id: USER, settingsTimezone } } : {}) as any);
     sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: GOAL, frequencyType: 'daily' }] as any);
     sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses as any);
-    sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
+    sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
+    sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves((pactDays.length ? [{ id: 'pact-1' }] : []) as any);
+    sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves((pactDays.length ? [{ id: 'pact-1' }] : []) as any);
+    sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set(pactDays));
 
     await runDailyHabitsDigest(
         { headers: { 'x-brand-variation': 'habits', 'x-localecode': 'en-us' } } as any,
@@ -58,14 +63,20 @@ const run = async (habits: any[], pauses: any[] = []) => {
 
 describe('Habits digest — the streak it cites is the live one (#3285)', () => {
     let clock: sinon.SinonFakeTimers;
+    const lastChanceFlag = process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED;
 
     beforeEach(() => {
         clock = sinon.useFakeTimers({ now: RUN_AT.getTime(), toFake: ['Date'] });
         delete process.env.HABIT_PHASE_ENGINE_ENABLED;
         delete process.env.HABIT_HOURLY_MORNING_PASS_ENABLED;
+        // Other digest tests turn it off and leave it off, which would hide a wrong "last chance" here.
+        delete process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED;
     });
 
     afterEach(() => {
+        if (lastChanceFlag !== undefined) {
+            process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED = lastChanceFlag;
+        }
         clock.restore();
         sinon.restore();
     });
@@ -75,6 +86,26 @@ describe('Habits digest — the streak it cites is the live one (#3285)', () => 
         const morning = calls.find((call) => call.dedupeKey.startsWith('checkin-nudge:'));
         expect(morning.type).to.equal('streak-at-risk');
         expect(morning.payload.streakCount).to.equal(12);
+    });
+
+    it('sends the plain reminder, and no last chance, on a day the pact has won (#3815)', async () => {
+        const calls = await run([habitRow()], [], ['2026-07-15']);
+        expect(calls.map((call) => call.type)).to.deep.equal(['daily-habit-reminder']);
+        expect(calls[0].payload.streakCount).to.equal(0);
+    });
+
+    it('still warns in Sydney, where the push arrives the day after the one the pact won', async () => {
+        const calls = await run([habitRow()], [], ['2026-07-15'], 'Australia/Sydney');
+        expect(calls.map((call) => call.type)).to.include.members(['streak-at-risk', 'evening-check-in']);
+    });
+
+    it('promises no freeze that a missed day already needs (#3807)', async () => {
+        // The 14th is missed, and the only freeze is for that day.
+        const calls = await run([habitRow({ lastCompletedDate: '2026-07-13' })]);
+        const morning = calls.find((call) => call.dedupeKey.startsWith('checkin-nudge:'));
+        expect(morning.type).to.equal('streak-at-risk');
+        expect(morning.payload.freezesRemaining).to.equal(0);
+        expect(calls.find((call) => call.type === 'evening-check-in').payload.atStakeHabitGoalIds).to.deep.equal([GOAL]);
     });
 
     it('sends the plain reminder, naming no streak, once the freezes can no longer save it', async () => {

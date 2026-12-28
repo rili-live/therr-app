@@ -323,10 +323,11 @@ const handOffPact = async (
     }
 
     // The host's seat: active from now, like any creator's — a creator's row is active even while
-    // the pact waits for its first partner (handlers/pacts.ts § createPact). A promoted partner keeps
-    // the date they joined.
+    // the pact waits for its first partner (handlers/pacts.ts § createPact). Someone already active in
+    // the pact keeps the date they joined, a partner with an old request still open included: only the
+    // days won since then protect their streak (pactCover.ts).
     if (host.member) {
-        await Store.pactMembers.updateByPactAndUser(pact.id, hostUserId, host.request
+        await Store.pactMembers.updateByPactAndUser(pact.id, hostUserId, host.request && host.member.status !== 'active'
             ? { role: 'creator', status: 'active', joinedAt: now }
             : { role: 'creator' });
     } else {
@@ -335,6 +336,7 @@ const handOffPact = async (
             userId: hostUserId,
             role: 'creator',
             status: 'active',
+            joinedAt: now,
         });
     }
     // Both idempotent; a promoted partner already has them unless they archived the habit since.

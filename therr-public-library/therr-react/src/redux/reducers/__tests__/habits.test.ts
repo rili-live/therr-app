@@ -9,6 +9,27 @@ describe('habits reducer', () => {
         initialState = reducer(undefined, { type: '@@INIT' });
     });
 
+    describe('creating a journal entry', () => {
+        const entry = (id: string, body: string) => ({
+            id, body, habitGoalId: null, entryDate: '2026-12-26', occurredAt: '2026-12-26T17:00:00.000Z',
+        });
+        const create = (state: any, data: any) => reducer(state, { type: HabitsActionTypes.CREATE_JOURNAL_ENTRY, data });
+
+        it('puts a new entry on top', () => {
+            const state = create(create(initialState, entry('a', 'one')), entry('b', 'one'));
+            expect(state.journalFeed.map((item: any) => item.id)).toEqual(['b', 'a']);
+        });
+
+        it('lists an entry once when a save tried again answers with one the feed already has (#3818)', () => {
+            const loaded = reducer(initialState, {
+                type: HabitsActionTypes.GET_JOURNAL_FEED,
+                data: { items: [{ ...entry('a', 'one'), type: 'note' }], nextCursor: null, hasMore: false },
+            });
+            const state = create(loaded, entry('a', 'one, and more'));
+            expect(state.journalFeed.map((item: any) => item.body)).toEqual(['one, and more']);
+        });
+    });
+
     describe('daily streak isAtStakeToday', () => {
         const summary = (todayStatus: string, isAtStakeToday: boolean) => ({
             currentStreak: 4,

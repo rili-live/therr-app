@@ -16,9 +16,8 @@ import {
     IHabitPair,
 } from '../utilities/habitLifecycleContext';
 import { getTodayDateString, shouldNudgeToday, normalizeDateString } from '../utilities/streakHelpers';
-import { getWeekStart } from '../utilities/dailyStreak';
+import { addDays, getWeekStart } from '../utilities/dailyStreak';
 import {
-    describeWeekProgress,
     getCadence,
     getRequiredFrom,
     getWarnableFrom,
@@ -26,14 +25,13 @@ import {
     isInShortFirstWeek,
     isStreakSafeOn,
     isRequiredOn,
-    IWeekProgress,
 } from '../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
     createCheckinNudgeAccumulator,
     lastChanceNudgeDedupeKey,
 } from '../utilities/checkinNudgeRollup';
-import { resolveReminderSchedule } from '../utilities/localReminderSchedule';
+import { IReminderSchedule, resolveReminderSchedule } from '../utilities/localReminderSchedule';
 import {
     countLearnedReminderTimeUse,
     emptyLearnedReminderTimeCounters,
@@ -41,8 +39,8 @@ import {
     loadLearnedReminderTimes,
     withLearnedReminderTimes,
 } from './helpers/learnedReminderTimes';
-import { isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
-import { liveStreakCountForNudge } from './helpers/liveStreakRead';
+import { findUsersLeftToHourlyPass, isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
+import { createPlusLookup, liveStreakCountForNudge, loadNudgeStreak } from './helpers/liveStreakRead';
 import { createNameResolvers } from '../utilities/notificationNames';
 import { PACT_EARLY_RENEWAL_DAYS } from '../utilities/pactHelpers';
 import { createHabitNotificationPreferenceResolver } from '../utilities/habitNotificationPreferences';
@@ -104,6 +102,8 @@ import {
     decideNudgeRetention,
     emptyRetentionCounters,
     IRetentionCounters,
+    isNewUserMessageCandidate,
+    isTooLateForDayTwo,
     isUserBackedOff,
     loadRetentionContext,
     loadUsersWithDevice,
@@ -144,21 +144,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
  * true.
  */
 const areDailyRemindersEnabled = (): boolean => process.env.HABIT_DAILY_REMINDERS_ENABLED !== 'false';
-
-/**
- * Map a cadence week-progress reading onto the fields a nudge candidate carries.
- *
- * Explicit rather than a spread: `describeWeekProgress` names its fields `done` and `target`,
- * the notification payload names them `weekDone` and `weekTarget`, and a spread would silently
- * put `done`/`target` on the candidate — which TypeScript permits (excess properties are not
- * checked through a spread) and which would have shipped a push body reading "0 of 0 this week".
- */
-const toNudgeWeekProgress = (progress: IWeekProgress) => ({
-    weekDone: progress.done,
-    weekTarget: progress.target,
-    daysLeft: progress.daysLeft,
-    isRequiredToday: progress.isRequiredToday,
-});
 
 /**
  * Kill switch for the evening "last chance" reminder.
@@ -253,6 +238,9 @@ interface IDigestCounters {
     // gone — `streakAtRiskSent + dailyRemindersSent` now counts *users*
     // notified, and this counts the extra pushes they are no longer getting.
     checkinNudgesRolledUp: number;
+    // Users whose nudge would only arrive the day after the one this run judged, left to the hourly
+    // morning pass (#3833, additive).
+    nudgesLeftToHourlyPass: number;
     // Single-habit nudges for a streak with no freezes left that offered "Pause" (additive).
     pauseOffered: number;
 
@@ -483,6 +471,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         comebackSent: 0,
         nudgesTapered: 0,
         checkinNudgesRolledUp: 0,
+        nudgesLeftToHourlyPass: 0,
         pauseOffered: 0,
         lastChanceSent: 0,
         lastChanceNotScheduled: 0,
@@ -503,8 +492,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
     //
     // A habit day is now the user's own calendar day (`resolveCheckinHabitDate`), so this only
     // lines up for users whose local date matches UTC's at the moment the digest fires —
-    // 09:00 America/Chicago, i.e. 14:00–15:00 UTC, which covers everyone except UTC+11 and
-    // east. For those zones the digest reasons about their yesterday. That predates this
+    // 09:00 America/Chicago, i.e. 14:00–15:00 UTC, which covers everyone except UTC+9 or 10
+    // and east. For those zones the digest reasons about their yesterday, and their check-in nudge is
+    // left to the hourly morning pass (`findUsersLeftToHourlyPass`, #3833). The gap predates this
     // module and is not made worse by the local habit day: what the local day *fixes* here is
     // the opposite error, where a check-in logged at 20:00 in Chicago was stamped with
     // tomorrow's UTC date and made the next morning's reminder think the user had already
@@ -647,6 +637,17 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
          * silence is the wrong way to fail.
          */
         const habitNotificationPrefs = createHabitNotificationPreferenceResolver();
+
+        const isPlus = createPlusLookup();
+
+        /**
+         * The user's own date when this run's nudge reaches them. East of Europe the run is at night,
+         * and the nudge waits for the next morning.
+         */
+        const getNudgeArrivalDate = async (userId: string): Promise<string> => {
+            const preferences = await Store.users.getHabitReminderPreferences([userId]);
+            return resolveReminderSchedule(preferences[userId] || {}, new Date(), { jitterSeed: userId }).morningLocalDate;
+        };
 
         /**
          * A member's live streak on a habit, for the pact renewal copy. 0 for none, a broken one,
@@ -907,7 +908,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // every (user, habit) pair in the run. Doing it lazily would make the
         // engine O(members · pacts) queries and undo the flat read-pool profile
         // this job's sequential structure exists to protect.
-        const pactRecords: { pact: any; members: any[] }[] = [];
+        const loadedPactRecords: { pact: any; members: any[] }[] = [];
         // eslint-disable-next-line no-restricted-syntax
         for (const pact of activePacts) {
             counters.pactsEvaluated += 1;
@@ -916,7 +917,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 const members = (await Store.pactMembers.getByPactId(pact.id))
                     .filter((m: any) => m.status === 'active');
                 if (members.length) {
-                    pactRecords.push({ pact, members });
+                    loadedPactRecords.push({ pact, members });
                 }
             } catch (err: any) {
                 counters.errors += 1;
@@ -928,6 +929,28 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 });
             }
         }
+
+        // A member who deactivated their account is out of everything below (#3845): no nudge, no
+        // "Day 2" or comeback e-mail, and no telling the others that they missed a day. The queue
+        // worker also stops their pushes, but the e-mails go out from here and never reach it.
+        // A failed read evaluates everyone, as every run before this one did.
+        const deactivatedMemberIds = await Store.users.getDeactivatedIds(
+            [...new Set(loadedPactRecords.flatMap(({ members }) => members.map((member: any) => member.userId)))],
+        ).catch((err: any) => {
+            counters.errors += 1;
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [err?.message, 'Habits digest: failed to read deactivated pact members'],
+            });
+            return new Set<string>();
+        });
+        const pactRecords = loadedPactRecords
+            .map(({ pact, members }) => ({
+                pact,
+                members: members.filter((member: any) => !deactivatedMemberIds.has(member.userId)),
+            }))
+            .filter(({ members }) => members.length);
 
         // Every habit anyone is actively tracking — the spine of the reminder
         // pass below, and the reason a solo habit is now reachable at all.
@@ -1302,23 +1325,10 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                         // Cached per run, so asking for every member costs one read per habit.
                         // eslint-disable-next-line no-await-in-loop
                         const cadenceEffectiveFrom = await getHabitCadenceEffectiveFrom(pact.habitGoalId);
-                        // The live count, not the stored one (#3285): a streak the freezes can
-                        // no longer save is not "on the line", it is gone, and this push must
-                        // never name it. Such a member falls through to the reminder pass,
-                        // which sends the plain, streak-free reminder.
-                        const liveCount = storedStreak && storedStreak.isActive && storedStreak.currentStreak > 0
-                            // eslint-disable-next-line no-await-in-loop
-                            ? await liveStreakCountForNudge(
-                                storedStreak,
-                                pactCadence,
-                                cadenceEffectiveFrom,
-                                today,
-                            )
-                            : 0;
-                        const streak = liveCount > 0 ? { ...storedStreak, currentStreak: liveCount } : null;
+                        const hasStoredStreak = !!storedStreak && storedStreak.isActive && storedStreak.currentStreak > 0;
                         // A pause only changes the answer for a weekly quota, so only that cadence
                         // pays for the read. A failed one leaves the warning as it would be without a pause.
-                        const lastPause = streak && pactCadence.kind === 'weeklyQuota'
+                        const lastPause = hasStoredStreak && pactCadence.kind === 'weeklyQuota'
                             // eslint-disable-next-line no-await-in-loop
                             ? await Store.habitPauses.getLastClosed(member.userId, pact.habitGoalId).catch(() => undefined)
                             : undefined;
@@ -1330,7 +1340,24 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                 : null,
                             lastPause?.resumedOn,
                         );
-                        if (streak) {
+                        // The live count, not the stored one (#3285): a streak the freezes can
+                        // no longer save is not "on the line", it is gone, and this push must
+                        // never name it. Such a member falls through to the reminder pass,
+                        // which sends the plain, streak-free reminder.
+                        const nudgeStreak = hasStoredStreak
+                            // eslint-disable-next-line no-await-in-loop
+                            ? await loadNudgeStreak({
+                                streak: storedStreak,
+                                cadence: pactCadence,
+                                effectiveFrom: cadenceEffectiveFrom,
+                                warnableFrom,
+                                today,
+                                completionsEarlierThisWeek: completionsBeforeToday,
+                                isPlus,
+                                getArrivalDate: () => getNudgeArrivalDate(member.userId),
+                            })
+                            : null;
+                        if (nudgeStreak && nudgeStreak.streakCount > 0) {
                             // Claimed either way — queued, tapered, muted or
                             // failed. The reminder pass below covers every tracked
                             // habit, including this one, and must not follow a
@@ -1354,20 +1381,11 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                                     habitGoalId: pact.habitGoalId,
                                     pactId: pact.id,
                                     habitName,
-                                    streakCount: streak.currentStreak,
-                                    ...toNudgeWeekProgress(
-                                        describeWeekProgress(pactCadence, today, completionsBeforeToday, warnableFrom),
-                                    ),
-                                    isStreakSafeToday: isStreakSafeOn(pactCadence, today, warnableFrom),
-                                    // Selects the body that names the safety
-                                    // net. Telling someone their streak is on
-                                    // the line while silently holding a freeze
-                                    // that would cover tonight is the loss
-                                    // aversion without the rule it belongs to.
-                                    freezesRemaining: Math.max(
-                                        0,
-                                        (streak.gracePeriodDays || 0) - (streak.graceDaysUsed || 0),
-                                    ),
+                                    // Its freeze count selects the body that names the safety
+                                    // net. Telling someone their streak is on the line while
+                                    // silently holding a freeze that would cover tonight is the
+                                    // loss aversion without the rule it belongs to.
+                                    ...nudgeStreak,
                                     // Muting streak alerts must not be reachable
                                     // through the reminder the user kept: see
                                     // `effectiveStreak` in checkinNudgeRollup.
@@ -1412,6 +1430,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // target, that whole week): the member's own streak doesn't count it (#3802).
                     // Nor a day of the week their current streak began in, when that was too short to
                     // meet the target: someone who broke a streak and started again on Friday.
+                    // Nor a day they had the habit paused (#3802): they said in advance they would skip it.
+                    // For a weekly target that is any week with a paused day, which `countMissedPeriods`
+                    // doesn't judge either.
                     // Read last, so only a miss that is about to be reported costs the queries.
                     let missCostNothing = false;
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews) {
@@ -1428,6 +1449,24 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                             yesterday,
                             normalizeDateString(missedStreak.currentStreakStartDate),
                         );
+                    }
+                    if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing) {
+                        const isWeekly = pactCadence.kind === 'weeklyQuota';
+                        const judgedFrom = isWeekly ? getWeekStart(yesterday) : yesterday;
+                        // When it can't be read, nobody is told: a missing push is better than a wrong one about someone else.
+                        // eslint-disable-next-line no-await-in-loop
+                        missCostNothing = await Store.habitPauses
+                            .getOverlapping(member.userId, judgedFrom, isWeekly ? addDays(judgedFrom, 6) : yesterday, pact.habitGoalId)
+                            .then((pauses) => pauses.length > 0)
+                            .catch((err: any) => {
+                                logSpan({
+                                    level: 'warn',
+                                    messageOrigin: 'API_SERVER',
+                                    messages: ['Habits digest: could not read pauses; not telling partners about a miss'],
+                                    traceArgs: { 'error.message': err?.message, 'pact.id': pact.id },
+                                });
+                                return true;
+                            });
                     }
                     if (!completedYesterday && joinedBeforeYesterday && yesterdayWasRequired && missIsNews && !missCostNothing) {
                         // eslint-disable-next-line no-await-in-loop
@@ -1598,41 +1637,31 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                     // only habit today — see the note on the payload fields.
                     isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
                     currencyCode: habit.currencyCode || undefined,
-                    // Live, not stored (#3285): a broken streak reads 0 here, which picks the
-                    // plain reminder framing instead of "your N-day streak is on the line".
-                    streakCount: habit.streakIsActive
-                        // eslint-disable-next-line no-await-in-loop
-                        ? await liveStreakCountForNudge(
-                            {
-                                userId: habit.userId,
-                                habitGoalId: habit.habitGoalId,
-                                currentStreak: Number(habit.currentStreak),
-                                isActive: habit.streakIsActive,
-                                lastCompletedDate: habit.lastCompletedDate,
-                                currentStreakStartDate: habit.currentStreakStartDate,
-                                gracePeriodDays: Number(habit.gracePeriodDays),
-                                graceDaysUsed: Number(habit.graceDaysUsed),
-                            },
-                            cadence,
-                            habit.cadenceEffectiveFrom,
-                            today,
-                        )
-                        : 0,
-                    freezesRemaining: Math.max(
-                        0,
-                        Number(habit.gracePeriodDays || 0) - Number(habit.graceDaysUsed || 0),
-                    ),
                     allowsStreakAlerts: habit.notifyStreakAlerts,
-                    // Where they stand in the week, for both the evening escalation's gate and
-                    // the copy. `completionsEarlierThisWeek` comes back on the same reminder
-                    // query, so this costs nothing extra.
-                    ...toNudgeWeekProgress(describeWeekProgress(
+                    // A broken streak reads 0 here, which picks the plain reminder framing instead of
+                    // "your N-day streak is on the line". `completionsEarlierThisWeek` comes back on the
+                    // same reminder query.
+                    // eslint-disable-next-line no-await-in-loop
+                    ...await loadNudgeStreak({
+                        streak: {
+                            userId: habit.userId,
+                            habitGoalId: habit.habitGoalId,
+                            currentStreak: Number(habit.currentStreak),
+                            isActive: !!habit.streakIsActive,
+                            lastCompletedDate: habit.lastCompletedDate,
+                            currentStreakStartDate: habit.currentStreakStartDate,
+                            gracePeriodDays: Number(habit.gracePeriodDays),
+                            graceDaysUsed: Number(habit.graceDaysUsed),
+                            shieldRefilledAt: habit.shieldRefilledAt,
+                        },
                         cadence,
-                        today,
-                        Number(habit.completionsEarlierThisWeek) || 0,
+                        effectiveFrom: habit.cadenceEffectiveFrom,
                         warnableFrom,
-                    )),
-                    isStreakSafeToday: isStreakSafeOn(cadence, today, warnableFrom),
+                        today,
+                        completionsEarlierThisWeek: Number(habit.completionsEarlierThisWeek) || 0,
+                        isPlus,
+                        getArrivalDate: () => getNudgeArrivalDate(habit.userId),
+                    }),
                 });
             } catch (err: any) {
                 counters.errors += 1;
@@ -1689,10 +1718,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // and the worker resolves the token at send time.
         const variantCandidates = nudgeRows
             .map((row) => row.userId)
-            .filter((userId) => {
-                const classification = retention.classifications.get(userId);
-                return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
-            });
+            .filter((userId) => isNewUserMessageCandidate(retention, userId));
         const variantCandidateSet = new Set(variantCandidates);
         const usersWithDevice = retention.messagesEnabled
             ? await loadUsersWithDevice(brand, variantCandidates)
@@ -1719,6 +1745,41 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // still gets this run's. Off, the keys are the run's UTC date, exactly as before.
         const keyNudgesByLocalDate = isHourlyMorningPassEnabled();
 
+        // Where, in real time, each user's morning and evening slots fall.
+        //
+        // Seeded with the user id so each slot drifts around its target by a
+        // different, reproducible amount each day — a reminder at the same
+        // minute every morning is the one people learn to swipe away unread.
+        // The dedupe keys below carry the date, not the time, so the drift
+        // can never turn into a second row.
+        const schedules = new Map(nudgeRows.map((row) => [row.userId, resolveReminderSchedule(
+            withLearnedReminderTimes(reminderPreferences[row.userId] || {}, learnedTimes[row.userId]),
+            decidedAt,
+            { jitterSeed: row.userId },
+        )]));
+
+        // Nudges that would arrive on a later day than this run judged go to the hourly pass (#3833).
+        // Kept here: a user this run already backed off; one with no device, whose first-checkin or
+        // day-two message is an email sent now, unless their day two is over (#3837); and a pact habit
+        // the user doesn't track, which that pass never reads.
+        const isEmailedNow = (userId: string): boolean => variantCandidateSet.has(userId)
+            && !!usersWithDevice && !usersWithDevice.has(userId)
+            && !isTooLateForDayTwo(retention, userId, (schedules.get(userId) as IReminderSchedule).localDate);
+        const trackedHabits = new Set(remindableHabits.map((habit) => pairKey(habit.userId, habit.habitGoalId)));
+        const leftToHourlyPass = await findUsersLeftToHourlyPass(
+            nudgeRows
+                .filter((row) => !isUserBackedOff(retention, row.userId)
+                    && !isEmailedNow(row.userId)
+                    && row.payload.habitGoalIds.every((habitGoalId) => trackedHabits.has(pairKey(row.userId, habitGoalId))))
+                .map((row) => ({
+                    userId: row.userId,
+                    timeZone: reminderPreferences[row.userId]?.settingsTimezone,
+                    arrivalDate: (schedules.get(row.userId) as IReminderSchedule).morningLocalDate,
+                })),
+            today,
+            decidedAt,
+        );
+
         // eslint-disable-next-line no-restricted-syntax
         for (const row of nudgeRows) {
             const preferences = reminderPreferences[row.userId] || {};
@@ -1734,15 +1795,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 continue;
             }
 
-            // Where, in real time, this user's morning and evening slots fall.
-            // Everything about local delivery is decided here; the rest of this
-            // loop only queues what it returns.
-            //
-            // Seeded with the user id so each slot drifts around its target by a
-            // different, reproducible amount each day — a reminder at the same
-            // minute every morning is the one people learn to swipe away unread.
-            // The dedupe keys below carry the date, not the time, so the drift
-            // can never turn into a second row.
+            if (leftToHourlyPass.has(row.userId)) {
+                counters.nudgesLeftToHourlyPass += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
             // Lapsed users stop here — both slots — and get the comeback ladder below instead.
             // A first check-in or a day-two user gets the day's nudge rewritten as that message
             // (or sent as an email, when there is no device to push to).
@@ -1754,6 +1812,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 // eslint-disable-next-line no-await-in-loop
                 ? await getPartnerName(row.payload.pactId, row.userId)
                 : undefined;
+            const { morningLocalDate, localDate } = schedules.get(row.userId) as IReminderSchedule;
             // eslint-disable-next-line no-await-in-loop
             const retentionDecision = await decideNudgeRetention(
                 row,
@@ -1762,6 +1821,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 partnerName,
                 { brandVariation: brand, whiteLabelOrigin },
                 counters.retention,
+                { push: morningLocalDate, email: localDate },
             );
             if (retentionDecision.action === 'backed-off' || retentionDecision.action === 'emailed') {
                 // eslint-disable-next-line no-continue
@@ -1769,11 +1829,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             }
             const variant = retentionDecision.action === 'push' ? retentionDecision.variant : undefined;
 
-            const schedule = resolveReminderSchedule(
-                withLearnedReminderTimes(preferences, learnedTimes[row.userId]),
-                decidedAt,
-                { jitterSeed: row.userId },
-            );
+            const schedule = schedules.get(row.userId) as IReminderSchedule;
+            // Kept, but it still arrives a day after the one it was judged on: the day in between may
+            // claim a freeze, so the copy names none (#3833).
+            if (schedule.morningLocalDate > today) {
+                delete row.payload.freezesRemaining;
+            }
             countLearnedReminderTimeUse(schedule, learnedTimes[row.userId], counters.learnedReminderTime);
             if (schedule.usedFallbackTimeZone) {
                 counters.usersWithoutTimezone += 1;

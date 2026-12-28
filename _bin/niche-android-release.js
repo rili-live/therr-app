@@ -26,7 +26,8 @@ const path = require('path');
 const { execFileSync, spawnSync, spawn } = require('child_process');
 const {
     NICHE_ANDROID_APPS, EAS_ACTIVE, LEDGER_TAG_RE, ledgerTagName,
-    parseGradleVersion, assessVersion, decideReleasePath, manifestProblems, ledgerTagPreflight, ledgerTagAfterSubmit,
+    parseGradleVersion, assessVersion, parseCircleJobUrl, decideReleasePath, manifestProblems,
+    ledgerTagPreflight, ledgerTagAfterSubmit,
 } = require('./lib/niche-android-release');
 
 const REPO = path.resolve(__dirname, '..');
@@ -287,12 +288,25 @@ const runMerge = (app) => {
 // ---------------------------------------------------------------------------- watch
 
 const circleFailureLog = async (targetUrl, repo) => {
-    const job = /\/(\d+)(?:[?#].*)?$/.exec(targetUrl || '');
-    if (!job) return '';
+    const job = parseCircleJobUrl(targetUrl);
+    if (!job) {
+        note(`  (couldn't read the CircleCI log: unrecognised job link ${targetUrl})`);
+        return '';
+    }
     const headers = process.env.CIRCLECI_TOKEN ? { 'Circle-Token': process.env.CIRCLECI_TOKEN } : {};
+    const getJson = async (url) => {
+        const res = await fetch(url, { headers });
+        if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+        return res.json();
+    };
     try {
-        const res = await fetch(`https://circleci.com/api/v1.1/project/github/${repo}/${job[1]}`, { headers });
-        const data = await res.json();
+        let { jobNumber } = job;
+        if (!jobNumber) {
+            const { items = [] } = await getJson(`https://circleci.com/api/v2/workflow/${job.workflowId}/job`);
+            jobNumber = items.find((item) => item.id === job.jobId)?.job_number;
+            if (!jobNumber) throw new Error(`job ${job.jobId} is not in its workflow`);
+        }
+        const data = await getJson(`https://circleci.com/api/v1.1/project/github/${repo}/${jobNumber}`);
         const failed = (data.steps || []).flatMap((s) => s.actions).filter((a) => a.status === 'failed' && a.output_url);
         const parts = await Promise.all(failed.map(async (a) => {
             const out = await (await fetch(a.output_url)).json();
