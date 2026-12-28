@@ -61,6 +61,7 @@ const buildFakeQueue = () => {
 const stubDigestReads = (goal: Record<string, any>, completedDates: string[], joinedAt = '2026-01-01T00:00:00.000Z') => {
     process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED = 'false';
 
+    sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
     // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
     sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
@@ -242,6 +243,36 @@ describe('Habits digest — cadence gates on the pact loop', () => {
             name: 'Morning run', frequencyType: 'weekly', frequencyCount: 4, cadenceEffectiveFrom: '2026-09-09',
         });
         expect((await runDigest()).partnerMissedSent).to.equal(2);
+    });
+
+    it('does not report a miss on a day the member had the habit paused (#3802)', async () => {
+        stubDigestReads({ frequencyType: 'daily' }, []);
+        const getOverlapping = Store.habitPauses.getOverlapping as sinon.SinonStub;
+        // One of the two had paused; the other simply skipped the day
+        getOverlapping.withArgs(MEMBER_A).resolves([{ pausedOn: THURSDAY, resumedOn: null }]);
+
+        expect((await runDigest()).partnerMissedSent).to.equal(1);
+        expect(getOverlapping.args).to.deep.include([MEMBER_A, '2026-09-18', '2026-09-18', HABIT_GOAL_ID]);
+        expect(queue.calls.filter(({ type }) => type === 'partner-missed-day').map(({ userId }) => userId)).to.deep.equal([MEMBER_A]);
+    });
+
+    it('does not report a miss in a weekly-target week with a paused day (#3802)', async () => {
+        stubDigestReads({ frequencyType: 'weekly', frequencyCount: 4 }, []);
+        const getOverlapping = Store.habitPauses.getOverlapping as sinon.SinonStub;
+        getOverlapping.resolves([{ pausedOn: MONDAY, resumedOn: TUESDAY }]);
+
+        expect((await runDigest()).partnerMissedSent).to.equal(0);
+        expect(getOverlapping.args[0]).to.deep.equal([MEMBER_A, MONDAY, '2026-09-20', HABIT_GOAL_ID]);
+    });
+
+    it('tells nobody when the pauses can\'t be read', async () => {
+        stubDigestReads({ frequencyType: 'daily' }, []);
+        (Store.habitPauses.getOverlapping as sinon.SinonStub).rejects(new Error('timeout'));
+
+        const counters = await runDigest();
+
+        expect(counters.partnerMissedSent).to.equal(0);
+        expect(counters.errors).to.equal(0);
     });
 
     it('still reports it when the joining week left enough days', async () => {

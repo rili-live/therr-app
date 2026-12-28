@@ -8,7 +8,8 @@
  * `habits.habit_pauses` migration). Excused means "not required": the habit's own streak does not
  * count them as misses and spends no freeze on them, and the app-level daily streak does not count
  * them against the user either — a day that only a paused habit would have required becomes a rest
- * day. The streak is not extended by a paused day; it is held where it was.
+ * day. The streak is not extended by a paused day; it is held where it was. Pact partners are not told
+ * that the user missed it.
  *
  * WHAT A PAUSE DOES NOT DO
  *

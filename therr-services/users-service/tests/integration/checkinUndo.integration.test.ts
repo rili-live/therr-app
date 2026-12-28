@@ -519,6 +519,40 @@ describe('Integration Tests - Undoing a check-in', () => {
             });
         });
 
+        it('wins the day for the pact again after a repair, an undo and a new check-in (#3814)', async () => {
+            if (skipTests) return;
+            const { pactId, members: [a, b] } = await setupPact(2, { current: 4, longest: 9, daysAgo: 1 });
+            const before = await readPact(pactId);
+            // `b` comes back to a run of 9 that no freeze can cover, so the check-in resets it.
+            await conn().write.query(`
+                INSERT INTO habits."streaks" ("userId", "habitGoalId", "isActive", "currentStreak", "currentStreakStartDate",
+                    "longestStreak", "longestStreakStartDate", "longestStreakEndDate",
+                    "gracePeriodDays", "graceDaysUsed", "lastCompletedDate")
+                VALUES ($1, $2, true, 9, $3, 9, $3, $4, 1, 1, $4)
+            `, [b.userId, b.habitGoalId, addDays(today, -14), addDays(today, -6)]);
+            await checkIn(a);
+            const second = await checkIn(b);
+            const won = await readPact(pactId);
+            expect(won).to.include({ current: 5, last: today, won: 1 });
+            const { rows: [streak] } = await conn().write.query('SELECT id FROM habits."streaks" WHERE "userId" = $1', [b.userId]);
+            await Store.streaks.repairStreak(streak.id, 1, 10, 10);
+
+            await undo(b, second.body.id);
+            expect((await readStreak(b)).currentStreak, 'the repair stays').to.equal(10);
+            expect(await readPact(pactId), 'nobody checked in for it').to.deep.equal(before);
+
+            const redo = await checkIn(b);
+            expect((await readStreak(b)).currentStreak, 'not credited twice').to.equal(10);
+            expect(await readPact(pactId)).to.deep.equal(won);
+
+            // A note added later changes nothing.
+            await checkIn(b, { notes: 'later' });
+            expect(await readPact(pactId)).to.deep.equal(won);
+
+            await undo(b, redo.body.id);
+            expect(await readPact(pactId), 'undone a second time').to.deep.equal(before);
+        });
+
         it('takes the day back when an earlier member of the majority undoes', async () => {
             if (skipTests) return;
             const { pactId, members: [a, b] } = await setupPact(3, { current: 4, longest: 4, daysAgo: 1 });

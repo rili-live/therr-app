@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { SocketServerActionTypes, SOCKET_MIDDLEWARE_ACTION, hasValidStandardClaims } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import tokenRevocation from '../store/tokenRevocation';
+import getUserRoomKey from './userRoom';
 
 // Buffer (in seconds) before token expiry to trigger a fresh verify
 const TOKEN_EXPIRY_BUFFER_SECONDS = 60;
@@ -110,6 +111,12 @@ const authenticate = async (socket, { skipCache = false, allowRevoked = false }:
             socket.data.decodedToken = decoded; // eslint-disable-line no-param-reassign
             // Kept when the token expires, so the socket can still be found if the account is deleted (#3684)
             socket.data.verifiedUserId = decoded.id; // eslint-disable-line no-param-reassign
+        }
+
+        // Lets a logout find the person's other devices (#3824). A socket that closed during the
+        // check has already left its rooms, and would stay in this one for good.
+        if (socket.connected && decoded.id) {
+            socket.join(getUserRoomKey(decoded.id));
         }
     }
 

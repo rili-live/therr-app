@@ -1,14 +1,23 @@
+import { hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import Store from '../../store';
 import {
     Cadence,
+    describeWeekProgress,
     getCadence,
     getCadenceEffectiveFrom,
     getRunStartedOn,
     getStreakJudgedFrom,
+    getWeekDates,
+    isCheckinPressing,
+    isRequiredOn,
+    isStreakSafeOn,
 } from '../../utilities/habitCadence';
-import { getLocalDate, getWeekStart, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
-import { computeLiveStreak, ILiveStreak } from '../../utilities/liveStreak';
+import {
+    addDays, getLocalDate, getWeekStart, resolveCheckinTimeZone,
+} from '../../utilities/dailyStreak';
+import { computeLiveStreak, ILiveStreak, ILiveStreakInput } from '../../utilities/liveStreak';
 import { normalizeDateString } from '../../utilities/streakHelpers';
+import { planShieldRefill } from '../../utilities/streakShield';
 import { loadExcusedDatesForHabit } from './habitPause';
 
 /**
@@ -16,8 +25,11 @@ import { loadExcusedDatesForHabit } from './habitPause';
  *
  * Reads only what a lapsed streak needs: the goals' cadence in one query, and — only for a streak
  * that has a gap to judge — that habit's pauses, the days its pacts covered and, for a weekly quota,
- * the last completion's week and the day the habit was started. An ordinary streak checked in yesterday or today costs one goals read for the batch. A
- * weekly quota whose week closes tonight unmet also reads its pauses.
+ * the last completion's week and the day the habit was started. A weekly quota has a gap to judge as
+ * soon as the week of its last check-in has closed. An ordinary streak checked in yesterday or today
+ * costs one goals read for the batch, when nothing is at stake today. A streak that today's check-in
+ * is needed for also reads the days its pacts covered, and a weekly quota its pauses. A streak at risk
+ * or with a missed period reads whether its owner has Plus when a refill is due.
  *
  * Fails open to the stored values: a read error never makes a streak look broken.
  */
@@ -32,6 +44,8 @@ interface IStreakLike {
     currentStreakStartDate: string | Date | null | undefined;
     gracePeriodDays?: number;
     graceDaysUsed?: number;
+    /** Decides whether a Plus member's weekly freeze is due. Not optional, for the same reason. */
+    shieldRefilledAt: string | Date | null | undefined;
 }
 
 const storedView = (streak: IStreakLike): ILiveStreak => ({
@@ -53,16 +67,188 @@ const loadHabitStartedOn = async (userId: string, habitGoalId: string): Promise<
         : null;
 };
 
-/** The days the user's active pacts on this habit won. A check-in that names one pact reads only that pact's. */
-const loadCoveredDates = async (userId: string, habitGoalId: string, from: string, today: string): Promise<Set<string>> => {
-    const pacts: any[] = await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId);
-    return Store.pactStreakDays.getCreditedDatesForPacts((pacts || []).map((pact) => pact.id), from, today);
+interface ICoveredDates {
+    /** Counted by a check-in made today. */
+    now: Set<string>;
+    /** Still counted by the check-in that will judge today. Without them a warning about tonight would be true. */
+    later: Set<string>;
+}
+
+/** Later than any time zone's next day ends, after a day or a week that is judged once it has closed. */
+const PACT_OUTLASTS_DAYS = 2;
+
+/**
+ * The days the user's active pacts on this habit won. The check-in reads the same ones, even when it
+ * names one pact. It reads them from the pacts active at that moment, so the days of a pact about to
+ * end don't count later. A day is judged from the next one on, a weekly quota's from the next week on.
+ */
+const loadCoveredDates = async (
+    userId: string,
+    habitGoalId: string,
+    cadence: Cadence,
+    from: string,
+    today: string,
+): Promise<ICoveredDates> => {
+    const closesOn = cadence.kind === 'weeklyQuota' ? getWeekDates(today)[6] : today;
+    const pacts: any[] = (await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId)) || [];
+    const lasting = pacts.filter((pact) => !pact.endDate
+        || normalizeDateString(pact.endDate) > addDays(closesOn, PACT_OUTLASTS_DAYS));
+    const daysWonBy = (some: any[]) => Store.pactStreakDays.getCreditedDatesForPacts(some.map((pact) => pact.id), from, today);
+    const now = await daysWonBy(pacts);
+    return { now, later: lasting.length === pacts.length ? now : await daysWonBy(lasting) };
 };
+
+const toCompletedDates = (rows: any[] | undefined): Set<string> => new Set<string>((rows || [])
+    .filter((row: any) => row.status === 'completed')
+    .map((row: any) => normalizeDateString(row.scheduledDate)));
+
+/**
+ * Whether the week of a weekly quota's last check-in has closed. The next check-in judges that week
+ * on what was done in it, so it can't be given the benefit of the doubt any more (#3805). A target of
+ * one is met by that check-in alone.
+ */
+const hasClosedQuotaWeek = (cadence: Cadence, lastCompletedDate: string | Date | null | undefined, today: string): boolean => (
+    cadence.kind === 'weeklyQuota'
+    && cadence.count > 1
+    && !!lastCompletedDate
+    && getWeekStart(normalizeDateString(lastCompletedDate as any)) < getWeekStart(today)
+);
 
 /** The user's own today, from their saved zone, else the zone the client sent. */
 export const resolveUserToday = async (userId: string, deviceTimezone?: unknown): Promise<string> => {
     const [user] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     return getLocalDate(resolveCheckinTimeZone(user?.settingsTimezone, deviceTimezone));
+};
+
+interface IJudgedStreak {
+    live: ILiveStreak;
+    /** The covered days that count when today is judged. Undefined when none were needed or read. */
+    coveredDates?: Set<string>;
+    /** The streak looked broken and a read failed, so `live` is only what was stored. */
+    isUnconfirmed?: boolean;
+}
+
+type IsPlus = (userId: string) => Promise<boolean>;
+
+/**
+ * The risk is about a later check-in, so it is judged on the covered days that still count then.
+ */
+const computeWithCover = (input: ILiveStreakInput, covered?: ICoveredDates): ILiveStreak => {
+    const live = computeLiveStreak({ ...input, coveredDates: covered?.now });
+    if (!covered || live.isBroken || covered.now === covered.later) {
+        return live;
+    }
+    const later = computeLiveStreak({ ...input, coveredDates: covered.later });
+    return { ...live, risk: later.isBroken ? 'critical' : later.risk };
+};
+
+/** Read from the DB, like the check-in, and once per person however many of their streaks are judged. */
+export const createPlusLookup = (): IsPlus => {
+    const plusByUser = new Map<string, Promise<boolean>>();
+    return (userId) => {
+        const cached = plusByUser.get(userId) || Store.users.findUser({ id: userId }, ['accessLevels'])
+            .then(([user]) => hasHabitsPremiumEntitlement(user?.accessLevels as string[] | undefined));
+        plusByUser.set(userId, cached);
+        return cached;
+    };
+};
+
+/** The freeze pool once a Plus member's due weekly freeze is in it, or null when none is due. */
+const loadRefilledPool = async (streak: IStreakLike, isPlus: IsPlus) => {
+    const refill = planShieldRefill(streak, Date.now());
+    if (!refill || !(await isPlus(streak.userId))) {
+        return null;
+    }
+    return {
+        gracePeriodDays: refill.gracePeriodDays ?? streak.gracePeriodDays,
+        graceDaysUsed: refill.graceDaysUsed ?? streak.graceDaysUsed,
+    };
+};
+
+/** One streak as it stands today, reading only what its state calls for. Never rejects. */
+const judgeStreak = async (
+    streak: IStreakLike,
+    cadence: Cadence,
+    effectiveFrom: string | null | undefined,
+    today: string,
+    isPlus: IsPlus,
+): Promise<IJudgedStreak> => {
+    let live: ILiveStreak | undefined;
+    let covered: ICoveredDates | undefined;
+    try {
+        const base = {
+            cadence,
+            currentStreak: streak.currentStreak,
+            isActive: streak.isActive,
+            lastCompletedDate: streak.lastCompletedDate,
+            gracePeriodDays: streak.gracePeriodDays,
+            graceDaysUsed: streak.graceDaysUsed,
+            effectiveFrom,
+            today,
+        };
+        live = computeLiveStreak(base);
+        let judged: ILiveStreakInput = base;
+        const isQuota = cadence.kind === 'weeklyQuota';
+
+        // Only a streak with something already missed, or a quota whose last week closed and may
+        // have closed short, can be changed by pauses, by pact-covered days or by that week's
+        // real tally.
+        const isActiveStreak = live.liveStreak > 0 || live.isBroken;
+        const hasGapToJudge = live.missedPeriods > 0
+            || (isActiveStreak && hasClosedQuotaWeek(cadence, streak.lastCompletedDate, today));
+        if (hasGapToJudge && streak.lastCompletedDate) {
+            const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
+            const from = isQuota ? getWeekStart(lastCompleted) : lastCompleted;
+            const [excusedDates, coveredDates, weekRows, startedOn] = await Promise.all([
+                loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, from, today),
+                loadCoveredDates(streak.userId, streak.habitGoalId, cadence, from, today),
+                isQuota
+                    ? Store.habitCheckins.getByUserAndDateRange(streak.userId, from, lastCompleted, streak.habitGoalId)
+                    : Promise.resolve(undefined),
+                isQuota ? loadHabitStartedOn(streak.userId, streak.habitGoalId) : Promise.resolve(null),
+            ]);
+            covered = coveredDates;
+            const streakStartedOn = streak.currentStreakStartDate
+                ? normalizeDateString(streak.currentStreakStartDate)
+                : null;
+            judged = {
+                ...base,
+                effectiveFrom: getStreakJudgedFrom(cadence, effectiveFrom, getRunStartedOn(startedOn, streakStartedOn)),
+                excusedDates,
+                completedDates: weekRows ? toCompletedDates(weekRows) : undefined,
+            };
+            live = computeWithCover(judged, covered);
+        } else if (live.risk !== 'safe' && streak.lastCompletedDate) {
+            // Nothing missed yet, but today is needed. A day the pact won, today included, is not held
+            // against the streak (#3815), and a paused day means its week won't be judged (#3799).
+            // Only the warning can change here, never the count, and a failed read keeps the warning.
+            const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
+            const [pausedDays, coveredDates] = await Promise.all([
+                isQuota
+                    ? loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, getWeekStart(today), today)
+                        .catch(() => new Set<string>())
+                    : Promise.resolve(new Set<string>()),
+                loadCoveredDates(streak.userId, streak.habitGoalId, cadence, lastCompleted, today).catch(() => undefined),
+            ]);
+            covered = coveredDates;
+            live = pausedDays.size ? { ...live, risk: 'safe' } : computeWithCover(judged, covered);
+        }
+
+        // The check-in applies a Plus member's weekly freeze before it judges the gap, so one that is
+        // due decides whether the streak is lost, and whether missing today would lose it (#3807).
+        if (live.missedPeriods > 0 || live.risk !== 'safe') {
+            const pool = await loadRefilledPool(streak, isPlus);
+            if (pool) {
+                live = computeWithCover({ ...judged, ...pool }, covered);
+            }
+        }
+        return { live, coveredDates: covered?.later };
+    } catch {
+        // What is known without the failed read, warning included, unless that says broken.
+        return live && !live.isBroken
+            ? { live, coveredDates: covered?.later }
+            : { live: storedView(streak), isUnconfirmed: true };
+    }
 };
 
 export const loadLiveStreaks = async <T extends IStreakLike>(
@@ -77,6 +263,7 @@ export const loadLiveStreaks = async <T extends IStreakLike>(
     const goalIds = [...new Set(streaks.map((streak) => streak.habitGoalId).filter(Boolean))];
     const goals: any[] = await Store.habitGoals.getByIds(goalIds).catch(() => [] as any[]);
     const goalsById = new Map((goals || []).map((goal: any) => [goal.id, goal]));
+    const isPlus = createPlusLookup();
 
     await Promise.all(streaks.map(async (streak) => {
         const goal = goalsById.get(streak.habitGoalId);
@@ -84,68 +271,14 @@ export const loadLiveStreaks = async <T extends IStreakLike>(
             result.set(streak, storedView(streak));
             return;
         }
-        try {
-            const today = todayForUser(streak.userId);
-            const base = {
-                cadence: getCadence(goal),
-                currentStreak: streak.currentStreak,
-                isActive: streak.isActive,
-                lastCompletedDate: streak.lastCompletedDate,
-                gracePeriodDays: streak.gracePeriodDays,
-                graceDaysUsed: streak.graceDaysUsed,
-                effectiveFrom: getCadenceEffectiveFrom(goal),
-                today,
-            };
-            let live = computeLiveStreak(base);
-
-            // Only a streak with something already missed can be changed by pauses, by pact-covered
-            // days or by the quota week's real tally. A quota's last week is given the benefit of the
-            // doubt until a later one is missed, even if it closed short.
-            if (live.missedPeriods > 0 && streak.lastCompletedDate) {
-                const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
-                const isQuota = base.cadence.kind === 'weeklyQuota';
-                const from = isQuota ? getWeekStart(lastCompleted) : lastCompleted;
-                const [excusedDates, coveredDates, weekRows, startedOn] = await Promise.all([
-                    loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, from, today),
-                    loadCoveredDates(streak.userId, streak.habitGoalId, from, today),
-                    isQuota
-                        ? Store.habitCheckins.getByUserAndDateRange(streak.userId, from, lastCompleted, streak.habitGoalId)
-                        : Promise.resolve(undefined),
-                    isQuota ? loadHabitStartedOn(streak.userId, streak.habitGoalId) : Promise.resolve(null),
-                ]);
-                const completedDates = weekRows
-                    ? new Set<string>((weekRows || [])
-                        .filter((row: any) => row.status === 'completed')
-                        .map((row: any) => normalizeDateString(row.scheduledDate)))
-                    : undefined;
-                const streakStartedOn = streak.currentStreakStartDate
-                    ? normalizeDateString(streak.currentStreakStartDate)
-                    : null;
-                live = computeLiveStreak({
-                    ...base,
-                    effectiveFrom: getStreakJudgedFrom(
-                        base.cadence,
-                        base.effectiveFrom,
-                        getRunStartedOn(startedOn, streakStartedOn),
-                    ),
-                    excusedDates,
-                    completedDates,
-                    coveredDates,
-                });
-            } else if (base.cadence.kind === 'weeklyQuota' && live.risk !== 'safe') {
-                // Nothing missed yet, but the week closes tonight unmet. A paused day in it means it
-                // won't be judged (#3799). Only the warning changes, never the count, and a failed
-                // read keeps the warning.
-                const pausedDays = await loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, getWeekStart(today), today)
-                    .catch(() => new Set<string>());
-                if (pausedDays.size) {
-                    live = { ...live, risk: 'safe' };
-                }
-            }
-            result.set(streak, live);
-        } catch {
-            result.set(streak, storedView(streak));
-        }
+        const { live } = await judgeStreak(
+            streak,
+            getCadence(goal),
+            getCadenceEffectiveFrom(goal),
+            todayForUser(streak.userId),
+            isPlus,
+        );
+        result.set(streak, live);
     }));
 
     return result;
@@ -166,8 +299,9 @@ export const liveStreakFields = (streak: IStreakLike, live: ILiveStreak) => ({
 /**
  * The streak count a check-in nudge may cite: the live one, or 0 when the streak is already
  * broken, so no "your N-day streak is on the line" push ever names a streak that is gone.
- * Decided from the row alone in the common case; a streak with missed periods is confirmed
- * against pauses and pact-covered days (and a quota's week) before it is called broken. Fails open to the stored count.
+ * Decided from the row alone in the common case. A streak that looks broken is confirmed against
+ * pauses, pact-covered days and a Plus member's due freeze, and a quota whose last week closed is
+ * judged on what was done in it. Fails open to the stored count.
  */
 export const liveStreakCountForNudge = async (
     streak: IStreakLike,
@@ -186,12 +320,150 @@ export const liveStreakCountForNudge = async (
             effectiveFrom,
             today,
         });
-        if (!quick.isBroken) {
+        const isRunning = quick.liveStreak > 0;
+        if (!quick.isBroken && !(isRunning && hasClosedQuotaWeek(cadence, streak.lastCompletedDate, today))) {
             return quick.liveStreak;
         }
-        const confirmed = await loadLiveStreaks([streak], () => today);
-        return confirmed.get(streak)?.liveStreak ?? quick.liveStreak;
+        const { live } = await judgeStreak(streak, cadence, effectiveFrom, today, createPlusLookup());
+        return live.liveStreak;
     } catch {
         return streak.isActive === false ? 0 : Math.max(0, Number(streak.currentStreak) || 0);
     }
+};
+
+/** What a check-in nudge says about one habit: the fields of `ICheckinNudgeCandidate` that depend on its streak. */
+export interface INudgeStreak {
+    streakCount: number;
+    /** Absent when it could not be confirmed: 0 would tell the user they are out of freezes. */
+    freezesRemaining?: number;
+    weekDone: number;
+    weekTarget: number;
+    daysLeft: number;
+    isRequiredToday: boolean;
+    isStreakSafeToday: boolean;
+}
+
+interface INudgeStreakArgs {
+    /** Absent when the habit has no streak row. */
+    streak?: IStreakLike | null;
+    cadence: Cadence;
+    effectiveFrom: string | null | undefined;
+    /** From `getWarnableFrom`. */
+    warnableFrom: string | null;
+    today: string;
+    /** The user's own check-ins this week, before today. */
+    completionsEarlierThisWeek: number;
+    /** One per run (`createPlusLookup`), so a person with several habits is read once. */
+    isPlus?: IsPlus;
+    /**
+     * The user's own date when the push arrives, when that may not be `today`. Read only for a day the
+     * pact has won: that says nothing about the next one.
+     */
+    getArrivalDate?: () => Promise<string>;
+}
+
+/**
+ * Can this week go without a check-in today, thanks to the days its pacts won? For a weekly quota.
+ * `isRequiredOn` and `isCheckinPressing` decide, as for the user's own check-ins, with the covered
+ * days added to the tally the way the check-in adds them.
+ */
+const loadQuotaCover = async (
+    { userId, habitGoalId }: IStreakLike,
+    cadence: Cadence,
+    today: string,
+    countsToday: () => Promise<boolean>,
+): Promise<{ isSafe: boolean; isRequired: boolean } | null> => {
+    const weekStart = getWeekStart(today);
+    const { later: coveredDates } = await loadCoveredDates(userId, habitGoalId, cadence, weekStart, today);
+    if (!coveredDates.size) {
+        return null;
+    }
+    if (coveredDates.has(today) && await countsToday()) {
+        return { isSafe: true, isRequired: false };
+    }
+    const rows: any[] = await Store.habitCheckins.getByUserAndDateRange(userId, weekStart, today, habitGoalId);
+    const tally = [...new Set([...toCompletedDates(rows), ...coveredDates])].filter((day) => day < today).length;
+    return {
+        isSafe: !isCheckinPressing(cadence, today, tally),
+        isRequired: isRequiredOn(cadence, today, tally),
+    };
+};
+
+/**
+ * Where a habit's streak stands, for a check-in nudge. The one place the three producers (the pact
+ * loop, the reminder pass and the hourly pass) get it from, so their pushes agree:
+ *
+ * - `streakCount` is the live count, 0 once the streak is broken (#3285).
+ * - `freezesRemaining` is what would be left after today's check-in: a missed day has already claimed
+ *   its freeze, and a Plus member's due freeze counts (#3807). Above 0, the copy says a miss is covered.
+ * - `isStreakSafeToday` is also true on a day the user's pact has already won (#3815).
+ *
+ * Fails open to the warning, never to a number of freezes that isn't there.
+ */
+export const loadNudgeStreak = async ({
+    streak, cadence, effectiveFrom, warnableFrom, today, completionsEarlierThisWeek, isPlus = createPlusLookup(), getArrivalDate,
+}: INudgeStreakArgs): Promise<INudgeStreak> => {
+    const week = describeWeekProgress(cadence, today, completionsEarlierThisWeek, warnableFrom);
+    const nudge: INudgeStreak = {
+        streakCount: 0,
+        freezesRemaining: streak ? storedView(streak).freezesRemaining : 0,
+        weekDone: week.done,
+        weekTarget: week.target,
+        daysLeft: week.daysLeft,
+        isRequiredToday: week.isRequiredToday,
+        isStreakSafeToday: isStreakSafeOn(cadence, today, warnableFrom),
+    };
+    if (!streak || !(storedView(streak).liveStreak > 0)) {
+        return nudge;
+    }
+
+    const { live, coveredDates, isUnconfirmed } = await judgeStreak(streak, cadence, effectiveFrom, today, isPlus);
+    nudge.streakCount = live.liveStreak;
+    if (isUnconfirmed) {
+        nudge.freezesRemaining = undefined;
+    } else {
+        // `critical` with a freeze left: a day won by a pact about to end will need it.
+        nudge.freezesRemaining = live.risk === 'critical' ? 0 : Math.max(0, live.freezesRemaining - live.missedPeriods);
+    }
+    if (!live.liveStreak || isUnconfirmed || nudge.isStreakSafeToday) {
+        return nudge;
+    }
+    const countsToday = async () => !getArrivalDate || (await getArrivalDate().catch(() => null)) === today;
+
+    if (cadence.kind !== 'weeklyQuota') {
+        // `risk` alone won't do: it is `safe` for a streak with no last check-in to judge from.
+        if (coveredDates && (live.risk === 'safe' || coveredDates.has(today)) && await countsToday()) {
+            nudge.isStreakSafeToday = true;
+            nudge.isRequiredToday = false;
+        }
+        return nudge;
+    }
+
+    // A quota's `risk` is about a week that closes tonight. The nudge warns earlier, on any day the
+    // week is close to slipping, so the week is judged here.
+    if (live.risk === 'safe' && !live.missedPeriods) {
+        const pool = await loadRefilledPool(streak, isPlus).catch(() => null);
+        if (pool) {
+            nudge.freezesRemaining = storedView({ ...streak, ...pool }).freezesRemaining;
+        }
+    }
+    const cover = await loadQuotaCover(streak, cadence, today, countsToday).catch(() => null);
+    if (cover) {
+        nudge.isStreakSafeToday = cover.isSafe;
+        nudge.isRequiredToday = nudge.isRequiredToday && cover.isRequired;
+    }
+    return nudge;
+};
+
+/**
+ * Of these habits, the ones whose streak the user's pact has already kept safe on `date`. Asked when
+ * the evening "last chance" is about to go out, hours after it was queued.
+ */
+export const loadHabitsCoveredOn = async (userId: string, habitGoalIds: string[], date: string): Promise<Set<string>> => {
+    if (!habitGoalIds.length) {
+        return new Set();
+    }
+    const goals: any[] = await Store.habitGoals.getByIds(habitGoalIds);
+    const covered = await Promise.all(goals.map((goal) => loadCoveredDates(userId, goal.id, getCadence(goal), date, date)));
+    return new Set(goals.filter((_goal, index) => covered[index].later.has(date)).map((goal) => goal.id));
 };

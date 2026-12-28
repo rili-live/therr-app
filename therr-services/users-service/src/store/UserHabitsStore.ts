@@ -126,6 +126,7 @@ export interface IUserHabitDetail extends IUserHabitRow {
     currentStreakStartDate?: string | null;
     gracePeriodDays?: number;
     graceDaysUsed?: number;
+    shieldRefilledAt?: Date | string | null;
     /** Set by the read handler: the stored count when it differs from the live one. */
     storedCurrentStreak?: number;
     isStreakBroken?: boolean;
@@ -199,6 +200,7 @@ export interface IUserHabitReminderRow extends IUserHabitNotificationPreferences
     streakIsActive: boolean;
     gracePeriodDays: number;
     graceDaysUsed: number;
+    shieldRefilledAt?: Date | string | null;
     lastCompletedDate: string | null;
     currentStreakStartDate?: string | null;
     completedToday: boolean;
@@ -544,6 +546,7 @@ export default class UserHabitsStore {
                 s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
                 COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
+                s."shieldRefilledAt" AS "shieldRefilledAt",
                 COALESCE(pact_counts."activePactCount", 0) AS "activePactCount",
                 COALESCE(pact_counts."activePactCount", 0) = 0 AS "isSolo",
                 (
@@ -673,6 +676,7 @@ export default class UserHabitsStore {
                 COALESCE(s."isActive", false) AS "streakIsActive",
                 COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
                 COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
+                s."shieldRefilledAt" AS "shieldRefilledAt",
                 s."lastCompletedDate" AS "lastCompletedDate",
                 s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 EXISTS (
