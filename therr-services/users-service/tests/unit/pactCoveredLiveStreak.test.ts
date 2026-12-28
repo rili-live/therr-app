@@ -366,7 +366,6 @@ describe('A streak that pact-covered days save (#3803)', () => {
                 lastEvaluatedDate: '2026-12-21',
                 lastUpheldDate: '2026-12-21',
             });
-            sinon.stub(Store.userDailyStreaks, 'update').resolves(undefined as any);
             sinon.stub(Store.habitCheckins, 'getCompletedLocalDates').resolves(new Set());
             sinon.stub(Store.habitCheckins, 'getCompletedHabitLocalDates').resolves([]);
             sinon.stub(Store.userHabits, 'getActiveCadencesByUser').resolves([{
@@ -374,8 +373,9 @@ describe('A streak that pact-covered days save (#3803)', () => {
             }] as any);
             sinon.stub(Store.streaks, 'getByUserId').callsFake(async () => [await Store.streaks.getById('streak-1')] as any);
             sinon.stub(Store.dailyStreakDays, 'getRange').resolves([{ localDate: '2026-12-21', status: 'upheld', streakAfter: 8 }] as any);
-            sinon.stub(Store.dailyStreakDays, 'upsertMany').callsFake(async (days) => {
-                days.filter((day) => day.status === 'frozen').forEach((day) => frozen.add(day.localDate));
+            const settle = sinon.stub(Store.dailyStreakDays, 'settle').callsFake(async (_userId, { basedOn, days, state }) => {
+                (days || []).filter((day) => day.status === 'frozen').forEach((day) => frozen.add(day.localDate));
+                return { ...basedOn, ...state } as any;
             });
             (Store.dailyStreakDays.getDatesFrozenByHabit as sinon.SinonStub).callsFake(async () => frozen);
 
@@ -385,7 +385,8 @@ describe('A streak that pact-covered days save (#3803)', () => {
             } as any, { status: () => ({ send: (payload: any) => { sentBody = payload; } }) } as any, (() => undefined) as any);
 
             expect([...frozen]).to.deep.equal([yesterday]);
-            expect(useGraceDay.callCount, 'freezes spent on the one missed day').to.equal(1);
+            expect([...(settle.firstCall.args[1].freezesBorrowed || [])], 'freezes the daily streak spent').to.deep.equal([['streak-1', 1]]);
+            expect(useGraceDay.called, 'spent a second freeze on the same day').to.equal(false);
             expect(resetStreak.called).to.equal(false);
             expect(sentBody.graceDaysConsumed).to.equal(1);
         });
