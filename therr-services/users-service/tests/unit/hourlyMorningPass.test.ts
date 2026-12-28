@@ -1,16 +1,20 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import Store from '../../src/store';
+import * as retentionEmailModule from '../../src/api/email/for-social/sendHabitRetentionEmail';
 import runDailyHabitsDigest from '../../src/handlers/habitsDigest';
 import {
     findUsersLeftToHourlyPass,
+    getDayTwoEmailDates,
     getMorningPassLocalDates,
     isInMorningPassWindow,
+    isPastMidnightAtDailyRun,
     isReachedByDailyRun,
     runHourlyMorningPass,
     runHourlyMorningTick,
 } from '../../src/handlers/helpers/hourlyMorningPass';
-import { REMINDER_JITTER_MINUTES } from '../../src/utilities/localReminderSchedule';
+import { getHostContext } from '../../src/constants/hostContext';
+import { getLocalParts, getTimeZoneOffsetMinutes, REMINDER_JITTER_MINUTES } from '../../src/utilities/localReminderSchedule';
 
 /**
  * #3155 — the hourly morning pass. The daily digest decides at 14:00 UTC, so a user east of
@@ -269,7 +273,8 @@ describe('hourly morning pass (#3155)', () => {
             read.getCalls().forEach((call) => {
                 expect(call.args[3]?.at, 'read every active habit in the app').to.equal(now);
             });
-            expect(read.getCalls().map((call) => call.args[3].localHour)).to.deep.equal([4, 5]);
+            // 04:00 and its retry, then the two "Day 2" e-mail hours: 08:05 in Tokyo, 09:05 in Sakhalin (#3837).
+            expect(read.getCalls().map((call) => call.args[3].localHour)).to.deep.equal([4, 5, 8, 9]);
             expect(counters.morningQueued).to.equal(1);
         });
     });
@@ -479,21 +484,6 @@ describe('hourly morning pass (#3155)', () => {
             expect(queue.calls[0].payload.messageVariant).to.equal('first-checkin');
         });
 
-        it('keeps a day-two user without a device, whose message is an e-mail', async () => {
-            buildFakeQueue();
-            stubStores('Australia/Sydney', [oneFreeze({ currentStreak: 1 })]);
-            stubDigestStores();
-            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).resolves([profile({
-                firstCheckinDate: '2026-12-22', email: 'test@example.com',
-            })]);
-            sinon.stub(Store.userDeviceTokens, 'getTokensForUsers').resolves([] as any);
-            const claim = sinon.stub(Store.onboardingMessages, 'claim').resolves(false as any);
-
-            await runDigest();
-
-            expect(claim.calledWith(USER, 'retention:day-two', 'email')).to.equal(true);
-        });
-
         it('keeps a pact habit the user does not track, which the hourly pass never reads', async () => {
             const queue = buildFakeQueue();
             stubStores('Australia/Sydney', []);
@@ -622,17 +612,6 @@ describe('hourly morning pass (#3155)', () => {
                 });
             });
 
-            it('leaves a user without a device to the daily run, which e-mails them', async () => {
-                const queue = buildFakeQueue();
-                stubDayTwo('Australia/Sydney', []);
-
-                const counters = await runHourlyMorningPass({ now: HOURLY_AT });
-
-                expect(counters.leftToDailyRun).to.equal(1);
-                expect(queue.calls).to.have.length(0);
-                expect(claims).to.deep.equal([]);
-            });
-
             it('goes out in Manila when the first check-in came after the daily run of that evening', async () => {
                 const queue = buildFakeQueue();
                 stubDayTwo('Asia/Manila');
@@ -712,6 +691,187 @@ describe('hourly morning pass (#3155)', () => {
                 expect(mornings(queue)[0].payload.checkinDate).to.equal('2026-12-25');
                 expect(mornings(queue)[0].payload.messageVariant).to.equal(undefined);
                 expect(claims).to.deep.equal([]);
+            });
+        });
+
+        // #3837: the same person without a device. The daily run of the 24th e-mailed them at 02:00 on the 25th.
+        describe('the "Day 2" e-mail (#3837)', () => {
+            const PARTNER = 'aaaaaaaa-0000-4000-8000-0000000000c2';
+            const NEXT_DIGEST_AT = new Date('2026-12-24T15:00:00Z');
+            const EIGHT_AM_SYDNEY = new Date('2026-12-23T21:05:00Z');
+            let claims: string[];
+            let emails: { at: string; variant: string; config: any; params: any }[];
+            let sendEmail: sinon.SinonStub;
+
+            const dayTwoHabit = (overrides: Record<string, any> = {}) => oneFreeze({
+                currentStreak: 1, lastCompletedDate: '2026-12-23', currentStreakStartDate: '2026-12-23', ...overrides,
+            });
+
+            const stubDayTwo = (timeZone: string | null, habits = [dayTwoHabit()]) => {
+                stubStores(timeZone, habits);
+                stubDigestStores();
+                (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).resolves([profile({
+                    firstCheckinDate: '2026-12-23', lastCheckinDate: '2026-12-23', email: 'test@example.com',
+                })]);
+                sinon.stub(Store.userDeviceTokens, 'getTokensForUsers').resolves([] as any);
+                claims = [];
+                sinon.stub(Store.onboardingMessages, 'claim').callsFake((userId, key) => {
+                    const isNew = !claims.includes(key);
+                    claims.push(key);
+                    return Promise.resolve(isNew);
+                });
+                emails = [];
+                sendEmail = sinon.stub(retentionEmailModule, 'default').callsFake((variant: any, config: any, params: any) => {
+                    emails.push({
+                        at: new Date().toISOString(), variant, config, params,
+                    });
+                    return Promise.resolve({} as any);
+                });
+            };
+
+            /** Every hourly tick and daily run from the first check-in's evening to the end of day three. */
+            const runTwoDays = async () => {
+                for (let at = Date.parse('2026-12-23T14:05:00Z'); at < Date.parse('2026-12-25T14:00:00Z'); at += 60 * 60 * 1000) {
+                    clock.setSystemTime(at);
+                    await runHourlyMorningPass({ now: new Date(at) }); // eslint-disable-line no-await-in-loop
+                    if (new Date(at).getUTCHours() === 15) {
+                        await runDigest(); // eslint-disable-line no-await-in-loop
+                    }
+                }
+            };
+
+            ['Australia/Sydney', 'Australia/Adelaide', 'Pacific/Auckland', 'Asia/Tokyo', 'Asia/Seoul'].forEach((timeZone) => {
+                it(`goes out once, after 08:00 on day two, in ${timeZone}`, async () => {
+                    buildFakeQueue();
+                    stubDayTwo(timeZone);
+
+                    await runTwoDays();
+
+                    expect(emails.map(({ variant }) => variant)).to.deep.equal(['day-two']);
+                    const sentAt = new Date(emails[0].at);
+                    expect(isInMorningPassWindow(timeZone, sentAt, 8), emails[0].at).to.equal(true);
+                    expect(sentAt.toLocaleDateString('en-CA', { timeZone })).to.equal('2026-12-24');
+                });
+            });
+
+            ['Asia/Manila', 'Asia/Kolkata', 'Europe/London', 'America/Chicago', 'Pacific/Honolulu', null].forEach((timeZone) => {
+                it(`stays with the daily run of day two in ${timeZone || 'no saved zone'}`, async () => {
+                    buildFakeQueue();
+                    stubDayTwo(timeZone);
+
+                    await runTwoDays();
+
+                    expect(emails.map(({ at }) => at)).to.deep.equal(['2026-12-24T15:05:00.000Z']);
+                });
+            });
+
+            it('names the partner, links to Friends with Habits, and queues no push', async () => {
+                const queue = buildFakeQueue();
+                stubDayTwo('Australia/Sydney', [dayTwoHabit({ activePactId: 'pact-1' })]);
+                sinon.stub(Store.pactMembers, 'getByPactId').resolves([{ userId: USER, status: 'active' }, { userId: PARTNER, status: 'active' }] as any);
+                (Store.users.findUser as sinon.SinonStub).withArgs({ id: PARTNER }).resolves([{ firstName: 'Mei' }]);
+
+                const counters = await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+
+                expect(counters.dayTwoEmailed).to.equal(1);
+                expect(counters.usersInWindow, 'the other counters describe the 04:00 hour').to.equal(0);
+                expect(emails[0].params).to.include({ habitName: 'Read', partnerName: 'Mei' });
+                expect(getHostContext(emails[0].config.agencyDomainName, emails[0].config.brandVariation).host).to.equal('habits.therr.com');
+                expect(queue.calls).to.have.length(0);
+            });
+
+            it('is not touched at 04:00, which queues and claims nothing for them', async () => {
+                const queue = buildFakeQueue();
+                stubDayTwo('Australia/Sydney');
+
+                const counters = await runHourlyMorningPass({ now: HOURLY_AT });
+
+                expect(counters.leftToDailyRun).to.equal(1);
+                expect(queue.calls).to.have.length(0);
+                expect(claims).to.deep.equal([]);
+                expect(emails).to.have.length(0);
+            });
+
+            it('goes out at 09:00 when the devices cannot be read at 08:00', async () => {
+                buildFakeQueue();
+                stubDayTwo('Asia/Tokyo');
+                (Store.userDeviceTokens.getTokensForUsers as sinon.SinonStub).onFirstCall().rejects(new Error('read pool exhausted'));
+
+                const failed = await runHourlyMorningPass({ now: new Date('2026-12-23T23:05:00Z') });
+                expect(failed.errors).to.equal(1);
+                expect(emails).to.have.length(0);
+                await runHourlyMorningPass({ now: new Date('2026-12-24T00:05:00Z') });
+
+                expect(emails).to.have.length(1);
+            });
+
+            it('is not sent to someone with a device, who has checked in already, or who turned reminders off', async () => {
+                buildFakeQueue();
+                stubDayTwo('Australia/Sydney');
+                const devices = Store.userDeviceTokens.getTokensForUsers as sinon.SinonStub;
+                devices.resolves([{ userId: USER }]);
+                await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+
+                devices.resolves([]);
+                const habits = Store.userHabits.getActiveForReminders as sinon.SinonStub;
+                habits.resolves([dayTwoHabit({ completedToday: true })]);
+                await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+
+                habits.resolves([dayTwoHabit()]);
+                (Store.users.getHabitReminderPreferences as sinon.SinonStub)
+                    .resolves({ [USER]: { id: USER, settingsTimezone: 'Australia/Sydney', settingsPushHabitReminders: false } });
+                await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+
+                expect(emails).to.have.length(0);
+                expect(claims).to.deep.equal([]);
+            });
+
+            it('counts an e-mail that could not be built or sent as an error', async () => {
+                buildFakeQueue();
+                stubDayTwo('Australia/Sydney');
+                sendEmail.rejects(new Error('refused'));
+
+                const counters = await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+
+                expect(counters.dayTwoEmailed).to.equal(0);
+                expect(counters.errors).to.equal(1);
+            });
+
+            it('never goes out from a daily run that is on day three, with the hourly pass off', async () => {
+                process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'false';
+                buildFakeQueue();
+                stubDayTwo('Australia/Sydney');
+
+                clock.setSystemTime(NEXT_DIGEST_AT);
+                await runDigest();
+
+                expect(emails).to.have.length(0);
+                expect(claims).to.deep.equal([]);
+            });
+
+            it('looks only where the daily run can be past midnight, and misses no such zone', () => {
+                const allZones = (Intl as any).supportedValuesOf('timeZone') as string[];
+                ['2026-12-23', '2026-07-08', '2026-03-10', '2026-10-28'].forEach((day) => {
+                    // One zone per offset in use that day: the clock is all that counts here.
+                    const noon = new Date(`${day}T12:00:00Z`);
+                    const zones = [...new Map(allZones.map((zone) => [getTimeZoneOffsetMinutes(zone, noon), zone])).values()];
+                    const late: string[] = [];
+                    for (let hour = 0; hour < 24; hour += 1) {
+                        const tick = new Date(`${day}T${String(hour).padStart(2, '0')}:05:00Z`);
+                        [8, 9].forEach((localHour) => {
+                            const read = getDayTwoEmailDates(tick, localHour);
+                            zones.filter((zone) => isInMorningPassWindow(zone, tick, localHour)).forEach((zone) => {
+                                const localToday = getLocalParts(zone, tick)?.date as string;
+                                if (isPastMidnightAtDailyRun(zone, localToday)) {
+                                    late.push(zone);
+                                    expect(read, `${zone} at ${tick.toISOString()}`).to.include(localToday);
+                                }
+                            });
+                        });
+                    }
+                    expect(late, day).to.not.have.length(0);
+                });
+                expect(getDayTwoEmailDates(new Date('2026-12-23T03:05:00Z'), 8), 'India').to.deep.equal([]);
             });
         });
 
