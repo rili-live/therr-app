@@ -496,6 +496,13 @@ describe('UsersStore', () => {
             expect(generatedSql).to.contain('"settingsIsAccountSoftDeleted" = false');
         });
 
+        it('getAllByPhoneNumber reads only the deactivated accounts when asked (#3849)', () => {
+            const { mockStore, store } = buildStore();
+            store.getAllByPhoneNumber('+13175551234', ['id'], true);
+
+            expect(mockStore.read.query.args[0][0]).to.contain('"settingsIsAccountSoftDeleted" = true');
+        });
+
         // The registration duplicate check. A miss here lets a second account onto a number
         // that already has one, so it has to see legacy compact-E.164 rows as well as the
         // canonical rows this store now writes.

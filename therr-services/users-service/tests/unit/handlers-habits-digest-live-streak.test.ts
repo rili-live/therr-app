@@ -42,12 +42,15 @@ const run = async (habits: any[], pauses: any[] = [], pactDays: string[] = [], s
     sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     sinon.stub(Store.pacts, 'get').resolves([] as any);
     sinon.stub(Store.users, 'findUser').resolves([{ settingsLocale: 'en-us' }] as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
     sinon.stub(Store.users, 'getHabitReminderPreferences')
         .resolves((settingsTimezone ? { [USER]: { id: USER, settingsTimezone } } : {}) as any);
     sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: GOAL, frequencyType: 'daily' }] as any);
     sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses as any);
+    sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
     sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves((pactDays.length ? [{ id: 'pact-1' }] : []) as any);
+    sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves((pactDays.length ? [{ id: 'pact-1' }] : []) as any);
     sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set(pactDays));
 
     await runDailyHabitsDigest(

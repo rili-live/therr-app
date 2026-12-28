@@ -35,6 +35,8 @@ interface IFacts {
     ownDays?: string[];
     /** The days the pact won. */
     coveredDays: string[];
+    /** The days the daily streak covered with a freeze from this habit. */
+    frozenDays?: string[];
     freezes?: number;
     hasPact?: boolean;
     /** The days won by a second pact on the same habit. Absent, there is no second pact. */
@@ -45,13 +47,18 @@ interface IFacts {
     /** What the login token says, when it is older than the purchase or the lapse. */
     isPlusInToken?: boolean;
     shieldRefilledAt?: Date | null;
-    pactEndDate?: string;
+    /** The pact ended or was renewed after the days it won, so the check-in is not credited to it. */
+    hasPactEnded?: boolean;
+    /** When the user joined the pact. Null: from the start. */
+    joinedAt?: Date | null;
+    pause?: { pausedOn: string; resumedOn: string | null };
 }
 
 describe('A streak that pact-covered days save (#3803)', () => {
     let clock: sinon.SinonFakeTimers | undefined;
     let resetStreak: sinon.SinonStub;
     let useGraceDay: sinon.SinonStub;
+    let sentBody: any;
 
     afterEach(() => {
         clock?.restore();
@@ -60,8 +67,8 @@ describe('A streak that pact-covered days save (#3803)', () => {
     });
 
     const stubFacts = ({
-        goal, today, lastCompletedDate, ownDays = [lastCompletedDate], coveredDays, freezes = 0, hasPact = true,
-        otherPactCoveredDays, isPlus = false, shieldRefilledAt = null, pactEndDate,
+        goal, today, lastCompletedDate, ownDays = [lastCompletedDate], coveredDays, frozenDays = [], freezes = 0, hasPact = true,
+        otherPactCoveredDays, isPlus = false, shieldRefilledAt = null, hasPactEnded = false, joinedAt = null, pause,
     }: IFacts) => {
         clock = sinon.useFakeTimers({ now: new Date(`${today}T12:00:00Z`), toFake: ['Date'] });
         const streak = {
@@ -92,20 +99,21 @@ describe('A streak that pact-covered days save (#3803)', () => {
             habitGoalId: GOAL_ID,
             status: 'active',
             startDate: new Date(STARTED),
-            endDate: pactEndDate ? new Date(pactEndDate) : null,
+            endDate: null,
             currentPactStreak: 0,
             longestPactStreak: 0,
         }));
-        sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves(activePacts as any);
+        sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves((hasPactEnded ? [] : activePacts) as any);
+        sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves(activePacts.map(({ id }) => ({ id, joinedAt })));
         sinon.stub(Store.pacts, 'getById').callsFake(async (id: string) => activePacts.find((pact) => pact.id === id) as any);
-        // Both ledger reads honour their own bounds, so a wrong window fails here.
+        // The ledger read honours its bounds, so a wrong window fails here.
         sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').callsFake(async (pactIds, from, to) => new Set(
             daysWonBy(pactIds).filter((day) => day >= from && day <= to),
         ));
-        sinon.stub(Store.pactStreakDays, 'countCoveredDatesForPacts').callsFake(async (pactIds, after, before) => (
-            daysWonBy(pactIds).filter((day) => day > after && day < before).length
+        sinon.stub(Store.habitPauses, 'getOverlapping').resolves((pause ? [{ habitGoalId: GOAL_ID, ...pause }] : []) as any);
+        sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').callsFake(async (_user, _goal, from, to) => new Set(
+            frozenDays.filter((day) => day >= from && day <= to),
         ));
-        sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').callsFake(async (_user, from, to) => ownDays
             .filter((day) => day >= from && day <= to)
             .map((scheduledDate) => ({ scheduledDate, status: 'completed' })) as any);
@@ -127,7 +135,9 @@ describe('A streak that pact-covered days save (#3803)', () => {
         sinon.stub(Store.habitCheckins, 'releaseStreakContribution').resolves(true);
         sinon.stub(Store.habitCheckins, 'countCompletedActiveMembersForPact').resolves(1);
         sinon.stub(Store.streaks, 'getOrCreate').resolves(streak as any);
-        sinon.stub(Store.streaks, 'getById').resolves(streak as any);
+        // What the check-in writes to the row is there when it reads it again.
+        let row: any = streak;
+        sinon.stub(Store.streaks, 'getById').callsFake(async () => row);
         sinon.stub(Store.streaks, 'getDayHistory').resolves({ wasUndone: false, paidStreaks: [] } as any);
         sinon.stub(Store.streaks, 'incrementStreak').resolves({} as any);
         resetStreak = sinon.stub(Store.streaks, 'resetStreak').resolves({} as any);
@@ -135,7 +145,10 @@ describe('A streak that pact-covered days save (#3803)', () => {
         ['recordCompletion', 'recordMilestone', 'recordMissed', 'recordGraceUsed', 'recordBroken'].forEach((method) => {
             sinon.stub(Store.streaks, method as any).resolves({} as any);
         });
-        sinon.stub(Store.streaks, 'update').callsFake(async (_id: string, patch: any) => ({ ...streak, ...patch }) as any);
+        sinon.stub(Store.streaks, 'update').callsFake(async (_id: string, patch: any) => {
+            row = { ...row, ...patch };
+            return row;
+        });
         sinon.stub(Store.streaks, 'hasGraceUsedForCheckin').resolves(false);
         sinon.stub(Store.pactMembers, 'getByPactAndUser').callsFake(async (pactId: string) => ({ id: `member-of-${pactId}`, status: 'active' }) as any);
         sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
@@ -159,7 +172,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
         const nudgeCount = await liveStreakCountForNudge(streak, getCadence(facts.goal), null, facts.today);
 
         let statusCode: number | undefined;
-        const res = { status: (code: number) => { statusCode = code; return { send: (payload: any) => payload }; } } as any;
+        const res = { status: (code: number) => { statusCode = code; return { send: (payload: any) => { sentBody = payload; } }; } } as any;
         await createCheckin({
             headers: {
                 'x-userid': USER_ID,
@@ -267,6 +280,78 @@ describe('A streak that pact-covered days save (#3803)', () => {
         });
     });
 
+    describe('a pact that has ended or was renewed (#3832)', () => {
+        it('still covers the days it won, for a daily habit and a weekly target', async () => {
+            expect(await judge({
+                goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-24', coveredDays: ['2026-12-22', '2026-12-23'], hasPactEnded: true,
+            })).to.include({ isBroken: false, missedPeriods: 0 });
+            clock?.restore();
+            sinon.restore();
+            expect(await judge({
+                goal: threePerWeek,
+                lastCompletedDate: '2026-12-15',
+                today: '2026-12-22',
+                ownDays: ['2026-12-14', '2026-12-15'],
+                coveredDays: ['2026-12-17'],
+                hasPactEnded: true,
+            })).to.include({ isBroken: false, missedPeriods: 0 });
+        });
+
+        it('covers nothing after its last day', async () => {
+            expect((await judge({
+                goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-24', coveredDays: ['2026-12-22'], hasPactEnded: true,
+            }))?.isBroken).to.equal(true);
+        });
+    });
+
+    it('gets nothing from days the pact won before the user joined, or while they were away (#3832)', async () => {
+        const gap = {
+            goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-24', coveredDays: ['2026-12-22', '2026-12-23'],
+        };
+        expect(await judge({ ...gap, joinedAt: new Date('2026-12-23T09:00:00Z') })).to.include({ isBroken: true, missedPeriods: 1 });
+        clock?.restore();
+        sinon.restore();
+        expect((await judge({ ...gap, joinedAt: new Date('2026-12-22T23:00:00Z') }))?.isBroken).to.equal(false);
+    });
+
+    it('does not let a paused day the pact won forgive another day (#3832)', async () => {
+        // Paused on the 18th and 19th, which the pact won. Nothing on the 20th and 21st.
+        expect((await judge({
+            goal: daily,
+            lastCompletedDate: '2026-12-17',
+            today: '2026-12-22',
+            coveredDays: ['2026-12-18', '2026-12-19'],
+            pause: { pausedOn: '2026-12-18', resumedOn: '2026-12-20' },
+        }))?.isBroken).to.equal(true);
+    });
+
+    it('does not let a day a fixed-weekday habit never asked for forgive one it did', async () => {
+        // Monday, then the pact won Tuesday. Wednesday was missed.
+        expect((await judge({
+            goal: monWedFri, lastCompletedDate: '2026-12-21', today: '2026-12-25', coveredDays: ['2026-12-22'],
+        }))?.isBroken).to.equal(true);
+    });
+
+    ['daily', 'weekly'].forEach((kind) => it(`fails a ${kind} check-in rather than reset the streak when the pact's days can't be read`, async () => {
+        stubFacts(kind === 'daily'
+            ? {
+                goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-24', coveredDays: [],
+            }
+            : {
+                goal: threePerWeek, lastCompletedDate: '2026-12-15', today: '2026-12-22', coveredDays: [],
+            });
+        (Store.pacts.getCoveringByUserAndHabitGoal as sinon.SinonStub).rejects(new Error('db down'));
+        const status = sinon.stub().returns({ send: () => undefined });
+
+        await createCheckin({
+            headers: { 'x-userid': USER_ID, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
+            body: { habitGoalId: GOAL_ID, status: 'completed', scheduledDate: kind === 'daily' ? '2026-12-24' : '2026-12-22' },
+        } as any, { status } as any, (() => undefined) as any);
+
+        expect(status.firstCall.args[0]).to.equal(500);
+        expect(resetStreak.called).to.equal(false);
+    }));
+
     describe('two pacts on one habit, and a push that names one (#3805)', () => {
         const gap = { goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-24' };
         const covered = { coveredDays: ['2026-12-22'], otherPactCoveredDays: ['2026-12-22', '2026-12-23'] };
@@ -291,6 +376,121 @@ describe('A streak that pact-covered days save (#3803)', () => {
             await judge({ ...gap, ...covered, requestedPactId: PACT_ID });
             const credited = (Store.pactMembers.incrementCheckinStats as sinon.SinonStub).getCalls().map((call) => call.args[0]);
             expect(credited).to.deep.equal([`member-of-${PACT_ID}`]);
+        });
+    });
+
+    // The daily streak runs first and takes the freeze out of the habit's pool, so `freezes` is what it left.
+    describe('a day the daily streak already spent a freeze of this habit on (#3842)', () => {
+        const gap = {
+            goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-23', coveredDays: [],
+        };
+        const twoDays = { ...gap, today: '2026-12-24' };
+        const again = async (facts: IFacts) => {
+            clock?.restore();
+            sinon.restore();
+            return judge(facts);
+        };
+
+        it('is not charged a second time', async () => {
+            expect(await judge({ ...gap, frozenDays: ['2026-12-22'] })).to.include({ isBroken: false, missedPeriods: 0 });
+            expect(await again({ ...gap, frozenDays: ['2026-12-22'], freezes: 1 })).to.include({ missedPeriods: 0, freezesRemaining: 1 });
+        });
+
+        it('pays for that day only', async () => {
+            expect((await judge({ ...twoDays, frozenDays: ['2026-12-22'] }))?.isBroken).to.equal(true);
+            expect(await again({ ...twoDays, frozenDays: ['2026-12-22'], freezes: 1 })).to.include({ isBroken: false, missedPeriods: 1 });
+        });
+
+        it('does not count twice when the pact won the same day', async () => {
+            const both = { ...twoDays, coveredDays: ['2026-12-22'], frozenDays: ['2026-12-22'] };
+            expect((await judge(both))?.isBroken).to.equal(true);
+            expect((await again({ ...both, frozenDays: ['2026-12-23'] }))?.isBroken).to.equal(false);
+        });
+
+        it('pays for nothing on a day this habit did not ask for', async () => {
+            // Wednesday was missed. The freeze went to another habit's Tuesday.
+            const facts = { ...gap, goal: monWedFri, today: '2026-12-25' };
+            expect((await judge({ ...facts, frozenDays: ['2026-12-22'] }))?.isBroken).to.equal(true);
+            expect((await again({ ...facts, frozenDays: ['2026-12-23'] }))?.isBroken).to.equal(false);
+        });
+
+        it('pays for the week of a weekly target, and for no other week', async () => {
+            const facts = {
+                goal: threePerWeek, lastCompletedDate: '2026-12-15', today: '2026-12-22', ownDays: ['2026-12-15'], coveredDays: [],
+            };
+            expect((await judge({ ...facts, frozenDays: ['2026-12-19'] }))?.isBroken).to.equal(false);
+            expect((await again({ ...facts, frozenDays: ['2026-12-21'] }))?.isBroken).to.equal(true);
+        });
+
+        it('is recorded and reported like any freeze that saved a streak', async () => {
+            await judge({ ...gap, frozenDays: ['2026-12-22'] });
+            expect((Store.streaks.recordGraceUsed as sinon.SinonStub).calledOnce).to.equal(true);
+            expect(sentBody).to.include({ graceDaysConsumed: 1, streakSavedByFreeze: 8 });
+        });
+
+        it('is settled before the check-in judges the gap', async () => {
+            stubFacts({ ...gap, freezes: 1 });
+            const yesterday = '2026-12-22';
+            const frozen = new Set<string>();
+            (Store.userDailyStreaks.getOrCreate as sinon.SinonStub).resolves({
+                currentStreak: 8,
+                longestStreak: 8,
+                consecutivePerfectWeeks: 0,
+                lastResetFromStreak: 0,
+                lastEvaluatedDate: '2026-12-21',
+                lastUpheldDate: '2026-12-21',
+            });
+            sinon.stub(Store.habitCheckins, 'getCompletedLocalDates').resolves(new Set());
+            sinon.stub(Store.habitCheckins, 'getCompletedHabitLocalDates').resolves([]);
+            sinon.stub(Store.userHabits, 'getActiveCadencesByUser').resolves([{
+                habitGoalId: GOAL_ID, ...daily, startedAt: new Date(`${STARTED}T12:00:00Z`),
+            }] as any);
+            sinon.stub(Store.streaks, 'getByUserId').callsFake(async () => [await Store.streaks.getById('streak-1')] as any);
+            sinon.stub(Store.dailyStreakDays, 'getRange').resolves([{ localDate: '2026-12-21', status: 'upheld', streakAfter: 8 }] as any);
+            const settle = sinon.stub(Store.dailyStreakDays, 'settle').callsFake(async (_userId, { basedOn, days, state }) => {
+                (days || []).filter((day) => day.status === 'frozen').forEach((day) => frozen.add(day.localDate));
+                return { ...basedOn, ...state } as any;
+            });
+            (Store.dailyStreakDays.getDatesFrozenByHabit as sinon.SinonStub).callsFake(async () => frozen);
+
+            await createCheckin({
+                headers: { 'x-userid': USER_ID, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.HABITS },
+                body: { habitGoalId: GOAL_ID, status: 'completed', scheduledDate: gap.today },
+            } as any, { status: () => ({ send: (payload: any) => { sentBody = payload; } }) } as any, (() => undefined) as any);
+
+            expect([...frozen]).to.deep.equal([yesterday]);
+            expect([...(settle.firstCall.args[1].freezesBorrowed || [])], 'freezes the daily streak spent').to.deep.equal([['streak-1', 1]]);
+            expect(useGraceDay.called, 'spent a second freeze on the same day').to.equal(false);
+            expect(resetStreak.called).to.equal(false);
+            expect(sentBody.graceDaysConsumed).to.equal(1);
+        });
+
+        it('leaves nothing to warn about in a week it has paid for', async () => {
+            const facts = {
+                goal: threePerWeek,
+                lastCompletedDate: '2026-12-20',
+                today: '2026-12-27',
+                ownDays: ['2026-12-14', '2026-12-16', '2026-12-20'],
+                coveredDays: [],
+            };
+            const read = async (frozenDays: string[]) => {
+                clock?.restore();
+                sinon.restore();
+                const streak = stubFacts({ ...facts, frozenDays });
+                const live = (await loadLiveStreaks([streak], () => facts.today)).get(streak);
+                const nudge = await loadNudgeStreak({
+                    streak,
+                    cadence: getCadence(facts.goal),
+                    effectiveFrom: null,
+                    warnableFrom: getWarnableFrom(getCadence(facts.goal), null, STARTED),
+                    today: facts.today,
+                    completionsEarlierThisWeek: 0,
+                });
+                return { risk: live?.risk, isSafe: nudge.isStreakSafeToday, isRequired: nudge.isRequiredToday };
+            };
+            expect(await read([])).to.deep.equal({ risk: 'critical', isSafe: false, isRequired: true });
+            // The daily streak still needs today.
+            expect(await read(['2026-12-26'])).to.deep.equal({ risk: 'safe', isSafe: true, isRequired: true });
         });
     });
 
@@ -349,7 +549,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
         await loadLiveStreaks([streak], () => '2026-12-23');
         await liveStreakCountForNudge(streak, getCadence(goal), null, '2026-12-23');
         [
-            Store.pacts.getActiveByUserAndHabitGoal,
+            Store.pacts.getCoveringByUserAndHabitGoal,
             Store.pactStreakDays.getCreditedDatesForPacts,
             Store.habitCheckins.getByUserAndDateRange,
             Store.habitPauses.getOverlapping,
@@ -363,7 +563,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
             goal: daily, lastCompletedDate: '2026-12-22', today: '2026-12-23', coveredDays: [], isPlus: true,
         });
         expect(await liveStreakCountForNudge(streak, getCadence(daily), null, '2026-12-23')).to.equal(8);
-        expect((Store.pacts.getActiveByUserAndHabitGoal as sinon.SinonStub).called).to.equal(false);
+        expect((Store.pacts.getCoveringByUserAndHabitGoal as sinon.SinonStub).called).to.equal(false);
         expect((Store.users.findUser as sinon.SinonStub).called).to.equal(false);
     });
 
@@ -490,44 +690,19 @@ describe('A streak that pact-covered days save (#3803)', () => {
             }
         });
 
-        it('keeps the warning when the pact ends before tomorrow\'s check-in, which then won\'t count its days', async () => {
+        it('calls nothing at risk on a pact\'s last days either, whose won days go on counting (#3832)', async () => {
             const won = { ...oneMissed, lastCompletedDate: '2026-12-22', coveredDays: ['2026-12-23'] };
-            expect(await nudgeFor({ ...won, pactEndDate: '2026-12-24T06:00:00Z' })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
-            const streak = await Store.streaks.getById('streak-1');
-            expect((await loadLiveStreaks([streak], () => won.today)).get(streak)?.risk).to.equal('critical');
-            clock?.restore();
-            sinon.restore();
-            expect(await nudgeFor({ ...won, pactEndDate: '2027-01-20T06:00:00Z' })).to.include({ isStreakSafeToday: true });
+            expect(await nudgeFor({ ...won, hasPactEnded: true })).to.include({ isStreakSafeToday: true, isRequiredToday: false });
             clock?.restore();
             sinon.restore();
             expect(await nudgeFor({
-                goal: threePerWeek, lastCompletedDate: '2026-12-22', today: '2026-12-26', coveredDays: ['2026-12-26'], pactEndDate: '2026-12-27T06:00:00Z',
-            })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
-        });
-
-        it('keeps it for a weekly target when the pact ends before next week\'s first check-in', async () => {
-            // Friday. The week is judged from Monday the 28th on.
-            const friday = {
-                goal: threePerWeek,
-                lastCompletedDate: '2026-12-20',
-                ownDays: ['2026-12-18', '2026-12-19', '2026-12-20'],
-                today: '2026-12-25',
-                coveredDays: ['2026-12-25'],
-            };
-            expect(await nudgeFor({ ...friday, pactEndDate: '2026-12-28T06:00:00Z' })).to.include({ isStreakSafeToday: false, isRequiredToday: true });
+                goal: threePerWeek, lastCompletedDate: '2026-12-22', today: '2026-12-26', coveredDays: ['2026-12-26'], hasPactEnded: true,
+            })).to.include({ isStreakSafeToday: true, isRequiredToday: false });
             clock?.restore();
             sinon.restore();
-            expect(await nudgeFor({ ...friday, pactEndDate: '2027-01-20T06:00:00Z' })).to.include({ isStreakSafeToday: true });
-        });
-
-        it('promises no freeze that a day won by an ending pact will need', async () => {
-            const facts = {
-                goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-23', coveredDays: ['2026-12-22'], freezes: 1,
-            };
-            expect(await nudgeFor({ ...facts, pactEndDate: '2026-12-24T06:00:00Z' })).to.include({ streakCount: 8, freezesRemaining: 0 });
-            clock?.restore();
-            sinon.restore();
-            expect(await nudgeFor({ ...facts, pactEndDate: '2027-01-20T06:00:00Z' })).to.include({ streakCount: 8, freezesRemaining: 1 });
+            expect(await nudgeFor({
+                goal: daily, lastCompletedDate: '2026-12-21', today: '2026-12-23', coveredDays: ['2026-12-22'], freezes: 1, hasPactEnded: true,
+            })).to.include({ streakCount: 8, freezesRemaining: 1 });
         });
 
         it('keeps the warning when the push arrives on a later day than the one the pact won', async () => {
@@ -542,7 +717,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
             const broken = {
                 ...oneMissed, lastCompletedDate: '2026-12-19', freezes: 1, coveredDays: ['2026-12-23'],
             };
-            expect(await nudgeFor(broken, { failing: () => Store.pacts.getActiveByUserAndHabitGoal as sinon.SinonStub }))
+            expect(await nudgeFor(broken, { failing: () => Store.pacts.getCoveringByUserAndHabitGoal as sinon.SinonStub }))
                 .to.include({ streakCount: 8, freezesRemaining: undefined, isStreakSafeToday: false });
             clock?.restore();
             sinon.restore();

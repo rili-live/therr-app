@@ -75,6 +75,7 @@ const habitRow = (overrides: Record<string, any> = {}) => ({
 });
 
 const stubStores = (timeZone: string | null, habits = [habitRow()]) => {
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
     sinon.stub(Store.users, 'getHabitReminderPreferences')
         .resolves({ [USER]: { id: USER, settingsTimezone: timeZone } } as any);
@@ -384,7 +385,9 @@ describe('hourly morning pass (#3155)', () => {
             sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
             sinon.stub(Store.pacts, 'get').resolves([] as any);
             sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
+            sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.habitPauses, 'getOverlapping').resolves([] as any);
+            sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
         };
 
         const runDigest = async () => {
@@ -778,6 +781,19 @@ describe('hourly morning pass (#3155)', () => {
                 expect(emails[0].params).to.include({ habitName: 'Read', partnerName: 'Mei' });
                 expect(getHostContext(emails[0].config.agencyDomainName, emails[0].config.brandVariation).host).to.equal('habits.therr.com');
                 expect(queue.calls).to.have.length(0);
+            });
+
+            it('does not name a partner who deactivated their account (#3845)', async () => {
+                buildFakeQueue();
+                stubDayTwo('Australia/Sydney', [dayTwoHabit({ activePactId: 'pact-1' })]);
+                sinon.stub(Store.pactMembers, 'getByPactId').resolves([{ userId: USER, status: 'active' }, { userId: PARTNER, status: 'active' }] as any);
+                (Store.users.findUser as sinon.SinonStub).withArgs({ id: PARTNER }).resolves([{ firstName: 'Mei' }]);
+                (Store.users.getDeactivatedIds as sinon.SinonStub).resolves(new Set([PARTNER]));
+
+                await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+
+                expect(emails).to.have.length(1);
+                expect(emails[0].params.partnerName).to.equal(undefined);
             });
 
             it('is not touched at 04:00, which queues and claims nothing for them', async () => {

@@ -277,6 +277,13 @@ column), and report that the consumer repo must ship before the drop can be scaf
 If the sibling checkouts are not present locally, say so and flag the check as unverified
 rather than assuming it's clean. Background: `docs/CROSS_REPO_INTEGRATION.md` §2.
 
+### Step 4.6: New code runs before the migration
+
+A deploy rolls out the new pods first and migrates after (`_bin/cicd/deploy.sh`), so code that names a new column
+errors until the migration lands. When a query on a live path reads a column this migration adds, read it through
+`to_jsonb(<alias>)->'<column>'` (`->>` for text), which gives NULL while the column is missing. Example:
+`handedOverAt` in `users-service/src/store/ChallengesStore.ts`. Mention this in the report when the mode adds a column.
+
 ### Step 5: Report
 
 ```

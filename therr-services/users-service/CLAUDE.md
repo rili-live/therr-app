@@ -53,11 +53,19 @@ Email sending is in `src/api/email/`:
 - Template files for different email types
 - Uses AWS SES via `@aws-sdk/client-sesv2`
 - Brand-aware (different templates per app variant)
+- `sendEmail` never rejects. A refusal by SES resolves with the error, and a skipped send (blacklisted, invalid or
+  unclaimed address) resolves with `{}`. Only a result with a `MessageId` was sent, so check for it before recording a
+  send or telling the user to look for an e-mail. A test that stubs a rejection covers a case production never hits
 
 ### External Integrations
 - Stripe for payments (`src/api/stripe.ts`)
 - Twilio for SMS (`src/api/twilio.ts`)
 - OAuth providers (`src/api/oauth2.ts`)
+
+### Acting for another user
+To call a service on behalf of someone other than the caller (e.g. crediting an achievement), build the headers with
+`headersForOtherUser` (`handlers/helpers/awardHabitAchievements.ts`). In `{ 'x-userid': other, ...headers }` the spread
+wins, so the caller gets the credit.
 
 ### Background workers
 `index.ts` starts in-process timers (`startNotificationQueueWorker`, `startHourlyMorningPass`,
@@ -129,3 +137,7 @@ See root `CLAUDE.md` for full code quality requirements.
 Test fixtures must build dates relative to now (or pin the clock). A literal near-future date such as
 an `endDate` goes stale and fails CI the day it passes — handlers that refuse ended pacts/challenges
 answer 400 instead of the status the test expects.
+
+Integration tests without Docker (e.g. a cloud session): `apt-get install postgresql-16-postgis-3` (the migrations need
+PostGIS), start a throwaway cluster on a spare port, point the `DB_*` variables at it, run `npm run migrations:run`, then
+`npm run test:integration`.
