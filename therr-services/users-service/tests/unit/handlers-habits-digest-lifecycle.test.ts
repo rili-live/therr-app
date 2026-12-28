@@ -194,6 +194,7 @@ const stubDigest = (scenario: IScenario = {}) => {
     // Reminder pass off for this fixture: the lifecycle assertions here are
     // about the pact-driven path, and a second source of pairs would change the
     // counts without changing what is under test.
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
 
     sinon.stub(Store.streaks, 'getByUserAndHabit').resolves({ isActive: true, currentStreak: 30 } as any);

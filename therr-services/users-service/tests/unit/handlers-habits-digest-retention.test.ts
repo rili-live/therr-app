@@ -70,6 +70,8 @@ interface IScenario {
     /** Ledger keys already claimed (an earlier run). */
     claimed?: string[];
     pact?: boolean;
+    /** Users who deactivated their account. */
+    deactivated?: string[];
     /** Active habit cadences (`getActiveCadencesForUsers`). None by default: lapses count in calendar days. */
     cadences?: Record<string, any>[];
 }
@@ -89,6 +91,7 @@ const stubDigest = (scenario: IScenario = {}) => {
         withDevice = [USER, PARTNER],
         claimed = [],
         pact = false,
+        deactivated = [],
         cadences = [],
     } = scenario;
 
@@ -123,6 +126,7 @@ const stubDigest = (scenario: IScenario = {}) => {
     sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
     sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
     sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(null as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set(deactivated));
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
     sinon.stub(Store.userHabits, 'getNotificationPreferencesForPairs').resolves({} as any);
 
@@ -434,6 +438,57 @@ describe('Habits digest — retention messaging', () => {
             expect(nudges()).to.have.length(1);
             expect(claims).to.have.length(0);
             expect(counters.retention.firstCheckin.noChannel).to.equal(1);
+        });
+    });
+
+    // `getActiveForReminders` leaves a deactivated user's own habits out, so the pact is the only way
+    // the run can still reach them.
+    describe('a pact member who deactivated their account (#3845)', () => {
+        const liveStreak = {
+            isActive: true, currentStreak: 1, gracePeriodDays: 0, graceDaysUsed: 0, lastCompletedDate: addDays(TODAY, -1),
+        };
+        const dayTwo = profile({ lastCheckinDate: addDays(TODAY, -1), firstCheckinDate: addDays(TODAY, -1) });
+
+        it('gets no "Day 2" e-mail, which an active member in the same place does get', async () => {
+            const scenario = {
+                habits: [], pact: true, profiles: [dayTwo], withDevice: [],
+            };
+            stubDigest(scenario);
+            (Store.streaks.getByUserAndHabit as sinon.SinonStub).resolves(liveStreak);
+            await runDigest();
+            expect(emails.callCount).to.equal(1);
+
+            sinon.restore();
+            claims.length = 0;
+            calls.length = 0;
+            stubDigest({ ...scenario, deactivated: [USER] });
+            (Store.streaks.getByUserAndHabit as sinon.SinonStub).resolves(liveStreak);
+            await runDigest();
+
+            expect(emails.callCount).to.equal(0);
+            expect(claims.filter((claim) => claim.userId === USER)).to.have.length(0);
+            expect(calls.filter((call) => call.userId === USER)).to.have.length(0);
+        });
+
+        it('is not reported to the partner as missing a day', async () => {
+            stubDigest({
+                habits: [], pact: true, profiles: [], deactivated: [USER],
+            });
+
+            await runDigest();
+
+            // Neither checked in, and an active pair would each hear about the other.
+            expect(calls.filter((call) => call.type === 'partner-missed-day')).to.have.length(0);
+        });
+
+        it('evaluates everyone when the read fails, and counts the error', async () => {
+            stubDigest({ habits: [], pact: true, profiles: [] });
+            (Store.users.getDeactivatedIds as sinon.SinonStub).rejects(new Error('read pool exhausted'));
+
+            const counters = await runDigest();
+
+            expect(counters.errors).to.equal(1);
+            expect(counters.partnerMissedSent).to.equal(2);
         });
     });
 });

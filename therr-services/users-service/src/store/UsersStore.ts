@@ -456,6 +456,26 @@ export default class UsersStore {
     }
 
     /**
+     * Which of these users have deactivated their account. For sends whose recipients come from
+     * somewhere that doesn't already leave them out, such as a pact's members (#3845).
+     */
+    getDeactivatedIds(userIds: string[]): Promise<Set<string>> {
+        if (!userIds.length) {
+            return Promise.resolve(new Set());
+        }
+
+        const queryString = knexBuilder
+            .select(['id'])
+            .from(USERS_TABLE_NAME)
+            .whereIn('id', userIds)
+            .andWhere('settingsIsAccountSoftDeleted', true)
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => new Set<string>(response.rows.map((row: { id: string }) => row.id)));
+    }
+
+    /**
      * `settingsTimezone` for a batch of users, keyed by user id, with users who
      * have none saved simply absent.
      *

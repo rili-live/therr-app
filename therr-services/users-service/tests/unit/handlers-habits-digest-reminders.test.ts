@@ -139,6 +139,7 @@ const stubDigest = (scenario: IScenario = {}) => {
     sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
     sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(pactStreak as any);
 
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
     // Only consulted for pairs the reminder rows above did not already carry —
     // pact members whose habit is archived or fell outside DIGEST_MAX_HABITS.

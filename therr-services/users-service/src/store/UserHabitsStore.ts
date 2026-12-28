@@ -728,6 +728,12 @@ export default class UserHabitsStore {
                 -- no streak-at-risk, no evening nudge. Its resume reminders are queued at pause
                 -- time instead (handlers/helpers/habitPause.ts).
                 AND NOT ${OPEN_PAUSE_EXISTS}
+                -- Nor is a deactivated account (#3845). IS TRUE, because the column can be null.
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM ${USERS_TABLE_NAME} gone
+                    WHERE gone."id" = uh."userId" AND gone."settingsIsAccountSoftDeleted" IS TRUE
+                )
                 ${windowWhere}
             ORDER BY uh."startedAt" ASC, uh."id" ASC
             LIMIT ?`,

@@ -94,6 +94,7 @@ const stubDigestReads = (goal: Record<string, any>, completedDates: string[], jo
     sinon.stub(Store.habitPauses, 'getLastClosed').resolves(undefined);
     sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
     sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
 };
 

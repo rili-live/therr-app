@@ -42,6 +42,7 @@ const run = async (habits: any[], pauses: any[] = [], pactDays: string[] = [], s
     sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     sinon.stub(Store.pacts, 'get').resolves([] as any);
     sinon.stub(Store.users, 'findUser').resolves([{ settingsLocale: 'en-us' }] as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
     sinon.stub(Store.users, 'getHabitReminderPreferences')
         .resolves((settingsTimezone ? { [USER]: { id: USER, settingsTimezone } } : {}) as any);
