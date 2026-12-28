@@ -41,7 +41,7 @@ export interface ICheckinNudgeCandidate {
     habitName: string;
     /** 0 or absent means "no live streak", which selects the reminder framing. */
     streakCount?: number;
-    /** Streak freezes left. Only meaningful for a single-habit nudge. */
+    /** Streak freezes left after today's check-in (`loadNudgeStreak`). Only meaningful for a single-habit nudge. */
     freezesRemaining?: number;
     /**
      * Whether today is a day this habit's cadence actually *requires* — i.e. whether skipping it
@@ -55,8 +55,9 @@ export interface ICheckinNudgeCandidate {
      */
     isRequiredToday?: boolean;
     /**
-     * True when the habit's streak can't be lost today (`isStreakSafeOn`): in a week a weekly target is
-     * not judged on, and on the day a habit became daily or got fixed weekdays.
+     * True when the habit's streak can't be lost today: in a week a weekly target is not judged on, on
+     * the day a habit became daily or got fixed weekdays (`isStreakSafeOn`), and once the user's pact has
+     * won the day (`loadNudgeStreak`).
      * The habit is still worth a reminder, but the reminder must not say its streak is at risk.
      */
     isStreakSafeToday?: boolean;
@@ -142,6 +143,12 @@ export interface ICheckinNudgeRow {
          * string->string and an array would fail the whole send.
          */
         habitGoalIds: string[];
+        /**
+         * The habits behind `hasStreakAtStakeToday`. The evening "last chance" is about these alone, so
+         * the same gate drops it once each is done or its pact has won the day (#3815). Never reaches
+         * the device either.
+         */
+        atStakeHabitGoalIds: string[];
     };
     /** How many candidates this one row stands in for. */
     candidateCount: number;
@@ -250,7 +257,7 @@ export const createCheckinNudgeAccumulator = () => {
             // Both conditions on the *same* habit. A user with a live streak on a 4x/week habit
             // that is not due today and a zero streak on one that is has nothing at stake
             // tonight, and testing the two separately would say otherwise.
-            const isAtStakeToday = candidates.some(
+            const atStake = candidates.filter(
                 (candidate) => hasLiveStreak(candidate) && candidate.isRequiredToday === true,
             );
 
@@ -294,10 +301,11 @@ export const createCheckinNudgeAccumulator = () => {
                     // primary habit alone would silence a nudge that still has
                     // two outstanding habits behind it.
                     habitGoalIds: candidates.map((c) => c.habitGoalId),
+                    atStakeHabitGoalIds: atStake.map((c) => c.habitGoalId),
                 },
                 candidateCount: candidates.length,
                 hasLiveStreak: isAtRisk,
-                hasStreakAtStakeToday: isAtStakeToday,
+                hasStreakAtStakeToday: atStake.length > 0,
             };
         }),
     };

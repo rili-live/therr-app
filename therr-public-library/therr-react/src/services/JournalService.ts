@@ -12,6 +12,11 @@ export interface ICreateJournalEntryBody {
      */
     entryDate?: string;
     occurredAt?: string;
+    /**
+     * A uuid for this new entry. Send the same one when a save is tried again: the server then
+     * updates the entry the first try stored instead of adding a second.
+     */
+    clientEntryId?: string;
 }
 
 export interface IUpdateJournalEntryBody {

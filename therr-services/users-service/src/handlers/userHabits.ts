@@ -167,6 +167,7 @@ const withLiveStreaks = async <T extends IUserHabitDetail>(rows: T[], today: str
                 currentStreakStartDate: row.currentStreakStartDate,
                 gracePeriodDays: Number(row.gracePeriodDays),
                 graceDaysUsed: Number(row.graceDaysUsed),
+                shieldRefilledAt: row.shieldRefilledAt,
             },
             getCadence(row),
             row.cadenceEffectiveFrom,
