@@ -19,7 +19,7 @@
  */
 import { normalizeDateString } from './streakHelpers';
 import { getCadence, countScheduledForRange } from './habitCadence';
-import { getLocalDate } from './dailyStreak';
+import { addDays, daysBetween, getLocalDate } from './dailyStreak';
 import { FALLBACK_TIME_ZONE } from './localReminderSchedule';
 
 export interface IPactStatsWindow {
@@ -43,6 +43,12 @@ export interface IPactMemberStats {
     longestStreak: number;
     completionRate: number;
     /**
+     * What decides the pact's winner and the completion achievements. The completion rate, except for
+     * someone who paused and did less than half of the pact's full schedule: their pauses don't count
+     * here, or pausing nearly everything and doing one day would win at 100% (#3830).
+     */
+    rankingRate: number;
+    /**
      * Whether this member has a completed check-in for the pact's habit goal
      * **today**, on the service's UTC habit day.
      *
@@ -62,6 +68,7 @@ export const ZERO_PACT_MEMBER_STATS: IPactMemberStats = {
     storedCurrentStreak: 0,
     longestStreak: 0,
     completionRate: 0,
+    rankingRate: 0,
     checkedInToday: false,
 };
 
@@ -110,6 +117,55 @@ export const countScheduledCheckins = (
 ): number => countScheduledForRange(getCadence(goal), startDate, endDate);
 
 /**
+ * The same for a member who paused: a paused day asks nothing of them (#3830). `excusedDates` are the
+ * paused days in the range on which they didn't check in anyway.
+ *
+ * A weekly target is counted per seven days of the pact, as in `countScheduledForRange`. A week with
+ * paused days still asks for the target as far as the days left allow it. A week without any asks
+ * what it asks of everyone else, or one paused day would lower the bar for the whole pact.
+ */
+export const countScheduledAroundPauses = (
+    startDate: string,
+    endDate: string,
+    goal: IPactStatsGoal | null | undefined,
+    excusedDates: Set<string>,
+): number => {
+    const scheduled = countScheduledCheckins(startDate, endDate, goal);
+    const excused = [...excusedDates].filter((day) => day >= startDate && day <= endDate);
+    if (!scheduled || !excused.length) {
+        return scheduled;
+    }
+
+    const cadence = getCadence(goal);
+    if (cadence.kind !== 'weeklyQuota') {
+        return scheduled - excused.filter((day) => countScheduledForRange(cadence, day, day) > 0).length;
+    }
+
+    const totalDays = daysBetween(startDate, endDate) + 1;
+    // The last week can be a partial one, and `countScheduledForRange` asks more of it than it has days.
+    const fullWeeks = Math.floor(totalDays / 7);
+    let asked = 0;
+    for (let offset = 0; offset < totalDays; offset += 7) {
+        const days = Math.min(7, totalDays - offset);
+        const from = addDays(startDate, offset);
+        const upTo = addDays(from, days - 1);
+        const paused = excused.filter((day) => day >= from && day <= upTo).length;
+        const askedOfEveryone = days === 7 ? cadence.count : scheduled - fullWeeks * cadence.count;
+        asked += paused ? Math.min(cadence.count, days - paused) : askedOfEveryone;
+    }
+    return Math.min(asked, totalDays - excused.length);
+};
+
+/** The share of the full schedule from which someone's pauses count toward winning. */
+const MIN_SHARE_TO_RANK_WITH_PAUSES = 0.5;
+
+/** `completed` of `scheduled` in percent, two decimals. More check-ins than scheduled is still 100%. */
+const toRate = (completed: number, scheduled: number): number => {
+    const total = Math.max(scheduled, completed);
+    return total > 0 ? Math.round((completed / total) * 10000) / 100 : 0;
+};
+
+/**
  * Assemble one member's stats. `completedCheckins` is a count of completed
  * check-in rows inside the pact window; `streak` is the member's streak row
  * for the pact's habit goal (streaks are per user+goal, so a member who was
@@ -118,12 +174,16 @@ export const countScheduledCheckins = (
  */
 export const buildPactMemberStats = ({
     scheduledCount,
+    fullScheduledCount = scheduledCount,
     completedCheckins,
     streak,
     liveStreak,
     checkedInToday = false,
 }: {
+    /** What the cadence asked of this member, their paused days left out. */
     scheduledCount: number;
+    /** What it asked of someone who never paused. */
+    fullScheduledCount?: number;
     completedCheckins: number;
     streak?: { currentStreak?: number | string; longestStreak?: number | string } | null;
     /** Not optional, so that a caller with a streak cannot forget to judge it. */
@@ -134,9 +194,10 @@ export const buildPactMemberStats = ({
     // A user can log more check-ins than the cadence schedules (a 3x/week
     // habit done daily), so widen the denominator rather than report >100%.
     const totalCheckins = Math.max(Math.max(0, scheduledCount), completed);
-    const completionRate = totalCheckins > 0
-        ? Math.round((completed / totalCheckins) * 10000) / 100
-        : 0;
+    const completionRate = toRate(completed, scheduledCount);
+    const rankingRate = completed >= fullScheduledCount * MIN_SHARE_TO_RANK_WITH_PAUSES
+        ? completionRate
+        : toRate(completed, fullScheduledCount);
 
     return {
         totalCheckins,
@@ -145,6 +206,7 @@ export const buildPactMemberStats = ({
         storedCurrentStreak: Number(streak?.currentStreak) || 0,
         longestStreak: Number(streak?.longestStreak) || 0,
         completionRate,
+        rankingRate,
         checkedInToday,
     };
 };

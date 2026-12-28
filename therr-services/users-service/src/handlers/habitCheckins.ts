@@ -62,6 +62,7 @@ import {
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { IClaimCheckinXpParams } from '../store/CheckinXpAwardsStore';
 import { endPauseOnCheckin, loadExcusedDatesForHabit } from './helpers/habitPause';
+import { loadDaysWonAsMember } from './helpers/pactCover';
 import { IHabitPauseRow } from '../utilities/habitPause';
 import {
     checkinProofXp,
@@ -900,13 +901,6 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // days strictly inside the gap, a quota only weeks that closed in it. A quota
                     // judges the whole week of the last completion, so its window starts on that
                     // week's Monday — a pause earlier in that week still excuses it.
-                    // A push names one pact, and `pacts` is then that one alone. The gap is the
-                    // person's own, so every pact they are in on this habit covers it, as the streak
-                    // on screen says (`loadLiveStreaks`, #3805).
-                    const coveringPacts = pactId && hasGapToJudge
-                        ? await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId).catch(() => pacts)
-                        : pacts;
-                    const pactIds = coveringPacts.map((p: any) => p.id);
                     const excusedDates = hasGapToJudge
                         ? await loadExcusedDatesForHabit(
                             userId,
@@ -931,6 +925,21 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // The group won that day; the rules should not reset a member for a day they
                     // were covered on. Freezes are spent only on what remains missed after this.
                     //
+                    // The gap is the person's own, so every pact of theirs on this habit covers it: not
+                    // only the one a push names (#3805), and also one that has ended or was renewed
+                    // since (#3832). The streak on screen says the same (`loadLiveStreaks`).
+                    //
+                    // Not caught, like the pauses above: a failed read would reset a streak the pact
+                    // had saved. The request fails instead, and a retry judges the gap again.
+                    const daysWon = hasGapToJudge
+                        ? await loadDaysWonAsMember(
+                            userId,
+                            habitGoalId,
+                            isQuota ? getWeekStart(lastCompletedStr) : lastCompletedStr,
+                            checkinDate,
+                        )
+                        : new Set<string>();
+
                     // How it is applied depends on the unit the cadence is missed in.
                     let effectiveMissed: number;
                     // Missed periods a freeze has already been spent on.
@@ -944,18 +953,11 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         // as if the user had checked in that day, which is what the protection
                         // actually means, and the week is then judged on its own tally.
                         const weekStart = getWeekStart(lastCompletedStr);
-                        const [gapRows, coveredDates] = await Promise.all([
-                            Store.habitCheckins.getByUserAndDateRange(
-                                userId,
-                                weekStart,
-                                checkinDate,
-                                habitGoalId,
-                            ).catch(() => [] as any[]),
-                            Store.pactStreakDays.getCreditedDatesForPacts(pactIds, weekStart, checkinDate)
-                                .catch(() => new Set<string>()),
-                        ]);
+                        const gapRows = hasGapToJudge
+                            ? await Store.habitCheckins.getByUserAndDateRange(userId, weekStart, checkinDate, habitGoalId)
+                            : [];
 
-                        const completedDatesInGap = new Set<string>(coveredDates);
+                        const completedDatesInGap = new Set<string>(daysWon);
                         (gapRows || [])
                             .filter((row: any) => row.status === 'completed')
                             .forEach((row: any) => completedDatesInGap.add(normalizeDateString(row.scheduledDate)));
@@ -974,37 +976,25 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         });
                         effectiveMissed = countMissed(excusedDates);
                         if (frozenDates.size) {
-                            const unpaid = countMissed(addFrozenDates(cadence, excusedDates, frozenDates));
+                            const unpaid = countMissed(addFrozenDates(excusedDates, frozenDates));
                             prepaidMissed = effectiveMissed - unpaid;
                             effectiveMissed = unpaid;
                         }
                     } else {
-                        // Day-unit cadences (daily, fixed weekdays) are decided from the gap's
-                        // endpoints alone, so the original subtraction still applies. Only days
-                        // strictly inside the gap count — the endpoints are the user's own last
-                        // completion and today's check-in.
+                        // Day-unit cadences (daily, fixed weekdays) are decided day by day, strictly
+                        // inside the gap: the endpoints are the user's own last completion and
+                        // today's check-in. A won day is excused like a paused one. Subtracting a
+                        // count instead let a day that was both forgive another, missed one.
+                        const notHeldAgainstThem = new Set([...excusedDates, ...daysWon]);
                         const countMissed = (excused: Set<string>) => countMissedPeriods(cadence, {
                             lastCompletedDate: lastCompletedStr,
                             throughDate: checkinDate,
                             effectiveFrom: cadenceEffectiveFrom,
                             excusedDates: excused,
                         });
-                        const coveredDays = pactIds.length
-                            ? await Store.pactStreakDays.countCoveredDatesForPacts(
-                                pactIds,
-                                lastCompletedStr,
-                                checkinDate,
-                            )
-                            : 0;
-                        effectiveMissed = Math.max(0, countMissed(excusedDates) - coveredDays);
+                        effectiveMissed = countMissed(notHeldAgainstThem);
                         if (frozenDates.size) {
-                            const coveredDates = coveredDays
-                                ? await Store.pactStreakDays.getCreditedDatesForPacts(pactIds, lastCompletedStr, checkinDate)
-                                : undefined;
-                            const unpaid = Math.max(
-                                0,
-                                countMissed(addFrozenDates(cadence, excusedDates, frozenDates, coveredDates)) - coveredDays,
-                            );
+                            const unpaid = countMissed(addFrozenDates(notHeldAgainstThem, frozenDates));
                             prepaidMissed = effectiveMissed - unpaid;
                             effectiveMissed = unpaid;
                         }

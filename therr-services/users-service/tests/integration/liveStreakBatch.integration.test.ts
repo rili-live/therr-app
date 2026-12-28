@@ -74,7 +74,13 @@ describe('Integration Tests - live streaks in one batch (#3843)', () => {
     };
 
     /** A pact that won every day of the past three weeks, with this person in it. */
-    const createWinningPact = async (userId: string, goal: any, pact: Record<string, any> = {}, memberStatus: string | null = 'active') => {
+    const createWinningPact = async (
+        userId: string,
+        goal: any,
+        pact: Record<string, any> = {},
+        memberStatus: string | null = 'active',
+        joinedOn: string | null = null,
+    ) => {
         const { id: pactId } = await insert('habits.pacts', {
             creatorUserId: userId,
             habitGoalId: goal.id,
@@ -87,7 +93,7 @@ describe('Integration Tests - live streaks in one batch (#3843)', () => {
         });
         if (memberStatus) {
             await insert('habits.pact_members', {
-                pactId, userId, role: 'creator', status: memberStatus,
+                pactId, userId, role: 'creator', status: memberStatus, joinedAt: joinedOn && `${joinedOn}T12:00:00Z`,
             });
         }
         await query(
@@ -142,6 +148,9 @@ describe('Integration Tests - live streaks in one batch (#3843)', () => {
         await createWinningPact(await createMember('pact completed', daily, daysAgo(5)), daily, { status: 'completed' });
         await createWinningPact(await createMember('pact past its end', daily, daysAgo(5)), daily, { endDate: daysAgo(1) });
 
+        await createWinningPact(await createMember('joined after the days were won', daily, daysAgo(5)), daily, {}, 'active', daysAgo(1));
+        await createWinningPact(await createMember('joined before the days were won', daily, daysAgo(5)), daily, {}, 'active', daysAgo(4));
+
         await createMember('Plus with a due freeze', daily, daysAgo(2), {}, {
             accessLevels: JSON.stringify([AccessLevels.DEFAULT, AccessLevels.HABITS_PREMIUM]),
         });
@@ -188,8 +197,11 @@ describe('Integration Tests - live streaks in one batch (#3843)', () => {
             covered: 12,
             'covered, no member row': 12,
             'left the pact': 0,
-            'pact completed': 0,
-            'pact past its end': 0,
+            // The days it won go on counting (#3832).
+            'pact completed': 12,
+            'pact past its end': 12,
+            'joined after the days were won': 0,
+            'joined before the days were won': 12,
             'Plus with a due freeze': 12,
             'missed day paid by its own freeze': 12,
             'missed day paid by another habit': 0,

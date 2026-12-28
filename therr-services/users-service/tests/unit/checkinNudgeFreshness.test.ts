@@ -98,11 +98,10 @@ describe('checkinNudgeFreshness', () => {
             row.payload.atStakeHabitGoalIds = ['goal-1'];
             return row;
         };
-        const stubReads = (done: string[], wonDays: string[], endDate: Date | null = null) => {
-            sinon.stub(Store.habitGoals, 'getByIds').callsFake(async (ids: string[]) => ids.map((id) => ({ id, frequencyType: 'daily' })) as any);
+        const stubReads = (done: string[], wonDays: string[]) => {
             sinon.stub(Store.habitCheckins, 'getCompletedOnDateForPairs').resolves(new Set(done.map((id) => `${USER}:${id}`)));
-            sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal')
-                .callsFake(async (_userId: string, id: string) => (id === 'goal-1' ? [{ id: 'pact-1', endDate }] : []) as any);
+            sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal')
+                .callsFake(async (_userId: string, id: string) => (id === 'goal-1' ? [{ id: 'pact-1' }] : []) as any);
             return sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts')
                 .callsFake(async (pactIds: string[]) => new Set(pactIds.length ? wonDays : []));
         };
@@ -112,11 +111,6 @@ describe('checkinNudgeFreshness', () => {
             const decision = await evaluateCheckinNudgeFreshness(rowWith());
             expect(decision.shouldSend).to.equal(false);
             expect(decision.reason).to.contain('streak-not-at-stake');
-        });
-
-        it('gets one when the pact ends before tomorrow\'s check-in', async () => {
-            stubReads([], ['2026-07-15'], new Date('2026-07-16T06:00:00Z'));
-            expect((await evaluateCheckinNudgeFreshness(rowWith())).shouldSend).to.equal(true);
         });
 
         it('gets none once it is done, though a habit with no streak is still open', async () => {

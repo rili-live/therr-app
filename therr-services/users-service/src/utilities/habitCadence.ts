@@ -205,7 +205,8 @@ const laterDate = (a?: string | null, b?: string | null): string | null => {
  * The habit's own start day is not enough. A pact creator's habit is dated when the pact is
  * created, not when the partner accepts, and an archived habit keeps its first date when it is
  * restored. Both begin partway through a week that their start day says they had in full (#3736).
- * A habit restored while its old streak still stands is not covered: that run began long ago.
+ * A habit restored while its old streak still stands is covered by the days it was archived, which
+ * count as a pause (`excuseArchivedDays`).
  * The cost, accepted: whoever breaks a streak and starts again midweek gets that week free too.
  */
 export const getRunStartedOn = (
@@ -590,19 +591,10 @@ export const countMissedPeriods = (cadence: Cadence, args: ICountMissedArgs): nu
  * The excused days for `countMissedPeriods`, plus the days a freeze from this habit already paid for
  * (`DailyStreakDaysStore.getDatesFrozenByHabit`). One freeze covers one missed period, so such a day
  * is no miss, and for a weekly quota neither is its week (#3842).
- *
- * `coveredDates` are the days the user's pacts won. Those are subtracted from a day-unit cadence's
- * misses separately, so one that is also frozen is left out here, or it would count twice.
  */
-export const addFrozenDates = (
-    cadence: Cadence,
-    excusedDates: Set<string> | undefined,
-    frozenDates: Set<string>,
-    coveredDates?: Set<string>,
-): Set<string> => new Set([
-    ...(excusedDates || []),
-    ...[...frozenDates].filter((day) => cadence.kind === 'weeklyQuota' || !coveredDates?.has(day)),
-]);
+export const addFrozenDates = (excusedDates: Set<string> | undefined, frozenDates: Set<string>): Set<string> => (
+    new Set([...(excusedDates || []), ...frozenDates])
+);
 
 /**
  * How many check-ins the cadence called for across an inclusive date range — the denominator of
