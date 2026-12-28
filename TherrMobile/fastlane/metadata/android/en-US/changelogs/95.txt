@@ -1,0 +1,6 @@
+What's new:
+• Type @ in your pact chat to pick a member to tag. Usernames now show in the pact's details
+• See who you've blocked, and unblock them: Settings → Privacy Settings → Blocked People
+• Profiles now show the person's name; only private profiles are marked private
+• When a check-in with a photo can't be saved, the app gives the right reason, and trying again is quicker
+• Saving a journal entry again after a lost connection no longer adds it twice
