@@ -165,9 +165,9 @@ export const createPlusLookup = (): IsPlus => {
     };
 };
 
-/** The freeze pool once a Plus member's due weekly freeze is in it, or null when none is due. */
-const loadRefilledPool = async (streak: IStreakLike, isPlus: IsPlus) => {
-    const refill = planShieldRefill(streak, Date.now());
+/** The freeze pool once a Plus member's weekly freeze due by `at` is in it, or null when none is due. */
+const loadRefilledPool = async (streak: IStreakLike, isPlus: IsPlus, at: number = Date.now()) => {
+    const refill = planShieldRefill(streak, at);
     if (!refill || !(await isPlus(streak.userId))) {
         return null;
     }
@@ -200,13 +200,17 @@ const getGapStart = (cadence: Cadence, lastCompleted: string): string => (
     cadence.kind === 'weeklyQuota' ? getWeekStart(lastCompleted) : lastCompleted
 );
 
-/** One streak as it stands today, reading only what its state calls for. Never rejects. */
-const judgeStreak = async (
+/**
+ * One streak as it stands today, reading only what its state calls for. Never rejects. `refillAt` is the
+ * time a Plus member's weekly freeze must be due by. `reads` is where the facts about a gap come from.
+ */
+export const judgeStreak = async (
     streak: IStreakLike,
     cadence: Cadence,
     effectiveFrom: string | null | undefined,
     today: string,
     isPlus: IsPlus,
+    refillAt: number = Date.now(),
     reads: IGapReads = READ_PER_STREAK,
 ): Promise<IJudgedStreak> => {
     let live: ILiveStreak | undefined;
@@ -271,7 +275,7 @@ const judgeStreak = async (
         // The check-in applies a Plus member's weekly freeze before it judges the gap, so one that is
         // due decides whether the streak is lost, and whether missing today would lose it (#3807).
         if (live.missedPeriods > 0 || live.risk !== 'safe') {
-            const pool = await loadRefilledPool(streak, isPlus);
+            const pool = await loadRefilledPool(streak, isPlus, refillAt);
             if (pool) {
                 live = computeWithCover({ ...judged, ...pool }, covered);
             }
@@ -485,7 +489,7 @@ export const loadLiveStreakCounts = async <T extends IStreakLike>(
         await Promise.all(toJudge.map(async ({
             streak, cadence, effectiveFrom, today,
         }) => {
-            const { live } = await judgeStreak(streak, cadence, effectiveFrom, today, isPlus, reads);
+            const { live } = await judgeStreak(streak, cadence, effectiveFrom, today, isPlus, undefined, reads);
             counts.set(streak, live.liveStreak);
         }));
     }

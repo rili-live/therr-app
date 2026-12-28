@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
-import { PushNotifications } from 'therr-js-utilities/constants';
+import { AccessLevels, PushNotifications } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { clearPactPledge, honourPactPledge, setPactPledge } from '../../src/handlers/pacts';
 import { withPledgeOutcomes } from '../../src/handlers/helpers/pledgeMisses';
@@ -213,15 +213,27 @@ describe('runPledgeVerdictPass', () => {
         },
         preferences = {},
         pauses = [],
+        goal = { frequencyType: 'daily' },
+        isPlus = false,
+        wonDaysByPact = {},
+        history = [],
     }: any = {}) => {
         sinon.stub(Store.pactMembers, 'getPledgedMembersForVerdict').resolves([pledgedMember] as any);
-        sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: HABIT_GOAL_ID, name: 'Morning run', frequencyType: 'daily' }] as any);
+        sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: HABIT_GOAL_ID, name: 'Morning run', ...goal }] as any);
         sinon.stub(Store.users, 'getHabitReminderPreferences')
             .resolves({ [MEMBER]: { id: MEMBER, settingsTimezone: 'America/Chicago', ...preferences } } as any);
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves(checkins);
-        sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set<string>());
+        sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal')
+            .resolves(Object.keys(wonDaysByPact).map((id) => ({ id, status: 'active', endDate: null })) as any);
+        sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').callsFake(async (pactIds, from, to) => new Set<string>(
+            pactIds.flatMap((id) => wonDaysByPact[id] || []).filter((day) => day >= from && day <= to),
+        ));
+        sinon.stub(Store.users, 'findUser')
+            .resolves([{ id: MEMBER, accessLevels: isPlus ? [AccessLevels.HABITS_PREMIUM] : [] }] as any);
+        sinon.stub(Store.users, 'getUserById').resolves([{ id: MEMBER, settingsTimezone: 'America/Chicago' }] as any);
+        sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ startedAt: new Date('2026-08-03T15:00:00Z') } as any);
         sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(streak as any);
-        sinon.stub(Store.streaks, 'getHistoryByStreakId').resolves([]);
+        sinon.stub(Store.streaks, 'getHistoryByStreakId').resolves(history);
         sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses);
         recordMiss = sinon.stub(Store.pledgeMisses, 'create').resolves({ id: 'miss-1' } as any);
     };
@@ -263,6 +275,154 @@ describe('runPledgeVerdictPass', () => {
         expect(counters.pledgeVerdictsCovered).to.equal(1);
         expect(queue.called).to.equal(false);
         expect(recordMiss.called).to.equal(false);
+    });
+
+    describe('a Plus member\'s due weekly freeze (#3844)', () => {
+        const lapsed = (lastCompletedDate: string, overrides = {}) => ({
+            id: 'streak-1',
+            userId: MEMBER,
+            habitGoalId: HABIT_GOAL_ID,
+            currentStreak: 10,
+            isActive: true,
+            currentStreakStartDate: '2026-08-03',
+            lastCompletedDate,
+            gracePeriodDays: 2,
+            graceDaysUsed: 2,
+            shieldRefilledAt: null,
+            ...overrides,
+        });
+        const missedSunday = { checkins: [1, 2, 3, 4, 5, 6].map(checkin), streak: lapsed('2026-09-26') };
+
+        const run = async (facts: any) => {
+            stub(facts);
+            const queue = sinon.stub().resolves('queued');
+            const counters = await runPledgeVerdictPass(queue, MONDAY);
+            expect(counters.pledgeErrors).to.equal(0);
+            expect(queue.called).to.equal(recordMiss.called);
+            return counters;
+        };
+
+        it('covers the week the next check-in will save, and says nothing', async () => {
+            const counters = await run({ ...missedSunday, isPlus: true });
+
+            expect(counters.pledgeVerdictsCovered).to.equal(1);
+            expect(recordMiss.called).to.equal(false);
+        });
+
+        it('covers it when the freeze grows the pool instead of giving a spent one back', async () => {
+            const streak = lapsed('2026-09-26', { gracePeriodDays: 0, graceDaysUsed: 0 });
+            expect((await run({ ...missedSunday, streak, isPlus: true })).pledgeVerdictsCovered).to.equal(1);
+        });
+
+        it('is still a miss without Plus, or when this week\'s freeze was already given', async () => {
+            expect((await run(missedSunday)).pledgeMissesQueued).to.equal(1);
+            sinon.restore();
+
+            const streak = lapsed('2026-09-26', { shieldRefilledAt: new Date() });
+            expect((await run({ ...missedSunday, streak, isPlus: true })).pledgeMissesQueued).to.equal(1);
+        });
+
+        it('counts a freeze that falls due later that Monday, but not one due on Tuesday', async () => {
+            // Refilled a week before Monday 18:00 in Chicago, then a week before Tuesday 00:30.
+            const dueTonight = lapsed('2026-09-26', { shieldRefilledAt: new Date('2026-09-21T23:00:00.000Z') });
+            expect((await run({ ...missedSunday, streak: dueTonight, isPlus: true })).pledgeVerdictsCovered).to.equal(1);
+            sinon.restore();
+
+            const dueTomorrow = lapsed('2026-09-26', { shieldRefilledAt: new Date('2026-09-22T05:30:00.000Z') });
+            expect((await run({ ...missedSunday, streak: dueTomorrow, isPlus: true })).pledgeMissesQueued).to.equal(1);
+        });
+
+        it('is still a miss when the gap is longer than the freeze', async () => {
+            const facts = { checkins: [1, 2, 3, 4, 5].map(checkin), streak: lapsed('2026-09-25'), isPlus: true };
+            expect((await run(facts)).pledgeMissesQueued).to.equal(1);
+        });
+
+        it('is still a miss when the streak was reset inside the week', async () => {
+            const history = [{ eventType: 'missed', eventDate: '2026-09-24' }];
+            const facts = {
+                ...missedSunday, checkins: [1, 2, 4, 5, 6].map(checkin), history, isPlus: true,
+            };
+            expect((await run(facts)).pledgeMissesQueued).to.equal(1);
+        });
+
+        it('covers one short week of a weekly target, but not every week after the member stops', async () => {
+            const goal = { frequencyType: 'weekly', frequencyCount: 3 };
+            const oneShortWeek = {
+                goal, checkins: [2].map(checkin), streak: lapsed('2026-09-22'), isPlus: true,
+            };
+            expect((await run(oneShortWeek)).pledgeVerdictsCovered).to.equal(1);
+            sinon.restore();
+
+            const stopped = {
+                goal, checkins: [], streak: lapsed('2026-09-06'), isPlus: true,
+            };
+            expect((await run(stopped)).pledgeMissesQueued).to.equal(1);
+        });
+
+        it('calls no miss when Plus cannot be read, and counts the error', async () => {
+            stub({ ...missedSunday, isPlus: true });
+            (Store.users.findUser as sinon.SinonStub).rejects(new Error('connection terminated'));
+            const queue = sinon.stub().resolves('queued');
+
+            const counters = await runPledgeVerdictPass(queue, MONDAY);
+
+            expect(counters.pledgeErrors).to.equal(1);
+            expect(queue.called).to.equal(false);
+            expect(recordMiss.called).to.equal(false);
+        });
+    });
+
+    it('calls no miss when the streak cannot be confirmed, and counts the error', async () => {
+        const streak = {
+            id: 'streak-1',
+            userId: MEMBER,
+            habitGoalId: HABIT_GOAL_ID,
+            currentStreak: 10,
+            lastCompletedDate: '2026-09-26',
+            gracePeriodDays: 0,
+            graceDaysUsed: 0,
+        };
+        stub({ checkins: [1, 2, 3, 4, 5, 6].map(checkin), streak, isPlus: true });
+        // The week's own reads succeed; the later one, over the whole gap, does not.
+        (Store.habitPauses.getOverlapping as sinon.SinonStub).onSecondCall().rejects(new Error('connection terminated'));
+        const queue = sinon.stub().resolves('queued');
+
+        const counters = await runPledgeVerdictPass(queue, MONDAY);
+
+        expect(counters.pledgeErrors).to.equal(1);
+        expect(counters.pledgeVerdictsCovered).to.equal(0);
+        expect(queue.called).to.equal(false);
+    });
+
+    it('still calls a miss no freeze can change when Plus cannot be read', async () => {
+        stub({ checkins: [] });
+        (Store.users.findUser as sinon.SinonStub).rejects(new Error('connection terminated'));
+
+        const counters = await runPledgeVerdictPass(sinon.stub().resolves('queued'), MONDAY);
+
+        expect(counters.pledgeMissesQueued).to.equal(1);
+        expect(counters.pledgeErrors).to.equal(0);
+    });
+
+    it('counts a day won by another of the member\'s pacts on the same habit (#3844)', async () => {
+        const checkins = [1, 2, 3, 4, 5, 6].map(checkin);
+        stub({ checkins, wonDaysByPact: { [PACT_ID]: [], 'pact-2': ['2026-09-27'] } });
+        const queue = sinon.stub().resolves('queued');
+
+        const counters = await runPledgeVerdictPass(queue, MONDAY);
+
+        expect(counters.pledgeVerdictsKept).to.equal(1);
+        expect(queue.called).to.equal(false);
+    });
+
+    it('counts the pledged pact\'s own days once its end date has passed', async () => {
+        const checkins = [1, 2, 3, 4, 5, 6].map(checkin);
+        stub({ checkins, wonDaysByPact: { [PACT_ID]: ['2026-09-27'] } });
+        (Store.pacts.getActiveByUserAndHabitGoal as sinon.SinonStub).resolves([]);
+
+        const counters = await runPledgeVerdictPass(sinon.stub().resolves('queued'), MONDAY);
+
+        expect(counters.pledgeVerdictsKept).to.equal(1);
     });
 
     it('stays silent for a week the habit was paused', async () => {
