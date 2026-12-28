@@ -11,8 +11,8 @@
 const assert = require('assert');
 const {
     NICHE_ANDROID_APPS, ledgerTagName, LEDGER_TAG_RE,
-    parseGradleVersion, compareVersionNames, assessVersion, classifyCiFailure, decideReleasePath, manifestProblems,
-    ledgerTagPreflight, ledgerTagAfterSubmit,
+    parseGradleVersion, compareVersionNames, assessVersion, parseCircleJobUrl, classifyCiFailure, decideReleasePath,
+    manifestProblems, ledgerTagPreflight, ledgerTagAfterSubmit,
 } = require('../niche-android-release');
 
 let passed = 0;
@@ -153,7 +153,25 @@ test('the EAS free-plan quota failure is recognised, with its reset date', () =>
 
 test('an unrecognised CI failure is not mistaken for quota', () => {
     assert.strictEqual(classifyCiFailure('Task :app:mergeReleaseResources FAILED').reason, 'ci-failed');
-    assert.strictEqual(classifyCiFailure('').reason, 'ci-failed');
+});
+
+test('a log that could not be read is not reported as "not the quota"', () => {
+    const c = classifyCiFailure('');
+    assert.strictEqual(c.reason, 'ci-failed');
+    assert.match(c.detail, /couldn't be read/);
+});
+
+test('finds the job in both kinds of CircleCI link', () => {
+    // The UUID form is from the Friends with Habits 1.48.0 (94) release, whose spent quota was
+    // reported as an unknown failure because only the numbered form was understood.
+    const workflowId = '90184826-7f13-4a3c-815c-9c339c278afd';
+    const jobId = 'cbdee69f-afa3-4c8b-9008-6d28b911b226';
+    const link = `https://app.circleci.com/workflow/${workflowId}/job/${jobId}`;
+    assert.deepStrictEqual(parseCircleJobUrl(link), { workflowId, jobId });
+    assert.deepStrictEqual(parseCircleJobUrl(`${link}?utm_source=github`), { workflowId, jobId });
+    assert.deepStrictEqual(parseCircleJobUrl('https://circleci.com/gh/rili-live/therr-app/18409?utm_source=github'), { jobNumber: 18409 });
+    assert.strictEqual(parseCircleJobUrl('https://app.circleci.com/pipelines'), null);
+    assert.strictEqual(parseCircleJobUrl(null), null);
 });
 
 // ------------------------------------------------------------------ decideReleasePath

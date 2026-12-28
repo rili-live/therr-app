@@ -325,13 +325,22 @@ const getJournalFeed: RequestHandler = async (req: any, res: any) => {
 const createJournalEntry: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const {
-        body, habitGoalId, checkinId, entryDate, occurredAt,
+        body, habitGoalId, checkinId, entryDate, occurredAt, clientEntryId,
     } = req.body;
 
     if (!body || !String(body).trim()) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.habits.journalBodyRequired'),
+            statusCode: 400,
+        });
+    }
+
+    // Optional: installed apps don't send one.
+    if (clientEntryId && !isUuid(clientEntryId)) {
+        return handleHttpError({
+            res,
+            message: 'clientEntryId must be a uuid',
             statusCode: 400,
         });
     }
@@ -368,6 +377,7 @@ const createJournalEntry: RequestHandler = async (req: any, res: any) => {
         body: String(body).trim(),
         entryDate: resolvedEntryDate,
         occurredAt: occurredAt || null,
+        clientEntryId: clientEntryId || undefined,
     })
         .then((entry) => res.status(201).send(normalizeEntry(entry)))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:JOURNAL_ROUTES:ERROR' }));

@@ -963,6 +963,7 @@
         "settingsPushMentions": "Mentions (when someone tags you)",
         "on": "On",
         "off": "Off",
+        "blockedUsers": "Blocked People",
         "myQRCodes": "Manage My QR Codes"
       },
       "errorMessages": {
@@ -1635,6 +1636,21 @@
       "alertMessages": {
         "notificationSettingsUpdated": "Your notification & alert settings have been updated.",
         "notificationSettingsUpdatedError": "Oops! Something went wrong."
+      }
+    },
+    "blockedUsers": {
+      "headerTitle": "Blocked People",
+      "description": "You don't see their posts in your feed or their direct messages.",
+      "emptyTitle": "Nobody is blocked",
+      "emptyBody": "To block someone, open their profile and choose Block from the menu.",
+      "loadError": "We couldn't load this list. Please try again.",
+      "buttons": {
+        "unblock": "Unblock",
+        "unblockUser": "Unblock {userName}",
+        "retry": "Retry"
+      },
+      "alertTitles": {
+        "unblocked": "{userName} is unblocked"
       }
     },
     "managePreferences": {

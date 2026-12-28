@@ -296,12 +296,19 @@ const sendBudgetExhausted = (err: any, res: any) => handleHttpError({
  * Takes pre-built headers rather than `req` because `/auth/start` calls this *after* it has
  * already answered the client, at which point reaching back into the request object would be
  * reading state whose lifetime is no longer guaranteed.
+ *
+ * `isSignIn` also finds a deactivated account when the number has no active one, because signing in
+ * reactivates it (#3849). Sign-up leaves it unset: a deactivated account must not block a new one.
  */
-const lookupAccountsByPhone = (headers: any, phoneNumber: string): Promise<{ accountCount: number, accounts: any[] }> => restRequest({
+const lookupAccountsByPhone = (
+    headers: any,
+    phoneNumber: string,
+    isSignIn = false,
+): Promise<{ accountCount: number, accounts: any[] }> => restRequest({
     headers,
     method: 'post',
     url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/auth/phone/lookup`,
-    data: { phoneNumber },
+    data: { phoneNumber, isSignIn },
 }).then((response: any) => ({
     accountCount: response?.data?.accountCount || 0,
     accounts: response?.data?.accounts || [],
@@ -516,7 +523,7 @@ const dispatchLoginCode = async (
     appCheck: IAppCheckHeaders,
 ) => {
     try {
-        const { accountCount } = await lookupAccountsByPhone(headers, phone.canonical);
+        const { accountCount } = await lookupAccountsByPhone(headers, phone.canonical, true);
 
         if (!accountCount) {
             return;
@@ -649,7 +656,7 @@ phoneRouter.post('/auth/verify', phoneAuthVerifyLimiter, phoneAuthVerifyValidati
 
         forgetUnverifiedSends(getClientIp(req), phone.e164);
 
-        const { accountCount, accounts } = await lookupAccountsByPhone(buildInternalHeaders(req), phone.canonical);
+        const { accountCount, accounts } = await lookupAccountsByPhone(buildInternalHeaders(req), phone.canonical, true);
 
         // Code is correct — spend it either way. From here ownership is carried by the signed
         // token, so the account-picker round-trip doesn't need the SMS code again.

@@ -24,12 +24,17 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { IPledgedPactMemberRow } from '../../store/PactMembersStore';
 import { addDays, getLocalDate, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
-import { getCadence } from '../../utilities/habitCadence';
-import { resolveReminderSchedule } from '../../utilities/localReminderSchedule';
-import { judgePledgeWeek, pledgeMissedDedupeKey, PledgeVerdict } from '../../utilities/pledgeVerdict';
+import { getCadence, getCadenceEffectiveFrom } from '../../utilities/habitCadence';
+import { localTimeToInstant, resolveReminderSchedule } from '../../utilities/localReminderSchedule';
+import {
+    IPledgeWeekInput, judgePledgeWeek, pledgeMissedDedupeKey, PledgeVerdict,
+} from '../../utilities/pledgeVerdict';
 import { normalizeDateString } from '../../utilities/streakHelpers';
+import { planShieldRefill } from '../../utilities/streakShield';
 import { getRecapWeekStart, isRecapDay } from '../../utilities/weeklyRecap';
 import { loadExcusedDatesForHabit } from './habitPause';
+import { createPlusLookup, judgeStreak } from './liveStreakRead';
+import { loadDaysWonAsMember } from './pactCover';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
 /**
@@ -90,23 +95,78 @@ const VERDICT_COUNTER: Record<
     notJudged: 'pledgeVerdictsNotJudged',
 };
 
+/**
+ * A second look at a missed week, with a Plus member's weekly freeze in the pool. The next check-in
+ * applies that freeze before it judges the gap, so a week it can save is not a miss (#3844). It counts
+ * when it falls due by the end of today: a check-in this evening still saves the streak.
+ *
+ * It must save the whole gap, not only this week's part of it. Otherwise a fresh one every Monday
+ * would excuse, for good, a member who has stopped doing a once-a-week habit.
+ */
+const judgeWithDueFreeze = async (input: IPledgeWeekInput, streak: any, today: string): Promise<PledgeVerdict> => {
+    const [year, month, day] = addDays(today, 1).split('-').map(Number);
+    const tomorrow = localTimeToInstant(input.timeZone, { year, month, day }, 0);
+    const endOfToday = tomorrow ? tomorrow.getTime() - 1 : Date.now();
+    const refill = planShieldRefill(streak, endOfToday);
+    if (!refill || !input.streak) {
+        return 'missed';
+    }
+    const verdict = judgePledgeWeek({
+        ...input,
+        streak: {
+            ...input.streak,
+            gracePeriodDays: refill.gracePeriodDays ?? input.streak.gracePeriodDays,
+            graceDaysUsed: refill.graceDaysUsed ?? input.streak.graceDaysUsed,
+        },
+    });
+    // Checked before Plus is read, so a failed read can't lose a miss that no freeze would change.
+    if (verdict === 'missed') {
+        return verdict;
+    }
+    const isPlus = createPlusLookup();
+    if (!(await isPlus(streak.userId))) {
+        return 'missed';
+    }
+    const { live, isUnconfirmed } = await judgeStreak(
+        streak,
+        input.cadence,
+        getCadenceEffectiveFrom(input.goal),
+        today,
+        isPlus,
+        endOfToday,
+    );
+    if (isUnconfirmed) {
+        throw new Error('Could not confirm whether a due freeze saves the streak');
+    }
+    return live.isBroken ? 'missed' : verdict;
+};
+
 /** Read everything one member's verdict needs and judge their week. */
-const judgeMember = async (member: IPledgedPactMemberRow, goal: any, weekStart: string, timeZone: string): Promise<PledgeVerdict> => {
+const judgeMember = async (
+    member: IPledgedPactMemberRow,
+    goal: any,
+    weekStart: string,
+    timeZone: string,
+    today: string,
+): Promise<PledgeVerdict> => {
     const weekEnd = addDays(weekStart, 6);
 
-    const [checkins, coveredDates, streak, excusedDates] = await Promise.all([
+    const [checkins, coveredDates, streak, excusedDates, frozenDates] = await Promise.all([
         Store.habitCheckins.getByUserAndDateRange(member.userId, weekStart, weekEnd, member.habitGoalId),
-        Store.pactStreakDays.getCreditedDatesForPacts([member.pactId], weekStart, weekEnd),
+        // The same days that protect the streak (#3844), from pacts that have ended too (#3832). A failed
+        // read throws, and then nothing is recorded or sent.
+        loadDaysWonAsMember(member.userId, member.habitGoalId, weekStart, weekEnd),
         Store.streaks.getByUserAndHabit(member.userId, member.habitGoalId),
         // Not caught here: reading "no pauses" on a failure would call a paused week a miss. The
         // throw is counted in `pledgeErrors` and nothing is recorded or sent.
         loadExcusedDatesForHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
+        Store.dailyStreakDays.getDatesFrozenByHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
     ]);
     const history = streak ? await Store.streaks.getHistoryByStreakId(streak.id, STREAK_HISTORY_READ_LIMIT) : [];
 
     const completed = (checkins || []).filter((row: any) => row.status === 'completed');
 
-    return judgePledgeWeek({
+    const input: IPledgeWeekInput = {
         weekStart,
         cadence: getCadence(goal),
         goal: { ...goal, isMeasured: isMeasuredHabitGoal(goal) },
@@ -116,6 +176,7 @@ const judgeMember = async (member: IPledgedPactMemberRow, goal: any, weekStart: 
         completedDates: new Set(completed.map((row: any) => normalizeDateString(row.scheduledDate))),
         coveredDates,
         excusedDates,
+        frozenDates,
         weekAmount: completed.reduce((sum: number, row: any) => sum + (Number(row.savedAmount) || 0), 0),
         streak: streak ? {
             currentStreak: Number(streak.currentStreak) || 0,
@@ -126,7 +187,10 @@ const judgeMember = async (member: IPledgedPactMemberRow, goal: any, weekStart: 
             eventType: event.eventType,
             eventDate: normalizeDateString(event.eventDate),
         })),
-    });
+    };
+
+    const verdict = judgePledgeWeek(input);
+    return verdict === 'missed' && streak ? judgeWithDueFreeze(input, streak, today) : verdict;
 };
 
 export const runPledgeVerdictPass = async (
@@ -170,7 +234,7 @@ export const runPledgeVerdictPass = async (
             const schedule = resolveReminderSchedule(preferences, now, { jitterSeed: member.userId });
             const weekStart = getRecapWeekStart(schedule.localDate);
 
-            const verdict = await judgeMember(member, goal, weekStart, schedule.timeZone);
+            const verdict = await judgeMember(member, goal, weekStart, schedule.timeZone, schedule.localDate);
             if (verdict !== 'missed') {
                 counters[VERDICT_COUNTER[verdict]] += 1;
                 return;

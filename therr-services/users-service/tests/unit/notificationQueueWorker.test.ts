@@ -91,6 +91,7 @@ describe('notificationQueueWorker — queue row overrides payload', () => {
         stubRetention();
         sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
         // Only the Habits pass returns work; every other brand drains empty.
+        sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
         sinon.stub(Store.notificationQueue, 'claimDue')
             .callsFake((brand: any) => Promise.resolve(brand === BrandVariations.HABITS ? [row as any] : []));
         sinon.stub(Store.notificationQueue, 'countSentSince').resolves(0);
@@ -193,6 +194,7 @@ describe('notificationQueueWorker — a failed send must not be recorded as sent
 
         stubRetention();
         sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+        sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
         sinon.stub(Store.notificationQueue, 'claimDue')
             .callsFake((brand: any) => Promise.resolve(brand === BrandVariations.HABITS ? [row as any] : []));
         sinon.stub(Store.notificationQueue, 'countSentSince').resolves(0);
@@ -224,6 +226,7 @@ describe('notificationQueueWorker — retention', () => {
     it('sweeps both completed and terminally-failed rows, bounded and never pending', async () => {
         const { deleteCompleted, deleteFailed } = stubRetention();
         sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+        sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
         sinon.stub(Store.notificationQueue, 'claimDue').resolves([]);
 
         await runNotificationQueueTick();
@@ -246,6 +249,7 @@ describe('notificationQueueWorker — retention', () => {
     it('self-throttles so it does not run on every 30s tick', async () => {
         const { deleteCompleted } = stubRetention();
         sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+        sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
         sinon.stub(Store.notificationQueue, 'claimDue').resolves([]);
 
         await runNotificationQueueTick();
@@ -267,6 +271,7 @@ describe('notificationQueueWorker — per-user daily cap', () => {
 
         stubRetention();
         sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+        sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
         sinon.stub(Store.notificationQueue, 'claimDue')
             .callsFake((brand: any) => Promise.resolve(brand === BrandVariations.HABITS ? [row as any] : []));
         // At the cap. `markSkipped`, not `markFailed`: suppression has to stay
@@ -305,6 +310,7 @@ describe('notificationQueueWorker — per-user daily cap', () => {
         const stubTickAtCap = (row: any) => {
             stubRetention();
             sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+            sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
             sinon.stub(Store.notificationQueue, 'claimDue')
                 .callsFake((brand: any) => Promise.resolve(brand === BrandVariations.HABITS ? [row] : []));
             sinon.stub(Store.notificationQueue, 'countSentSince').resolves(5);

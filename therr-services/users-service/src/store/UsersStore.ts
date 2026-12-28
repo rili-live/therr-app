@@ -344,12 +344,14 @@ export default class UsersStore {
      * phone cap (`createUser` / `updateUser` / `getUserByPhoneNumber`) and passwordless
      * sign-in (which mints a session from the row) need to see *all* matches, since a number
      * may hold one personal + one creator + one business account.
+     *
+     * `isDeactivated` reads the deactivated ones instead, for signing back in (#3849).
      */
-    getAllByPhoneNumber = (phoneNumber: string, returning: any = '*') => {
+    getAllByPhoneNumber = (phoneNumber: string, returning: any = '*', isDeactivated = false) => {
         const queryString = knexBuilder.select(returning)
             .from(USERS_TABLE_NAME)
             .where({
-                settingsIsAccountSoftDeleted: false,
+                settingsIsAccountSoftDeleted: isDeactivated,
             })
             .whereIn('phoneNumber', phoneNumberMatchCandidates(phoneNumber as string))
             .orderBy('createdAt', 'asc')
@@ -456,6 +458,26 @@ export default class UsersStore {
     }
 
     /**
+     * Which of these users have deactivated their account. For sends whose recipients come from
+     * somewhere that doesn't already leave them out, such as a pact's members (#3845).
+     */
+    getDeactivatedIds(userIds: string[]): Promise<Set<string>> {
+        if (!userIds.length) {
+            return Promise.resolve(new Set());
+        }
+
+        const queryString = knexBuilder
+            .select(['id'])
+            .from(USERS_TABLE_NAME)
+            .whereIn('id', userIds)
+            .andWhere('settingsIsAccountSoftDeleted', true)
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => new Set<string>(response.rows.map((row: { id: string }) => row.id)));
+    }
+
+    /**
      * `settingsTimezone` for a batch of users, keyed by user id, with users who
      * have none saved simply absent.
      *
@@ -485,6 +507,24 @@ export default class UsersStore {
             },
             {},
         ));
+    }
+
+    /**
+     * Of these zone names, the ones this database lists. The hourly morning pass finds its users by
+     * joining `pg_timezone_names`, so a zone Intl accepts but Postgres doesn't is one it never reaches.
+     */
+    getListedTimeZones(names: string[]): Promise<Set<string>> {
+        if (!names.length) {
+            return Promise.resolve(new Set());
+        }
+
+        const queryString = knexBuilder
+            .select('name')
+            .from('pg_timezone_names')
+            .whereIn('name', names)
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => new Set(response.rows.map((row: { name: string }) => row.name)));
     }
 
     /**
@@ -1111,6 +1151,30 @@ export default class UsersStore {
     /** Adds one person to `userId`'s own block list. */
     addBlockedUser(userId: string, blockedUserId: string): Promise<{ blockedUsers: string[] }[]> {
         return this.addToUserIdList('blockedUsers', userId, blockedUserId);
+    }
+
+    /**
+     * Takes one person off `userId`'s own block list. The list is empty afterwards if it held nothing
+     * else, or was never a list. Ids are stored in lower case.
+     */
+    removeBlockedUser(userId: string, blockedUserId: string): Promise<{ blockedUsers: string[] }[]> {
+        if (!userId || !blockedUserId) {
+            throw new Error('Unblocking requires both user ids');
+        }
+
+        const queryString = knexBuilder.update({
+            blockedUsers: knexBuilder.raw(
+                "CASE WHEN jsonb_typeof(??) = 'array' THEN ?? - ?::text ELSE '[]'::jsonb END",
+                ['blockedUsers', 'blockedUsers', blockedUserId],
+            ),
+            updatedAt: new Date().toISOString(),
+        })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning(['blockedUsers'])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
     }
 
     /** Records on `reportedUserId`'s row that `reporterId` reported them. */
