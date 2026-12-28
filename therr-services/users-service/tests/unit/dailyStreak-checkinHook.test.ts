@@ -1,7 +1,7 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import Store from '../../src/store';
-import { evaluateDailyStreak, onCheckinCompleted } from '../../src/handlers/helpers/dailyStreak';
+import { evaluateDailyStreak, onCheckinCompleted, rewindDailyStreak } from '../../src/handlers/helpers/dailyStreak';
 
 /**
  * The check-in hook must re-open (rewind) a day the evaluator has already finalized before
@@ -154,5 +154,51 @@ describe('Daily streak — onCheckinCompleted rewinds finalized days', () => {
 
         expect(claimBonus.firstCall.args[0]).to.include({ source: 'streak-day', sourceKey: today });
         expect(result?.currentStreak).to.equal(6);
+    });
+});
+
+// #3860: the recount after a Sunday is re-opened accepted only seven upheld days, so a habit with
+// rest days lost its run of perfect weeks.
+describe('Daily streak — re-opening a Sunday recounts perfect weeks', () => {
+    const sunday = '2026-09-13';
+    // Four weeks, Monday to Sunday, oldest first
+    const ledger = (weeks: string[][]) => weeks.flatMap((week, weekIndex) => week.map((status, dayIndex) => ({
+        localDate: new Date(Date.UTC(2026, 7, 17 + weekIndex * 7 + dayIndex)).toISOString().slice(0, 10),
+        status,
+        streakAfter: 1,
+    })));
+    const fourDays = ['upheld', 'upheld', 'upheld', 'upheld', 'rest', 'rest', 'rest'];
+    const withFreeze = ['upheld', 'frozen', 'upheld', 'upheld', 'rest', 'rest', 'rest'];
+    const allRest = Array(7).fill('rest');
+
+    const recount = async (weeks: string[][]) => {
+        const rows = ledger(weeks) as any[];
+        sinon.stub(Store.userDailyStreaks, 'getOrCreate').resolves({ lastEvaluatedDate: sunday, consecutivePerfectWeeks: 4 } as any);
+        sinon.stub(Store.dailyStreakDays, 'getOnOrAfter').resolves(rows.filter((row) => row.localDate >= sunday));
+        sinon.stub(Store.dailyStreakDays, 'getLatestBefore').resolves(undefined as any);
+        sinon.stub(Store.dailyStreakDays, 'getLatestUpheldBefore').resolves(undefined as any);
+        sinon.stub(Store.dailyStreakDays, 'getRange')
+            .callsFake(async (_id, start, end) => rows.filter((row) => row.localDate >= start && row.localDate <= end));
+        const settle = sinon.stub(Store.dailyStreakDays, 'settle').resolves({} as any);
+
+        await rewindDailyStreak('user-1', sunday);
+
+        return settle.firstCall.args[1].state.consecutivePerfectWeeks;
+    };
+
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('keeps earlier perfect weeks that contain rest days', async () => {
+        expect(await recount([fourDays, fourDays, fourDays, fourDays])).to.equal(3);
+    });
+
+    it('still stops at a week with a frozen day', async () => {
+        expect(await recount([fourDays, withFreeze, fourDays, fourDays])).to.equal(1);
+    });
+
+    it('still stops at a week in which nothing was asked', async () => {
+        expect(await recount([fourDays, allRest, fourDays, fourDays])).to.equal(1);
     });
 });
