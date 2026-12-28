@@ -191,7 +191,7 @@ export const evaluateSavingsAfterCheckin = async ({
             await Promise.all(refreshedMembers.map((member: any) => Store.pactMembers.update(member.id, {
                 totalCheckins: member.totalCheckins,
                 completedCheckins: member.completedCheckins,
-                currentStreak: member.currentStreak,
+                currentStreak: member.storedCurrentStreak,
                 longestStreak: member.longestStreak,
                 completionRate: member.completionRate,
             })));

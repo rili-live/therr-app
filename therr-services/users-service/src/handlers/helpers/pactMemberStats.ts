@@ -9,6 +9,7 @@ import {
 import { getLocalDate, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
 import { FALLBACK_TIME_ZONE } from '../../utilities/localReminderSchedule';
 import { canContinueSolo } from '../../utilities/pactStreak';
+import { loadLiveStreakCounts } from './liveStreakRead';
 
 interface IStatsTarget {
     key: string;
@@ -48,8 +49,9 @@ const withPactSummary = (pact: any, members: any[]) => {
  * streaks. Every member comes back with numeric stats, so clients never have to
  * distinguish "no progress" from "never computed".
  *
- * Batched across the whole page: four queries total regardless of how many
- * pacts or members are passed in.
+ * Batched across the whole page: the number of queries doesn't grow with the
+ * pacts or members passed in. Five, and up to seven more when someone's streak
+ * looks ended (see `loadLiveStreakCounts`).
  */
 export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
     if (!pacts.length) {
@@ -131,6 +133,7 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
         acc[`${streak.userId}:${streak.habitGoalId}`] = streak;
         return acc;
     }, {});
+    const liveStreaks = await loadLiveStreakCounts(streaks, goalsById, (userId) => localDateByUserId[userId]);
 
     // The cadence is a property of the habit goal, so every member of a pact
     // shares the same denominator — compute it once per pact.
@@ -152,12 +155,17 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
             return withPactSummary(pact, members.map((member: any) => withStats(member, ZERO_PACT_MEMBER_STATS)));
         }
 
-        return withPactSummary(pact, members.map((member: any) => withStats(member, buildPactMemberStats({
-            scheduledCount: scheduledByPactId[pact.id] || 0,
-            completedCheckins: completedCounts[statsKey(pact.id, member.userId)] || 0,
-            streak: streaksByPair[`${member.userId}:${pact.habitGoalId}`],
-            checkedInToday: completedToday.has(`${member.userId}:${pact.habitGoalId}`),
-        }))));
+        return withPactSummary(pact, members.map((member: any) => {
+            const pairKey = `${member.userId}:${pact.habitGoalId}`;
+            const streak = streaksByPair[pairKey];
+            return withStats(member, buildPactMemberStats({
+                scheduledCount: scheduledByPactId[pact.id] || 0,
+                completedCheckins: completedCounts[statsKey(pact.id, member.userId)] || 0,
+                streak,
+                liveStreak: liveStreaks.get(streak),
+                checkedInToday: completedToday.has(pairKey),
+            }));
+        }));
     });
 };
 

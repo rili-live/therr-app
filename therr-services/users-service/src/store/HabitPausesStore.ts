@@ -104,6 +104,24 @@ export default class HabitPausesStore {
         return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
     }
 
+    /** `getOverlapping` for many (user, habit goal) pairs in one read. */
+    getOverlappingForPairs(pairs: { userId: string; habitGoalId: string }[], fromDate: string, upTo: string): Promise<IHabitPauseRow[]> {
+        if (!pairs.length) {
+            return Promise.resolve([]);
+        }
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
+        const queryString = knexBuilder.raw(
+            `SELECT ${SELECT_COLUMNS} FROM ${HABIT_PAUSES_TABLE_NAME}
+             WHERE ("userId", "habitGoalId") IN (${values})
+                AND "pausedOn" <= ?::date
+                AND ("resumedOn" IS NULL OR "resumedOn" > ?::date)
+             ORDER BY "pausedOn" ASC`,
+            [...bindings, upTo, fromDate],
+        ).toString();
+        return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
+    }
+
     /** Which of these habits this user has paused right now. */
     getOpenHabitGoalIds(userId: string, habitGoalIds: string[]): Promise<Set<string>> {
         if (!habitGoalIds.length) {
