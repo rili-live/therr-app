@@ -9,18 +9,24 @@ import {
     it, describe, expect, jest, beforeEach, afterEach,
 } from '@jest/globals';
 
-/** Pressing a tagged @username in a pact's chat and in a day's check-in note (#3755). */
+/** Tagging someone in a pact's chat (#3758), and pressing a tag there and in a day's check-in note (#3755). */
 
 const mockGetByUserName = jest.fn<(userName: string) => Promise<any>>();
 const mockGetChat = jest.fn<(...args: any[]) => Promise<any>>();
+const mockGetMentionSuggestions = jest.fn<(args: any) => Promise<any>>();
+const mockSendChatMessage = jest.fn<(...args: any[]) => Promise<any>>();
 
 jest.mock('therr-react/services', () => ({
     PactsService: {
         getChat: (...args: any[]) => mockGetChat(...args),
         markChatRead: jest.fn(() => Promise.resolve({})),
+        sendChatMessage: (...args: any[]) => mockSendChatMessage(...args),
     },
     HabitCheckinsService: { getProofs: jest.fn(() => Promise.resolve({ data: { proofs: [] } })) },
-    UsersService: { getByUserName: (userName: string) => mockGetByUserName(userName) },
+    UsersService: {
+        getByUserName: (userName: string) => mockGetByUserName(userName),
+        getMentionSuggestions: (args: any) => mockGetMentionSuggestions(args),
+    },
 }));
 jest.mock('../../main/utilities/toasts', () => ({
     DURATION: {},
@@ -178,6 +184,45 @@ describe('a tag in pact chat', () => {
 
         expect(countPickers()).toBeGreaterThan(0);
         expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+});
+
+describe('typing @ in pact chat', () => {
+    // A private profile: the server suggests fellow members whatever their setting
+    const partner = { id: 'partner', userName: 'sam_private', firstName: 'Sam', lastName: 'Lee' };
+    const findInput = (component: renderer.ReactTestRenderer) => component.root
+        .findAll((node) => !!node.props.onChangeText && node.props.placeholder === 'Message your pact…')[0];
+    const type = async (component: renderer.ReactTestRenderer, text: string) => {
+        await act(async () => { findInput(component).props.onChangeText(text); });
+        await act(async () => { jest.advanceTimersByTime(250); });
+    };
+    const findRow = (component: renderer.ReactTestRenderer) => component.root
+        .findAll((node) => !!node.props.onPress && /sam_private/.test(node.props.accessibilityLabel || ''))[0];
+
+    it('offers the members of this pact, by first name too, and sends the tag that was picked', async () => {
+        mockGetMentionSuggestions.mockResolvedValue({ data: { suggestions: [partner] } });
+        mockSendChatMessage.mockReturnValue(new Promise(() => undefined));
+        const { component } = await renderChat([]);
+
+        await type(component, 'nice one @Sam');
+        expect(mockGetMentionSuggestions).toHaveBeenLastCalledWith({ context: 'pact', contextId: 'pact-1', query: 'Sam' });
+
+        await act(async () => { findRow(component).props.onPress(); });
+        expect(findInput(component).props.value).toBe('nice one @sam_private ');
+
+        await act(async () => { findInput(component).props.onSubmitEditing(); });
+        expect(JSON.stringify(mockSendChatMessage.mock.calls[0])).toContain('nice one @sam_private');
+        expect(findInput(component).props.value).toBe('');
+    });
+
+    it('opens no list, and keeps the text, when the server refuses', async () => {
+        mockGetMentionSuggestions.mockRejectedValue({ statusCode: 403 });
+        const { component } = await renderChat([]);
+
+        await type(component, '@Sam');
+
+        expect(findRow(component)).toBeUndefined();
+        expect(findInput(component).props.value).toBe('@Sam');
     });
 });
 

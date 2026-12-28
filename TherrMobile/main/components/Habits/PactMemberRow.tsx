@@ -105,6 +105,8 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
 }) => {
     const isReduceMotion = useReduceMotion();
     const name = getMemberName(member, translate);
+    // What `@` needs to tag them in the pact's chat. Not repeated when it already stands in for the name.
+    const handle = member.userName && member.userName !== name ? `@${member.userName}` : '';
     // A partner's pledge is what makes it a pledge: someone they chose can see it. Shown only
     // while they are in the pact, like the streak.
     const pledge = member.status === 'active' ? getValidPledge(member) : null;
@@ -189,6 +191,9 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                 </View>
                 <View style={themeHabits.styles.pactMemberDetails}>
                     <Text style={themeHabits.styles.pactMemberName}>{name}</Text>
+                    {!!handle && (
+                        <Text style={themeHabits.styles.pactMemberMeta} numberOfLines={1}>{handle}</Text>
+                    )}
                     <Text style={themeHabits.styles.pactMemberMeta}>
                         {getMemberMeta(member, translate)}
                     </Text>

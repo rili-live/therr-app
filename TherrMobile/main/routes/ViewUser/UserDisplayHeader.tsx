@@ -202,25 +202,20 @@ const MainActionButton = ({
     );
 };
 
-const FullName = ({
-    isMe,
-    themeUser,
-    translate,
-    userInView,
-}) => {
-    let name = '';
+/**
+ * What to call the person, and whether their profile is private to this viewer.
+ *
+ * The server decides who may see a name: it blanks both names of a private profile unless the viewer is connected,
+ * so a name that arrives can be shown. It never sends `settingsIsProfilePublic` here. Without a name, `appBrands`
+ * tells the two apart, because only a profile the viewer may see in full carries it.
+ */
+const getProfileHeading = (userInView: any): { heading: string; isPrivate: boolean } => {
+    const fullName = [userInView.firstName, userInView.lastName].filter(Boolean).join(' ');
 
-    if (isMe) {
-        name = `${userInView.firstName} ${userInView.lastName}`;
-    } else if (userInView.settingsIsProfilePublic) {
-        name = `${userInView.firstName} ${userInView.lastName}`;
-    } else {
-        name = translate('user.profile.labels.profileIsPublicName');
-    }
-
-    return (
-        <Text style={themeUser.styles.profileFullName}>{name}</Text>
-    );
+    return {
+        heading: fullName || (userInView.userName ? `@${userInView.userName}` : ''),
+        isPrivate: !!userInView.id && !fullName && !userInView.appBrands,
+    };
 };
 
 const UserDisplayHeader = ({
@@ -249,6 +244,8 @@ const UserDisplayHeader = ({
         userInView,
         areAllEnabled([FeatureFlags.ENABLE_DROPS, FeatureFlags.ENABLE_MAP]),
     );
+    const { heading, isPrivate } = getProfileHeading(userInView);
+    const privateLabel = isPrivate ? translate('user.profile.labels.profileIsPublicName') : '';
     const topStreak = IS_HABITS && isMe ? pickTopStreak(activeStreaks) : null;
 
     const handleAction = (action: IUserProfileAction) => {
@@ -330,12 +327,7 @@ const UserDisplayHeader = ({
                         spacingStyles.flexRow,
                         spacingStyles.alignCenter,
                     ]}>
-                        <FullName
-                            isMe={isMe}
-                            themeUser={themeUser}
-                            translate={translate}
-                            userInView={userInView}
-                        />
+                        <Text style={themeUser.styles.profileFullName}>{heading || privateLabel}</Text>
                         <SuperUserStatusIcon
                             isSuperUser={userInView.isSuperUser}
                             size={16}
@@ -348,6 +340,9 @@ const UserDisplayHeader = ({
                             ]}
                         />
                     </View>
+                    {!!heading && !!privateLabel && (
+                        <Text style={themeUser.styles.profilePrivateLabel}>{privateLabel}</Text>
+                    )}
                     <Text style={themeUser.styles.profileBio} numberOfLines={3}>
                         {userInView.settingsBio || translate('user.profile.labels.noBioYet')}
                     </Text>
