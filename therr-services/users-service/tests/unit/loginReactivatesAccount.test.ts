@@ -74,6 +74,7 @@ describe('signing in reactivates a deactivated account (#3849)', () => {
         await signIn(DEACTIVATED, false);
 
         expect(res.status.firstCall.args[0]).to.equal(401);
+        expect(res.send.firstCall.args[0].message).to.equal('Incorrect username/password combination');
         expect(updateUser.called).to.equal(false);
     });
 

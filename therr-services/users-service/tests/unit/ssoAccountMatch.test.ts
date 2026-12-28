@@ -151,6 +151,33 @@ describe('SSO sign-in opens the account the provider vouches for', () => {
         });
     });
 
+    [
+        { locale: 'en-us', text: 'Facebook didn\'t share a verified e-mail address. Sign in another way.' },
+        { locale: 'es', text: 'Facebook no compartió un correo electrónico verificado. Inicia sesión de otra forma.' },
+        { locale: 'fr-ca', text: 'Facebook n\'a pas fourni d\'adresse courriel vérifiée. Connecte-toi autrement.' },
+    ].forEach(({ locale, text }) => {
+        it(`says the e-mail is missing, not that a password is wrong (${locale})`, async () => {
+            facebookMe({ id: '1' });
+            await signIn({ ssoProvider: 'facebook-instagram', isDashboard: true }, { 'x-localecode': locale });
+
+            expect(res.send.firstCall.args[0].message).to.equal(text);
+        });
+    });
+
+    [
+        { name: 'answers with an error', errors: { message: 'Service temporarily unavailable', code: 2 } },
+        { name: 'does not answer', errors: undefined },
+    ].forEach(({ name, errors }) => {
+        it(`answers a server error when Facebook's profile request ${name}`, async () => {
+            facebookMe({ errors });
+            await signIn({ ssoProvider: 'facebook-instagram', isDashboard: true });
+
+            expect(res.status.firstCall.args[0]).to.equal(500);
+            expect(updateUser.called).to.equal(false);
+            expect(createUser.called).to.equal(false);
+        });
+    });
+
     it('links Facebook to the account that is signed in, even with another e-mail', async () => {
         const getMe = facebookMe({ email: 'other@example.com' });
 
