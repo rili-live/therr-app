@@ -69,6 +69,7 @@ class UsersActions {
     extractUserData = (userResponseData): { userData: IUser, userSettingsData: IUserSettings } => {
         const {
             accessLevels,
+            blockedUsers,
             brandVariations,
             createdAt,
             id,
@@ -142,6 +143,11 @@ class UsersActions {
             // Read by the mobile map (iOS) to decide whether to show the EULA. Dropping it showed the EULA again
             // after every sign-in. Not every response carries it, so never overwrite a stored value with undefined.
             mutableUserData.hasAgreedToTerms = hasAgreedToTerms;
+        }
+        if (Array.isArray(blockedUsers)) {
+            // What the feeds and the direct messages hide. Dropping it kept a list that a block or unblock in
+            // the other app had made stale. Not every response carries it.
+            mutableUserData.blockedUsers = blockedUsers;
         }
         if (Array.isArray(brandVariations)) {
             // Which apps of the family this account uses, and since when. The habits companion's "days together"
@@ -329,28 +335,37 @@ class UsersActions {
         .then((response) => this.adoptSessionTokens(response?.data, dispatch, getState?.()?.user?.details));
 
     block = (userIdToBlock: string, alreadyBlockedUsers: number[]) => (dispatch: any) => UsersService
-        .block(userIdToBlock, alreadyBlockedUsers).then(async (response) => {
-            const {
-                blockedUsers,
-            } = response && response.data;
-            // TODO: Dispatch event to filter blocked users from content display
-            const userDetails = JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUser') || '{}');
-            const userData: IUser = {
-                ...userDetails,
-                ...response.data,
-            };
-            (this.NativeStorage || sessionStorage).setItem('therrUser', JSON.stringify(userData));
+        .block(userIdToBlock, alreadyBlockedUsers).then((response) => this.applyBlockedUsers(response, dispatch));
 
-            dispatch({
-                type: SocketClientActionTypes.UPDATE_USER,
-                data: {
-                    details: {
-                        blockedUsers,
-                    },
+    unblock = (userIdToUnblock: string) => (dispatch: any) => UsersService
+        .unblock(userIdToUnblock).then((response) => this.applyBlockedUsers(response, dispatch));
+
+    /** Loads the people this user has blocked, and brings the stored block list up to date with the server's. */
+    getBlockedUsers = () => (dispatch: any) => UsersService.getBlockedUsers().then(async (response: any) => {
+        // Without a connection the mobile app answers a GET with an empty body.
+        if (Array.isArray(response?.data?.blockedUsers)) {
+            await this.applyBlockedUsers(response, dispatch);
+        }
+        return response;
+    });
+
+    /** The block list as the server answered it, kept in the session and in the store. */
+    applyBlockedUsers = async (response: any, dispatch: any) => {
+        const { blockedUsers } = response.data;
+        // TODO: Dispatch event to filter blocked users from content display
+        const userDetails = JSON.parse(await (this.NativeStorage || sessionStorage).getItem('therrUser') || '{}');
+        (this.NativeStorage || sessionStorage).setItem('therrUser', JSON.stringify({ ...userDetails, blockedUsers }));
+
+        dispatch({
+            type: SocketClientActionTypes.UPDATE_USER,
+            data: {
+                details: {
+                    blockedUsers,
                 },
-            });
-            return { blockedUsers };
+            },
         });
+        return { blockedUsers };
+    };
 
     createUpdateSocialSyncs = (socialSyncs: ISocialSyncs) => (dispatch: any) => UsersService
         .createUpdateSocialSyncs(socialSyncs).then((response) => {

@@ -480,6 +480,24 @@ describe('Integration Tests - User Flows', () => {
             expect(await readBlocked(sam)).to.deep.equal([other]);
         });
 
+        it('unblocks one person and keeps the others, on the caller\'s list only (#3790)', async function run() {
+            if (skipTests) this.skip();
+            const [me, sam, ann] = await Promise.all(['blockme', 'blocksam', 'blockann'].map(createPerson));
+            await usersStore.addBlockedUser(me, sam);
+            await usersStore.addBlockedUser(me, ann);
+            await usersStore.addBlockedUser(ann, sam);
+
+            expect(await usersStore.removeBlockedUser(me, sam)).to.deep.equal([{ blockedUsers: [ann] }]);
+            // Again, and someone who was never on it.
+            await usersStore.removeBlockedUser(me, sam);
+            await usersStore.removeBlockedUser(me, me);
+            expect(await readBlocked(me)).to.deep.equal([ann]);
+            expect(await readBlocked(ann)).to.deep.equal([sam]);
+
+            await getTestConnection().write.query('UPDATE main.users SET "blockedUsers" = NULL WHERE id = $1', [me]);
+            expect(await usersStore.removeBlockedUser(me, sam)).to.deep.equal([{ blockedUsers: [] }]);
+        });
+
         it('records every reporter once, also on a row that never held a list', async function run() {
             if (skipTests) this.skip();
             const [sam, me, ann] = await Promise.all(['reportsam', 'reportme', 'reportann'].map(createPerson));

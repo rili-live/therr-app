@@ -9,6 +9,9 @@ jest.mock('../../../services/UsersService', () => ({
     __esModule: true,
     default: {
         update: jest.fn(),
+        block: jest.fn(),
+        unblock: jest.fn(),
+        getBlockedUsers: jest.fn(),
         changePassword: jest.fn(),
     },
 }));
@@ -295,5 +298,44 @@ describe('UsersActions — adopting the tokens a password change answers with', 
             expect(socket.disconnect).not.toHaveBeenCalled();
             expect(socket.connect).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('UsersActions.block and unblock (#3790)', () => {
+    it.each(['block', 'unblock'])('%s keeps the list the server answered, in the session and the store', async (action) => {
+        nativeStorage.setItem.mockClear();
+        nativeStorage.getItem.mockResolvedValue(JSON.stringify({ id: 'u1', blockedUsers: ['stale'] }));
+        (UsersService as any)[action].mockResolvedValue({ data: { blockedUsers: ['ann'] } });
+        const dispatch = jest.fn();
+
+        await expect(createActions()[action]('sam', [])(dispatch)).resolves.toEqual({ blockedUsers: ['ann'] });
+
+        expect((UsersService as any)[action].mock.calls[0][0]).toBe('sam');
+        expect(JSON.parse(nativeStorage.setItem.mock.calls[0][1])).toEqual({ id: 'u1', blockedUsers: ['ann'] });
+        expect(dispatch).toHaveBeenCalledWith({
+            type: SocketClientActionTypes.UPDATE_USER,
+            data: { details: { blockedUsers: ['ann'] } },
+        });
+    });
+
+    it('getBlockedUsers brings a stale list up to date, and leaves it alone without a connection', async () => {
+        const dispatch = jest.fn();
+        const answer = { data: { users: [], blockedUsers: ['ann'] } };
+        (UsersService as any).getBlockedUsers.mockResolvedValueOnce(answer);
+        await expect(createActions().getBlockedUsers()(dispatch)).resolves.toBe(answer);
+        expect(dispatch).toHaveBeenCalledWith({
+            type: SocketClientActionTypes.UPDATE_USER,
+            data: { details: { blockedUsers: ['ann'] } },
+        });
+
+        dispatch.mockClear();
+        (UsersService as any).getBlockedUsers.mockResolvedValueOnce({ data: {}, isOfflineFallback: true });
+        await createActions().getBlockedUsers()(dispatch);
+        expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it('keeps the block list a user response carries, and never clears it when there is none', () => {
+        expect(createActions().extractUserData({ ...serverUser, blockedUsers: ['ann'] }).userData.blockedUsers).toEqual(['ann']);
+        expect(createActions().extractUserData({ ...serverUser, blockedUsers: undefined }).userData).not.toHaveProperty('blockedUsers');
     });
 });
