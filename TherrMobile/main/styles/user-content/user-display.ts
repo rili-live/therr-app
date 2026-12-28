@@ -61,8 +61,17 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             fontWeight: '400',
         },
         profileFullName: {
+            flexShrink: 1,
             fontSize: 20,
             fontWeight: '600',
+            marginBottom: 8,
+            color: therrTheme.colors.textWhite,
+        },
+        profilePrivateLabel: {
+            fontSize: 12,
+            fontWeight: '400',
+            // Closes most of the gap under the name, so the two read as one block
+            marginTop: -6,
             marginBottom: 8,
             color: therrTheme.colors.textWhite,
         },

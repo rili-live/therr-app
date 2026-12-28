@@ -343,6 +343,10 @@ export class Settings extends React.Component<ISettingsProps, ISettingsState> {
         navigation.push('ManagePreferences');
     };
 
+    goToBlockedUsers = () => {
+        this.props.navigation.push('BlockedUsers');
+    };
+
     goToMyQRCodes = () => {
         const { navigation } = this.props;
 
@@ -687,6 +691,13 @@ export class Settings extends React.Component<ISettingsProps, ISettingsState> {
                                         />
                                     </View>
                                 </View>
+                            </View>
+                            <View style={this.themeSettingsForm.styles.advancedContainer}>
+                                <Text style={this.theme.styles.sectionDescription}>
+                                    <Text
+                                        style={this.themeForms.styles.buttonLink}
+                                        onPress={this.goToBlockedUsers}>{this.translate('forms.settings.buttons.blockedUsers')}</Text>
+                                </Text>
                             </View>
                             <View style={this.theme.styles.sectionContainer}>
                                 <Text style={this.theme.styles.sectionTitle}>

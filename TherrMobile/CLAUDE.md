@@ -299,6 +299,10 @@ keeps react-native-paper `TextInput` timers alive, and they fire after the envir
 down: "import a file after the Jest environment has been torn down" fails `test_clients` even
 with every test passing.
 
+Run Jest with `NODE_ENV` unset and `GOOGLE_APIS_ANDROID_KEY` / `GOOGLE_APIS_IOS_KEY` set (exported or in `.env`, any
+value). With `NODE_ENV=development` left over from database tests, about 20 suites fail with "Unable to locate attached
+view in the native tree". Without the keys, suites that import a map or post screen fail to compile.
+
 Before completing changes:
 ```bash
 npm run lint:fix   # Auto-fix

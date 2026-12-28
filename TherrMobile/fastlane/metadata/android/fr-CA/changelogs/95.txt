@@ -1,0 +1,6 @@
+Nouveautés :
+• Tape @ dans le clavardage du pacte pour identifier un membre. Les noms d'utilisateur s'affichent dans les détails du pacte
+• Vois qui tu as bloqué et débloque ces personnes : Paramètres de confidentialité → Personnes bloquées
+• Les profils affichent maintenant le nom; seuls les profils privés sont indiqués comme privés
+• Si un suivi avec photo ne s'enregistre pas, l'appli te donne la bonne raison
+• Réenregistrer une note de journal après une coupure ne la double plus

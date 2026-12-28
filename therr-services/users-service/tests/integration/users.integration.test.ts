@@ -208,6 +208,59 @@ describe('Integration Tests - User Flows', () => {
         });
     });
 
+    describe('Resetting an account whose e-mail nobody had proven', () => {
+        const create = async (name: string, overrides: any) => {
+            const [created] = await usersStore.createUser({
+                email: `${TEST_EMAIL_PREFIX}${name}${TEST_EMAIL_DOMAIN}`,
+                password: 'old-hash',
+                userName: name,
+                hasAgreedToTerms: true,
+                accessLevels: JSON.stringify([AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED, AccessLevels.MOBILE_VERIFIED]),
+                verificationCodes: JSON.stringify({ email: { code: '123456' }, mobile: {} }),
+                ...overrides,
+            } as ICreateUserParams);
+            createdUserIds.push(created.id);
+            return created;
+        };
+
+        it('leaves no earlier way in, and changes nobody else', async () => {
+            if (skipTests) return;
+
+            const created = await create('resetunproven', { phoneNumber: '+13175559911' });
+            const bystander = await create('resetbystander', { phoneNumber: '+13175559912' });
+            await usersStore.updateUser({
+                oneTimePassword: 'one-time:1', deviceMobileFirebaseToken: 'device-token',
+            }, { id: created.id });
+
+            const [updated] = await usersStore.resetUnprovenCredentials(created.id, 'new-hash');
+
+            expect(updated).to.include({
+                id: created.id,
+                password: 'new-hash',
+                oneTimePassword: null,
+                phoneNumber: null,
+                deviceMobileFirebaseToken: '',
+                tokenVersion: created.tokenVersion + 1,
+            });
+            expect(updated.accessLevels).to.have.members([AccessLevels.DEFAULT, AccessLevels.EMAIL_VERIFIED]);
+            expect(updated.verificationCodes).to.deep.equal({ email: {}, mobile: {} });
+            expect(await usersStore.getAllByPhoneNumber('+13175559911')).to.have.length(0);
+
+            const [untouched] = await usersStore.getUserByConditions({ id: bystander.id });
+            expect(untouched).to.include({ password: 'old-hash', tokenVersion: bystander.tokenVersion, phoneNumber: bystander.phoneNumber });
+        });
+
+        it('keeps the placeholder an Apple sign-up has instead of a phone number', async () => {
+            if (skipTests) return;
+
+            const created = await create('resetapple', { phoneNumber: 'apple-sso', verificationCodes: null });
+            const [updated] = await usersStore.resetUnprovenCredentials(created.id, 'new-hash');
+
+            expect(updated.phoneNumber).to.equal('apple-sso');
+            expect(updated.verificationCodes).to.deep.equal({ email: {} });
+        });
+    });
+
     describe('User Update Flow', () => {
         it('should update user profile fields', async () => {
             if (skipTests) return;
@@ -478,6 +531,24 @@ describe('Integration Tests - User Flows', () => {
             expect(blockedUsers).to.have.members([sam, ann]);
             expect(await readBlocked(me)).to.have.members([sam, ann]);
             expect(await readBlocked(sam)).to.deep.equal([other]);
+        });
+
+        it('unblocks one person and keeps the others, on the caller\'s list only (#3790)', async function run() {
+            if (skipTests) this.skip();
+            const [me, sam, ann] = await Promise.all(['blockme', 'blocksam', 'blockann'].map(createPerson));
+            await usersStore.addBlockedUser(me, sam);
+            await usersStore.addBlockedUser(me, ann);
+            await usersStore.addBlockedUser(ann, sam);
+
+            expect(await usersStore.removeBlockedUser(me, sam)).to.deep.equal([{ blockedUsers: [ann] }]);
+            // Again, and someone who was never on it.
+            await usersStore.removeBlockedUser(me, sam);
+            await usersStore.removeBlockedUser(me, me);
+            expect(await readBlocked(me)).to.deep.equal([ann]);
+            expect(await readBlocked(ann)).to.deep.equal([sam]);
+
+            await getTestConnection().write.query('UPDATE main.users SET "blockedUsers" = NULL WHERE id = $1', [me]);
+            expect(await usersStore.removeBlockedUser(me, sam)).to.deep.equal([{ blockedUsers: [] }]);
         });
 
         it('records every reporter once, also on a row that never held a list', async function run() {

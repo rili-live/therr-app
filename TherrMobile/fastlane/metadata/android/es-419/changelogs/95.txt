@@ -1,0 +1,6 @@
+Novedades:
+• Escribe @ en el chat del pacto para etiquetar a un miembro. Los nombres de usuario aparecen en los detalles del pacto
+• Mira a quién has bloqueado y desbloquéalo: Configuración de privacidad → Personas bloqueadas
+• Los perfiles ahora muestran el nombre; solo los privados aparecen como privados
+• Si un registro con foto no se guarda, te decimos la razón correcta
+• Guardar otra vez una entrada del diario tras perder la conexión ya no la duplica

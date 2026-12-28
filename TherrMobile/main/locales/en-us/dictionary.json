@@ -992,6 +992,7 @@
                 "settingsPushMentions": "Mentions (when someone tags you)",
                 "on": "On",
                 "off": "Off",
+                "blockedUsers": "Blocked People",
                 "myQRCodes": "Manage My QR Codes",
                 "settingsPushHabitReminders": "Daily habit reminders",
                 "settingsPushStreakAlerts": "Evening streak reminders",
@@ -1751,6 +1752,21 @@
                 "morningReminderTime": "Morning reminder",
                 "eveningReminderTime": "Evening reminder",
                 "defaultReminderTime": "Default (around {time})"
+            }
+        },
+        "blockedUsers": {
+            "headerTitle": "Blocked People",
+            "description": "You don't see their posts in your feed or their direct messages.",
+            "emptyTitle": "Nobody is blocked",
+            "emptyBody": "To block someone, open their profile and choose Block from the menu.",
+            "loadError": "We couldn't load this list. Please try again.",
+            "buttons": {
+                "unblock": "Unblock",
+                "unblockUser": "Unblock {userName}",
+                "retry": "Retry"
+            },
+            "alertTitles": {
+                "unblocked": "{userName} is unblocked"
             }
         },
         "managePreferences": {

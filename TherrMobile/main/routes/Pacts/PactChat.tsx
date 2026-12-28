@@ -34,6 +34,7 @@ import handleMentionPress from '../../utilities/handleMentionPress';
 import remountOnParamChange from '../../utilities/remountOnParamChange';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import BaseInput from '../../components/Input';
+import MentionComposer from '../../components/Input/MentionComposer';
 import { Button } from '../../components/BaseButton';
 import RichText from '../../components/RichText';
 import TherrIcon from '../../components/TherrIcon';
@@ -676,27 +677,38 @@ export const PactChat: React.FC<IPactChatProps> = ({
                                     </Pressable>
                                 ))}
                             </ScrollView>
-                            <View style={messageStyles.sendInputsContainer}>
-                                <BaseInput
-                                    variant="round"
-                                    value={draft}
-                                    onChangeText={setDraft}
-                                    maxLength={PACT_CHAT_MAX_MESSAGE_LENGTH}
-                                    placeholder={translate('pages.pactChat.inputPlaceholder')}
-                                    onSubmitEditing={() => sendText(draft)}
-                                    containerStyle={messageStyles.inputContainer}
-                                    errorStyle={theme.styles.displayNone}
-                                    themeForms={themeForms}
-                                />
-                                <Button
-                                    accessibilityLabel={translate('pages.pactChat.send')}
-                                    icon={<TherrIcon name="send" size={26} style={messageStyles.icon} />}
-                                    buttonStyle={messageStyles.sendBtn}
-                                    containerStyle={messageStyles.sendBtnContainer}
-                                    onPress={() => sendText(draft)}
-                                    disabled={!draft.trim()}
-                                />
-                            </View>
+                            <MentionComposer
+                                context="pact"
+                                contextId={pactId}
+                                maxLength={PACT_CHAT_MAX_MESSAGE_LENGTH}
+                                onChangeText={setDraft}
+                                theme={theme}
+                                translate={translate}
+                                value={draft}
+                            >
+                                {(mentionProps) => (
+                                    <View style={messageStyles.sendInputsContainer}>
+                                        <BaseInput
+                                            {...mentionProps}
+                                            variant="round"
+                                            maxLength={PACT_CHAT_MAX_MESSAGE_LENGTH}
+                                            placeholder={translate('pages.pactChat.inputPlaceholder')}
+                                            onSubmitEditing={() => sendText(draft)}
+                                            containerStyle={messageStyles.inputContainer}
+                                            errorStyle={theme.styles.displayNone}
+                                            themeForms={themeForms}
+                                        />
+                                        <Button
+                                            accessibilityLabel={translate('pages.pactChat.send')}
+                                            icon={<TherrIcon name="send" size={26} style={messageStyles.icon} />}
+                                            buttonStyle={messageStyles.sendBtn}
+                                            containerStyle={messageStyles.sendBtnContainer}
+                                            onPress={() => sendText(draft)}
+                                            disabled={!draft.trim()}
+                                        />
+                                    </View>
+                                )}
+                            </MentionComposer>
                         </>
                     ) : (!isLoading && !loadError && (
                         <View style={[chatStyles.readOnlyBanner, { paddingBottom: 12 + bottomSafeAreaInset }]}>

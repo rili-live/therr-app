@@ -3,9 +3,10 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { expandExcusedDates } from '../../utilities/habitCadence';
-import { addDays } from '../../utilities/dailyStreak';
+import { addDays, getLocalDate, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
 import { ICheckinNudgeRow } from '../../utilities/checkinNudgeRollup';
 import {
+    getPauseEligibility,
     PAUSE_COOLDOWN_DAYS,
     shouldOfferPauseOnNudge,
     getPauseReminderDedupeKey,
@@ -13,6 +14,7 @@ import {
     groupExcusedRangesByHabit,
     IHabitPauseRow,
     IPauseReminder,
+    toDateString,
 } from '../../utilities/habitPause';
 
 /**
@@ -104,6 +106,57 @@ export const endPauseOnCheckin = async (userId: string, habitGoalId: string, tod
             traceArgs: { 'error.message': err?.message, 'user.id': userId, habitGoalId },
         });
         return null;
+    }
+};
+
+/**
+ * The days a habit spent archived count like a pause once it is back (#3736): it had left the list,
+ * so it asked nothing of anyone, and a week with such a day in it is not judged. Called after the
+ * habit is active again, with the row as it was before, because coming back clears `archivedAt`.
+ *
+ * Under the pause's own cooldown, or archiving every missed evening would make a streak unbreakable.
+ * A pause that archiving itself ended is the same break going on, so that one is carried on.
+ *
+ * Never throws: the habit is back either way, and without this its streak is judged as before.
+ */
+export const excuseArchivedDays = async (
+    archived: { userId: string; habitGoalId: string; archivedAt?: Date | string | null },
+    deviceTimezone?: unknown,
+): Promise<void> => {
+    const { userId, habitGoalId, archivedAt } = archived;
+    if (!archivedAt) {
+        return;
+    }
+    try {
+        const [[user], lastClosedPause, streak] = await Promise.all([
+            Store.users.getUserById(userId, ['id', 'settingsTimezone']),
+            Store.habitPauses.getLastClosed(userId, habitGoalId),
+            Store.streaks.getByUserAndHabit(userId, habitGoalId),
+        ]);
+        // Nothing to protect, so nothing that should start the cooldown either.
+        const streakAtPause = Number(streak?.currentStreak) || 0;
+        if (streakAtPause <= 0) {
+            return;
+        }
+        const timeZone = resolveCheckinTimeZone(user?.settingsTimezone, deviceTimezone);
+        const today = getLocalDate(timeZone);
+        const wasEndedByArchiving = !!lastClosedPause?.resumedAt
+            && new Date(lastClosedPause.resumedAt).getTime() >= new Date(archivedAt).getTime();
+        const pausedOn = (wasEndedByArchiving && toDateString(lastClosedPause?.resumedOn)) || getLocalDate(timeZone, new Date(archivedAt));
+        if (pausedOn >= today
+            || (!wasEndedByArchiving && !getPauseEligibility({ lastClosedPause, today: pausedOn }).canPause)) {
+            return;
+        }
+        await Store.habitPauses.createClosed({
+            userId, habitGoalId, pausedOn, resumedOn: today, streakAtPause,
+        });
+    } catch (err: any) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Habit pause: could not excuse the days a habit was archived'],
+            traceArgs: { 'error.message': err?.message, 'user.id': userId, habitGoalId },
+        });
     }
 };
 

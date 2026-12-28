@@ -119,6 +119,18 @@ describe('sendUnclaimedSpaceEmail', () => {
             expect(dims.businessEmail).to.equal('business@example.com');
         });
 
+        it('stores a null user, because the userId column is a uuid and rejects an empty string', async () => {
+            metricsCreateStub.restore();
+            const writeStub = sinon.stub(Store.userMetrics.db.write, 'query').resolves({ rows: [{ id: 'metric-1' }] } as any);
+
+            await sendUnclaimedSpaceEmail(baseEmailParams, baseTemplateParams);
+
+            expect(writeStub.calledOnce).to.be.true;
+            const sql = writeStub.args[0][0] as unknown as string;
+            expect(sql).to.include('NULL');
+            expect(sql).to.not.include("''");
+        });
+
         it('skips sending and returns alreadySent if email was previously sent for this space', async () => {
             metricsGetStub.resolves([{
                 dimensions: JSON.stringify({ spaceId: 'space-123', businessEmail: 'business@example.com' }),

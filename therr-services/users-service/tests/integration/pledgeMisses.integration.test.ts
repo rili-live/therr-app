@@ -127,7 +127,7 @@ describe('Integration Tests - pledge misses (#2990)', () => {
         expect(rows.map((row) => normalizeDateString(row.weekStart))).to.deep.equal([WEEK, '2026-12-07']);
     });
 
-    describe('the weekly verdict and a paused habit', () => {
+    describe('the weekly verdict', () => {
         // Monday 2026-12-21, midday in every US zone: the week of WEEK has just closed.
         const NOW = new Date('2026-12-21T17:00:00.000Z');
 
@@ -164,6 +164,43 @@ describe('Integration Tests - pledge misses (#2990)', () => {
                 userId: memberId, habitGoalId: goalId, pausedOn: '2026-12-10', streakAtPause: 9,
             });
             expect(await runForMember()).to.deep.equal({ pushes: 0, misses: 0 });
+        });
+
+        it('counts a Plus member\'s due weekly freeze, and a day another of their pacts won (#3844)', async () => {
+            if (skipTests) return;
+            const { write } = getTestConnection();
+            // Checked in to Friday the 18th, so Saturday and Sunday are open and one freeze is due.
+            await write.query(
+                `INSERT INTO habits.streaks ("userId", "habitGoalId", "currentStreak", "longestStreak", "currentStreakStartDate",
+                    "lastCompletedDate", "gracePeriodDays", "graceDaysUsed", "isActive")
+                 VALUES ($1, $2, 18, 18, '2026-12-01', '2026-12-18', 1, 1, true)`,
+                [memberId, goalId],
+            );
+            await write.query(
+                `INSERT INTO habits.habit_checkins ("userId", "habitGoalId", "scheduledDate", status)
+                 SELECT $1, $2, day::date, 'completed' FROM generate_series('2026-12-14'::date, '2026-12-18'::date, '1 day') AS day`,
+                [memberId, goalId],
+            );
+            const other = await Store.pacts.create({
+                creatorUserId: memberId, partnerUserId: partnerId, habitGoalId: goalId, pactType: 'accountability', status: 'active', durationDays: 30,
+            } as any);
+            await write.query(
+                `INSERT INTO habits.pact_streak_days ("pactId", "streakDate", "activeMemberCount", "completedCount")
+                 VALUES ($1, '2026-12-19', 2, 1)`,
+                [other.id],
+            );
+            try {
+                expect(await runForMember()).to.deep.equal({ pushes: 1, misses: 1 });
+                await write.query('DELETE FROM habits.pledge_misses WHERE "pactId" = $1', [pactId]);
+
+                await write.query(
+                    'UPDATE main.users SET "accessLevels" = $2 WHERE id = $1',
+                    [memberId, JSON.stringify([AccessLevels.DEFAULT, AccessLevels.HABITS_PREMIUM])],
+                );
+                expect(await runForMember()).to.deep.equal({ pushes: 0, misses: 0 });
+            } finally {
+                await write.query('DELETE FROM habits.pacts WHERE id = $1', [other.id]);
+            }
         });
     });
 });

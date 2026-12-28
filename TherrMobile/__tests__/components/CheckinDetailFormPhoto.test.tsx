@@ -109,6 +109,24 @@ describe('CheckinDetailForm — attaching a photo', () => {
         expect(lastDraft().image).toEqual(photo);
     });
 
+    // The check-in screen tells a stored photo from a new one by this object (#3820).
+    it('keeps one photo object while the note changes, and makes a new one for every pick', async () => {
+        await press(CHOOSE_PHOTO);
+        const { image } = lastDraft();
+        act(() => component.root.findAll((node) => !!node.props.onChangeText)[0].props.onChangeText('Longer note'));
+
+        expect(lastDraft().notes).toBe('Longer note');
+        expect(lastDraft().image).toBe(image);
+
+        act(() => component.root.findAll((node) => !!node.props.onPress
+            && node.props.accessibilityLabel === 'pages.habits.checkinProof.removePhoto')[0].props.onPress());
+        expect(lastDraft().image).toBeNull();
+
+        await press(CHOOSE_PHOTO);
+        expect(lastDraft().image).toEqual(image);
+        expect(lastDraft().image).not.toBe(image);
+    });
+
     it('takes a photo once the camera is allowed', async () => {
         mockRequestCamera.mockResolvedValue({ camera: 'granted' });
         await press(TAKE_PHOTO);

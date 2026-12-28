@@ -126,6 +126,7 @@ export interface IUserHabitDetail extends IUserHabitRow {
     currentStreakStartDate?: string | null;
     gracePeriodDays?: number;
     graceDaysUsed?: number;
+    shieldRefilledAt?: Date | string | null;
     /** Set by the read handler: the stored count when it differs from the live one. */
     storedCurrentStreak?: number;
     isStreakBroken?: boolean;
@@ -199,6 +200,7 @@ export interface IUserHabitReminderRow extends IUserHabitNotificationPreferences
     streakIsActive: boolean;
     gracePeriodDays: number;
     graceDaysUsed: number;
+    shieldRefilledAt?: Date | string | null;
     lastCompletedDate: string | null;
     currentStreakStartDate?: string | null;
     completedToday: boolean;
@@ -279,6 +281,24 @@ export default class UserHabitsStore {
 
     getByUserAndHabit(userId: string, habitGoalId: string): Promise<IUserHabitRow | undefined> {
         return this.get({ userId, habitGoalId }, 1).then((rows) => rows[0]);
+    }
+
+    /** When each of these (user, habit goal) pairs was started, keyed `${userId}:${habitGoalId}`. Untracked pairs are absent. */
+    getStartedAtForPairs(pairs: { userId: string; habitGoalId: string }[]): Promise<Record<string, Date | string>> {
+        if (!pairs.length) {
+            return Promise.resolve({});
+        }
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
+        const queryString = knexBuilder.raw(
+            `SELECT "userId", "habitGoalId", "startedAt" FROM ${USER_HABITS_TABLE_NAME}
+             WHERE ("userId", "habitGoalId") IN (${values})`,
+            bindings,
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => Object.fromEntries(response.rows
+            .filter((row: any) => row.startedAt)
+            .map((row: any) => [`${row.userId}:${row.habitGoalId}`, row.startedAt])));
     }
 
     /**
@@ -544,6 +564,7 @@ export default class UserHabitsStore {
                 s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
                 COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
+                s."shieldRefilledAt" AS "shieldRefilledAt",
                 COALESCE(pact_counts."activePactCount", 0) AS "activePactCount",
                 COALESCE(pact_counts."activePactCount", 0) = 0 AS "isSolo",
                 (
@@ -673,6 +694,7 @@ export default class UserHabitsStore {
                 COALESCE(s."isActive", false) AS "streakIsActive",
                 COALESCE(s."gracePeriodDays", 0) AS "gracePeriodDays",
                 COALESCE(s."graceDaysUsed", 0) AS "graceDaysUsed",
+                s."shieldRefilledAt" AS "shieldRefilledAt",
                 s."lastCompletedDate" AS "lastCompletedDate",
                 s."currentStreakStartDate"::text AS "currentStreakStartDate",
                 EXISTS (
@@ -724,6 +746,12 @@ export default class UserHabitsStore {
                 -- no streak-at-risk, no evening nudge. Its resume reminders are queued at pause
                 -- time instead (handlers/helpers/habitPause.ts).
                 AND NOT ${OPEN_PAUSE_EXISTS}
+                -- Nor is a deactivated account (#3845). IS TRUE, because the column can be null.
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM ${USERS_TABLE_NAME} gone
+                    WHERE gone."id" = uh."userId" AND gone."settingsIsAccountSoftDeleted" IS TRUE
+                )
                 ${windowWhere}
             ORDER BY uh."startedAt" ASC, uh."id" ASC
             LIMIT ?`,
