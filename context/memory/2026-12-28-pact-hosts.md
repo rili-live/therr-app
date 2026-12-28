@@ -4,3 +4,5 @@
 - Decisions (user): the host's note is about meaning and shared purpose; show a simple tier or highest hosting badge on listings, not a track record.
 - Not picked: weekly chat prompt, host starter checklist, measuring host actions, captain of the week, a line from the requester.
 - Open: each issue lists its decisions with a recommendation. No prod DB access in this session, so the number of active open-pact hosts is unknown.
+- Distill: 6 promoted (rung 2 ×4: users-service ×3, TherrMobile ×1; rung 3 ×2: db-migration-scaffold, push-notification-guard), rest dropped, 0 filed.
+- Zack left out, so don't propose again without new evidence: unstubbed store reads in unit tests, `freezeOnBlur` remounts, `.optional({ nullable: true })`, and the MEMORY.md note (#3847/#3859 decisions, no `git log -S` in cloud).
