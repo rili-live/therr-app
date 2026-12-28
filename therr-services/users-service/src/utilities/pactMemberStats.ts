@@ -36,7 +36,10 @@ export interface IPactStatsGoal {
 export interface IPactMemberStats {
     totalCheckins: number;
     completedCheckins: number;
+    /** The streak as it stands today, 0 once it has ended: what the member's own habit card shows (#3843). */
     currentStreak: number;
+    /** The count as last written, which only the member's next check-in corrects. */
+    storedCurrentStreak: number;
     longestStreak: number;
     completionRate: number;
     /**
@@ -56,6 +59,7 @@ export const ZERO_PACT_MEMBER_STATS: IPactMemberStats = {
     totalCheckins: 0,
     completedCheckins: 0,
     currentStreak: 0,
+    storedCurrentStreak: 0,
     longestStreak: 0,
     completionRate: 0,
     checkedInToday: false,
@@ -110,16 +114,20 @@ export const countScheduledCheckins = (
  * check-in rows inside the pact window; `streak` is the member's streak row
  * for the pact's habit goal (streaks are per user+goal, so a member who was
  * already building the habit solo keeps that streak when they join a pact).
+ * `liveStreak` is that streak judged on the member's own today; without a streak row it is 0.
  */
 export const buildPactMemberStats = ({
     scheduledCount,
     completedCheckins,
     streak,
+    liveStreak,
     checkedInToday = false,
 }: {
     scheduledCount: number;
     completedCheckins: number;
     streak?: { currentStreak?: number | string; longestStreak?: number | string } | null;
+    /** Not optional, so that a caller with a streak cannot forget to judge it. */
+    liveStreak: number | undefined;
     checkedInToday?: boolean;
 }): IPactMemberStats => {
     const completed = Math.max(0, Math.round(Number(completedCheckins) || 0));
@@ -133,7 +141,8 @@ export const buildPactMemberStats = ({
     return {
         totalCheckins,
         completedCheckins: completed,
-        currentStreak: Number(streak?.currentStreak) || 0,
+        currentStreak: liveStreak || 0,
+        storedCurrentStreak: Number(streak?.currentStreak) || 0,
         longestStreak: Number(streak?.longestStreak) || 0,
         completionRate,
         checkedInToday,

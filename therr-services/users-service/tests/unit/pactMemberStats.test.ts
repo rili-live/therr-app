@@ -149,11 +149,13 @@ describe('pactMemberStats', () => {
                 scheduledCount: 10,
                 completedCheckins: 7,
                 streak: { currentStreak: 3, longestStreak: 5 },
+                liveStreak: 3,
             });
             expect(stats).to.deep.equal({
                 totalCheckins: 10,
                 completedCheckins: 7,
                 currentStreak: 3,
+                storedCurrentStreak: 3,
                 longestStreak: 5,
                 completionRate: 70,
                 checkedInToday: false,
@@ -161,12 +163,12 @@ describe('pactMemberStats', () => {
         });
 
         it('rounds the completion rate to two decimals to fit the decimal(5,2) column', () => {
-            const stats = buildPactMemberStats({ scheduledCount: 3, completedCheckins: 1 });
+            const stats = buildPactMemberStats({ scheduledCount: 3, completedCheckins: 1, liveStreak: 0 });
             expect(stats.completionRate).to.equal(33.33);
         });
 
         it('never reports above 100% when a user out-paces the cadence', () => {
-            const stats = buildPactMemberStats({ scheduledCount: 3, completedCheckins: 7 });
+            const stats = buildPactMemberStats({ scheduledCount: 3, completedCheckins: 7, liveStreak: 0 });
             expect(stats.totalCheckins).to.equal(7);
             expect(stats.completionRate).to.equal(100);
         });
@@ -176,20 +178,22 @@ describe('pactMemberStats', () => {
         // the zeroed pending-pact path — cannot accidentally imply a member
         // checked in.
         it('defaults checkedInToday to false and carries it through when given', () => {
-            expect(buildPactMemberStats({ scheduledCount: 1, completedCheckins: 1 }).checkedInToday).to.equal(false);
+            expect(buildPactMemberStats({ scheduledCount: 1, completedCheckins: 1, liveStreak: 0 }).checkedInToday).to.equal(false);
             expect(buildPactMemberStats({
                 scheduledCount: 1,
                 completedCheckins: 1,
+                liveStreak: 0,
                 checkedInToday: true,
             }).checkedInToday).to.equal(true);
         });
 
         it('zeroes out cleanly when nothing is scheduled yet', () => {
-            const stats = buildPactMemberStats({ scheduledCount: 0, completedCheckins: 0 });
+            const stats = buildPactMemberStats({ scheduledCount: 0, completedCheckins: 0, liveStreak: 0 });
             expect(stats).to.deep.equal({
                 totalCheckins: 0,
                 completedCheckins: 0,
                 currentStreak: 0,
+                storedCurrentStreak: 0,
                 longestStreak: 0,
                 completionRate: 0,
                 checkedInToday: false,
@@ -201,13 +205,16 @@ describe('pactMemberStats', () => {
                 scheduledCount: 4,
                 completedCheckins: 4,
                 streak: { currentStreak: '4', longestStreak: '9' },
+                liveStreak: 0,
             });
-            expect(stats.currentStreak).to.equal(4);
+            expect(stats.storedCurrentStreak).to.equal(4);
             expect(stats.longestStreak).to.equal(9);
         });
 
         it('treats a missing streak row as a zero streak', () => {
-            const stats = buildPactMemberStats({ scheduledCount: 2, completedCheckins: 1, streak: null });
+            const stats = buildPactMemberStats({
+                scheduledCount: 2, completedCheckins: 1, streak: null, liveStreak: undefined,
+            });
             expect(stats.currentStreak).to.equal(0);
             expect(stats.longestStreak).to.equal(0);
             expect(stats.completionRate).to.equal(50);

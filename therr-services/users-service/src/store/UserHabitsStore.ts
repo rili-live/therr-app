@@ -283,6 +283,24 @@ export default class UserHabitsStore {
         return this.get({ userId, habitGoalId }, 1).then((rows) => rows[0]);
     }
 
+    /** When each of these (user, habit goal) pairs was started, keyed `${userId}:${habitGoalId}`. Untracked pairs are absent. */
+    getStartedAtForPairs(pairs: { userId: string; habitGoalId: string }[]): Promise<Record<string, Date | string>> {
+        if (!pairs.length) {
+            return Promise.resolve({});
+        }
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
+        const queryString = knexBuilder.raw(
+            `SELECT "userId", "habitGoalId", "startedAt" FROM ${USER_HABITS_TABLE_NAME}
+             WHERE ("userId", "habitGoalId") IN (${values})`,
+            bindings,
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => Object.fromEntries(response.rows
+            .filter((row: any) => row.startedAt)
+            .map((row: any) => [`${row.userId}:${row.habitGoalId}`, row.startedAt])));
+    }
+
     /**
      * The row this user is tracking under the first-habit solo grace, if they have used it — in
      * any status, because archiving the habit must not hand the grace back. At most one exists
