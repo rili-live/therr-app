@@ -266,6 +266,17 @@ describe('abandonPact', () => {
             push.getCalls().forEach((call) => expect(call.args[2].pactDeclineReason).to.equal('groupEnded'));
         });
 
+        it('keeps its members once it has ended, whose won days protect their streaks (#3832)', async () => {
+            const remove = sinon.stub(Store.pactMembers, 'remove').resolves({} as any);
+            sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(row(PARTNER) as any);
+            sinon.stub(Store.pactMembers, 'countActiveByPactId').resolves(3);
+            const getById = Store.pacts.getById as sinon.SinonStub;
+            getById.resolves({ ...await getById(PACT_ID), status: 'completed' });
+
+            expect((await callHandler(CREATOR, removePactMember, { userId: PARTNER })).statusCode).to.equal(400);
+            expect(remove.called).to.equal(false);
+        });
+
         it('stops naming the first partner once the creator removes them', async () => {
             getByPactId.resolves([row(CREATOR), row(PARTNER, 'removed'), row(GROUP_MEMBER)]);
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(row(PARTNER) as any);

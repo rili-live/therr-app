@@ -17,7 +17,7 @@
  *   - It does not pause anyone else. A pact's shared streak is a promise to the partner, so it keeps
  *     running; only the pausing user's own streaks are held.
  *   - It does not free the habit's slot. A paused habit is still a tracked habit; archiving is how
- *     a slot is given back.
+ *     a slot is given back. The days a habit spent archived count as a pause once it is restored.
  *
  * REMINDERS
  *

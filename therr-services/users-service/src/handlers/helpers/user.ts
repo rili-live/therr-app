@@ -9,6 +9,7 @@ import isValidPassword from 'therr-js-utilities/is-valid-password';
 import isValidSignupAge from 'therr-js-utilities/is-valid-signup-age';
 import normalizePhoneNumber from 'therr-js-utilities/normalize-phone-number';
 import normalizeEmail from 'normalize-email';
+import normalizeEmailAsGateway from 'validator/lib/normalizeEmail';
 import { getBrandContext } from 'therr-js-utilities/http';
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
@@ -898,12 +899,64 @@ interface IValidateCredentials {
         /** Install / landing attribution, recorded only when this SSO sign-in creates the account (#3384). */
         userAcquisition?: any;
     };
+    /** `userSearchResults` holds the caller's own account, read by the id in their access token. */
+    isSignedIn?: boolean;
 }
 
+interface ISSOIdentity {
+    email?: string;
+    firstName?: string;
+    lastName?: string;
+}
+
+/**
+ * Who the sign-in provider itself says this is. `email` is only set when the provider vouches for it.
+ * The e-mail in the request body is the client's word and must never decide which account is opened.
+ */
+const getSSOIdentity = async (ssoProvider: string | undefined, response: any): Promise<ISSOIdentity> => {
+    if (ssoProvider === 'google') {
+        const payload = response.getPayload();
+        return { email: payload?.email_verified === true ? payload.email : undefined };
+    }
+    if (ssoProvider === 'apple') {
+        // Apple sends this claim as a boolean or as a string.
+        const isVerified = response.email_verified === true || response.email_verified === 'true';
+        return { email: isVerified ? response.email : undefined };
+    }
+    if (ssoProvider === 'facebook-instagram') {
+        const me = (await facebook.getMe(response.access_token))?.data;
+        return { email: me?.email, firstName: me?.first_name, lastName: me?.last_name };
+    }
+    return {};
+};
+
+/**
+ * The rewrite the gateway's validation applies to every e-mail it accepts (no Gmail dots, no "+tag").
+ * The store normalizes once more before it saves or, here, looks one up.
+ */
+const toGatewayEmail = (email: string): string => normalizeEmailAsGateway(email) || email;
+
+/** Accounts made through Facebook were saved without the gateway's rewrite, so the address as it is comes first. */
+const findUsersBySSOEmail = async (email: string): Promise<any[]> => {
+    const exactEmail = normalizeEmail(email);
+    const exactMatches = await Store.users.getUserByConditions({ email: exactEmail });
+    const storedEmail = normalizeEmail(toGatewayEmail(email));
+
+    return exactMatches.length || storedEmail === exactEmail
+        ? exactMatches
+        : Store.users.getUserByConditions({ email: storedEmail });
+};
+
+/**
+ * Resolves to `[isValid, userDetails, providerResponse, matchedUsers]`. For SSO, `matchedUsers` is the
+ * account the provider's e-mail belongs to, looked up here (empty when this sign-in created it), and
+ * `userSearchResults` is used only when `isSignedIn`.
+ */
 const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, {
     locale,
     reqBody,
-}: IValidateCredentials, res) => {
+    isSignedIn = false,
+}: IValidateCredentials, res): Promise<any[]> => {
     if (reqBody.isSSO) {
         let verifyTokenPromise;
         if (reqBody.ssoProvider === 'google') {
@@ -944,77 +997,66 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
             verifyTokenPromise = Promise.reject(new Error('Unsupported SSO Provider'));
         }
         return verifyTokenPromise.then(async (response) => {
-            // Make sure that Google account email is verified
-            if ((reqBody.ssoProvider === 'google' && !response.getPayload()?.email_verified)
-                || (reqBody.ssoProvider === 'apple' && !response.email_verified)) {
-                return [false, userSearchResults[0]];
+            // Someone already signed in is linking a provider to their own account, whose e-mail may
+            // differ from the provider's. Their access token says which account it is.
+            const ownAccount = isSignedIn && userSearchResults.length ? userSearchResults : undefined;
+            const isLinkingFacebook = !!ownAccount && reqBody.ssoProvider === 'facebook-instagram';
+            const identity = isLinkingFacebook ? {} : await getSSOIdentity(reqBody.ssoProvider, response);
+
+            if (!identity.email && !isLinkingFacebook) {
+                return [false, undefined];
             }
 
-            // Create user with phonenumber equal to 'apple-sso'
-            // We can use this in the future to mark an account un-verified and still allow Apple SSO
-            let existingUsersFromFBEmail: any[] = [];
-            if (!userSearchResults.length) { // First time SSO login
-                let fbUserEmail;
-                let fbUserFirstName;
-                let fbUserLastName;
-                if (!reqBody.userEmail && reqBody.ssoProvider === 'facebook-instagram') {
-                    const getMeResponse = await facebook.getMe(response.access_token);
-                    fbUserEmail = getMeResponse?.data?.email;
-                    fbUserFirstName = getMeResponse?.data?.first_name;
-                    fbUserLastName = getMeResponse?.data?.last_name;
-                    // TODO: Get user
-                    existingUsersFromFBEmail = await Store.users
-                        .getUserByConditions(
-                            { email: normalizeEmail(fbUserEmail) },
-                        );
-                }
-                if (!existingUsersFromFBEmail.length) {
-                    // First-time SSO is a sign-up, so it honours the invite the e-mail form would
-                    // have (#3259): the invite-link token (accepted invite, inviter connection) and
-                    // a username referral (rewards both sides, connects them). The referral only
-                    // counts when the username exists, so an arbitrary code earns no coins. A
-                    // PACT-XXXX claim code is not handled here; the mobile pact-claim flow redeems
-                    // it after sign-in with its own identity check.
-                    const referralCode = asUsernameReferralCode(reqBody.inviteCode);
-                    const inviterId = referralCode ? await findReferralInviterId(referralCode) : undefined;
-                    const inviteToken = typeof reqBody.inviteToken === 'string' && reqBody.inviteToken
-                        ? reqBody.inviteToken
-                        : undefined;
+            const matchedUsers = ownAccount || await findUsersBySSOEmail(identity.email as string);
 
-                    return createUserHelper(headers, {
-                        email: reqBody.userEmail || fbUserEmail,
-                        firstName: reqBody.userFirstName || fbUserFirstName,
-                        lastName: reqBody.userLastName || fbUserLastName,
-                        phoneNumber: reqBody.userPhoneNumber || (reqBody.ssoProvider === 'apple' ? 'apple-sso' : undefined),
-                    }, {
-                        isSSO: true,
-                        hasInviteCode: !!inviterId,
-                        inviteToken,
-                        // A first-time SSO sign-in is a sign-up, so it records the same
-                        // attribution row the e-mail and phone forms do (#3384). Without it,
-                        // every Google/Apple signup looked identical to "not captured".
-                        userAcquisition: reqBody.userAcquisition,
-                    }).then((user) => {
-                        if (inviterId && user?.id && inviterId !== user.id) {
-                            rewardReferralInviter(headers as any, inviterId);
-                            connectReferralInviter(inviterId, user.id);
-                        }
-                        return [true, user, response];
-                    });
-                }
+            if (!matchedUsers.length) { // First time SSO login
+                // First-time SSO is a sign-up, so it honours the invite the e-mail form would
+                // have (#3259): the invite-link token (accepted invite, inviter connection) and
+                // a username referral (rewards both sides, connects them). The referral only
+                // counts when the username exists, so an arbitrary code earns no coins. A
+                // PACT-XXXX claim code is not handled here; the mobile pact-claim flow redeems
+                // it after sign-in with its own identity check.
+                const referralCode = asUsernameReferralCode(reqBody.inviteCode);
+                const inviterId = referralCode ? await findReferralInviterId(referralCode) : undefined;
+                const inviteToken = typeof reqBody.inviteToken === 'string' && reqBody.inviteToken
+                    ? reqBody.inviteToken
+                    : undefined;
+
+                return createUserHelper(headers, {
+                    // The account is created as verified, so only the provider's e-mail will do. The welcome
+                    // e-mail with a one-time password goes to this address, so don't normalize it further:
+                    // live.com addresses that differ only in dots are different people.
+                    email: reqBody.ssoProvider === 'facebook-instagram'
+                        ? identity.email as string
+                        : toGatewayEmail(identity.email as string),
+                    firstName: reqBody.userFirstName || identity.firstName,
+                    lastName: reqBody.userLastName || identity.lastName,
+                    // Create user with phonenumber equal to 'apple-sso'
+                    // We can use this in the future to mark an account un-verified and still allow Apple SSO
+                    phoneNumber: reqBody.userPhoneNumber || (reqBody.ssoProvider === 'apple' ? 'apple-sso' : undefined),
+                }, {
+                    isSSO: true,
+                    hasInviteCode: !!inviterId,
+                    inviteToken,
+                    // A first-time SSO sign-in is a sign-up, so it records the same
+                    // attribution row the e-mail and phone forms do (#3384). Without it,
+                    // every Google/Apple signup looked identical to "not captured".
+                    userAcquisition: reqBody.userAcquisition,
+                }).then((user) => {
+                    if (inviterId && user?.id && inviterId !== user.id) {
+                        rewardReferralInviter(headers as any, inviterId);
+                        connectReferralInviter(inviterId, user.id);
+                    }
+                    return [true, user, response, []];
+                });
             }
-
-            // If we had to create a new user from the oauth2 user details response...
-            const dbUserResults = !userSearchResults.length
-                ? existingUsersFromFBEmail
-                : userSearchResults;
 
             // Verify user because they are using email SSO
-            const isMissingUserProps = isUserProfileIncomplete(dbUserResults[0], false);
+            const isMissingUserProps = isUserProfileIncomplete(matchedUsers[0], false);
             return [true, {
-                ...dbUserResults[0],
-                accessLevels: computeSSOLoginAccessLevels(dbUserResults[0].accessLevels, isMissingUserProps),
-            }, response];
+                ...matchedUsers[0],
+                accessLevels: computeSSOLoginAccessLevels(matchedUsers[0].accessLevels, isMissingUserProps),
+            }, response, matchedUsers];
         });
     }
 
@@ -1024,7 +1066,7 @@ const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, 
         locale,
         oneTimePassword: userSearchResults[0].oneTimePassword,
         res,
-    }).then((isSuccess) => [isSuccess, userSearchResults[0]]);
+    }).then((isSuccess) => [isSuccess, userSearchResults[0], undefined, userSearchResults]);
 };
 
 const getUserOrgsIdsFromHeaders = (userOrgs: { [key: string]: string[] }, accessFilter = 'read') => {

@@ -43,6 +43,7 @@ import ProfileCompletion from './ProfileCompletion';
 import Register from './Register';
 import Settings from './Settings';
 import ManageAccount from './Settings/ManageAccount';
+import BlockedUsers from './Settings/BlockedUsers';
 import ManageNotifications from './Settings/ManageNotifications';
 import ManagePreferences from './Settings/ManagePreferences';
 import SocialSync from './ViewUser/SocialSync';
@@ -417,6 +418,14 @@ const routes: RouteConfig<
         component: ManageSpaces,
         options: () => ({
             title: 'ManageSpaces',
+            access: AccessPresets.EMAIL_VERIFIED,
+        }),
+    },
+    {
+        name: 'BlockedUsers',
+        component: BlockedUsers,
+        options: () => ({
+            title: 'BlockedUsers',
             access: AccessPresets.EMAIL_VERIFIED,
         }),
     },

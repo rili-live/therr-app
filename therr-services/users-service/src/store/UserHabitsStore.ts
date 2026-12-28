@@ -283,6 +283,24 @@ export default class UserHabitsStore {
         return this.get({ userId, habitGoalId }, 1).then((rows) => rows[0]);
     }
 
+    /** When each of these (user, habit goal) pairs was started, keyed `${userId}:${habitGoalId}`. Untracked pairs are absent. */
+    getStartedAtForPairs(pairs: { userId: string; habitGoalId: string }[]): Promise<Record<string, Date | string>> {
+        if (!pairs.length) {
+            return Promise.resolve({});
+        }
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
+        const queryString = knexBuilder.raw(
+            `SELECT "userId", "habitGoalId", "startedAt" FROM ${USER_HABITS_TABLE_NAME}
+             WHERE ("userId", "habitGoalId") IN (${values})`,
+            bindings,
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => Object.fromEntries(response.rows
+            .filter((row: any) => row.startedAt)
+            .map((row: any) => [`${row.userId}:${row.habitGoalId}`, row.startedAt])));
+    }
+
     /**
      * The row this user is tracking under the first-habit solo grace, if they have used it — in
      * any status, because archiving the habit must not hand the grace back. At most one exists
@@ -728,6 +746,12 @@ export default class UserHabitsStore {
                 -- no streak-at-risk, no evening nudge. Its resume reminders are queued at pause
                 -- time instead (handlers/helpers/habitPause.ts).
                 AND NOT ${OPEN_PAUSE_EXISTS}
+                -- Nor is a deactivated account (#3845). IS TRUE, because the column can be null.
+                AND NOT EXISTS (
+                    SELECT 1
+                    FROM ${USERS_TABLE_NAME} gone
+                    WHERE gone."id" = uh."userId" AND gone."settingsIsAccountSoftDeleted" IS TRUE
+                )
                 ${windowWhere}
             ORDER BY uh."startedAt" ASC, uh."id" ASC
             LIMIT ?`,

@@ -963,6 +963,7 @@
         "settingsPushMentions": "Mentions (quand quelqu'un te tague)",
         "on": "Activé",
         "off": "Désactivé",
+        "blockedUsers": "Personnes bloquées",
         "myQRCodes": "Gérer mes codes QR"
       },
       "errorMessages": {
@@ -1635,6 +1636,21 @@
       "alertMessages": {
         "notificationSettingsUpdated": "Vos paramètres de notification et d'alerte ont été mis à jour.",
         "notificationSettingsUpdatedError": "Oups! Une erreur est survenue."
+      }
+    },
+    "blockedUsers": {
+      "headerTitle": "Personnes bloquées",
+      "description": "Vous ne voyez ni leurs publications dans votre fil ni leurs messages directs.",
+      "emptyTitle": "Personne n'est bloqué",
+      "emptyBody": "Pour bloquer quelqu'un, ouvrez son profil et choisissez Bloquer dans le menu.",
+      "loadError": "Impossible de charger cette liste. Veuillez réessayer.",
+      "buttons": {
+        "unblock": "Débloquer",
+        "unblockUser": "Débloquer {userName}",
+        "retry": "Réessayer"
+      },
+      "alertTitles": {
+        "unblocked": "Vous avez débloqué {userName}"
       }
     },
     "managePreferences": {

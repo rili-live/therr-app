@@ -267,7 +267,37 @@ const sendPush = (row: INotificationQueueRow, payload: Record<string, any>, head
     )
 );
 
+/**
+ * Whether the recipient has deactivated their account (#3845). Asked at send time because a row can
+ * wait a long time: a pause reminder is queued up to 30 days ahead, and most producers take their
+ * recipients from pact members, which include deactivated ones. Fails open, like the freshness gates.
+ */
+const isRecipientDeactivated = async (row: INotificationQueueRow): Promise<boolean> => {
+    try {
+        return (await Store.users.getDeactivatedIds([row.userId])).has(row.userId);
+    } catch (err: any) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Notification queue: deactivated-account read failed; sending anyway'],
+            traceArgs: {
+                'error.message': err?.message,
+                'notificationQueue.id': row.id,
+                'notificationQueue.type': row.type,
+                'user.id': row.userId,
+                source: 'users-service',
+            },
+        });
+        return false;
+    }
+};
+
 const sendOne = async (row: INotificationQueueRow): Promise<void> => {
+    if (await isRecipientDeactivated(row)) {
+        await Store.notificationQueue.markSkipped(row.id, 'account-deactivated');
+        return;
+    }
+
     // Relevance first, before the rate-limit budget is even consulted.
     //
     // A check-in nudge is the one thing in this queue that can stop being true

@@ -62,6 +62,7 @@ const stubDigestReads = (goal: Record<string, any>, completedDates: string[], jo
     process.env.HABIT_LAST_CHANCE_REMINDERS_ENABLED = 'false';
 
     sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+    sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
     // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
     sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
@@ -94,6 +95,7 @@ const stubDigestReads = (goal: Record<string, any>, completedDates: string[], jo
     sinon.stub(Store.habitPauses, 'getLastClosed').resolves(undefined);
     sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
     sinon.stub(Store.users, 'getHabitReminderPreferences').resolves({} as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
 };
 

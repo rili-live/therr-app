@@ -556,7 +556,10 @@ export const runHourlyMorningPass = async ({
         /** The other active member's name, for the "Day 1" and "Day 2" copy. */
         const getPartnerName = async (pactId: string | undefined, userId: string): Promise<string | undefined> => {
             const members: any[] = pactId ? await Store.pactMembers.getByPactId(pactId).catch(() => []) : [];
-            const partner = members.find((member) => member.status === 'active' && member.userId !== userId);
+            const partners = members.filter((member) => member.status === 'active' && member.userId !== userId);
+            // Not someone who deactivated their account, as in the daily run (#3845).
+            const deactivated = await Store.users.getDeactivatedIds(partners.map((member) => member.userId)).catch(() => new Set<string>());
+            const partner = partners.find((member) => !deactivated.has(member.userId));
             return partner ? names.getUserDisplayName(partner.userId) : undefined;
         };
 
