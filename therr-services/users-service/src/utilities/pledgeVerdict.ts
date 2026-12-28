@@ -34,7 +34,9 @@
  *     check in, which is what that check-in will do — unless it already happened, on the Monday
  *     before this verdict ran, in which case its own `grace_used` / `missed` event (dated that
  *     Monday) is the answer. A weekly quota is always trailing: the
- *     check-in flow only judges a quota week once it has closed.
+ *     check-in flow only judges a quota week once it has closed. A Plus member's weekly
+ *     freeze due by the end of the verdict day counts as held; the digest adds it
+ *     (`judgeWithDueFreeze`), because it needs reads.
  *
  * When the streak is at zero there is nothing for a freeze to save, and the check-in flow
  * spends none (`habitCheckins.ts` only evaluates a gap when `currentStreak > 0`), so nothing
@@ -91,7 +93,7 @@ export interface IPledgeWeekInput {
     pactStartDate: string | null;
     /** Local dates in the week with a completed check-in on this habit. */
     completedDates: Set<string>;
-    /** Local dates in the week the pact carried (pact_streak_days). */
+    /** Local dates in the week carried by the pledged pact or another active pact of the member's on this habit (pact_streak_days). */
     coveredDates: Set<string>;
     /** Local dates in the week the member had this habit paused (habit_pauses). */
     excusedDates?: Set<string>;
