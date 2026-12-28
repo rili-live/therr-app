@@ -50,6 +50,8 @@ export const BlockedUsers = ({ navigation, user, getBlockedUsers, unblockUser }:
 
     const hasPeopleRef = useRef(false);
     hasPeopleRef.current = !!people?.length;
+    const isUnblockingRef = useRef(false);
+    isUnblockingRef.current = !!unblockingId;
 
     useEffect(() => {
         isMountedRef.current = true;
@@ -66,6 +68,10 @@ export const BlockedUsers = ({ navigation, user, getBlockedUsers, unblockUser }:
     const translate = useCallback((key: string, params?: any) => translator(locale, key, params), [locale]);
 
     const fetchPeople = useCallback(() => {
+        // A list read before the unblock could answer after it, and bring the person back.
+        if (isUnblockingRef.current) {
+            return Promise.resolve();
+        }
         setIsLoading(true);
         const showError = () => {
             setHasLoadError(true);
@@ -150,7 +156,7 @@ export const BlockedUsers = ({ navigation, user, getBlockedUsers, unblockUser }:
                     buttonStyle={styles.unblockButton}
                     titleStyle={styles.unblockButtonTitle}
                     loading={unblockingId === item.id}
-                    disabled={!!unblockingId}
+                    disabled={!!unblockingId || isLoading}
                     onPress={() => onUnblock(item)}
                 />
             </View>

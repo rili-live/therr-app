@@ -47,6 +47,9 @@ describe('BlockedUsers', () => {
     const text = () => screen.root.findAllByType(Text).map((node) => node.props.children).join(' | ');
     const button = (label: string) => screen.root.findAll((node) => (node.type as any) === 'Button'
         && (node.props.accessibilityLabel === label || node.props.title === label))[0];
+    const refresh = () => act(async () => {
+        screen.root.findAll((node) => (node.type as any) === 'MainButtonMenu')[0].props.onActionButtonPress();
+    });
     const press = (label: string) => act(async () => { button(label).props.onPress(); });
 
     beforeEach(() => {
@@ -88,12 +91,38 @@ describe('BlockedUsers', () => {
         expect(mockToastError).toHaveBeenCalledTimes(1);
     });
 
+    it('does not bring an unblocked person back with a refresh that overlaps', async () => {
+        mockGetBlockedUsers.mockResolvedValueOnce({ data: { users: people } });
+        await open();
+
+        // Refreshing: nobody can be unblocked until the list is in.
+        let answerList: any;
+        mockGetBlockedUsers.mockReturnValueOnce(new Promise((resolve) => { answerList = resolve; }));
+        await refresh();
+        expect(button('Unblock sam').props.disabled).toBe(true);
+        await act(async () => { answerList({ data: { users: people } }); });
+        expect(button('Unblock sam').props.disabled).toBe(false);
+
+        // Unblocking: the list is not read until that is done.
+        let answerUnblock: any;
+        unblockUser.mockReturnValue(new Promise((resolve) => { answerUnblock = resolve; }));
+        await press('Unblock sam');
+        await refresh();
+        expect(mockGetBlockedUsers).toHaveBeenCalledTimes(2);
+        await act(async () => { answerUnblock({}); });
+        expect(button('Unblock sam')).toBeUndefined();
+
+        mockGetBlockedUsers.mockResolvedValueOnce({ data: { users: [people[0]] } });
+        await refresh();
+        expect(mockGetBlockedUsers).toHaveBeenCalledTimes(3);
+    });
+
     it('says so when a refresh fails, and keeps the list', async () => {
         mockGetBlockedUsers.mockResolvedValueOnce({ data: { users: people } });
         await open();
         mockGetBlockedUsers.mockRejectedValueOnce({ statusCode: 500 });
 
-        await act(async () => { screen.root.findAll((node) => (node.type as any) === 'MainButtonMenu')[0].props.onActionButtonPress(); });
+        await refresh();
 
         expect(mockToastError).toHaveBeenCalledWith({ text1: copy.loadError });
         expect(button('Unblock sam')).toBeDefined();
