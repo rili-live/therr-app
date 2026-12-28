@@ -125,6 +125,7 @@ describe('Days on which a streak can\'t be lost (#3799)', () => {
             sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: 'goal-1', frequencyType: 'weekly', frequencyCount }] as any);
             const getOverlapping = sinon.stub(Store.habitPauses, 'getOverlapping');
+            sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
             if (pauses instanceof Error) {
                 getOverlapping.rejects(pauses);
             } else {

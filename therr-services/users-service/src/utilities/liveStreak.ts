@@ -1,5 +1,6 @@
 import { addDays } from './dailyStreak';
 import {
+    addFrozenDates,
     Cadence,
     countMissedPeriods,
     getWeekDates,
@@ -46,6 +47,8 @@ export interface ILiveStreakInput {
      * Monday). The check-in does not hold them against the streak, so neither does this (#3803).
      */
     coveredDates?: Set<string>;
+    /** Days the daily streak covered with one of this habit's freezes: already paid for (#3842). */
+    frozenDates?: Set<string>;
 }
 
 export interface ILiveStreak {
@@ -100,6 +103,10 @@ export const computeLiveStreak = (input: ILiveStreakInput): ILiveStreak => {
         } else {
             excusedDates = new Set([...(excusedDates || []), ...input.coveredDates]);
         }
+    }
+
+    if (input.frozenDates?.size) {
+        excusedDates = addFrozenDates(excusedDates, input.frozenDates);
     }
 
     const missedThrough = (throughDate: string) => {

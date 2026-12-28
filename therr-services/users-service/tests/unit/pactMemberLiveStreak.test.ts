@@ -79,6 +79,7 @@ describe('The streaks shown for a pact\'s members (#3843)', () => {
             pairs.map(({ userId, habitGoalId }) => [`${userId}:${habitGoalId}`, new Date('2026-11-02T12:00:00Z')]),
         ));
         pauses = sinon.stub(Store.habitPauses, 'getOverlappingForPairs').resolves([]);
+        sinon.stub(Store.dailyStreakDays, 'getFrozenForUsers').resolves([]);
         coveringPacts = sinon.stub(Store.pacts, 'getCoveringByUserHabitPairs').callsFake(async (pairs) => Object.fromEntries(
             pairs.map(({ userId, habitGoalId }) => [`${userId}:${habitGoalId}`, [{ id: 'pact-1', joinedAt: null }]]),
         ));

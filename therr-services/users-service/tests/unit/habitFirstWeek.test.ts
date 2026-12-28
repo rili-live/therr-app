@@ -275,6 +275,7 @@ describe('First week of a weekly-quota habit', () => {
             sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+            sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
             sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves([FRI, SAT, SUN]
                 .map((scheduledDate) => ({ scheduledDate, status: 'completed' })) as any);
             sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ id: 'uh-1', startedAt: new Date(`${startedOn}T12:00:00Z`) } as any);
@@ -354,6 +355,7 @@ describe('First week of a weekly-quota habit', () => {
             });
             sinon.stub(Store.streaks, 'hasGraceUsedForCheckin').resolves(false);
             sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+            sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ id: 'member-1', status: 'active' } as any);
             sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
             sinon.stub(Store.pactMembers, 'getByPactIds').resolves([] as any);

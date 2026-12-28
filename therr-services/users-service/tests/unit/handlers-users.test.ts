@@ -10,7 +10,7 @@ import {
     redactUserCreds,
 } from '../../src/handlers/helpers/user';
 import {
-    blockUser, createUser, getMe, reportUser, updateUser, updateUserCoins,
+    blockUser, createUser, getBlockedUsers, getMe, reportUser, unblockUser, updateUser, updateUserCoins,
 } from '../../src/handlers/users';
 // Aliased: two existing tests below declare a local `UsersStore` via require().
 import UsersStoreClass from '../../src/store/UsersStore';
@@ -996,6 +996,80 @@ describe('Users Handler', () => {
             findUser.resolves([{ id: 'me' }]);
             expect((await block('me')).statusCode).to.equal(400);
             expect(addBlockedUser.called).to.equal(false);
+        });
+    });
+
+    describe('unblockUser (#3790)', () => {
+        const unblock = async (id: string) => {
+            const res = makeRes();
+            await (unblockUser as any)({ headers: { 'x-userid': 'me' }, params: { id }, body: {} }, res);
+            return res;
+        };
+
+        it('takes the person off the caller\'s own list, without looking them up first', async () => {
+            const findUser = sinon.stub(Store.users, 'findUser');
+            const removeBlockedUser = sinon.stub(Store.users, 'removeBlockedUser').resolves([{ blockedUsers: ['ann'] }]);
+
+            const res = await unblock('SAM');
+
+            expect(removeBlockedUser.args).to.deep.equal([['me', 'sam']]);
+            expect(findUser.called).to.equal(false);
+            expect(res.statusCode).to.equal(200);
+            expect(res.body).to.deep.equal({ blockedUsers: ['ann'] });
+        });
+
+        it('says so when it fails', async () => {
+            sinon.stub(Store.users, 'removeBlockedUser').rejects(new Error('db down'));
+            expect((await unblock('sam')).statusCode).to.equal(500);
+        });
+    });
+
+    describe('getBlockedUsers (#3790)', () => {
+        const SAM = 'aaaaaaaa-0000-4000-8000-000000000001';
+        const ANN = 'aaaaaaaa-0000-4000-8000-000000000002';
+        const GONE = 'aaaaaaaa-0000-4000-8000-000000000003';
+        const list = async (blockedUsers: any, people: any[] = [{ id: SAM, userName: 'sam' }, { id: ANN, userName: 'ann' }]) => {
+            sinon.stub(Store.users, 'findUser').resolves([{ blockedUsers }]);
+            const findUsers = sinon.stub(Store.users, 'findUsers').resolves(people);
+            const res = makeRes();
+            await (getBlockedUsers as any)({ headers: { 'x-userid': 'me' } }, res);
+            return { res, findUsers };
+        };
+
+        it('lists the latest first, without deleted accounts or anything that is not an id', async () => {
+            const { res, findUsers } = await list([SAM, GONE, 42, 'junk', ANN]);
+
+            expect(findUsers.firstCall.args[0]).to.deep.equal({ ids: [SAM, GONE, ANN] });
+            expect(res.statusCode).to.equal(200);
+            expect(res.body.users.map((person) => person.userName)).to.deep.equal(['ann', 'sam']);
+        });
+
+        it('keeps the name of a private profile private, and answers with nothing else about anyone', async () => {
+            const media = { profilePicture: { path: 'p.jpg', altText: 'Sam Lee' }, other: 'x' };
+            const names = {
+                firstName: 'Sam', lastName: 'Lee', media, settingsIsProfilePublic: true,
+            };
+            const { res } = await list([SAM, ANN], [
+                { id: SAM, userName: 'sam', ...names },
+                {
+                    id: ANN, userName: 'ann', ...names, settingsIsProfilePublic: false,
+                },
+            ]);
+
+            expect(res.body).to.deep.equal({
+                blockedUsers: [SAM, ANN],
+                users: [{
+                    id: ANN, userName: 'ann', firstName: '', lastName: '', media: { profilePicture: { path: 'p.jpg', altText: '' } },
+                }, {
+                    id: SAM, userName: 'sam', firstName: 'Sam', lastName: 'Lee', media: { profilePicture: { path: 'p.jpg', altText: 'Sam Lee' } },
+                }],
+            });
+        });
+
+        it('is empty for a list that was never started', async () => {
+            const { res, findUsers } = await list(null);
+            expect(res.body).to.deep.equal({ blockedUsers: [], users: [] });
+            expect(findUsers.called).to.equal(false);
         });
     });
 
