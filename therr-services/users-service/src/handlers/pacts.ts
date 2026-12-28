@@ -1373,10 +1373,15 @@ const completePact: RequestHandler = async (req: any, res: any) => {
     const creatorCompletionRate = creatorMember ? Number(creatorMember.completionRate) || 0 : 0;
     const partnerCompletionRate = partnerMember ? Number(partnerMember.completionRate) || 0 : 0;
 
+    // The rate people see leaves paused days out. Winning, and the achievements below, also need
+    // enough check-ins behind it (`rankingRate`, #3830).
+    const creatorRankingRate = creatorMember?.rankingRate || 0;
+    const partnerRankingRate = partnerMember?.rankingRate || 0;
+
     let winnerId: string | undefined;
-    if (creatorCompletionRate > partnerCompletionRate) {
+    if (creatorRankingRate > partnerRankingRate) {
         winnerId = pact.creatorUserId;
-    } else if (partnerCompletionRate > creatorCompletionRate) {
+    } else if (partnerRankingRate > creatorRankingRate) {
         winnerId = pact.partnerUserId;
     }
 
@@ -1387,8 +1392,8 @@ const completePact: RequestHandler = async (req: any, res: any) => {
             const goalType = habitGoal?.goalType || 'build_good';
 
             const isCreatorRequester = pact.creatorUserId === userId;
-            const requesterCompletionRate = isCreatorRequester ? creatorCompletionRate : partnerCompletionRate;
-            const otherCompletionRate = isCreatorRequester ? partnerCompletionRate : creatorCompletionRate;
+            const requesterCompletionRate = isCreatorRequester ? creatorRankingRate : partnerRankingRate;
+            const otherCompletionRate = isCreatorRequester ? partnerRankingRate : creatorRankingRate;
 
             // Tier 1_1 — self pact completion at >=80%
             if (requesterCompletionRate >= 80) {
@@ -1975,6 +1980,16 @@ const removePactMember: RequestHandler = async (req: any, res: any) => {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.cannotRemoveCreator'),
+            statusCode: 400,
+            errorCode: ErrorCodes.BAD_REQUEST,
+        });
+    }
+
+    // Its days are won: taking someone out afterwards would take back the ones that protect their streak.
+    if (pact.status !== 'pending' && pact.status !== 'active') {
+        return handleHttpError({
+            res,
+            message: translate(locale, 'errorMessages.pacts.notActive'),
             statusCode: 400,
             errorCode: ErrorCodes.BAD_REQUEST,
         });

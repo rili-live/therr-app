@@ -55,7 +55,7 @@ const pactOf = (overrides: Record<string, any> = {}) => ({
 describe('The streaks shown for a pact\'s members (#3843)', () => {
     let clock: sinon.SinonFakeTimers;
     let pauses: sinon.SinonStub;
-    let activePacts: sinon.SinonStub;
+    let coveringPacts: sinon.SinonStub;
     let streakRows: sinon.SinonStub;
     let findUsers: sinon.SinonStub;
     let weekRows: sinon.SinonStub;
@@ -70,6 +70,7 @@ describe('The streaks shown for a pact\'s members (#3843)', () => {
         ] as any);
         streakRows = sinon.stub(Store.streaks, 'getByUserHabitPairs').resolves(streaks as any);
         sinon.stub(Store.habitCheckins, 'getCompletedCountsForWindows').resolves({});
+        sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves([]);
         sinon.stub(Store.habitCheckins, 'getCompletedOnDateForPairs').resolves(new Set<string>());
         weekRows = sinon.stub(Store.habitCheckins, 'getCompletedDatesForWindows').callsFake(async (windows) => Object.fromEntries(
             windows.map(({ userId, habitGoalId }) => [`${userId}:${habitGoalId}`, ['2026-12-15']]),
@@ -79,8 +80,8 @@ describe('The streaks shown for a pact\'s members (#3843)', () => {
         ));
         pauses = sinon.stub(Store.habitPauses, 'getOverlappingForPairs').resolves([]);
         sinon.stub(Store.dailyStreakDays, 'getFrozenForUsers').resolves([]);
-        activePacts = sinon.stub(Store.pacts, 'getActiveByUserHabitPairs').callsFake(async (pairs) => Object.fromEntries(
-            pairs.map(({ userId, habitGoalId }) => [`${userId}:${habitGoalId}`, [{ id: 'pact-1', endDate: '2027-01-15' }]]),
+        coveringPacts = sinon.stub(Store.pacts, 'getCoveringByUserHabitPairs').callsFake(async (pairs) => Object.fromEntries(
+            pairs.map(({ userId, habitGoalId }) => [`${userId}:${habitGoalId}`, [{ id: 'pact-1', joinedAt: null }]]),
         ));
         wonDays = sinon.stub(Store.pactStreakDays, 'getCreditedDatesByPact').resolves({});
         findUsers = sinon.stub(Store.users, 'findUsers').resolves([]);
@@ -155,7 +156,8 @@ describe('The streaks shown for a pact\'s members (#3843)', () => {
 
         expect(await shown([pactOf(), pactOf({ id: 'pact-2' })])).to.deep.equal([[12, 12], [12, 12]]);
         expect(streakRows.calledOnce).to.equal(true);
-        [pauses, activePacts, wonDays, findUsers, weekRows].forEach((read) => expect(read.called).to.equal(false));
+        expect(pauses.calledOnce, 'the pauses that count for the completion rates').to.equal(true);
+        [coveringPacts, wonDays, findUsers, weekRows].forEach((read) => expect(read.called).to.equal(false));
     });
 
     it('reads as often for thirty people whose streaks ended as for one', async () => {
@@ -164,12 +166,14 @@ describe('The streaks shown for a pact\'s members (#3843)', () => {
         const list = people.map((userId, i) => pactOf({ id: `pact-${i}`, members: [{ id: `member-${i}`, userId, status: 'active' }] }));
 
         expect(await shown(list)).to.deep.equal(people.map(() => [0]));
-        [streakRows, pauses, activePacts, wonDays, findUsers].forEach((read) => expect(read.calledOnce).to.equal(true));
+        // Once for the streaks and once for the completion rates.
+        expect(pauses.callCount).to.equal(2);
+        [streakRows, coveringPacts, wonDays, findUsers].forEach((read) => expect(read.calledOnce).to.equal(true));
     });
 
     it('keeps the stored streak when a read fails', async () => {
         stubStreaks([streakOf(ANA, { lastCompletedDate: '2026-12-18' })]);
-        pauses.rejects(new Error('read pool down'));
+        coveringPacts.rejects(new Error('read pool down'));
 
         expect((await shown())[0][0]).to.equal(12);
     });

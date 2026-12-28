@@ -1,5 +1,6 @@
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
+import { excuseArchivedDays } from './habitPause';
 import { ensureCompletedUserConnection } from './inviteAcceptance';
 
 /**
@@ -8,8 +9,10 @@ import { ensureCompletedUserConnection } from './inviteAcceptance';
  * (helpers/openPactHandoff.ts), who takes the pact's habit on without joining through this path.
  */
 export const ensureActiveHabitTracking = async (userId: string, habitGoalId: string) => {
-    await Store.userHabits.getOrCreate(userId, habitGoalId);
-    await Store.userHabits.reviveArchivedByHabit(userId, habitGoalId);
+    const tracked = await Store.userHabits.getOrCreate(userId, habitGoalId);
+    if (await Store.userHabits.reviveArchivedByHabit(userId, habitGoalId)) {
+        await excuseArchivedDays(tracked);
+    }
 };
 
 /**

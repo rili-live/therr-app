@@ -113,7 +113,8 @@ export const autoContinuePact = async (pact: any, activeMembers: any[]): Promise
 
     let activated;
     try {
-        const joinedAt = new Date();
+        // From the start of the cycle, not from this run a few hours later: they were in it all along.
+        const joinedAt = new Date(pact.endDate);
         await Store.pactMembers.createBulk([
             {
                 pactId: created.id, userId: creatorUserId, role: 'creator', status: 'active', joinedAt,

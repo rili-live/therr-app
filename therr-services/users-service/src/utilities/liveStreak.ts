@@ -95,30 +95,31 @@ export const computeLiveStreak = (input: ILiveStreakInput): ILiveStreak => {
     }
 
     // Applied the way the check-in applies it (`handlers/habitCheckins.ts`): a covered day counts
-    // towards a quota's week, and is subtracted from the misses of a habit judged by the day.
-    const coveredDates = [...(input.coveredDates || [])];
-    const isQuota = input.cadence.kind === 'weeklyQuota';
-    if (isQuota && coveredDates.length) {
-        completedDates = new Set([...(completedDates || []), ...coveredDates]);
+    // towards a quota's week, and is excused for a habit judged by the day.
+    let { excusedDates } = input;
+    if (input.coveredDates?.size) {
+        if (input.cadence.kind === 'weeklyQuota') {
+            completedDates = new Set([...(completedDates || []), ...input.coveredDates]);
+        } else {
+            excusedDates = new Set([...(excusedDates || []), ...input.coveredDates]);
+        }
     }
 
-    const excusedDates = input.frozenDates?.size
-        ? addFrozenDates(input.cadence, input.excusedDates, input.frozenDates, input.coveredDates)
-        : input.excusedDates;
+    if (input.frozenDates?.size) {
+        excusedDates = addFrozenDates(excusedDates, input.frozenDates);
+    }
 
     const missedThrough = (throughDate: string) => {
         if (throughDate <= lastCompleted) {
             return 0;
         }
-        const missed = countMissedPeriods(input.cadence, {
+        return countMissedPeriods(input.cadence, {
             lastCompletedDate: lastCompleted,
             throughDate,
             completedDates,
             effectiveFrom: input.effectiveFrom,
             excusedDates,
         });
-        const covered = isQuota ? 0 : coveredDates.filter((day) => day > lastCompleted && day < throughDate).length;
-        return Math.max(0, missed - covered);
     };
 
     const missedPeriods = missedThrough(input.today);

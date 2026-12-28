@@ -384,6 +384,7 @@ describe('hourly morning pass (#3155)', () => {
             sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
             sinon.stub(Store.pacts, 'get').resolves([] as any);
             sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
+            sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.habitPauses, 'getOverlapping').resolves([] as any);
             sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
         };

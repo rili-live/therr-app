@@ -49,6 +49,7 @@ const run = async (habits: any[], pauses: any[] = [], pactDays: string[] = [], s
     sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses as any);
     sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
     sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves((pactDays.length ? [{ id: 'pact-1' }] : []) as any);
+    sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves((pactDays.length ? [{ id: 'pact-1' }] : []) as any);
     sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set(pactDays));
 
     await runDailyHabitsDigest(

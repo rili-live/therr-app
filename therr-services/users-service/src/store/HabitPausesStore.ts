@@ -192,6 +192,22 @@ export default class HabitPausesStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
+    /** Record a pause that is already over: the days a habit spent archived (`excuseArchivedDays`). */
+    createClosed(params: { userId: string; habitGoalId: string; pausedOn: string; resumedOn: string; streakAtPause: number }): Promise<void> {
+        const queryString = knexBuilder.raw(
+            `INSERT INTO ${HABIT_PAUSES_TABLE_NAME} ("userId", "habitGoalId", "pausedOn", "resumedOn", "resumedAt", "streakAtPause")
+             VALUES (?::uuid, ?::uuid, ?::date, ?::date, now(), ?)`,
+            [
+                params.userId,
+                params.habitGoalId,
+                params.pausedOn,
+                params.resumedOn,
+                Math.max(0, Math.floor(Number(params.streakAtPause) || 0)),
+            ],
+        ).toString();
+        return this.db.write.query(queryString).then(() => undefined);
+    }
+
     /**
      * Close the open pause on this habit as of `resumedOn`. A pause that would close on (or
      * before) the day it opened covers no days and is deleted instead — that is an undo, and it

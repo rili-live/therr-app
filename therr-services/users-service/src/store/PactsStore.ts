@@ -369,13 +369,46 @@ export default class PactsStore {
     }
 
     /**
-     * `getActiveByUserAndHabitGoal` for many (user, habit goal) pairs in one read, keyed
+     * The pacts whose won days protect this person's own streak on a habit: the ones running now and
+     * the ones that ended while they were still in them (#3832). A pact that ends, is renewed or
+     * continues as a new cycle keeps its won days, so a day it carried goes on counting.
+     *
+     * Someone who left or was removed is not covered by that pact any more. The member row stays
+     * `active` when a pact ends, which is what tells the two apart.
+     */
+    getCoveringByUserAndHabitGoal(userId: string, habitGoalId: string): Promise<{ id: string; joinedAt: Date | null }[]> {
+        const queryString = knexBuilder
+            .distinct([`${PACTS_TABLE_NAME}.id`, `${PACT_MEMBERS_TABLE_NAME}.joinedAt`])
+            .from(PACTS_TABLE_NAME)
+            .leftJoin(PACT_MEMBERS_TABLE_NAME, function joinMembers() {
+                this.on(`${PACT_MEMBERS_TABLE_NAME}.pactId`, '=', `${PACTS_TABLE_NAME}.id`)
+                    .andOn(`${PACT_MEMBERS_TABLE_NAME}.userId`, '=', knexBuilder.raw('?', [userId]));
+            })
+            .where(`${PACTS_TABLE_NAME}.habitGoalId`, habitGoalId)
+            .andWhereNot(`${PACTS_TABLE_NAME}.status`, 'pending')
+            .andWhere((builder) => {
+                builder.where(`${PACT_MEMBERS_TABLE_NAME}.status`, 'active')
+                    .orWhere((legacy) => {
+                        legacy.whereNull(`${PACT_MEMBERS_TABLE_NAME}.id`)
+                            .andWhere((participant) => {
+                                participant.where(`${PACTS_TABLE_NAME}.creatorUserId`, userId)
+                                    .orWhere(`${PACTS_TABLE_NAME}.partnerUserId`, userId);
+                            });
+                    });
+            })
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * `getCoveringByUserAndHabitGoal` for many (user, habit goal) pairs in one read, keyed
      * `${userId}:${habitGoalId}`. The two must agree on who is in a pact
      * (tests/integration/liveStreakBatch.integration.test.ts).
      */
-    getActiveByUserHabitPairs(
+    getCoveringByUserHabitPairs(
         pairs: { userId: string; habitGoalId: string }[],
-    ): Promise<Record<string, { id: string; endDate: Date | string | null }[]>> {
+    ): Promise<Record<string, { id: string; joinedAt: Date | string | null }[]>> {
         if (!pairs.length) {
             return Promise.resolve({});
         }
@@ -384,21 +417,20 @@ export default class PactsStore {
         const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
         const queryString = knexBuilder.raw(
             `WITH pairs("userId", "habitGoalId") AS (VALUES ${values})
-            SELECT DISTINCT pairs."userId" AS "forUserId", p."habitGoalId", p."id", p."endDate"
+            SELECT DISTINCT pairs."userId" AS "forUserId", p."habitGoalId", p."id", m."joinedAt"
             FROM pairs
             JOIN ${PACTS_TABLE_NAME} p ON p."habitGoalId" = pairs."habitGoalId"
             LEFT JOIN ${PACT_MEMBERS_TABLE_NAME} m ON m."pactId" = p."id" AND m."userId" = pairs."userId"
-            WHERE p."status" = 'active'
-                AND (p."endDate" IS NULL OR p."endDate" > ?)
+            WHERE p."status" <> 'pending'
                 AND (m."status" = 'active'
                     OR (m."id" IS NULL AND pairs."userId" IN (p."creatorUserId", p."partnerUserId")))`,
-            [...bindings, new Date()],
+            bindings,
         ).toString();
 
         return this.db.read.query(queryString).then((response) => response.rows.reduce((acc: Record<string, any[]>, row: any) => {
             const key = `${row.forUserId}:${row.habitGoalId}`;
             acc[key] = acc[key] || [];
-            acc[key].push({ id: row.id, endDate: row.endDate });
+            acc[key].push({ id: row.id, joinedAt: row.joinedAt });
             return acc;
         }, {}));
     }

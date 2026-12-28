@@ -273,6 +273,7 @@ describe('First week of a weekly-quota habit', () => {
             };
             sinon.stub(Store.habitGoals, 'getByIds').resolves([{ id: GOAL_ID, frequencyType: 'weekly', frequencyCount: 5 }] as any);
             sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
+            sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([] as any);
             sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
             sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
             sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves([FRI, SAT, SUN]
@@ -319,6 +320,7 @@ describe('First week of a weekly-quota habit', () => {
             sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({
                 id: GOAL_ID, goalType: 'build_good', frequencyType: 'weekly', frequencyCount: 5,
             } as any);
+            sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([]);
             sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([{
                 id: 'pact-1',
                 creatorUserId: USER_ID,
