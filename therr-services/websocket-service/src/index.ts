@@ -15,7 +15,7 @@ import { internalRestRequest, IInternalConfig } from 'therr-js-utilities/interna
 import * as socketHandlers from './handlers';
 import deleteUserData from './handlers/deleteUserData';
 import * as globalConfig from '../../../global-config';
-import getSocketRoomsList from './utilities/get-socket-rooms-list';
+import getSocketRoomsList, { getForumRoomKeys } from './utilities/get-socket-rooms-list';
 import redisAdapter from './store/redisAdapter';
 import redisSessions from './store/redisSessions';
 import { connectToRedis } from './store/redisClient';
@@ -34,8 +34,7 @@ export const rsAppName = 'therrChat';
 let serverObj: http.Server;
 
 const leaveAndNotifyRooms = (socket: Socket) => {
-    const activeRooms = [...socket.rooms]
-        .filter((room) => room !== socket.id);
+    const activeRooms = getForumRoomKeys(socket);
 
     if (activeRooms.length) {
         redisSessions.getUserBySocketId(socket.id).then((user: any) => {

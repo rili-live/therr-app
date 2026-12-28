@@ -391,7 +391,11 @@ const habits = produce((draft: IHabitsState, action: any) => {
             break;
         case HabitsActionTypes.CREATE_JOURNAL_ENTRY:
             // Prepended optimistically in feed shape so a new note appears at
-            // the top of today without waiting for a refetch.
+            // the top of today without waiting for a refetch. A save tried again can answer
+            // with an entry a refetch already listed, so that copy goes first.
+            draft.journalFeed = draft.journalFeed.filter(
+                (item) => !(item.type === 'note' && item.id === action.data.id),
+            );
             draft.journalFeed.unshift({
                 id: action.data.id,
                 type: 'note',

@@ -43,4 +43,14 @@ const getRecipientSockets = async (socket: socketio.Socket, recipientId: string,
     }
 };
 
+/**
+ * Whether the recipient's session was moved to their other device because the one they used last closed
+ * or logged out (#3824). That device can be a browser tab nobody is looking at.
+ *
+ * Never rejects. A failed lookup reads as handed over, so the recipient is notified.
+ */
+export const isSessionHandedOver = (recipientId: string): Promise<boolean> => redisHelper.getUserById(recipientId)
+    .then((session) => !!session?.user?.isHandedOver)
+    .catch(() => true);
+
 export default getRecipientSockets;

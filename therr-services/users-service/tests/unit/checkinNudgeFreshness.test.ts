@@ -91,6 +91,62 @@ describe('checkinNudgeFreshness', () => {
         expect(decision.shouldSend).to.equal(true);
     });
 
+    describe('a streak its pact has already kept safe (#3815)', () => {
+        // Two habits are open, and only goal-1 has a streak that could end tonight.
+        const rowWith = (overrides: Record<string, any> = {}) => {
+            const row = buildRow(overrides);
+            row.payload.atStakeHabitGoalIds = ['goal-1'];
+            return row;
+        };
+        const stubReads = (done: string[], wonDays: string[], endDate: Date | null = null) => {
+            sinon.stub(Store.habitGoals, 'getByIds').callsFake(async (ids: string[]) => ids.map((id) => ({ id, frequencyType: 'daily' })) as any);
+            sinon.stub(Store.habitCheckins, 'getCompletedOnDateForPairs').resolves(new Set(done.map((id) => `${USER}:${id}`)));
+            sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal')
+                .callsFake(async (_userId: string, id: string) => (id === 'goal-1' ? [{ id: 'pact-1', endDate }] : []) as any);
+            return sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts')
+                .callsFake(async (pactIds: string[]) => new Set(pactIds.length ? wonDays : []));
+        };
+
+        it('gets no last chance once the pact has won the day', async () => {
+            stubReads([], ['2026-07-15']);
+            const decision = await evaluateCheckinNudgeFreshness(rowWith());
+            expect(decision.shouldSend).to.equal(false);
+            expect(decision.reason).to.contain('streak-not-at-stake');
+        });
+
+        it('gets one when the pact ends before tomorrow\'s check-in', async () => {
+            stubReads([], ['2026-07-15'], new Date('2026-07-16T06:00:00Z'));
+            expect((await evaluateCheckinNudgeFreshness(rowWith())).shouldSend).to.equal(true);
+        });
+
+        it('gets none once it is done, though a habit with no streak is still open', async () => {
+            stubReads(['goal-1'], []);
+            expect((await evaluateCheckinNudgeFreshness(rowWith())).shouldSend).to.equal(false);
+        });
+
+        it('gets one while the day is not won', async () => {
+            stubReads(['goal-2'], []);
+            expect((await evaluateCheckinNudgeFreshness(rowWith())).shouldSend).to.equal(true);
+        });
+
+        it('gets one when another streak is still at stake', async () => {
+            stubReads([], ['2026-07-15']);
+            const row = rowWith();
+            row.payload.atStakeHabitGoalIds = ['goal-1', 'goal-2'];
+            expect((await evaluateCheckinNudgeFreshness(row)).shouldSend).to.equal(true);
+        });
+
+        it('gets one when the pact can\'t be read', async () => {
+            stubReads([], []).rejects(new Error('read pool exhausted'));
+            expect((await evaluateCheckinNudgeFreshness(rowWith())).shouldSend).to.equal(true);
+        });
+
+        it('still gets the morning reminder', async () => {
+            stubReads([], ['2026-07-15']);
+            expect((await evaluateCheckinNudgeFreshness(rowWith({ type: 'streak-at-risk' }))).shouldSend).to.equal(true);
+        });
+    });
+
     it('sends a row that predates the stamp rather than guessing', async () => {
         const read = sinon.stub(Store.habitCheckins, 'getCompletedOnDateForPairs').resolves(new Set());
 

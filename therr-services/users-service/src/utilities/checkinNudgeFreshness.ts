@@ -1,6 +1,7 @@
 import { PushNotifications } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
+import { loadHabitsCoveredOn } from '../handlers/helpers/liveStreakRead';
 import { INotificationQueueRow } from '../store/NotificationQueueStore';
 import { getLocalDate, resolveCheckinTimeZone } from './dailyStreak';
 import evaluatePactMessageFreshness, { PACT_MESSAGE_TYPES } from './pactMessageFreshness';
@@ -35,6 +36,9 @@ import evaluatePactMessageFreshness, { PACT_MESSAGE_TYPES } from './pactMessageF
  * exactly those pairs on that date, in one query, and suppresses the row only
  * when **every** habit it names is already complete. A partial completion still
  * sends — there is something left to do, and the copy names the count.
+ *
+ * The evening "last chance" is narrower: it is dropped once no streak it is about can end tonight,
+ * because each is done or its pact has won the day (`atStakeHabitGoalIds`).
  *
  * ## Fail open, deliberately
  *
@@ -215,8 +219,11 @@ const evaluatePactInviteFreshness = async (row: INotificationQueueRow): Promise<
     }
 };
 
-const readHabitGoalIds = (payload: Record<string, any> | null | undefined): string[] => {
-    const raw = payload?.habitGoalIds;
+const readHabitGoalIds = (
+    payload: Record<string, any> | null | undefined,
+    key: 'habitGoalIds' | 'atStakeHabitGoalIds' = 'habitGoalIds',
+): string[] => {
+    const raw = payload?.[key];
     if (!Array.isArray(raw)) {
         return [];
     }
@@ -275,6 +282,20 @@ const evaluateCheckinNudgeFreshness = async (row: INotificationQueueRow): Promis
                 shouldSend: false,
                 reason: `already-checked-in (${completed.size}/${habitGoalIds.length} on ${checkinDate})`,
             };
+        }
+
+        // The evening "last chance" says a streak ends tonight. Once every streak it is about is done
+        // for the day, or its pact has won the day, that is no longer true (#3815).
+        const atStake = readHabitGoalIds(row.payload, 'atStakeHabitGoalIds');
+        if (row.type === String(PushNotifications.Types.eveningCheckIn) && atStake.length) {
+            const open = atStake.filter((habitGoalId) => !completed.has(`${row.userId}:${habitGoalId}`));
+            const covered = await loadHabitsCoveredOn(row.userId, open, checkinDate);
+            if (covered.size >= open.length) {
+                return {
+                    shouldSend: false,
+                    reason: `streak-not-at-stake (${covered.size} covered by a pact on ${checkinDate})`,
+                };
+            }
         }
 
         return SEND;

@@ -488,6 +488,24 @@ export default class UsersStore {
     }
 
     /**
+     * Of these zone names, the ones this database lists. The hourly morning pass finds its users by
+     * joining `pg_timezone_names`, so a zone Intl accepts but Postgres doesn't is one it never reaches.
+     */
+    getListedTimeZones(names: string[]): Promise<Set<string>> {
+        if (!names.length) {
+            return Promise.resolve(new Set());
+        }
+
+        const queryString = knexBuilder
+            .select('name')
+            .from('pg_timezone_names')
+            .whereIn('name', names)
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => new Set(response.rows.map((row: { name: string }) => row.name)));
+    }
+
+    /**
      * Saves a zone only for an account that has none (#3291). Push registration is the only
      * other writer, so about half of users — those with no push token — would otherwise fall
      * back to America/Chicago for the weekly recap, digest scheduling and league close. The

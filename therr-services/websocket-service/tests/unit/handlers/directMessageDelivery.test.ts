@@ -85,6 +85,18 @@ describe('sendDirectMessage delivery', () => {
         expect(notifications()).to.have.lengthOf(0);
     });
 
+    it('delivers live, and still notifies, when the session only moved there because the phone app closed', async () => {
+        sinon.stub(redisHelper, 'getUserById').resolves({ socketId: 'browser-socket', user: { isHandedOver: true } });
+        const recipient = remote('habits');
+
+        await send(buildSocket({ 'browser-socket': recipient }), 'closed-phone-socket');
+
+        expect(recipient.emit.calledOnce).to.be.eq(true);
+        expect(storedMessage().isUnread).to.be.eq(true);
+        expect(notifications()).to.have.lengthOf(1);
+        expect(notifications()[0].shouldSendPushNotification).to.be.eq(true);
+    });
+
     it('falls back to the sender\'s socket id when the session expired but that socket is still open', async () => {
         sinon.stub(redisHelper, 'getUserById').resolves(null);
         const recipient = remote('habits');
