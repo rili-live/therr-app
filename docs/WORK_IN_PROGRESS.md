@@ -3734,9 +3734,10 @@ The rules are in `utilities/pledgeVerdict.ts` and pinned by `tests/unit/pledgeVe
 
 - A week is judged only if the pledge, the pact and the cadence were all in force from its
   Monday.
-- Pact-carried days count as done, as they do for the streak.
+- Days won by any of the member's active pacts on the habit count as done, as they do for the streak.
 - A week that a freeze saved, or will save at the next check-in, is `covered` and never
-  notifies.
+  notifies. A Plus member's weekly freeze counts if it is due by the end of that Monday
+  and saves the whole gap (#3844).
 - A paused day is not required (added 2026-12-23), so a pause never becomes a miss. A weekly quota or
   amount in a week holding a paused day can be kept but not missed, as for the streak.
 

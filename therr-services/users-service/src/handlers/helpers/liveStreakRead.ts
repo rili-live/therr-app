@@ -110,9 +110,9 @@ export const createPlusLookup = (): IsPlus => {
     };
 };
 
-/** The freeze pool once a Plus member's due weekly freeze is in it, or null when none is due. */
-const loadRefilledPool = async (streak: IStreakLike, isPlus: IsPlus) => {
-    const refill = planShieldRefill(streak, Date.now());
+/** The freeze pool once a Plus member's weekly freeze due by `at` is in it, or null when none is due. */
+const loadRefilledPool = async (streak: IStreakLike, isPlus: IsPlus, at: number = Date.now()) => {
+    const refill = planShieldRefill(streak, at);
     if (!refill || !(await isPlus(streak.userId))) {
         return null;
     }
@@ -122,13 +122,17 @@ const loadRefilledPool = async (streak: IStreakLike, isPlus: IsPlus) => {
     };
 };
 
-/** One streak as it stands today, reading only what its state calls for. Never rejects. */
-const judgeStreak = async (
+/**
+ * One streak as it stands today, reading only what its state calls for. Never rejects. `refillAt` is the
+ * time a Plus member's weekly freeze must be due by.
+ */
+export const judgeStreak = async (
     streak: IStreakLike,
     cadence: Cadence,
     effectiveFrom: string | null | undefined,
     today: string,
     isPlus: IsPlus,
+    refillAt: number = Date.now(),
 ): Promise<IJudgedStreak> => {
     let live: ILiveStreak | undefined;
     let coveredDates: Set<string> | undefined;
@@ -194,7 +198,7 @@ const judgeStreak = async (
         // The check-in applies a Plus member's weekly freeze before it judges the gap, so one that is
         // due decides whether the streak is lost, and whether missing today would lose it (#3807).
         if (live.missedPeriods > 0 || live.risk !== 'safe') {
-            const pool = await loadRefilledPool(streak, isPlus);
+            const pool = await loadRefilledPool(streak, isPlus, refillAt);
             if (pool) {
                 live = computeLiveStreak({ ...judged, ...pool, coveredDates });
             }
