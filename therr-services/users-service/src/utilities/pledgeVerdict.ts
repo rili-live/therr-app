@@ -93,7 +93,7 @@ export interface IPledgeWeekInput {
     pactStartDate: string | null;
     /** Local dates in the week with a completed check-in on this habit. */
     completedDates: Set<string>;
-    /** Local dates in the week carried by the pledged pact or another active pact of the member's on this habit (pact_streak_days). */
+    /** Local dates in the week carried by a pact of the member's on this habit (`loadDaysWonAsMember`). */
     coveredDates: Set<string>;
     /** Local dates in the week the member had this habit paused (habit_pauses). */
     excusedDates?: Set<string>;

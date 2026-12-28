@@ -223,8 +223,9 @@ describe('runPledgeVerdictPass', () => {
         sinon.stub(Store.users, 'getHabitReminderPreferences')
             .resolves({ [MEMBER]: { id: MEMBER, settingsTimezone: 'America/Chicago', ...preferences } } as any);
         sinon.stub(Store.habitCheckins, 'getByUserAndDateRange').resolves(checkins);
-        sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal')
-            .resolves(Object.keys(wonDaysByPact).map((id) => ({ id, status: 'active', endDate: null })) as any);
+        // Running and ended pacts alike (#3832); the store's own test covers which ones.
+        sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal')
+            .resolves(Object.keys(wonDaysByPact).map((id) => ({ id, joinedAt: null })));
         sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').callsFake(async (pactIds, from, to) => new Set<string>(
             pactIds.flatMap((id) => wonDaysByPact[id] || []).filter((day) => day >= from && day <= to),
         ));
@@ -418,7 +419,6 @@ describe('runPledgeVerdictPass', () => {
     it('counts the pledged pact\'s own days once its end date has passed', async () => {
         const checkins = [1, 2, 3, 4, 5, 6].map(checkin);
         stub({ checkins, wonDaysByPact: { [PACT_ID]: ['2026-09-27'] } });
-        (Store.pacts.getActiveByUserAndHabitGoal as sinon.SinonStub).resolves([]);
 
         const counters = await runPledgeVerdictPass(sinon.stub().resolves('queued'), MONDAY);
 

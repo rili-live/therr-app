@@ -34,6 +34,7 @@ import { planShieldRefill } from '../../utilities/streakShield';
 import { getRecapWeekStart, isRecapDay } from '../../utilities/weeklyRecap';
 import { loadExcusedDatesForHabit } from './habitPause';
 import { createPlusLookup, judgeStreak } from './liveStreakRead';
+import { loadDaysWonAsMember } from './pactCover';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
 /**
@@ -95,16 +96,6 @@ const VERDICT_COUNTER: Record<
 };
 
 /**
- * Days won by the pledged pact, even once its end date has passed, and by the member's other pacts on
- * this habit that are still active (#3844). A failed read throws, and then nothing is recorded or sent.
- */
-const loadCoveredDates = async (member: IPledgedPactMemberRow, weekStart: string, weekEnd: string): Promise<Set<string>> => {
-    const activePacts: any[] = (await Store.pacts.getActiveByUserAndHabitGoal(member.userId, member.habitGoalId)) || [];
-    const pactIds = Array.from(new Set([member.pactId, ...activePacts.map((pact) => pact.id)]));
-    return Store.pactStreakDays.getCreditedDatesForPacts(pactIds, weekStart, weekEnd);
-};
-
-/**
  * A second look at a missed week, with a Plus member's weekly freeze in the pool. The next check-in
  * applies that freeze before it judges the gap, so a week it can save is not a miss (#3844). It counts
  * when it falls due by the end of today: a check-in this evening still saves the streak.
@@ -162,7 +153,9 @@ const judgeMember = async (
 
     const [checkins, coveredDates, streak, excusedDates] = await Promise.all([
         Store.habitCheckins.getByUserAndDateRange(member.userId, weekStart, weekEnd, member.habitGoalId),
-        loadCoveredDates(member, weekStart, weekEnd),
+        // The same days that protect the streak (#3844), from pacts that have ended too (#3832). A failed
+        // read throws, and then nothing is recorded or sent.
+        loadDaysWonAsMember(member.userId, member.habitGoalId, weekStart, weekEnd),
         Store.streaks.getByUserAndHabit(member.userId, member.habitGoalId),
         // Not caught here: reading "no pauses" on a failure would call a paused week a miss. The
         // throw is counted in `pledgeErrors` and nothing is recorded or sent.
