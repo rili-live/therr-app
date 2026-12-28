@@ -305,7 +305,7 @@ export interface IDailyStreakDayResult {
 export interface IDailyStreakWalkEvents {
     /** Milestones reached for the first time ever (streak length exceeded the previous longest). */
     milestonesReached: number[];
-    /** A Monday–Sunday week closed with all seven days upheld. */
+    /** Perfect Monday–Sunday weeks that closed (`isWeekPerfectThrough`). */
     perfectWeeksClosed: number;
     /** A week closed during this walk with `consecutivePerfectWeeks` at CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT or more. */
     reachedConsecutivePerfectWeeks: boolean;
