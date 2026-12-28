@@ -222,4 +222,11 @@ describe('Integration Tests - retention ladder reads (#3205)', () => {
             expect(rows).to.deep.equal([]);
         });
     });
+
+    // The daily digest leaves a user to the hourly morning pass only when Postgres lists their zone (#3833).
+    it('lists only the time zones Postgres knows', async () => {
+        if (skipTests) return;
+        const listed = await Store.users.getListedTimeZones(['Australia/Sydney', 'Asia/Jakarta', 'Not/AZone']);
+        expect([...listed].sort()).to.deep.equal(['Asia/Jakarta', 'Australia/Sydney']);
+    });
 });

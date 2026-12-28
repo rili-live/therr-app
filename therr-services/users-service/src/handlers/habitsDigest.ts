@@ -31,7 +31,7 @@ import {
     createCheckinNudgeAccumulator,
     lastChanceNudgeDedupeKey,
 } from '../utilities/checkinNudgeRollup';
-import { resolveReminderSchedule } from '../utilities/localReminderSchedule';
+import { IReminderSchedule, resolveReminderSchedule } from '../utilities/localReminderSchedule';
 import {
     countLearnedReminderTimeUse,
     emptyLearnedReminderTimeCounters,
@@ -39,7 +39,7 @@ import {
     loadLearnedReminderTimes,
     withLearnedReminderTimes,
 } from './helpers/learnedReminderTimes';
-import { isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
+import { findUsersLeftToHourlyPass, isHourlyMorningPassEnabled } from './helpers/hourlyMorningPass';
 import { createPlusLookup, liveStreakCountForNudge, loadNudgeStreak } from './helpers/liveStreakRead';
 import { createNameResolvers } from '../utilities/notificationNames';
 import { PACT_EARLY_RENEWAL_DAYS } from '../utilities/pactHelpers';
@@ -102,6 +102,7 @@ import {
     decideNudgeRetention,
     emptyRetentionCounters,
     IRetentionCounters,
+    isNewUserMessageCandidate,
     isUserBackedOff,
     loadRetentionContext,
     loadUsersWithDevice,
@@ -236,6 +237,9 @@ interface IDigestCounters {
     // gone — `streakAtRiskSent + dailyRemindersSent` now counts *users*
     // notified, and this counts the extra pushes they are no longer getting.
     checkinNudgesRolledUp: number;
+    // Users whose nudge would only arrive the day after the one this run judged, left to the hourly
+    // morning pass (#3833, additive).
+    nudgesLeftToHourlyPass: number;
     // Single-habit nudges for a streak with no freezes left that offered "Pause" (additive).
     pauseOffered: number;
 
@@ -466,6 +470,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         comebackSent: 0,
         nudgesTapered: 0,
         checkinNudgesRolledUp: 0,
+        nudgesLeftToHourlyPass: 0,
         pauseOffered: 0,
         lastChanceSent: 0,
         lastChanceNotScheduled: 0,
@@ -486,8 +491,9 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
     //
     // A habit day is now the user's own calendar day (`resolveCheckinHabitDate`), so this only
     // lines up for users whose local date matches UTC's at the moment the digest fires —
-    // 09:00 America/Chicago, i.e. 14:00–15:00 UTC, which covers everyone except UTC+11 and
-    // east. For those zones the digest reasons about their yesterday. That predates this
+    // 09:00 America/Chicago, i.e. 14:00–15:00 UTC, which covers everyone except UTC+9 or 10
+    // and east. For those zones the digest reasons about their yesterday, and their check-in nudge is
+    // left to the hourly morning pass (`findUsersLeftToHourlyPass`, #3833). The gap predates this
     // module and is not made worse by the local habit day: what the local day *fixes* here is
     // the opposite error, where a check-in logged at 20:00 in Chicago was stamped with
     // tomorrow's UTC date and made the next morning's reminder think the user had already
@@ -1689,10 +1695,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // and the worker resolves the token at send time.
         const variantCandidates = nudgeRows
             .map((row) => row.userId)
-            .filter((userId) => {
-                const classification = retention.classifications.get(userId);
-                return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
-            });
+            .filter((userId) => isNewUserMessageCandidate(retention, userId));
         const variantCandidateSet = new Set(variantCandidates);
         const usersWithDevice = retention.messagesEnabled
             ? await loadUsersWithDevice(brand, variantCandidates)
@@ -1719,6 +1722,37 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // still gets this run's. Off, the keys are the run's UTC date, exactly as before.
         const keyNudgesByLocalDate = isHourlyMorningPassEnabled();
 
+        // Where, in real time, each user's morning and evening slots fall.
+        //
+        // Seeded with the user id so each slot drifts around its target by a
+        // different, reproducible amount each day — a reminder at the same
+        // minute every morning is the one people learn to swipe away unread.
+        // The dedupe keys below carry the date, not the time, so the drift
+        // can never turn into a second row.
+        const schedules = new Map(nudgeRows.map((row) => [row.userId, resolveReminderSchedule(
+            withLearnedReminderTimes(reminderPreferences[row.userId] || {}, learnedTimes[row.userId]),
+            decidedAt,
+            { jitterSeed: row.userId },
+        )]));
+
+        // Nudges that would arrive on a later day than this run judged go to the hourly pass (#3833).
+        // Kept here: a user this run already backed off; one with no device, whose day-two message is
+        // an email sent now; and a pact habit the user doesn't track, which that pass never reads.
+        const trackedHabits = new Set(remindableHabits.map((habit) => pairKey(habit.userId, habit.habitGoalId)));
+        const leftToHourlyPass = await findUsersLeftToHourlyPass(
+            nudgeRows
+                .filter((row) => !isUserBackedOff(retention, row.userId)
+                    && !(variantCandidateSet.has(row.userId) && usersWithDevice && !usersWithDevice.has(row.userId))
+                    && row.payload.habitGoalIds.every((habitGoalId) => trackedHabits.has(pairKey(row.userId, habitGoalId))))
+                .map((row) => ({
+                    userId: row.userId,
+                    timeZone: reminderPreferences[row.userId]?.settingsTimezone,
+                    arrivalDate: (schedules.get(row.userId) as IReminderSchedule).morningLocalDate,
+                })),
+            today,
+            decidedAt,
+        );
+
         // eslint-disable-next-line no-restricted-syntax
         for (const row of nudgeRows) {
             const preferences = reminderPreferences[row.userId] || {};
@@ -1734,15 +1768,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 continue;
             }
 
-            // Where, in real time, this user's morning and evening slots fall.
-            // Everything about local delivery is decided here; the rest of this
-            // loop only queues what it returns.
-            //
-            // Seeded with the user id so each slot drifts around its target by a
-            // different, reproducible amount each day — a reminder at the same
-            // minute every morning is the one people learn to swipe away unread.
-            // The dedupe keys below carry the date, not the time, so the drift
-            // can never turn into a second row.
+            if (leftToHourlyPass.has(row.userId)) {
+                counters.nudgesLeftToHourlyPass += 1;
+                // eslint-disable-next-line no-continue
+                continue;
+            }
+
             // Lapsed users stop here — both slots — and get the comeback ladder below instead.
             // A first check-in or a day-two user gets the day's nudge rewritten as that message
             // (or sent as an email, when there is no device to push to).
@@ -1769,11 +1800,12 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
             }
             const variant = retentionDecision.action === 'push' ? retentionDecision.variant : undefined;
 
-            const schedule = resolveReminderSchedule(
-                withLearnedReminderTimes(preferences, learnedTimes[row.userId]),
-                decidedAt,
-                { jitterSeed: row.userId },
-            );
+            const schedule = schedules.get(row.userId) as IReminderSchedule;
+            // Kept, but it still arrives a day after the one it was judged on: the day in between may
+            // claim a freeze, so the copy names none (#3833).
+            if (schedule.morningLocalDate > today) {
+                delete row.payload.freezesRemaining;
+            }
             countLearnedReminderTimeUse(schedule, learnedTimes[row.userId], counters.learnedReminderTime);
             if (schedule.usedFallbackTimeZone) {
                 counters.usersWithoutTimezone += 1;
