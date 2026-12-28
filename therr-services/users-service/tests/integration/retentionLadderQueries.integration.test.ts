@@ -223,6 +223,27 @@ describe('Integration Tests - retention ladder reads (#3205)', () => {
         });
     });
 
+    it('leaves deactivated accounts out of the reminders, and keeps those where the column is null (#3845)', async () => {
+        if (skipTests) return;
+        const setDeactivated = async (value: boolean | null) => {
+            const userId = await mkUser();
+            await mkUserHabit(userId, await mkGoal(userId));
+            await conn().write.query('UPDATE main."users" SET "settingsIsAccountSoftDeleted" = $2 WHERE id = $1', [userId, value]);
+            return userId;
+        };
+        const gone = await setDeactivated(true);
+        const active = await setDeactivated(false);
+        const unset = await setDeactivated(null);
+        const ids = [gone, active, unset];
+
+        const reminded = (await Store.userHabits.getActiveForReminders(WEDNESDAY, MONDAY, 1000))
+            .map((row) => row.userId)
+            .filter((userId) => ids.includes(userId));
+
+        expect(reminded.sort()).to.deep.equal([active, unset].sort());
+        expect([...await Store.users.getDeactivatedIds(ids)]).to.deep.equal([gone]);
+    });
+
     // The daily digest leaves a user to the hourly morning pass only when Postgres lists their zone (#3833).
     it('lists only the time zones Postgres knows', async () => {
         if (skipTests) return;

@@ -101,6 +101,7 @@ const stubDigest = (preferences: Record<string, any> = {}, habits = [habitRow()]
     sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
     sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
     sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(null as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
 
     sinon.stub(Store.users, 'getHabitReminderPreferences')
@@ -384,6 +385,7 @@ describe('Habits digest — local scheduling and the last-chance nudge', () => {
             sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
             sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
             sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(null as any);
+            sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
             sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([habitRow()] as any);
             sinon.stub(Store.users, 'getHabitReminderPreferences').rejects(new Error('read pool exhausted'));
 

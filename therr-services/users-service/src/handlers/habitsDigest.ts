@@ -908,7 +908,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         // every (user, habit) pair in the run. Doing it lazily would make the
         // engine O(members · pacts) queries and undo the flat read-pool profile
         // this job's sequential structure exists to protect.
-        const pactRecords: { pact: any; members: any[] }[] = [];
+        const loadedPactRecords: { pact: any; members: any[] }[] = [];
         // eslint-disable-next-line no-restricted-syntax
         for (const pact of activePacts) {
             counters.pactsEvaluated += 1;
@@ -917,7 +917,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 const members = (await Store.pactMembers.getByPactId(pact.id))
                     .filter((m: any) => m.status === 'active');
                 if (members.length) {
-                    pactRecords.push({ pact, members });
+                    loadedPactRecords.push({ pact, members });
                 }
             } catch (err: any) {
                 counters.errors += 1;
@@ -929,6 +929,28 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 });
             }
         }
+
+        // A member who deactivated their account is out of everything below (#3845): no nudge, no
+        // "Day 2" or comeback e-mail, and no telling the others that they missed a day. The queue
+        // worker also stops their pushes, but the e-mails go out from here and never reach it.
+        // A failed read evaluates everyone, as every run before this one did.
+        const deactivatedMemberIds = await Store.users.getDeactivatedIds(
+            [...new Set(loadedPactRecords.flatMap(({ members }) => members.map((member: any) => member.userId)))],
+        ).catch((err: any) => {
+            counters.errors += 1;
+            logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: [err?.message, 'Habits digest: failed to read deactivated pact members'],
+            });
+            return new Set<string>();
+        });
+        const pactRecords = loadedPactRecords
+            .map(({ pact, members }) => ({
+                pact,
+                members: members.filter((member: any) => !deactivatedMemberIds.has(member.userId)),
+            }))
+            .filter(({ members }) => members.length);
 
         // Every habit anyone is actively tracking — the spine of the reminder
         // pass below, and the reason a solo habit is now reachable at all.
