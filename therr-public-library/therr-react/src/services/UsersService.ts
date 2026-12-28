@@ -177,6 +177,18 @@ class UsersService {
         },
     });
 
+    unblock = (userId: string) => axios({
+        method: 'put',
+        url: `/users-service/users/${userId}/unblock`,
+        data: {},
+    });
+
+    /** The people the signed-in user has blocked. Answers `{ users, blockedUsers }`: `users` latest first. */
+    getBlockedUsers = () => axios({
+        method: 'get',
+        url: '/users-service/users/blocked',
+    });
+
     changePassword = (data: IChangePasswordArgs) => axios({
         method: 'put',
         url: '/users-service/users/change-password',
