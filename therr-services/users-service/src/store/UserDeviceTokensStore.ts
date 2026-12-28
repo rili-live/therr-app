@@ -120,6 +120,17 @@ export default class UserDeviceTokensStore extends BrandScopedStore {
         return this.db.read.query(queryString).then((response) => response.rows as IUserDeviceTokenRow[]);
     }
 
+    // Removes every device of this user, in every brand: the account's credentials were reset, so none of
+    // the devices registered so far is known to be its owner's. A device registers again after sign-in.
+    deleteAllForUserAcrossBrands(userId: string) {
+        const queryString = knexBuilder
+            .from(USER_DEVICE_TOKENS_TABLE_NAME)
+            .where('userId', '=', userId)
+            .delete()
+            .toString();
+        return this.db.write.query(queryString).then((response) => response.rowCount ?? 0);
+    }
+
     // Removes any (any-brand) token row matching this exact token string. Used during invalid-token
     // cleanup when FCM tells us a token has been invalidated. The token value is globally unique to
     // a device install regardless of brand, so we wipe all matching rows defensively. Brand is not
