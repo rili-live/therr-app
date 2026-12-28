@@ -24,7 +24,8 @@ import { loadExcusedDatesForHabit } from './habitPause';
  * Applies `computeLiveStreak` to stored streak rows for the read endpoints and the digest (#3285).
  *
  * Reads only what a lapsed streak needs: the goals' cadence in one query, and — only for a streak
- * that has a gap to judge — that habit's pauses, the days its pacts covered and, for a weekly quota,
+ * that has a gap to judge — that habit's pauses, the days its pacts covered or a freeze of its own
+ * already paid for and, for a weekly quota,
  * the last completion's week and the day the habit was started. A weekly quota has a gap to judge as
  * soon as the week of its last check-in has closed. An ordinary streak checked in yesterday or today
  * costs one goals read for the batch, when nothing is at stake today. A streak that today's check-in
@@ -199,8 +200,9 @@ const judgeStreak = async (
         if (hasGapToJudge && streak.lastCompletedDate) {
             const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
             const from = isQuota ? getWeekStart(lastCompleted) : lastCompleted;
-            const [excusedDates, coveredDates, weekRows, startedOn] = await Promise.all([
+            const [excusedDates, frozenDates, coveredDates, weekRows, startedOn] = await Promise.all([
                 loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, from, today),
+                Store.dailyStreakDays.getDatesFrozenByHabit(streak.userId, streak.habitGoalId, from, today),
                 loadCoveredDates(streak.userId, streak.habitGoalId, cadence, from, today),
                 isQuota
                     ? Store.habitCheckins.getByUserAndDateRange(streak.userId, from, lastCompleted, streak.habitGoalId)
@@ -215,23 +217,29 @@ const judgeStreak = async (
                 ...base,
                 effectiveFrom: getStreakJudgedFrom(cadence, effectiveFrom, getRunStartedOn(startedOn, streakStartedOn)),
                 excusedDates,
+                frozenDates,
                 completedDates: weekRows ? toCompletedDates(weekRows) : undefined,
             };
             live = computeWithCover(judged, covered);
         } else if (live.risk !== 'safe' && streak.lastCompletedDate) {
             // Nothing missed yet, but today is needed. A day the pact won, today included, is not held
-            // against the streak (#3815), and a paused day means its week won't be judged (#3799).
+            // against the streak (#3815), and a paused day, or one a freeze paid for (#3842), means its
+            // week won't be judged (#3799).
             // Only the warning can change here, never the count, and a failed read keeps the warning.
             const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
-            const [pausedDays, coveredDates] = await Promise.all([
+            const [pausedDays, frozenDays, coveredDates] = await Promise.all([
                 isQuota
                     ? loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, getWeekStart(today), today)
+                        .catch(() => new Set<string>())
+                    : Promise.resolve(new Set<string>()),
+                isQuota
+                    ? Store.dailyStreakDays.getDatesFrozenByHabit(streak.userId, streak.habitGoalId, getWeekStart(today), today)
                         .catch(() => new Set<string>())
                     : Promise.resolve(new Set<string>()),
                 loadCoveredDates(streak.userId, streak.habitGoalId, cadence, lastCompleted, today).catch(() => undefined),
             ]);
             covered = coveredDates;
-            live = pausedDays.size ? { ...live, risk: 'safe' } : computeWithCover(judged, covered);
+            live = pausedDays.size || frozenDays.size ? { ...live, risk: 'safe' } : computeWithCover(judged, covered);
         }
 
         // The check-in applies a Plus member's weekly freeze before it judges the gap, so one that is
@@ -366,6 +374,9 @@ interface INudgeStreakArgs {
  * Can this week go without a check-in today, thanks to the days its pacts won? For a weekly quota.
  * `isRequiredOn` and `isCheckinPressing` decide, as for the user's own check-ins, with the covered
  * days added to the tally the way the check-in adds them.
+ *
+ * A freeze that already paid for a day of this week has paid for the week (#3842). Today is still
+ * asked for then, because the daily streak needs it.
  */
 const loadQuotaCover = async (
     { userId, habitGoalId }: IStreakLike,
@@ -374,6 +385,11 @@ const loadQuotaCover = async (
     countsToday: () => Promise<boolean>,
 ): Promise<{ isSafe: boolean; isRequired: boolean } | null> => {
     const weekStart = getWeekStart(today);
+    const frozenDates = await Store.dailyStreakDays.getDatesFrozenByHabit(userId, habitGoalId, weekStart, today)
+        .catch(() => new Set<string>());
+    if (frozenDates.size) {
+        return { isSafe: true, isRequired: true };
+    }
     const { later: coveredDates } = await loadCoveredDates(userId, habitGoalId, cadence, weekStart, today);
     if (!coveredDates.size) {
         return null;

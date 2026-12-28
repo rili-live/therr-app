@@ -140,6 +140,25 @@ describe('judgePledgeWeek — cadence', () => {
 });
 
 describe('judgePledgeWeek — streak freezes are never a miss', () => {
+    // The daily streak takes the freeze before this verdict is read, so none is held any more (#3842).
+    it('covers the days the daily streak already spent a freeze of this habit on, and no others', () => {
+        const spent = { currentStreak: 20, gracePeriodDays: 1, graceDaysUsed: 1 };
+        const daily = base({ completedDates: dates(1, 2, 3, 4, 5, 6), streak: spent });
+        expect(judgePledgeWeek({ ...daily, frozenDates: dates(7) })).to.equal('covered');
+        expect(judgePledgeWeek(daily)).to.equal('missed');
+        expect(judgePledgeWeek({ ...daily, completedDates: dates(1, 2, 3, 4, 5), frozenDates: dates(6) })).to.equal('missed');
+
+        const threePerWeek = { frequencyType: 'weekly', frequencyCount: 3 };
+        const quota = base({
+            cadence: getCadence(threePerWeek),
+            goal: { ...threePerWeek, isMeasured: false, targetAmount: null },
+            completedDates: dates(1, 2),
+            streak: spent,
+        });
+        expect(judgePledgeWeek({ ...quota, frozenDates: dates(7) })).to.equal('covered');
+        expect(judgePledgeWeek(quota)).to.equal('missed');
+    });
+
     it('covers a trailing miss the held freezes will absorb at the next check-in', () => {
         // Checked in Mon–Sat, missed Sunday, holds one freeze.
         const verdict = judgePledgeWeek(base({ completedDates: dates(1, 2, 3, 4, 5, 6) }));

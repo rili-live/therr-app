@@ -587,6 +587,24 @@ export const countMissedPeriods = (cadence: Cadence, args: ICountMissedArgs): nu
 };
 
 /**
+ * The excused days for `countMissedPeriods`, plus the days a freeze from this habit already paid for
+ * (`DailyStreakDaysStore.getDatesFrozenByHabit`). One freeze covers one missed period, so such a day
+ * is no miss, and for a weekly quota neither is its week (#3842).
+ *
+ * `coveredDates` are the days the user's pacts won. Those are subtracted from a day-unit cadence's
+ * misses separately, so one that is also frozen is left out here, or it would count twice.
+ */
+export const addFrozenDates = (
+    cadence: Cadence,
+    excusedDates: Set<string> | undefined,
+    frozenDates: Set<string>,
+    coveredDates?: Set<string>,
+): Set<string> => new Set([
+    ...(excusedDates || []),
+    ...[...frozenDates].filter((day) => cadence.kind === 'weeklyQuota' || !coveredDates?.has(day)),
+]);
+
+/**
  * How many check-ins the cadence called for across an inclusive date range — the denominator of
  * a completion rate, and of the phase engine's consistency percentage.
  *

@@ -95,6 +95,8 @@ export interface IPledgeWeekInput {
     coveredDates: Set<string>;
     /** Local dates in the week the member had this habit paused (habit_pauses). */
     excusedDates?: Set<string>;
+    /** Local dates in the week the daily streak covered with one of this habit's freezes (#3842). */
+    frozenDates?: Set<string>;
     /** Sum of the week's recorded amounts on this habit. */
     weekAmount: number;
     /** The member's streak on this habit, or null when none exists. */
@@ -206,7 +208,11 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
     };
 
     if (cadence.kind === 'weeklyQuota') {
-        // One missed period, judged at the next check-in — trailing by definition.
+        // One missed period, judged at the next check-in — trailing by definition. A freeze spent on
+        // one of its days has paid for it.
+        if (getWeekDates(weekStart).some((date) => input.frozenDates?.has(date))) {
+            return 'covered';
+        }
         return trailingCoverable(1) ? 'covered' : 'missed';
     }
 
@@ -215,7 +221,9 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
         .sort()
         .pop();
     const settled = lastCompleted ? unmet.filter((date) => date < lastCompleted) : [];
-    const trailing = lastCompleted ? unmet.filter((date) => date > lastCompleted) : unmet;
+    // A frozen day is paid for: `freezesHeld` is what was left after it.
+    const trailing = (lastCompleted ? unmet.filter((date) => date > lastCompleted) : unmet)
+        .filter((date) => !input.frozenDates?.has(date));
 
     if (settled.length) {
         const freezeRecorded = eventsInWeek.some((event) => event.eventType === 'grace_used'
