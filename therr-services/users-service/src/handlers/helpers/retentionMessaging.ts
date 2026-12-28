@@ -225,8 +225,8 @@ export const isUserBackedOff = (context: IRetentionContext, userId: string): boo
 };
 
 /**
- * True when the daily run may rewrite this user's nudge as the first-checkin or day-two message. The
- * hourly morning pass leaves these users to it.
+ * True when this user's nudge may be rewritten as the first-checkin or day-two message. The daily run
+ * does it, except for users with a device it would reach a day late: the hourly morning pass has those (#3835).
  */
 export const isNewUserMessageCandidate = (context: IRetentionContext, userId: string): boolean => {
     const classification = context.classifications.get(userId);
@@ -273,6 +273,9 @@ export interface IEmailContext {
  * turn it into the once-ever first-checkin / day-two message — by push when the user has a device,
  * by email otherwise. A variant is claimed before it is returned, so a re-run sends the plain
  * nudge, never a second "Day 2".
+ *
+ * `arrivalDate` is the user's own date when the push would reach them. A "Day 2, yesterday you
+ * started" that would arrive after day two stays a plain nudge and claims nothing (#3835).
  */
 export const decideNudgeRetention = async (
     row: ICheckinNudgeRow,
@@ -281,6 +284,7 @@ export const decideNudgeRetention = async (
     partnerName: string | undefined,
     emailContext: IEmailContext,
     counters: IRetentionCounters,
+    arrivalDate: string,
 ): Promise<NudgeRetentionDecision> => {
     if (isUserBackedOff(context, row.userId)) {
         counters.nudgesBackedOff += 1; // eslint-disable-line no-param-reassign
@@ -314,6 +318,9 @@ export const decideNudgeRetention = async (
     // A null device set means the token read failed: assume push, which is what the worker would
     // have attempted anyway.
     const hasDevice = usersWithDevice === null || usersWithDevice.has(row.userId);
+    if (hasDevice && variant === 'day-two' && arrivalDate > context.today) {
+        return { action: 'normal' };
+    }
     const emailable = canEmail(profile);
     if (!hasDevice && !emailable) {
         bucket.noChannel += 1;
