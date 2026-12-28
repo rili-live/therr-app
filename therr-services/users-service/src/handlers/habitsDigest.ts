@@ -1736,8 +1736,8 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
         )]));
 
         // Nudges that would arrive on a later day than this run judged go to the hourly pass (#3833).
-        // Kept here: a user this run already backed off; one with no device, whose day-two message is
-        // an email sent now; and a pact habit the user doesn't track, which that pass never reads.
+        // Kept here: a user this run already backed off; one with no device, whose first-checkin or
+        // day-two message is an email sent now; and a pact habit the user doesn't track, which that pass never reads.
         const trackedHabits = new Set(remindableHabits.map((habit) => pairKey(habit.userId, habit.habitGoalId)));
         const leftToHourlyPass = await findUsersLeftToHourlyPass(
             nudgeRows
@@ -1793,6 +1793,7 @@ const runDailyHabitsDigest: RequestHandler = async (req: any, res: any) => {
                 partnerName,
                 { brandVariation: brand, whiteLabelOrigin },
                 counters.retention,
+                (schedules.get(row.userId) as IReminderSchedule).morningLocalDate,
             );
             if (retentionDecision.action === 'backed-off' || retentionDecision.action === 'emailed') {
                 // eslint-disable-next-line no-continue
