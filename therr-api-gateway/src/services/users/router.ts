@@ -540,6 +540,12 @@ usersServiceRouter.get('/users/me', handleServiceRequest({
     method: 'get',
 }));
 
+// The people the caller has blocked. Before '/users/:id', which would refuse "blocked" as an id.
+usersServiceRouter.get('/users/blocked', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'get',
+}));
+
 // Push-delivery diagnostics. Declared before '/users/:id' so the more specific
 // path is matched first, and gated to SUPER_ADMIN — it reports another user's
 // device-registration state. See docs/PUSH_NOTIFICATIONS_DEBUGGING.md.
@@ -586,6 +592,11 @@ usersServiceRouter.get('/users/invites/:token', emailPrecheckLimiter, [param('to
 }));
 
 usersServiceRouter.put('/users/:id/block', blockUserValidation, validate, handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
+
+usersServiceRouter.put('/users/:id/unblock', blockUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
 }));

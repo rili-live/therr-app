@@ -1151,6 +1151,30 @@ export default class UsersStore {
         return this.addToUserIdList('blockedUsers', userId, blockedUserId);
     }
 
+    /**
+     * Takes one person off `userId`'s own block list. The list is empty afterwards if it held nothing
+     * else, or was never a list. Ids are stored in lower case.
+     */
+    removeBlockedUser(userId: string, blockedUserId: string): Promise<{ blockedUsers: string[] }[]> {
+        if (!userId || !blockedUserId) {
+            throw new Error('Unblocking requires both user ids');
+        }
+
+        const queryString = knexBuilder.update({
+            blockedUsers: knexBuilder.raw(
+                "CASE WHEN jsonb_typeof(??) = 'array' THEN ?? - ?::text ELSE '[]'::jsonb END",
+                ['blockedUsers', 'blockedUsers', blockedUserId],
+            ),
+            updatedAt: new Date().toISOString(),
+        })
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning(['blockedUsers'])
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
     /** Records on `reportedUserId`'s row that `reporterId` reported them. */
     addReporter(reportedUserId: string, reporterId: string): Promise<{ wasReportedBy: string[] }[]> {
         return this.addToUserIdList('wasReportedBy', reportedUserId, reporterId);
