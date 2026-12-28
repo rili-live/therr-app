@@ -330,6 +330,10 @@ const login: RequestHandler = (req: any, res: any) => {
         // We should verify the auth bearer token first
         // Consider making this an optionally authed endpoint in API gateway
         getUsersPromise = Store.users.getUserByConditions({ id: userId });
+    } else if (req.body.isSSO) {
+        // `validateCredentials` finds the account by the e-mail in the provider's verified token. The
+        // request body can name anyone.
+        getUsersPromise = Promise.resolve([]);
     } else {
         getUsersPromise = userNameEmailPhone
             ? Store.users
@@ -390,6 +394,7 @@ const login: RequestHandler = (req: any, res: any) => {
 
             return validateCredentials(req.headers, userSearchResults, {
                 locale,
+                isSignedIn: !!(userId && authHeader),
                 reqBody: {
                     isSSO: req.body.isSSO,
                     isDashboard: req.body.isDashboard,
@@ -409,7 +414,7 @@ const login: RequestHandler = (req: any, res: any) => {
                     // Only read when the SSO sign-in creates the account (#3384).
                     userAcquisition: req.body.userAcquisition,
                 },
-            }, res).then(async ([isValid, userDetails, oauthResponseData]) => {
+            }, res).then(async ([isValid, userDetails, oauthResponseData, matchedUsers]) => {
                 if (isValid) {
                     const subscribedUserDetails = paymentSessionId
                         ? await applyCheckoutSessionAccessLevels(paymentSessionId, userDetails)
@@ -417,7 +422,7 @@ const login: RequestHandler = (req: any, res: any) => {
 
                     return issueUserSession(req, res, {
                         userDetails: subscribedUserDetails,
-                        userSearchResults,
+                        userSearchResults: matchedUsers,
                         oauthResponseData,
                         brandVariation,
                         platform,
