@@ -422,9 +422,8 @@ describe('handlers/helpers/user', () => {
                     .to.be.equal(true);
                 expect(mockUserStoreConnection.write.query.args[0][0].includes(`","isActive":true}]', 'testuser@gmail.com', DEFAULT, true, DEFAULT, DEFAULT, DEFAULT, '`))
                     .to.be.equal(true);
-                expect(mockUserStoreConnection.write.query.args[0][0].includes(`', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, '{"email":{"code":"`))
-                    .to.be.equal(true);
-                expect(mockUserStoreConnection.write.query.args[0][0].includes(`"}}') returning *`))
+                // The provider vouched for the e-mail, so there is no code left to use.
+                expect(mockUserStoreConnection.write.query.args[0][0].includes(`', DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, DEFAULT, '{"email":{}}') returning *`))
                     .to.be.equal(true);
                 // Update User
                 expect(mockUserStoreConnection.write.query.args[1][0].includes(`update "main"."users" set "oneTimePassword" = '`))
