@@ -84,7 +84,7 @@ export interface IDispatchPactInvitationResult {
      * so callers that report an outcome to the user must read this (or `invitedVia`) rather than
      * treating every non-throwing call as a delivery. See `pactNudgeOutcome.classifyDispatchResult`.
      */
-    undeliverableReason?: 'partnerNotFound' | 'noContactMethod' | 'testAccount';
+    undeliverableReason?: 'partnerNotFound' | 'noContactMethod' | 'testAccount' | 'accountDeactivated';
 }
 
 /**
@@ -106,7 +106,10 @@ export const dispatchPactInvitation = async (
 ): Promise<IDispatchPactInvitationResult> => {
     const partnerRows = await Store.users.findUser(
         { id: args.partnerUserId },
-        ['id', 'email', 'phoneNumber', 'firstName', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale', 'brandVariations', 'accessLevels'],
+        [
+            'id', 'email', 'phoneNumber', 'firstName', 'isUnclaimed', 'settingsEmailInvites', 'settingsLocale', 'brandVariations', 'accessLevels',
+            'settingsIsAccountSoftDeleted',
+        ],
     );
     const partner: any = partnerRows?.[0];
     if (!partner) {
@@ -118,6 +121,12 @@ export const dispatchPactInvitation = async (
     // created, so the reviewer's flow completes; only the outreach is dropped.
     if (args.isActorTestAccount && !isTestAccount(partner.accessLevels)) {
         return { isOnBrand: false, undeliverableReason: 'testAccount' };
+    }
+
+    // Before the on-brand return, so a nudge is reported as not sent and its 7-day cooldown doesn't
+    // start. The invite itself stands: they find it in the app if they sign in again (#3850).
+    if (partner.settingsIsAccountSoftDeleted) {
+        return { isOnBrand: false, undeliverableReason: 'accountDeactivated' };
     }
 
     if (isOnHabits(partner.brandVariations)) {

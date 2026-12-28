@@ -458,17 +458,11 @@ const recomputeConsecutivePerfectWeeks = async (userId: string, beforeDate: stri
     rows.forEach((row) => statuses.set(row.localDate, row.status));
 
     let count = 0;
-    for (let weekEnd = lastClosedWeekEnd; daysBetween(rangeStart, weekEnd) >= 6; weekEnd = addDays(weekEnd, -7)) {
-        let isPerfect = true;
-        for (let i = 0; i < 7; i += 1) {
-            if (statuses.get(addDays(weekEnd, -i)) !== 'upheld') {
-                isPerfect = false;
-                break;
-            }
-        }
-        if (!isPerfect) {
-            break;
-        }
+    for (
+        let weekEnd = lastClosedWeekEnd;
+        daysBetween(rangeStart, weekEnd) >= 6 && isWeekPerfectThrough(weekEnd, statuses);
+        weekEnd = addDays(weekEnd, -7)
+    ) {
         count += 1;
     }
     return count;

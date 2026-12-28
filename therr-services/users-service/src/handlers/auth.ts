@@ -34,6 +34,13 @@ import {
 const isKnownBrand = (brand: any): boolean => typeof brand === 'string'
     && (Object.values(BrandVariations) as string[]).includes(brand);
 
+// As shown to the person signing in
+const SSO_PROVIDER_NAMES: { [ssoProvider: string]: string } = {
+    apple: 'Apple',
+    'facebook-instagram': 'Facebook',
+    google: 'Google',
+};
+
 // calling normalizeEmail on a userName will have no change
 const userNameOrEmailOrPhone = (user) => normalizeEmail(user.userName?.trim() || user.userEmail?.trim() || user.email?.trim()?.replace(/\s/g, '') || '')
     || normalizePhoneNumber(
@@ -426,6 +433,25 @@ const login: RequestHandler = (req: any, res: any) => {
                         oauthResponseData,
                         brandVariation,
                         platform,
+                    });
+                }
+
+                if (req.body.isSSO) {
+                    logSpan({
+                        level: 'warn',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['user auth failed: no verified e-mail from the SSO provider'],
+                        traceArgs: {
+                            'user.ssoProvider': req.body.ssoProvider,
+                        },
+                    });
+
+                    return handleHttpError({
+                        res,
+                        message: translate(locale, 'errorMessages.auth.ssoEmailMissing', {
+                            provider: SSO_PROVIDER_NAMES[req.body.ssoProvider],
+                        }),
+                        statusCode: 401,
                     });
                 }
 

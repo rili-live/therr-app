@@ -1213,6 +1213,37 @@ export default class UsersStore {
     }
 
     /**
+     * Leaves the proven owner of the account's e-mail as the only one who can get in, in one statement:
+     * a new password hash, no one-time password, phone number or push token, every session ended
+     * ("tokenVersion"), and the e-mail code marked as used, which records that the e-mail is proven.
+     *
+     * Returns the updated row, whose `tokenVersion` the caller mints the new session at.
+     */
+    resetUnprovenCredentials(userId: string, hashedPassword: string) {
+        if (!userId || !hashedPassword) {
+            throw new Error('resetUnprovenCredentials requires a userId and a password hash');
+        }
+
+        const queryString = knexBuilder.update({
+            password: hashedPassword,
+            oneTimePassword: null,
+            // Apple sign-ups all hold this placeholder instead of a number. Nobody can sign in with it.
+            phoneNumber: knexBuilder.raw('CASE WHEN "phoneNumber" = \'apple-sso\' THEN "phoneNumber" END'),
+            deviceMobileFirebaseToken: '',
+            accessLevels: knexBuilder.raw('"accessLevels" - ?::text', [AccessLevels.MOBILE_VERIFIED]),
+            verificationCodes: knexBuilder.raw('COALESCE("verificationCodes", \'{}\'::jsonb) || \'{"email": {}}\'::jsonb'),
+            updatedAt: new Date().toISOString(),
+        })
+            .increment('tokenVersion', 1)
+            .into(USERS_TABLE_NAME)
+            .where({ id: userId })
+            .returning('*')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows);
+    }
+
+    /**
      * "Log out everywhere": ends every session across every brand by bumping "tokenVersion", the
      * same mechanism a password change uses. Refresh refuses any token minted below the new value.
      *
