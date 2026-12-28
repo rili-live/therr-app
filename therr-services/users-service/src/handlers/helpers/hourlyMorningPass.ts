@@ -114,6 +114,9 @@ const DAILY_RUN_MARGIN_MINUTES = 15;
 
 const TICK_INTERVAL_MS = 60 * 60 * 1000;
 
+/** Whether a tick at `at` takes the second look, in the 05:00 hour, at a zone on `localToday`. Pure. */
+const isSecondLookTaken = (localToday: string, at: Date): boolean => localToday > at.toISOString().slice(0, 10);
+
 /** Same contract as the daily digest's DIGEST_MAX_HABITS, read once per candidate local date. */
 export const MORNING_PASS_MAX_HABITS = 2000;
 
@@ -331,7 +334,7 @@ export const runHourlyMorningPass = async ({
     }
 
     const windows = MORNING_PASS_READ_HOURS.flatMap((localHour) => getMorningPassLocalDates(now, localHour)
-        .filter((localToday) => localHour === MORNING_PASS_LOCAL_HOUR || localToday > now.toISOString().slice(0, 10))
+        .filter((localToday) => localHour === MORNING_PASS_LOCAL_HOUR || isSecondLookTaken(localToday, now))
         .map((localToday) => ({ localHour, localToday, isEmailOnly: false })));
     // Nothing but the "Day 2" e-mail comes from these, and only its own counter and errors move.
     windows.push(...DAY_TWO_EMAIL_LOCAL_HOURS.flatMap((localHour) => getDayTwoEmailDates(now, localHour)
@@ -406,7 +409,9 @@ export const runHourlyMorningPass = async ({
         const retentionCounters = emptyRetentionCounters();
         // eslint-disable-next-line no-await-in-loop
         const retention = await loadRetentionContext([...inWindow], localToday, retentionCounters);
-        const isReadAgain = localHour === MORNING_PASS_LOCAL_HOUR && localToday > now.toISOString().slice(0, 10);
+        // Asked of the next tick, not this one: at 04:35 in India it is still yesterday in UTC, at 05:35 it isn't.
+        const isReadAgain = localHour === MORNING_PASS_LOCAL_HOUR
+            && isSecondLookTaken(localToday, new Date(now.getTime() + TICK_INTERVAL_MS));
         if (retentionCounters.profileReadFailed) {
             allCounters.errors += 1;
             // Without the history a new user gets the plain nudge, and it takes the key their message needs.
@@ -456,81 +461,92 @@ export const runHourlyMorningPass = async ({
         const leftUsers = new Set<string>();
         // eslint-disable-next-line no-restricted-syntax
         for (const habit of windowHabits) {
-            if (habit.completedToday) {
-                // eslint-disable-next-line no-continue
-                continue;
-            }
-            if (isLeftToDailyRun(habit.userId)) {
-                leftUsers.add(habit.userId);
-                // eslint-disable-next-line no-continue
-                continue;
-            }
-            if (habit.notifyReminders === false) {
-                counters.remindersMutedByHabit += 1;
-                // eslint-disable-next-line no-continue
-                continue;
-            }
-            // A locked solo-grace habit would refuse the check-in (#3070): same skip as the daily run.
-            // eslint-disable-next-line no-await-in-loop
-            if (await isSoloGraceCheckinRefused({
-                userId: habit.userId,
-                row: habit,
-                currentStreak: Number(habit.currentStreak) || 0,
-                hasActivePact: !!habit.activePactId,
-                now,
-            })) {
-                counters.remindersSoloGraceLocked += 1;
-                // eslint-disable-next-line no-continue
-                continue;
-            }
-            if (!shouldNudgeToday(habit, localToday)) {
-                counters.remindersNotDue += 1;
-                // eslint-disable-next-line no-continue
-                continue;
-            }
-            const decision = lifecycle.decisions[pairKey(habit.userId, habit.habitGoalId)];
-            if (decision && !decision.allowsDailyNudge) {
-                counters.nudgesTapered += 1;
-                // eslint-disable-next-line no-continue
-                continue;
-            }
-            const cadence = getCadence(habit);
-            const warnableFrom = getWarnableFrom(
-                cadence,
-                habit.cadenceEffectiveFrom,
-                habit.currentStreakStartDate,
-                habit.lastResumedOn,
-            );
-            // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
-            nudges.add(habit.userId, {
-                habitGoalId: habit.habitGoalId,
-                pactId: habit.activePactId || undefined,
-                habitName: habit.goalName,
-                isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
-                currencyCode: habit.currencyCode || undefined,
-                allowsStreakAlerts: habit.notifyStreakAlerts,
-                // A broken streak reads 0 and gets the plain reminder.
+            // As in the daily run: one habit's failed read must not cost everyone after it their reminder.
+            try {
+                if (habit.completedToday) {
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                if (isLeftToDailyRun(habit.userId)) {
+                    leftUsers.add(habit.userId);
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                if (habit.notifyReminders === false) {
+                    counters.remindersMutedByHabit += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                // A locked solo-grace habit would refuse the check-in (#3070): same skip as the daily run.
                 // eslint-disable-next-line no-await-in-loop
-                ...await loadNudgeStreak({
-                    streak: {
-                        userId: habit.userId,
-                        habitGoalId: habit.habitGoalId,
-                        currentStreak: Number(habit.currentStreak),
-                        isActive: !!habit.streakIsActive,
-                        lastCompletedDate: habit.lastCompletedDate,
-                        currentStreakStartDate: habit.currentStreakStartDate,
-                        gracePeriodDays: Number(habit.gracePeriodDays),
-                        graceDaysUsed: Number(habit.graceDaysUsed),
-                        shieldRefilledAt: habit.shieldRefilledAt,
-                    },
+                if (await isSoloGraceCheckinRefused({
+                    userId: habit.userId,
+                    row: habit,
+                    currentStreak: Number(habit.currentStreak) || 0,
+                    hasActivePact: !!habit.activePactId,
+                    now,
+                })) {
+                    counters.remindersSoloGraceLocked += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                if (!shouldNudgeToday(habit, localToday)) {
+                    counters.remindersNotDue += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                const decision = lifecycle.decisions[pairKey(habit.userId, habit.habitGoalId)];
+                if (decision && !decision.allowsDailyNudge) {
+                    counters.nudgesTapered += 1;
+                    // eslint-disable-next-line no-continue
+                    continue;
+                }
+                const cadence = getCadence(habit);
+                const warnableFrom = getWarnableFrom(
                     cadence,
-                    effectiveFrom: habit.cadenceEffectiveFrom,
-                    warnableFrom,
-                    today: localToday,
-                    completionsEarlierThisWeek: Number(habit.completionsEarlierThisWeek) || 0,
-                    isPlus,
-                }),
-            });
+                    habit.cadenceEffectiveFrom,
+                    habit.currentStreakStartDate,
+                    habit.lastResumedOn,
+                );
+                // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
+                nudges.add(habit.userId, {
+                    habitGoalId: habit.habitGoalId,
+                    pactId: habit.activePactId || undefined,
+                    habitName: habit.goalName,
+                    isSavingsGoal: habit.goalType === HabitGoalTypes.SAVINGS_GOAL,
+                    currencyCode: habit.currencyCode || undefined,
+                    allowsStreakAlerts: habit.notifyStreakAlerts,
+                    // A broken streak reads 0 and gets the plain reminder.
+                    // eslint-disable-next-line no-await-in-loop
+                    ...await loadNudgeStreak({
+                        streak: {
+                            userId: habit.userId,
+                            habitGoalId: habit.habitGoalId,
+                            currentStreak: Number(habit.currentStreak),
+                            isActive: !!habit.streakIsActive,
+                            lastCompletedDate: habit.lastCompletedDate,
+                            currentStreakStartDate: habit.currentStreakStartDate,
+                            gracePeriodDays: Number(habit.gracePeriodDays),
+                            graceDaysUsed: Number(habit.graceDaysUsed),
+                            shieldRefilledAt: habit.shieldRefilledAt,
+                        },
+                        cadence,
+                        effectiveFrom: habit.cadenceEffectiveFrom,
+                        warnableFrom,
+                        today: localToday,
+                        completionsEarlierThisWeek: Number(habit.completionsEarlierThisWeek) || 0,
+                        isPlus,
+                    }),
+                });
+            } catch (err: any) {
+                allCounters.errors += 1;
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: [err?.message, 'Hourly morning pass: failed to evaluate habit reminder'],
+                    traceArgs: { 'user.id': habit.userId, habitGoalId: habit.habitGoalId },
+                });
+            }
         }
         counters.leftToDailyRun += leftUsers.size;
 

@@ -175,6 +175,7 @@ describe('Logging out with a second device connected (#3824)', () => {
 
         expect(announcedAway()).to.equal(0);
         expect(sessions.get(USER_ID).socketId).to.equal(browser.client.id);
+        expect(sessions.get(USER_ID).user.isHandedOver).to.equal(true);
 
         await browser.close();
 

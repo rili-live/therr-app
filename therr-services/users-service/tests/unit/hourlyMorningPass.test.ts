@@ -1009,6 +1009,38 @@ describe('hourly morning pass (#3155)', () => {
         });
     });
 
+    describe('a failed read', () => {
+        it('keeps the reminders in India, where no second look follows, when the check-in history cannot be read', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Asia/Kolkata');
+            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).onFirstCall().rejects(new Error('read pool exhausted'));
+
+            await runHourlyMorningPass({ now: new Date('2026-12-23T23:05:00Z') }); // 04:35 IST
+            await runHourlyMorningPass({ now: new Date('2026-12-24T00:05:00Z') }); // 05:35 IST
+
+            expect(queue.rows.map((row) => row.dedupeKey)).to.deep.equal(['checkin-nudge:2026-12-24', 'last-chance:2026-12-24']);
+        });
+
+        it("for one person's habit leaves everyone else their reminder", async () => {
+            const OTHER_USER = 'aaaaaaaa-0000-4000-8000-0000000000c9';
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [
+                habitRow({ userId: OTHER_USER, currentStreak: 0, soloGraceStartedAt: '2026-01-01T00:00:00Z' }),
+                habitRow(),
+            ]);
+            (Store.users.getHabitReminderPreferences as sinon.SinonStub).resolves({
+                [OTHER_USER]: { id: OTHER_USER, settingsTimezone: 'Australia/Sydney' },
+                [USER]: { id: USER, settingsTimezone: 'Australia/Sydney' },
+            });
+            sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').rejects(new Error('read pool exhausted'));
+
+            const counters = await runHourlyMorningPass({ now: new Date('2026-12-23T17:05:00Z') }); // 04:05 AEDT
+
+            expect(counters.errors).to.equal(1);
+            expect(queue.rows.filter((row) => row.dedupeKey.startsWith('checkin-nudge:')).map((row) => row.userId)).to.deep.equal([USER]);
+        });
+    });
+
     describe('locale reads', () => {
         it('reads each user\'s locale once for both the morning and the last-chance row', async () => {
             buildFakeQueue();

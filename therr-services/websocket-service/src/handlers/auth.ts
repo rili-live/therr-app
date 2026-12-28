@@ -241,6 +241,8 @@ const keepSessionOnOtherDevice = async (
                         previousSocketId: sessionSocketId || null,
                         idToken: nextSocket.handshake?.query?.token,
                         status: UserStatus.ACTIVE,
+                        // Until that device registers again: nobody has to be looking at it (see `sendDirectMessage`)
+                        isHandedOver: true,
                     },
                 });
             }
