@@ -82,6 +82,23 @@ export default class DailyStreakDaysStore {
         ));
     }
 
+    /** The days covered with a freeze, for callers that judge many people at once. */
+    getFrozenForUsers(userIds: string[], startDate: string, endDate: string): Promise<IDailyStreakDay[]> {
+        if (!userIds.length) {
+            return Promise.resolve([]);
+        }
+        const queryString = knexBuilder
+            .from(DAILY_STREAK_DAYS_TABLE_NAME)
+            .whereIn('userId', userIds)
+            .andWhere({ status: 'frozen' })
+            .andWhere('localDate', '>=', startDate)
+            .andWhere('localDate', '<=', endDate)
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => response.rows.map(DailyStreakDaysStore.normalize));
+    }
+
     /** The most recent ledger row strictly before `date` — the state a rewind restores to. */
     getLatestBefore(userId: string, date: string): Promise<IDailyStreakDay | undefined> {
         const queryString = knexBuilder
