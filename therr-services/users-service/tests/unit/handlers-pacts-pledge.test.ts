@@ -235,6 +235,7 @@ describe('runPledgeVerdictPass', () => {
         sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(streak as any);
         sinon.stub(Store.streaks, 'getHistoryByStreakId').resolves(history);
         sinon.stub(Store.habitPauses, 'getOverlapping').resolves(pauses);
+        sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
         recordMiss = sinon.stub(Store.pledgeMisses, 'create').resolves({ id: 'miss-1' } as any);
     };
 
