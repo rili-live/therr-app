@@ -1,0 +1,5 @@
+What's new in this update:
+• See who you've blocked, and unblock them, in Settings → Privacy Settings → Blocked People
+• Profiles now show the person's name; only private profiles are marked private
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

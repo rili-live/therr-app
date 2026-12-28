@@ -10,6 +10,7 @@ import {
     getMaxAccountsPerPhone,
     getPhoneAccountType,
 } from 'therr-js-utilities/constants';
+import { validate as isUuid } from 'uuid';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { verifyPhoneVerificationToken } from 'therr-js-utilities/phone-verification-token';
 import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
@@ -1310,6 +1311,71 @@ const blockUser = (req, res) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 };
 
+/**
+ * Takes a person off the caller's block list. The person isn't looked up first, so one who has
+ * deleted their account can still be taken off. Unblocking someone who isn't on the list is fine.
+ */
+const unblockUser = (req, res) => {
+    const userId = req.headers['x-userid'];
+
+    return Store.users.removeBlockedUser(userId, req.params.id.toLowerCase())
+        .then((rows) => {
+            if (!rows.length) {
+                return handleHttpError({
+                    res,
+                    message: 'User not found',
+                    statusCode: 404,
+                });
+            }
+
+            return res.status(200).send({ blockedUsers: rows[0].blockedUsers });
+        })
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+};
+
+/**
+ * The people the caller has blocked, the latest first. Someone who has deleted their account is left
+ * out: there is nobody to unblock. Not limited to one app, because the block list isn't either.
+ *
+ * Anyone can be blocked by id, so a private profile shows here what it shows elsewhere: no name.
+ * `blockedUsers` is the list itself, for the app to replace a copy that another app has made stale.
+ */
+const getBlockedUsers = async (req, res) => {
+    const userId = req.headers['x-userid'];
+
+    try {
+        const [me] = await Store.users.findUser({ id: userId }, ['blockedUsers']);
+        const ids: string[] = (Array.isArray(me?.blockedUsers) ? me.blockedUsers : []).filter((id) => isUuid(id));
+        const people = ids.length
+            ? await Store.users.findUsers({ ids }, [
+                'id', 'userName', 'firstName', 'lastName', 'media', 'settingsIsProfilePublic', 'settingsIsAccountSoftDeleted',
+            ])
+            : [];
+        const byId = new Map(people.map((person) => {
+            const {
+                id, userName, firstName, lastName, media, settingsIsProfilePublic, settingsIsAccountSoftDeleted,
+            } = person;
+            const isNamed = settingsIsProfilePublic && !settingsIsAccountSoftDeleted;
+            return [id, {
+                id,
+                userName,
+                firstName: isNamed ? firstName : '',
+                lastName: isNamed ? lastName : '',
+                media: media?.profilePicture
+                    ? { profilePicture: { ...media.profilePicture, altText: isNamed ? media.profilePicture.altText : '' } }
+                    : {},
+            }];
+        }));
+
+        return res.status(200).send({
+            blockedUsers: ids,
+            users: ids.map((id) => byId.get(id)).filter(Boolean).reverse(),
+        });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' });
+    }
+};
+
 const reportUser = (req, res) => Store.users.findUser({ id: req.params.id }, ['id'])
     .then((findResults) => {
         if (!findResults.length) {
@@ -1839,6 +1905,8 @@ export {
     updatePhoneVerification,
     updateUserCoins,
     blockUser,
+    unblockUser,
+    getBlockedUsers,
     reportUser,
     updateUserPassword,
     deleteUser,

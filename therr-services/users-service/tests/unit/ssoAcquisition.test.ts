@@ -22,6 +22,8 @@ describe('validateCredentials — first-time SSO records acquisition (#3384)', (
 
     let createAcquisition: sinon.SinonStub;
 
+    let findUser: sinon.SinonStub;
+
     const ssoBody = (extra: Record<string, any> = {}): any => ({
         isSSO: true,
         ssoProvider: 'google',
@@ -36,10 +38,11 @@ describe('validateCredentials — first-time SSO records acquisition (#3384)', (
 
     beforeEach(() => {
         sinon.stub(OAuth2Client.prototype, 'verifyIdToken').resolves({
-            getPayload: () => ({ email_verified: true }),
+            getPayload: () => ({ email_verified: true, email: 'new.person@example.com' }),
         } as any);
         const query = () => Promise.resolve({ rows: [{ id: 'new-user-1', isUnclaimed: false }] });
         sinon.stub(Store, 'users').value(new UsersStore({ read: { query }, write: { query } } as any));
+        findUser = sinon.stub(Store.users, 'getUserByConditions').resolves([]);
         sinon.stub(Store, 'verificationCodes').value(new VerificationCodesStore({ write: { query: () => Promise.resolve({}) } } as any));
         sinon.stub(Store, 'userAchievements').value(new UserAchievementsStore({
             read: { query: () => Promise.resolve({ rows: [] }) },
@@ -73,7 +76,9 @@ describe('validateCredentials — first-time SSO records acquisition (#3384)', (
     });
 
     it('writes nothing on a returning SSO login', async () => {
-        await validateCredentials(headers, [{ id: 'existing-1', accessLevels: [] }], {
+        findUser.resolves([{ id: 'existing-1', accessLevels: [] }]);
+
+        await validateCredentials(headers, [], {
             locale: 'en-us', reqBody: ssoBody({ userAcquisition: acquisition }),
         }, {});
 

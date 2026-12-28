@@ -39,6 +39,14 @@ describe('UserHabitsStore', () => {
             expect(lastSql(mockConnection)).to.match(/uh\."status" = 'active'/);
         });
 
+        it('excludes deactivated accounts, but not those where the column is null (#3845)', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.getActiveForReminders('2026-08-26', '2026-08-24', 2000);
+
+            expect(lastSql(mockConnection)).to.match(/NOT EXISTS \(\s*SELECT 1\s*FROM main\.users gone[^)]*"settingsIsAccountSoftDeleted" IS TRUE/);
+        });
+
         it("resolves today's completion in the same query rather than per habit", async () => {
             const { store, mockConnection } = buildStore();
 
