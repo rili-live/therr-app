@@ -146,6 +146,13 @@ describe('Integration Tests - live streaks in one batch (#3843)', () => {
             accessLevels: JSON.stringify([AccessLevels.DEFAULT, AccessLevels.HABITS_PREMIUM]),
         });
 
+        // The daily streak took this habit's freeze for the one missed day, or another habit's (#3842).
+        const frozen = await createMember('missed day paid by its own freeze', daily, daysAgo(2));
+        const frozenByOther = await createMember('missed day paid by another habit', daily, daysAgo(2));
+        await Promise.all([[frozen, daily.id], [frozenByOther, weekly.id]].map(([userId, freezeHabitGoalId]) => insert('habits.daily_streak_days', {
+            userId, localDate: daysAgo(1), status: 'frozen', freezeHabitGoalId, streakAfter: 12,
+        })));
+
         const metWeek = await createMember('weekly, target met', weekly, addDays(LAST_MONDAY, 4));
         await Promise.all([0, 2, 4].map((day) => checkIn(metWeek, weekly, addDays(LAST_MONDAY, day))));
         const shortWeek = await createMember('weekly, target missed', weekly, addDays(LAST_MONDAY, 4));
@@ -184,6 +191,8 @@ describe('Integration Tests - live streaks in one batch (#3843)', () => {
             'pact completed': 0,
             'pact past its end': 0,
             'Plus with a due freeze': 12,
+            'missed day paid by its own freeze': 12,
+            'missed day paid by another habit': 0,
             'weekly, target met': 12,
             'weekly, target missed': 0,
         });

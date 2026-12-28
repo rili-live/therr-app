@@ -117,6 +117,7 @@ describe('createCheckin — streak history events for the streak economy (#3491)
         // handler answered 500 before spending a freeze — a 500 the gap tests could not tell
         // apart from the one they force.
         sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+        sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
 
         sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ id: 'member-1', status: 'active' } as any);
         sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);

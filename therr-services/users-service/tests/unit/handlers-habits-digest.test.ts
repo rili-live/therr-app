@@ -101,6 +101,7 @@ const stubDigestReads = () => {
     // endDate in this fixture, so the sweep is a no-op here — it has its own
     // tests below.
     sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+    sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
     // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
     sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);

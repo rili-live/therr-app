@@ -69,6 +69,36 @@ export default class DailyStreakDaysStore {
             .then((response) => response.rows.map(DailyStreakDaysStore.normalize));
     }
 
+    /**
+     * The days, both ends included, that the daily streak covered with a freeze from this habit. That
+     * freeze has left the habit's own pool, so the habit's streak must not be charged for the same
+     * miss again (#3842).
+     */
+    getDatesFrozenByHabit(userId: string, habitGoalId: string, startDate: string, endDate: string): Promise<Set<string>> {
+        return this.getRange(userId, startDate, endDate).then((rows) => new Set(
+            rows
+                .filter((row) => row.status === 'frozen' && row.freezeHabitGoalId === habitGoalId)
+                .map((row) => row.localDate),
+        ));
+    }
+
+    /** The days covered with a freeze, for callers that judge many people at once. */
+    getFrozenForUsers(userIds: string[], startDate: string, endDate: string): Promise<IDailyStreakDay[]> {
+        if (!userIds.length) {
+            return Promise.resolve([]);
+        }
+        const queryString = knexBuilder
+            .from(DAILY_STREAK_DAYS_TABLE_NAME)
+            .whereIn('userId', userIds)
+            .andWhere({ status: 'frozen' })
+            .andWhere('localDate', '>=', startDate)
+            .andWhere('localDate', '<=', endDate)
+            .toString();
+
+        return this.db.read.query(queryString)
+            .then((response) => response.rows.map(DailyStreakDaysStore.normalize));
+    }
+
     /** The most recent ledger row strictly before `date` — the state a rewind restores to. */
     getLatestBefore(userId: string, date: string): Promise<IDailyStreakDay | undefined> {
         const queryString = knexBuilder

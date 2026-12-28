@@ -160,13 +160,14 @@ const judgeMember = async (
 ): Promise<PledgeVerdict> => {
     const weekEnd = addDays(weekStart, 6);
 
-    const [checkins, coveredDates, streak, excusedDates] = await Promise.all([
+    const [checkins, coveredDates, streak, excusedDates, frozenDates] = await Promise.all([
         Store.habitCheckins.getByUserAndDateRange(member.userId, weekStart, weekEnd, member.habitGoalId),
         loadCoveredDates(member, weekStart, weekEnd),
         Store.streaks.getByUserAndHabit(member.userId, member.habitGoalId),
         // Not caught here: reading "no pauses" on a failure would call a paused week a miss. The
         // throw is counted in `pledgeErrors` and nothing is recorded or sent.
         loadExcusedDatesForHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
+        Store.dailyStreakDays.getDatesFrozenByHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
     ]);
     const history = streak ? await Store.streaks.getHistoryByStreakId(streak.id, STREAK_HISTORY_READ_LIMIT) : [];
 
@@ -182,6 +183,7 @@ const judgeMember = async (
         completedDates: new Set(completed.map((row: any) => normalizeDateString(row.scheduledDate))),
         coveredDates,
         excusedDates,
+        frozenDates,
         weekAmount: completed.reduce((sum: number, row: any) => sum + (Number(row.savedAmount) || 0), 0),
         streak: streak ? {
             currentStreak: Number(streak.currentStreak) || 0,
