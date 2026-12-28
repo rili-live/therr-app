@@ -48,7 +48,7 @@ export default class UserDailyStreaksStore {
         this.db = dbConnection;
     }
 
-    private static normalize(row: any): IDBUserDailyStreak | undefined {
+    static normalize(row: any): IDBUserDailyStreak | undefined {
         if (!row) {
             return undefined;
         }
@@ -74,16 +74,6 @@ export default class UserDailyStreaksStore {
             return `${value.getFullYear()}-${month}-${day}`;
         }
         return String(value).slice(0, 10);
-    }
-
-    getByUserId(userId: string): Promise<IDBUserDailyStreak | undefined> {
-        const queryString = knexBuilder
-            .from(USER_DAILY_STREAKS_TABLE_NAME)
-            .where({ userId })
-            .toString();
-
-        return this.db.read.query(queryString)
-            .then((response) => UserDailyStreaksStore.normalize(response.rows[0]));
     }
 
     /**
@@ -114,6 +104,9 @@ export default class UserDailyStreaksStore {
      * Idempotent create: a second call for the same user inserts nothing and returns the
      * existing row. The evaluator calls this before its first read so a user with check-ins
      * but no state row gets one on first contact.
+     *
+     * Reads the write pool: `DailyStreakDaysStore.settle` compares `updatedAt`, so a row from a
+     * replica that is behind would never match.
      */
     getOrCreate(userId: string): Promise<IDBUserDailyStreak> {
         const insertString = knexBuilder
@@ -123,11 +116,16 @@ export default class UserDailyStreaksStore {
             .ignore()
             .returning('*')
             .toString();
+        const selectString = knexBuilder
+            .from(USER_DAILY_STREAKS_TABLE_NAME)
+            .where({ userId })
+            .toString();
 
         return this.db.write.query(insertString)
             .then((response) => (response.rows[0]
                 ? UserDailyStreaksStore.normalize(response.rows[0]) as IDBUserDailyStreak
-                : this.getByUserId(userId).then((row) => row as IDBUserDailyStreak)));
+                : this.db.write.query(selectString)
+                    .then((existing) => UserDailyStreaksStore.normalize(existing.rows[0]) as IDBUserDailyStreak)));
     }
 
     update(userId: string, params: IUpdateUserDailyStreakParams): Promise<IDBUserDailyStreak | undefined> {

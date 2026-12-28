@@ -13,7 +13,7 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import { createCheckin, deleteCheckin } from '../../src/handlers/habitCheckins';
-import { evaluateDailyStreak } from '../../src/handlers/helpers/dailyStreak';
+import { applyLiveToday, evaluateDailyStreak, rewindDailyStreak } from '../../src/handlers/helpers/dailyStreak';
 import { loadLiveStreaks } from '../../src/handlers/helpers/liveStreakRead';
 import Store from '../../src/store';
 import { addDays, getLocalDate } from '../../src/utilities/dailyStreak';
@@ -191,5 +191,145 @@ describe('Integration Tests - One missed day costs one streak freeze', () => {
 
         await checkIn(s);
         expect(await read(s)).to.deep.equal({ habit: 13, daily: 13, freezesUsed: 1 });
+    });
+
+    describe('when two runs settle the same person at once (#3853)', () => {
+        /** Hold each run after it has read the check-ins, until `count` of them have. */
+        const holdUntilRead = (count: number) => {
+            const getDates = Store.habitCheckins.getCompletedLocalDates.bind(Store.habitCheckins);
+            let waiting: (() => void)[] = [];
+            let arrived = 0;
+            sinon.stub(Store.habitCheckins, 'getCompletedLocalDates').callsFake(async (...args) => {
+                const dates = await getDates(...args);
+                arrived += 1;
+                if (arrived < count) {
+                    await new Promise<void>((resolve) => { waiting.push(resolve); });
+                } else {
+                    waiting.forEach((resolve) => resolve());
+                    waiting = [];
+                }
+                return dates;
+            });
+        };
+        const readYesterday = async (s: Subject) => {
+            const yesterday = addDays(today, -1);
+            return (await Store.dailyStreakDays.getRange(s.userId, yesterday, yesterday)).map((day) => day.status);
+        };
+
+        it('spends one freeze on the missed day', async () => {
+            if (skipTests) return;
+            const s = await setup(3);
+            holdUntilRead(3);
+
+            const results = await Promise.all([runDailyPass(s), runDailyPass(s), runDailyPass(s)]);
+
+            expect(await read(s)).to.deep.equal({ habit: 12, daily: 12, freezesUsed: 1 });
+            expect(await readYesterday(s)).to.deep.equal(['frozen']);
+            expect(results.filter((result) => result.events).length, 'runs that award for the day').to.equal(1);
+        });
+
+        it('keeps the frozen day when the other run counted the freezes after it was spent', async () => {
+            if (skipTests) return;
+            const s = await setup(1);
+            // The second run reads the state, then the first settles, then the second counts freezes.
+            const getByUserId = Store.streaks.getByUserId.bind(Store.streaks);
+            const stub = sinon.stub(Store.streaks, 'getByUserId');
+            stub.callsFake(getByUserId);
+            stub.onFirstCall().callsFake(async (userId) => {
+                await runDailyPass(s);
+                return getByUserId(userId);
+            });
+
+            await runDailyPass(s);
+
+            expect(await readYesterday(s)).to.deep.equal(['frozen']);
+            expect(await read(s)).to.deep.equal({ habit: 12, daily: 12, freezesUsed: 1 });
+        });
+
+        it('keeps both streaks when the daily pass overlaps the check-in', async () => {
+            if (skipTests) return;
+            const s = await setup(1);
+            holdUntilRead(2);
+
+            const [, { statusCode }] = await Promise.all([runDailyPass(s), checkIn(s)]);
+
+            expect(statusCode).to.equal(201);
+            expect(await read(s)).to.deep.equal({ habit: 13, daily: 13, freezesUsed: 1 });
+        });
+
+        it('does not freeze yesterday again when it was filled in while the daily pass was working', async () => {
+            if (skipTests) return;
+            const s = await setup(1);
+            await runDailyPass(s);
+            await rewindDailyStreak(s.userId, addDays(today, -1));
+            expect((await read(s)).freezesUsed, 'the freeze is given back').to.equal(0);
+
+            // This run has read yesterday as empty. The day is then settled and re-opened, which puts
+            // lastEvaluatedDate back to where this run read it, and is filled in.
+            const getByUserId = Store.streaks.getByUserId.bind(Store.streaks);
+            const stub = sinon.stub(Store.streaks, 'getByUserId');
+            stub.callsFake(getByUserId);
+            stub.onFirstCall().callsFake(async (userId) => {
+                const yesterday = addDays(today, -1);
+                await runDailyPass(s);
+                await conn().write.query(`
+                    INSERT INTO habits."habit_checkins" ("userId", "habitGoalId", "scheduledDate", "localDate", "status", "completedAt", "contributedToStreak")
+                    VALUES ($1, $2, $3::date, $3::date, 'completed', now(), true)
+                `, [s.userId, s.habitGoalId, yesterday]);
+                await rewindDailyStreak(s.userId, yesterday);
+                return getByUserId(userId);
+            });
+            await runDailyPass(s);
+
+            expect(await readYesterday(s)).to.deep.equal(['upheld']);
+            expect(await read(s)).to.include({ daily: 13, freezesUsed: 0 });
+        });
+
+        it('gives the freeze back when the daily pass closed today just before the check-in was credited', async () => {
+            if (skipTests) return;
+            const s = await setup(1, 1);
+            // The pass can judge today when it reads the user's day in a zone ahead of their real one.
+            const count = Store.habitCheckins.countCompletedOnLocalDate.bind(Store.habitCheckins);
+            await conn().write.query(`
+                INSERT INTO habits."habit_checkins" ("userId", "habitGoalId", "scheduledDate", "localDate", "status", "completedAt", "contributedToStreak")
+                VALUES ($1, $2, $3::date, $3::date, 'completed', now(), true)
+            `, [s.userId, s.habitGoalId, today]);
+            const dates = sinon.stub(Store.habitCheckins, 'getCompletedLocalDates').resolves(new Set<string>());
+            const stub = sinon.stub(Store.habitCheckins, 'countCompletedOnLocalDate');
+            stub.callsFake(count);
+            stub.onFirstCall().callsFake(async (...args) => {
+                await evaluateDailyStreak(s.userId, today);
+                dates.restore();
+                return count(...args);
+            });
+
+            const state = await applyLiveToday(s.userId, today);
+
+            expect(state).to.include({ currentStreak: 13, lastUpheldDate: today, lastEvaluatedDate: addDays(today, -1) });
+            expect(await read(s)).to.include({ daily: 13, freezesUsed: 0 });
+        });
+
+        it('settles when the server does not run in UTC', async () => {
+            if (skipTests) return;
+            const s = await setup(1);
+            const zone = process.env.TZ;
+            process.env.TZ = 'America/Chicago';
+            try {
+                await runDailyPass(s);
+            } finally {
+                process.env.TZ = zone;
+            }
+            expect(await read(s)).to.deep.equal({ habit: 12, daily: 12, freezesUsed: 1 });
+        });
+
+        it('settles many people at once without running out of connections', async () => {
+            if (skipTests) return;
+            const people = await Promise.all(Array.from({ length: 25 }, () => setup(1)));
+
+            await Promise.all(people.flatMap((s) => [runDailyPass(s), runDailyPass(s)]));
+
+            const after = await Promise.all(people.map(read));
+            after.forEach((person) => expect(person).to.deep.equal({ habit: 12, daily: 12, freezesUsed: 1 }));
+        });
     });
 });

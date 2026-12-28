@@ -1,7 +1,7 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
-import { DAILY_STREAK_DAYS_TABLE_NAME } from './tableNames';
-import UserDailyStreaksStore from './UserDailyStreaksStore';
+import { DAILY_STREAK_DAYS_TABLE_NAME, STREAKS_TABLE_NAME, USER_DAILY_STREAKS_TABLE_NAME } from './tableNames';
+import UserDailyStreaksStore, { IDBUserDailyStreak, IUpdateUserDailyStreakParams } from './UserDailyStreaksStore';
 import { DailyStreakDayStatus } from '../utilities/dailyStreak';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
@@ -20,6 +20,17 @@ export interface IDailyStreakDay {
     status: DailyStreakDayStatus;
     freezeHabitGoalId: string | null;
     streakAfter: number;
+}
+
+export interface ISettleDailyStreakParams {
+    /** The row the caller worked from. Nothing is written if it has changed since. */
+    basedOn: IDBUserDailyStreak;
+    /** Delete the days from this one on first, and give back the freezes they borrowed. */
+    reopenFrom?: string;
+    days?: Omit<IDailyStreakDay, 'userId'>[];
+    /** Freezes to spend, by habit streak id. */
+    freezesBorrowed?: Map<string, number>;
+    state: IUpdateUserDailyStreakParams;
 }
 
 /**
@@ -131,12 +142,8 @@ export default class DailyStreakDaysStore {
      * Upsert a batch of days. The PK (userId, localDate) makes a re-run of the same walk
      * converge on the same rows rather than duplicating them.
      */
-    upsertMany(days: Omit<IDailyStreakDay, 'userId'>[], userId: string): Promise<void> {
-        if (!days.length) {
-            return Promise.resolve();
-        }
-
-        const queryString = knexBuilder
+    private static toUpsertQuery(days: Omit<IDailyStreakDay, 'userId'>[], userId: string): string {
+        return knexBuilder
             .insert(days.map((day) => ({
                 userId,
                 localDate: day.localDate,
@@ -152,21 +159,110 @@ export default class DailyStreakDaysStore {
                 streakAfter: knexBuilder.raw('excluded."streakAfter"'),
             })
             .toString();
-
-        return this.db.write.query(queryString).then(() => undefined);
     }
 
-    /** Delete every row on or after `date`; returns the deleted rows so freezes can be refunded. */
-    deleteOnOrAfter(userId: string, date: string): Promise<IDailyStreakDay[]> {
-        const queryString = knexBuilder
-            .from(DAILY_STREAK_DAYS_TABLE_NAME)
-            .where({ userId })
-            .andWhere('localDate', '>=', date)
-            .delete()
-            .returning('*')
-            .toString();
+    /**
+     * Write one settlement of a user's daily streak: the days, the freezes they borrow or give back,
+     * and the state row, all or nothing (#3853).
+     *
+     * Resolves to undefined, with nothing written, when the state row changed after `basedOn` was read
+     * or a borrowed freeze is already gone. The caller's days are then out of date: read again and
+     * work them out again.
+     *
+     * The state row is updated first. That locks it, so a second settlement of the same user waits
+     * here and then finds the row changed. Everything runs on one connection, so many users settled
+     * at once cannot use up the pool waiting for each other.
+     */
+    async settle(userId: string, {
+        basedOn, reopenFrom, days = [], freezesBorrowed = new Map(), state,
+    }: ISettleDailyStreakParams): Promise<IDBUserDailyStreak | undefined> {
+        const now = new Date();
+        const client = await this.db.write.connect();
+        let releaseError: Error | undefined;
 
-        return this.db.write.query(queryString)
-            .then((response) => response.rows.map(DailyStreakDaysStore.normalize));
+        try {
+            await client.query('BEGIN');
+
+            const stateQuery = knexBuilder
+                .from(USER_DAILY_STREAKS_TABLE_NAME)
+                .where({ userId })
+                // `pg` reads a timestamp to the millisecond; the column default is finer than that. As
+                // an ISO string, because Knex prints a Date in this process's zone without saying which.
+                .andWhereRaw('date_trunc(\'milliseconds\', "updatedAt") = ?::timestamptz', [new Date(basedOn.updatedAt as Date).toISOString()])
+                .update({
+                    ...state,
+                    // Always later than the row it replaces, so no two versions of it look the same.
+                    updatedAt: knexBuilder.raw('GREATEST(?::timestamptz, "updatedAt" + interval \'1 millisecond\')', [now.toISOString()]),
+                })
+                .returning('*')
+                .toString();
+            const { rows: [updated] } = await client.query(stateQuery);
+            if (!updated) {
+                await client.query('ROLLBACK');
+                return undefined;
+            }
+
+            if (reopenFrom) {
+                const deleteQuery = knexBuilder
+                    .from(DAILY_STREAK_DAYS_TABLE_NAME)
+                    .where({ userId })
+                    .andWhere('localDate', '>=', reopenFrom)
+                    .delete()
+                    .returning('*')
+                    .toString();
+                const { rows: deleted } = await client.query(deleteQuery);
+                const refunds = deleted.filter((row) => row.status === 'frozen' && row.freezeHabitGoalId);
+                for (let i = 0; i < refunds.length; i += 1) {
+                    // Never below 0: a reset of the habit's streak may have zeroed the count since.
+                    const refundQuery = knexBuilder
+                        .from(STREAKS_TABLE_NAME)
+                        .where({ userId, habitGoalId: refunds[i].freezeHabitGoalId })
+                        .update({
+                            graceDaysUsed: knexBuilder.raw('GREATEST(0, COALESCE("graceDaysUsed", 0) - 1)'),
+                            updatedAt: now,
+                        })
+                        .toString();
+                    // eslint-disable-next-line no-await-in-loop
+                    await client.query(refundQuery);
+                }
+            }
+
+            const borrowed = Array.from(freezesBorrowed.entries());
+            for (let i = 0; i < borrowed.length; i += 1) {
+                const [streakId, count] = borrowed[i];
+                const spendQuery = knexBuilder
+                    .from(STREAKS_TABLE_NAME)
+                    .where({ id: streakId })
+                    .andWhereRaw('COALESCE("gracePeriodDays", 0) - COALESCE("graceDaysUsed", 0) >= ?', [count])
+                    .update({
+                        graceDaysUsed: knexBuilder.raw('COALESCE("graceDaysUsed", 0) + ?', [count]),
+                        updatedAt: now,
+                    })
+                    .toString();
+                // eslint-disable-next-line no-await-in-loop
+                const { rowCount } = await client.query(spendQuery);
+                if (!rowCount) {
+                    // The habit's own check-in spent it after the caller counted.
+                    // eslint-disable-next-line no-await-in-loop
+                    await client.query('ROLLBACK');
+                    return undefined;
+                }
+            }
+
+            if (days.length) {
+                await client.query(DailyStreakDaysStore.toUpsertQuery(days, userId));
+            }
+
+            await client.query('COMMIT');
+            return UserDailyStreaksStore.normalize(updated);
+        } catch (err: any) {
+            await client.query('ROLLBACK').catch((rollbackErr: Error) => {
+                // A connection that cannot roll back must not go back to the pool mid-transaction.
+                releaseError = rollbackErr;
+            });
+            throw err;
+        } finally {
+            client.release(releaseError);
+        }
     }
 }
