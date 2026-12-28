@@ -3,6 +3,7 @@ import sinon from 'sinon';
 import Store from '../../src/store';
 import runDailyHabitsDigest from '../../src/handlers/habitsDigest';
 import {
+    findUsersLeftToHourlyPass,
     getMorningPassLocalDates,
     isInMorningPassWindow,
     runHourlyMorningPass,
@@ -76,6 +77,7 @@ const stubStores = (timeZone: string | null, habits = [habitRow()]) => {
     sinon.stub(Store.onboardingMessages, 'getRetentionProfiles').resolves([] as any);
     sinon.stub(Store.userHabits, 'getActiveCadencesForUsers').resolves([] as any);
     sinon.stub(Store.habitPauses, 'getUnpausablePairKeys').resolves(new Set<string>() as any);
+    sinon.stub(Store.users, 'getListedTimeZones').callsFake((names) => Promise.resolve(new Set(names)));
 };
 
 /** Decimal local hour of an instant in a zone. */
@@ -264,8 +266,9 @@ describe('hourly morning pass (#3155)', () => {
             const read = Store.userHabits.getActiveForReminders as sinon.SinonStub;
             expect(read.called).to.equal(true);
             read.getCalls().forEach((call) => {
-                expect(call.args[3], 'read every active habit in the app').to.deep.equal({ at: now, localHour: 4 });
+                expect(call.args[3]?.at, 'read every active habit in the app').to.equal(now);
             });
+            expect(read.getCalls().map((call) => call.args[3].localHour)).to.deep.equal([4, 5]);
             expect(counters.morningQueued).to.equal(1);
         });
     });
@@ -345,6 +348,250 @@ describe('hourly morning pass (#3155)', () => {
             } finally {
                 clock.restore();
             }
+        });
+    });
+
+    // #3833: at 14:00 UTC it is already night in Asia and Australia, so the daily run's push waits for
+    // the next morning. It judged the day before, and the day in between was missing from what it said.
+    describe('a daily-run nudge that would arrive the next day (#3833)', () => {
+        // 01:00 on the 24th in Sydney; its 04:00 hour comes three hours later.
+        const DIGEST_AT = new Date('2026-12-23T14:00:00Z');
+        const HOURLY_AT = new Date('2026-12-23T17:05:00Z');
+        let clock: sinon.SinonFakeTimers;
+
+        // One freeze and a last check-in on the 22nd: the 23rd claims the freeze.
+        const oneFreeze = (overrides: Record<string, any> = {}) => habitRow({
+            lastCompletedDate: '2026-12-22', gracePeriodDays: 1, graceDaysUsed: 0, ...overrides,
+        });
+
+        const profile = (overrides: Record<string, any> = {}) => ({
+            userId: USER,
+            lastCheckinDate: '2026-12-22',
+            firstCheckinDate: '2026-12-01',
+            firstHabitStartedDate: '2026-12-01',
+            lastCheckinWeekCompletions: [],
+            ...overrides,
+        });
+
+        const stubDigestStores = () => {
+            sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+            sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
+            sinon.stub(Store.pacts, 'get').resolves([] as any);
+            sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([] as any);
+            sinon.stub(Store.habitPauses, 'getOverlapping').resolves([] as any);
+        };
+
+        const runDigest = async () => {
+            let body: any;
+            await runDailyHabitsDigest(
+                { headers: { 'x-brand-variation': 'habits', 'x-localecode': 'en-us' } } as any,
+                { status: () => ({ send: (payload: any) => { body = payload; return payload; } }) } as any,
+                (() => undefined) as any,
+            );
+            return body;
+        };
+
+        beforeEach(() => {
+            process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'true';
+            clock = sinon.useFakeTimers({ now: DIGEST_AT.getTime(), toFake: ['Date'] });
+        });
+
+        afterEach(() => {
+            clock.restore();
+        });
+
+        it('promises no freeze in Sydney that the day in between has claimed', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+
+            const counters = await runDigest();
+            expect(queue.calls, 'the daily run took the key the hourly pass needs').to.have.length(0);
+            expect(counters.nudgesLeftToHourlyPass).to.equal(1);
+
+            await runHourlyMorningPass({ now: HOURLY_AT });
+            expect(queue.rows.map((row) => row.dedupeKey)).to.deep.equal(['checkin-nudge:2026-12-24', 'last-chance:2026-12-24']);
+            queue.rows.forEach((row) => expect(row.payload.freezesRemaining).to.equal(0));
+        });
+
+        it('changes nothing for a push that arrives on the day of the run', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Europe/London', [oneFreeze()]);
+            stubDigestStores();
+
+            const counters = await runDigest();
+
+            expect(counters.nudgesLeftToHourlyPass).to.equal(0);
+            expect(queue.rows.map((row) => row.dedupeKey)).to.deep.equal(['checkin-nudge:2026-12-23', 'last-chance:2026-12-23']);
+            expect(queue.rows[0].payload.freezesRemaining).to.equal(1);
+        });
+
+        it('queues the nudge as before with the hourly pass off', async () => {
+            process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'false';
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+
+            await runDigest();
+
+            expect(queue.rows[0].dedupeKey).to.equal('checkin-nudge:2026-12-23');
+        });
+
+        // Each of these would get no reminder at all if the daily run stepped aside.
+        it('keeps a user whose zone the database does not list', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            (Store.users.getListedTimeZones as sinon.SinonStub).resolves(new Set());
+
+            await runDigest();
+
+            expect(queue.rows[0].dedupeKey).to.equal('checkin-nudge:2026-12-24');
+        });
+
+        it('keeps everyone when the zones, or the check-in history, cannot be read', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            (Store.users.getListedTimeZones as sinon.SinonStub).onFirstCall().rejects(new Error('read pool exhausted'));
+
+            await runDigest();
+            expect(queue.calls.filter((call) => call.dedupeKey === 'checkin-nudge:2026-12-24')).to.have.length(1);
+
+            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).rejects(new Error('read pool exhausted'));
+            await runDigest();
+            expect(queue.calls.filter((call) => call.dedupeKey === 'checkin-nudge:2026-12-24')).to.have.length(2);
+        });
+
+        it('keeps a user who has never checked in, whom the hourly pass skips', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze({ currentStreak: 0, streakIsActive: false, lastCompletedDate: null })]);
+            stubDigestStores();
+            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).resolves([profile({
+                lastCheckinDate: null, firstCheckinDate: null, firstHabitStartedDate: '2026-12-23',
+            })]);
+            sinon.stub(Store.userDeviceTokens, 'getTokensForUsers').resolves([{ userId: USER }] as any);
+            sinon.stub(Store.onboardingMessages, 'claim').resolves(true as any);
+
+            await runDigest();
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(queue.calls).to.have.length(1);
+            expect(queue.calls[0].payload.messageVariant).to.equal('first-checkin');
+        });
+
+        it('keeps a day-two user without a device, whose message is an e-mail', async () => {
+            buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze({ currentStreak: 1 })]);
+            stubDigestStores();
+            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).resolves([profile({
+                firstCheckinDate: '2026-12-22', email: 'test@example.com',
+            })]);
+            sinon.stub(Store.userDeviceTokens, 'getTokensForUsers').resolves([] as any);
+            const claim = sinon.stub(Store.onboardingMessages, 'claim').resolves(false as any);
+
+            await runDigest();
+
+            expect(claim.calledWith(USER, 'retention:day-two', 'email')).to.equal(true);
+        });
+
+        it('keeps a pact habit the user does not track, which the hourly pass never reads', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', []);
+            stubDigestStores();
+            (Store.pacts.get as sinon.SinonStub).resolves([{ id: 'pact-1', habitGoalId: GOAL, status: 'active' }]);
+            sinon.stub(Store.pactMembers, 'getByPactId').resolves([{ userId: USER, status: 'active', joinedAt: '2026-12-01' }] as any);
+            sinon.stub(Store.userHabits, 'getNotificationPreferencesForPairs').resolves([] as any);
+            sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL, name: 'Read', frequencyType: 'daily' } as any);
+            sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
+            sinon.stub(Store.streaks, 'getByUserAndHabit').resolves({
+                userId: USER,
+                habitGoalId: GOAL,
+                currentStreak: 9,
+                isActive: true,
+                lastCompletedDate: '2026-12-22',
+                gracePeriodDays: 1,
+                graceDaysUsed: 0,
+            } as any);
+
+            await runDigest();
+
+            const morning = queue.rows.find((row) => row.dedupeKey === 'checkin-nudge:2026-12-24');
+            expect(morning?.payload.streakCount).to.equal(9);
+            // Judged on the 23rd, so it can't say how many freezes are left on the 24th.
+            expect(morning?.payload.freezesRemaining).to.equal(undefined);
+        });
+
+        it('gives a day-two user with a device the plain nudge: a "Day 2" push would arrive on day three', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze({ currentStreak: 1 })]);
+            stubDigestStores();
+            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).resolves([profile({ firstCheckinDate: '2026-12-22' })]);
+            sinon.stub(Store.userDeviceTokens, 'getTokensForUsers').resolves([{ userId: USER }] as any);
+            const claim = sinon.stub(Store.onboardingMessages, 'claim').resolves(true as any);
+
+            await runDigest();
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(claim.called).to.equal(false);
+            expect(queue.rows[0].dedupeKey).to.equal('checkin-nudge:2026-12-24');
+            expect(queue.rows[0].payload.messageVariant).to.equal(undefined);
+        });
+
+        it('makes up a failed 04:00 tick an hour later, and adds nothing after one that worked', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            await runDigest();
+
+            const read = Store.userHabits.getActiveForReminders as sinon.SinonStub;
+            read.rejects(new Error('read pool exhausted'));
+            await runHourlyMorningPass({ now: HOURLY_AT });
+            expect(queue.rows).to.have.length(0);
+
+            read.resolves([oneFreeze()]);
+            const anHourLater = new Date(HOURLY_AT.getTime() + 60 * 60 * 1000);
+            await runHourlyMorningPass({ now: anHourLater });
+            expect(queue.rows.map((row) => row.dedupeKey)).to.deep.equal(['checkin-nudge:2026-12-24', 'last-chance:2026-12-24']);
+
+            await runHourlyMorningPass({ now: anHourLater });
+            expect(queue.rows).to.have.length(2);
+        });
+
+        it('takes no second look in Hawaii, where the daily run comes between the two hours', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Pacific/Honolulu');
+
+            await runHourlyMorningPass({ now: new Date('2026-12-23T15:05:00Z') }); // 05:05 HST
+
+            expect(queue.calls).to.have.length(0);
+        });
+
+        it('sends nothing to someone who counts as lapsed by then: the comeback ladder has them', async () => {
+            // Two missed days on the 23rd, three on the 24th.
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze({ lastCompletedDate: '2026-12-21', gracePeriodDays: 3 })]);
+            stubDigestStores();
+            (Store.onboardingMessages.getRetentionProfiles as sinon.SinonStub).resolves([profile({ lastCheckinDate: '2026-12-21' })]);
+
+            await runDigest();
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(queue.calls).to.have.length(0);
+        });
+
+        it('leaves a user to the hourly pass only while their 04:00 hour is still to come', async () => {
+            stubStores('Pacific/Kiritimati');
+            const isLeft = async (timeZone: string, at: string) => (await findUsersLeftToHourlyPass(
+                [{ userId: USER, timeZone, arrivalDate: '2026-12-24' }],
+                '2026-12-23',
+                new Date(at),
+            )).has(USER);
+
+            expect(await isLeft('Asia/Jakarta', '2026-12-23T15:00:00Z'), '22:00 the evening before').to.equal(true);
+            expect(await isLeft('Pacific/Kiritimati', '2026-12-23T14:00:00Z'), '04:00').to.equal(true);
+            expect(await isLeft('Pacific/Kiritimati', '2026-12-23T15:00:00Z'), '05:00').to.equal(false);
+            expect(await isLeft('Not/AZone', '2026-12-23T15:00:00Z')).to.equal(false);
         });
     });
 

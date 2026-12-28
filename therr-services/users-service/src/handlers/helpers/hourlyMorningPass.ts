@@ -35,6 +35,7 @@ import { isSoloGraceCheckinRefused } from './soloHabitAccess';
 import { createPlusLookup, loadNudgeStreak } from './liveStreakRead';
 import {
     emptyRetentionCounters,
+    isNewUserMessageCandidate,
     isUserBackedOff,
     loadRetentionContext,
 } from './retentionMessaging';
@@ -62,7 +63,9 @@ import {
  * the flag on, the daily run keys its own check-in nudges by the user's local date as well, so a
  * user this pass already reached collides on the queue's UNIQUE (brandVariation, userId, dedupeKey)
  * and gets no second row — and a user it missed (a skipped hour, a pod restart) still gets the
- * daily run's, exactly as before. Users with no saved zone are never touched here: they stay on the
+ * daily run's, exactly as before. The exception is a user whose daily-run nudge would only arrive the
+ * next day (UTC+7 and east): the daily run leaves them to this pass, which judges the day the push
+ * arrives (`findUsersLeftToHourlyPass`, #3833). Users with no saved zone are never touched here: they stay on the
  * daily run's America/Chicago fallback, unchanged.
  *
  * SAFE TO RUN TWICE. Two pods take `pg_try_advisory_lock`, so one does the work and the other
@@ -76,6 +79,15 @@ export const HOURLY_MORNING_PASS_LOCK_KEY = 8155001;
 
 /** The local hour whose users each tick decides on. Four hours ahead of the default 08:00 slot. */
 export const MORNING_PASS_LOCAL_HOUR = 4;
+
+/**
+ * The hours a tick reads: the pass hour, then the hour after it again. A user the daily run left to
+ * this pass has no other row, so a tick that failed or never ran is made up an hour later (#3833).
+ * For everyone the first tick reached, the date-stamped keys make the second one insert nothing.
+ * The second hour is read only where the local date is ahead of UTC's: the daily run still covers
+ * everyone else, and in Hawaii it runs between the two, so a second look could undo its decision.
+ */
+const MORNING_PASS_READ_HOURS = [MORNING_PASS_LOCAL_HOUR, MORNING_PASS_LOCAL_HOUR + 1];
 
 const TICK_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -133,14 +145,18 @@ export const emptyHourlyMorningPassCounters = (): IHourlyMorningPassCounters => 
 });
 
 /**
- * True when `timeZone` is a usable zone whose local hour at `now` is the pass hour. Pure.
+ * True when `timeZone` is a usable zone whose local hour at `now` is `localHour`. Pure.
  */
-export const isInMorningPassWindow = (timeZone: unknown, now: Date): boolean => {
+export const isInMorningPassWindow = (
+    timeZone: unknown,
+    now: Date,
+    localHour: number = MORNING_PASS_LOCAL_HOUR,
+): boolean => {
     if (!isValidTimeZone(timeZone)) {
         return false;
     }
     const parts = getLocalParts(timeZone.trim(), now);
-    return !!parts && Math.floor(parts.minutesOfDay / 60) === MORNING_PASS_LOCAL_HOUR;
+    return !!parts && Math.floor(parts.minutesOfDay / 60) === localHour;
 };
 
 /**
@@ -149,19 +165,89 @@ export const isInMorningPassWindow = (timeZone: unknown, now: Date): boolean => 
  * two such bands inside the real range of offsets (UTC−12 to UTC+14), e.g. UTC−12 and UTC+12 at
  * 16:00 UTC, and they sit on different calendar days. Pure.
  */
-export const getMorningPassLocalDates = (now: Date): string[] => {
+export const getMorningPassLocalDates = (now: Date, localHour: number = MORNING_PASS_LOCAL_HOUR): string[] => {
     const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
     const dates = new Set<string>();
-    // Every offset that puts the local time inside [04:00, 05:00) at `now`, in 15-minute steps
+    // Every offset that puts the local time inside that hour at `now`, in 15-minute steps
     // (the finest real offset granularity), across the real range of offsets.
     for (let offset = -12 * 60; offset <= 14 * 60; offset += 15) {
         const localMinutes = utcMinutes + offset;
         const minutesOfDay = ((localMinutes % 1440) + 1440) % 1440;
-        if (Math.floor(minutesOfDay / 60) === MORNING_PASS_LOCAL_HOUR) {
+        if (Math.floor(minutesOfDay / 60) === localHour) {
             dates.add(new Date(now.getTime() + offset * 60 * 1000).toISOString().slice(0, 10));
         }
     }
     return [...dates].sort();
+};
+
+export interface IDailyRunNudge {
+    userId: string;
+    timeZone?: string | null;
+    /** The user's own date when the daily run's nudge would reach them. */
+    arrivalDate: string;
+}
+
+/**
+ * Of the daily run's nudges, the users to leave to this pass because the nudge would arrive on a
+ * later day than the run judged (#3833). East of about UTC+7 the run is at night: a push that says a
+ * freeze is left arrives after the day in between has claimed it. Queued anyway, it would take the
+ * dedupe key this pass needs a few hours later, and the wrong one would be sent.
+ *
+ * Only users this pass will really decide on. Anyone else would hear nothing, so the daily run keeps:
+ * - a zone the database doesn't list, which the pass's read never matches;
+ * - a user whose 04:00 hour on that date is already over;
+ * - a user who still counts as new on that date, whom the pass leaves to the daily run.
+ *
+ * Someone who counts as lapsed on that date hears nothing that morning. The next daily run sends the
+ * comeback, which reaches them the morning after. Someone whose day two is the run's date gets this
+ * pass's plain nudge: a "Day 2, yesterday you started" that arrives on day three is wrong.
+ * A failed read leaves nobody to this pass: a nudge judged a day early is better than none.
+ */
+export const findUsersLeftToHourlyPass = async (
+    nudges: IDailyRunNudge[],
+    runDate: string,
+    now: Date,
+): Promise<Set<string>> => {
+    const left = new Set<string>();
+    if (!isHourlyMorningPassEnabled() || !areDailyRemindersEnabled()) {
+        return left;
+    }
+
+    const late = nudges.filter(({ timeZone, arrivalDate }) => {
+        if (arrivalDate <= runDate || !isValidTimeZone(timeZone)) {
+            return false;
+        }
+        const local = getLocalParts(timeZone.trim(), now);
+        return !!local && (local.date < arrivalDate
+            || (local.date === arrivalDate && Math.floor(local.minutesOfDay / 60) <= MORNING_PASS_LOCAL_HOUR));
+    });
+    if (!late.length) {
+        return left;
+    }
+
+    try {
+        const listedZones = await Store.users.getListedTimeZones([...new Set(late.map(({ timeZone }) => String(timeZone).trim()))]);
+        const reachable = late.filter(({ timeZone }) => listedZones.has(String(timeZone).trim()));
+        // eslint-disable-next-line no-restricted-syntax
+        for (const arrivalDate of new Set(reachable.map((nudge) => nudge.arrivalDate))) {
+            const userIds = reachable.filter((nudge) => nudge.arrivalDate === arrivalDate).map(({ userId }) => userId);
+            const readCounters = emptyRetentionCounters();
+            // eslint-disable-next-line no-await-in-loop
+            const retention = await loadRetentionContext(userIds, arrivalDate, readCounters);
+            if (!readCounters.profileReadFailed) {
+                userIds.filter((userId) => !isNewUserMessageCandidate(retention, userId)).forEach((userId) => left.add(userId));
+            }
+        }
+        return left;
+    } catch (err: any) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: [err?.message, 'Habits digest: could not tell whom the hourly morning pass reaches; queuing their nudges now'],
+            traceArgs: { 'habitsDigest.lateNudges': late.length },
+        });
+        return new Set();
+    }
 };
 
 interface IRunArgs {
@@ -186,13 +272,17 @@ export const runHourlyMorningPass = async ({
         return counters;
     }
 
+    const windows = MORNING_PASS_READ_HOURS.flatMap((localHour) => getMorningPassLocalDates(now, localHour)
+        .filter((localToday) => localHour === MORNING_PASS_LOCAL_HOUR || localToday > now.toISOString().slice(0, 10))
+        .map((localToday) => ({ localHour, localToday })));
+
     // eslint-disable-next-line no-restricted-syntax
-    for (const localToday of getMorningPassLocalDates(now)) {
+    for (const { localHour, localToday } of windows) {
         // eslint-disable-next-line no-await-in-loop
         const habits: IUserHabitReminderRow[] = await Store.userHabits
             .getActiveForReminders(localToday, getWeekStart(localToday), MORNING_PASS_MAX_HABITS, {
                 at: now,
-                localHour: MORNING_PASS_LOCAL_HOUR,
+                localHour,
             })
             .catch((err: any) => {
                 counters.errors += 1;
@@ -206,8 +296,8 @@ export const runHourlyMorningPass = async ({
         counters.habitsEvaluated += habits.length;
         if (habits.length >= MORNING_PASS_MAX_HABITS) {
             // The read is already one hour's cohort, so this is a real overflow: the habits past
-            // the cap get the daily run's 08:00 UTC slot instead. Loud, so it is seen before it
-            // is common.
+            // the cap get the daily run's nudge instead, or none if that run left them to this pass
+            // (#3833). Loud, so it is seen before it is common.
             counters.habitsCapped = true;
             logSpan({
                 level: 'warn',
@@ -237,7 +327,7 @@ export const runHourlyMorningPass = async ({
             });
         const inWindow = new Set(Object.keys(preferences).filter((userId) => {
             const zone = preferences[userId]?.settingsTimezone;
-            return isInMorningPassWindow(zone, now)
+            return isInMorningPassWindow(zone, now, localHour)
                 && getLocalParts(String(zone).trim(), now)?.date === localToday;
         }));
         const windowHabits = habits.filter((habit) => inWindow.has(habit.userId));
@@ -252,13 +342,8 @@ export const runHourlyMorningPass = async ({
         // the daily run is the one that sends any of it.
         // eslint-disable-next-line no-await-in-loop
         const retention = await loadRetentionContext([...inWindow], localToday, emptyRetentionCounters());
-        const isLeftToDailyRun = (userId: string): boolean => {
-            if (isUserBackedOff(retention, userId)) {
-                return true;
-            }
-            const classification = retention.classifications.get(userId);
-            return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
-        };
+        const isLeftToDailyRun = (userId: string): boolean => isUserBackedOff(retention, userId)
+            || isNewUserMessageCandidate(retention, userId);
 
         // The phase engine's taper, read but never written: milestones and phase writes stay with
         // the daily run.

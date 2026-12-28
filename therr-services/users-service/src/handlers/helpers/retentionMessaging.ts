@@ -224,6 +224,15 @@ export const isUserBackedOff = (context: IRetentionContext, userId: string): boo
     return !!classification && isBackedOff(classification);
 };
 
+/**
+ * True when the daily run may rewrite this user's nudge as the first-checkin or day-two message. The
+ * hourly morning pass leaves these users to it.
+ */
+export const isNewUserMessageCandidate = (context: IRetentionContext, userId: string): boolean => {
+    const classification = context.classifications.get(userId);
+    return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
+};
+
 const canEmail = (profile: IRetentionProfileRow | undefined): profile is IRetentionProfileRow & { email: string } => !!profile
     && !!profile.email
     && !profile.isUnclaimed
