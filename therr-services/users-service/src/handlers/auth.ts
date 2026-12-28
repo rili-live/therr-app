@@ -206,6 +206,11 @@ const issueUserSession = async (req: any, res: any, {
         lastLoginAt: new Date(),
         integrationsAccess: user.integrations,
     };
+    // Signing in is how a deactivated account comes back: the app says it can be reactivated at any
+    // time, and has no other way to do it (#3849). Not a blocked one, which would become visible again.
+    if (userDetails.settingsIsAccountSoftDeleted && !userDetails.isBlocked) {
+        updateArgs.settingsIsAccountSoftDeleted = false;
+    }
 
     // `billingEmail` is accepted from the login body and no client sends it today, so an
     // attacker was free to claim any address here. That matters because `payments.ts`
@@ -464,13 +469,23 @@ const login: RequestHandler = (req: any, res: any) => {
 // controls the phone number — these two are the account-side half of that flow.
 
 /**
+ * The accounts a phone number can sign in to. Deactivated ones only when the number has no active
+ * account, so someone who started a new account keeps going straight to it (#3849).
+ */
+const getSignInAccountsByPhone = async (phoneNumber: string, returning?: string[]): Promise<any[]> => {
+    const active = await Store.users.getAllByPhoneNumber(phoneNumber, returning);
+    return active?.length ? active : Store.users.getAllByPhoneNumber(phoneNumber, returning, true);
+};
+
+/**
  * Minimal, non-sensitive account list for a phone number.
  *
  * The gateway calls this twice: before texting a code (to decide whether a code is worth
  * sending at all) and after validating one (to build the account picker when a number has
  * several accounts). It returns only what a picker needs to render — never credentials,
- * email, or access levels. Blocked and soft-deleted accounts are omitted so they neither
- * appear in the picker nor make a number look "registered" to the sign-up flow.
+ * email, or access levels. Blocked accounts are omitted so they neither appear in the picker
+ * nor make a number look "registered" to the sign-up flow. A deactivated account is listed only
+ * for a sign-in (`isSignIn`), and only when the number has no active one.
  */
 const phoneAccountLookup: RequestHandler = (req: any, res: any) => {
     const rawPhoneNumber = `${req.body?.phoneNumber || ''}`.trim().replace(/\s/g, '');
@@ -480,7 +495,10 @@ const phoneAccountLookup: RequestHandler = (req: any, res: any) => {
         return res.status(200).send({ accountCount: 0, accounts: [] });
     }
 
-    return Store.users.getAllByPhoneNumber(phoneNumber, [
+    // Sign-up asks without `isSignIn`: a deactivated account must not block a new one.
+    const getAccounts = req.body?.isSignIn === true ? getSignInAccountsByPhone : Store.users.getAllByPhoneNumber;
+
+    return getAccounts(phoneNumber, [
         'id',
         'userName',
         'firstName',
@@ -533,7 +551,7 @@ const loginWithVerifiedPhone: RequestHandler = (req: any, res: any) => {
         });
     }
 
-    return Store.users.getAllByPhoneNumber(phoneNumber)
+    return getSignInAccountsByPhone(phoneNumber)
         .then((userSearchResults) => {
             if (!userSearchResults.length) {
                 logSpan({

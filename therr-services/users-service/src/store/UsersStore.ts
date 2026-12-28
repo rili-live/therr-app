@@ -344,12 +344,14 @@ export default class UsersStore {
      * phone cap (`createUser` / `updateUser` / `getUserByPhoneNumber`) and passwordless
      * sign-in (which mints a session from the row) need to see *all* matches, since a number
      * may hold one personal + one creator + one business account.
+     *
+     * `isDeactivated` reads the deactivated ones instead, for signing back in (#3849).
      */
-    getAllByPhoneNumber = (phoneNumber: string, returning: any = '*') => {
+    getAllByPhoneNumber = (phoneNumber: string, returning: any = '*', isDeactivated = false) => {
         const queryString = knexBuilder.select(returning)
             .from(USERS_TABLE_NAME)
             .where({
-                settingsIsAccountSoftDeleted: false,
+                settingsIsAccountSoftDeleted: isDeactivated,
             })
             .whereIn('phoneNumber', phoneNumberMatchCandidates(phoneNumber as string))
             .orderBy('createdAt', 'asc')
