@@ -174,7 +174,7 @@ describe('The streaks shown for a pact\'s members (#3843)', () => {
         expect((await shown())[0][0]).to.equal(12);
     });
 
-    it('still writes the stored streak onto a pact that is completed (open question in #3843)', async () => {
+    it('writes the stored streak, not the live one, onto a pact that is completed', async () => {
         stubStreaks([streakOf(ANA, { lastCompletedDate: '2026-12-18' }), streakOf(BEN, { currentStreak: 5 })]);
         const { members, ...pact } = pactOf();
         sinon.stub(Store.pacts, 'getById').resolves(pact as any);
