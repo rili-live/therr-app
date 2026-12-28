@@ -9,11 +9,13 @@
  * that contract on this side; `users-service/tests/unit/logoutEverywhereRevokesSessions.test.ts`
  * pins it on the other.
  */
+import fs from 'fs';
+import path from 'path';
 import { expect } from 'chai';
 import jwt from 'jsonwebtoken';
 import * as sinon from 'sinon';
 import redisClient, { isTokenRevoked } from '../../../../src/store/redisClient';
-import usersServiceRouter, { recordLogoutEverywhereRevocation } from '../../../../src/services/users/router';
+import usersServiceRouter, { recordLogoutEverywhereRevocation, recordNewSession } from '../../../../src/services/users/router';
 
 // The hook does not await the Redis write (it must never delay the logout response), so let it land.
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -86,6 +88,29 @@ describe('recordLogoutEverywhereRevocation', () => {
 
         expect(() => recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 2 })).to.not.throw();
         await flush();
+    });
+
+    it('refuses access tokens older than the ones a sign-in answers with', async () => {
+        // An SSO sign-in that resets an account ends its earlier sessions and mints at the new version.
+        recordNewSession({ idToken: jwt.sign({ id: 'user-1', tv: 3 }, 'secret') });
+        await flush();
+
+        expect(await isTokenRevoked({ jti: 'old', id: 'user-1', tv: 2 })).to.equal(true);
+        expect(await isTokenRevoked({ jti: 'new', id: 'user-1', tv: 3 })).to.equal(false);
+        expect(await isTokenRevoked({ jti: 'other', id: 'user-2', tv: 0 })).to.equal(false);
+    });
+
+    it('records no version for a sign-in to an account whose sessions were never ended', async () => {
+        recordNewSession({ idToken: jwt.sign({ id: 'user-1', tv: 0 }, 'secret') });
+        await flush();
+
+        expect(setStub.called).to.equal(false);
+    });
+
+    it('runs on the sign-in route', () => {
+        const source = fs.readFileSync(path.join(__dirname, '../../../../src/services/users/router.ts'), 'utf8');
+        const signInRoute = source.slice(source.indexOf("usersServiceRouter.post('/auth', "));
+        expect(signInRoute.slice(0, signInRoute.indexOf(';'))).to.contain('recordNewSession');
     });
 });
 

@@ -18,6 +18,7 @@ import { distanceTo } from 'geolocation-utils';
 import { getReadableDistance } from 'therr-js-utilities/location';
 import { RequestHandler } from 'express';
 import * as globalConfig from '../../../../global-config';
+import getEmptySearchResponse from '../utilities/getEmptySearchResponse';
 import handleHttpError from '../utilities/handleHttpError';
 import keepTestAccountContentPrivate from '../utilities/keepTestAccountContentPrivate';
 import translate from '../utilities/translator';
@@ -30,7 +31,7 @@ import updateAchievements from './helpers/updateAchievements';
 import { isTextUnsafe } from '../utilities/contentSafety';
 import userMetricsService from '../api/userMetricsService';
 import areaMetricsService from '../api/areaMetricsService';
-import getUserGroup from '../utilities/getUserGroup';
+import getUserGroup, { getReadableGroupIds } from '../utilities/getUserGroup';
 import getGroupDetails from '../utilities/getGroupDetails';
 import { DEFAULT_RADIUS_MEDIUM } from '../store/SpacesStore';
 import { countReactions } from '../utilities/getReactions';
@@ -667,7 +668,8 @@ const getEventDetails = (req, res) => {
             let userHasAccessPromise = () => Promise.resolve(true);
             const isOwnEvent = userId === event?.fromUserId;
 
-            if (!event) {
+            // A draft is only its author's, whatever its visibility will be once posted
+            if (!event || (event.isDraft && !isOwnEvent && !userAccessLevels?.includes(AccessLevels.SUPER_ADMIN))) {
                 return handleHttpError({
                     res,
                     message: 'Event not found',
@@ -839,6 +841,12 @@ const searchEvents: RequestHandler = async (req: any, res: any) => {
 
     const integerColumns = ['maxViews', 'longitude', 'latitude'];
     const searchArgs = getSearchQueryArgs(req.query, integerColumns);
+    // These routes also serve signed-out callers, who have no items of their own. Without this, the
+    // empty user id reaches a uuid column and the search answers 500.
+    if (query === 'me' && !userId) {
+        return res.status(200).send(getEmptySearchResponse(itemsPerPage, pageNumber));
+    }
+
     let fromUserIds;
     if (query === 'me') {
         fromUserIds = [userId];
@@ -948,10 +956,10 @@ const searchMyEvents: RequestHandler = async (req: any, res: any) => {
     const requirements: any = {
         fromUserId: userId,
     };
-    if (query.includes('drafts-only')) {
+    if (query?.includes('drafts-only')) {
         requirements.isDraft = true;
     }
-    if (query.includes('public-only')) {
+    if (query?.includes('public-only')) {
         requirements.isPublic = true;
     }
     const searchPromise = Store.events.searchMyEvents(
@@ -983,8 +991,7 @@ const searchMyEvents: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:EVENTS_ROUTES:ERROR' }));
 };
 
-// TODO: Make sure this endpoint is only available internally to ensure the requesting user
-// is in the group and has permission to view the event
+// NOTE: Internal endpoint, called by messages-service for the group page. That page is also read signed out.
 const searchGroupEvents: RequestHandler = async (req: any, res: any) => {
     const userId = req.headers['x-userid'];
     const {
@@ -998,9 +1005,22 @@ const searchGroupEvents: RequestHandler = async (req: any, res: any) => {
         withMedia,
     } = req.query;
 
+    // Without the membership list the group page still shows the group's public events
+    const readableGroupIds = !userId ? [] : await getReadableGroupIds(req.headers).catch((err) => {
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to look up groups; showing public group events only'],
+            traceArgs: { 'error.message': err?.message, 'user.id': userId },
+        });
+        return [];
+    });
+
     const searchPromise = Store.events.findGroupEvents(req.headers, groupIds || [], {
         withUser,
         withMedia,
+        readableGroupIds,
+        userId,
     });
 
     return Promise.all([searchPromise]).then(([result]) => {

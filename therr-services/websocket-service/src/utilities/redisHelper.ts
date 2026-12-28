@@ -89,10 +89,14 @@ export class RedisHelper {
         );
     };
 
+    /**
+     * Forgets a socket, and the person's session when it is on that socket. There is one session per
+     * person, on the socket that registered last, so it can belong to another device (#3812).
+     */
     public removeUser = async (socketId: string) => {
         const user = await this.getUserBySocketId(socketId);
         const pipeline = this.client.pipeline();
-        if (user && user.id) {
+        if (user && user.id && user.socketId === socketId) {
             pipeline.del(`users:${user.id}`);
         }
         pipeline.del(`userSockets:${socketId}`);

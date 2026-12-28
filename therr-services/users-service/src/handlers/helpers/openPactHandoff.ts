@@ -44,7 +44,7 @@ import {
     openPactHandoffNoticeDedupeKey,
 } from '../../utilities/openPacts';
 import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
-import { checkHabitCapacity } from './habitCapacity';
+import { checkHabitCapacityForGoal } from './habitCapacity';
 import { ensureCompletedUserConnection } from './inviteAcceptance';
 import { activatePactMembership, ensureActiveHabitTracking } from './pactMembership';
 import { awardLeaderboardPoints } from './leaderboards';
@@ -129,7 +129,7 @@ const isAlreadyMember = (member: any) => !!member && (member.status === 'active'
  */
 const selectEligible = async (
     requests: IPactJoinRequestRow[],
-    pactId: string,
+    { id: pactId, habitGoalId }: { id: string; habitGoalId: string },
     seatsAvailable: number,
     context: IOpenPactHandoffContext,
     counters: IOpenPactHandoffCounters,
@@ -148,7 +148,11 @@ const selectEligible = async (
         }
         if (!member || member.status !== 'active') {
             // eslint-disable-next-line no-await-in-loop
-            const denial = await checkHabitCapacity({ userId: request.requesterUserId, brandVariation: context.brandVariation });
+            const denial = await checkHabitCapacityForGoal({
+                userId: request.requesterUserId,
+                habitGoalId,
+                brandVariation: context.brandVariation,
+            });
             if (denial) {
                 bump(counters, 'requestersAtCapacity');
                 // eslint-disable-next-line no-continue
@@ -272,7 +276,7 @@ const handOffPact = async (
         .filter((member: any) => member.status === 'active' && member.userId !== formerCreatorId && !requesterIds.has(member.userId))
         .sort((a: any, b: any) => memberSince(a) - memberSince(b));
 
-    const eligible = await selectEligible(requests, pact.id, seatsAvailable, context, counters);
+    const eligible = await selectEligible(requests, pact, seatsAvailable, context, counters);
     const lastActive = await Store.pactJoinRequests.getLastActiveAtByUser(pact.id, [
         ...partners.map((member: any) => member.userId),
         ...eligible.map(({ request }) => request.requesterUserId),
@@ -319,10 +323,11 @@ const handOffPact = async (
     }
 
     // The host's seat: active from now, like any creator's — a creator's row is active even while
-    // the pact waits for its first partner (handlers/pacts.ts § createPact). A promoted partner keeps
-    // the date they joined.
+    // the pact waits for its first partner (handlers/pacts.ts § createPact). Someone already active in
+    // the pact keeps the date they joined, a partner with an old request still open included: only the
+    // days won since then protect their streak (pactCover.ts).
     if (host.member) {
-        await Store.pactMembers.updateByPactAndUser(pact.id, hostUserId, host.request
+        await Store.pactMembers.updateByPactAndUser(pact.id, hostUserId, host.request && host.member.status !== 'active'
             ? { role: 'creator', status: 'active', joinedAt: now }
             : { role: 'creator' });
     } else {
@@ -331,6 +336,7 @@ const handOffPact = async (
             userId: hostUserId,
             role: 'creator',
             status: 'active',
+            joinedAt: now,
         });
     }
     // Both idempotent; a promoted partner already has them unless they archived the habit since.

@@ -34,7 +34,7 @@ import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import sendHabitRetentionEmail from '../../api/email/for-social/sendHabitRetentionEmail';
 import { ICheckinNudgeRow } from '../../utilities/checkinNudgeRollup';
 import { isDailyBonusEnabled } from '../../utilities/dailyBonus';
-import { getCadence, IRequiredDaysHabit } from '../../utilities/habitCadence';
+import { getCadence, getRequiredFrom, IRequiredDaysHabit } from '../../utilities/habitCadence';
 import { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { resolveReminderSchedule } from '../../utilities/localReminderSchedule';
 import {
@@ -137,7 +137,8 @@ const logFailure = (message: string, err: any, traceArgs: Record<string, any> = 
 /**
  * Each user's active habits as `computeRequiredDates` wants them, so a rest day of a non-daily
  * habit is not counted toward a lapse (`getDaysIntoLapse`). The same mapping as the daily
- * streak's `loadRequiredDates`, minus `cadenceEffectiveFrom` — see `getDaysIntoLapse` for why.
+ * streak's `loadRequiredDates`, minus `cadenceEffectiveFrom` — see `getDaysIntoLapse` for why. A
+ * weekly quota started too late in the week to be met counts toward a lapse from the next Monday.
  *
  * Returns null on a failed read, and the classification then falls back to calendar days: the
  * behaviour before cadences were consulted. That is the backing-off direction, and the history
@@ -149,10 +150,14 @@ const loadRequiredDaysHabits = async (userIds: string[]): Promise<Map<string, IR
         const byUser = new Map<string, IRequiredDaysHabit[]>();
         (rows || []).forEach((row) => {
             const list = byUser.get(row.userId) || [];
+            const cadence = getCadence(row);
+            const startedOn = row.startedAt ? new Date(row.startedAt).toISOString().slice(0, 10) : null;
             list.push({
                 habitGoalId: row.habitGoalId,
-                cadence: getCadence(row),
-                startedOn: row.startedAt ? new Date(row.startedAt).toISOString().slice(0, 10) : null,
+                cadence,
+                startedOn,
+                runStartedOn: row.currentStreakStartDate || null,
+                effectiveFrom: getRequiredFrom(cadence, null, startedOn),
                 pausedRanges: Array.isArray(row.pausedRanges) ? row.pausedRanges : [],
             });
             byUser.set(row.userId, list);
@@ -219,6 +224,29 @@ export const isUserBackedOff = (context: IRetentionContext, userId: string): boo
     return !!classification && isBackedOff(classification);
 };
 
+/**
+ * True when this user's nudge may be rewritten as the first-checkin or day-two message. The daily run
+ * does it, except for users with a device it would reach a day late: the hourly morning pass has those (#3835).
+ */
+export const isNewUserMessageCandidate = (context: IRetentionContext, userId: string): boolean => {
+    const classification = context.classifications.get(userId);
+    return !!classification && (classification.state === 'never-new' || classification.isDayTwo);
+};
+
+/** True when this user's first-ever check-in was yesterday, so the "Day 2" message is due. */
+export const isDayTwoCandidate = (context: IRetentionContext, userId: string): boolean => {
+    const classification = context.classifications.get(userId);
+    return !!classification && classification.state !== 'never-new' && classification.isDayTwo;
+};
+
+/**
+ * True when a "Day 2" message reaching this user on `arrivalDate` (their own date) would come after day
+ * two. It says "yesterday you started", so it is then not sent at all (#3835, #3837).
+ */
+export const isTooLateForDayTwo = (context: IRetentionContext, userId: string, arrivalDate: string): boolean => (
+    isDayTwoCandidate(context, userId) && arrivalDate > context.today
+);
+
 const canEmail = (profile: IRetentionProfileRow | undefined): profile is IRetentionProfileRow & { email: string } => !!profile
     && !!profile.email
     && !profile.isUnclaimed
@@ -249,6 +277,14 @@ export type NudgeRetentionDecision =
     | { action: 'push'; variant: RetentionMessageVariant }
     | { action: 'emailed'; variant: RetentionMessageVariant };
 
+/** The user's own dates when a message would reach them. */
+export interface IArrivalDates {
+    /** A push waits for their morning slot. */
+    push: string;
+    /** An email goes out at once. */
+    email: string;
+}
+
 export interface IEmailContext {
     brandVariation: BrandVariations;
     whiteLabelOrigin: string;
@@ -259,6 +295,9 @@ export interface IEmailContext {
  * turn it into the once-ever first-checkin / day-two message — by push when the user has a device,
  * by email otherwise. A variant is claimed before it is returned, so a re-run sends the plain
  * nudge, never a second "Day 2".
+ *
+ * A "Day 2, yesterday you started" that would arrive after day two stays a plain nudge and claims
+ * nothing, by push (#3835) and by email (#3837).
  */
 export const decideNudgeRetention = async (
     row: ICheckinNudgeRow,
@@ -267,6 +306,7 @@ export const decideNudgeRetention = async (
     partnerName: string | undefined,
     emailContext: IEmailContext,
     counters: IRetentionCounters,
+    arrivalDates: IArrivalDates,
 ): Promise<NudgeRetentionDecision> => {
     if (isUserBackedOff(context, row.userId)) {
         counters.nudgesBackedOff += 1; // eslint-disable-line no-param-reassign
@@ -300,6 +340,9 @@ export const decideNudgeRetention = async (
     // A null device set means the token read failed: assume push, which is what the worker would
     // have attempted anyway.
     const hasDevice = usersWithDevice === null || usersWithDevice.has(row.userId);
+    if (isTooLateForDayTwo(context, row.userId, hasDevice ? arrivalDates.push : arrivalDates.email)) {
+        return { action: 'normal' };
+    }
     const emailable = canEmail(profile);
     if (!hasDevice && !emailable) {
         bucket.noChannel += 1;

@@ -103,9 +103,10 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     { url: '/v1/maps-service/spaces/list', methods: ['POST'] },
     { url: /\/v1\/maps-service\/spaces\/.*\/details/, methods: ['POST'] },
     { url: /\/v1\/maps-service\/events\/.*\/details/, methods: ['POST'] }, // Public event view (uses authenticateOptional)
-    { url: /\/v1\/maps-service\/events\/search/, methods: ['POST'] }, // Optional for public map view
-    { url: /\/v1\/maps-service\/moments\/search/, methods: ['POST'] }, // Optional for public map view
-    { url: /\/v1\/maps-service\/spaces\/search/, methods: ['POST'] }, // Optional for public map view
+    // Public map view and public space pages. Anchored so the caller's own `/search/me` needs a token.
+    { url: /\/v1\/maps-service\/events\/search(\/for-space-ids)?\/?$/, methods: ['POST'] },
+    { url: /\/v1\/maps-service\/moments\/search(\/for-space-ids)?\/?$/, methods: ['POST'] },
+    { url: /\/v1\/maps-service\/spaces\/search\/?$/, methods: ['POST'] },
     { url: /\/v1\/maps-service\/spaces\/.*\/pairings$/, methods: ['GET'] }, // Space pairings (optional auth)
     { url: /\/v1\/maps-service\/spaces\/.*\/pairings\/feedback/, methods: ['POST'] }, // Pairing feedback (optional auth)
     { url: /\/v1\/maps-service\/spaces\/[^/]+\/corrections$/, methods: ['POST'] }, // Crowdsourced business info corrections (uses authenticateOptional)

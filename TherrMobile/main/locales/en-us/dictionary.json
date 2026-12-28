@@ -38,6 +38,9 @@
     "edit": "Edit"
   },
   "alertTitles": {
+    "mentionedUserNotFound": "User Not Found",
+    "joinGroupFailed": "Couldn't Join Group",
+    "connectRequestFailed": "Request Not Sent",
     "activityCreated": "Activity Created",
     "backgroundLocation": "Allow limited access to device location in the background?",
     "backgroundLocationNotification": "Searching for local deals that match your lifestyle trends",
@@ -88,6 +91,11 @@
     "repostSuccess": "Reposted"
   },
   "alertMessages": {
+    "mentionedUserNotFound": "There is no one with the username @{userName}.",
+    "connectionRequestRefused": "This request can no longer be answered.",
+    "connectionRequestNotSaved": "Your answer wasn't saved. Please try again.",
+    "tooManyGroupJoins": "You've joined many groups in a short time. Wait an hour, then try again.",
+    "tooManyConnectRequests": "You've sent many friend requests in a short time. Wait an hour, then try again.",
     "activityCreated": "A new group and event was created. Invites sent to each group member.",
     "backgroundLocation": "In order to earn rewards and local discounts, please enable 'Allow all the time' permission",
     "codeSent": "Check your phone for a new verification code.",
@@ -337,6 +345,10 @@
     "confirmCount": "{{count}} confirmed"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "People you can tag are listed.",
+      "tagPerson": "Tag {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "There are currently no active connections in your network",
       "title": "Active Contacts"
@@ -948,8 +960,10 @@
         "settingsEmailMessages": "User 'messages' e-mails",
         "settingsEmailReminders": "Social App reminder e-mails",
         "settingsEmailBackground": "Social App automated e-mails",
+        "settingsPushMentions": "Mentions (when someone tags you)",
         "on": "On",
         "off": "Off",
+        "blockedUsers": "Blocked People",
         "myQRCodes": "Manage My QR Codes"
       },
       "errorMessages": {
@@ -1614,6 +1628,7 @@
     "manageNotifications": {
       "headerTitle": "Email & Alert Settings",
       "pageHeaderEmailSettings": "Email Preferences",
+      "pageHeaderPushSettings": "Push Preferences",
       "alertTitles": {
         "notificationSettingsUpdated": "Account Updated",
         "accountError": "Unknown Error"
@@ -1621,6 +1636,21 @@
       "alertMessages": {
         "notificationSettingsUpdated": "Your notification & alert settings have been updated.",
         "notificationSettingsUpdatedError": "Oops! Something went wrong."
+      }
+    },
+    "blockedUsers": {
+      "headerTitle": "Blocked People",
+      "description": "You don't see their posts in your feed or their direct messages.",
+      "emptyTitle": "Nobody is blocked",
+      "emptyBody": "To block someone, open their profile and choose Block from the menu.",
+      "loadError": "We couldn't load this list. Please try again.",
+      "buttons": {
+        "unblock": "Unblock",
+        "unblockUser": "Unblock {userName}",
+        "retry": "Retry"
+      },
+      "alertTitles": {
+        "unblocked": "{userName} is unblocked"
       }
     },
     "managePreferences": {
@@ -1760,6 +1790,7 @@
       "failedMessageExpired": "Failed to verify your e-mail. Verification code has expired.",
       "failedMessageAlreadyVerified": "Your e-mail is already verified. Log in to continue.",
       "failedMessageVerificationResent": "A new verification code has been sent to {email}.",
+      "failedMessageResend": "We couldn't send the e-mail. Please try again in a few minutes.",
       "failedMessageUserNotFound": "No user found. Try a different e-mail or create an account to continue.",
       "labels": {
         "email": "E-mail"
@@ -1849,8 +1880,7 @@
         "unknownError": "Oops! Something went wrong. Try again later",
         "ownSpaceCheckIn": "Cannot check in to own spaces",
         "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
-        "eulaSaveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
+        "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
       },
       "bottomSheet": {
         "noResults": "No Results"
@@ -2002,7 +2032,7 @@
       "pageSubtitleMapPreviewLink": "public map",
       "passwordRequirements1": "Contains a mixture of letters and numbers",
       "passwordRequirements2": "At least one capital letter",
-      "passwordRequirements3": "At least one special character !@#$%^&*",
+      "passwordRequirements3": "At least one symbol, such as ! or -",
       "passwordRequirements4": "At least 8 characters"
     },
     "settings": {
@@ -2112,6 +2142,7 @@
       "reply": "Reply",
       "replies": "Replies",
       "repliesFailed": "We couldn't load the replies. Try again in a moment.",
+      "replyFailed": "Your reply wasn't sent. Please try again.",
       "headerTitleReply": "Reply",
       "partOfThread": "Part of a thread",
       "replyingTo": "Replying to {userName}",
@@ -2471,6 +2502,10 @@
         "sendFeedback": "Send feedback"
       },
       "emailSubject": "{appName} feedback"
+    },
+    "eulaPrompt": {
+      "logOut": "Log Out",
+      "saveFailed": "Couldn't save your agreement. Check your connection and tap Agree to try again."
     },
     "confirmModal": {
       "agree": "Agree",

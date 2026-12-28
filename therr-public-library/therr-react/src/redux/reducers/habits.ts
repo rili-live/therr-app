@@ -65,9 +65,6 @@ const habits = produce((draft: IHabitsState, action: any) => {
             }
             break;
         }
-        case HabitsActionTypes.DELETE_HABIT_GOAL:
-            draft.habitGoals = draft.habitGoals.filter((g) => g.id !== action.data.id);
-            break;
 
         // Pacts
         case HabitsActionTypes.GET_USER_PACTS:
@@ -89,7 +86,9 @@ const habits = produce((draft: IHabitsState, action: any) => {
             break;
         }
         case HabitsActionTypes.CREATE_PACT:
-            draft.pacts.unshift(action.data);
+            // A request sent again after a lost answer returns the pact it already created (#3773),
+            // which a refetch may have put in the list by now.
+            draft.pacts = [action.data, ...draft.pacts.filter((p) => !action.data?.id || p.id !== action.data.id)];
             break;
         case HabitsActionTypes.RENEW_PACT: {
             // A renewal replaces its predecessor in the list rather than joining it. The
@@ -392,7 +391,11 @@ const habits = produce((draft: IHabitsState, action: any) => {
             break;
         case HabitsActionTypes.CREATE_JOURNAL_ENTRY:
             // Prepended optimistically in feed shape so a new note appears at
-            // the top of today without waiting for a refetch.
+            // the top of today without waiting for a refetch. A save tried again can answer
+            // with an entry a refetch already listed, so that copy goes first.
+            draft.journalFeed = draft.journalFeed.filter(
+                (item) => !(item.type === 'note' && item.id === action.data.id),
+            );
             draft.journalFeed.unshift({
                 id: action.data.id,
                 type: 'note',

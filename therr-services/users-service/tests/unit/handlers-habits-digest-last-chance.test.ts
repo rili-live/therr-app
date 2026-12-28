@@ -92,6 +92,8 @@ const habitRow = (overrides: Record<string, any> = {}) => ({
 
 const stubDigest = (preferences: Record<string, any> = {}, habits = [habitRow()]) => {
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+    sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);
     sinon.stub(Store.pacts, 'get').resolves([] as any);
     sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
@@ -99,6 +101,7 @@ const stubDigest = (preferences: Record<string, any> = {}, habits = [habitRow()]
     sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
     sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
     sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(null as any);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves(habits as any);
 
     sinon.stub(Store.users, 'getHabitReminderPreferences')
@@ -373,6 +376,8 @@ describe('Habits digest — local scheduling and the last-chance nudge', () => {
             // Degrade, never abort: an empty map means the fallback zone and
             // the default quiet hours, which is what every run before this did.
             sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+            // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+            sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
             sinon.stub(Store.pacts, 'expire').resolves({} as any);
             sinon.stub(Store.pacts, 'get').resolves([] as any);
             sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
@@ -380,6 +385,7 @@ describe('Habits digest — local scheduling and the last-chance nudge', () => {
             sinon.stub(Store.users, 'findUser').resolves([{ firstName: 'Alex' }] as any);
             sinon.stub(Store.habitCheckins, 'getByUserAndDate').resolves([] as any);
             sinon.stub(Store.streaks, 'getByUserAndHabit').resolves(null as any);
+            sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
             sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([habitRow()] as any);
             sinon.stub(Store.users, 'getHabitReminderPreferences').rejects(new Error('read pool exhausted'));
 

@@ -40,7 +40,7 @@ The reviewer sees everything they post. Real users see none of it.
 | In-app notifications + push via `notifyUserOfUpdate` | Dropped when the recipient is not a test account | `users-service/src/utilities/notifyUserOfUpdate.ts` |
 | Likes, direct messages and accepted connections sent over the socket | Same as above: no notification or push to a real user. websocket-service forwards the token's access levels so users-service can tell | `websocket-service/src/utilities/restRequest.ts` |
 | Group message pushes | Sent only to other test accounts in the group | `users-service/src/handlers/userGroups.ts` `notifyGroupMembers` |
-| User search, people you may know, contact matching, influencer pairings | Real users never see a test account. A test account still sees everyone | `UsersStore` `excludeTestAccounts` |
+| User search, people you may know, contact matching, influencer pairings, suggestions after `@` (also in a shared group or pact) | Real users never see a test account. A test account still sees everyone | `UsersStore` `excludeTestAccounts` |
 
 Test accounts can still see and notify **each other**, so a two-device review works.
 

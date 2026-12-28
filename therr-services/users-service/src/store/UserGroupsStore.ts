@@ -111,8 +111,13 @@ export default class UserGroupsStore {
         return this.db.write.query(queryString).then((updateResponse) => updateResponse.rows);
     }
 
+    /**
+     * Leaves a group. The row of someone an admin removed stays: it is the only record of the
+     * removal, so deleting it would let them join again.
+     */
     delete(id: string, userId: string) {
         const queryString = knexBuilder.where({ groupId: id, userId })
+            .whereNot({ status: GroupRequestStatuses.REMOVED })
             .delete()
             .into(USER_GROUPS_TABLE_NAME)
             .returning('*')

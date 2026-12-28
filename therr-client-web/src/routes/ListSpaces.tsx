@@ -111,6 +111,9 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
 export class ListSpacesComponent extends React.Component<IListSpacesProps, IListSpacesState> {
     private debounceTimeout: ReturnType<typeof setTimeout> | null = null;
 
+    /** Base path a new search is moving the URL to. Its request is already on the way. */
+    private searchedBasePath: string | null = null;
+
     constructor(props: IListSpacesProps) {
         super(props);
 
@@ -194,8 +197,14 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         const { basePath: prevBasePath, pageNumber: prevPageNumber } = resolveLocationsPagination(prevProps.routeParams);
 
         if (basePath !== prevBasePath || pageNumber !== prevPageNumber) {
+            // A new search sends its own request before the URL catches up, so don't send it again (#3595)
+            const isAlreadyRequested = pageNumber === 1 && basePath === this.searchedBasePath;
+            this.searchedBasePath = null;
+
             this.updateDocumentTitle();
-            this.searchPaginatedSpaces(pageNumber);
+            if (!isAlreadyRequested) {
+                this.searchPaginatedSpaces(pageNumber);
+            }
         }
     }
 
@@ -402,6 +411,23 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
         navigation.navigate(`${basePath}${search}`, { replace: true });
     };
 
+    /**
+     * Runs a new search: moves the URL to it and requests page 1. The request can't be left to
+     * componentDidUpdate, which sees no change when the search stays on the same path and page.
+     */
+    searchFirstPage = () => {
+        const { basePath, pageNumber } = resolveLocationsPagination(this.props.routeParams);
+        // A city's list is /locations/city/<city>/1, which is still page 1 of the city's base path
+        const nextBasePath = this.getSearchBasePath().replace(/\/1$/, '');
+        const isUrlChanging = basePath !== nextBasePath || pageNumber !== 1;
+
+        this.searchedBasePath = isUrlChanging ? nextBasePath : null;
+        this.updateSearchUrl();
+
+        return this.searchPaginatedSpaces(1)
+            .then(() => this.setState({ isSearching: false }));
+    };
+
     executeSearch = (query: string) => {
         const { geocodeLocation } = this.props;
         this.setState({ locationError: false });
@@ -415,9 +441,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                 searchLocationName: '',
                 showSearchAreaButton: false,
             }, () => {
-                this.updateSearchUrl();
-                this.searchPaginatedSpaces(1)
-                    .then(() => this.setState({ isSearching: false }));
+                this.searchFirstPage();
             });
             return;
         }
@@ -438,9 +462,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                         showSearchAreaButton: false,
                     }, () => {
                         this.updateDocumentTitle();
-                        this.updateSearchUrl();
-                        this.searchPaginatedSpaces(1)
-                            .then(() => this.setState({ isSearching: false }));
+                        this.searchFirstPage();
                     });
                 } else {
                     // Geocoding returned no results — fall back to text search
@@ -451,9 +473,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                         searchLocationName: '',
                         showSearchAreaButton: false,
                     }, () => {
-                        this.updateSearchUrl();
-                        this.searchPaginatedSpaces(1)
-                            .then(() => this.setState({ isSearching: false }));
+                        this.searchFirstPage();
                     });
                 }
             })
@@ -466,9 +486,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                     searchLocationName: '',
                     showSearchAreaButton: false,
                 }, () => {
-                    this.updateSearchUrl();
-                    this.searchPaginatedSpaces(1)
-                        .then(() => this.setState({ isSearching: false }));
+                    this.searchFirstPage();
                 });
             });
     };
@@ -512,9 +530,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
             locationError: false,
         }, () => {
             this.updateDocumentTitle();
-            this.updateSearchUrl();
-            this.searchPaginatedSpaces(1)
-                .then(() => this.setState({ isSearching: false }));
+            this.searchFirstPage();
         });
     };
 
@@ -538,9 +554,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
                         isMapExpanded: true,
                         locationError: false,
                     }, () => {
-                        this.updateSearchUrl();
-                        this.searchPaginatedSpaces(1)
-                            .then(() => this.setState({ isSearching: false }));
+                        this.searchFirstPage();
                     });
                 },
                 (err) => {
@@ -577,9 +591,7 @@ export class ListSpacesComponent extends React.Component<IListSpacesProps, IList
             isSearching: true,
             locationError: false,
         }, () => {
-            this.updateSearchUrl();
-            this.searchPaginatedSpaces(1)
-                .then(() => this.setState({ isSearching: false }));
+            this.searchFirstPage();
         });
     };
 

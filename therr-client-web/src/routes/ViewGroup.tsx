@@ -36,6 +36,8 @@ import {
 } from 'therr-react/types';
 import { UsersService } from 'therr-react/services';
 import formatMessageTime from 'therr-react/utilities/formatMessageTime';
+import subscribeToRoomRejoin from 'therr-react/utilities/subscribeToRoomRejoin';
+import { socketIO } from '../socket-io-middleware';
 import { toIntlLocale } from '../utilities/formatDate';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
@@ -174,6 +176,7 @@ interface IViewGroupState {
     activeTab: string;
     inputs: any;
     groupMembers: any[];
+    chatRefusal: string;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -196,6 +199,10 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
 export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGroupState> {
     private messageInputRef: any;
 
+    private joinedRoom: any;
+
+    private unsubscribeFromRejoin: (() => void) | undefined;
+
     static getDerivedStateFromProps(nextProps: IViewGroupProps) {
         if (!nextProps.routeParams.groupId) {
             setTimeout(() => nextProps.navigation.navigate('/'));
@@ -212,6 +219,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
             activeTab: 'events',
             inputs: {},
             groupMembers: [],
+            chatRefusal: '',
         };
 
         this.messageInputRef = React.createRef();
@@ -221,7 +229,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
         const { getForumDetails, forums, user } = this.props;
         const { groupId } = this.state;
         const group = forums?.forumDetails?.[groupId];
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
 
         if (!group) {
             getForumDetails(groupId).then((fetchedGroup: any) => {
@@ -244,12 +252,12 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     componentDidUpdate(prevProps: IViewGroupProps) {
         const { messages, user } = this.props;
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
 
         if (isAuthenticated) {
-            const currentRoom = user.socketDetails.currentRoom;
-            const forumMessages = messages.forumMsgs[currentRoom];
-            const prevMessages = prevProps.messages.forumMsgs[currentRoom];
+            const { groupId } = this.state;
+            const forumMessages = messages.forumMsgs[groupId];
+            const prevMessages = prevProps.messages.forumMsgs[groupId];
             if (forumMessages && forumMessages.length > 3 && prevMessages && forumMessages.length > prevMessages.length) {
                 scrollTo(document.body.scrollHeight, 100);
             }
@@ -258,7 +266,9 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     componentWillUnmount() {
         const { user } = this.props;
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
+
+        this.unsubscribeFromRejoin?.();
 
         if (isAuthenticated) {
             this.props.leaveForum({
@@ -282,25 +292,43 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
     };
 
     initAuthenticatedFeatures = () => {
-        const { searchForumMessages, user } = this.props;
+        const { joinForum, user } = this.props;
         const { groupId } = this.state;
 
-        this.props.joinForum({
+        this.joinedRoom = {
             roomId: groupId,
             roomName: groupId,
             userId: user.details.id,
             userName: user.details.userName,
             userImgSrc: `https://robohash.org/${user.details.id}`,
+        };
+        joinForum(this.joinedRoom);
+        this.unsubscribeFromRejoin = subscribeToRoomRejoin(socketIO, {
+            getRoom: () => this.joinedRoom,
+            joinForum,
+            onRejoined: this.loadNewestMessages,
         });
 
-        searchForumMessages(groupId, user.details.id, {
-            itemsPerPage: ITEMS_PER_PAGE,
-            pageNumber: 1,
-        });
+        this.loadNewestMessages();
 
         this.fetchGroupMembers();
 
         this.messageInputRef.current?.focus();
+    };
+
+    loadNewestMessages = () => {
+        const { searchForumMessages, user } = this.props;
+        const { groupId } = this.state;
+
+        searchForumMessages(groupId, user.details.id, {
+            itemsPerPage: ITEMS_PER_PAGE,
+            pageNumber: 1,
+        }).catch((err: any) => {
+            // A private group shows its messages to members only, and the server says so
+            if (err?.statusCode === 403) {
+                this.setState({ chatRefusal: err.message });
+            }
+        });
     };
 
     onInputChange = (name: string, value: string) => {
@@ -318,7 +346,8 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
             case 'enter_message':
             case 'message':
                 this.props.sendForumMessage({
-                    roomId: this.props.user.socketDetails.currentRoom,
+                    // This page's group, not the socket's last-joined room, which can lag behind
+                    roomId: this.state.groupId,
                     message: this.state.inputs.message,
                     userId: this.props.user.details.id,
                     userName: this.props.user.details.userName,
@@ -376,7 +405,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
         const { forums, user } = this.props;
         const { groupId } = this.state;
         const group = forums?.forumDetails?.[groupId];
-        if (!group || !user?.details?.id) return false;
+        if (!group || !user?.isAuthenticated) return false;
 
         const userId = String(user.details.id);
         if (String(group.authorId) === userId) return true;
@@ -398,8 +427,8 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
     }
 
     renderChatTab = () => {
-        const { messages, user } = this.props;
-        const forumMsgsRaw = messages.forumMsgs[user.socketDetails.currentRoom];
+        const { messages } = this.props;
+        const forumMsgsRaw = messages.forumMsgs[this.state.groupId];
         const forumMessages = forumMsgsRaw ? [...forumMsgsRaw].reverse() : forumMsgsRaw;
 
         return (
@@ -413,7 +442,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
                                         forumMessages.map((msg: IForumMsg, index) => renderMessage(msg, index, this.props.locale))
                                     }
                                 </div>
-                                : <Text c="dimmed">{this.props.translate('pages.chatForum.welcome')}</Text>
+                                : <Text c="dimmed">{this.state.chatRefusal || this.props.translate('pages.chatForum.welcome')}</Text>
                         }
                     </div>
                 </Card>
@@ -600,9 +629,11 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     public render(): JSX.Element {
         const { forums, user } = this.props;
-        const { activeTab, groupId } = this.state;
+        const { groupId } = this.state;
         const group = forums?.forumDetails?.[groupId];
-        const isAuthenticated = !!user?.details?.id;
+        const isAuthenticated = !!user?.isAuthenticated;
+        // The chat tab goes away on logout, so its content can't stay selected
+        const activeTab = !isAuthenticated && this.state.activeTab === 'chat' ? 'events' : this.state.activeTab;
 
         // Private group check for unauthenticated users
         if (group && !group.isPublic && !isAuthenticated) {

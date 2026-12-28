@@ -36,6 +36,15 @@
             "statusMessage": "Tidying finished worktrees and branches..."
           }
         ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/memory-sync/index.js\" --hook"
+          }
+        ]
       }
     ],
     "Stop": [
@@ -69,6 +78,10 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-digest.js\""
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/scripts/memory-sync/index.js\" --hook"
           }
         ]
       }

@@ -247,7 +247,7 @@ Two Redis instances serve different purposes:
 
 Common caching patterns:
 - Exchange rates: 5-minute TTL
-- Area details (moments/spaces): 300-second TTL
+- Area details (moments/events/spaces): 300-second TTL, read and filled by signed-out callers only, because the answer depends on who asks
 - User location data: 20-minute TTL with geo-indexing
 
 ---

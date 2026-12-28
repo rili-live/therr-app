@@ -38,6 +38,8 @@ const getUserDwellingLocations = (userId: string, headers: InternalConfigHeaders
 const createUserLocation = (userId: string, headers: InternalConfigHeaders, userLocation: {
     latitude: number;
     longitude: number;
+    /** ISO 8601. Only for a location recorded earlier; without it the visit counts as now. */
+    visitedAt?: string;
     // latitudeRounded?: number;
     // longitudeRounded?: number;
     // visitCount?: number;
@@ -49,6 +51,7 @@ const createUserLocation = (userId: string, headers: InternalConfigHeaders, user
     data: {
         latitude: userLocation.latitude,
         longitude: userLocation.longitude,
+        visitedAt: userLocation.visitedAt,
     },
 }).catch((err) => {
     logSpan({

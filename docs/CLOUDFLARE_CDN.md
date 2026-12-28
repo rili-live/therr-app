@@ -210,6 +210,19 @@ When enabling Cloudflare, apply the Nginx overrides and update Express trust pro
 2. **Update Express trust proxy** in `therr-client-web/src/server-client.tsx`:
    Change `app.set('trust proxy', 1)` to `app.set('trust proxy', 2)` (Cloudflare + Nginx = 2 hops)
 
+### API gateway: `getClientIp`, not `trust proxy`
+
+The gateway keeps `trust proxy` at 1. `req.ip` is then the last address in `X-Forwarded-For`, which the ingress adds itself: a Cloudflare server for almost every request. Don't raise it to 2. The origin also answers people who skip Cloudflare, and they could then choose their own address with an `X-Forwarded-For` header.
+
+For the visitor's address, use `therr-api-gateway/src/utilities/clientIp.ts` (#3674):
+
+- `getClientIp(req)` reads `CF-Connecting-IP`, but only when the connection came from a Cloudflare address.
+- `getClientIpKey(req)` is the same address as a rate-limit key, with IPv6 grouped by /64. Use it for every per-visitor limit.
+
+**The two general limits in `middleware/rateLimiters.ts` stay on `req.ip` on purpose.** therr.com renders its pages through `https://api.therr.com`, so all of that traffic comes from one or two cluster addresses. In the week to 2026-12-24 it peaked at 369 requests a minute, against a limit of 300 per address. Counting it by its true address would refuse our own pages, mostly to search crawlers. Give the web server its own allowance before changing those limits, or before any ingress change that makes `req.ip` the visitor's address.
+
+In Honeycomb, `request.ip` is the visitor and `request.peerIp` is what the general limits count.
+
 ### Updating Cloudflare IP Ranges
 
 Cloudflare's IP ranges can change. Check periodically:
@@ -217,6 +230,7 @@ Cloudflare's IP ranges can change. Check periodically:
 - IPv6: https://www.cloudflare.com/ips-v6/
 
 Update `proxy-real-ip-cidr` in `nginx-ingress-cloudflare-overrides.yaml` and re-apply.
+Update the lists in `therr-api-gateway/src/utilities/clientIp.ts` too.
 
 ## Content Security Policy (CSP)
 
@@ -273,7 +287,7 @@ Consider adding a cache purge step to the CI/CD pipeline after deploying new ver
 |-------|----------|
 | Pages show stale content | Purge Cloudflare cache for affected URLs |
 | WebSocket connections failing | Ensure WebSockets are enabled in Cloudflare dashboard for the zone |
-| Rate limiting sees Cloudflare IPs | Verify `forwarded-for-header` and `proxy-real-ip-cidr` in Nginx config |
+| Rate limiting sees Cloudflare IPs | Key the limit by `getClientIpKey(req)`, not `req.ip`. See "API gateway" under Real Client IP |
 | CSP errors in browser console | Add the blocked domain to Helmet CSP in `server-client.tsx` |
 | Origin cert errors (525/526) | Ensure Let's Encrypt cert is valid; SSL mode must be Full (Strict) |
 | Too many redirects (ERR_TOO_MANY_REDIRECTS) | Set SSL mode to Full (Strict), ensure `ssl-redirect` annotation is consistent |

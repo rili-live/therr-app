@@ -9,13 +9,27 @@ import { CURRENT_BRAND_VARIATION } from './config/brandConfig';
 import REQUEST_PLATFORM from './constants/requestPlatform';
 import getConfig from './utilities/getConfig';
 import UsersActions from './redux/actions/UsersActions';
-import { reconnectSocketWithToken, socketIO } from './socket-io-middleware';
+import { messageHold, reconnectSocketWithToken, socketIO } from './socket-io-middleware';
 import { isNonRefreshableAuthUrl } from './utilities/authRequestPaths';
-import { APP_CHECK_HEADER, getAppCheckToken, needsAppCheckToken } from './utilities/appCheck';
+import { getAppCheckHeaders, needsAppCheckToken } from './utilities/appCheck';
 
 const MAX_LOGOUT_ATTEMPTS = 3;
 const MAX_REFRESH_RETRIES = 2;
 const REFRESH_RETRY_DELAY = 3000; // 3 seconds
+
+/**
+ * How long a request may take before it fails like a lost connection (#3770). Without it, a request on a dead
+ * connection stays open until the system gives up on the socket, and the form that sent it keeps spinning.
+ *
+ * - Lower limit: slow answers must still arrive. The slowest one the gateway gave the apps in the 30 days to
+ *   2026-12-25 took 4.8 seconds; the rest is room for a slow connection.
+ * - Upper limit: a token refresh whose answer got lost is sent again with the old token, which the gateway accepts
+ *   for 60 seconds (`ROTATED_REFRESH_TOKEN_GRACE_SECONDS`). Every retry must go out before that, or the person is
+ *   signed out: `MAX_REFRESH_RETRIES` times this plus `REFRESH_RETRY_DELAY`.
+ *
+ * A request that has to wait for a token refresh can take longer, because each refresh attempt has this limit too.
+ */
+export const REQUEST_TIMEOUT_MS = 25000;
 
 let timer: any;
 let numLoadings = 0;
@@ -23,7 +37,7 @@ let logoutAttemptCount = 0;
 let isRefreshing = false;
 let isLoggingOut = false;
 let refreshRetryCount = 0;
-let refreshSubscribers: { resolve: (token: string) => void; reject: (err: any) => void }[] = [];
+let refreshSubscribers: { resolve: (token: string, userId?: string) => void; reject: (err: any) => void }[] = [];
 const _timeout = 350;
 
 // Returns true if the error is a definitive auth failure (expired/invalid tokens, blocked user)
@@ -56,12 +70,24 @@ const isTransientNetworkError = (err: any): boolean => {
     return false;
 };
 
-const subscribeToTokenRefresh = (resolve: (token: string) => void, reject: (err: any) => void) => {
+/**
+ * React Native's `AbortController` gives no reason, so axios can't tell that its own timeout ended the request and
+ * passes on the bare "Aborted" error. A request the app cancels itself never looks like this: axios turns it into a
+ * `CanceledError`.
+ */
+const nameTimeoutError = (err: any) => {
+    if (err?.name === 'AbortError' && !err.response) {
+        err.code = 'ETIMEDOUT';
+        err.message = `timeout of ${err.config?.timeout}ms exceeded`;
+    }
+};
+
+const subscribeToTokenRefresh = (resolve: (token: string, userId?: string) => void, reject: (err: any) => void) => {
     refreshSubscribers.push({ resolve, reject });
 };
 
-const onTokenRefreshed = (newToken: string) => {
-    refreshSubscribers.forEach((sub) => sub.resolve(newToken));
+const onTokenRefreshed = (newToken: string, userId?: string) => {
+    refreshSubscribers.forEach((sub) => sub.resolve(newToken, userId));
     refreshSubscribers = [];
 };
 
@@ -88,9 +114,38 @@ const handleLogout = (store) => {
     }
 };
 
+/**
+ * Takes back tokens that were being written when the session ended. The Keychain gives no promise about
+ * the order of overlapping calls, so they may have landed after a logout cleared it.
+ */
+const removeStoredTokens = async (idToken: string, refreshToken: string) => {
+    if (await SecureStorage.getItem('therrRefreshToken') === refreshToken) {
+        await SecureStorage.removeItem('therrRefreshToken');
+    }
+    // A password change replaces the tokens but the person stays signed in: `therrUser` must keep a token,
+    // even an old one, or the app opens signed out the next time it starts.
+    if (await SecureStorage.getItem('therrRefreshToken')) {
+        return;
+    }
+    const userDetails = JSON.parse(await SecureStorage.getItem('therrUser') || '{}');
+    if (userDetails.idToken === idToken) {
+        // What a logout leaves behind
+        await SecureStorage.setItem('therrUser', JSON.stringify({ id: userDetails.id }));
+    }
+};
+
 // `hasRetriedWithNewerToken` caps the stored-token re-read below at one extra attempt per refresh.
 const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
     let usedRefreshToken: string | null = null;
+    // A logout, a sign-in or a password change ends the session this refresh is for. Its answer must then
+    // be dropped: storing it would bring that session back (#3701).
+    let sessionVersion = SecureStorage.getRefreshTokenVersion();
+    const hasSessionEnded = () => SecureStorage.getRefreshTokenVersion() !== sessionVersion;
+    const dropRefresh = () => {
+        isRefreshing = false;
+        refreshRetryCount = 0;
+        onRefreshFailed(new Error('The session ended during the token refresh'));
+    };
 
     SecureStorage.getItem('therrRefreshToken')
         .then((refreshToken) => {
@@ -116,12 +171,29 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
                 throw new Error('Refresh response missing tokens');
             }
 
-            // Update stored tokens
             const userDetailsStr = await SecureStorage.getItem('therrUser');
+
+            if (hasSessionEnded()) {
+                dropRefresh();
+                return;
+            }
+
+            // Update stored tokens
             const userDetails = JSON.parse(userDetailsStr || '{}');
             userDetails.idToken = newIdToken;
-            await SecureStorage.setItem('therrUser', JSON.stringify(userDetails));
-            await SecureStorage.setItem('therrRefreshToken', newRefreshToken);
+            const writes = [
+                SecureStorage.setItem('therrUser', JSON.stringify(userDetails)),
+                SecureStorage.setItem('therrRefreshToken', newRefreshToken),
+            ];
+            sessionVersion = SecureStorage.getRefreshTokenVersion(); // our own write is not the end of the session
+            await Promise.all(writes);
+
+            if (hasSessionEnded()) {
+                // Released first: a failing Keychain must not leave the requests waiting
+                dropRefresh();
+                await removeStoredTokens(newIdToken, newRefreshToken).catch(() => {});
+                return;
+            }
 
             // Update Redux state so the request interceptor applies the NEW token
             // to the retried (and all subsequent) requests. This MUST use the
@@ -140,7 +212,8 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
 
             isRefreshing = false;
             refreshRetryCount = 0;
-            onTokenRefreshed(newIdToken);
+            // The stored user, not the one in Redux: a sign-in reaches storage first
+            onTokenRefreshed(newIdToken, userDetails.id);
 
             // The socket's handshake still carries the expired token; re-open it with the new one.
             // Isolated, and after the queue is released: the HTTP refresh has already succeeded, so a
@@ -165,6 +238,12 @@ const attemptRefresh = (store, hasRetriedWithNewerToken = false) => {
                     attemptRefresh(store, true);
                     return;
                 }
+            }
+
+            if (isAuthFailure(refreshErr) && hasSessionEnded()) {
+                // The refusal is about a session that is already over. Logging out now could end the one after it.
+                dropRefresh();
+                return;
             }
 
             if (isAuthFailure(refreshErr)) {
@@ -208,6 +287,13 @@ const refreshSessionTokens = (store) => new Promise<void>((resolve) => {
     }
 });
 
+let sessionStore: any = null;
+
+/** For requests that don't go through axios, such as the uploads of the native location tracker. */
+export const refreshSession = (): Promise<void> => (sessionStore
+    ? refreshSessionTokens(sessionStore)
+    : Promise.resolve());
+
 const initInterceptors = (
     store,
     baseUrl = getConfig().baseApiGatewayRoute,
@@ -219,12 +305,15 @@ const initInterceptors = (
     refreshRetryCount = 0;
     refreshSubscribers = [];
     logoutAttemptCount = 0;
+    sessionStore = store;
+    messageHold.setRefreshToken(() => { refreshSessionTokens(store); });
 
     // Global axios config
     // Use fetch adapter instead of xhr — RN 0.80's XMLHttpRequest polyfill
     // is incompatible with axios 1.x's xhr adapter
     axios.defaults.adapter = 'fetch';
     axios.defaults.baseURL = baseUrl;
+    axios.defaults.timeout = REQUEST_TIMEOUT_MS;
     axios.defaults.headers['x-platform'] = REQUEST_PLATFORM;
     // NICHE - Brand variation is now set via config/brandConfig.ts
     axios.defaults.headers['x-brand-variation'] = CURRENT_BRAND_VARIATION;
@@ -266,11 +355,9 @@ const initInterceptors = (
             return config;
         }
 
-        const appCheckToken = await getAppCheckToken();
-
-        if (appCheckToken) {
-            config.headers[APP_CHECK_HEADER] = appCheckToken;
-        }
+        Object.entries(await getAppCheckHeaders()).forEach(([name, value]) => {
+            config.headers[name] = value;
+        });
 
         return config;
     });
@@ -295,6 +382,7 @@ const initInterceptors = (
             return response;
         },
         (error) => {
+            nameTimeoutError(error);
             const originalRequest = error.config;
             const isGet = originalRequest?.method?.toLowerCase() === 'get';
             const isTransient = isTransientNetworkError(error);
@@ -353,7 +441,14 @@ const initInterceptors = (
                     // Queue the original request to retry after refresh
                     return new Promise((resolve, reject) => {
                         subscribeToTokenRefresh(
-                            (newToken: string) => {
+                            (newToken: string, userId?: string) => {
+                                // The refresh may be a retry that ran after someone else signed in. This
+                                // request must not go out in their name (#3704).
+                                const senderId = originalRequest.headers['x-userid'];
+                                if (senderId && userId && String(senderId) !== String(userId)) {
+                                    reject(new Error('Another person signed in during the token refresh'));
+                                    return;
+                                }
                                 originalRequest.headers.authorization = `Bearer ${newToken}`;
                                 resolve(axios(originalRequest));
                             },

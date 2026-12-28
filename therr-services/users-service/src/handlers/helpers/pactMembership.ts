@@ -1,5 +1,6 @@
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
+import { excuseArchivedDays } from './habitPause';
 import { ensureCompletedUserConnection } from './inviteAcceptance';
 
 /**
@@ -8,15 +9,18 @@ import { ensureCompletedUserConnection } from './inviteAcceptance';
  * (helpers/openPactHandoff.ts), who takes the pact's habit on without joining through this path.
  */
 export const ensureActiveHabitTracking = async (userId: string, habitGoalId: string) => {
-    await Store.userHabits.getOrCreate(userId, habitGoalId);
-    await Store.userHabits.reviveArchivedByHabit(userId, habitGoalId);
+    const tracked = await Store.userHabits.getOrCreate(userId, habitGoalId);
+    if (await Store.userHabits.reviveArchivedByHabit(userId, habitGoalId)) {
+        await excuseArchivedDays(tracked);
+    }
 };
 
 /**
  * Everything that has to be true once `userId` becomes an active member of `pact` — whichever way
- * they got there. Shared by accepting an invite (handlers/pacts.ts § acceptPact) and by the creator
- * approving a join request on an open pact (handlers/pactJoinRequests.ts), so the two paths cannot
- * drift on what "joined" means. The member row must already exist; this activates it.
+ * they got there. Shared by accepting an invite (handlers/pacts.ts § acceptPact), signing up through
+ * one (handlers/users.ts § createUser) and the creator approving a join request on an open pact
+ * (handlers/pactJoinRequests.ts), so the paths cannot drift on what "joined" means. The member row
+ * must already exist; this activates it.
  *
  * The first joiner activates a pending pact, and with it the creator: their member row, streak and
  * tracking row. Later joiners only touch their own.

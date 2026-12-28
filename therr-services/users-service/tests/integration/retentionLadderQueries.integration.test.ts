@@ -195,9 +195,59 @@ describe('Integration Tests - retention ladder reads (#3205)', () => {
             expect(rowB.pausedRanges).to.deep.equal([{ from: MONDAY, until: WEDNESDAY }]);
         });
 
+        it('carries the first day of the current streak, and keeps a habit that has no streak row (#3736)', async () => {
+            if (skipTests) return;
+            const userId = await mkUser();
+            const checkedInGoal = await mkGoal(userId);
+            const untouchedGoal = await mkGoal(userId);
+            await mkUserHabit(userId, checkedInGoal);
+            await mkUserHabit(userId, untouchedGoal);
+            await conn().write.query(
+                `INSERT INTO habits."streaks" ("userId", "habitGoalId", "isActive", "currentStreak", "currentStreakStartDate", "lastCompletedDate")
+                 VALUES ($1, $2, true, 2, $3::date, $4::date)`,
+                [userId, checkedInGoal, TUESDAY, WEDNESDAY],
+            );
+            const byGoal = (rows: any[]) => Object.fromEntries(rows
+                .filter((row) => row.userId === userId)
+                .map((row) => [row.habitGoalId, row.currentStreakStartDate]));
+            const expected = { [checkedInGoal]: TUESDAY, [untouchedGoal]: null };
+
+            expect(byGoal(await Store.userHabits.getActiveCadencesForUsers([userId]))).to.deep.equal(expected);
+            expect(byGoal(await Store.userHabits.getDetailByUser(userId, 'active', { weekStart: MONDAY, today: WEDNESDAY }))).to.deep.equal(expected);
+            expect(byGoal(await Store.userHabits.getActiveForReminders(WEDNESDAY, MONDAY, 100))).to.deep.equal(expected);
+        });
+
         it('returns nothing for an empty user list without querying', async () => {
             const rows = await Store.userHabits.getActiveCadencesForUsers([]);
             expect(rows).to.deep.equal([]);
         });
+    });
+
+    it('leaves deactivated accounts out of the reminders, and keeps those where the column is null (#3845)', async () => {
+        if (skipTests) return;
+        const setDeactivated = async (value: boolean | null) => {
+            const userId = await mkUser();
+            await mkUserHabit(userId, await mkGoal(userId));
+            await conn().write.query('UPDATE main."users" SET "settingsIsAccountSoftDeleted" = $2 WHERE id = $1', [userId, value]);
+            return userId;
+        };
+        const gone = await setDeactivated(true);
+        const active = await setDeactivated(false);
+        const unset = await setDeactivated(null);
+        const ids = [gone, active, unset];
+
+        const reminded = (await Store.userHabits.getActiveForReminders(WEDNESDAY, MONDAY, 1000))
+            .map((row) => row.userId)
+            .filter((userId) => ids.includes(userId));
+
+        expect(reminded.sort()).to.deep.equal([active, unset].sort());
+        expect([...await Store.users.getDeactivatedIds(ids)]).to.deep.equal([gone]);
+    });
+
+    // The daily digest leaves a user to the hourly morning pass only when Postgres lists their zone (#3833).
+    it('lists only the time zones Postgres knows', async () => {
+        if (skipTests) return;
+        const listed = await Store.users.getListedTimeZones(['Australia/Sydney', 'Asia/Jakarta', 'Not/AZone']);
+        expect([...listed].sort()).to.deep.equal(['Asia/Jakarta', 'Australia/Sydney']);
     });
 });

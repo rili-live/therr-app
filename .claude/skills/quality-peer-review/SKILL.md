@@ -153,7 +153,7 @@ git diff origin/stage --stat -- . \
 Then:
 
 - **Under ~2,000 changed lines**: read the full filtered diff in one call (same pathspec, without `--stat`).
-- **Over ~2,000 changed lines**: do not read it in one call. Review **package by package**, highest-risk first — `therr-services/**` and `therr-api-gateway/**`, then `therr-public-library/**`, then clients. Scope each read with a path argument, e.g. `git diff origin/stage -- therr-services/users-service`.
+- **Over ~2,000 changed lines, or over 25 non-merge commits**: do not read it here at all. Take the commit list and `--stat` only, and let Step 3a split the reading by feature.
 - Lockfile and compiled `therr-public-library/*/lib/` changes still matter for *scope* (they tell you a dependency or shared library moved) but are never read line by line. Note them from `--stat` only.
 
 If there is no diff at all (working tree is identical to origin/stage and no uncommitted changes):
@@ -183,6 +183,25 @@ Record and report:
 | `MIRRORED` | any file listed in `scripts/mirrored-files/mirror-targets.json` | `npm run mirrors:check` |
 | `GOOGLE_ADS` | `scripts/google-ads/**` | `npm run test:google-ads` (needs PyYAML) |
 | `BIN_SCRIPTS` | `_bin/**` | `npm run test:bin-scripts` |
+
+### 0g: Start the coverage list
+
+List every non-merge commit in scope. This list becomes the Coverage section of the final report,
+where each commit ends up **read**, **skimmed** or **skipped**, with a reason for the last two.
+
+```bash
+git log --no-merges --reverse --format='%h | %(trailers:key=Change-Reviewed,valueonly,separator=%x2C) | %s' origin/stage..HEAD
+```
+
+The middle column is filled when `/work-plan` had the change reviewed before its PR. Those commits
+still get read, because that review saw the change alone and this one sees it with everything else.
+Start with the commits where the column is empty.
+
+**Over 25 commits**, say so in one line and carry on:
+```
+ℹ <N> commits in this release. Past releases much over 25 commits got far fewer fixes per
+  commit from this review, so smaller, more frequent releases are safer.
+```
 
 ---
 
@@ -317,9 +336,38 @@ For each risk found in 2a, 2b or 2c, report file, issue, and recommendation. If 
 
 ---
 
-## Step 3: Identify low-risk, high-reward improvements
+## Step 3: Review the diff
 
-Review the diff and classify findings into these categories. Only flag genuine issues — do not invent problems.
+### 3a: Read it
+
+**Small** (25 or fewer non-merge commits **and** under ~2,000 changed lines after the filters):
+review it yourself. Read the "Method" and "Checklist" sections of
+`.claude/agents/change-reviewer.md` first and apply them to each feature in the diff.
+
+**Large** (over either limit): split the review by **feature, not by package**. A bug that
+crosses app, gateway and service is invisible to a reviewer who only holds one of them.
+
+1. **Group the commits.** Start from the merged PRs (`git log --merges --oneline origin/stage..HEAD`)
+   and the `(#issue)` numbers in subjects. Commits that share an issue, or that change the same
+   function, belong together whichever packages they touch. Aim for at most ~10 commits or
+   ~1,500 changed lines per group. Uncommitted changes are a group of their own.
+2. **Check that nothing fell out.** Every commit and every file in the filtered diff must be in at
+   least one group. List the leftovers and place them.
+3. **Launch one `change-reviewer` agent per group**, up to four at a time, with the base, commits,
+   files, brand and intent. If that agent type isn't available, give a general-purpose agent the
+   same brief and tell it to follow `.claude/agents/change-reviewer.md`.
+4. **Review the seams yourself** once the reports are in. Look at files that appear in more than one
+   group, and at any payload, table, event or shared-library export that one group writes and another
+   reads. Each group can be right alone and wrong together.
+5. **Send someone back** for any commit a report marks skimmed or skipped without a good reason.
+
+### 3b: Confirm and classify
+
+Before you act on a finding, open the code it cites and confirm it yourself. A confirmed finding
+goes into a category below. One you can't confirm goes into Suggestions, with the check that would
+settle it. Don't fix a bug on an agent's word alone.
+
+Classify findings into these categories. Only flag genuine issues — do not invent problems.
 
 ### Category A: Bugs
 - Logic errors, off-by-one issues, incorrect conditionals
@@ -596,6 +644,11 @@ Drop clauses from the message that don't apply (no tests added, no bugs fixed). 
   Scope flags: <BACKEND, SHARED_LIB, MIGRATIONS, MOBILE, WEB, ...>
   Unstaged/staged local changes included: <yes/no>
 
+### Coverage
+  Commits: <N> read · <N> skimmed · <N> skipped   (reviewed in <n> groups | by one reader)
+  Not fully read: <sha "subject": why, or "none">
+  Seams checked: <files or contracts shared between groups, or "n/a, one reader">
+
 ### Compatibility
   Deployed mobile clients: <"✓ No breaking risks found" or list with resolutions>
   Sibling repos (ai-automator / messaging-automator): <"✓ No coupled identifiers
@@ -642,7 +695,7 @@ Drop clauses from the message that don't apply (no tests added, no bugs fixed). 
 
 ---
 
-## Step 8: Offer to defer what you did not implement
+## Step 9: Offer to defer what you did not implement
 
 Category C suggestions, and any Category A bug you decided not to fix here, exist
 only in this report. The report scrolls away; the finding is lost. **Offer to file
@@ -667,6 +720,8 @@ Never file for something this run already fixed. The commit is the record.
 
 ## Rules
 
+- **"No bugs found" needs the Coverage section to back it.** If any commit was skimmed or skipped, say
+  which and why in the same sentence. A review that ran out of room is not a clean review.
 - **Never push** — commit to the local `general` branch only; the user decides when to push and merge to `stage`.
 - **Never run destructive git commands** (`reset --hard`, `checkout .`, `clean -f`) without explicit user confirmation.
 - **Never modify TherrMobile** unless the diff explicitly touches it — mobile changes require extra care for backwards compatibility.

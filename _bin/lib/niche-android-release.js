@@ -142,9 +142,23 @@ const assessVersion = ({
     return { status: blockers.length ? 'STALE' : 'NEW', blockers, warnings };
 };
 
+// Which job a CircleCI commit status links to. The links used to end in the job number, which is
+// what the API that serves the step logs takes. Since December 2026 they name the workflow and the
+// job by UUID, and the job number has to be looked up in the workflow.
+const parseCircleJobUrl = (url) => {
+    const link = String(url || '').replace(/[?#].*$/, '').replace(/\/$/, '');
+    const byId = /\/workflow\/([0-9a-f-]{36})\/job\/([0-9a-f-]{36})$/i.exec(link);
+    if (byId) return { workflowId: byId[1], jobId: byId[2] };
+    const byNumber = /\/(\d+)$/.exec(link);
+    return byNumber ? { jobNumber: Number(byNumber[1]) } : null;
+};
+
 // The CircleCI job's failure log, reduced to why it failed.
 const classifyCiFailure = (log) => {
     const text = String(log || '');
+    if (!text.trim()) {
+        return { reason: 'ci-failed', detail: "CI job failed and its log couldn't be read — open the job before building locally" };
+    }
     if (/used its Android builds from the Free plan|Upgrade your plan for more builds/i.test(text)) {
         const reset = /reset in [^(]*\(on ([^)]+)\)/i.exec(text);
         return { reason: 'eas-quota', detail: `EAS free-plan Android build quota is spent${reset ? ` (resets ${reset[1]})` : ''}` };
@@ -325,6 +339,7 @@ module.exports = {
     parseGradleVersion,
     compareVersionNames,
     assessVersion,
+    parseCircleJobUrl,
     classifyCiFailure,
     decideReleasePath,
     manifestProblems,

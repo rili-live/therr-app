@@ -39,6 +39,14 @@ describe('UserHabitsStore', () => {
             expect(lastSql(mockConnection)).to.match(/uh\."status" = 'active'/);
         });
 
+        it('excludes deactivated accounts, but not those where the column is null (#3845)', async () => {
+            const { store, mockConnection } = buildStore();
+
+            await store.getActiveForReminders('2026-08-26', '2026-08-24', 2000);
+
+            expect(lastSql(mockConnection)).to.match(/NOT EXISTS \(\s*SELECT 1\s*FROM main\.users gone[^)]*"settingsIsAccountSoftDeleted" IS TRUE/);
+        });
+
         it("resolves today's completion in the same query rather than per habit", async () => {
             const { store, mockConnection } = buildStore();
 
@@ -69,6 +77,8 @@ describe('UserHabitsStore', () => {
             expect(sql).to.match(/c2\."scheduledDate" >= '2026-08-24'/);
             expect(sql).to.match(/c2\."scheduledDate" < '2026-08-26'/);
             expect(sql).to.match(/g\."cadenceEffectiveFrom"/);
+            // The day the latest pause ended: a week with a paused day is not judged (#3799).
+            expect(sql).to.match(/MAX\(hp2\."resumedOn"\)::text[\s\S]*AS "lastResumedOn"/);
             // Still one query for the whole run.
             expect(mockConnection.read.query.callCount).to.equal(1);
         });

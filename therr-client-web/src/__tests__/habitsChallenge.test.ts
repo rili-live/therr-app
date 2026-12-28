@@ -291,6 +291,27 @@ describe('challenge page', () => {
         expect((document.getElementById('checkin-btn') as HTMLButtonElement).textContent).toBe('Registro de hoy hecho');
     });
 
+    it('shows no empty handle for a member without a username, and highlights nobody for one', async () => {
+        const standings = [
+            {
+                rank: 1, userName: '', displayName: 'Someone', checkinDays: 2, totalAmount: 0,
+            },
+            {
+                rank: 2, userName: 'sam', displayName: 'Sam', checkinDays: 1, totalAmount: 0,
+            },
+        ];
+        localStorage.setItem('therrUser', JSON.stringify({ id: 'user-2', idToken: 'jwt' }));
+        fetchMock.mockResolvedValue({ ok: true, json: () => Promise.resolve({ hasEnded: false, viewer: { isMember: true } }) });
+
+        mountAndRun({ standings });
+        await flushPromises();
+
+        const names = Array.from(document.querySelectorAll('.board .who')).map((el) => (el.textContent as string).trim());
+        expect(names).toEqual(['Someone', 'Sam @sam']);
+        expect(document.querySelectorAll('.board li.me')).toHaveLength(0);
+        expect((document.getElementById('member-actions') as HTMLElement).hidden).toBe(false);
+    });
+
     it('offers no join on an ended challenge', () => {
         mountAndRun({ hasEnded: true });
         expect(document.getElementById('join-link')).toBeNull();

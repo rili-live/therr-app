@@ -11,21 +11,34 @@ import { findUsers, getUserForums } from '../api/usersService';
 
 // CREATE
 /**
- * Whether the caller (`x-userid`, which users-service reads) is an approved member of `forumId`,
- * and that group exists in the request's brand. Any role counts once approved; a pending request
- * or an invite not yet accepted does not.
+ * What the caller (`x-userid`, which users-service reads) may do in `forumId`, within the
+ * request's brand.
+ *
+ * - Post: approved members only, in any role (#3356).
+ * - Read: anyone signed in for a public group. For a private one: its creator, its approved
+ *   members, and people invited to it (`pending`), who also see it in their group list before
+ *   accepting (`searchForums`).
  */
-const isApprovedMember = (headers: any, brandVariation: string, forumId: string): Promise<boolean> => Promise.all([
+const getForumAccess = (headers: any, brandVariation: string, forumId: string) => Promise.all([
     Store.forums.getForum(brandVariation as any, forumId),
     getUserForums(headers),
 ]).then(([forums, userGroupsResponse]) => {
-    if (!forums?.length) {
-        return false;
+    const forum = forums?.[0];
+    if (!forum) {
+        return { exists: false, canPost: false, canRead: false };
     }
     const userGroups: any[] = userGroupsResponse?.data?.userGroups || [];
+    const status = userGroups.find((userGroup) => userGroup?.groupId === forumId)?.status;
+    const canPost = status === GroupRequestStatuses.APPROVED;
 
-    return userGroups.some((userGroup) => userGroup?.groupId === forumId
-        && userGroup?.status === GroupRequestStatuses.APPROVED);
+    return {
+        exists: true,
+        canPost,
+        canRead: !!forum.isPublic
+            || canPost
+            || status === GroupRequestStatuses.PENDING
+            || forum.authorId === parseHeaders(headers).userId,
+    };
 });
 
 // The sender is always the authenticated caller (`x-userid`); a `fromUserId` in the body is
@@ -46,11 +59,17 @@ const createForumMessage = (req, res) => {
         });
     }
 
-    return isApprovedMember(req.headers, brandVariation, forumId)
-        .then((isMember) => {
-            if (!isMember) {
+    return getForumAccess(req.headers, brandVariation, forumId)
+        .then(({ canPost, canRead }) => {
+            if (!canPost) {
                 return handleHttpError({
-                    res, message: translate(locale, 'errorMessages.forums.notAMember'), statusCode: 403, errorCode: ErrorCodes.NOT_PERMITTED,
+                    res,
+                    message: translate(locale, 'errorMessages.forums.notAMember'),
+                    statusCode: 403,
+                    errorCode: ErrorCodes.NOT_PERMITTED,
+                    // websocket-service posts the join announcement here, and lets a non-member
+                    // into the live room only if they may read the group.
+                    resBody: { canRead },
                 });
             }
 
@@ -83,48 +102,63 @@ const searchForumMessages: RequestHandler = (req: any, res: any) => {
     const { forumId } = req.params;
     const integerColumns = [];
     const searchArgs = getSearchQueryArgs(req.query, integerColumns);
-    const searchPromise = Store.forumMessages.searchForumMessages(brandVariation, forumId, searchArgs[0], searchArgs[1]);
-    const countPromise = Store.forumMessages.countRecords(brandVariation, {
-        filterBy,
-        query,
-    });
+
+    if (!userId) {
+        return handleHttpError({ res, message: translate(locale, 'errorMessages.accessDenied'), statusCode: 401 });
+    }
 
     // TODO: Fetch username and media for each user (as aggregate)
-    return Promise.all([searchPromise, countPromise]).then(([results, countResult]) => {
-        const userIdSet = new Set<any>();
-        results.forEach((result) => userIdSet.add(result.fromUserId));
-        const userIds = [...userIdSet];
+    return getForumAccess(req.headers, brandVariation, forumId).then(({ exists, canRead }) => {
+        if (!exists) {
+            return handleHttpError({
+                res, message: translate(locale, 'errorMessages.forums.forumNotFound'), statusCode: 404, errorCode: ErrorCodes.NOT_FOUND,
+            });
+        }
+        if (!canRead) {
+            return handleHttpError({
+                res, message: translate(locale, 'errorMessages.forums.privateGroup'), statusCode: 403, errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
 
-        return findUsers(req.headers, userIds).then((usersResponse) => {
-            const users: any[] = usersResponse.data;
-            const usersById = users.reduce((acc, cur) => ({
-                ...acc,
-                [cur.id]: cur,
-            }), {});
+        return Promise.all([
+            Store.forumMessages.searchForumMessages(brandVariation, forumId, searchArgs[0], searchArgs[1]),
+            Store.forumMessages.countRecords(brandVariation, { filterBy, query }),
+        ]).then(([results, countResult]) => {
+            const userIdSet = new Set<any>();
+            results.forEach((result) => userIdSet.add(result.fromUserId));
+            const userIds = [...userIdSet];
 
-            const response = {
-                results: results // TODO: RFRONT-25 - localize dates
-                    .map((result) => {
-                        const user = usersById[result.fromUserId];
-                        return {
-                            ...result,
-                            createdAt: moment(result.createdAt).format('M/D/YY, h:mma'),
-                            createdAtUnformatted: result.createdAt,
-                            fromUserName: user?.userName,
-                            fromUserFirstName: user?.firstName,
-                            fromUserLastName: user?.lastName,
-                            fromUserMedia: user?.media || {},
-                            fromUserIsSuperUser: user?.isSuperUser || false,
-                        };
-                    }),
-                pagination: {
-                    totalItems: Number(countResult[0].count),
-                    itemsPerPage: Number(itemsPerPage),
-                    pageNumber: Number(pageNumber),
-                },
-            };
+            return findUsers(req.headers, userIds).then((usersResponse) => {
+                const users: any[] = usersResponse.data;
+                const usersById = users.reduce((acc, cur) => ({
+                    ...acc,
+                    [cur.id]: cur,
+                }), {});
 
-            return res.status(200).send(response);
+                const response = {
+                    results: results // TODO: RFRONT-25 - localize dates
+                        .map((result) => {
+                            const user = usersById[result.fromUserId];
+                            return {
+                                ...result,
+                                createdAt: moment(result.createdAt).format('M/D/YY, h:mma'),
+                                createdAtUnformatted: result.createdAt,
+                                fromUserName: user?.userName,
+                                fromUserFirstName: user?.firstName,
+                                fromUserLastName: user?.lastName,
+                                fromUserMedia: user?.media || {},
+                                fromUserIsSuperUser: user?.isSuperUser || false,
+                            };
+                        }),
+                    pagination: {
+                        totalItems: Number(countResult[0].count),
+                        itemsPerPage: Number(itemsPerPage),
+                        pageNumber: Number(pageNumber),
+                    },
+                };
+
+                return res.status(200).send(response);
+            });
         });
     })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:FORUM_MESSAGES_ROUTES:ERROR' }));

@@ -51,6 +51,10 @@ const getHighlightValues = (notification: any): string[] => {
         // `notifications.newThoughtRepostReceived`, or the highlight silently
         // does nothing for non-English users.
         values.push('reposted your post', 'republicó tu publicación', 'a republié ta publication');
+    } else if (type === NotificationEnums.Types.THOUGHT_MENTION
+        || type === NotificationEnums.Types.GROUP_MENTION) {
+        // Must match users-service `notifications.newThoughtMention` and `newGroupMention` in each locale.
+        values.push('mentioned you', 'te mencionó', 't\'a mentionné');
     } else if (type === NotificationEnums.Types.NEW_DM_RECEIVED) {
         values.push('direct message', 'mensaje directo', 'Nouveau message');
     } else if (type === NotificationEnums.Types.NEW_GROUP_INVITE) {
@@ -117,6 +121,8 @@ interface INotificationProps {
     containerStyles?: any;
     handlePress: ((event: GestureResponderEvent) => void) | undefined;
     handlePressAndNavigate: ((event: GestureResponderEvent) => void) | null | undefined;
+    /** An answer to this connection request is on its way */
+    isAnswering?: boolean;
     isUnread: boolean;
     notification: any;
     translate: any;
@@ -128,6 +134,7 @@ interface INotificationProps {
 
 const Notification = ({
     acknowledgeRequest,
+    isAnswering,
     containerStyles,
     handlePress,
     handlePressAndNavigate,
@@ -182,16 +189,18 @@ const Notification = ({
                     ))}
                 </Text>
 
+                {/* While answering, not `disabled`: a tap on a disabled button goes to the row and opens the profile. The screen ignores it. */}
                 {isConnectionRequestPending && (
                     <View style={themeNotification.styles.actionsContainer}>
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={translate('components.notification.buttons.accept')}
+                            accessibilityState={{ disabled: !!isAnswering }}
                             onPress={(e) => acknowledgeRequest(e, notification, true)}
                             style={({ pressed }) => [
                                 themeNotification.styles.actionButton,
                                 themeNotification.styles.actionButtonPrimary,
-                                pressed && themeNotification.styles.actionButtonPressed,
+                                (pressed || isAnswering) && themeNotification.styles.actionButtonPressed,
                             ]}
                         >
                             <FontAwesomeIcon name="check" size={13} color={themeNotification.colors.onBrand} />
@@ -202,11 +211,12 @@ const Notification = ({
                         <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={translate('components.notification.buttons.reject')}
+                            accessibilityState={{ disabled: !!isAnswering }}
                             onPress={(e) => acknowledgeRequest(e, notification, false)}
                             style={({ pressed }) => [
                                 themeNotification.styles.actionButton,
                                 themeNotification.styles.actionButtonSecondary,
-                                pressed && themeNotification.styles.actionButtonPressed,
+                                (pressed || isAnswering) && themeNotification.styles.actionButtonPressed,
                             ]}
                         >
                             <FontAwesomeIcon name="times" size={13} color={themeNotification.colors.onSurfaceMuted} />
@@ -268,6 +278,7 @@ export default React.memo(Notification, (prev, next) => (
     && prev.notification?.isUnread === next.notification?.isUnread
     && prev.notification?.message === next.notification?.message
     && prev.notification?.createdAt === next.notification?.createdAt
+    && prev.isAnswering === next.isAnswering
     && prev.isUnread === next.isUnread
     && prev.containerStyles === next.containerStyles
     && prev.themeNotification === next.themeNotification

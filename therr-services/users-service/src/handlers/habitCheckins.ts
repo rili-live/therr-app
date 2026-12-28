@@ -6,6 +6,7 @@ import {
 import { getBrandContext, isTestAccount, parseHeaders } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
+import type { IStreakDayHistory, IStreakUndoSnapshot } from '../store/StreaksStore';
 import UserDailyStreaksStore from '../store/UserDailyStreaksStore';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
@@ -20,12 +21,16 @@ import {
     normalizeDateString,
 } from '../utilities/streakHelpers';
 import {
+    Cadence,
     getCadence,
     getCadenceEffectiveFrom,
+    getRunStartedOn,
+    getStreakJudgedFrom,
     getWeeklyTarget,
+    addFrozenDates,
     countMissedPeriods,
 } from '../utilities/habitCadence';
-import { isUserInPact } from '../utilities/pactHelpers';
+import { isActivePactParticipant, shouldExpirePact } from '../utilities/pactHelpers';
 import { computeNextPactStreak, hasReachedMajority } from '../utilities/pactStreak';
 import {
     canReadProofs,
@@ -42,6 +47,7 @@ import { createReactions } from '../api/reactions';
 import { checkIsMediaSafeForWork } from './helpers';
 import recordFunnelMetric from '../utilities/recordFunnelMetric';
 import { evaluateReferralRewardsAfterCheckin } from './helpers/referralReward';
+import { getTaggedUsers, notifyTaggedUsers } from './helpers/mentionNotifications';
 import { resolvePactPartnerIds } from './helpers/pactPartners';
 import { checkHabitCapacity } from './helpers/habitCapacity';
 import { describeSoloGrace, SOLO_GRACE_DAYS, SOLO_GRACE_KEEP_INVITE_COUNT } from './helpers/soloHabitAccess';
@@ -56,6 +62,8 @@ import {
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { IClaimCheckinXpParams } from '../store/CheckinXpAwardsStore';
 import { endPauseOnCheckin, loadExcusedDatesForHabit } from './helpers/habitPause';
+import { loadDaysWonAsMember } from './helpers/pactCover';
+import { IHabitPauseRow } from '../utilities/habitPause';
 import {
     checkinProofXp,
     LeaderboardXpValues,
@@ -63,6 +71,7 @@ import {
     weeklyQuotaBonus,
 } from '../utilities/leaderboardHelpers';
 import {
+    addDays,
     daysBetween,
     getLocalDate,
     getWeekStart,
@@ -71,6 +80,7 @@ import {
     resolveCheckinTimeZone,
 } from '../utilities/dailyStreak';
 import {
+    evaluateDailyStreak,
     getDailyStreakView,
     onCheckinCompleted,
     onCheckinDeleted,
@@ -117,6 +127,127 @@ const claimAndAwardCheckinXp = (
             },
         });
     });
+
+const toDateStringOrNull = (value?: string | Date | null): string | null => (value ? normalizeDateString(value) : null);
+
+/** The streak as this check-in found it, for `HabitCheckinsStore.undo` to put back. */
+const toUndoSnapshot = (streak: any): IStreakUndoSnapshot => ({
+    currentStreak: Number(streak.currentStreak) || 0,
+    currentStreakStartDate: toDateStringOrNull(streak.currentStreakStartDate),
+    lastCompletedDate: toDateStringOrNull(streak.lastCompletedDate),
+    longestStreak: Number(streak.longestStreak) || 0,
+    longestStreakStartDate: toDateStringOrNull(streak.longestStreakStartDate),
+    longestStreakEndDate: toDateStringOrNull(streak.longestStreakEndDate),
+    graceDaysUsed: Number(streak.graceDaysUsed) || 0,
+});
+
+/**
+ * Shared pact streak. A check-in may be the one that pushes a pact's
+ * active members to a majority for today — if so, credit the day once and
+ * advance the group's streak. Evaluated on every qualifying check-in (not
+ * just the majority-crossing one) because whichever member's check-in
+ * crosses the threshold cannot be known in advance; the ledger's UNIQUE
+ * (pactId, streakDate) makes the credit idempotent, so only the first one
+ * through advances the streak and the rest no-op.
+ *
+ * Deliberately NOT gated on the day being required by the cadence. Under a
+ * weekly quota a well-run week has no required days at all — the target is
+ * met before skipping could endanger it — so gating the credit that way
+ * would stop a 4x/week pact ever winning a day. A day the majority showed
+ * up is a day the group earned, whatever the schedule said about it;
+ * whether that adds up to an unbroken streak is `computeNextPactStreak`'s
+ * question, and it asks it in weeks.
+ *
+ * A failure is logged and swallowed, so it never fails the check-in.
+ */
+const creditPactDays = async ({
+    pacts, habitGoalId, checkinDate, cadence, cadenceEffectiveFrom, timeZone,
+}: {
+    pacts: any[];
+    habitGoalId: string;
+    checkinDate: string;
+    cadence: Cadence;
+    cadenceEffectiveFrom: string | null;
+    timeZone: string;
+}): Promise<void> => {
+    await Promise.all(pacts.map(async (p: any) => {
+        const [activeMemberCount, completedTodayCount] = await Promise.all([
+            Store.pactMembers.countActiveByPactId(p.id),
+            Store.habitCheckins.countCompletedActiveMembersForPact(p.id, habitGoalId, checkinDate),
+        ]);
+
+        if (!hasReachedMajority(completedTodayCount, activeMemberCount)) {
+            return;
+        }
+
+        const isBeforeLastPactDay = !!p.lastPactStreakDate
+            && checkinDate < normalizeDateString(p.lastPactStreakDate);
+        const credited = await Store.pactStreakDays.create({
+            pactId: p.id,
+            streakDate: checkinDate,
+            activeMemberCount,
+            completedCount: completedTodayCount,
+            // What an undo puts back. Left out for a day that will not move the streak.
+            ...(isBeforeLastPactDay ? {} : {
+                previousStreak: {
+                    currentPactStreak: Number(p.currentPactStreak) || 0,
+                    longestPactStreak: Number(p.longestPactStreak) || 0,
+                    lastPactStreakDate: toDateStringOrNull(p.lastPactStreakDate),
+                },
+            }),
+        });
+        // Someone else already won the day for this pact — nothing to advance.
+        if (!credited) {
+            return;
+        }
+
+        // A day before the pact streak's last credited one is recorded in the
+        // ledger (it still covers members on that day) but cannot advance the
+        // streak, and writing it would move `lastPactStreakDate` backwards — the
+        // next day the group wins would then read a phantom gap and reset to 1.
+        if (isBeforeLastPactDay) {
+            return;
+        }
+
+        // A quota's verdict on a closed week needs that week's credited days, not
+        // just the gap's endpoints. Fetched only for that cadence — daily and
+        // fixed-weekday pacts decide from the endpoints and should not pay for a
+        // query on every check-in that wins a day.
+        const creditedDates = cadence.kind === 'weeklyQuota' && p.lastPactStreakDate
+            ? await Store.pactStreakDays.getCreditedDatesForPacts(
+                [p.id],
+                getWeekStart(normalizeDateString(p.lastPactStreakDate)),
+                checkinDate,
+            ).catch(() => new Set<string>())
+            : undefined;
+
+        const nextPactStreak = computeNextPactStreak({
+            lastPactStreakDate: p.lastPactStreakDate,
+            currentPactStreak: p.currentPactStreak || 0,
+            streakDate: checkinDate,
+            cadence,
+            creditedDates,
+            cadenceEffectiveFrom,
+            pactStartDate: p.startDate ? getLocalDate(timeZone, new Date(p.startDate)) : null,
+        });
+        await Store.pacts.updatePactStreak(p.id, {
+            currentPactStreak: nextPactStreak,
+            longestPactStreak: Math.max(nextPactStreak, Number(p.longestPactStreak) || 0),
+            lastPactStreakDate: checkinDate,
+        });
+    })).catch((err) => {
+        // Best-effort: the personal check-in has already committed and been
+        // credited. A failure computing the shared streak must not fail the
+        // check-in. Another member's check-in that day evaluates it again; saving
+        // this one again does not.
+        logSpan({
+            level: 'error',
+            messageOrigin: 'API_SERVER',
+            messages: ['Error evaluating shared pact streak'],
+            traceArgs: { 'error.message': err?.message, habitGoalId },
+        });
+    });
+};
 
 const createCheckin: RequestHandler = async (req: any, res: any) => {
     const {
@@ -193,8 +324,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    // Verify habit goal exists
-    const habitGoal = await Store.habitGoals.getById(habitGoalId);
+    // Verify the habit goal exists and is one this person may use. A check-in starts tracking it.
+    const habitGoal = await Store.habitGoals.getByIdForUser(habitGoalId, userId);
     if (!habitGoal) {
         return handleHttpError({
             res,
@@ -235,9 +366,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         // partnerUserId, so its invitees would otherwise be refused a check-in
         // on their own pact.
         const membership = await Store.pactMembers.getByPactAndUser(pactId, userId);
-        const isParticipant = isUserInPact(userId, requestedPact.creatorUserId, requestedPact.partnerUserId)
-            || membership?.status === 'active';
-        if (!isParticipant) {
+        const isParticipant = isActivePactParticipant(requestedPact, membership, userId);
+        const isRunning = requestedPact.status === 'active'
+            && !shouldExpirePact(requestedPact.status, requestedPact.endDate ?? null);
+        if (isParticipant && isRunning) {
+            pacts = [requestedPact];
+        } else if (isParticipant || membership) {
+            // The pact is over, or they have left it, or not joined it yet. The app sends the pact of
+            // the push that was tapped, and a reminder can outlive both. The habit is still theirs, so
+            // the check-in counts for whichever pacts they are in now, and not for this one.
+            pacts = await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId);
+        } else {
             return handleHttpError({
                 res,
                 message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -245,8 +384,6 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 errorCode: ErrorCodes.NOT_PERMITTED,
             });
         }
-
-        pacts = [requestedPact];
     } else {
         pacts = await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId);
     }
@@ -254,7 +391,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // `habit_checkins.pactId` is singular. When a goal backs several active
     // pacts the row is attributed to the earliest-started one (the store
     // orders by startDate); every pact is still credited below.
-    const attributedPactId = pactId || pacts[0]?.id;
+    const attributedPactId = pacts[0]?.id;
 
     // Make sure the habit is registered as tracked. Every deliberate entry
     // point already does this, so in practice the row exists — but a check-in
@@ -335,7 +472,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
         }
     }
 
-    await Store.userHabits.getOrCreate(userId, habitGoalId);
+    const trackedHabit = await Store.userHabits.getOrCreate(userId, habitGoalId);
 
     // The user's own calendar day for this check-in. Both dates are now resolved in the user's
     // zone: `scheduledDate` is the habit day the per-habit streak counts, `localDate` is what
@@ -343,6 +480,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // for both. See utilities/dailyStreak.ts.
     const [checkinUser] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']).catch(() => [] as any[]);
     const timeZone = resolveCheckinTimeZone(checkinUser?.settingsTimezone, deviceTimezone);
+
+    const habitStartedOn = trackedHabit?.startedAt ? getLocalDate(timeZone, new Date(trackedHabit.startedAt)) : null;
 
     // Push registration is the only other writer of `settingsTimezone`, so an account with no
     // push token would otherwise stay on the America/Chicago fallback for the weekly recap,
@@ -369,6 +508,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
     // Set while this request holds the check-in's streak-credit claim but has not yet written
     // the streak it stands for; see the `.catch` at the end of the chain (#3325).
     let heldStreakClaimId: string | null = null;
+    // A pause this request ended, until the streak is credited. A failure before that opens it again.
+    let pauseToReopenOnFailure: IHabitPauseRow | null = null;
 
     return Store.habitCheckins.createOrUpdate({
         userId,
@@ -470,26 +611,12 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
             // celebration without a second round trip. Null when nothing about the daily
             // streak could have moved (a pending/skipped check-in).
             let dailyStreak: IDailyStreakView | null = null;
-            // Set when this check-in ended a pause on the habit, so the client can say so.
-            let endedPause = false;
+            // Set when this check-in ended a pause on the habit, so the client can say so and an undo
+            // can open it again.
+            let endedPause: IHabitPauseRow | null = null;
 
             // If completed, update streak
             if (checkin.status === 'completed') {
-                // A check-in today on a paused habit means the user is back: end the pause before
-                // anything below reads it (the notification switches read a paused habit as muted).
-                // The pause's own days stay excused; today, the day they came back, counts.
-                if (checkinDate === todayLocal) {
-                    endedPause = !!(await endPauseOnCheckin(userId, habitGoalId, todayLocal));
-                }
-
-                // This habit's notification switches, for the sends below. One
-                // resolver for the request, so the streak notifications and the
-                // partner fan-out share a single read per (user, habit) pair.
-                // Fails open — everything on — if the row cannot be read; see
-                // `utilities/habitNotificationPreferences`.
-                const notificationPrefs = createHabitNotificationPreferenceResolver();
-                const ownPrefs = await notificationPrefs.get(userId, habitGoalId);
-
                 let streak = await Store.streaks.getOrCreate(userId, habitGoalId, attributedPactId);
                 const lastCompletedStr = streak.lastCompletedDate
                     ? normalizeDateString(streak.lastCompletedDate)
@@ -523,9 +650,34 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     }
                 }
                 if (alreadyCredited) {
-                    // The daily streak was credited by the check-in this one updated, so it is
-                    // read rather than re-driven — but it is still returned, since this is the
-                    // response the "add a note or photo" save renders from.
+                    // A new row for a day the streak already holds: the first check-in was undone
+                    // and the streak could not be put back. Undoing re-opened the daily streak's
+                    // day, so it has to be credited again or the day is lost. The claim keeps this
+                    // to one request, and a row that was only edited has already been claimed.
+                    const isRedoOfCreditedDay = !checkin.contributedToStreak
+                        && lastCompletedStr === checkinDate
+                        && await Store.habitCheckins.claimStreakContribution(checkin.id).catch(() => false);
+                    if (isRedoOfCreditedDay) {
+                        if (checkinDate === todayLocal) {
+                            endedPause = await endPauseOnCheckin(userId, habitGoalId, todayLocal);
+                        }
+                        await onCheckinCompleted({
+                            userId, localDate, today: todayLocal, headers: req.headers, isRedo: true,
+                        }).catch((err) => logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to restore the daily streak after a redone check-in'],
+                            traceArgs: { 'error.message': err?.message, 'user.id': userId, 'checkin.id': checkin.id },
+                        }));
+                        // The undo took back the day the first check-in won for a pact as well (#3814).
+                        await creditPactDays({
+                            pacts, habitGoalId, checkinDate, cadence, cadenceEffectiveFrom, timeZone,
+                        });
+                    }
+
+                    // Otherwise the daily streak was credited by the check-in this one updated, so
+                    // it is read rather than re-driven — but it is still returned, since this is
+                    // the response the "add a note or photo" save renders from.
                     const existingView = await getDailyStreakView(userId, todayLocal).catch(() => null);
 
                     // Savings is re-evaluated on this path and not skipped with the rest.
@@ -551,6 +703,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         ...checkin,
                         proofXpEarned,
                         dailyStreak: existingView,
+                        ...(endedPause ? { endedPause: true } : {}),
                         ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                         ...(resubmitSavings ? {
                             savingsProgress: resubmitSavings.progress,
@@ -558,6 +711,26 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         } : {}),
                     });
                 }
+
+                // A check-in today on a paused habit means the user is back: end the pause before
+                // anything below reads it (the notification switches read a paused habit as muted).
+                // The pause's own days stay excused; today, the day they came back, counts.
+                //
+                // Only the request that won the claim does this, because it is the one that records
+                // the pause for an undo. Adding a note to a check-in made before the pause says
+                // nothing about being back, and leaves the habit paused.
+                if (checkinDate === todayLocal) {
+                    endedPause = await endPauseOnCheckin(userId, habitGoalId, todayLocal);
+                    pauseToReopenOnFailure = endedPause;
+                }
+
+                // This habit's notification switches, for the sends below. One
+                // resolver for the request, so the streak notifications and the
+                // partner fan-out share a single read per (user, habit) pair.
+                // Fails open — everything on — if the row cannot be read; see
+                // `utilities/habitNotificationPreferences`.
+                const notificationPrefs = createHabitNotificationPreferenceResolver();
+                const ownPrefs = await notificationPrefs.get(userId, habitGoalId);
 
                 // First completion for this habit+date: this request won the claim above, so
                 // re-submitted or concurrent check-ins (edits, added proofs, retries) never
@@ -631,12 +804,22 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     }
                 }
 
+                // Whether a period that could have been missed has closed since the last completion.
+                const isQuota = cadence.kind === 'weeklyQuota';
+                const hasGapToJudge = !!lastCompletedStr && streak.currentStreak > 0 && !isBeforeLastCompletion
+                    && (isQuota
+                        ? getWeekStart(lastCompletedStr) < getWeekStart(checkinDate)
+                        : daysBetween(lastCompletedStr, checkinDate) > 1);
+
                 // Plus Streak Shield (#3276): entitlement read once, lazily, and only for an
-                // account whose token says it may be Plus — a free check-in pays nothing.
+                // account whose token says it may be Plus, or whose streak has a gap to judge — an
+                // ordinary free check-in pays nothing. With a gap the token isn't enough: someone who
+                // has just bought Plus still holds the old one, and the app, which goes by the DB,
+                // already shows the streak as saved (#3805).
                 // Confirmed from the DB so a stale token after a lapse grants no perk.
                 let isPlusCache: Promise<boolean> | undefined;
                 const isPlus = (): Promise<boolean> => {
-                    const cached = isPlusCache || (mayBePlus(userAccessLevels)
+                    const cached = isPlusCache || (mayBePlus(userAccessLevels) || hasGapToJudge
                         ? Store.users.findUser({ id: userId }, ['accessLevels'])
                             .then(([row]) => hasHabitsPremiumEntitlement(row?.accessLevels as string[] | undefined))
                             .catch(() => false)
@@ -662,6 +845,45 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     }
                 }
 
+                // Settle the daily streak for the days of the gap first. It covers a missed day with a
+                // freeze from one of the habits, and the gap below then counts that day as paid for.
+                // Usually the digest has done this already. When it hasn't, judging the gap first would
+                // spend the freeze here and leave the daily streak none for the same day (#3842).
+                // Before the snapshot, so an undo doesn't give back a freeze the daily streak spent.
+                if (hasGapToJudge) {
+                    await evaluateDailyStreak(userId, addDays(checkinDate, -1), req.headers).catch((err: any) => {
+                        logSpan({
+                            level: 'error',
+                            messageOrigin: 'API_SERVER',
+                            messages: ['Failed to settle the daily streak before a check-in'],
+                            traceArgs: { 'error.message': err?.message, 'user.id': userId, 'checkin.id': checkin.id },
+                        });
+                    });
+                    // Read again even when nothing was left to settle: the digest may have done it since
+                    // the streak was read, and spent one of its freezes.
+                    streak = await Store.streaks.getById(streak.id) || streak;
+                }
+
+                const dayHistory: IStreakDayHistory = isBeforeLastCompletion
+                    ? { wasUndone: false, paidStreaks: [] }
+                    : await Store.streaks.getDayHistory(
+                        streak.id,
+                        checkinDate,
+                        checkin.id,
+                        toDateStringOrNull(streak.currentStreakStartDate),
+                    )
+                        .catch(() => ({ wasUndone: false, paidStreaks: [] }));
+
+                // This day was checked in once already and then undone. The streak is credited
+                // again below, because the undo took it back. What the first check-in paid or
+                // announced was not taken back, so it is not repeated.
+                const isRedo = dayHistory.wasUndone;
+
+                // What an undo puts back. Taken after the weekly refill, which is due whether or
+                // not this check-in stands, and before the gap below spends or resets anything.
+                // A failed first attempt may have done that already, and then its snapshot counts.
+                const undoSnapshot = dayHistory.snapshot || toUndoSnapshot(streak);
+
                 // Gap handling — streak freezes. When required periods were
                 // missed since the last completion, consume available grace
                 // days ("streak freezes") to preserve the streak; otherwise
@@ -673,20 +895,24 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // closed — so an off day in the middle of a good week is not a
                 // miss and costs no freeze.
                 if (lastCompletedStr && streak.currentStreak > 0 && !isBeforeLastCompletion) {
-                    const pactIds = pacts.map((p: any) => p.id);
-
                     // Days the user had this habit paused are never misses — the whole promise of
                     // pausing. Read only when there is something to judge, so an ordinary
                     // consecutive check-in pays nothing for it: a day-unit cadence judges only the
                     // days strictly inside the gap, a quota only weeks that closed in it. A quota
                     // judges the whole week of the last completion, so its window starts on that
                     // week's Monday — a pause earlier in that week still excuses it.
-                    const isQuota = cadence.kind === 'weeklyQuota';
-                    const hasGapToJudge = isQuota
-                        ? getWeekStart(lastCompletedStr) < getWeekStart(checkinDate)
-                        : daysBetween(lastCompletedStr, checkinDate) > 1;
                     const excusedDates = hasGapToJudge
                         ? await loadExcusedDatesForHabit(
+                            userId,
+                            habitGoalId,
+                            isQuota ? getWeekStart(lastCompletedStr) : lastCompletedStr,
+                            checkinDate,
+                        )
+                        : new Set<string>();
+                    // Days the daily streak covered with a freeze from this habit. Not caught: read as
+                    // none, a failure would reset a streak that is already paid for.
+                    const frozenDates = hasGapToJudge
+                        ? await Store.dailyStreakDays.getDatesFrozenByHabit(
                             userId,
                             habitGoalId,
                             isQuota ? getWeekStart(lastCompletedStr) : lastCompletedStr,
@@ -699,8 +925,25 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // The group won that day; the rules should not reset a member for a day they
                     // were covered on. Freezes are spent only on what remains missed after this.
                     //
+                    // The gap is the person's own, so every pact of theirs on this habit covers it: not
+                    // only the one a push names (#3805), and also one that has ended or was renewed
+                    // since (#3832). The streak on screen says the same (`loadLiveStreaks`).
+                    //
+                    // Not caught, like the pauses above: a failed read would reset a streak the pact
+                    // had saved. The request fails instead, and a retry judges the gap again.
+                    const daysWon = hasGapToJudge
+                        ? await loadDaysWonAsMember(
+                            userId,
+                            habitGoalId,
+                            isQuota ? getWeekStart(lastCompletedStr) : lastCompletedStr,
+                            checkinDate,
+                        )
+                        : new Set<string>();
+
                     // How it is applied depends on the unit the cadence is missed in.
                     let effectiveMissed: number;
+                    // Missed periods a freeze has already been spent on.
+                    let prepaidMissed = 0;
 
                     if (cadence.kind === 'weeklyQuota') {
                         // A quota is missed in whole *weeks*, so a count of covered days cannot be
@@ -710,72 +953,82 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         // as if the user had checked in that day, which is what the protection
                         // actually means, and the week is then judged on its own tally.
                         const weekStart = getWeekStart(lastCompletedStr);
-                        const [gapRows, coveredDates] = await Promise.all([
-                            Store.habitCheckins.getByUserAndDateRange(
-                                userId,
-                                weekStart,
-                                checkinDate,
-                                habitGoalId,
-                            ).catch(() => [] as any[]),
-                            Store.pactStreakDays.getCreditedDatesForPacts(pactIds, weekStart, checkinDate)
-                                .catch(() => new Set<string>()),
-                        ]);
+                        const gapRows = hasGapToJudge
+                            ? await Store.habitCheckins.getByUserAndDateRange(userId, weekStart, checkinDate, habitGoalId)
+                            : [];
 
-                        const completedDatesInGap = new Set<string>(coveredDates);
+                        const completedDatesInGap = new Set<string>(daysWon);
                         (gapRows || [])
                             .filter((row: any) => row.status === 'completed')
                             .forEach((row: any) => completedDatesInGap.add(normalizeDateString(row.scheduledDate)));
 
-                        effectiveMissed = countMissedPeriods(cadence, {
+                        const countMissed = (excused: Set<string>) => countMissedPeriods(cadence, {
                             lastCompletedDate: lastCompletedStr,
                             throughDate: checkinDate,
                             completedDates: completedDatesInGap,
-                            effectiveFrom: cadenceEffectiveFrom,
-                            excusedDates,
+                            // The week this run began in is never held to a full weekly quota.
+                            effectiveFrom: getStreakJudgedFrom(
+                                cadence,
+                                cadenceEffectiveFrom,
+                                getRunStartedOn(habitStartedOn, toDateStringOrNull(streak.currentStreakStartDate)),
+                            ),
+                            excusedDates: excused,
                         });
+                        effectiveMissed = countMissed(excusedDates);
+                        if (frozenDates.size) {
+                            const unpaid = countMissed(addFrozenDates(excusedDates, frozenDates));
+                            prepaidMissed = effectiveMissed - unpaid;
+                            effectiveMissed = unpaid;
+                        }
                     } else {
-                        // Day-unit cadences (daily, fixed weekdays) are decided from the gap's
-                        // endpoints alone, so the original subtraction still applies. Only days
-                        // strictly inside the gap count — the endpoints are the user's own last
-                        // completion and today's check-in.
-                        const missedDays = countMissedPeriods(cadence, {
+                        // Day-unit cadences (daily, fixed weekdays) are decided day by day, strictly
+                        // inside the gap: the endpoints are the user's own last completion and
+                        // today's check-in. A won day is excused like a paused one. Subtracting a
+                        // count instead let a day that was both forgive another, missed one.
+                        const notHeldAgainstThem = new Set([...excusedDates, ...daysWon]);
+                        const countMissed = (excused: Set<string>) => countMissedPeriods(cadence, {
                             lastCompletedDate: lastCompletedStr,
                             throughDate: checkinDate,
                             effectiveFrom: cadenceEffectiveFrom,
-                            excusedDates,
+                            excusedDates: excused,
                         });
-                        const coveredDays = pactIds.length
-                            ? await Store.pactStreakDays.countCoveredDatesForPacts(
-                                pactIds,
-                                lastCompletedStr,
-                                checkinDate,
-                            )
-                            : 0;
-                        effectiveMissed = Math.max(0, missedDays - coveredDays);
+                        effectiveMissed = countMissed(notHeldAgainstThem);
+                        if (frozenDates.size) {
+                            const unpaid = countMissed(addFrozenDates(notHeldAgainstThem, frozenDates));
+                            prepaidMissed = effectiveMissed - unpaid;
+                            effectiveMissed = unpaid;
+                        }
                     }
 
                     // A retry of this check-in after an attempt that spent freezes on this gap and
                     // then failed before the credit (its claim was released, #3325) sees the same
                     // gap with `graceDaysUsed` already raised. Judging it again would spend the
                     // freezes twice, or reset the streak they saved.
-                    const freezesAlreadySpent = effectiveMissed > 0
+                    const freezesAlreadySpent = (effectiveMissed > 0 || prepaidMissed > 0)
                         && await Store.streaks.hasGraceUsedForCheckin(streak.id, checkin.id).catch(() => false);
+                    if (effectiveMissed <= 0 && prepaidMissed > 0 && !freezesAlreadySpent) {
+                        // Nothing left to spend, but a freeze did save this streak. It is recorded and
+                        // announced like any other: the pledge verdict reads the event.
+                        await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id, undoSnapshot);
+                        graceDaysConsumed = prepaidMissed;
+                        streakSavedByFreeze = streak.currentStreak;
+                    }
                     if (effectiveMissed > 0 && !freezesAlreadySpent) {
                         const graceAvailable = (streak.gracePeriodDays || 0) - (streak.graceDaysUsed || 0);
                         if (effectiveMissed <= graceAvailable) {
                             // The history row goes first: it is the marker the guard above reads,
                             // so a failure part-way through the spend errs toward a freeze unspent
                             // rather than one spent twice.
-                            await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id);
+                            await Store.streaks.recordGraceUsed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id, undoSnapshot);
                             // eslint-disable-next-line no-plusplus
                             for (let i = 0; i < effectiveMissed; i++) {
                                 // eslint-disable-next-line no-await-in-loop
                                 await Store.streaks.useGraceDay(streak.id);
                             }
-                            graceDaysConsumed = effectiveMissed;
+                            graceDaysConsumed = effectiveMissed + prepaidMissed;
                             streakSavedByFreeze = streak.currentStreak;
                         } else {
-                            await Store.streaks.recordMissed(streak.id, userId, checkinDate, streak.currentStreak);
+                            await Store.streaks.recordMissed(streak.id, userId, checkinDate, streak.currentStreak, checkin.id, undoSnapshot);
                             await Store.streaks.resetStreak(streak.id);
                             if ((Number(streak.currentStreak) || 0) > 0) {
                                 // Measurement only (#3491): its failure must not fail the
@@ -822,7 +1075,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // the toast: `graceDaysConsumed` still rides back on the 201, and
                 // the user who just tapped check-in is looking at the screen. The
                 // preference is about what interrupts them later.
-                if (graceDaysConsumed > 0 && ownPrefs.notifyStreakAlerts) {
+                if (graceDaysConsumed > 0 && ownPrefs.notifyStreakAlerts && !isRedo) {
                     sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                         authorization,
                         fromUser: { id: userId, userName },
@@ -862,12 +1115,20 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // The credit is real from here (or, for an earlier day, there is none to lose).
                 // Releasing the claim after this point would let a retry credit it twice.
                 heldStreakClaimId = null;
+                pauseToReopenOnFailure = null;
                 const updatedStreak = isStreakCredited ? await Store.streaks.getById(streak.id) : streak;
 
-                recordFunnelMetric(MetricNames.FUNNEL_HABIT_CHECKIN, userId, {
-                    brandVariation: brandVariation || '',
-                    streak: String(updatedStreak.currentStreak),
-                });
+                // Rewards for reaching a count are skipped only for a count this run was already
+                // paid for. That can be on a later day than the undone check-in, and a redo can reach
+                // a count that was not paid, when an earlier day's check-in arrived in between.
+                const isStreakAlreadyPaid = dayHistory.paidStreaks.includes(updatedStreak.currentStreak);
+
+                if (!isRedo) {
+                    recordFunnelMetric(MetricNames.FUNNEL_HABIT_CHECKIN, userId, {
+                        brandVariation: brandVariation || '',
+                        streak: String(updatedStreak.currentStreak),
+                    });
+                }
 
                 // This user may have just become an active friend for whoever brought them in,
                 // which can earn that person the founder unlock. Fire-and-forget: it never throws,
@@ -883,8 +1144,14 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         checkinDate,
                         streakBefore,
                         updatedStreak.currentStreak,
+                        {
+                            ...undoSnapshot,
+                            graceDaysUsedChange: (Number(updatedStreak.graceDaysUsed) || 0) - undoSnapshot.graceDaysUsed,
+                            ...(endedPause ? { endedPause } : {}),
+                        },
                     );
-
+                }
+                if (isStreakCredited && !isStreakAlreadyPaid) {
                     // Award achievements (HABITS only; brand allow-list filters non-HABITS calls)
                     const goalType: HabitGoalType = (habitGoal.goalType as HabitGoalType) || 'build_good';
                     awardStreakAchievement(req.headers, {
@@ -906,7 +1173,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
 
                 const milestone = isStreakCredited ? checkMilestoneReached(updatedStreak.currentStreak) : null;
                 if (milestone) {
-                    if (isFirstCompletionForDate) {
+                    if (isFirstCompletionForDate && !isStreakAlreadyPaid) {
                         awardLeaderboardPoints(
                             req.headers,
                             milestone * LeaderboardXpValues.streakMilestoneMultiplier,
@@ -974,7 +1241,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // streak alerts are muted — only the push is withheld. The
                     // history row is what the weekly recap, the achievement
                     // ladder and the freeze allowance below all read.
-                    if (ownPrefs.notifyStreakAlerts) {
+                    if (ownPrefs.notifyStreakAlerts && !isStreakAlreadyPaid) {
                         sendEmailAndOrPushNotification(Store.users.findUser, req.headers, {
                             authorization,
                             fromUser: { id: userId, userName },
@@ -1004,7 +1271,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     // why. Skip when there's no pact (solo habits only credit
                     // the user's own ladder).
                     const isNewLongestStreak = updatedStreak.longestStreak > longestBefore;
-                    if (isNewLongestStreak && pacts.length) {
+                    if (isNewLongestStreak && pacts.length && !isStreakAlreadyPaid) {
                         (await resolvePactPartnerIds(pacts, userId)).forEach((partnerForMilestoneId) => {
                             awardAccountabilityWingAchievement(
                                 headersForOtherUser(req.headers, partnerForMilestoneId),
@@ -1027,7 +1294,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         pacts.map((p: any) => Store.pactMembers.getByPactAndUser(p.id, userId)),
                     );
                     await Promise.all(ownMemberships
-                        .filter((member: any) => member)
+                        // The undone check-in is still in these counters.
+                        .filter((member: any) => member && !isRedo)
                         .map(async (member: any) => {
                             await Store.pactMembers.incrementCheckinStats(
                                 member.id,
@@ -1037,85 +1305,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             return Store.pactMembers.updateCompletionRate(member.id);
                         }));
 
-                    // Shared pact streak. This check-in may be the one that pushes a pact's
-                    // active members to a majority for today — if so, credit the day once and
-                    // advance the group's streak. Evaluated on every qualifying check-in (not
-                    // just the majority-crossing one) because whichever member's check-in
-                    // crosses the threshold cannot be known in advance; the ledger's UNIQUE
-                    // (pactId, streakDate) makes the credit idempotent, so only the first one
-                    // through advances the streak and the rest no-op.
-                    //
-                    // Deliberately NOT gated on the day being required by the cadence. Under a
-                    // weekly quota a well-run week has no required days at all — the target is
-                    // met before skipping could endanger it — so gating the credit that way
-                    // would stop a 4x/week pact ever winning a day. A day the majority showed
-                    // up is a day the group earned, whatever the schedule said about it;
-                    // whether that adds up to an unbroken streak is `computeNextPactStreak`'s
-                    // question, and it asks it in weeks.
-                    await Promise.all(pacts.map(async (p: any) => {
-                        const [activeMemberCount, completedTodayCount] = await Promise.all([
-                            Store.pactMembers.countActiveByPactId(p.id),
-                            Store.habitCheckins.countCompletedActiveMembersForPact(p.id, habitGoalId, checkinDate),
-                        ]);
-
-                        if (!hasReachedMajority(completedTodayCount, activeMemberCount)) {
-                            return;
-                        }
-
-                        const credited = await Store.pactStreakDays.create({
-                            pactId: p.id,
-                            streakDate: checkinDate,
-                            activeMemberCount,
-                            completedCount: completedTodayCount,
-                        });
-                        // Someone else already won the day for this pact — nothing to advance.
-                        if (!credited) {
-                            return;
-                        }
-
-                        // A day before the pact streak's last credited one is recorded in the
-                        // ledger (it still covers members on that day) but cannot advance the
-                        // streak, and writing it would move `lastPactStreakDate` backwards — the
-                        // next day the group wins would then read a phantom gap and reset to 1.
-                        if (p.lastPactStreakDate && checkinDate < normalizeDateString(p.lastPactStreakDate)) {
-                            return;
-                        }
-
-                        // A quota's verdict on a closed week needs that week's credited days, not
-                        // just the gap's endpoints. Fetched only for that cadence — daily and
-                        // fixed-weekday pacts decide from the endpoints and should not pay for a
-                        // query on every check-in that wins a day.
-                        const creditedDates = cadence.kind === 'weeklyQuota' && p.lastPactStreakDate
-                            ? await Store.pactStreakDays.getCreditedDatesForPacts(
-                                [p.id],
-                                getWeekStart(normalizeDateString(p.lastPactStreakDate)),
-                                checkinDate,
-                            ).catch(() => new Set<string>())
-                            : undefined;
-
-                        const nextPactStreak = computeNextPactStreak({
-                            lastPactStreakDate: p.lastPactStreakDate,
-                            currentPactStreak: p.currentPactStreak || 0,
-                            streakDate: checkinDate,
-                            cadence,
-                            creditedDates,
-                            cadenceEffectiveFrom,
-                        });
-                        await Store.pacts.updatePactStreak(p.id, {
-                            currentPactStreak: nextPactStreak,
-                            longestPactStreak: Math.max(nextPactStreak, Number(p.longestPactStreak) || 0),
-                            lastPactStreakDate: checkinDate,
-                        });
-                    })).catch((err) => {
-                        // Best-effort: the personal check-in has already committed and been
-                        // credited. A failure computing the shared streak must not fail the
-                        // check-in — the next qualifying check-in re-evaluates the same day.
-                        logSpan({
-                            level: 'error',
-                            messageOrigin: 'API_SERVER',
-                            messages: ['Error evaluating shared pact streak'],
-                            traceArgs: { 'error.message': err?.message, habitGoalId },
-                        });
+                    await creditPactDays({
+                        pacts, habitGoalId, checkinDate, cadence, cadenceEffectiveFrom, timeZone,
                     });
 
                     // Notify partners. Someone in two pacts on this same habit
@@ -1200,6 +1391,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     localDate,
                     today: todayLocal,
                     headers: req.headers,
+                    isRedo,
                 })
                     .then((state) => (state ? getDailyStreakView(userId, todayLocal, state) : null))
                     .catch((err) => {
@@ -1239,7 +1431,7 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // Present only when this check-in reset a running streak (see above).
                 ...(streakBroken ? { streakBroken } : {}),
                 // True only when this check-in ended a pause on the habit.
-                ...(endedPause ? { endedPause } : {}),
+                ...(endedPause ? { endedPause: true } : {}),
                 // Present only when the solo grace has ended without an invite (#3267).
                 ...(lockedSoloGrace ? { soloGrace: lockedSoloGrace } : {}),
                 // Absent on a non-savings check-in. See ISavingsProgress — a savings
@@ -1260,6 +1452,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         messageOrigin: 'API_SERVER',
                         messages: ['Failed to release streak credit claim after a failed check-in'],
                         traceArgs: { 'error.message': releaseErr?.message, 'checkin.id': claimId },
+                    });
+                });
+            }
+            // Same for a pause it ended: the retry finds it open, ends it and keeps it for an undo.
+            if (pauseToReopenOnFailure) {
+                await Store.habitPauses.reopen(pauseToReopenOnFailure).catch((reopenErr) => {
+                    logSpan({
+                        level: 'error',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Failed to re-open a pause after a failed check-in'],
+                        traceArgs: { 'error.message': reopenErr?.message, 'user.id': userId, habitGoalId },
                     });
                 });
             }
@@ -1385,6 +1588,8 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
     // (handlers/thoughts.ts createThought): the reviewer still sees it on their own profile.
     const isTestAccountShare = isTestAccount(req.headers);
 
+    const taggedUsers = await getTaggedUsers(userId, leadIn, brandVariation);
+
     let thought;
     try {
         [thought] = await Store.thoughts.create(brandVariation, {
@@ -1392,6 +1597,7 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
             locale,
             isPublic: !isTestAccountShare,
             message: leadIn,
+            mentionsIds: taggedUsers.map((user) => user.id).join(','),
             // Marks this post as a shared check-in rather than a composed goal update.
             // The Therr feed reads it to decide whether to prefix the "Goals update:"
             // cross-brand label (composed goals get it; check-in posts do not — they
@@ -1461,6 +1667,20 @@ const shareCheckin: RequestHandler = async (req: any, res: any) => {
             }));
 
         return handleHttpError({ err, res, message: 'SQL:HABIT_CHECKINS_ROUTES:ERROR' });
+    }
+
+    // Only now that the post is final: every failure above takes it back
+    if (taggedUsers.length) {
+        Store.users.getUserById(userId, ['userName'])
+            .then(([author]) => notifyTaggedUsers({
+                thought, taggedUsers, fromUserName: author?.userName, brandVariation, headers: req.headers,
+            }))
+            .catch((err) => logSpan({
+                level: 'error',
+                messageOrigin: 'API_SERVER',
+                messages: ['Error while notifying the people tagged in a shared check-in'],
+                traceArgs: { 'error.message': err?.message, 'thought.id': thought.id },
+            }));
     }
 
     // The post exists, but the feed only renders thoughts the viewer has an activated
@@ -1672,7 +1892,7 @@ const getPactCheckins: RequestHandler = async (req: any, res: any) => {
     let membership;
     try {
         pact = await Store.pacts.getById(pactId);
-        membership = pact && !isUserInPact(userId, pact.creatorUserId, pact.partnerUserId)
+        membership = pact && pact.creatorUserId !== userId
             ? await Store.pactMembers.getByPactAndUser(pactId, userId)
             : undefined;
     } catch (err: any) {
@@ -1690,7 +1910,8 @@ const getPactCheckins: RequestHandler = async (req: any, res: any) => {
 
     // Group members are authorized via pact_members, as createCheckin does: a group pact has
     // no partnerUserId, so the 1:1 columns alone refused every member but the creator.
-    if (!isUserInPact(userId, pact.creatorUserId, pact.partnerUserId) && membership?.status !== 'active') {
+    // Someone who finished the pact keeps it as history, as in pact chat.
+    if (!isActivePactParticipant(pact, membership, userId) && membership?.status !== 'completed') {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -1816,16 +2037,17 @@ const skipCheckin: RequestHandler = async (req: any, res: any) => {
 // DELETE
 
 /**
- * How long after completing a check-in its owner may still undo it (#3458). XP, leaderboard
- * points and the streak-credit claim are keyed to the check-in row and are not reversed on
- * delete, so an unlimited undo lets check-in → undo → check-in collect them again. A short
- * window keeps undo for what it is for — a mis-tap — and bounds that leak. A check-in that
- * was never completed (pending, skipped, missed) earned nothing and stays deletable.
+ * How long after completing a check-in its owner may still undo it (#3458). The streak goes
+ * back (`HabitCheckinsStore.undo`), but XP and leaderboard points stay paid, so an unlimited
+ * undo would keep points for days that were never done. A short window keeps undo for what it
+ * is for — a mis-tap. A check-in that
+ * was never completed (pending, skipped, missed) earned nothing and stays deletable. One that was
+ * completed and then marked skipped still has its `completedAt`, and the window still applies.
  */
 export const CHECKIN_UNDO_WINDOW_MS = 5 * 60 * 1000;
 
 export const isPastUndoWindow = (checkin: any, now: number = Date.now()): boolean => {
-    if (checkin?.status !== 'completed') {
+    if (checkin?.status !== 'completed' && !checkin?.completedAt) {
         return false;
     }
     const doneAt = new Date(checkin.completedAt || checkin.createdAt).getTime();
@@ -1862,7 +2084,7 @@ const deleteCheckin: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    return Store.habitCheckins.delete(id, userId)
+    return Store.habitCheckins.undo(id, userId)
         .then(async (deleted) => {
             if (!deleted) {
                 return handleHttpError({

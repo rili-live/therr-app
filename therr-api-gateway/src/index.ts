@@ -8,6 +8,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import * as path from 'path';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { catchRouteErrors } from 'therr-js-utilities/http';
 import router from './routes';
 import reqLogDecorator from './middleware/reqLogDecorator';
 import { version as packageVersion } from '../package.json';
@@ -127,7 +128,7 @@ app.get('/healthcheck', (req, res) => { res.status(200).json('OK'); }); // Healt
 app.get(`${API_BASE_ROUTE}/docs/openapi.json`, (req, res) => { res.json(openapiSpec); });
 app.get(`${API_BASE_ROUTE}/docs`, (req, res) => { res.send(getRedocHtml()); });
 
-app.use(API_BASE_ROUTE, router);
+app.use(API_BASE_ROUTE, catchRouteErrors(router));
 
 // Fail the boot rather than serve a router where a literal route is claimed by an
 // earlier :param sibling. Eight routes were shadowed this way before the check

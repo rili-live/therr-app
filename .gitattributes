@@ -1,3 +1,7 @@
 # Line endings are decided here rather than by each clone's core.autocrlf.
 # Git detects binary files itself; text is stored and checked out as LF.
 * text=auto eol=lf
+
+# Sessions on different branches all append to the same daily log, so merges kept stopping on it.
+# Keep both sides' lines instead. Logs only: a union of code, JSON or MEMORY.md would be wrong.
+context/memory/*.md merge=union

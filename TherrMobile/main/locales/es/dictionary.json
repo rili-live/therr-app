@@ -38,6 +38,9 @@
     "edit": "Editar"
   },
   "alertTitles": {
+    "mentionedUserNotFound": "Usuario no encontrado",
+    "joinGroupFailed": "No se pudo unir al grupo",
+    "connectRequestFailed": "Solicitud no enviada",
     "activityCreated": "Actividad creada",
     "backgroundLocation": "¿Permitir acceso limitado a la ubicación del dispositivo en segundo plano?",
     "backgroundLocationNotification": "Buscando ofertas locales que coincidan con tus tendencias de estilo de vida",
@@ -88,6 +91,11 @@
     "repostSuccess": "Republicado"
   },
   "alertMessages": {
+    "mentionedUserNotFound": "No hay nadie con el nombre de usuario @{userName}.",
+    "connectionRequestRefused": "Esta solicitud ya no se puede responder.",
+    "connectionRequestNotSaved": "Tu respuesta no se guardó. Inténtalo de nuevo.",
+    "tooManyGroupJoins": "Te uniste a muchos grupos en poco tiempo. Espera una hora e inténtalo de nuevo.",
+    "tooManyConnectRequests": "Has enviado muchas solicitudes de amistad en poco tiempo. Espera una hora e inténtalo de nuevo.",
     "activityCreated": "Se creó un nuevo grupo y evento. Se enviaron invitaciones a cada miembro del grupo.",
     "backgroundLocation": "Para ganar recompensas y descuentos locales, por favor habilita el permiso 'Permitir siempre'",
     "codeSent": "Revisa tu teléfono para un nuevo código de verificación.",
@@ -337,6 +345,10 @@
     "confirmCount": "{{count}} confirmaron"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "Se muestran personas que puedes etiquetar.",
+      "tagPerson": "Etiquetar a {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "Actualmente no hay conexiones activas en tu red",
       "title": "Contactos activos"
@@ -948,8 +960,10 @@
         "settingsEmailMessages": "Correos de 'mensajes' de usuarios",
         "settingsEmailReminders": "Correos de recordatorios de la app social",
         "settingsEmailBackground": "Correos automatizados de la app social",
+        "settingsPushMentions": "Menciones (cuando alguien te etiqueta)",
         "on": "Activado",
         "off": "Desactivado",
+        "blockedUsers": "Personas bloqueadas",
         "myQRCodes": "Gestionar mis códigos QR"
       },
       "errorMessages": {
@@ -1614,6 +1628,7 @@
     "manageNotifications": {
       "headerTitle": "Configuración de correo y alertas",
       "pageHeaderEmailSettings": "Preferencias de correo electrónico",
+      "pageHeaderPushSettings": "Preferencias de notificaciones",
       "alertTitles": {
         "notificationSettingsUpdated": "Cuenta actualizada",
         "accountError": "Error desconocido"
@@ -1621,6 +1636,21 @@
       "alertMessages": {
         "notificationSettingsUpdated": "Tu configuración de notificaciones y alertas ha sido actualizada.",
         "notificationSettingsUpdatedError": "¡Ups! Algo salió mal."
+      }
+    },
+    "blockedUsers": {
+      "headerTitle": "Personas bloqueadas",
+      "description": "No ves sus publicaciones en tu feed ni sus mensajes directos.",
+      "emptyTitle": "No hay nadie bloqueado",
+      "emptyBody": "Para bloquear a alguien, abre su perfil y elige Bloquear en el menú.",
+      "loadError": "No pudimos cargar esta lista. Inténtalo de nuevo.",
+      "buttons": {
+        "unblock": "Desbloquear",
+        "unblockUser": "Desbloquear a {userName}",
+        "retry": "Reintentar"
+      },
+      "alertTitles": {
+        "unblocked": "Has desbloqueado a {userName}"
       }
     },
     "managePreferences": {
@@ -1760,6 +1790,7 @@
       "failedMessageExpired": "No se pudo verificar tu correo electrónico. El código de verificación ha expirado.",
       "failedMessageAlreadyVerified": "Tu correo electrónico ya está verificado. Inicia sesión para continuar.",
       "failedMessageVerificationResent": "Se ha enviado un nuevo código de verificación a {email}.",
+      "failedMessageResend": "No pudimos enviar el correo electrónico. Inténtalo de nuevo en unos minutos.",
       "failedMessageUserNotFound": "No se encontró ningún usuario. Prueba con otro correo electrónico o crea una cuenta para continuar.",
       "labels": {
         "email": "Correo electrónico"
@@ -1849,8 +1880,7 @@
         "unknownError": "¡Ups! Algo salió mal. Inténtalo de nuevo más tarde",
         "ownSpaceCheckIn": "No puedes registrarte en tus propios espacios",
         "lowFunds": "El propietario del negocio no tiene fondos suficientes. Nos comunicaremos con él para solicitar una recarga",
-        "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación.",
-        "eulaSaveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
+        "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación."
       },
       "bottomSheet": {
         "noResults": "Sin resultados"
@@ -2002,7 +2032,7 @@
       "pageSubtitleMapPreviewLink": "mapa público",
       "passwordRequirements1": "Contiene una combinación de letras y números",
       "passwordRequirements2": "Al menos una letra mayúscula",
-      "passwordRequirements3": "Al menos un carácter especial !@#$%^&*",
+      "passwordRequirements3": "Al menos un símbolo, como ! o -",
       "passwordRequirements4": "Al menos 8 caracteres"
     },
     "settings": {
@@ -2112,6 +2142,7 @@
       "reply": "Responder",
       "replies": "Respuestas",
       "repliesFailed": "No pudimos cargar las respuestas. Inténtalo de nuevo en un momento.",
+      "replyFailed": "Tu respuesta no se envió. Inténtalo de nuevo.",
       "headerTitleReply": "Respuesta",
       "partOfThread": "Parte de una conversación",
       "replyingTo": "Respondiendo a {userName}",
@@ -2471,6 +2502,10 @@
         "sendFeedback": "Enviar comentarios"
       },
       "emailSubject": "Comentarios sobre {appName}"
+    },
+    "eulaPrompt": {
+      "logOut": "Cerrar sesión",
+      "saveFailed": "No se pudo guardar tu aceptación. Revisa tu conexión y toca Aceptar para intentarlo de nuevo."
     },
     "confirmModal": {
       "agree": "Aceptar",

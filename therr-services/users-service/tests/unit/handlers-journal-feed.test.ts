@@ -451,6 +451,43 @@ describe('Journal entry writes', () => {
         expect(res.body.occurredAt).to.equal('2026-08-17T14:30:00.000Z');
     });
 
+    it('hands the client id to the store, so a save tried again finds the first entry (#3818)', async () => {
+        const createStub = sinon.stub(Store.journalEntries, 'create').resolves(storedRow() as any);
+        const res = makeRes();
+        const req: any = makeReq();
+        const clientEntryId = '3f1c9a52-7b0e-4d7c-9a41-0c8f5f0e2b11';
+        req.body = { body: 'note', entryDate: '2026-08-17', clientEntryId };
+
+        await createJournalEntry(req, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(201);
+        expect(createStub.firstCall.args[0].clientEntryId).to.equal(clientEntryId);
+    });
+
+    it('still creates an entry for an app that sends no client id', async () => {
+        const createStub = sinon.stub(Store.journalEntries, 'create').resolves(storedRow() as any);
+        const res = makeRes();
+        const req: any = makeReq();
+        req.body = { body: 'note', entryDate: '2026-08-17' };
+
+        await createJournalEntry(req, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(201);
+        expect(createStub.firstCall.args[0].clientEntryId).to.equal(undefined);
+    });
+
+    it('refuses a client id that is not a uuid', async () => {
+        const createStub = sinon.stub(Store.journalEntries, 'create').resolves(storedRow() as any);
+        const res = makeRes();
+        const req: any = makeReq();
+        req.body = { body: 'note', entryDate: '2026-08-17', clientEntryId: 'nope' };
+
+        await createJournalEntry(req, res, (() => {}) as any);
+
+        expect(res.statusCode).to.equal(400);
+        expect(createStub.called).to.equal(false);
+    });
+
     it('returns entryDate as a bare calendar day when updating an entry', async () => {
         sinon.stub(Store.journalEntries, 'update').resolves(storedRow() as any);
         const res = makeRes();

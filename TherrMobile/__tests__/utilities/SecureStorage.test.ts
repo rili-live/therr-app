@@ -311,4 +311,23 @@ describe('SecureStorage', () => {
             expect(AsyncStorage.setItem).toHaveBeenCalledWith('therr_secure_migration_v1', '1');
         });
     });
+
+    it('counts a change of the refresh token when the call is made, not when it is done (#3701)', () => {
+        const versions = [SecureStorage.getRefreshTokenVersion()];
+        const record = () => versions.push(SecureStorage.getRefreshTokenVersion());
+
+        SecureStorage.setItem('therrRefreshToken', 'token');
+        record();
+        SecureStorage.multiRemove(['therrUser', 'therrRefreshToken']);
+        record();
+        SecureStorage.removeItem('therrRefreshToken');
+        record();
+        expect(versions.map((version) => version - versions[0])).toEqual([0, 1, 2, 3]);
+
+        SecureStorage.setItem('therrRefreshToken', ''); // ignored, so nothing changed
+        SecureStorage.setItem('therrUser', '{}');
+        SecureStorage.multiRemove(['therrSession']);
+        record();
+        expect(versions[4]).toBe(versions[3]);
+    });
 });

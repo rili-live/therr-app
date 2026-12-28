@@ -12,6 +12,8 @@ jest.mock('../../../services/UsersService', () => ({
 }));
 
 // eslint-disable-next-line import/first
+import { io } from 'socket.io-client';
+// eslint-disable-next-line import/first
 import UsersService from '../../../services/UsersService';
 // eslint-disable-next-line import/first
 import UsersActions from '../Users';
@@ -59,6 +61,24 @@ describe('UsersActions.logout', () => {
 
             expect(nativeStorage.multiRemove).toHaveBeenCalled();
             expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'CLIENT:LOGOUT' }));
+        });
+    });
+
+    describe('on a socket that is already closed (#3687)', () => {
+        // The real client: what matters is what it keeps to send on the next connection
+        const createClosedSocket = () => io('http://localhost:1', { autoConnect: false });
+
+        it('leaves nothing to be sent on the next sign-in\'s connection', async () => {
+            (UsersService.logout as jest.Mock).mockResolvedValue({});
+            const socket = createClosedSocket();
+            // As redux-socket.io does with every CLIENT: action
+            const dispatch = jest.fn((action) => socket.emit('action', action));
+            socket.emit('action', { type: 'CLIENT:SEND_DIRECT_MESSAGE' });
+
+            await new (UsersActions as any)(socket, nativeStorage).logout()(dispatch);
+
+            expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'CLIENT:LOGOUT' }));
+            expect(socket.sendBuffer).toEqual([]);
         });
     });
 

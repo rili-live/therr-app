@@ -1,5 +1,6 @@
 import { BrandVariations } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
+import { getBrandContext } from 'therr-js-utilities/http';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
 import { IDBUserDailyStreak } from '../../store/UserDailyStreaksStore';
@@ -27,6 +28,7 @@ import {
     computeRequiredDates,
     getCadence,
     getCadenceEffectiveFrom,
+    getRequiredFrom,
 } from '../../utilities/habitCadence';
 import {
     buildMonthDays,
@@ -136,6 +138,23 @@ const loadFreezeSources = async (userId: string): Promise<IFreezeSource[]> => {
 };
 
 /**
+ * The zone to read a weekly-quota habit's start day in, or null when no such habit started near
+ * the evaluated weeks. The start day decides whether that week could reach its target at all, so
+ * the UTC date is not close enough: Wednesday evening in Chicago is already Thursday there.
+ */
+const loadZoneForRecentStarts = async (userId: string, habits: IUserHabitCadence[], weekStart: string): Promise<string | null> => {
+    const oldestThatMatters = Date.parse(addDays(weekStart, -1));
+    const hasRecentStart = habits.some((habit) => habit.startedAt
+        && getCadence(habit).kind === 'weeklyQuota'
+        && new Date(habit.startedAt).getTime() >= oldestThatMatters);
+    if (!hasRecentStart) {
+        return null;
+    }
+    const [user] = await Store.users.getUserById(userId, ['id', 'settingsTimezone']);
+    return resolveCheckinTimeZone(user?.settingsTimezone);
+};
+
+/**
  * Which local days in [fromDate, upTo] any of the user's active habits required — what separates
  * a rest day from a missed one in the walk.
  *
@@ -160,19 +179,29 @@ const loadRequiredDates = async (userId: string, fromDate: string, upTo: string)
         Store.habitCheckins.getCompletedHabitLocalDates(userId, weekStart, upTo),
     ]);
 
+    const recentStartZone = await loadZoneForRecentStarts(userId, habits, weekStart);
+
     return computeRequiredDates({
         fromDate,
         upTo,
         completions,
-        habits: habits.map((habit) => ({
-            habitGoalId: habit.habitGoalId,
-            cadence: getCadence(habit),
-            startedOn: habit.startedAt ? new Date(habit.startedAt).toISOString().slice(0, 10) : null,
-            effectiveFrom: getCadenceEffectiveFrom(habit),
-            // A paused day is not required by this habit, so a day only paused habits would
-            // have required is a rest day: no break, no freeze (utilities/habitPause.ts).
-            pausedRanges: Array.isArray(habit.pausedRanges) ? habit.pausedRanges : [],
-        })),
+        habits: habits.map((habit) => {
+            const cadence = getCadence(habit);
+            const startedOn = habit.startedAt ? new Date(habit.startedAt).toISOString().slice(0, 10) : null;
+            const localStart = habit.startedAt && recentStartZone
+                ? getLocalDate(recentStartZone, new Date(habit.startedAt))
+                : startedOn;
+            return {
+                habitGoalId: habit.habitGoalId,
+                cadence,
+                startedOn,
+                runStartedOn: habit.currentStreakStartDate || null,
+                effectiveFrom: getRequiredFrom(cadence, getCadenceEffectiveFrom(habit), localStart),
+                // A paused day is not required by this habit, so a day only paused habits would
+                // have required is a rest day: no break, no freeze (utilities/habitPause.ts).
+                pausedRanges: Array.isArray(habit.pausedRanges) ? habit.pausedRanges : [],
+            };
+        }),
     });
 };
 
@@ -196,12 +225,26 @@ const streakAsOf = async (userId: string, date: string | null): Promise<number> 
     return row ? row.streakAfter : 0;
 };
 
-const persistBorrowedFreezes = (freezesBorrowed: Map<string, number>, userId: string): Promise<any[]> => Promise.all(
-    Array.from(freezesBorrowed.entries()).flatMap(([streakId, count]) => Array.from(
-        { length: count },
-        () => Store.streaks.useGraceDay(streakId).catch(swallow('freeze consume', userId)),
-    )),
-);
+/** How often a settlement is worked out again after another one for the same user got there first. */
+const MAX_SETTLE_ATTEMPTS = 5;
+
+/**
+ * Work out a settlement and write it, again from fresh reads whenever another run changed the same
+ * user's streak in between (#3853). A check-in, the daily pass and the app's own read can all settle
+ * one user at once. `attempt` resolves to undefined when its write was refused.
+ *
+ * Throws when it keeps losing. The days then stay open for the next pass, like any failed read.
+ */
+const settleWithRetry = async <T>(userId: string, attempt: () => Promise<T | undefined>): Promise<T> => {
+    for (let i = 0; i < MAX_SETTLE_ATTEMPTS; i += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const result = await attempt();
+        if (result !== undefined) {
+            return result;
+        }
+    }
+    throw new Error(`Daily streak for user ${userId} kept changing while it was being settled`);
+};
 
 const laterDate = (a: string | null, b: string | null): string | null => {
     if (!a) {
@@ -219,20 +262,7 @@ export interface IEvaluateDailyStreakResult {
     daysEvaluated: number;
 }
 
-/**
- * Finalize every local day from `lastEvaluatedDate + 1` through `upTo` (normally the user's
- * local yesterday). Idempotent: an already-evaluated range is skipped outright, and the walk
- * itself is a pure function of the check-ins plus the freeze pool.
- *
- * First contact (no `lastEvaluatedDate`) walks from the user's earliest completed local day in
- * backfill mode — gaps reset, no freezes are borrowed — so the one-time history pass cannot
- * drain the freezes the user needs for tomorrow.
- */
-export const evaluateDailyStreak = async (
-    userId: string,
-    upTo: string,
-    headers: InternalConfigHeaders = headersForDailyStreakUser(userId),
-): Promise<IEvaluateDailyStreakResult> => {
+const evaluateOnce = async (userId: string, upTo: string): Promise<IEvaluateDailyStreakResult | undefined> => {
     const state = await Store.userDailyStreaks.getOrCreate(userId);
     if (!isDateString(upTo)) {
         return { state, events: null, daysEvaluated: 0 };
@@ -274,9 +304,6 @@ export const evaluateDailyStreak = async (
         allowFreezes: !isBackfill,
     });
 
-    await Store.dailyStreakDays.upsertMany(result.days, userId);
-    await persistBorrowedFreezes(result.freezesBorrowed, userId);
-
     // `currentStreak` on the row is the live number the client shows. Today may already be
     // upheld (a live row past upTo): keep that unless the finalized range says the streak is
     // dead, in which case the live apply below will rebuild today from the finalized state.
@@ -286,52 +313,71 @@ export const evaluateDailyStreak = async (
     const currentStreak = liveTodayRow ? result.state.currentStreak + 1 : result.state.currentStreak;
     const longestStreak = Math.max(result.state.longestStreak, currentStreak);
 
-    if (liveTodayRow && liveTodayRow.streakAfter !== currentStreak) {
-        await Store.dailyStreakDays.upsertMany([{ ...liveTodayRow, streakAfter: currentStreak }], userId);
-    }
+    const days = liveTodayRow && liveTodayRow.streakAfter !== currentStreak
+        ? [...result.days, { ...liveTodayRow, streakAfter: currentStreak }]
+        : result.days;
 
-    const updated = await Store.userDailyStreaks.update(userId, {
-        currentStreak,
-        longestStreak,
-        consecutivePerfectWeeks: result.state.consecutivePerfectWeeks,
-        lastResetFromStreak: result.state.lastResetFromStreak,
-        lastEvaluatedDate: upTo,
-        lastUpheldDate: laterDate(state.lastUpheldDate, result.events.lastUpheldDate),
+    const settled = await Store.dailyStreakDays.settle(userId, {
+        basedOn: state,
+        days,
+        freezesBorrowed: result.freezesBorrowed,
+        state: {
+            currentStreak,
+            longestStreak,
+            consecutivePerfectWeeks: result.state.consecutivePerfectWeeks,
+            lastResetFromStreak: result.state.lastResetFromStreak,
+            lastEvaluatedDate: upTo,
+            lastUpheldDate: laterDate(state.lastUpheldDate, result.events.lastUpheldDate),
+        },
     });
 
-    awardDailyStreakAchievements(headers, result.events);
-
-    return {
-        state: updated || { ...state, currentStreak, longestStreak },
-        events: result.events,
-        daysEvaluated: result.days.length,
-    };
+    return settled && { state: settled, events: result.events, daysEvaluated: result.days.length };
 };
 
 /**
- * Credit today live, without finalizing it: once the user has a completed check-in with
- * `localDate = today`, write today's ledger row as upheld and bump the live streak so the
- * celebration (and the leaderboard chip) reflect it now rather than after the nightly pass.
+ * Finalize every local day from `lastEvaluatedDate + 1` through `upTo` (normally the user's
+ * local yesterday). Idempotent: an already-evaluated range is skipped outright, and the walk
+ * itself is a pure function of the check-ins plus the freeze pool.
  *
- * `lastEvaluatedDate` is left alone — the nightly walk re-derives today from the check-ins and
- * lands on the identical row (upsert), and the walk starts from the finalized streak at
- * `lastEvaluatedDate`, not from the live number, so today is never counted twice. Perfect-week
- * bookkeeping (`consecutivePerfectWeeks`) is also left to the finalizing walk for the same
- * reason; the celebration screen judges a perfect week from the ledger directly.
+ * First contact (no `lastEvaluatedDate`) walks from the user's earliest completed local day in
+ * backfill mode — gaps reset, no freezes are borrowed — so the one-time history pass cannot
+ * drain the freezes the user needs for tomorrow.
  */
-export const applyLiveToday = async (
+export const evaluateDailyStreak = async (
+    userId: string,
+    upTo: string,
+    headers: InternalConfigHeaders = headersForDailyStreakUser(userId),
+): Promise<IEvaluateDailyStreakResult> => {
+    const result = await settleWithRetry(userId, () => evaluateOnce(userId, upTo));
+
+    // Only the run that wrote the days awards for them.
+    if (result.events) {
+        awardDailyStreakAchievements(headers, result.events);
+    }
+
+    return result;
+};
+
+const applyLiveTodayOnce = async (
     userId: string,
     today: string,
-    headers: InternalConfigHeaders = headersForDailyStreakUser(userId),
-): Promise<IDBUserDailyStreak> => {
+): Promise<{ state: IDBUserDailyStreak; events: IDailyStreakWalkEvents | null } | undefined> => {
     const state = await Store.userDailyStreaks.getOrCreate(userId);
     if (state.lastUpheldDate === today) {
-        return state;
+        return { state, events: null };
     }
 
     const completedToday = await Store.habitCheckins.countCompletedOnLocalDate(userId, today);
     if (completedToday === 0) {
-        return state;
+        return { state, events: null };
+    }
+
+    if (state.lastEvaluatedDate && state.lastEvaluatedDate >= today) {
+        // The scheduled pass finalized today, in a zone ahead of the user's, before it could see the
+        // check-in. Writing over that day would leave its freeze spent, so re-open it and start again.
+        // eslint-disable-next-line @typescript-eslint/no-use-before-define
+        await rewindOnce(userId, today, state);
+        return undefined;
     }
 
     const yesterday = addDays(today, -1);
@@ -354,23 +400,50 @@ export const applyLiveToday = async (
         priorWeekStatuses,
     });
 
-    await Store.dailyStreakDays.upsertMany(result.days, userId);
-    const updated = await Store.userDailyStreaks.update(userId, {
-        currentStreak: result.state.currentStreak,
-        longestStreak: result.state.longestStreak,
-        lastResetFromStreak: result.state.lastResetFromStreak,
-        lastUpheldDate: today,
+    const settled = await Store.dailyStreakDays.settle(userId, {
+        basedOn: state,
+        days: result.days,
+        state: {
+            currentStreak: result.state.currentStreak,
+            longestStreak: result.state.longestStreak,
+            lastResetFromStreak: result.state.lastResetFromStreak,
+            lastUpheldDate: today,
+        },
     });
 
-    // Milestone and comeback fire now; perfect-week events wait for the finalizing walk.
-    awardDailyStreakAchievements(headers, {
-        ...result.events,
-        perfectWeeksClosed: 0,
-        reachedConsecutivePerfectWeeks: false,
-        freezeSaved: false,
-    });
+    return settled && { state: settled, events: result.events };
+};
 
-    return updated || state;
+/**
+ * Credit today live, without finalizing it: once the user has a completed check-in with
+ * `localDate = today`, write today's ledger row as upheld and bump the live streak so the
+ * celebration (and the leaderboard chip) reflect it now rather than after the nightly pass.
+ *
+ * `lastEvaluatedDate` is left alone — the nightly walk re-derives today from the check-ins and
+ * lands on the identical row (upsert), and the walk starts from the finalized streak at
+ * `lastEvaluatedDate`, not from the live number, so today is never counted twice. Perfect-week
+ * bookkeeping (`consecutivePerfectWeeks`) is also left to the finalizing walk for the same
+ * reason; the celebration screen judges a perfect week from the ledger directly.
+ */
+export const applyLiveToday = async (
+    userId: string,
+    today: string,
+    headers: InternalConfigHeaders = headersForDailyStreakUser(userId),
+): Promise<IDBUserDailyStreak> => {
+    const { state: applied, events } = await settleWithRetry(userId, () => applyLiveTodayOnce(userId, today));
+
+    // Only the run that credited today awards for it.
+    if (events) {
+        // Milestone and comeback fire now; perfect-week events wait for the finalizing walk.
+        awardDailyStreakAchievements(headers, {
+            ...events,
+            perfectWeeksClosed: 0,
+            reachedConsecutivePerfectWeeks: false,
+            freezeSaved: false,
+        });
+    }
+
+    return applied;
 };
 
 /**
@@ -401,6 +474,35 @@ const recomputeConsecutivePerfectWeeks = async (userId: string, beforeDate: stri
     return count;
 };
 
+/** Re-open from `fromDate` as judged on `state`. Undefined, with nothing written, if that changed. */
+const rewindOnce = async (
+    userId: string,
+    fromDate: string,
+    state: IDBUserDailyStreak,
+): Promise<IDBUserDailyStreak | undefined> => {
+    const reopened = await Store.dailyStreakDays.getOnOrAfter(userId, fromDate);
+    const [previous, previousUpheld, consecutivePerfectWeeks] = await Promise.all([
+        Store.dailyStreakDays.getLatestBefore(userId, fromDate),
+        Store.dailyStreakDays.getLatestUpheldBefore(userId, fromDate),
+        reopened.some((row: IDailyStreakDay) => isWeekEnd(row.localDate))
+            ? recomputeConsecutivePerfectWeeks(userId, fromDate)
+            : Promise.resolve(state.consecutivePerfectWeeks),
+    ]);
+
+    return Store.dailyStreakDays.settle(userId, {
+        basedOn: state,
+        reopenFrom: fromDate,
+        state: {
+            currentStreak: previous ? previous.streakAfter : 0,
+            lastUpheldDate: previousUpheld ? previousUpheld.localDate : null,
+            lastEvaluatedDate: state.lastEvaluatedDate && state.lastEvaluatedDate >= fromDate
+                ? addDays(fromDate, -1)
+                : state.lastEvaluatedDate,
+            consecutivePerfectWeeks,
+        },
+    });
+};
+
 /**
  * Re-open every day from `fromDate` on: delete those ledger rows, refund any freeze they
  * borrowed, and roll the state back to the day before, so the next evaluation re-derives them
@@ -410,34 +512,7 @@ const recomputeConsecutivePerfectWeeks = async (userId: string, beforeDate: stri
  * a day re-opens it.
  */
 export const rewindDailyStreak = async (userId: string, fromDate: string): Promise<void> => {
-    const state = await Store.userDailyStreaks.getOrCreate(userId);
-    const deleted = await Store.dailyStreakDays.deleteOnOrAfter(userId, fromDate);
-
-    const frozen = deleted.filter((row: IDailyStreakDay) => row.status === 'frozen' && row.freezeHabitGoalId);
-    await Promise.all(frozen.map(async (row: IDailyStreakDay) => {
-        const streak = await Store.streaks.getByUserAndHabit(userId, row.freezeHabitGoalId as string);
-        if (streak) {
-            await Store.streaks.refundGraceDay(streak.id).catch(swallow('freeze refund', userId));
-        }
-    }));
-
-    const dayBefore = addDays(fromDate, -1);
-    const [previous, previousUpheld, consecutivePerfectWeeks] = await Promise.all([
-        Store.dailyStreakDays.getLatestBefore(userId, fromDate),
-        Store.dailyStreakDays.getLatestUpheldBefore(userId, fromDate),
-        deleted.some((row: IDailyStreakDay) => isWeekEnd(row.localDate))
-            ? recomputeConsecutivePerfectWeeks(userId, fromDate)
-            : Promise.resolve(state.consecutivePerfectWeeks),
-    ]);
-
-    await Store.userDailyStreaks.update(userId, {
-        currentStreak: previous ? previous.streakAfter : 0,
-        lastUpheldDate: previousUpheld ? previousUpheld.localDate : null,
-        lastEvaluatedDate: state.lastEvaluatedDate && state.lastEvaluatedDate >= fromDate
-            ? dayBefore
-            : state.lastEvaluatedDate,
-        consecutivePerfectWeeks,
-    });
+    await settleWithRetry(userId, async () => rewindOnce(userId, fromDate, await Store.userDailyStreaks.getOrCreate(userId)));
 };
 
 /** Evaluate through yesterday, then credit today live if it is already upheld. */
@@ -460,6 +535,31 @@ export interface ICheckinDailyStreakArgs {
 }
 
 /**
+ * Pay the fixed XP for upholding a day, once per local day. Which check-in is the first of its day
+ * is read from the rows, and an undo takes a row away, so the payment is claimed in the
+ * `habits.daily_bonuses` ledger first (#3732). Never throws: the check-in has already committed.
+ */
+const awardStreakDayXp = async (userId: string, localDate: string, headers: InternalConfigHeaders): Promise<void> => {
+    try {
+        const { brandVariation } = getBrandContext(headers as Record<string, any>);
+        const claimed = await Store.dailyBonuses.claim({
+            userId,
+            brandVariation,
+            source: 'streak-day',
+            sourceKey: localDate,
+            tier: 'standard',
+            rarity: 'common',
+            bonusXp: DAILY_STREAK_BONUS_XP,
+        });
+        if (claimed) {
+            awardLeaderboardPoints(headers, DAILY_STREAK_BONUS_XP, `daily-streak-day:${localDate}`);
+        }
+    } catch (err: any) {
+        swallow('streak day XP', userId)(err);
+    }
+};
+
+/**
  * Hook for a completed check-in. Today and yesterday move the daily streak; anything older
  * counts for the habit only. Yesterday goes through the rewind so a day the nightly pass
  * already froze or missed is re-derived (and its freeze refunded).
@@ -468,8 +568,11 @@ export interface ICheckinDailyStreakArgs {
  * completed one on that day — the count includes the row just written, so "== 1" is exact.
  */
 export const onCheckinCompleted = async ({
-    userId, localDate, today, headers,
-}: ICheckinDailyStreakArgs): Promise<IDBUserDailyStreak | null> => {
+    userId, localDate, today, headers, isRedo = false,
+}: ICheckinDailyStreakArgs & {
+    /** The same check-in was made and undone before: its day is credited, not paid a second time. */
+    isRedo?: boolean;
+}): Promise<IDBUserDailyStreak | null> => {
     const yesterday = addDays(today, -1);
     if (localDate !== today && localDate !== yesterday) {
         return null;
@@ -479,7 +582,7 @@ export const onCheckinCompleted = async ({
         Store.habitCheckins.countCompletedOnLocalDate(userId, localDate),
         Store.userDailyStreaks.getOrCreate(userId),
     ]);
-    const isFirstForDay = completedOnDay === 1;
+    const isFirstForDay = completedOnDay === 1 && !isRedo;
 
     // A day the evaluator has already finalized must be re-opened, not overwritten: the live
     // apply would upsert it as upheld but leave a borrowed freeze spent and a reset's
@@ -493,7 +596,7 @@ export const onCheckinCompleted = async ({
     const state = await syncDailyStreak(userId, today, headers);
 
     if (isFirstForDay && DAILY_STREAK_BONUS_XP > 0) {
-        awardLeaderboardPoints(headers, DAILY_STREAK_BONUS_XP, `daily-streak-day:${localDate}`);
+        await awardStreakDayXp(userId, localDate, headers);
     }
     if (isFirstForDay) {
         // Awaited so the check-in response's celebration can reveal it. Never throws.

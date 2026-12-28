@@ -1,9 +1,9 @@
 import os from 'os';
 import opentelemetry from '@opentelemetry/api';
+import { redactQuerySecrets } from 'therr-js-utilities/redact-trace-secrets';
 
 const REDACTED = 'XXREDACTEDXX';
 const redactedBodyKeys = ['idToken', 'password', 'oneTimePassword', 'integrationsAccess'];
-const redactedQueryKeys = ['idToken', 'access_token'];
 
 const redact = (source: Record<string, any> | undefined, keys: string[]): Record<string, any> => {
     const out = { ...(source || {}) };
@@ -20,7 +20,6 @@ const shouldLogBody = process.env.LOG_REQUEST_BODY === 'true';
 
 export default (req, res, next) => {
     const serializedBody = redact(req.body, redactedBodyKeys);
-    const serializedQuery = redact(req.query, redactedQueryKeys);
 
     const activeSpan = opentelemetry.trace.getActiveSpan();
     activeSpan?.setAttribute('request.app', req.app);
@@ -28,7 +27,7 @@ export default (req, res, next) => {
     if (shouldLogBody) {
         activeSpan?.setAttribute('request.body', JSON.stringify(serializedBody));
     }
-    activeSpan?.setAttribute('request.query', JSON.stringify(serializedQuery));
+    activeSpan?.setAttribute('request.query', JSON.stringify(redactQuerySecrets(req.query)));
     activeSpan?.setAttribute('request.osHostname', os.hostname());
     activeSpan?.setAttribute('request.originHost', req.headers['x-therr-origin-host']);
 

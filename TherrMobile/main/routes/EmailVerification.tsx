@@ -89,43 +89,40 @@ class EmailVerification extends React.Component<IEmailVerificationProps, IEmailV
                 .then(() => {
                     this.setState({
                         verificationStatus: 'success',
-                    }, () => {
-                        navigation.dispatch(
-                            CommonActions.reset({
-                                index: 1,
-                                routes: [
-                                    {
-                                        name: 'Login',
-                                        params: {
-                                            userMessage: this.translate('pages.emailVerification.successVerifiedMessage'),
-                                            isVerifySuccess: true,
-                                        },
-                                    },
-                                ],
-                            })
-                        );
-                        // navigation.navigate('Login', {
-                        //     userMessage: this.translate('pages.emailVerification.successVerifiedMessage'),
-                        // });
-                    });
+                    }, () => this.goToLogin('pages.emailVerification.successVerifiedMessage'));
                 })
                 .catch((error) => {
-                    if (error.message === 'Token has expired') {
-                        this.setState({
-                            errorReason: 'TokenExpired',
-                        });
+                    // The link was opened twice (in the browser first, or tapped again), so the first
+                    // open already did the job: this person can sign in.
+                    if (error?.message === 'Email already verified') {
+                        this.goToLogin('pages.emailVerification.failedMessageAlreadyVerified');
+                        return;
                     }
+
                     this.setState({
+                        errorReason: error?.message === 'Token has expired' ? 'TokenExpired' : '',
                         verificationStatus: 'failed',
-                    });
-                })
-                .finally(() => {
-                    this.setState({
-                        isSubmitting: false,
                     });
                 });
         }
     }
+
+    goToLogin = (messageKey: string, params?: any) => {
+        this.props.navigation.dispatch(
+            CommonActions.reset({
+                index: 1,
+                routes: [
+                    {
+                        name: 'Login',
+                        params: {
+                            userMessage: this.translate(messageKey, params),
+                            isVerifySuccess: true,
+                        },
+                    },
+                ],
+            })
+        );
+    };
 
     isFormDisabled() {
         const { email, isSubmitting } = this.state;
@@ -134,55 +131,30 @@ class EmailVerification extends React.Component<IEmailVerificationProps, IEmailV
     }
 
     onSubmit = () => {
-        const { navigation } = this.props;
-        const { email } = this.state;
+        const email = this.state.email.trim();
+
+        if (!email || this.state.isSubmitting) {
+            return;
+        }
+
+        this.setState({ isSubmitting: true });
 
         VerificationCodesService.resendVerification(email)
             .then(() => {
-                navigation.dispatch(
-                    CommonActions.reset({
-                        index: 1,
-                        routes: [
-                            {
-                                name: 'Login',
-                                params: {
-                                    userMessage: this.translate('pages.emailVerification.successVerifiedMessage'),
-                                    isVerifySuccess: true,
-                                },
-                            },
-                        ],
-                    })
-                );
-                // navigation.navigate('Login', {
-                //     userMessage: this.translate('pages.emailVerification.successVerifiedMessage'),
-                // });
+                // Nothing is verified yet: the person still has to open the link in the new e-mail
+                this.goToLogin('pages.emailVerification.failedMessageVerificationResent', { email });
             })
             .catch((error) => {
-                if (error.message === 'Email already verified') {
-                    navigation.dispatch(
-                        CommonActions.reset({
-                            index: 1,
-                            routes: [
-                                {
-                                    name: 'Login',
-                                    params: {
-                                        userMessage: this.translate('pages.emailVerification.failedMessageAlreadyVerified'),
-                                        isVerifySuccess: true,
-                                    },
-                                },
-                            ],
-                        })
-                    );
-                    // navigation.navigate('Login', {
-                    //     userMessage: this.translate('pages.emailVerification.failedMessageAlreadyVerified'),
-                    // });
+                if (error?.message === 'Email already verified') {
+                    this.goToLogin('pages.emailVerification.failedMessageAlreadyVerified');
+                    return;
                 }
 
-                if (error.message === 'User not found') {
-                    this.setState({
-                        errorReason: 'UserNotFound',
-                    });
-                }
+                this.setState({
+                    errorReason: error?.message === 'User not found' ? 'UserNotFound' : 'ResendFailed',
+                    isSubmitting: false,
+                    verificationStatus: 'failed',
+                });
             });
     };
 
@@ -203,6 +175,9 @@ class EmailVerification extends React.Component<IEmailVerificationProps, IEmailV
             }
             if (errorReason === 'UserNotFound') {
                 return this.translate('pages.emailVerification.failedMessageUserNotFound');
+            }
+            if (errorReason === 'ResendFailed') {
+                return this.translate('pages.emailVerification.failedMessageResend');
             }
 
             return this.translate('pages.emailVerification.failedMessage');

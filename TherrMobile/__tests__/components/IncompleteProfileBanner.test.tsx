@@ -3,6 +3,7 @@ import React from 'react';
 
 // Note: test renderer must be required after react-native.
 import renderer, { act } from 'react-test-renderer';
+import { Freeze } from 'react-freeze';
 
 // Note: import explicitly to use the types shipped with jest.
 import { it, describe, beforeEach, expect } from '@jest/globals';
@@ -157,5 +158,23 @@ describe('IncompleteProfileBanner', () => {
         });
 
         expect(component.toJSON()).not.toBeNull();
+    });
+
+    it('appears when its screen was frozen behind others before the flags were read', async () => {
+        // Freezing unmounts and mounts the same instance, which used to ignore its answers from then on (#3763)
+        const props = { navigation: buildNavigation(), translate, user: incompleteUser };
+        const screen = (isFrozen: boolean) => <Freeze freeze={isFrozen}><IncompleteProfileBanner {...props} /></Freeze>;
+        let releaseRead: (value: string | null) => void = () => {};
+        const read = jest.spyOn(AsyncStorage, 'getItem')
+            .mockImplementationOnce(() => new Promise((resolve) => { releaseRead = resolve as any; }));
+        let component: any;
+        await act(async () => { component = renderer.create(screen(false)); });
+        await act(async () => { component.update(screen(true)); });
+        await act(async () => { releaseRead(null); });
+        await act(async () => { component.update(screen(false)); });
+
+        expect(component.toJSON()).not.toBeNull();
+        read.mockRestore();
+        await act(async () => { component.unmount(); });
     });
 });

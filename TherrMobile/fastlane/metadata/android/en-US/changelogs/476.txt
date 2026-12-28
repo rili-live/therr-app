@@ -1,0 +1,8 @@
+What's new in this update:
+• If a friend request or joining a group doesn't go through, the app now says why and lets you try again
+• Adding to the map with location off now takes you to Settings
+• Discoveries and Events no longer skip posts or jump around as you scroll
+• Clearer messages when you verify your e-mail or phone
+• Groups and other screens use less data when they open
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

@@ -459,6 +459,7 @@ export default class OnboardingMessagesStore {
             .whereIn('p.status', ['pending', 'active'])
             .andWhere('pm.invitedAt', '<=', invitedBefore)
             .andWhere('pm.invitedAt', '>=', invitedAfter)
+            .andWhereRaw('invitee."settingsIsAccountSoftDeleted" IS NOT TRUE')
             .andWhereRaw(notClaimedForSeatSql('pm."userId"', suffix))
             .orderBy('pm.invitedAt', 'asc')
             .limit(Math.max(1, limit))

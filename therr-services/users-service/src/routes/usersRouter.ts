@@ -13,6 +13,8 @@ import {
     updatePhoneVerification,
     updateUserCoins,
     blockUser,
+    unblockUser,
+    getBlockedUsers,
     reportUser,
     updateUserPassword,
     deleteUser,
@@ -26,6 +28,7 @@ import {
     getUserPushDiagnostics,
     sendUserPushDiagnosticsTest,
 } from '../handlers/users';
+import getMentionSuggestions from '../handlers/mentionSuggestions';
 import { getInviteByToken } from '../handlers/userConnections';
 
 const router = express.Router();
@@ -41,6 +44,10 @@ router.get('/invites/:token', getInviteByToken);
 // See docs/PUSH_NOTIFICATIONS_DEBUGGING.md.
 router.get('/:id/push-diagnostics', getUserPushDiagnostics);
 router.post('/:id/push-diagnostics/send-test', sendUserPushDiagnosticsTest);
+// People to suggest after `@`. Has to stay above `/:id`.
+router.get('/mention-suggestions', getMentionSuggestions);
+// The people the caller has blocked. Above `/:id` too.
+router.get('/blocked', getBlockedUsers);
 router.get('/:id', getUser);
 router.get('/', getUsers);
 router.get('/by-phone/:phoneNumber', getUserByPhoneNumber);
@@ -55,6 +62,7 @@ router.put('/:id', updateUser);
 router.put('/:id/location', updateLastKnownLocation);
 router.put('/:id/verify-phone', updatePhoneVerification); // apply phone verified access level
 router.put('/:id/block', blockUser);
+router.put('/:id/unblock', unblockUser);
 router.put('/:id/report', reportUser);
 router.put('/:id/coins', updateUserCoins);
 

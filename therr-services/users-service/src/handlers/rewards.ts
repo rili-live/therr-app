@@ -2,6 +2,7 @@ import { CurrencyTransactionMessages, ErrorCodes } from 'therr-js-utilities/cons
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
+import { releaseRewardsExchange, tryClaimRewardsExchange } from '../store/redisClient';
 import handleHttpError from '../utilities/handleHttpError';
 import sendRewardsExchangeEmail from '../api/email/admin/sendRewardsExchangeEmail';
 import { parseConfigValue } from './config';
@@ -54,14 +55,22 @@ const requestRewardsExchange = (req, res) => {
             });
         }
 
+        const amount = req.body.amount || user.settingsTherrCoinTotal;
+        const provider = req.body.provider || 'amazon';
+
         return fetchExchangeRate()
-            .then((exchangeRate) => {
+            .then(async (exchangeRate) => {
+                // Sent again after its answer got lost: staff already have this one.
+                if (!(await tryClaimRewardsExchange(userId, amount, provider))) {
+                    return undefined;
+                }
+
                 logSpan({
                     level: 'info',
                     messageOrigin: 'API_SERVER',
                     messages: ['User requested to exchange coins'],
                     traceArgs: {
-                        'coins.amount': req.body.amount || user.settingsTherrCoinTotal,
+                        'coins.amount': amount,
                         'giftcard.provider': req.body.provider,
                         'coins.exchangeRate': exchangeRate,
                         'user.id': userId,
@@ -74,12 +83,21 @@ const requestRewardsExchange = (req, res) => {
                     agencyDomainName: whiteLabelOrigin,
                     brandVariation,
                 }, {
-                    amount: req.body.amount || user.settingsTherrCoinTotal,
+                    amount,
                     exchangeRate,
-                    provider: req.body.provider || 'amazon',
+                    provider,
                     userId: req.headers['x-userid'],
                     userName: user.userName,
                     userEmail: user.email,
+                }).then((result) => {
+                    // sendEmail logs the error and resolves with it when SES refuses the message. Its
+                    // text can name our addresses, and this one goes back to the user.
+                    if (result instanceof Error) {
+                        throw new Error('Rewards request could not be sent');
+                    }
+                }).catch((err) => {
+                    releaseRewardsExchange(userId, amount, provider);
+                    throw err;
                 });
             })
             .then(() => res.status(200).send({ message: 'Rewards request sent successfully!' }))

@@ -12,6 +12,7 @@ import {
     buildHabitsInviteCardSvg,
     buildHabitsInviteViewContext,
     buildHabitsInviteWebCtaHref,
+    getInviterNameFromLookupError,
     resolveHabitsInviteLocale,
     sanitizeInviteHabitName,
 } from '../utilities/habitsInvite';
@@ -226,4 +227,30 @@ describe('habits invite landings (#3268)', () => {
         expect(png.readUInt32BE(16)).toBe(1200);
         expect(png.readUInt32BE(20)).toBe(630);
     }, 30000);
+});
+
+describe('an inviter whose profile is private', () => {
+    const refused = { response: { status: 400 } };
+
+    it('is named by the username in the link', () => {
+        const match = matchHabitsInviteRoute('/invite/maya')!;
+        const inviterName = getInviterNameFromLookupError(match, refused);
+        expect(inviterName).toBe('maya');
+        const context = buildHabitsInviteViewContext({
+            kind: match.kind, locale: 'es', inviterName, habitName: '', inviteValue: match.value, requestPath: '/invite/maya',
+        });
+        expect(context.heading).toContain('maya');
+    });
+
+    it('stays unnamed when the account does not exist or the lookup itself failed', () => {
+        const match = matchHabitsInviteRoute('/invite/maya')!;
+        expect(getInviterNameFromLookupError(match, { response: { status: 404 } })).toBe('');
+        expect(getInviterNameFromLookupError(match, { response: { status: 500 } })).toBe('');
+        expect(getInviterNameFromLookupError(match, new Error('timeout'))).toBe('');
+    });
+
+    it('never shows the token of an invite link as a name', () => {
+        const match = matchHabitsInviteRoute('/invite/link/7c190d44-a023-4131-9161-04971ac5b264')!;
+        expect(getInviterNameFromLookupError(match, refused)).toBe('');
+    });
 });

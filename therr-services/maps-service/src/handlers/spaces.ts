@@ -14,6 +14,7 @@ import { storage } from '../api/aws';
 import areaMetricsService from '../api/areaMetricsService';
 import * as globalConfig from '../../../../global-config';
 import getReactions, { countReactions } from '../utilities/getReactions';
+import getEmptySearchResponse from '../utilities/getEmptySearchResponse';
 import handleHttpError from '../utilities/handleHttpError';
 import keepTestAccountContentPrivate from '../utilities/keepTestAccountContentPrivate';
 import translate from '../utilities/translator';
@@ -440,14 +441,13 @@ const searchSpaces: RequestHandler = async (req: any, res: any) => {
     // ever touching `res`, which left the request hanging until the client timed out instead
     // of answering with an empty list.
     if (searchArgs[0].filterBy === 'isClaimPending' && searchArgs[0].query === 'true' && !userAccessLevels.includes(AccessLevels.SUPER_ADMIN)) {
-        return res.status(200).send({
-            results: [],
-            pagination: {
-                totalItems: 0,
-                itemsPerPage: Number(itemsPerPage),
-                pageNumber: Number(pageNumber),
-            },
-        });
+        return res.status(200).send(getEmptySearchResponse(itemsPerPage, pageNumber));
+    }
+
+    // These routes also serve signed-out callers, who have no items of their own. Without this, the
+    // empty user id reaches a uuid column and the search answers 500.
+    if (query === 'me' && !userId) {
+        return res.status(200).send(getEmptySearchResponse(itemsPerPage, pageNumber));
     }
 
     let fromUserIds: any[] = [];

@@ -1,0 +1,8 @@
+Novedades de esta actualización:
+• Si una solicitud de amistad o unirte a un grupo no funciona, la app te dice por qué y puedes reintentar
+• Al agregar algo al mapa sin ubicación, la app te lleva a Ajustes
+• Publicaciones descubiertas y Eventos ya no omiten publicaciones ni saltan al desplazarte
+• Mensajes más claros al verificar tu correo o teléfono
+• Grupos y otras pantallas usan menos datos al abrirse
+
+¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.

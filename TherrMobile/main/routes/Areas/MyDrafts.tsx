@@ -8,6 +8,7 @@ import { ContentActions, MapActions } from 'therr-react/redux/actions';
 import { IContentState, IUserState, IUserConnectionsState } from 'therr-react/types';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import { buildStyles } from '../../styles';
 import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
@@ -120,7 +121,7 @@ class MyDrafts extends React.Component<IMyDraftsProps, IMyDraftsState> {
             });
         });
 
-        this.unsubscribeFocusListener = navigation.addListener('focus', () => {
+        this.unsubscribeFocusListener = addScreenReturnListener(navigation, () => {
             const focusDraftMomentsPromise = this.handleRefresh();
 
             Promise.all([focusDraftMomentsPromise]).finally(() => {

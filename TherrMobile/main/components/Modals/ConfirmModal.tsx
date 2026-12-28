@@ -11,6 +11,8 @@ import ModalButton from './ModalButton';
 interface IConfirmModal {
     headerText?: string;
     isConfirming?: boolean;
+    /** Whether tapping outside the dialog cancels it. Defaults to true. */
+    isDismissable?: boolean;
     isVisible: boolean;
     onCancel: any;
     onConfirm: any;
@@ -46,6 +48,7 @@ interface IConfirmModal {
 export default ({
     headerText,
     isConfirming,
+    isDismissable = true,
     isVisible,
     onCancel,
     onConfirm,
@@ -69,6 +72,7 @@ export default ({
         <BaseModal
             isVisible={isVisible}
             onDismiss={onCancel}
+            dismissable={isDismissable}
             headerText={headerText}
             width={width}
             actions={

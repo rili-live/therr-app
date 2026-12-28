@@ -13,7 +13,9 @@
  *
  * Kept out of server-client.tsx so it is unit-testable: importing that file starts an Express listener.
  */
-import { HabitsInviteRouteKind, HabitsInviteLocaleCode, UUID_V4_RE } from './habitsSubdomainRoutes';
+import {
+    HabitsInviteRouteKind, HabitsInviteLocaleCode, IHabitsInviteRouteMatch, UUID_V4_RE,
+} from './habitsSubdomainRoutes';
 import {
     HABITS_ORIGIN,
     HabitsLandingLocale,
@@ -28,6 +30,23 @@ import {
 } from './habitsChallenge';
 
 const HABIT_NAME_MAX_CHARS = 60;
+
+/**
+ * True when a signed-out `/users/by-username/:userName` lookup was refused because the account
+ * exists but its profile is private. users-service answers 400 for that and 404 when there is no
+ * such account (`getUserHelper`, handlers/helpers/user.ts).
+ */
+export const isPrivateProfileError = (err: any): boolean => err?.response?.status === 400;
+
+/**
+ * The name to show on an invite when looking the inviter up failed. Somebody with a private
+ * profile still shared this link, so the page names them by the username already in its URL, and
+ * by nothing else from the account. Every other failure stays '' (the generic headline), so a
+ * made-up username is never presented as a person.
+ */
+export const getInviterNameFromLookupError = (match: IHabitsInviteRouteMatch, err: any): string => (
+    match.kind === 'invite-username' && isPrivateProfileError(err) ? match.value : ''
+);
 
 /**
  * The habit an invite link names, from its `?habit=` parameter, or '' when there is none worth

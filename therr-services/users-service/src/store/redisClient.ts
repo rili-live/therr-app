@@ -124,6 +124,53 @@ export const clearDistributorRun = async (userId: string): Promise<void> => {
     }
 };
 
+const REWARDS_EXCHANGE_PREFIX = 'rewards:exchange:';
+// Long, because staff answer these by hand and the coins stay on the account until they do.
+const REWARDS_EXCHANGE_TTL_SECONDS = 60 * 60;
+const REWARDS_EXCHANGE_REDIS_TIMEOUT_MS = 2000;
+
+const getRewardsExchangeKey = (userId: string, amount: unknown, provider: string) => `${REWARDS_EXCHANGE_PREFIX}${userId}:${provider}:${amount}`;
+
+/**
+ * Says whether this is the first time in an hour that the user asks for this exact exchange, so
+ * a request sent again after its answer got lost doesn't e-mail staff twice (#3773).
+ *
+ * Fails OPEN, and after a short wait: with Redis down this client queues commands instead of rejecting
+ * them, and a second e-mail is better than a request that hangs or never goes out.
+ */
+export const tryClaimRewardsExchange = async (userId: string, amount: unknown, provider: string): Promise<boolean> => {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+        const result = await Promise.race([
+            redisEphemeralClient.set(getRewardsExchangeKey(userId, amount, provider), '1', 'EX', REWARDS_EXCHANGE_TTL_SECONDS, 'NX'),
+            new Promise<never>((_resolve, reject) => {
+                timer = setTimeout(() => reject(new Error('Redis did not answer in time')), REWARDS_EXCHANGE_REDIS_TIMEOUT_MS);
+            }),
+        ]);
+        return result === 'OK';
+    } catch (err) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'REDIS_EPHEMERAL_ERROR',
+            messages: ['Failed to check for a repeated rewards exchange; sending it', (err as any)?.message],
+            traceArgs: {
+                'user.id': userId,
+            },
+        });
+        return true;
+    } finally {
+        if (timer) {
+            clearTimeout(timer);
+        }
+    }
+};
+
+/** Lets the user ask again at once when the request could not be sent. Not awaited; never rejects. */
+export const releaseRewardsExchange = (userId: string, amount: unknown, provider: string): Promise<void> => redisEphemeralClient
+    .del(getRewardsExchangeKey(userId, amount, provider))
+    .then(() => undefined)
+    .catch(() => undefined);
+
 const APP_OPEN_XP_PREFIX = 'leaderboard:app-open:';
 // Outlives the UTC day it counts, so a key never expires while its day is still running.
 const APP_OPEN_XP_TTL_SECONDS = 2 * 24 * 60 * 60;

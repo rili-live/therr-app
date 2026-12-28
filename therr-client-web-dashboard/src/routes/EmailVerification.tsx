@@ -126,14 +126,19 @@ export class EmailVerificationComponent extends React.Component<IEmailVerificati
                             successMessage: this.translate('pages.emailVerification.failedMessageAlreadyVerified'),
                         },
                     });
-                }
-
-                if (error.message === 'User not found') {
+                } else if (error.message === 'User not found') {
                     this.setState({
                         alertIsVisible: true,
                         alertHeading: 'User Not Found',
                         alertMessage: this.translate('pages.emailVerification.failedMessageUserNotFound'),
                         alertVariation: 'warning',
+                    });
+                } else {
+                    this.setState({
+                        alertIsVisible: true,
+                        alertHeading: 'E-mail Not Sent',
+                        alertMessage: this.translate('pages.emailVerification.failedMessageResend'),
+                        alertVariation: 'danger',
                     });
                 }
             });

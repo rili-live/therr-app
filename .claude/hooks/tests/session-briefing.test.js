@@ -12,7 +12,7 @@ const os = require('os');
 const path = require('path');
 
 const {
-    buildBriefing, classifyBranch, parseFollowUps, statusPath, rankFollowUps, workKeywords, hasContent,
+    buildBriefing, classifyBranch, parseFollowUps, statusPath, readMemorySync, rankFollowUps, workKeywords, hasContent,
 } = require('../session-briefing');
 
 const HOOK = path.resolve(__dirname, '..', 'session-briefing.js');
@@ -202,6 +202,21 @@ test('the hook exits 0 and prints a briefing even with no stdin and no context f
         input: '', encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: root },
     });
     assert.ok(out.startsWith('# Session briefing'));
+});
+
+test('memory that could not be synced is reported; a synced or absent result is silent', () => {
+    const root = fs.realpathSync(fixture({ '.git/keep': '' }));
+    const git = stubGit({ 'rev-parse --git-common-dir': '.git', 'rev-parse --abbrev-ref': 'general' });
+    const save = (status) => fs.writeFileSync(path.join(root, '.git', 'therr-memory-sync.json'), JSON.stringify({
+        [root]: { status, branch: 'general', reason: 'log looks like it contains an API key', ranAt: '2026-12-23T20:00:00.000Z' },
+    }));
+    assert.strictEqual(readMemorySync('.git', root), null);
+    save('held');
+    assert.match(buildBriefing({ root, gitFn: git }), /Session memory was not synced.*looks like it contains an API key/);
+    ['pushed', 'nothing', 'local'].forEach((s) => {
+        save(s);
+        assert.ok(!buildBriefing({ root, gitFn: git }).includes('was not synced'), s);
+    });
 });
 
 let failed = 0;

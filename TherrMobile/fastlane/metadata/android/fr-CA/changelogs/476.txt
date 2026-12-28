@@ -1,0 +1,8 @@
+Nouveautés de cette mise à jour :
+• Si une demande d'ami ou l'ajout à un groupe échoue, l'appli dit pourquoi et vous pouvez réessayer
+• Ajouter à la carte sans localisation vous mène aux réglages
+• Publications découvertes et Événements ne sautent plus de publications au défilement
+• Messages plus clairs pour vérifier votre courriel ou téléphone
+• Moins de données utilisées en ouvrant Groupes et d'autres écrans
+
+Merci d'utiliser Therr! Des commentaires? Écrivez-nous dans les réglages.

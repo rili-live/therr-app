@@ -33,47 +33,55 @@ describe('appCheck', () => {
         });
     });
 
-    describe('getAppCheckToken', () => {
+    describe('getAppCheckHeaders', () => {
         it('returns the token on Android, initializing App Check once with auto-refresh off', async () => {
-            const { getAppCheckToken } = loadAppCheck();
+            const { getAppCheckHeaders } = loadAppCheck();
 
-            expect(await getAppCheckToken()).toBe('mockAppCheckToken');
-            expect(await getAppCheckToken()).toBe('mockAppCheckToken');
+            expect(await getAppCheckHeaders()).toEqual({ 'x-firebase-appcheck': 'mockAppCheckToken' });
+            expect(await getAppCheckHeaders()).toEqual({ 'x-firebase-appcheck': 'mockAppCheckToken' });
             expect(initializeAppCheck).toHaveBeenCalledTimes(1);
             expect(initializeAppCheck.mock.calls[0][1]).toMatchObject({ isTokenAutoRefreshEnabled: false });
         });
 
         it('sends no token on iOS until App Attest is configured', async () => {
-            const { getAppCheckToken } = loadAppCheck('ios');
+            const { getAppCheckHeaders } = loadAppCheck('ios');
 
-            expect(await getAppCheckToken()).toBeUndefined();
+            expect(await getAppCheckHeaders()).toEqual({});
             expect(initializeAppCheck).not.toHaveBeenCalled();
         });
 
-        it('swallows a token failure, so sign-in falls back to the strict lane instead of breaking', async () => {
-            const { getAppCheckToken } = loadAppCheck();
-            getToken.mockRejectedValueOnce(new Error('Play Integrity unavailable'));
+        it('reports a token failure instead of throwing, so sign-in falls back to the strict lane', async () => {
+            const { getAppCheckHeaders } = loadAppCheck();
+            getToken.mockRejectedValueOnce(Object.assign(new Error('Play Integrity unavailable'), { code: 'appCheck/token-error' }));
 
-            expect(await getAppCheckToken()).toBeUndefined();
+            expect(await getAppCheckHeaders()).toEqual({ 'x-appcheck-error': 'appCheck/token-error: Play Integrity unavailable' });
+        });
+
+        it('keeps the reason to one short line of ASCII, which is all a header may hold', async () => {
+            const { getAppCheckHeaders } = loadAppCheck();
+            getToken.mockRejectedValueOnce(new Error(`Échec\nréseau ${'x'.repeat(500)}`));
+
+            const reason = (await getAppCheckHeaders())['x-appcheck-error'];
+            expect(reason).toMatch(/^[\x20-\x7E]{1,200}$/);
         });
 
         it('retries initialization after it fails once', async () => {
-            const { getAppCheckToken } = loadAppCheck();
+            const { getAppCheckHeaders } = loadAppCheck();
             initializeAppCheck.mockRejectedValueOnce(new Error('not configured'));
 
-            expect(await getAppCheckToken()).toBeUndefined();
-            expect(await getAppCheckToken()).toBe('mockAppCheckToken');
+            expect(await getAppCheckHeaders()).toEqual({ 'x-appcheck-error': 'not configured' });
+            expect(await getAppCheckHeaders()).toEqual({ 'x-firebase-appcheck': 'mockAppCheckToken' });
         });
 
         it('gives up after the timeout rather than holding the request', async () => {
             jest.useFakeTimers();
-            const { getAppCheckToken } = loadAppCheck();
+            const { getAppCheckHeaders } = loadAppCheck();
             getToken.mockReturnValueOnce(new Promise(() => {}));
 
-            const pending = getAppCheckToken();
+            const pending = getAppCheckHeaders();
             await jest.advanceTimersByTimeAsync(5000);
 
-            expect(await pending).toBeUndefined();
+            expect(await pending).toEqual({ 'x-appcheck-error': 'timeout' });
             jest.useRealTimers();
         });
     });

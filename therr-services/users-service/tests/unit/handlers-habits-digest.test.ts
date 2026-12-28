@@ -100,7 +100,11 @@ const stubDigestReads = () => {
     // The expiry sweep runs before the active-pact read. Nothing is past its
     // endDate in this fixture, so the sweep is a no-op here — it has its own
     // tests below.
+    sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+    sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
     sinon.stub(Store.pacts, 'getExpiredPacts').resolves([] as any);
+    // Reads the real database when not stubbed: an unanswered invite in the local dev DB adds a row to every run.
+    sinon.stub(Store.pactMembers, 'getUnansweredInvitesForReminder').resolves([] as any);
     // No live successor by default: an expired pact ends (or auto-continues) normally.
     sinon.stub(Store.pacts, 'getLatestRenewalOf').resolves(undefined);
     sinon.stub(Store.pacts, 'expire').resolves({} as any);
@@ -142,6 +146,7 @@ const stubDigestReads = () => {
     // The daily-reminder pass reads its own spine off habits.user_habits. This
     // fixture is about the pact-driven half, so it contributes nothing —
     // handlers-habits-digest-reminders.test.ts covers the pass itself.
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
 };
 
@@ -523,6 +528,7 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
 
     let queue: ReturnType<typeof buildFakeQueue>;
     let completedCount: sinon.SinonStub;
+    let trackingRow: sinon.SinonStub;
     let createPact: sinon.SinonStub;
     let createMembers: sinon.SinonStub;
     let activatePact: sinon.SinonStub;
@@ -542,6 +548,7 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
             endDate: endDate.toISOString(),
         }] as any);
         completedCount = sinon.stub(Store.habitCheckins, 'getCompletedCountForPeriod').resolves(2);
+        trackingRow = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ status: 'active' } as any);
         createPact = sinon.stub(Store.pacts, 'create').resolves({ id: NEXT_PACT, durationDays: 30, renewalCycleNumber: 2 } as any);
         createMembers = sinon.stub(Store.pactMembers, 'createBulk').resolves([] as any);
         activatePact = sinon.stub(Store.pacts, 'activate')
@@ -595,6 +602,17 @@ describe('Habits digest — auto-continuing pacts whose members all showed up', 
 
         expect(createPact.called).to.equal(false);
         expect(counters.pactsAutoContinued).to.equal(0);
+        expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
+    });
+
+    it('ends the pact, offering Renew to everyone, when a member archived the habit (#3742)', async () => {
+        trackingRow.callsFake((userId: string) => Promise.resolve({ status: userId === MEMBER_B ? 'archived' : 'active' }));
+
+        const counters = await runDigest();
+
+        expect(createPact.called).to.equal(false);
+        expect(counters.pactsAutoContinued).to.equal(0);
+        expect((Store.pacts.expire as any).calledWith(ENDED_PACT)).to.equal(true);
         expect(queue.calls.filter((call) => call.type === 'pact-ended')).to.have.length(3);
     });
 

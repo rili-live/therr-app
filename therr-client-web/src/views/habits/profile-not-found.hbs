@@ -72,8 +72,14 @@
 </head>
 <body>
     <div class="wrap">
+        {{#if isPrivate}}
+        <h1>This profile is private</h1>
+        <p>&#64;{{userName}} keeps their profile private. You can still build a habit together.</p>
+        <p><a class="home" href="/invite/{{userName}}">Make a pact with &#64;{{userName}}</a></p>
+        {{else}}
         <h1>Profile not found</h1>
         <p>We couldn&rsquo;t find a Friends with Habits profile for &#64;{{userName}}.</p>
+        {{/if}}
         <a class="home" href="/">&larr; Back to Friends with Habits</a>
     </div>
 

@@ -61,6 +61,7 @@ describe('notificationQueueWorker — send errors', () => {
         sinon.stub(Store.notificationQueue, 'deleteCompletedBefore').resolves(0);
         sinon.stub(Store.notificationQueue, 'deleteExhaustedFailedBefore').resolves(0);
         sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+        sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
         sinon.stub(Store.notificationQueue, 'claimDue')
             .callsFake((brand: any) => Promise.resolve(brand === BrandVariations.HABITS ? [buildRow() as any] : []));
         sinon.stub(Store.notificationQueue, 'countSentSince').resolves(0);

@@ -7,6 +7,7 @@ import {
 import redisSessions from '../store/redisSessions';
 import globalConfig from '../../../../global-config';
 import restRequest from '../utilities/restRequest';
+import getRecipientSockets, { getBrand } from '../utilities/getRecipientSockets';
 
 interface ICreateUserConnectionData {
     connection: any;
@@ -17,6 +18,8 @@ interface IUpdateUserConnectionData {
     connection: {
         interactionCount?: number;
         isConnectionBroken?: boolean,
+        /** The client already saved this over HTTP. Older clients leave it out and rely on the save here. */
+        isSaved?: boolean,
         otherUserId: string,
         requestStatus?: UserConnectionTypes,
     };
@@ -32,7 +35,7 @@ const createConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
             'socket.id': socket.id,
         },
     });
-    redisSessions.getUserById(data.connection.acceptingUserId).then((response) => {
+    return redisSessions.getUserById(data.connection.acceptingUserId).then((response) => {
         const socketId = response?.socketId;
         if (socketId) {
             const connection = { ...data.connection };
@@ -50,7 +53,6 @@ const createConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
 };
 
 const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Socket, data: IUpdateUserConnectionData, decodedAuthenticationToken: any) => {
-    let requestingSocketId;
     logSpan({
         level: 'info',
         messageOrigin: 'SOCKET_IO_LOGS',
@@ -60,16 +62,30 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
         },
     });
 
+    const {
+        interactionCount, isConnectionBroken, isSaved, otherUserId, requestStatus,
+    } = data.connection;
+
     return restRequest(internalConfig, {
         method: 'put',
         url: `${globalConfig[process.env.NODE_ENV || 'development'].baseUsersServiceRoute}/users/connections`,
-        data: {
-            interactionCount: data.connection.interactionCount,
-            isConnectionBroken: data.connection.isConnectionBroken,
-            otherUserId: data.connection.otherUserId,
-            requestStatus: data.connection.requestStatus,
+        // Without a change in it, this request only returns the connection as it is now
+        data: isSaved ? { otherUserId } : {
+            interactionCount,
+            isConnectionBroken,
+            otherUserId,
+            requestStatus,
         },
     }, socket, decodedAuthenticationToken).then(({ data: connection }) => {
+        // The event may have waited for a reconnect. Tell nobody about an answer that no longer holds.
+        const isOutdated = isSaved && (
+            !!connection.isConnectionBroken !== !!isConnectionBroken
+            || (requestStatus !== undefined && connection.requestStatus !== requestStatus)
+        );
+        if (isOutdated) {
+            return undefined;
+        }
+
         Promise.all([
             redisSessions.getUserById(connection.requestingUserId),
             redisSessions.getUserById(connection.acceptingUserId),
@@ -133,6 +149,10 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
 
         return connection;
     }).then((connection: any) => {
+        if (!connection) {
+            return undefined;
+        }
+
         // Do not send notification when the connection was denied — or removed. An unconnect
         // PUTs `{ isConnectionBroken: true }` with no `requestStatus`, and Knex omits
         // undefined from the SET clause, so the row comes back still holding its old
@@ -153,19 +173,24 @@ const updateConnection = (internalConfig: IInternalConfig, socket: socketio.Sock
                         userId: connection.acceptingUserId,
                         firstName: data.user?.firstName,
                         lastName: data.user?.lastName,
+                        // Shown when the person has no first or last name
+                        userName: decodedAuthenticationToken?.userName || data.user?.userName,
                     },
                 },
-            }, socket, decodedAuthenticationToken).then(({ data: notification }) => {
+            }, socket, decodedAuthenticationToken).then(async ({ data: notification }) => {
                 // users-service creates no row when a test account would notify a real user (#3073), and
                 // answers with an empty message. Relaying that would show a blank notification.
                 if (!notification?.id) {
                     return notification;
                 }
 
-                socket.to(requestingSocketId).emit(SOCKET_MIDDLEWARE_ACTION, { // To user who sent request
+                // To the user who sent the request. The row belongs to this brand, so an app of another
+                // brand must not show it: it would be gone after a refresh.
+                const requesterSockets = await getRecipientSockets(socket, connection.requestingUserId, getBrand(internalConfig));
+                requesterSockets.forEach((requesterSocket) => requesterSocket.emit(SOCKET_MIDDLEWARE_ACTION, {
                     type: SocketServerActionTypes.NOTIFICATION_CREATED,
                     data: notification,
-                });
+                }));
 
                 return notification;
             });
@@ -193,7 +218,7 @@ const loadActiveConnections = (socket: socketio.Socket, data: any, decodedAuthen
             return connection.users.find((user) => user.id === contextUserId);
         });
 
-    redisSessions.getUsersByIds(users).then((cachedActiveUsers) => {
+    return redisSessions.getUsersByIds(users).then((cachedActiveUsers) => {
         const activeUsers: any[] = [];
         users.forEach((u) => {
             const mappedMatch = cachedActiveUsers.find((activeUser) => activeUser.id === u.id);

@@ -1,5 +1,6 @@
 import RateLimit from 'express-rate-limit';
 import handleHttpError from '../../../utilities/handleHttpError';
+import { getClientIpKey } from '../../../utilities/clientIp';
 import { createRateLimiterRedisStore } from '../../../store/redisClient';
 
 const limitReachedStatusCode = 429;
@@ -14,7 +15,7 @@ const apiKeyCreateLimiter = RateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     statusCode: limitReachedStatusCode,
-    keyGenerator: (req) => `apikey-create:${req['x-userid'] || req.ip}`,
+    keyGenerator: (req) => `apikey-create:${req['x-userid'] || getClientIpKey(req)}`,
     handler: (req, res) => handleHttpError({
         res,
         message: apiKeyCreateLimitMessage,
@@ -30,7 +31,7 @@ const apiKeyRequestLimiter = RateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     statusCode: limitReachedStatusCode,
-    keyGenerator: (req) => `apikey-req:${req['x-api-key-prefix'] || req.ip}`,
+    keyGenerator: (req) => `apikey-req:${req['x-api-key-prefix'] || getClientIpKey(req)}`,
     handler: (req, res) => handleHttpError({
         res,
         message: apiKeyRequestLimitMessage,

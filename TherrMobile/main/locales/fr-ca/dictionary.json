@@ -38,6 +38,9 @@
     "edit": "Modifier"
   },
   "alertTitles": {
+    "mentionedUserNotFound": "Utilisateur introuvable",
+    "joinGroupFailed": "Impossible de rejoindre le groupe",
+    "connectRequestFailed": "Demande non envoyée",
     "activityCreated": "Activité créée",
     "backgroundLocation": "Autoriser un accès limité à la localisation en arrière-plan?",
     "backgroundLocationNotification": "Recherche d'offres locales correspondant à vos habitudes",
@@ -88,6 +91,11 @@
     "repostSuccess": "Republié"
   },
   "alertMessages": {
+    "mentionedUserNotFound": "Personne n'a le nom d'utilisateur @{userName}.",
+    "connectionRequestRefused": "Il n'est plus possible de répondre à cette demande.",
+    "connectionRequestNotSaved": "Ta réponse n'a pas été enregistrée. Réessaie.",
+    "tooManyGroupJoins": "Vous avez rejoint beaucoup de groupes en peu de temps. Attendez une heure, puis réessayez.",
+    "tooManyConnectRequests": "Vous avez envoyé beaucoup de demandes d'ami en peu de temps. Attendez une heure, puis réessayez.",
     "activityCreated": "Un nouveau groupe et événement ont été créés. Des invitations ont été envoyées à chaque membre du groupe.",
     "backgroundLocation": "Pour gagner des récompenses et des rabais locaux, veuillez activer la permission « Autoriser en tout temps »",
     "codeSent": "Vérifiez votre téléphone pour un nouveau code de vérification.",
@@ -337,6 +345,10 @@
     "confirmCount": "{{count}} confirmé(s)"
   },
   "components": {
+    "mentionSuggestions": {
+      "opened": "Des personnes que tu peux identifier sont affichées.",
+      "tagPerson": "Identifier {name}"
+    },
     "activeConnections": {
       "noActiveConnections": "Il n'y a actuellement aucune connexion active dans votre réseau",
       "title": "Contacts actifs"
@@ -948,8 +960,10 @@
         "settingsEmailMessages": "Courriels de messages",
         "settingsEmailReminders": "Courriels de rappel de l'application",
         "settingsEmailBackground": "Courriels automatisés de l'application",
+        "settingsPushMentions": "Mentions (quand quelqu'un te tague)",
         "on": "Activé",
         "off": "Désactivé",
+        "blockedUsers": "Personnes bloquées",
         "myQRCodes": "Gérer mes codes QR"
       },
       "errorMessages": {
@@ -1614,6 +1628,7 @@
     "manageNotifications": {
       "headerTitle": "Paramètres de courriel et alertes",
       "pageHeaderEmailSettings": "Préférences de courriel",
+      "pageHeaderPushSettings": "Préférences de notifications",
       "alertTitles": {
         "notificationSettingsUpdated": "Compte mis à jour",
         "accountError": "Erreur inconnue"
@@ -1621,6 +1636,21 @@
       "alertMessages": {
         "notificationSettingsUpdated": "Vos paramètres de notification et d'alerte ont été mis à jour.",
         "notificationSettingsUpdatedError": "Oups! Une erreur est survenue."
+      }
+    },
+    "blockedUsers": {
+      "headerTitle": "Personnes bloquées",
+      "description": "Vous ne voyez ni leurs publications dans votre fil ni leurs messages directs.",
+      "emptyTitle": "Personne n'est bloqué",
+      "emptyBody": "Pour bloquer quelqu'un, ouvrez son profil et choisissez Bloquer dans le menu.",
+      "loadError": "Impossible de charger cette liste. Veuillez réessayer.",
+      "buttons": {
+        "unblock": "Débloquer",
+        "unblockUser": "Débloquer {userName}",
+        "retry": "Réessayer"
+      },
+      "alertTitles": {
+        "unblocked": "Vous avez débloqué {userName}"
       }
     },
     "managePreferences": {
@@ -1760,6 +1790,7 @@
       "failedMessageExpired": "Échec de la vérification de votre courriel. Le code de vérification a expiré.",
       "failedMessageAlreadyVerified": "Votre courriel est déjà vérifié. Connectez-vous pour continuer.",
       "failedMessageVerificationResent": "Un nouveau code de vérification a été envoyé à {email}.",
+      "failedMessageResend": "Nous n'avons pas pu envoyer le courriel. Veuillez réessayer dans quelques minutes.",
       "failedMessageUserNotFound": "Aucun utilisateur trouvé. Essayez un autre courriel ou créez un compte pour continuer.",
       "labels": {
         "email": "Courriel"
@@ -1849,8 +1880,7 @@
         "unknownError": "Oups! Une erreur est survenue. Réessayez plus tard",
         "ownSpaceCheckIn": "Impossible de s'enregistrer dans ses propres espaces",
         "lowFunds": "Le propriétaire de l'entreprise n'a pas suffisamment de fonds. Nous le contacterons pour demander un réapprovisionnement",
-        "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication.",
-        "eulaSaveFailed": "Impossible d'enregistrer votre accord. Vérifiez votre connexion et touchez Accepter pour réessayer."
+        "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication."
       },
       "bottomSheet": {
         "noResults": "Aucun résultat"
@@ -2002,7 +2032,7 @@
       "pageSubtitleMapPreviewLink": "carte publique",
       "passwordRequirements1": "Contient un mélange de lettres et de chiffres",
       "passwordRequirements2": "Au moins une lettre majuscule",
-      "passwordRequirements3": "Au moins un caractère spécial !@#$%^&*",
+      "passwordRequirements3": "Au moins un symbole, comme ! ou -",
       "passwordRequirements4": "Au moins 8 caractères"
     },
     "settings": {
@@ -2112,6 +2142,7 @@
       "reply": "Répondre",
       "replies": "Réponses",
       "repliesFailed": "Impossible de charger les réponses. Réessayez dans un instant.",
+      "replyFailed": "Votre réponse n'a pas été envoyée. Veuillez réessayer.",
       "headerTitleReply": "Réponse",
       "partOfThread": "Fait partie d'un fil",
       "replyingTo": "En réponse à {userName}",
@@ -2471,6 +2502,10 @@
         "sendFeedback": "Envoyer des commentaires"
       },
       "emailSubject": "Commentaires sur {appName}"
+    },
+    "eulaPrompt": {
+      "logOut": "Déconnexion",
+      "saveFailed": "Impossible d'enregistrer votre accord. Vérifiez votre connexion et touchez Accepter pour réessayer."
     },
     "confirmModal": {
       "agree": "Accepter",

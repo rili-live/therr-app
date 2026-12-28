@@ -16,6 +16,7 @@ const buildSocket = (token?: string) => ({
     handshake: { query: token ? { token } : {} },
     data: {} as any,
     emit: sinon.spy(),
+    join: sinon.spy(),
     disconnect: sinon.spy(),
 });
 
@@ -59,6 +60,25 @@ describe('Socket authentication', () => {
             expect(socket.data.decodedToken.id).to.equal('user-1');
         });
 
+        it('puts the socket in the room of the token\'s user (#3824)', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1' }));
+
+            await authenticate(socket);
+
+            expect(socket.join.calledOnceWithExactly('USER:user-1')).to.equal(true);
+        });
+
+        it('joins no room when the token is refused, or the socket closed in the meantime', async () => {
+            const refused = buildSocket(signToken({ id: 'user-1' }, {}, 'some-other-secret'));
+            const closed = { ...buildSocket(signToken({ id: 'user-1' })), connected: false };
+
+            await authenticate(refused);
+            await authenticate(closed);
+
+            expect(refused.join.called).to.equal(false);
+            expect(closed.join.called).to.equal(false);
+        });
+
         it('refuses a token signed with another secret and emits UNAUTHORIZED', async () => {
             const socket = buildSocket(signToken({ id: 'user-1' }, {}, 'some-other-secret'));
 
@@ -72,6 +92,17 @@ describe('Socket authentication', () => {
 
             expect(await authenticate(socket)).to.be.eq(false);
             expect(socket.data.decodedToken).to.be.eq(undefined);
+        });
+
+        it('remembers whose socket it is after the token expires (#3684)', async () => {
+            const socket = buildSocket(signToken({ id: 'user-1' }));
+            await authenticate(socket);
+
+            socket.handshake.query.token = signToken({ id: 'user-1', exp: Math.floor(Date.now() / 1000) - 10 });
+            await authenticate(socket, { skipCache: true });
+
+            expect(socket.data.decodedToken).to.be.eq(undefined);
+            expect(socket.data.verifiedUserId).to.equal('user-1');
         });
     });
 

@@ -17,6 +17,31 @@ const SELECT_COLUMNS = `"id", "userId", "habitGoalId",
     "pausedOn"::text AS "pausedOn", "resumedOn"::text AS "resumedOn",
     "pausedAt", "resumedAt", "streakAtPause", "createdAt", "updatedAt"`;
 
+/**
+ * SQL that opens a pause again, given the row `close` returned: a closed pause loses its end date,
+ * and one that was deleted (it closed on the day it opened) is written back under the same id, so
+ * its queued reminders still find it. Does nothing when the habit is paused again already.
+ *
+ * Exported so `HabitCheckinsStore.undo` can run it inside its own transaction.
+ */
+export const reopenPauseSql = (pause: IHabitPauseRow): string => (pause.resumedOn
+    ? knexBuilder.raw(
+        `UPDATE ${HABIT_PAUSES_TABLE_NAME} p
+         SET "resumedOn" = NULL, "resumedAt" = NULL, "updatedAt" = now()
+         WHERE p."id" = ?::uuid AND p."resumedOn" = ?::date
+            AND NOT EXISTS (
+                SELECT 1 FROM ${HABIT_PAUSES_TABLE_NAME} o
+                WHERE o."userId" = p."userId" AND o."habitGoalId" = p."habitGoalId" AND o."resumedOn" IS NULL
+            )`,
+        [pause.id, pause.resumedOn],
+    )
+    : knexBuilder.raw(
+        `INSERT INTO ${HABIT_PAUSES_TABLE_NAME} ("id", "userId", "habitGoalId", "pausedOn", "pausedAt", "streakAtPause")
+         VALUES (?::uuid, ?::uuid, ?::uuid, ?::date, ?::timestamptz, ?)
+         ON CONFLICT DO NOTHING`,
+        [pause.id, pause.userId, pause.habitGoalId, pause.pausedOn, new Date(pause.pausedAt).toISOString(), pause.streakAtPause],
+    )).toString();
+
 export default class HabitPausesStore {
     db: IConnection;
 
@@ -75,6 +100,24 @@ export default class HabitPausesStore {
                 ${habitPredicate}
              ORDER BY "pausedOn" ASC`,
             bindings,
+        ).toString();
+        return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
+    }
+
+    /** `getOverlapping` for many (user, habit goal) pairs in one read. */
+    getOverlappingForPairs(pairs: { userId: string; habitGoalId: string }[], fromDate: string, upTo: string): Promise<IHabitPauseRow[]> {
+        if (!pairs.length) {
+            return Promise.resolve([]);
+        }
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
+        const queryString = knexBuilder.raw(
+            `SELECT ${SELECT_COLUMNS} FROM ${HABIT_PAUSES_TABLE_NAME}
+             WHERE ("userId", "habitGoalId") IN (${values})
+                AND "pausedOn" <= ?::date
+                AND ("resumedOn" IS NULL OR "resumedOn" > ?::date)
+             ORDER BY "pausedOn" ASC`,
+            [...bindings, upTo, fromDate],
         ).toString();
         return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
     }
@@ -149,6 +192,22 @@ export default class HabitPausesStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
+    /** Record a pause that is already over: the days a habit spent archived (`excuseArchivedDays`). */
+    createClosed(params: { userId: string; habitGoalId: string; pausedOn: string; resumedOn: string; streakAtPause: number }): Promise<void> {
+        const queryString = knexBuilder.raw(
+            `INSERT INTO ${HABIT_PAUSES_TABLE_NAME} ("userId", "habitGoalId", "pausedOn", "resumedOn", "resumedAt", "streakAtPause")
+             VALUES (?::uuid, ?::uuid, ?::date, ?::date, now(), ?)`,
+            [
+                params.userId,
+                params.habitGoalId,
+                params.pausedOn,
+                params.resumedOn,
+                Math.max(0, Math.floor(Number(params.streakAtPause) || 0)),
+            ],
+        ).toString();
+        return this.db.write.query(queryString).then(() => undefined);
+    }
+
     /**
      * Close the open pause on this habit as of `resumedOn`. A pause that would close on (or
      * before) the day it opened covers no days and is deleted instead — that is an undo, and it
@@ -177,5 +236,10 @@ export default class HabitPausesStore {
         ).toString();
         const closed = await this.db.write.query(closeQuery).then((response) => response.rows[0]);
         return closed ? { action: 'closed', pause: closed } : undefined;
+    }
+
+    /** Take back a `close` whose check-in did not go through. */
+    reopen(pause: IHabitPauseRow): Promise<void> {
+        return this.db.write.query(reopenPauseSql(pause)).then(() => undefined);
     }
 }

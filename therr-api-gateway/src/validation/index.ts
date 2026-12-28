@@ -1,3 +1,4 @@
+import opentelemetry from '@opentelemetry/api';
 import {
     validationResult,
 } from 'express-validator';
@@ -21,6 +22,13 @@ export const validate = (req: any, res: any, next: any) => {
             parameters = mapped.nestedErrors.map((e: any) => e.param);
             nestedErrors = JSON.stringify(mapped.nestedErrors);
         }
+
+        // Field names only, never values: they hold emails and phone numbers. Without this a 400
+        // from here leaves no trace of which field was refused.
+        if (parameters?.length) {
+            opentelemetry.trace.getActiveSpan()?.setAttribute('validation.parameters', parameters.filter(Boolean).join(','));
+        }
+
         return handleHttpError({
             res,
             message: req.errorMessage || translate(locale, 'validation.defaultMessage'),

@@ -446,6 +446,100 @@ describe('ListSpaces', () => {
         });
     });
 
+    describe('requests sent by a new search (#3595)', () => {
+        const michigan = {
+            latitude: 44.3148,
+            longitude: -85.6024,
+            displayName: 'Michigan',
+            boundingBox: [],
+        };
+        const geocoded = { results: [michigan] };
+        const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+
+        const moveTo = (instance: any, routeParams: Record<string, string>) => {
+            const prevProps = instance.props;
+            Object.assign(instance, { props: { ...prevProps, routeParams } });
+            instance.componentDidUpdate(prevProps);
+        };
+
+        // An unmounted instance ignores setState, and the router is mocked. Stand in for both: apply the state,
+        // then hand the component the route params of the URL the search moved to.
+        const buildLiveInstance = (routeParams: Record<string, string>, geocodeResult: any = { results: [] }) => {
+            const instance: any = buildInstance({
+                routeParams,
+                geocodeLocation: jest.fn().mockResolvedValue(geocodeResult),
+            });
+            instance.setState = (update: any, callback?: () => void) => {
+                Object.assign(instance.state, typeof update === 'function' ? update(instance.state) : update);
+                callback?.();
+            };
+            return instance;
+        };
+
+        const search = async (instance: any, query: string, routeParamsAfter: Record<string, string>) => {
+            instance.setState({ searchQuery: query });
+            instance.handleSearch();
+            await flush();
+            moveTo(instance, routeParamsAfter);
+            await flush();
+        };
+
+        it.each([
+            ['a numbered page', { categorySlug: '2' }, {}, '/locations?'],
+            ['a city page', { citySlug: 'chicago-il', categorySlug: '2' }, {}, '/locations?'],
+            ['a city category', { citySlug: 'chicago-il', categorySlug: 'bars' }, { categorySlug: 'bars' }, '/locations/bars?'],
+            ['page 1, where the URL path stays the same', {}, {}, '/locations?'],
+        ])('sends one request for a place searched from %s', async (_name, from, to, expectedUrl) => {
+            const instance = buildLiveInstance(from as any, geocoded);
+
+            await search(instance, 'Michigan', to as any);
+
+            expect(mockNavigate).toHaveBeenCalledTimes(1);
+            expect(mockNavigate.mock.calls[0][0]).toContain(expectedUrl);
+            expect(mockListSpaces).toHaveBeenCalledTimes(1);
+            expect(mockListSpaces).toHaveBeenCalledWith(
+                expect.objectContaining({ pageNumber: 1, latitude: 44.3148, longitude: -85.6024 }),
+                expect.any(Object),
+            );
+            expect(instance.state.isSearching).toBe(false);
+        });
+
+        it('sends one request when a search is cleared from a numbered page', async () => {
+            const instance = buildLiveInstance({ categorySlug: '2' });
+
+            instance.handleClearSearch();
+            moveTo(instance, {});
+            await flush();
+
+            expect(mockListSpaces).toHaveBeenCalledTimes(1);
+            expect(instance.state.isSearching).toBe(false);
+        });
+
+        it('still loads the page for Next and Back after a search', async () => {
+            const instance = buildLiveInstance({ categorySlug: '2' }, geocoded);
+            await search(instance, 'Michigan', {});
+            mockListSpaces.mockClear();
+
+            moveTo(instance, { categorySlug: '2' });
+            moveTo(instance, {});
+
+            expect(mockListSpaces.mock.calls.map(([query]: any) => query.pageNumber)).toEqual([2, 1]);
+        });
+
+        it('still loads page 2 of a city after a text search that stayed on page 1', async () => {
+            const cityList = { citySlug: 'chicago-il', categorySlug: '1' };
+            const instance = buildLiveInstance(cityList);
+            await search(instance, 'pizza', cityList);
+            expect(mockListSpaces).toHaveBeenCalledTimes(1);
+            mockListSpaces.mockClear();
+
+            moveTo(instance, { ...cityList, categorySlug: '2' });
+            moveTo(instance, cityList);
+
+            expect(mockListSpaces.mock.calls.map(([query]: any) => query.pageNumber)).toEqual([2, 1]);
+        });
+    });
+
     describe('landing heading and browser title', () => {
         const translate = (key: string, params?: any) => (params ? `${key}|${Object.values(params).join('|')}` : key);
         const restaurants = 'pages.spaces.categoryNames.restaurants';

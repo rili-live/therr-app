@@ -356,6 +356,20 @@ describe('Groups: read state, reports and Discover ranking', () => {
             expect(unreadStub.args[0][3]).to.equal(FORUM_READ_TRACKING_STARTED_AT);
         });
 
+        it('never takes the private groups to return from the request body', async () => {
+            stubUsersService([]);
+            const searchStub = sinon.stub(Store.forums, 'searchForums').resolves([]);
+
+            await run(searchForums, {
+                headers: authedHeaders,
+                query: { itemsPerPage: 50, pageNumber: 1 },
+                body: { forumIds: [FORUM_ID], usersInvitedForumIds: [FORUM_ID] },
+            });
+
+            const askedFor = searchStub.getCalls().map((call) => (call.args[3] as any).usersInvitedForumIds);
+            expect(askedFor).to.have.deep.members([undefined, []]);
+        });
+
         it('Your Groups: still answers when the inbox queries fail (migration not yet run)', async () => {
             stubUsersService([{ groupId: FORUM_ID, status: 'approved' }]);
             sinon.stub(Store.forums, 'searchForums').callsFake((brand, cond, ret, options: any) => Promise.resolve(options.usersInvitedForumIds

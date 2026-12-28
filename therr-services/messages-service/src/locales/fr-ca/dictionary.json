@@ -5,7 +5,8 @@
       "duplicatePost": "Les publications en double ne sont pas autorisées",
       "forumNotFound": "Aucun groupe trouvé pour l'identifiant fourni",
       "cannotReportOwn": "Vous ne pouvez pas signaler un groupe que vous avez créé",
-      "notAMember": "Seuls les membres de ce groupe peuvent y publier"
+      "notAMember": "Seuls les membres de ce groupe peuvent y publier",
+      "privateGroup": "Seuls les membres de ce groupe peuvent voir ses messages"
     },
     "directMessages": {
       "messageNotFound": "Ce message est introuvable",

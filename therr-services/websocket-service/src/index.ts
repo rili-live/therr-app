@@ -15,14 +15,14 @@ import { internalRestRequest, IInternalConfig } from 'therr-js-utilities/interna
 import * as socketHandlers from './handlers';
 import deleteUserData from './handlers/deleteUserData';
 import * as globalConfig from '../../../global-config';
-import getSocketRoomsList from './utilities/get-socket-rooms-list';
+import getSocketRoomsList, { getForumRoomKeys } from './utilities/get-socket-rooms-list';
 import redisAdapter from './store/redisAdapter';
 import redisSessions from './store/redisSessions';
 import { connectToRedis } from './store/redisClient';
 import authenticate from './utilities/authenticate';
+import createActionHandler from './utilities/createActionHandler';
 import { startRevokedSocketSweep } from './utilities/revokedSocketSweep';
-import notifyConnections from './utilities/notify-connections';
-import { UserStatus } from './constants';
+import subscribeToGroupAccessEnded from './store/groupAccessEvents';
 import { FORUM_PREFIX } from './handlers/rooms';
 import config, { validateEnv } from './config';
 
@@ -34,8 +34,7 @@ export const rsAppName = 'therrChat';
 let serverObj: http.Server;
 
 const leaveAndNotifyRooms = (socket: Socket) => {
-    const activeRooms = [...socket.rooms]
-        .filter((room) => room !== socket.id);
+    const activeRooms = getForumRoomKeys(socket);
 
     if (activeRooms.length) {
         redisSessions.getUserBySocketId(socket.id).then((user: any) => {
@@ -114,6 +113,9 @@ const startExpressSocketIOServer = () => {
     // Disconnects sockets whose token was revoked since they last sent an action (#3379)
     startRevokedSocketSweep(io);
 
+    // Takes people out of a private group's live chat when they lose access to it (#3682, #3684)
+    subscribeToGroupAccessEnded(io);
+
     io.of('/').adapter.on('error', (err) => {
         logSpan({
             level: 'error',
@@ -126,10 +128,12 @@ const startExpressSocketIOServer = () => {
         });
     });
 
-    const fetchAndEmitRoomsList = (emitFn: (roomsList: any) => void) => {
-        (io.of('/').adapter as any).allRooms()
-            .then((allRooms) => getSocketRoomsList(io, allRooms))
-            .then(emitFn)
+    const fetchAndEmitRoomsList = (socket: Socket) => {
+        getSocketRoomsList(io, socket)
+            .then((roomsList) => socket.emit(SOCKET_MIDDLEWARE_ACTION, {
+                type: SocketServerActionTypes.SEND_ROOMS_LIST,
+                data: roomsList,
+            }))
             .catch((err) => {
                 logSpan({
                     level: 'error',
@@ -154,7 +158,7 @@ const startExpressSocketIOServer = () => {
         });
 
         // Event sent from socket.io, redux store middleware
-        socket.on(SOCKET_MIDDLEWARE_ACTION, async (action: any) => {
+        socket.on(SOCKET_MIDDLEWARE_ACTION, createActionHandler(socket, async (action, myTurn) => {
             // Skip JWT cache for actions that may carry a refreshed token
             const shouldSkipCache = action.type === SocketClientActionTypes.LOGIN
                 || action.type === SocketClientActionTypes.UPDATE_SESSION;
@@ -180,37 +184,18 @@ const startExpressSocketIOServer = () => {
             switch (action.type) {
                 case SocketClientActionTypes.REQUEST_ROOMS_LIST:
                     if (decodedAuthenticationToken) {
-                        fetchAndEmitRoomsList((roomsList) => {
-                            socket.emit(SOCKET_MIDDLEWARE_ACTION, {
-                                type: SocketServerActionTypes.SEND_ROOMS_LIST,
-                                data: roomsList,
-                            });
-                        });
+                        fetchAndEmitRoomsList(socket);
                     }
                     break;
                 case SocketClientActionTypes.JOIN_ROOM:
                     if (decodedAuthenticationToken) {
                         socketHandlers.joinRoom(internalRestConfig, socket, action.data, decodedAuthenticationToken);
-                        // Notify all users with fresh rooms list
-                        fetchAndEmitRoomsList((roomsList) => {
-                            socket.broadcast.emit(SOCKET_MIDDLEWARE_ACTION, {
-                                type: SocketServerActionTypes.SEND_ROOMS_LIST,
-                                data: roomsList,
-                            });
-                        });
                     }
 
                     break;
                 case SocketClientActionTypes.EXIT_ROOM:
                     if (decodedAuthenticationToken) {
                         socketHandlers.leaveRoom(internalRestConfig, socket, action.data, decodedAuthenticationToken);
-                        // Notify all users with fresh rooms list
-                        fetchAndEmitRoomsList((roomsList) => {
-                            socket.broadcast.emit(SOCKET_MIDDLEWARE_ACTION, {
-                                type: SocketServerActionTypes.SEND_ROOMS_LIST,
-                                data: roomsList,
-                            });
-                        });
                     }
 
                     break;
@@ -244,37 +229,39 @@ const startExpressSocketIOServer = () => {
                     break;
                 case SocketClientActionTypes.SEND_DIRECT_MESSAGE:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await myTurn;
+                        await socketHandlers.sendDirectMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.RELAY_DIRECT_MESSAGE_REACTION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.relayDirectMessageReaction(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.relayDirectMessageReaction(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.SEND_MESSAGE:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await myTurn;
+                        await socketHandlers.sendForumMessage(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.UPDATE_NOTIFICATION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.updateNotification(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.updateNotification(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.LOAD_ACTIVE_CONNECTIONS:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.loadActiveConnections(socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.loadActiveConnections(socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.CREATE_USER_CONNECTION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.createConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.createConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.UPDATE_USER_CONNECTION:
                     if (decodedAuthenticationToken) {
-                        socketHandlers.updateConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
+                        await socketHandlers.updateConnection(internalRestConfig, socket, action.data, decodedAuthenticationToken);
                     }
                     break;
                 case SocketClientActionTypes.CREATE_OR_UPDATE_REACTION:
@@ -285,7 +272,7 @@ const startExpressSocketIOServer = () => {
                 default:
                     break;
             }
-        });
+        }));
 
         socket.on('disconnecting', async (reason: string) => {
             // TODO: Use constants to mitigate disconnect reasons
@@ -311,18 +298,7 @@ const startExpressSocketIOServer = () => {
 
             // TODO: RSERV-34 - Lower expire ttl of associated redis cache (socket, userId)
             // Consider implications for "remember me?" localStorage
-            const user = await redisSessions.getUserBySocketId(socket.id);
-            if (user) {
-                redisSessions.updateStatus(user, UserStatus.AWAY);
-                notifyConnections(
-                    internalRestConfig,
-                    socket,
-                    { ...user, status: UserStatus.AWAY },
-                    SocketServerActionTypes.ACTIVE_CONNECTION_DISCONNECTED,
-                    false,
-                    socket.data?.decodedToken || {},
-                );
-            }
+            await socketHandlers.markAwayOnDisconnect(internalRestConfig, socket);
         });
     });
 };

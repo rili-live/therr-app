@@ -1,4 +1,5 @@
 import { RequestHandler } from 'express';
+import { validate as isUuid } from 'uuid';
 import { ErrorCodes } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
@@ -87,15 +88,19 @@ const createHabitGoal: RequestHandler = async (req: any, res: any) => {
 
 // READ
 const getHabitGoal: RequestHandler = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
 
-    return Store.habitGoals.getById(id)
+    // Someone else's private goal answers like one that does not exist, so its details stay private.
+    // A value that is not a uuid can't name a goal, and Postgres would fail on it with a 500.
+    return (isUuid(id) ? Store.habitGoals.getByIdForUser(id, userId) : Promise.resolve(undefined))
         .then((habitGoal) => {
             if (!habitGoal) {
                 return handleHttpError({
                     res,
-                    message: `Habit goal not found with id ${id}`,
+                    message: translate(locale, 'errorMessages.habits.habitGoalNotFound'),
                     statusCode: 404,
+                    errorCode: ErrorCodes.NOT_FOUND,
                 });
             }
             return res.status(200).send(habitGoal);
@@ -247,25 +252,6 @@ const updateHabitGoal: RequestHandler = async (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:HABIT_GOALS_ROUTES:ERROR' }));
 };
 
-// DELETE
-const deleteHabitGoal: RequestHandler = async (req: any, res: any) => {
-    const { locale, userId } = parseHeaders(req.headers);
-    const { id } = req.params;
-
-    return Store.habitGoals.delete(id, userId)
-        .then((deleted) => {
-            if (!deleted) {
-                return handleHttpError({
-                    res,
-                    message: translate(locale, 'errorMessages.habitGoals.cannotDelete'),
-                    statusCode: 403,
-                });
-            }
-            return res.status(200).send({ deleted: true });
-        })
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:HABIT_GOALS_ROUTES:ERROR' }));
-};
-
 export {
     createHabitGoal,
     getHabitGoal,
@@ -274,5 +260,4 @@ export {
     getPublicGoals,
     searchHabitGoals,
     updateHabitGoal,
-    deleteHabitGoal,
 };

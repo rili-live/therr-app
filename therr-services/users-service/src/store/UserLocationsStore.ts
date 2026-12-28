@@ -14,6 +14,8 @@ export interface ICreateUserLocationParams {
     latitudeRounded?: number;
     longitudeRounded?: number;
     visitCount?: number;
+    /** When the user was there, for a location uploaded late. Defaults to now. */
+    visitedAt?: Date;
 }
 
 export default class UserLocationsStore {
@@ -121,9 +123,10 @@ export default class UserLocationsStore {
     }
 
     create(paramsList: ICreateUserLocationParams[]) {
-        const modifiedParamsList = paramsList.map((params) => {
-            const modified: ICreateUserLocationParams = {
+        const modifiedParamsList = paramsList.map(({ visitedAt, ...params }) => {
+            const modified = {
                 ...params,
+                lastVisitedAt: visitedAt ? visitedAt.toISOString() : knexBuilder.raw('now()'),
                 isDeclaredHome: params?.isDeclaredHome || false,
                 latitudeRounded: params?.latitudeRounded || Math.round(params.latitude * 1000) / 1000,
                 longitudeRounded: params?.longitudeRounded || Math.round(params.longitude * 1000) / 1000,
@@ -147,10 +150,18 @@ export default class UserLocationsStore {
                 // silently shifting if the server timezone were ever changed. UTC is
                 // arbitrary but fixed, which is what the threshold needs to mean anything.
                 distinctDayCount: knexBuilder.raw(
-                    '?? + (CASE WHEN (?? AT TIME ZONE \'UTC\')::date < (now() AT TIME ZONE \'UTC\')::date THEN 1 ELSE 0 END)',
-                    [`${USER_LOCATIONS_TABLE_NAME}.distinctDayCount`, `${USER_LOCATIONS_TABLE_NAME}.lastVisitedAt`],
+                    '?? + (CASE WHEN (?? AT TIME ZONE \'UTC\')::date < (?? AT TIME ZONE \'UTC\')::date THEN 1 ELSE 0 END)',
+                    [
+                        `${USER_LOCATIONS_TABLE_NAME}.distinctDayCount`,
+                        `${USER_LOCATIONS_TABLE_NAME}.lastVisitedAt`,
+                        'excluded.lastVisitedAt',
+                    ],
                 ),
-                lastVisitedAt: knexBuilder.raw('now()'),
+                // A location uploaded late must not move the last visit back
+                lastVisitedAt: knexBuilder.raw('GREATEST(??, ??)', [
+                    `${USER_LOCATIONS_TABLE_NAME}.lastVisitedAt`,
+                    'excluded.lastVisitedAt',
+                ]),
                 updatedAt: knexBuilder.raw('now()'),
             })
             .returning('*')

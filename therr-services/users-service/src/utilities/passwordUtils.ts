@@ -1,5 +1,6 @@
 import * as bcrypt from 'bcrypt';
 import { ErrorCodes } from 'therr-js-utilities/constants';
+import isValidPassword from 'therr-js-utilities/is-valid-password';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import translate from './translator';
 import handleHttpError from './handleHttpError';
@@ -63,6 +64,9 @@ const validatePassword = async ({
         .then(() => isOtPasswordValid || (!!hashedPassword && bcrypt.compare(inputPassword, hashedPassword)));
 };
 
+/** Message of the error `updatePassword` rejects with when the new password breaks the sign-up rule. */
+export const INVALID_NEW_PASSWORD = 'invalid-new-password';
+
 /**
  * Resolves with the updated user row (credentials included: redact before sending it anywhere).
  */
@@ -86,6 +90,11 @@ const updatePassword = ({
 })
     .then((isValid) => {
         if (isValid) {
+            // After the current password, so this says nothing to someone who does not know it.
+            if (!isValidPassword(newPassword)) {
+                return Promise.reject(new Error(INVALID_NEW_PASSWORD));
+            }
+
             return hashPassword(newPassword)
                 // Also signs the account out of every other session (tokenVersion) and spends the
                 // one-time password. The caller hands the current device new tokens.

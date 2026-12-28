@@ -18,10 +18,10 @@ import {
     SOLO_GRACE_KEEP_INVITE_COUNT,
     spendSoloGraceIfNeeded,
 } from './helpers/soloHabitAccess';
-import { describeWeekProgress, getCadence } from '../utilities/habitCadence';
+import { describeWeekProgress, getCadence, getWarnableFrom } from '../utilities/habitCadence';
 import { attachAmountTotals } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
-import { queuePauseReminders } from './helpers/habitPause';
+import { excuseArchivedDays, queuePauseReminders } from './helpers/habitPause';
 import { liveStreakCountForNudge } from './helpers/liveStreakRead';
 import { getLocalDate, resolveCheckinTimeZone } from '../utilities/dailyStreak';
 import {
@@ -119,12 +119,14 @@ const withWeekProgress = (userHabits: IUserHabitDetail[], today: string) => user
         return withPause;
     }
 
+    const cadence = getCadence(habit);
     return {
         ...withPause,
         weekProgress: describeWeekProgress(
-            getCadence(habit),
+            cadence,
             today,
             Number(habit.completionsEarlierThisWeek) || 0,
+            getWarnableFrom(cadence, habit.cadenceEffectiveFrom, habit.currentStreakStartDate, habit.lastResumedOn),
         ),
     };
 });
@@ -162,8 +164,10 @@ const withLiveStreaks = async <T extends IUserHabitDetail>(rows: T[], today: str
                 currentStreak: Number(row.currentStreak),
                 isActive: row.streakIsActive,
                 lastCompletedDate: row.lastCompletedDate,
+                currentStreakStartDate: row.currentStreakStartDate,
                 gracePeriodDays: Number(row.gracePeriodDays),
                 graceDaysUsed: Number(row.graceDaysUsed),
+                shieldRefilledAt: row.shieldRefilledAt,
             },
             getCadence(row),
             row.cadenceEffectiveFrom,
@@ -286,7 +290,7 @@ const createUserHabit: RequestHandler = async (req: any, res: any) => {
             });
             resolvedGoalId = createdGoal.id;
         } else {
-            const existingGoal = await Store.habitGoals.getById(resolvedGoalId);
+            const existingGoal = await Store.habitGoals.getByIdForUser(resolvedGoalId, userId);
 
             if (!existingGoal) {
                 return handleHttpError({
@@ -314,8 +318,8 @@ const createUserHabit: RequestHandler = async (req: any, res: any) => {
         // through this path rather than through restore, because from their
         // point of view they are adding a habit, not undoing an archive. The
         // capacity check above already covered the slot.
-        if (userHabit.status === 'archived') {
-            await Store.userHabits.setStatus(userHabit.id, userId, 'active');
+        if (userHabit.status === 'archived' && await Store.userHabits.setStatus(userHabit.id, userId, 'active')) {
+            await excuseArchivedDays(userHabit, req.body?.timeZone);
         }
 
         // The streak ladder is created eagerly so the dashboard has something to
@@ -415,7 +419,12 @@ const restoreUserHabit: RequestHandler = async (req: any, res: any) => {
     }
 
     return Store.userHabits.setStatus(id, userId, 'active')
-        .then((updated) => res.status(200).send(updated || existing))
+        .then(async (updated) => {
+            if (updated) {
+                await excuseArchivedDays(existing, req.body?.timeZone);
+            }
+            return res.status(200).send(updated || existing);
+        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_HABITS_ROUTES:ERROR' }));
 };
 
@@ -638,8 +647,8 @@ const continueSoloHabit: RequestHandler = async (req: any, res: any) => {
             return sendSoloLocked(res, locale, { ...soloProgress, isGraceAvailable: false, canCreateSolo: false });
         }
 
-        if (existing.status === 'archived') {
-            await Store.userHabits.setStatus(existing.id, userId, 'active');
+        if (existing.status === 'archived' && await Store.userHabits.setStatus(existing.id, userId, 'active')) {
+            await excuseArchivedDays(existing, req.body?.timeZone);
         }
 
         // Abandon the outstanding invite(s) — pending pacts this user created for

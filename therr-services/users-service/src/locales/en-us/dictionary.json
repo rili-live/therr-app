@@ -8,12 +8,23 @@
             "noUserFound": "No user found with the entered username/e-mail",
             "oneTimeExpired": "One-time password has expired",
             "incorrectUserPass": "Incorrect username/password combination",
-            "invalidPassword": "Password is Invalid",
+            "invalidPassword": "Your password needs at least 8 characters, an uppercase letter, a number and a symbol, such as ! or -",
             "invalidBirthdate": "You must be at least 13 years old to create an account"
         },
         "posts": {
             "duplicatePost": "Duplicate posts are not allowed",
             "duplicateRepost": "You already reposted this"
+        },
+        "mentions": {
+            "invalidContext": "Pick a post, group, pact or conversation to tag people in",
+            "notGroupMember": "You're not a member of this group"
+        },
+        "userGroups": {
+            "cannotRejoin": "You can't rejoin this group",
+            "invalidUpdate": "That group membership change isn't valid",
+            "membersPrivate": "Only members of this group can see who is in it",
+            "notFound": "We couldn't find that group membership",
+            "notPermitted": "You don't have permission to change this group membership"
         },
         "challenges": {
             "alreadyRunning": "You're already in a challenge on this habit. Share that one instead.",
@@ -21,6 +32,7 @@
             "ended": "This challenge has ended",
             "full": "This challenge is full",
             "invalidDuration": "A challenge can run for {allowed} days",
+            "lastMemberCannotLeave": "Nobody else is in this challenge, so you can't leave it. You can end it instead.",
             "notCreator": "Only the person who started this challenge can do that",
             "notFound": "We couldn't find that challenge",
             "notTrackingHabit": "Start tracking this habit before you challenge friends to it",
@@ -112,7 +124,8 @@
             "invalidUserNamePassword": "User/password combination is incorrect",
             "maxOrgs": "Max organizations reached",
             "misMatchUserIDs": "UserIds do not match",
-            "uniqueUserName": "This username is already taken"
+            "uniqueUserName": "This username is already taken",
+            "userNameNotAllowed": "A username can only have letters from a to z, numbers, underscores and periods. It can't start or end with a period, or have two in a row"
         },
         "userAchievements": {
             "invalidAchievementClass": "Invalid achievement class. Nothing found in config.",
@@ -122,6 +135,7 @@
         "userConnections": {
             "alreadyExists": "This user connection already exists",
             "noUserFound": "No user found with the provided criteria",
+            "notAcceptable": "You cannot accept this connection request",
             "noRequestSelf": "Cannot make a user connection with self",
             "mismatchTokenUserId": "Invalid requesting user ID",
             "locationRequired": "User location is required for this endpoint",
@@ -152,7 +166,6 @@
         },
         "habitGoals": {
             "amountUnitOnSavings": "A savings habit is counted in its currency, so it can't also have a unit",
-            "cannotDelete": "You can only delete a habit you created",
             "cannotModifyTemplate": "This habit is one of our templates, so it can't be edited",
             "invalidAmountUnit": "Choose a unit from the list, like minutes or pages",
             "nameRequired": "Give this habit a name",
@@ -193,6 +206,8 @@
         "reactionSuperLikeReceived": "{userName} super-liked your post!",
         "newThoughtReplyReceived": "{userName} replied to your post",
         "newThoughtRepostReceived": "{userName} reposted your post",
+        "newThoughtMention": "{fromUserName} mentioned you in a post",
+        "newGroupMention": "{fromUserName} mentioned you in {groupName}",
         "newDmReceived": "New message from {userName} while you were away",
         "newGroupMembers": "{members} just joined your group, {groupName}",
         "newGroupInvite": "{inviterUserName} invited you to join {groupName}",

@@ -74,8 +74,9 @@ describe('createCheckin — streak history events for the streak economy (#3491)
         pacts?: any[];
         settingsTimezone?: string | null;
     }) => {
-        sinon.stub(Store.habitGoals, 'getById').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
+        sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good', frequencyType: 'daily' } as any);
         sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves(pacts);
+        sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves(pacts);
         sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves({ id: 'uh-1', habitGoalId: GOAL_ID, status: 'active' } as any);
         sinon.stub(Store.userHabits, 'getOrCreate').resolves({ id: 'uh-1' } as any);
         sinon.stub(Store.userHabits, 'getNotificationPreferencesForPairs').resolves({} as any);
@@ -117,6 +118,7 @@ describe('createCheckin — streak history events for the streak economy (#3491)
         // handler answered 500 before spending a freeze — a 500 the gap tests could not tell
         // apart from the one they force.
         sinon.stub(Store.habitPauses, 'getOverlapping').resolves([]);
+        sinon.stub(Store.dailyStreakDays, 'getDatesFrozenByHabit').resolves(new Set<string>());
 
         sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ id: 'member-1', status: 'active' } as any);
         sinon.stub(Store.pactMembers, 'getByPactId').resolves([] as any);
@@ -124,7 +126,7 @@ describe('createCheckin — streak history events for the streak economy (#3491)
         sinon.stub(Store.pactMembers, 'countActiveByPactId').resolves(2);
         sinon.stub(Store.pactMembers, 'incrementCheckinStats').resolves({} as any);
         sinon.stub(Store.pactMembers, 'updateCompletionRate').resolves({} as any);
-        sinon.stub(Store.pactStreakDays, 'countCoveredDatesForPacts').resolves(0);
+        sinon.stub(Store.pactStreakDays, 'getCreditedDatesForPacts').resolves(new Set());
         sinon.stub(Store.pactStreakDays, 'create').resolves({ id: 'psd-1' } as any);
         sinon.stub(Store.pacts, 'updatePactStreak').resolves({} as any);
 

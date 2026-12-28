@@ -36,10 +36,13 @@ const UserSearchItem: React.FunctionComponent<IUserSearchItemProps> = ({
     themeButtons,
     translate,
 }) => {
-    const [isConnecting, setIsConnecting] = React.useState(false);
+    const [requestStatus, setRequestStatus] = React.useState<'idle' | 'sending' | 'sent'>('idle');
     const handleConnectionRequest = () => {
-        setIsConnecting(true);
-        onSendConnectRequest(userDetails);
+        setRequestStatus('sending');
+        // The parent reports the reason. A refused request must leave the button usable.
+        Promise.resolve(onSendConnectRequest(userDetails))
+            .then(() => setRequestStatus('sent'))
+            .catch(() => setRequestStatus('idle'));
     };
     const isMe = user.details?.id === userDetails.id;
 
@@ -76,8 +79,8 @@ const UserSearchItem: React.FunctionComponent<IUserSearchItemProps> = ({
                             buttonStyle={themeButtons.styles.buttonPill}
                             titleStyle={themeButtons.styles.buttonPillTitle}
                             title={translate('menus.connections.buttons.connect')}
-                            loading={isConnecting}
-                            disabled={isConnecting}
+                            loading={requestStatus === 'sending'}
+                            disabled={requestStatus !== 'idle'}
                         />
                 }
             </View>

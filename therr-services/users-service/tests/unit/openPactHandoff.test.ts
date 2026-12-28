@@ -64,6 +64,7 @@ describe('open pacts — the handoff pass', () => {
         seats = 1,
         members = { [CREATOR]: { status: 'active', role: 'creator' } } as Record<string, any>,
         atCapacity = [] as string[],
+        tracksPactHabit = [] as string[],
         transferred = true,
         heldExpired = [] as any[],
         // Everyone has been active this week unless listed here.
@@ -100,6 +101,8 @@ describe('open pacts — the handoff pass', () => {
         sinon.stub(Store.userHabits, 'countActiveByUser')
             .callsFake(async (userId: string) => (atCapacity.includes(userId) ? HABITS_FREE_HABIT_LIMIT : 0));
         sinon.stub(Store.userHabits, 'countStartedSinceByUser').resolves(0);
+        sinon.stub(Store.userHabits, 'getByUserAndHabit').callsFake(async (userId: string, goalId: string) => (
+            goalId === pact?.habitGoalId && tracksPactHabit.includes(userId) ? { status: 'active' } as any : undefined));
         expireStale = sinon.stub(Store.pactJoinRequests, 'expireStale').resolves(['old-1', 'old-2']);
         expireHeld = sinon.stub(Store.pactJoinRequests, 'expireAwaitingCapacity').resolves(heldExpired);
         withdrawInvite = sinon.stub(Store.pactMembers, 'withdrawPendingInvite').resolves({} as any);
@@ -136,8 +139,9 @@ describe('open pacts — the handoff pass', () => {
 
         // The quiet creator leaves; the host takes a creator's seat.
         expect(updateMember.calledWith(PACT_ID, CREATOR, sinon.match({ role: 'partner', status: 'left' }))).to.equal(true);
+        // Without a join date, days the pact won before they came would protect their streak.
         expect(createMember.firstCall.args[0]).to.include({
-            pactId: PACT_ID, userId: FIRST, role: 'creator', status: 'active',
+            pactId: PACT_ID, userId: FIRST, role: 'creator', status: 'active', joinedAt: NOW,
         });
         expect(createMember.secondCall.args[0]).to.include({
             pactId: PACT_ID, userId: SECOND, role: 'partner',
@@ -183,6 +187,14 @@ describe('open pacts — the handoff pass', () => {
         expect(transferCreator.calledOnceWith(PACT_ID, CREATOR, SECOND)).to.equal(true);
         // Their request stays pending for the new host to answer.
         expect(resolvePending.calledWith('req-1')).to.equal(false);
+    });
+
+    it('lets in a requester at their limit who already tracks the pact\'s habit', async () => {
+        stub({ atCapacity: [FIRST], tracksPactHabit: [FIRST] });
+        const counters = await runOpenPactHandoffPass(queuePush, context, NOW);
+
+        expect(counters).to.include({ pactsHandedOff: 1, requestersApproved: 2 });
+        expect(transferCreator.calledOnceWith(PACT_ID, CREATOR, FIRST)).to.equal(true);
     });
 
     it('hands nothing off when nobody waiting can be let in', async () => {
@@ -305,6 +317,35 @@ describe('open pacts — the handoff pass', () => {
 
             expect(counters).to.include({ partnersPromoted: 0 });
             expect(transferCreator.calledOnceWith(PACT_ID, CREATOR, FIRST)).to.equal(true);
+        });
+
+        it('keeps the join date of a host who was active in the pact with an old request still open', async () => {
+            stub({
+                pact: pendingPact({ status: 'active' }),
+                members: {
+                    [CREATOR]: { status: 'active', role: 'creator' },
+                    [FIRST]: { status: 'active', role: 'partner', joinedAt: '2026-10-01T00:00:00Z' },
+                },
+            });
+            await runOpenPactHandoffPass(queuePush, context, NOW);
+
+            expect(transferCreator.calledOnceWith(PACT_ID, CREATOR, FIRST)).to.equal(true);
+            const hostUpdate = updateMember.getCalls().find((call) => call.args[1] === FIRST);
+            expect(hostUpdate?.args[2]).to.deep.equal({ role: 'creator' });
+        });
+
+        it('gives a host who had left, or had not answered an invite, a new join date', async () => {
+            stub({
+                pact: pendingPact({ status: 'active' }),
+                members: {
+                    [CREATOR]: { status: 'active', role: 'creator' },
+                    [FIRST]: { status: 'left', role: 'partner', joinedAt: '2026-10-01T00:00:00Z' },
+                },
+            });
+            await runOpenPactHandoffPass(queuePush, context, NOW);
+
+            const hostUpdate = updateMember.getCalls().find((call) => call.args[1] === FIRST);
+            expect(hostUpdate?.args[2]).to.deep.equal({ role: 'creator', status: 'active', joinedAt: NOW });
         });
 
         it('lets a quiet requester in as a partner but makes the next active one host', async () => {

@@ -280,11 +280,18 @@ interface ICreateMessageConfig {
     // 'awaitingCapacity' / 'awaitingCapacityStartLimit': the creator approved, but the recipient has no
     // free habit slot, so the approval waits as an invite (users-service pactJoinRequests.ts §
     // holdApprovalForCapacity). Not "you're in": the copy says what gets them in, per cap hit.
+    // 'hostLeft': the pact passed to the recipient because its host left. 'partnerLeft': the same, with
+    // nobody else in it (users-service helpers/handoverNotifications.ts).
     pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched'
-        | 'awaitingCapacity' | 'awaitingCapacityStartLimit';
+        | 'awaitingCapacity' | 'awaitingCapacityStartLimit' | 'hostLeft' | 'partnerLeft';
+    // `challengeJoined` copy selector: the challenge passed to the recipient because its host left. Copy only.
+    challengeJoinedReason?: 'handoffHost';
     // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
     // and capped by users-service. Copy only.
     messagePreview?: string;
+    // Group and pact chat: the message tags the recipient, so the copy says so. The type stays the chat's
+    // own, which every installed build already opens. Copy only.
+    isMention?: boolean;
     // HABITS retention variant on a `dailyHabitReminder` — selects its copy (see retentionCopy.ts)
     // and rides the data map so a tap can be attributed to the variant.
     messageVariant?: string;
@@ -1133,8 +1140,9 @@ const createMessage = (
             baseMessage = createDataOnlyMessage({
                 data: {
                     ...modifiedData,
-                    notificationTitle: translate(config.userLocale, 'notifications.newGroupMessage.title'),
-                    notificationBody: translate(config.userLocale, 'notifications.newGroupMessage.body', {
+                    notificationTitle: translate(config.userLocale, `notifications.newGroupMessage.${config.isMention ? 'titleMention' : 'title'}`),
+                    notificationBody: translate(config.userLocale, `notifications.newGroupMessage.${config.isMention ? 'bodyMention' : 'body'}`, {
+                        userName: String(config.fromUserName || translate(config.userLocale, 'notifications.pactJoinRequested.unknownRequester')),
                         groupName: String(config.groupName || ''),
                     }),
                     notificationPressActionId: PushNotifications.PressActionIds.groupView,
@@ -1306,6 +1314,26 @@ const createMessage = (
                 deviceToken: config.deviceToken,
             }, getAppBrandingClickAction(brandVariation, 'NEW_THOUGHT_REPOST_RECEIVED'), brandVariation);
             return baseMessage;
+        case PushNotifications.Types.newThoughtMention:
+            // Borrows the reply push's intent action, so Android installs from before this type can open it.
+            baseMessage = createDataOnlyMessage({
+                data: {
+                    ...modifiedData,
+                    notificationTitle: translate(config.userLocale, 'notifications.newThoughtMention.title'),
+                    notificationBody: translate(config.userLocale, 'notifications.newThoughtMention.body', {
+                        userName: String(config.fromUserName || ''),
+                    }),
+                    notificationPressActionId: PushNotifications.PressActionIds.thoughtView,
+                    notificationLinkPressActions: JSON.stringify([
+                        {
+                            id: PushNotifications.PressActionIds.thoughtView,
+                            title: translate(config.userLocale, 'notifications.newThoughtMention.pressActionView'),
+                        },
+                    ]),
+                },
+                deviceToken: config.deviceToken,
+            }, getAppBrandingClickAction(brandVariation, 'NEW_THOUGHT_REPLY_RECEIVED'), brandVariation);
+            return baseMessage;
 
         // Drops (docs/DROPS.md). Data-only like the thought pushes above, so the `dropView` press
         // action can carry the drop into the tap. `drop` is already in `modifiedData` (stringified
@@ -1470,10 +1498,16 @@ const createMessage = (
                 buddyMatched: 'bodyBuddyMatched',
                 awaitingCapacity: 'bodyAwaitingCapacity',
                 awaitingCapacityStartLimit: 'bodyAwaitingCapacityStartLimit',
+                hostLeft: 'bodyHostLeft',
+                partnerLeft: 'bodyPartnerLeft',
             }[reason] || 'body';
             let titleKey = 'title';
             if (reason === 'handoffFormerCreator' || reason === 'handoffPartner') {
                 titleKey = 'titleNewHost';
+            } else if (reason === 'hostLeft') {
+                titleKey = 'titleHostLeft';
+            } else if (reason === 'partnerLeft') {
+                titleKey = 'titlePartnerLeft';
             } else if (reason === 'buddyMatched') {
                 titleKey = 'titleBuddyMatched';
             } else if (reason === 'awaitingCapacity' || reason === 'awaitingCapacityStartLimit') {
@@ -1595,20 +1629,22 @@ const createMessage = (
                 channelId: AndroidChannelId.reminders,
             });
             return baseMessage;
-        case PushNotifications.Types.challengeJoined:
+        case PushNotifications.Types.challengeJoined: {
+            const isHandoff = config.challengeJoinedReason === 'handoffHost';
             baseMessage = createNotificationMessage({
                 data: modifiedData,
                 deviceToken: config.deviceToken,
                 brandVariation,
-                notificationTitle: translate(config.userLocale, 'notifications.challengeJoined.title', {
+                notificationTitle: translate(config.userLocale, `notifications.challengeJoined.${isHandoff ? 'titleHandoffHost' : 'title'}`, {
                     userName: String(config.fromUserName || ''),
                 }),
-                notificationBody: translate(config.userLocale, 'notifications.challengeJoined.body', {
+                notificationBody: translate(config.userLocale, `notifications.challengeJoined.${isHandoff ? 'bodyHandoffHost' : 'body'}`, {
                     habitName: String(config.habitName || ''),
                 }),
                 channelId: AndroidChannelId.reminders,
             });
             return baseMessage;
+        }
         case PushNotifications.Types.habitsReferralRewardEarned:
             baseMessage = createNotificationMessage({
                 data: modifiedData,
@@ -1905,7 +1941,8 @@ const createMessage = (
         // `pactId`; `pactView` routes through the client's type fallback, which opens the chat on a
         // build that has it and the pact on one that does not. One push per pact per hour at most —
         // the batching is the producer's dedupe key, so the body quotes the message that opened the
-        // hour rather than claiming a count it cannot know.
+        // hour rather than claiming a count it cannot know. A message that tags the recipient is not
+        // batched and has its own body.
         case PushNotifications.Types.pactMessage: {
             const senderName = String(config.fromUserName || config.partnerName || '');
             const preview = String(config.messagePreview || '');
@@ -1916,7 +1953,7 @@ const createMessage = (
                         habitName: String(config.habitName || ''),
                     }),
                     notificationBody: preview
-                        ? translate(config.userLocale, 'notifications.pactMessage.body', {
+                        ? translate(config.userLocale, `notifications.pactMessage.${config.isMention ? 'bodyMention' : 'body'}`, {
                             userName: senderName,
                             messagePreview: preview,
                         })
@@ -2303,6 +2340,7 @@ const SENDABLE_NOTIFICATION_TYPES: Set<PushNotifications.Types> = new Set([
     PushNotifications.Types.newSuperLikeReceived,
     PushNotifications.Types.newThoughtReplyReceived,
     PushNotifications.Types.newThoughtRepostReceived,
+    PushNotifications.Types.newThoughtMention,
     PushNotifications.Types.nudgeSpaceEngagement,
     PushNotifications.Types.pactAccepted,
     PushNotifications.Types.pactCompleted,

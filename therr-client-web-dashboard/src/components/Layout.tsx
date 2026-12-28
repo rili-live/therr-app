@@ -16,6 +16,7 @@ import {
 import { UsersService } from 'therr-react/services';
 import { captureAttribution, getStoredAttribution } from 'therr-react/utilities/attribution';
 import { getGa4Configs } from 'therr-react/utilities/analytics';
+import subscribeToSocketReconnect from 'therr-react/utilities/subscribeToSocketReconnect';
 // import { Loader } from '../library/loader';
 import classNames from 'classnames';
 import { Toast, ToastContainer, ToastProps } from 'react-bootstrap';
@@ -104,6 +105,8 @@ const mapDispatchToProps = (dispatch: Dispatch) => bindActionCreators({
 export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState> {
     private throttleTimeoutId;
 
+    private unsubscribeFromReconnect?: () => void;
+
     private translate;
 
     constructor(props: ILayoutProps, state: ILayoutState) {
@@ -165,16 +168,14 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
             });
         }
 
-        socketIO.on('reconnect_attempt', () => {
-            // Only send event when user is already logged in and refreshes the page
-            updateSocketToken(user);
-        });
-
-        socketIO.on('reconnect', () => {
-            // Only send event when user is already logged in and refreshes the page
-            if (user && user.isAuthenticated) {
-                refreshConnection(user);
-            }
+        // Read the user when the socket reconnects, not now: someone else may have signed in since
+        this.unsubscribeFromReconnect = subscribeToSocketReconnect(socketIO, {
+            onAttempt: () => updateSocketToken(this.props.user),
+            onReconnect: () => {
+                if (this.props.user?.isAuthenticated) {
+                    refreshConnection(this.props.user);
+                }
+            },
         });
 
         const { location, login } = this.props;
@@ -245,6 +246,7 @@ export class LayoutComponent extends React.Component<ILayoutProps, ILayoutState>
 
     componentWillUnmount() { // eslint-disable-line
         document.removeEventListener('click', this.handleClick);
+        this.unsubscribeFromReconnect?.();
     }
 
     handleClick = (event: any) => {

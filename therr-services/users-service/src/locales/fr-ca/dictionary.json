@@ -8,12 +8,23 @@
             "noUserFound": "Aucun utilisateur trouvé avec le nom d'utilisateur ou le courriel saisi",
             "oneTimeExpired": "Le mot de passe à usage unique a expiré",
             "incorrectUserPass": "Combinaison nom d'utilisateur/mot de passe incorrecte",
-            "invalidPassword": "Le mot de passe est invalide",
+            "invalidPassword": "Le mot de passe doit contenir au moins 8 caractères, une lettre majuscule, un chiffre et un symbole, comme ! ou -",
             "invalidBirthdate": "Tu dois avoir au moins 13 ans pour créer un compte"
         },
         "posts": {
             "duplicatePost": "Les publications en double ne sont pas autorisées",
             "duplicateRepost": "Tu as déjà republié cette publication"
+        },
+        "mentions": {
+            "invalidContext": "Choisis une publication, un groupe, un pacte ou une conversation pour identifier des gens",
+            "notGroupMember": "Tu n'es pas membre de ce groupe"
+        },
+        "userGroups": {
+            "cannotRejoin": "Tu ne peux pas rejoindre ce groupe à nouveau",
+            "invalidUpdate": "Cette modification de l'adhésion au groupe n'est pas valide",
+            "membersPrivate": "Seuls les membres de ce groupe peuvent voir qui en fait partie",
+            "notFound": "Nous n'avons pas trouvé cette adhésion au groupe",
+            "notPermitted": "Tu n'as pas la permission de modifier cette adhésion au groupe"
         },
         "challenges": {
             "alreadyRunning": "Tu participes déjà à un défi sur cette habitude. Partage plutôt celui-là.",
@@ -21,6 +32,7 @@
             "ended": "Ce défi est terminé",
             "full": "Ce défi est complet",
             "invalidDuration": "Un défi peut durer {allowed} jours",
+            "lastMemberCannotLeave": "Il n'y a personne d'autre dans ce défi, tu ne peux donc pas le quitter. Tu peux plutôt y mettre fin.",
             "notCreator": "Seule la personne qui a lancé ce défi peut faire ça",
             "notFound": "Nous n'avons pas trouvé ce défi",
             "notTrackingHabit": "Commence à suivre cette habitude avant de mettre tes amis au défi",
@@ -112,7 +124,8 @@
             "invalidUserNamePassword": "La combinaison utilisateur/mot de passe est incorrecte",
             "maxOrgs": "Nombre maximum d'organisations atteint",
             "misMatchUserIDs": "Les identifiants d'utilisateur ne correspondent pas",
-            "uniqueUserName": "Ce nom d'utilisateur est déjà pris"
+            "uniqueUserName": "Ce nom d'utilisateur est déjà pris",
+            "userNameNotAllowed": "Un nom d'utilisateur ne peut contenir que des lettres de a à z (sans accents), des chiffres, des traits de soulignement et des points. Il ne peut pas commencer ni se terminer par un point, ni en contenir deux de suite"
         },
         "userAchievements": {
             "invalidAchievementClass": "Classe de réalisation invalide. Rien trouvé dans la configuration.",
@@ -122,6 +135,7 @@
         "userConnections": {
             "alreadyExists": "Cette connexion d'utilisateur existe déjà",
             "noUserFound": "Aucun utilisateur trouvé avec les critères fournis",
+            "notAcceptable": "Tu ne peux pas accepter cette demande de connexion",
             "noRequestSelf": "Impossible de créer une connexion avec soi-même",
             "mismatchTokenUserId": "Identifiant d'utilisateur demandeur invalide",
             "locationRequired": "La localisation de l'utilisateur est requise pour ce point d'accès",
@@ -152,7 +166,6 @@
         },
         "habitGoals": {
             "amountUnitOnSavings": "Une habitude d'épargne se compte dans sa devise, elle ne peut donc pas avoir aussi une unité",
-            "cannotDelete": "Tu ne peux supprimer qu'une habitude que tu as créée",
             "cannotModifyTemplate": "Cette habitude est l'un de nos modèles, elle ne peut donc pas être modifiée",
             "invalidAmountUnit": "Choisis une unité dans la liste, comme minutes ou pages",
             "nameRequired": "Donne un nom à cette habitude",
@@ -193,6 +206,8 @@
         "reactionSuperLikeReceived": "{userName} a super-aimé ta publication!",
         "newThoughtReplyReceived": "{userName} a répondu à ta publication",
         "newThoughtRepostReceived": "{userName} a republié ta publication",
+        "newThoughtMention": "{fromUserName} t'a mentionné dans une publication",
+        "newGroupMention": "{fromUserName} t'a mentionné dans {groupName}",
         "newDmReceived": "Nouveau message de {userName} pendant ton absence",
         "newGroupMembers": "{members} vient de rejoindre ton groupe, {groupName}",
         "newGroupInvite": "{inviterUserName} t'a invité à rejoindre {groupName}",

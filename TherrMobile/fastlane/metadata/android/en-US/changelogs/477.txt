@@ -1,0 +1,8 @@
+What's new in this update:
+• Type @ to pick someone to tag, and get notified when someone tags you
+• If a post, reply or photo can't be sent, the app says so and keeps what you wrote
+• Tapping a notification opens the right chat or post
+• Group chats stay live after your connection drops
+• Forms no longer hang on a bad connection
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

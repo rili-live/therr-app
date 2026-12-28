@@ -1,4 +1,5 @@
 import { RequestHandler } from 'express';
+import { validate as isUuid } from 'uuid';
 import { ErrorCodes, hasHabitsPremiumEntitlement } from 'therr-js-utilities/constants';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
@@ -12,6 +13,7 @@ import {
     DEFAULT_STARTING_GRACE_PERIOD_DAYS,
 } from '../utilities/streakHelpers';
 import { getLocalDate, resolveCheckinTimeZone } from '../utilities/dailyStreak';
+import { isActivePactParticipant } from '../utilities/pactHelpers';
 import { liveStreakFields, loadLiveStreaks, resolveUserToday } from './helpers/liveStreakRead';
 import {
     STREAK_REPAIRED_EVENT,
@@ -58,7 +60,8 @@ const getStreak: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
 
-    return Store.streaks.getById(id)
+    // A value that is not a uuid can't name a streak, and Postgres would fail on it with a 500.
+    return (isUuid(id) ? Store.streaks.getById(id) : Promise.resolve(undefined))
         .then(async (streak) => {
             if (!streak) {
                 return handleHttpError({
@@ -175,7 +178,8 @@ const getPactStreaks: RequestHandler = async (req: any, res: any) => {
         });
     }
 
-    if (pact.creatorUserId !== userId && pact.partnerUserId !== userId) {
+    const member = await Store.pactMembers.getByPactAndUser(pactId, userId);
+    if (!isActivePactParticipant(pact, member, userId)) {
         return handleHttpError({
             res,
             message: translate(locale, 'errorMessages.pacts.notParticipant'),
@@ -224,23 +228,6 @@ const getMilestones: RequestHandler = async (req: any, res: any) => {
 
     return Store.streaks.getMilestoneHistory(userId)
         .then((milestones) => res.status(200).send(milestones))
-        .catch((err) => handleHttpError({ err, res, message: 'SQL:STREAKS_ROUTES:ERROR' }));
-};
-
-const getTopStreaks: RequestHandler = async (req: any, res: any) => {
-    const { limit } = req.query;
-
-    const count = limit ? parseInt(limit, 10) : 10;
-    // Over-read, because a lapsed streak still sits high in the stored ranking: broken ones are
-    // dropped and the rest re-ranked on the live count, so the board never shows a dead streak.
-    return Store.streaks.getTopStreaks(count * 3)
-        .then(async (streaks) => {
-            const enriched = await enrichStreaks(streaks, await todayByOwner(streaks));
-            return res.status(200).send(enriched
-                .filter((streak: any) => !streak.isBroken && streak.currentStreak > 0)
-                .sort((a: any, b: any) => b.currentStreak - a.currentStreak)
-                .slice(0, count));
-        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:STREAKS_ROUTES:ERROR' }));
 };
 
@@ -312,7 +299,8 @@ const useGraceDay: RequestHandler = async (req: any, res: any) => {
  *
  * `currentStreakStartDate` is left as it is: the reset cleared the old run's start
  * and history does not hold it, so the date marks the rebuilt run. Only the count is
- * restored, which is what every surface renders.
+ * restored, which is what every surface renders. The date also decides whether a weekly habit's
+ * first week is judged (`getRunStartedOn`), so a repair made midweek gets that week free.
  */
 const repairStreak: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
@@ -403,7 +391,6 @@ export {
     getPactStreaks,
     getStreakHistory,
     getMilestones,
-    getTopStreaks,
     useGraceDay,
     repairStreak,
 };

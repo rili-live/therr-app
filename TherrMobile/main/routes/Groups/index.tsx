@@ -17,6 +17,7 @@ import { buildStyles as buildMenuStyles } from '../../styles/navigation/buttonMe
 import { buildStyles as buildTileStyles } from '../../styles/user-content/groups/chat-tiles';
 import { buildStyles as buildCategoryStyles } from '../../styles/user-content/groups/categories';
 import spacingStyles from '../../styles/layouts/spacing';
+import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
@@ -28,6 +29,8 @@ import ConfirmModal from '../../components/Modals/ConfirmModal';
 import ListEmpty from '../../components/ListEmpty';
 import UsersActions from '../../redux/actions/UsersActions';
 import { GROUPS_CAROUSEL_TABS } from '../../constants';
+import { getJoinGroupErrorToast } from '../../utilities/joinGroupErrors';
+import { showToast } from '../../utilities/toasts';
 import GroupTile from '../Groups/GroupTile';
 import GroupCategories from '../Groups/GroupCategories';
 
@@ -193,9 +196,8 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
             getUserGroups({ withGroups: true });
         }
 
-        if (forums && (!forums.searchResults || !forums.searchResults.length)) {
-            this.handleRefreshDiscoverSearch();
-        }
+        // Even with cached results, which are shown until the fresh ones arrive.
+        this.handleRefreshDiscoverSearch();
 
         if (forums && (!forums.forumCategories || !forums.forumCategories.length)) {
             searchCategories({
@@ -207,7 +209,7 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
 
         this.handleRefreshMyGroupsSearch();
 
-        this.unsubscribeFocusListener = navigation.addListener('focus', () => {
+        this.unsubscribeFocusListener = addScreenReturnListener(navigation, () => {
             const { route } = this.props;
             const activeTabIndex = getActiveTabIndex(tabMap, route?.params?.activeTab);
 
@@ -417,7 +419,7 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
         const { createUserGroup, searchMyForums, user } = this.props;
         const { searchFilters } = this.state;
 
-        createUserGroup({
+        return createUserGroup({
             groupId: group.id,
         }).then(() => {
             const myGroupIds = Object.keys(user.myUserGroups || {})
@@ -428,8 +430,8 @@ class Groups extends React.Component<IGroupsProps, IGroupsState> {
             if (myGroupIds.length) {
                 searchMyForums(searchFilters, { forumIds: myGroupIds });
             }
-        }).catch((err) => {
-            console.log(err);
+        }).catch((error) => {
+            showToast.error(getJoinGroupErrorToast(error, this.translate));
         });
     };
 

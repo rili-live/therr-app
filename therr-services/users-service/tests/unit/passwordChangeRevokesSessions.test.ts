@@ -14,7 +14,7 @@ import Store from '../../src/store';
 import * as sendEmailModule from '../../src/api/email/sendEmail';
 import { refreshToken } from '../../src/handlers/auth';
 import { updateUserPassword } from '../../src/handlers/users';
-import { canClientAdoptSessionTokens, updatePassword } from '../../src/utilities/passwordUtils';
+import { canClientAdoptSessionTokens, INVALID_NEW_PASSWORD, updatePassword } from '../../src/utilities/passwordUtils';
 import {
     createRefreshToken, createUserToken, getTokenVersion, hashPassword,
 } from '../../src/utilities/userHelpers';
@@ -118,7 +118,7 @@ describe('password change revokes sessions', () => {
             hashedPassword: currentHash,
             inputPassword: 'old-password-1',
             locale: 'en-us',
-            newPassword: 'new-password-2',
+            newPassword: 'New-password-2',
             res: makeRes(),
             emailArgs: { email: 'tester@example.com', userName: 'tester' },
             userId: USER_ID,
@@ -135,7 +135,7 @@ describe('password change revokes sessions', () => {
 
             expect(revoke.calledOnce).to.equal(true);
             expect(revoke.firstCall.args[0]).to.equal(USER_ID);
-            expect(revoke.firstCall.args[1]).to.be.a('string').and.not.equal('new-password-2');
+            expect(revoke.firstCall.args[1]).to.be.a('string').and.not.equal('New-password-2');
             expect(updated.tokenVersion).to.equal(1);
         });
 
@@ -157,9 +157,36 @@ describe('password change revokes sessions', () => {
             expect(rejected).to.equal(true);
             expect(revoke.called).to.equal(false);
         });
+
+        it('refuses a new password that sign-up would refuse, but only to someone who knows the current one', async () => {
+            const revoke = sinon.stub(Store.users, 'updatePasswordAndRevokeSessions');
+            const reasonFor = (overrides: any) => updatePassword(args({ newPassword: 'a', ...overrides }))
+                .then(() => 'accepted', (err) => err.message);
+
+            expect(await reasonFor({})).to.equal(INVALID_NEW_PASSWORD);
+            expect(await reasonFor({ inputPassword: 'not-the-password' })).to.not.equal(INVALID_NEW_PASSWORD);
+            expect(revoke.called).to.equal(false);
+        });
     });
 
     describe('PUT /users/change-password', () => {
+        it('says what the new password needs when it is too weak', async () => {
+            sinon.stub(Store.users, 'findUser').resolves([dbUser({ password: await hashPassword('old-password-1') })]);
+            const revoke = sinon.stub(Store.users, 'updatePasswordAndRevokeSessions');
+            const res = makeRes();
+
+            await updateUserPassword({
+                headers: { 'x-userid': USER_ID, 'x-brand-variation': 'therr', 'x-localecode': 'en-us' },
+                body: {
+                    oldPassword: 'old-password-1', newPassword: 'a', email: 'tester@example.com', userName: 'tester',
+                },
+            }, res);
+
+            expect(res.status.firstCall.args[0]).to.equal(400);
+            expect(res.send.firstCall.args[0].message).to.contain('at least 8 characters');
+            expect(revoke.called).to.equal(false);
+        });
+
         it('answers with new tokens at the bumped version for the device that made the change', async () => {
             const currentHash = await hashPassword('old-password-1');
             sinon.stub(Store.users, 'findUser').resolves([dbUser({ password: currentHash, tokenVersion: 0 })]);
@@ -171,7 +198,7 @@ describe('password change revokes sessions', () => {
             await updateUserPassword({
                 headers: { 'x-userid': USER_ID, 'x-brand-variation': 'therr' },
                 body: {
-                    oldPassword: 'old-password-1', newPassword: 'new-password-2', email: 'tester@example.com', userName: 'tester',
+                    oldPassword: 'old-password-1', newPassword: 'New-password-2', email: 'tester@example.com', userName: 'tester',
                 },
             }, res);
 

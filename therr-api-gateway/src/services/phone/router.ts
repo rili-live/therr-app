@@ -19,6 +19,8 @@ import {
     getSmsUnattestedRegions,
     SMS_DESTINATION_NOT_ALLOWED,
 } from 'therr-js-utilities/sms-destination-policy';
+import getIdentityHeaders from '../../utilities/getIdentityHeaders';
+import { getClientIp } from '../../utilities/clientIp';
 import handleHttpError from '../../utilities/handleHttpError';
 import isBlacklisted from '../../utilities/isBlacklisted';
 import { validate } from '../../validation';
@@ -37,6 +39,7 @@ import {
     phoneAuthSelectValidation,
 } from './validation/phone';
 import resolvePhoneLoginError from './resolvePhoneLoginError';
+import refuseUntextableRegion, { sendRegionRefused } from './refuseUntextableRegion';
 import canonicalizePhoneNumber, { ICanonicalPhoneNumber } from './canonicalizePhoneNumber';
 import {
     chargeExtendedSmsBudget,
@@ -54,10 +57,11 @@ import {
     SMS_UNATTESTED_BUDGET_EXHAUSTED,
 } from './verificationCodes';
 import {
-    APP_CHECK_HEADER,
     getAppAttestation,
     getSmsAppCheckMode,
     IAppAttestationResult,
+    IAppCheckHeaders,
+    readAppCheckHeaders,
 } from './appAttestation';
 import {
     clearUnverifiedSmsSends,
@@ -110,11 +114,7 @@ const buildInternalHeaders = (req: any) => ({
     'x-platform': req.headers['x-platform'] || '',
     'x-brand-variation': req.headers['x-brand-variation'] || '',
     'x-user-device-token': req.headers['x-user-device-token'] || '',
-    // (securely) Tacked on from JWT decode — the decoded value wins; see handleServiceRequest.
-    'x-userid': req['x-userid'] || req.headers['x-userid'] || '',
-    'x-username': req['x-username'] || req.headers['x-username'] || '',
-    'x-user-access-levels': req['x-user-access-levels'] || req.headers['x-user-access-levels'] || '',
-    'x-organizations': req['x-organizations'] || req.headers['x-organizations'] || '',
+    ...getIdentityHeaders(req),
     'x-therr-origin-host': req.headers.origin?.match(hostRegex)?.[1] || '',
 });
 
@@ -150,7 +150,7 @@ const sendVerificationSms = async (
     toPhoneNumber: string,
     verificationCode: number,
     requesterIp: string,
-    appCheckToken: unknown,
+    appCheck: IAppCheckHeaders,
 ) => {
     // Every route sends through here, so these are the gates against SMS pumping, in order: who is
     // asking (`./smsSenderFlagging`), whether it is our app asking (`./appAttestation`), where we
@@ -169,7 +169,7 @@ const sendVerificationSms = async (
     const appCheckMode = getSmsAppCheckMode();
     const { attestation, appId, reason }: IAppAttestationResult = appCheckMode === 'off'
         ? { attestation: 'attested', reason: 'mode-off' }
-        : await getAppAttestation(appCheckToken);
+        : await getAppAttestation(appCheck.token);
 
     // A token no genuine install could have sent: shadow-ban, like a flagged sender.
     if (attestation === 'forged') {
@@ -235,6 +235,7 @@ const sendVerificationSms = async (
             'appCheck.attestation': attestation,
             'appCheck.appId': appId,
             'appCheck.reason': reason,
+            'appCheck.clientError': appCheck.clientError,
             'sms.tier': tier,
             'sms.budget': isVerifiedNumber ? 'verified' : 'global',
             'process.id': process.pid,
@@ -295,12 +296,19 @@ const sendBudgetExhausted = (err: any, res: any) => handleHttpError({
  * Takes pre-built headers rather than `req` because `/auth/start` calls this *after* it has
  * already answered the client, at which point reaching back into the request object would be
  * reading state whose lifetime is no longer guaranteed.
+ *
+ * `isSignIn` also finds a deactivated account when the number has no active one, because signing in
+ * reactivates it (#3849). Sign-up leaves it unset: a deactivated account must not block a new one.
  */
-const lookupAccountsByPhone = (headers: any, phoneNumber: string): Promise<{ accountCount: number, accounts: any[] }> => restRequest({
+const lookupAccountsByPhone = (
+    headers: any,
+    phoneNumber: string,
+    isSignIn = false,
+): Promise<{ accountCount: number, accounts: any[] }> => restRequest({
     headers,
     method: 'post',
     url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/auth/phone/lookup`,
-    data: { phoneNumber },
+    data: { phoneNumber, isSignIn },
 }).then((response: any) => ({
     accountCount: response?.data?.accountCount || 0,
     accounts: response?.data?.accounts || [],
@@ -370,8 +378,8 @@ const phoneRouter = express.Router();
  * changes the phone number on their profile. The passwordless sign-in/sign-up routes further
  * down are unauthenticated and key their codes on the phone number rather than the user id.
  */
-phoneRouter.post('/verify', verifyPhoneLimiter, validate, async (req, res) => {
-    const userId = req['x-userid'] || req.headers['x-userid'];
+phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate, async (req, res) => {
+    const userId = req['x-userid'];
     const userLocale = (req.headers['x-localecode'] || 'en-us') as string;
 
     try {
@@ -423,8 +431,8 @@ phoneRouter.post('/verify', verifyPhoneLimiter, validate, async (req, res) => {
                 `${req.headers['x-brand-variation'] || ''}`,
                 normalizedPhoneNumber,
                 verificationCode,
-                req.ip,
-                req.headers[APP_CHECK_HEADER],
+                getClientIp(req),
+                readAppCheckHeaders(req.headers),
             ))
             // eslint-disable-next-line arrow-body-style
             .then(() => {
@@ -439,13 +447,7 @@ phoneRouter.post('/verify', verifyPhoneLimiter, validate, async (req, res) => {
                     return sendAttestationRequired(err, res);
                 }
                 if (isRegionRefusal(err)) {
-                    return handleHttpError({
-                        err,
-                        errorCode: ErrorCodes.INVALID_REGION,
-                        res,
-                        message: 'Region not enabled for phone number',
-                        statusCode: 405,
-                    });
+                    return sendRegionRefused(err, res);
                 }
                 return handleHttpError({ err, res, message: 'SQL:PHONE_ROUTES:ERROR' });
             });
@@ -455,7 +457,7 @@ phoneRouter.post('/verify', verifyPhoneLimiter, validate, async (req, res) => {
 });
 
 phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req, res) => {
-    const userId = req['x-userid'] || req.headers['x-userid'];
+    const userId = req['x-userid'];
 
     try {
         const { verificationCode } = req.body;
@@ -479,7 +481,7 @@ phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req,
                         },
                     };
 
-                    forgetUnverifiedSends(req.ip, normalizedPhoneNumber || '');
+                    forgetUnverifiedSends(getClientIp(req), normalizedPhoneNumber || '');
 
                     return restRequest(config);
                 }
@@ -518,10 +520,10 @@ const dispatchLoginCode = async (
     locale: string,
     phone: ICanonicalPhoneNumber,
     requesterIp: string,
-    appCheckToken: unknown,
+    appCheck: IAppCheckHeaders,
 ) => {
     try {
-        const { accountCount } = await lookupAccountsByPhone(headers, phone.canonical);
+        const { accountCount } = await lookupAccountsByPhone(headers, phone.canonical, true);
 
         if (!accountCount) {
             return;
@@ -534,7 +536,7 @@ const dispatchLoginCode = async (
         const verificationCode = generateVerificationCode();
         await redisClient.setex(authCodeKey('login', phone.e164), AUTH_CODE_EXPIRE_SECONDS, verificationCode);
         await redisClient.del(authAttemptsKey('login', phone.e164));
-        await sendVerificationSms(locale, `${headers['x-brand-variation'] || ''}`, phone.e164, verificationCode, requesterIp, appCheckToken);
+        await sendVerificationSms(locale, `${headers['x-brand-variation'] || ''}`, phone.e164, verificationCode, requesterIp, appCheck);
     } catch (err: any) {
         // The caller is already gone, so logging is the only channel left. Without this a
         // misconfigured Twilio sender would look, from the outside, exactly like a user
@@ -576,7 +578,7 @@ phoneRouter.post('/auth/start', phoneAuthStartLimiter, phoneAuthStartValidation,
     // Snapshot the forwarding headers while the request is unambiguously in scope: the work
     // below outlives the response.
     const internalHeaders = buildInternalHeaders(req);
-    const appCheckToken = req.headers[APP_CHECK_HEADER];
+    const appCheck = readAppCheckHeaders(req.headers);
 
     // Answer first, unconditionally, and only then decide whether to send anything. Every
     // check that governs the decision — does this number have an account, has it had its
@@ -594,7 +596,7 @@ phoneRouter.post('/auth/start', phoneAuthStartLimiter, phoneAuthStartValidation,
     // any rejection escaping it would be an unhandled rejection — which Node surfaces as an
     // uncaught exception, and this service's `uncaughtException` handler answers by exiting.
     // One SMS failing must never be able to take the gateway down.
-    return dispatchLoginCode(internalHeaders, userLocale, phone, req.ip, appCheckToken).catch(() => undefined);
+    return dispatchLoginCode(internalHeaders, userLocale, phone, getClientIp(req), appCheck).catch(() => undefined);
 });
 
 /**
@@ -652,9 +654,9 @@ phoneRouter.post('/auth/verify', phoneAuthVerifyLimiter, phoneAuthVerifyValidati
             });
         }
 
-        forgetUnverifiedSends(req.ip, phone.e164);
+        forgetUnverifiedSends(getClientIp(req), phone.e164);
 
-        const { accountCount, accounts } = await lookupAccountsByPhone(buildInternalHeaders(req), phone.canonical);
+        const { accountCount, accounts } = await lookupAccountsByPhone(buildInternalHeaders(req), phone.canonical, true);
 
         // Code is correct — spend it either way. From here ownership is carried by the signed
         // token, so the account-picker round-trip doesn't need the SMS code again.
@@ -726,7 +728,7 @@ phoneRouter.post('/auth/select', phoneAuthVerifyLimiter, phoneAuthSelectValidati
  * (the same allowance `/auth/verify` and `getUserByPhoneNumber` already grant), Habits allows
  * exactly one. See `getMaxAccountsPerPhone`.
  */
-phoneRouter.post('/register/start', phoneAuthStartLimiter, phoneAuthStartValidation, validate, async (req, res) => {
+phoneRouter.post('/register/start', refuseUntextableRegion, phoneAuthStartLimiter, phoneAuthStartValidation, validate, async (req, res) => {
     const userLocale = (req.headers['x-localecode'] || 'en-us') as string;
     const phone = canonicalizePhoneNumber(req.body?.phoneNumber);
 
@@ -767,7 +769,7 @@ phoneRouter.post('/register/start', phoneAuthStartLimiter, phoneAuthStartValidat
         const verificationCode = generateVerificationCode();
         await redisClient.setex(authCodeKey('register', phone.e164), AUTH_CODE_EXPIRE_SECONDS, verificationCode);
         await redisClient.del(authAttemptsKey('register', phone.e164));
-        await sendVerificationSms(userLocale, brandVariation, phone.e164, verificationCode, req.ip, req.headers[APP_CHECK_HEADER]);
+        await sendVerificationSms(userLocale, brandVariation, phone.e164, verificationCode, getClientIp(req), readAppCheckHeaders(req.headers));
 
         return res.status(200).send({
             status: 'sent',
@@ -782,13 +784,7 @@ phoneRouter.post('/register/start', phoneAuthStartLimiter, phoneAuthStartValidat
             return sendAttestationRequired(err, res);
         }
         if (isRegionRefusal(err)) {
-            return handleHttpError({
-                err,
-                errorCode: ErrorCodes.INVALID_REGION,
-                res,
-                message: 'Region not enabled for phone number',
-                statusCode: 405,
-            });
+            return sendRegionRefused(err, res);
         }
 
         return handleHttpError({ err, res, message: 'SQL:PHONE_ROUTES:ERROR' });
@@ -829,7 +825,7 @@ phoneRouter.post('/register/verify', phoneAuthVerifyLimiter, phoneAuthVerifyVali
             });
         }
 
-        forgetUnverifiedSends(req.ip, phone.e164);
+        forgetUnverifiedSends(getClientIp(req), phone.e164);
 
         await clearSubmittedCode('register', phone.e164);
 

@@ -17,6 +17,7 @@ import {
     countForumMembers,
     createUserForum,
     createUserForums,
+    endNonMemberAccess,
     findUsers,
     getMe,
     getUserForums,
@@ -175,7 +176,7 @@ const createForum = async (req, res) => {
         doesExpire: req.body.doesExpire || true,
         // Store-review / QA accounts' forums stay out of public discovery; the test account
         // cleanup worker purges them (DELETE /test-account-content).
-        isPublic: isTestAccount(req.headers) ? false : (req.body.isPublic || true),
+        isPublic: isTestAccount(req.headers) ? false : (req.body.isPublic ?? true),
         media: JSON.stringify(media),
         city: req.body.city,
         region: req.body.region,
@@ -458,7 +459,9 @@ const searchForums: RequestHandler = (req: any, res: any) => {
         searchArgs[1],
         {
             ...sharedSearchOptions,
-            usersInvitedForumIds: req.body.usersInvitedForumIds,
+            // Public groups only. Private ones are added below, from the caller's own memberships and
+            // never from ids in the body: this answer carries each group's latest message.
+            usersInvitedForumIds: undefined,
             excludeForumIds,
             rankByActivity: !isMyGroupsRequest,
         },
@@ -757,7 +760,23 @@ const updateForum = (req, res) => {
         id: forumId,
         authorId: userId,
     }, updateParams)
-        .then(([forum]) => res.status(202).send(forum))
+        .then(([forum]) => {
+            // The group may have been public until now, with people reading along who are not in it.
+            // Not awaited: the group is already private, and a failure must not fail the edit.
+            if (forum && updateParams.isPublic === false) {
+                endNonMemberAccess(req.headers, forum.id).catch((err) => logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to end live chat access to a private group for people who are not in it'],
+                    traceArgs: {
+                        'error.message': err?.message,
+                        'group.id': forum.id,
+                    },
+                }));
+            }
+
+            return res.status(202).send(forum);
+        })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:FORUMS_ROUTES:ERROR' }));
 };
 

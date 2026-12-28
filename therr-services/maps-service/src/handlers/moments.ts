@@ -22,6 +22,7 @@ import { distanceTo } from 'geolocation-utils';
 import { RequestHandler } from 'express';
 import * as globalConfig from '../../../../global-config';
 import getReactions, { countReactions } from '../utilities/getReactions';
+import getEmptySearchResponse from '../utilities/getEmptySearchResponse';
 import handleHttpError from '../utilities/handleHttpError';
 import keepTestAccountContentPrivate from '../utilities/keepTestAccountContentPrivate';
 import translate from '../utilities/translator';
@@ -879,7 +880,8 @@ const getMomentDetails = (req, res) => {
             let needsSeparateReactionFetch = !!userId; // Assume we need to fetch unless access check already does it
             const isOwnMoment = userId === moment?.fromUserId;
 
-            if (!moment) {
+            // A draft is only its author's, whatever its visibility will be once posted
+            if (!moment || (moment.isDraft && !isOwnMoment && !userAccessLevels?.includes(AccessLevels.SUPER_ADMIN))) {
                 return handleHttpError({
                     res,
                     message: 'Moment not found',
@@ -1072,6 +1074,12 @@ const searchMoments: RequestHandler = async (req: any, res: any) => {
     const integerColumns = ['maxViews', 'longitude', 'latitude'];
     const searchArgs = getSearchQueryArgs(req.query, integerColumns);
 
+    // These routes also serve signed-out callers, who have no items of their own. Without this, the
+    // empty user id reaches a uuid column and the search answers 500.
+    if (query === 'me' && !userId) {
+        return res.status(200).send(getEmptySearchResponse(itemsPerPage, pageNumber));
+    }
+
     let fromUserIds;
     if (query === 'me') {
         fromUserIds = [userId];
@@ -1167,10 +1175,10 @@ const searchMyMoments: RequestHandler = async (req: any, res: any) => {
     const requirements: any = {
         fromUserId: userId,
     };
-    if (query.includes('drafts-only')) {
+    if (query?.includes('drafts-only')) {
         requirements.isDraft = true;
     }
-    if (query.includes('public-only')) {
+    if (query?.includes('public-only')) {
         requirements.isPublic = true;
     }
     const searchPromise = Store.moments.searchMyMoments(

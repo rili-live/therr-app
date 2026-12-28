@@ -208,7 +208,10 @@ const resendVerification: RequestHandler = (req: any, res: any) => {
                 });
             }
 
-            if (users[0].accessLevels.includes(AccessLevels.EMAIL_VERIFIED)) {
+            // MISSING_PROPERTIES means the e-mail is verified and only the profile is unfinished, so this
+            // person can sign in, and `verifyUserAccount` would refuse the link we would send them.
+            if (users[0].accessLevels?.includes(AccessLevels.EMAIL_VERIFIED)
+                || users[0].accessLevels?.includes(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES)) {
                 return handleHttpError({
                     res,
                     message: 'Email already verified',
@@ -227,27 +230,24 @@ const resendVerification: RequestHandler = (req: any, res: any) => {
                 }, {
                     email: req.body.email,
                 }))
-                .then((results) => {
-                    const user = results[0];
-                    // Remove credentials from object
-                    redactUserCreds(user);
-
-                    return sendVerificationEmail({
-                        locale,
-                        toAddresses: [req.body.email],
-                        agencyDomainName: whiteLabelOrigin,
-                        brandVariation,
-                    }, {
-                        name: users[0].firstName && users[0].lastName ? `${users[0].firstName} ${users[0].lastName}` : users[0].email,
-                        verificationCodeToken: codeDetails.token,
-                    }, req.body.isDashboardRegistration || users[0].accessLevels.includes(AccessLevels.DASHBOARD_SIGNUP))
-                        .then(() => res.status(200).send({ message: 'New verification E-mail sent' }))
-                        .catch((error) => {
-                            // Delete user to allow re-registration
-                            Store.users.deleteUsers({ id: user.id });
-                            throw error;
-                        });
-                })
+                .then(() => sendVerificationEmail({
+                    locale,
+                    toAddresses: [req.body.email],
+                    agencyDomainName: whiteLabelOrigin,
+                    brandVariation,
+                }, {
+                    name: users[0].firstName && users[0].lastName ? `${users[0].firstName} ${users[0].lastName}` : users[0].email,
+                    verificationCodeToken: codeDetails.token,
+                }, req.body.isDashboardRegistration || users[0].accessLevels?.includes(AccessLevels.DASHBOARD_SIGNUP)))
+                // `sendEmail` resolves even when nothing was sent (SES refused it, or the address is on the
+                // bounce list). Only a real send carries a MessageId, and the client tells the user to
+                // go and look for the e-mail, so anything else has to fail.
+                .then((result: any) => (result?.MessageId
+                    ? result
+                    : Promise.reject(new Error('Verification e-mail was not sent'))))
+                // A failed send only fails this request. The account already existed, and this route is
+                // public, so it must never delete anything.
+                .then(() => res.status(200).send({ message: 'New verification E-mail sent' }))
                 .catch((err) => handleHttpError({
                     err,
                     res,

@@ -1,3 +1,4 @@
+import { PasswordRegex } from 'therr-js-utilities/constants';
 import validator from 'validator';
 
 const VALIDATIONS: any = {
@@ -16,7 +17,7 @@ const VALIDATIONS: any = {
     },
     password: {
         errorMessageLocalizationKey: 'validations.password',
-        regex: /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*]).{8,}$/,
+        regex: PasswordRegex,
     },
     mobilePhoneNumber: {
         errorMessageLocalizationKey: 'validations.mobilePhoneNumber',

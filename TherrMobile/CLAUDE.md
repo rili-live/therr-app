@@ -152,6 +152,7 @@ export default getCombinedReducers(socketIO, localReducers);
 ### Navigation
 
 React Navigation 6 with Stack Navigator. Routes defined in `main/routes/index.tsx` with `AccessLevels` guards. Fade transitions.
+- React Navigation fires `focus` for a screen's own mount. A screen that loads on mount and again when the user returns uses `utilities/addScreenReturnListener`, not a bare `focus` listener, or it sends every request twice on each open.
 
 ### Theming
 
@@ -259,6 +260,10 @@ Jest tests must unmount every `react-test-renderer` tree in `afterEach`. A scree
 keeps react-native-paper `TextInput` timers alive, and they fire after the environment is torn
 down: "import a file after the Jest environment has been torn down" fails `test_clients` even
 with every test passing.
+
+Run Jest with `NODE_ENV` unset and `GOOGLE_APIS_ANDROID_KEY` / `GOOGLE_APIS_IOS_KEY` set (exported or in `.env`, any
+value). With `NODE_ENV=development` left over from database tests, about 20 suites fail with "Unable to locate attached
+view in the native tree". Without the keys, suites that import a map or post screen fail to compile.
 
 Before completing changes:
 ```bash

@@ -18,6 +18,7 @@ import { AccessLevels } from 'therr-js-utilities/constants';
 import UsersStore, { ICreateUserParams } from '../../src/store/UsersStore';
 import PactsStore from '../../src/store/PactsStore';
 import PactMembersStore from '../../src/store/PactMembersStore';
+import HabitPausesStore from '../../src/store/HabitPausesStore';
 import HabitGoalsStore from '../../src/store/HabitGoalsStore';
 import UserHabitsStore from '../../src/store/UserHabitsStore';
 import {
@@ -160,6 +161,86 @@ describe('Integration Tests - Pact resolution from a habit goal', () => {
 
         expect(await pactsStore.getActiveByUserAndHabitGoal(creator.id, goal.id)).to.deep.equal([]);
         expect(await pactsStore.getActiveByUserAndHabitGoal(partner.id, goal.id)).to.deep.equal([]);
+    });
+
+    describe('the pacts that cover a person\'s own streak (#3832)', () => {
+        const coveringIds = async (userId: string, goalId: string) => (await pactsStore.getCoveringByUserAndHabitGoal(userId, goalId))
+            .map(({ id }) => id).sort();
+
+        it('include running and ended ones, not pending ones or one they left', async () => {
+            if (skipTests) return;
+
+            const creator = await createTestUser('cov1');
+            const partner = await createTestUser('cov2');
+            const goal = await createGoal(creator.id);
+            const otherGoal = await createGoal(creator.id, 'Another goal');
+            const makePact = async (status: string, goalId = goal.id) => {
+                const pact = await createActivePact(creator.id, partner.id, goalId);
+                await pactMembersStore.create({
+                    pactId: pact.id, userId: creator.id, role: 'creator', status: 'active',
+                });
+                await pactMembersStore.create({
+                    pactId: pact.id, userId: partner.id, role: 'partner', status: 'active',
+                });
+                await pactsStore.update(pact.id, { status });
+                return pact.id;
+            };
+            const running = await makePact('active');
+            const completed = await makePact('completed');
+            const expired = await makePact('expired');
+            await makePact('pending');
+            await makePact('completed', otherGoal.id);
+            await pactMembersStore.leave(expired, partner.id);
+
+            expect(await coveringIds(creator.id, goal.id)).to.deep.equal([running, completed, expired].sort());
+            // `create` leaves it empty and `activate` sets it, also for someone who comes back.
+            const joined = async () => (await pactsStore.getCoveringByUserAndHabitGoal(creator.id, goal.id)).find(({ id }) => id === running)?.joinedAt;
+            expect(await joined()).to.equal(null);
+            await pactMembersStore.activate(running, creator.id);
+            const joinedAt = await joined();
+            expect(joinedAt).to.be.an.instanceOf(Date);
+
+            // Again while active: the day stays. After they left and came back: a new one.
+            await pactMembersStore.activate(running, creator.id);
+            expect(await joined()).to.deep.equal(joinedAt);
+            await pactMembersStore.leave(running, creator.id);
+            await pactMembersStore.activate(running, creator.id);
+            expect((await joined())?.getTime()).to.be.above((joinedAt as Date).getTime());
+            // `pacts.partnerUserId` still names them on the one they left.
+            expect(await coveringIds(partner.id, goal.id)).to.deep.equal([running, completed].sort());
+        });
+
+        it('fall back to the creator and partner columns for a pact without member rows', async () => {
+            if (skipTests) return;
+
+            const creator = await createTestUser('cov3');
+            const partner = await createTestUser('cov4');
+            const stranger = await createTestUser('cov5');
+            const goal = await createGoal(creator.id);
+            const pact = await createActivePact(creator.id, partner.id, goal.id);
+            await pactsStore.update(pact.id, { status: 'completed' });
+
+            expect(await coveringIds(partner.id, goal.id)).to.deep.equal([pact.id]);
+            expect(await coveringIds(stranger.id, goal.id)).to.deep.equal([]);
+        });
+    });
+
+    it('records and reads back a pause that is already over (#3736, #3830)', async () => {
+        if (skipTests) return;
+
+        const user = await createTestUser('pau1');
+        const goal = await createGoal(user.id);
+        const pauses = new HabitPausesStore(getTestConnection());
+        await pauses.createClosed({
+            userId: user.id, habitGoalId: goal.id, pausedOn: '2026-12-28', resumedOn: '2027-01-01', streakAtPause: 6,
+        });
+
+        expect(await pauses.getLastClosed(user.id, goal.id)).to.include({ pausedOn: '2026-12-28', resumedOn: '2027-01-01', streakAtPause: 6 });
+        const pairs = [{ userId: user.id, habitGoalId: goal.id }];
+        const overlapping = async (from: string, upTo: string) => (await pauses.getOverlappingForPairs(pairs, from, upTo)).length;
+        expect(await overlapping('2026-12-31', '2027-01-05')).to.equal(1);
+        expect(await overlapping('2027-01-01', '2027-01-05')).to.equal(0);
+        expect(await overlapping('2026-12-01', '2026-12-27')).to.equal(0);
     });
 
     // A pact with no endDate has no cycle to have finished, so the date predicate must

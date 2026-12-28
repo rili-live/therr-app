@@ -51,6 +51,10 @@ const authenticateOptional = async (req, res, next) => {
                 req['x-user-access-levels'] = verified.accessLevels ? JSON.stringify(verified.accessLevels) : '[]';
                 req['x-organizations'] = verified.organizations ? JSON.stringify(verified.organizations) : '{}';
             }
+        } else if (req.headers.authorization) {
+            // Not a token, so nothing here verified it. Services read "has an authorization header" as
+            // "signed in", so an unverified one must not be forwarded.
+            delete req.headers.authorization;
         }
 
         // Authentication with this middleware is optional, so continue forward even if no authorization header exists

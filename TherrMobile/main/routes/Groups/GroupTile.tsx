@@ -87,7 +87,9 @@ const GroupTile = ({
     const membershipStatus = user?.myUserGroups?.[group.id]?.status || '';
     const onPressJoinGroup = () => {
         setIsJoining(true);
-        handleJoinGroup(group);
+        // The parent reports a refusal. Either way the button must stop spinning: a joined group hides
+        // it, and one that was refused, or left later, needs it back.
+        Promise.resolve(handleJoinGroup(group)).finally(() => setIsJoining(false));
     };
     const isUserInGroup = membershipStatus === GroupRequestStatuses.APPROVED;
     const isJoinShown = !isUserInGroup && membershipStatus !== GroupRequestStatuses.REMOVED;

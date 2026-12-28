@@ -135,6 +135,47 @@ describe('handlers/thoughts createThought (replying to a thought you cannot see)
         expect(hasUserReactedStub.called).to.equal(false);
     });
 
+    it('still saves the thought, with no unhandled rejection, when the author cannot be loaded afterwards', async () => {
+        (Store.users.getUserById as sinon.SinonStub).rejects(new Error('timeout exceeded when trying to connect'));
+        const unhandled = sinon.stub();
+        // Mocha listens too and would end the run, so its listeners are set aside for this test
+        const listeners = process.listeners('unhandledRejection');
+        process.removeAllListeners('unhandledRejection');
+        process.on('unhandledRejection', unhandled);
+
+        try {
+            const statusCode = await postReply({ message: 'a new post' });
+            await new Promise((resolve) => { setTimeout(resolve, 10); });
+
+            expect(statusCode).to.equal(201);
+            expect(unhandled.called).to.equal(false);
+        } finally {
+            process.removeAllListeners('unhandledRejection');
+            listeners.forEach((listener) => process.on('unhandledRejection', listener));
+        }
+    });
+
+    it('credits the reply to the author of the parent thought, not to the replier', async () => {
+        withParent({
+            id: PARENT_ID,
+            fromUserId: OTHER_USER_ID,
+            isPublic: true,
+            message: 'the public original',
+        });
+        createStub.resolves([{ id: 'new-reply-id', parentId: PARENT_ID, fromUserId: AUTHOR_USER_ID }] as any);
+        sinon.stub(Store.notifications, 'createNotification').resolves([] as any);
+        sinon.stub(Store.users, 'findUser').resolves([] as any);
+
+        await postReply();
+        // The award runs on its own promise chain
+        await new Promise((resolve) => { setImmediate(resolve); });
+
+        const award = achievements.createOrUpdateAchievement as sinon.SinonStub;
+        expect(award.callCount).to.equal(1);
+        expect(award.args[0][0]['x-userid']).to.equal(OTHER_USER_ID);
+        expect(award.args[0][1]).to.deep.equal({ achievementClass: 'thinker', achievementTier: '1_2', progressCount: 1 });
+    });
+
     it('does not gate a top-level thought', async () => {
         await postReply({ message: 'a root thought' });
 

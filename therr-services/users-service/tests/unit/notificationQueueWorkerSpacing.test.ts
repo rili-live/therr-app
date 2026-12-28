@@ -55,6 +55,7 @@ const stubWorker = (row: any, {
     sinon.stub(Store.notificationQueue, 'deleteCompletedBefore').resolves(0);
     sinon.stub(Store.notificationQueue, 'deleteExhaustedFailedBefore').resolves(0);
     sinon.stub(Store.notificationQueue, 'requeueFailed').resolves(0);
+    sinon.stub(Store.users, 'getDeactivatedIds').resolves(new Set());
     sinon.stub(Store.notificationQueue, 'claimDue')
         .callsFake((brand: any) => Promise.resolve(brand === BrandVariations.HABITS ? [row] : []));
     sinon.stub(Store.notificationQueue, 'countSentSince').resolves(0);
@@ -220,5 +221,30 @@ describe('notificationQueueWorker — send order', () => {
         const newer = row('partner-missed-day', new Date('2026-08-30T14:00:00.000Z'));
 
         expect([newer, older].sort(compareBySendPriority)[0]).to.equal(older);
+    });
+});
+
+describe('notificationQueueWorker — a recipient who deactivated their account (#3845)', () => {
+    afterEach(() => sinon.restore());
+
+    it('skips the row without sending, whatever the type', async () => {
+        const harness = stubWorker(buildRow({ type: 'habit-pause-reminder', payload: {} }), {});
+        (Store.users.getDeactivatedIds as sinon.SinonStub).resolves(new Set([USER_ID]));
+
+        await runNotificationQueueTick();
+
+        expect(harness.internalRestRequest.called).to.equal(false);
+        expect(harness.markSent.called).to.equal(false);
+        expect(harness.markSkipped.firstCall.args).to.deep.equal([ROW_ID, 'account-deactivated']);
+    });
+
+    it('sends when the read fails', async () => {
+        const harness = stubWorker(buildRow(), {});
+        (Store.users.getDeactivatedIds as sinon.SinonStub).rejects(new Error('read pool exhausted'));
+
+        await runNotificationQueueTick();
+
+        expect(harness.internalRestRequest.calledOnce).to.equal(true);
+        expect(harness.markSkipped.called).to.equal(false);
     });
 });

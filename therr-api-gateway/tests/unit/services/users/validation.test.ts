@@ -83,6 +83,87 @@ describe('updateUserValidation', () => {
         expect(result.array().some((e: any) => e.path === 'phoneNumber')).to.be.eq(true);
     });
 
+    it('accepts null for a name or setting the account never had', async () => {
+        // The app sends the stored profile back, and names are optional in onboarding, so a new
+        // account's first save carries null names.
+        const req = buildReq({
+            body: {
+                userName: 'ada',
+                firstName: null,
+                lastName: null,
+                isBusinessAccount: null,
+                settingsEmailMarketing: null,
+                settingsEmailBusMarketing: null,
+                settingsIsProfilePublic: null,
+                settingsPushMarketing: null,
+                settingsPushBackground: null,
+                settingsContentAlgorithm: null,
+            },
+        });
+
+        const result = await runValidation(updateUserValidation, req);
+
+        expect(result.isEmpty(), JSON.stringify(result.array())).to.be.eq(true);
+    });
+
+    it('still rejects a wrong type for a name or setting', async () => {
+        const req = buildReq({
+            body: { firstName: 42, settingsPushMarketing: 'sometimes', settingsContentAlgorithm: 'nope' },
+        });
+
+        const result = await runValidation(updateUserValidation, req);
+
+        expect(result.array().map((e: any) => e.path)).to.have.members([
+            'firstName', 'settingsPushMarketing', 'settingsContentAlgorithm',
+        ]);
+    });
+
+    // Display format is what `UsersStore` writes, so it is what the app sends back.
+    [
+        '+1 317-555-1234',
+        '+44 7911 123456',
+        '+52 55 1234 5678',
+        '+91 98765 43210',
+        '+63 917 123 4567',
+        '+502 5123 4567',
+        '+447911123456',
+    ].forEach((phoneNumber) => {
+        it(`accepts the stored phone number ${phoneNumber} unchanged`, async () => {
+            const req = buildReq({ body: { phoneNumber } });
+
+            const result = await runValidation(updateUserValidation, req);
+
+            expect(result.isEmpty(), JSON.stringify(result.array())).to.be.eq(true);
+            expect(req.body.phoneNumber).to.be.eq(phoneNumber);
+        });
+    });
+
+    it('drops the Apple sign-in placeholder instead of refusing the save', async () => {
+        const req = buildReq({ body: { firstName: 'Ada', phoneNumber: 'apple-sso' } });
+
+        const result = await runValidation(updateUserValidation, req);
+
+        expect(result.isEmpty(), JSON.stringify(result.array())).to.be.eq(true);
+        expect(JSON.parse(JSON.stringify(req.body))).to.deep.eq({ firstName: 'Ada' });
+    });
+
+    it('rejects a phone number that is not a string', async () => {
+        const req = buildReq({ body: { phoneNumber: { a: 1 } } });
+
+        const result = await runValidation(updateUserValidation, req);
+
+        expect(result.array().map((e: any) => e.path)).to.deep.eq(['phoneNumber']);
+    });
+
+    // The parser can read these, but users-service skips its accounts-per-number cap for them
+    ['+1317555ABCD', '+13175551234x5', 'hello +13175551234'].forEach((phoneNumber) => {
+        it(`rejects ${phoneNumber}, which is not written like a phone number`, async () => {
+            const result = await runValidation(updateUserValidation, buildReq({ body: { phoneNumber } }));
+
+            expect(result.array().map((e: any) => e.path)).to.deep.eq(['phoneNumber']);
+        });
+    });
+
     it('rejects a non-UUID id param', async () => {
         const req = buildReq({ params: { id: 'not-a-uuid' }, body: {} });
 

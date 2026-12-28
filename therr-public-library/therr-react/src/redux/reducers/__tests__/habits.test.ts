@@ -9,6 +9,27 @@ describe('habits reducer', () => {
         initialState = reducer(undefined, { type: '@@INIT' });
     });
 
+    describe('creating a journal entry', () => {
+        const entry = (id: string, body: string) => ({
+            id, body, habitGoalId: null, entryDate: '2026-12-26', occurredAt: '2026-12-26T17:00:00.000Z',
+        });
+        const create = (state: any, data: any) => reducer(state, { type: HabitsActionTypes.CREATE_JOURNAL_ENTRY, data });
+
+        it('puts a new entry on top', () => {
+            const state = create(create(initialState, entry('a', 'one')), entry('b', 'one'));
+            expect(state.journalFeed.map((item: any) => item.id)).toEqual(['b', 'a']);
+        });
+
+        it('lists an entry once when a save tried again answers with one the feed already has (#3818)', () => {
+            const loaded = reducer(initialState, {
+                type: HabitsActionTypes.GET_JOURNAL_FEED,
+                data: { items: [{ ...entry('a', 'one'), type: 'note' }], nextCursor: null, hasMore: false },
+            });
+            const state = create(loaded, entry('a', 'one, and more'));
+            expect(state.journalFeed.map((item: any) => item.body)).toEqual(['one, and more']);
+        });
+    });
+
     describe('daily streak isAtStakeToday', () => {
         const summary = (todayStatus: string, isAtStakeToday: boolean) => ({
             currentStreak: 4,
@@ -124,19 +145,6 @@ describe('habits reducer', () => {
         expect(result.habitGoals[0].name).toBe('Updated');
     });
 
-    it('handles DELETE_HABIT_GOAL', () => {
-        const populated = reducer(initialState, {
-            type: HabitsActionTypes.GET_USER_HABIT_GOALS,
-            data: [{ id: 'g1' }, { id: 'g2' }],
-        });
-        const result = reducer(populated, {
-            type: HabitsActionTypes.DELETE_HABIT_GOAL,
-            data: { id: 'g1' },
-        });
-        expect(result.habitGoals.length).toBe(1);
-        expect(result.habitGoals[0].id).toBe('g2');
-    });
-
     // Pacts
     it('handles GET_USER_PACTS', () => {
         const result = reducer(initialState, {
@@ -169,6 +177,18 @@ describe('habits reducer', () => {
         });
         expect(result.pacts.length).toBe(1);
         expect(result.pacts[0].id).toBe('p1');
+    });
+
+    it('does not list a created pact twice when the same request was sent again (#3773)', () => {
+        const fetched = reducer(initialState, {
+            type: HabitsActionTypes.GET_USER_PACTS,
+            data: [{ id: 'p2', status: 'active' }, { id: 'p1', status: 'pending' }],
+        });
+        const result = reducer(fetched, {
+            type: HabitsActionTypes.CREATE_PACT,
+            data: { id: 'p1', status: 'pending' },
+        });
+        expect(result.pacts.map((p: any) => p.id)).toEqual(['p1', 'p2']);
     });
 
     // RENEW_PACT, not CREATE_PACT. A renewal is a new pact on the same habit goal, so

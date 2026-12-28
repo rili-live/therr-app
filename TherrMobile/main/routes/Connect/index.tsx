@@ -15,6 +15,8 @@ import { buildStyles as buildFormsStyles } from '../../styles/forms';
 import { buildStyles as buildCategoryStyles } from '../../styles/user-content/groups/categories';
 import spacingStyles from '../../styles/layouts/spacing';
 import translator from '../../utilities/translator';
+import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
+import { showToast } from '../../utilities/toasts';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import ConnectionItem from './components/ConnectionItem';
@@ -28,6 +30,7 @@ import UsersActions from '../../redux/actions/UsersActions';
 import UserSearchItem from './components/UserSearchItem';
 import { PEOPLE_CAROUSEL_TABS } from '../../constants';
 import { hoursDaysOrYearsSince } from '../../utilities/formatDate';
+import { sortConnectionsByPresence } from '../../utilities/connectionPresence';
 import PeopleYouMayKnow from './components/PeopleYouMayKnow';
 import ReferralStats from '../../components/UserContent/ReferralStats';
 
@@ -388,8 +391,8 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
 
     onSendConnectRequest = (acceptingUser: any) => {
         const { createUserConnection, user, searchUpdateUser } = this.props;
-        // TODO: Send connection request
-        createUserConnection({
+        // Rejects when refused, so the row can offer its button again
+        return createUserConnection({
             requestingUserId: user.details.id,
             requestingUserFirstName: user.details.firstName,
             requestingUserLastName: user.details.lastName,
@@ -403,6 +406,9 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
             searchUpdateUser(acceptingUser.id, {
                 isConnected: true,
             });
+        }).catch((error) => {
+            showToast.error(getConnectRequestErrorToast(error, this.translate));
+            throw error;
         });
     };
 
@@ -441,15 +447,6 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
         }[tabMap[activeTabIndex]];
 
         listRef?.scrollToOffset({ animated: true, offset: 0 });
-    };
-
-    sortConnections = () => {
-        const { userConnections } = this.props;
-        const activeConnections = [...(userConnections?.activeConnections || [])].map(a => ({ ...a, isActive: true }));
-        const inactiveConnections = userConnections?.connections
-            ?.filter(c => !activeConnections.find(a => a.id === c.requestingUserId || a.id === c.acceptingUserId)) || [];
-
-        return activeConnections.concat(inactiveConnections);
     };
 
     sortMessages = (): any[] => {
@@ -608,7 +605,7 @@ class Contacts extends React.Component<IContactsProps, IContactsState> {
                     />
                 );
             case PEOPLE_CAROUSEL_TABS.CONNECTIONS:
-                const connections = this.sortConnections();
+                const connections = sortConnectionsByPresence(this.props.userConnections);
 
                 return (
                     <FlatList

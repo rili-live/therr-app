@@ -14,6 +14,8 @@ import { ContentActions, MapActions } from 'therr-react/redux/actions';
 import { ReactionsService } from 'therr-react/services';
 import { Content } from 'therr-js-utilities/constants';
 import YoutubePlayer from 'react-native-youtube-iframe';
+import useIsMounted from '../../hooks/useIsMounted';
+import remountOnParamChange from '../../utilities/remountOnParamChange';
 import translator from '../../utilities/translator';
 import { buildEventUrl } from '../../utilities/shareUrls';
 import { isDarkTheme } from '../../styles/themes';
@@ -98,7 +100,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     createOrUpdateEventReaction: ContentActions.createOrUpdateEventReaction,
 }, dispatch);
 
-const ViewEvent = ({
+export const ViewEvent = ({
     content,
     user,
     navigation,
@@ -111,6 +113,8 @@ const ViewEvent = ({
         (key: string, params?: any) => translator(user.settings?.locale || 'en-us', key, params),
         [user.settings?.locale]
     );
+
+    const isMounted = useIsMounted();
 
     // State
     const [guestCount, setGuestCount] = useState('');
@@ -180,7 +184,8 @@ const ViewEvent = ({
             withMedia: !eMedia,
             withUser: shouldFetchUser,
         }).then((data) => {
-            if (data?.event?.notificationMsg) {
+            // The route may show another event by now: its title is not ours to set
+            if (data?.event?.notificationMsg && isMounted()) {
                 navigation.setOptions({
                     title: (data.event.notificationMsg || '').replace(/\r?\n+|\r+/gm, ' '),
                 });
@@ -244,14 +249,17 @@ const ViewEvent = ({
     }, [navigation]);
 
     const handleUpdateEventReaction = useCallback((eventId, data) => {
-        navigation.setParams({
-            event: {
-                ...event,
-                reaction: { ...event.reaction, ...data },
-            },
-        });
+        // The options sheet can outlive this event: its params must not replace the next one's
+        if (isMounted()) {
+            navigation.setParams({
+                event: {
+                    ...event,
+                    reaction: { ...event.reaction, ...data },
+                },
+            });
+        }
         return createOrUpdateEventReaction(eventId, data, event.fromUserId, user.details.userName);
-    }, [event, navigation, createOrUpdateEventReaction, user.details.userName]);
+    }, [event, navigation, createOrUpdateEventReaction, user.details.userName, isMounted]);
 
     const handleToggleAreaOptions = useCallback((displayArea?: any) => {
         const area = displayArea || { ...event, ...fetchedEvent };
@@ -299,7 +307,9 @@ const ViewEvent = ({
                 .then(() => {
                     setIsDeleting(false);
                     setIsDeleteDialogVisible(false);
-                    navigation.navigate('Map', { shouldShowPreview: false });
+                    if (isMounted()) {
+                        navigation.navigate('Map', { shouldShowPreview: false });
+                    }
                 })
                 .catch((err) => {
                     console.log('Error deleting event', err);
@@ -307,7 +317,7 @@ const ViewEvent = ({
                     setIsDeleteDialogVisible(false);
                 });
         }
-    }, [event, user, deleteEvent, navigation]);
+    }, [event, user, deleteEvent, navigation, isMounted]);
 
     const handlePreviewFullScreen = useCallback((isFullScreen) => {
         setPreviewStyleState(isFullScreen ? {
@@ -528,4 +538,4 @@ const ViewEvent = ({
     );
 };
 
-export default connect(mapStateToProps, mapDispatchToProps)(ViewEvent);
+export default remountOnParamChange(connect(mapStateToProps, mapDispatchToProps)(ViewEvent), 'event.id');
