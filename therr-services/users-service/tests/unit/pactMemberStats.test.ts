@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import {
     buildPactMemberStats,
+    countScheduledAroundPauses,
     countScheduledCheckins,
     getPactStatsWindow,
 } from '../../src/utilities/pactMemberStats';
@@ -143,7 +144,67 @@ describe('pactMemberStats', () => {
         });
     });
 
+    // 2026-08-03 is a Monday.
+    describe('countScheduledAroundPauses (#3830)', () => {
+        const scheduled = (goal: any, endDate: string, paused: string[]) => countScheduledAroundPauses('2026-08-03', endDate, goal, new Set(paused));
+        const fivePerWeek = { frequencyType: 'weekly', frequencyCount: 5 };
+
+        it('asks nothing of a paused day', () => {
+            const paused = ['2026-08-05', '2026-08-06', '2026-08-07'];
+            expect(scheduled({ frequencyType: 'daily' }, '2026-08-12', paused)).to.equal(7);
+            // Monday, Wednesday, Friday over two weeks: Wednesday and Friday were paused, Thursday was free anyway.
+            expect(scheduled({ frequencyType: 'custom', targetDaysOfWeek: [1, 3, 5] }, '2026-08-16', paused)).to.equal(4);
+        });
+
+        it('keeps a weekly target as far as the days left in its week allow', () => {
+            expect(scheduled(fivePerWeek, '2026-08-16', ['2026-08-05'])).to.equal(10);
+            expect(scheduled(fivePerWeek, '2026-08-16', ['2026-08-05', '2026-08-06', '2026-08-07', '2026-08-08'])).to.equal(8);
+        });
+
+        it('asks nothing of a last, partial week that was paused', () => {
+            const upTo = (count: number, paused: string[]) => scheduled({ frequencyType: 'weekly', frequencyCount: count }, '2026-09-01', paused);
+            // Thirty days: four weeks, and two days that were paused.
+            expect(upTo(3, ['2026-08-31', '2026-09-01'])).to.equal(12);
+            expect(upTo(5, ['2026-08-31', '2026-09-01'])).to.equal(20);
+            expect(scheduled(fivePerWeek, '2026-08-10', ['2026-08-10'])).to.equal(5);
+        });
+
+        it('asks the same of the other weeks as of someone who never paused', () => {
+            [3, 4, 5].forEach((count) => {
+                const goal = { frequencyType: 'weekly', frequencyCount: count };
+                // Thirty days, one of them paused in the first week, which still leaves room for the target.
+                expect(scheduled(goal, '2026-09-01', ['2026-08-05'])).to.equal(countScheduledCheckins('2026-08-03', '2026-09-01', goal));
+            });
+        });
+
+        it('never asks for more days than were left, or for less than none', () => {
+            const week = ['03', '04', '05', '06', '07', '08', '09'].map((day) => `2026-08-${day}`);
+            expect(scheduled(fivePerWeek, '2026-08-10', week)).to.equal(1);
+            expect(scheduled(fivePerWeek, '2026-08-09', week)).to.equal(0);
+        });
+
+        it('changes nothing without a pause in the range', () => {
+            [fivePerWeek, { frequencyType: 'daily' }].forEach((goal) => {
+                expect(scheduled(goal, '2026-08-10', ['2026-09-01'])).to.equal(countScheduledCheckins('2026-08-03', '2026-08-10', goal));
+            });
+        });
+    });
+
     describe('buildPactMemberStats', () => {
+        it('ranks someone who paused by their rate once they did half of the full schedule (#3830)', () => {
+            const paused = (scheduledCount: number, completedCheckins: number) => buildPactMemberStats({
+                scheduledCount, fullScheduledCount: 10, completedCheckins,
+            });
+            expect(paused(7, 7)).to.include({ completionRate: 100, rankingRate: 100, totalCheckins: 7 });
+            expect(paused(5, 5)).to.include({ completionRate: 100, rankingRate: 100 });
+            // Paused eight of ten days and did the other two.
+            expect(paused(2, 2)).to.include({ completionRate: 100, rankingRate: 20 });
+        });
+
+        it('ranks everyone else by their completion rate, however low', () => {
+            expect(buildPactMemberStats({ scheduledCount: 10, completedCheckins: 3 })).to.include({ completionRate: 30, rankingRate: 30 });
+        });
+
         it('reports a real completion rate rather than the always-100% counter ratio', () => {
             const stats = buildPactMemberStats({
                 scheduledCount: 10,
@@ -156,6 +217,7 @@ describe('pactMemberStats', () => {
                 currentStreak: 3,
                 longestStreak: 5,
                 completionRate: 70,
+                rankingRate: 70,
                 checkedInToday: false,
             });
         });
@@ -192,6 +254,7 @@ describe('pactMemberStats', () => {
                 currentStreak: 0,
                 longestStreak: 0,
                 completionRate: 0,
+                rankingRate: 0,
                 checkedInToday: false,
             });
         });

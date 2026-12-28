@@ -104,6 +104,21 @@ export default class HabitPausesStore {
         return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
     }
 
+    /** Every pause of these users' that overlaps [fromDate, upTo], on any habit. Same rule as `getOverlapping`. */
+    getOverlappingForUsers(userIds: string[], fromDate: string, upTo: string): Promise<IHabitPauseRow[]> {
+        if (!userIds.length) {
+            return Promise.resolve([]);
+        }
+        const queryString = knexBuilder.raw(
+            `SELECT ${SELECT_COLUMNS} FROM ${HABIT_PAUSES_TABLE_NAME}
+             WHERE "userId" IN (${userIds.map(() => '?::uuid').join(', ')})
+                AND "pausedOn" <= ?::date
+                AND ("resumedOn" IS NULL OR "resumedOn" > ?::date)`,
+            [...userIds, upTo, fromDate],
+        ).toString();
+        return this.db.read.query(queryString).then((response) => response.rows as IHabitPauseRow[]);
+    }
+
     /** Which of these habits this user has paused right now. */
     getOpenHabitGoalIds(userId: string, habitGoalIds: string[]): Promise<Set<string>> {
         if (!habitGoalIds.length) {
@@ -172,6 +187,22 @@ export default class HabitPausesStore {
             [params.userId, params.habitGoalId, params.pausedOn, Math.max(0, Math.floor(Number(params.streakAtPause) || 0))],
         ).toString();
         return this.db.write.query(queryString).then((response) => response.rows[0]);
+    }
+
+    /** Record a pause that is already over: the days a habit spent archived (`excuseArchivedDays`). */
+    createClosed(params: { userId: string; habitGoalId: string; pausedOn: string; resumedOn: string; streakAtPause: number }): Promise<void> {
+        const queryString = knexBuilder.raw(
+            `INSERT INTO ${HABIT_PAUSES_TABLE_NAME} ("userId", "habitGoalId", "pausedOn", "resumedOn", "resumedAt", "streakAtPause")
+             VALUES (?::uuid, ?::uuid, ?::date, ?::date, now(), ?)`,
+            [
+                params.userId,
+                params.habitGoalId,
+                params.pausedOn,
+                params.resumedOn,
+                Math.max(0, Math.floor(Number(params.streakAtPause) || 0)),
+            ],
+        ).toString();
+        return this.db.write.query(queryString).then(() => undefined);
     }
 
     /**

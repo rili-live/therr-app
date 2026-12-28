@@ -205,7 +205,8 @@ const laterDate = (a?: string | null, b?: string | null): string | null => {
  * The habit's own start day is not enough. A pact creator's habit is dated when the pact is
  * created, not when the partner accepts, and an archived habit keeps its first date when it is
  * restored. Both begin partway through a week that their start day says they had in full (#3736).
- * A habit restored while its old streak still stands is not covered: that run began long ago.
+ * A habit restored while its old streak still stands is covered by the days it was archived, which
+ * count as a pause (`excuseArchivedDays`).
  * The cost, accepted: whoever breaks a streak and starts again midweek gets that week free too.
  */
 export const getRunStartedOn = (

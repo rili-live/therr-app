@@ -7,18 +7,18 @@ import {
     getCadenceEffectiveFrom,
     getRunStartedOn,
     getStreakJudgedFrom,
-    getWeekDates,
     isCheckinPressing,
     isRequiredOn,
     isStreakSafeOn,
 } from '../../utilities/habitCadence';
 import {
-    addDays, getLocalDate, getWeekStart, resolveCheckinTimeZone,
+    getLocalDate, getWeekStart, resolveCheckinTimeZone,
 } from '../../utilities/dailyStreak';
 import { computeLiveStreak, ILiveStreak, ILiveStreakInput } from '../../utilities/liveStreak';
 import { normalizeDateString } from '../../utilities/streakHelpers';
 import { planShieldRefill } from '../../utilities/streakShield';
 import { loadExcusedDatesForHabit } from './habitPause';
+import { loadDaysWonAsMember } from './pactCover';
 
 /**
  * Applies `computeLiveStreak` to stored streak rows for the read endpoints and the digest (#3285).
@@ -67,37 +67,6 @@ const loadHabitStartedOn = async (userId: string, habitGoalId: string): Promise<
         : null;
 };
 
-interface ICoveredDates {
-    /** Counted by a check-in made today. */
-    now: Set<string>;
-    /** Still counted by the check-in that will judge today. Without them a warning about tonight would be true. */
-    later: Set<string>;
-}
-
-/** Later than any time zone's next day ends, after a day or a week that is judged once it has closed. */
-const PACT_OUTLASTS_DAYS = 2;
-
-/**
- * The days the user's active pacts on this habit won. The check-in reads the same ones, even when it
- * names one pact. It reads them from the pacts active at that moment, so the days of a pact about to
- * end don't count later. A day is judged from the next one on, a weekly quota's from the next week on.
- */
-const loadCoveredDates = async (
-    userId: string,
-    habitGoalId: string,
-    cadence: Cadence,
-    from: string,
-    today: string,
-): Promise<ICoveredDates> => {
-    const closesOn = cadence.kind === 'weeklyQuota' ? getWeekDates(today)[6] : today;
-    const pacts: any[] = (await Store.pacts.getActiveByUserAndHabitGoal(userId, habitGoalId)) || [];
-    const lasting = pacts.filter((pact) => !pact.endDate
-        || normalizeDateString(pact.endDate) > addDays(closesOn, PACT_OUTLASTS_DAYS));
-    const daysWonBy = (some: any[]) => Store.pactStreakDays.getCreditedDatesForPacts(some.map((pact) => pact.id), from, today);
-    const now = await daysWonBy(pacts);
-    return { now, later: lasting.length === pacts.length ? now : await daysWonBy(lasting) };
-};
-
 const toCompletedDates = (rows: any[] | undefined): Set<string> => new Set<string>((rows || [])
     .filter((row: any) => row.status === 'completed')
     .map((row: any) => normalizeDateString(row.scheduledDate)));
@@ -122,25 +91,13 @@ export const resolveUserToday = async (userId: string, deviceTimezone?: unknown)
 
 interface IJudgedStreak {
     live: ILiveStreak;
-    /** The covered days that count when today is judged. Undefined when none were needed or read. */
+    /** The days the user's pacts won. Undefined when none were needed or read. */
     coveredDates?: Set<string>;
     /** The streak looked broken and a read failed, so `live` is only what was stored. */
     isUnconfirmed?: boolean;
 }
 
 type IsPlus = (userId: string) => Promise<boolean>;
-
-/**
- * The risk is about a later check-in, so it is judged on the covered days that still count then.
- */
-const computeWithCover = (input: ILiveStreakInput, covered?: ICoveredDates): ILiveStreak => {
-    const live = computeLiveStreak({ ...input, coveredDates: covered?.now });
-    if (!covered || live.isBroken || covered.now === covered.later) {
-        return live;
-    }
-    const later = computeLiveStreak({ ...input, coveredDates: covered.later });
-    return { ...live, risk: later.isBroken ? 'critical' : later.risk };
-};
 
 /** Read from the DB, like the check-in, and once per person however many of their streaks are judged. */
 export const createPlusLookup = (): IsPlus => {
@@ -174,7 +131,7 @@ const judgeStreak = async (
     isPlus: IsPlus,
 ): Promise<IJudgedStreak> => {
     let live: ILiveStreak | undefined;
-    let covered: ICoveredDates | undefined;
+    let coveredDates: Set<string> | undefined;
     try {
         const base = {
             cadence,
@@ -199,15 +156,15 @@ const judgeStreak = async (
         if (hasGapToJudge && streak.lastCompletedDate) {
             const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
             const from = isQuota ? getWeekStart(lastCompleted) : lastCompleted;
-            const [excusedDates, coveredDates, weekRows, startedOn] = await Promise.all([
+            const [excusedDates, wonDates, weekRows, startedOn] = await Promise.all([
                 loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, from, today),
-                loadCoveredDates(streak.userId, streak.habitGoalId, cadence, from, today),
+                loadDaysWonAsMember(streak.userId, streak.habitGoalId, from, today),
                 isQuota
                     ? Store.habitCheckins.getByUserAndDateRange(streak.userId, from, lastCompleted, streak.habitGoalId)
                     : Promise.resolve(undefined),
                 isQuota ? loadHabitStartedOn(streak.userId, streak.habitGoalId) : Promise.resolve(null),
             ]);
-            covered = coveredDates;
+            coveredDates = wonDates;
             const streakStartedOn = streak.currentStreakStartDate
                 ? normalizeDateString(streak.currentStreakStartDate)
                 : null;
@@ -217,21 +174,21 @@ const judgeStreak = async (
                 excusedDates,
                 completedDates: weekRows ? toCompletedDates(weekRows) : undefined,
             };
-            live = computeWithCover(judged, covered);
+            live = computeLiveStreak({ ...judged, coveredDates });
         } else if (live.risk !== 'safe' && streak.lastCompletedDate) {
             // Nothing missed yet, but today is needed. A day the pact won, today included, is not held
             // against the streak (#3815), and a paused day means its week won't be judged (#3799).
             // Only the warning can change here, never the count, and a failed read keeps the warning.
             const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
-            const [pausedDays, coveredDates] = await Promise.all([
+            const [pausedDays, wonDates] = await Promise.all([
                 isQuota
                     ? loadExcusedDatesForHabit(streak.userId, streak.habitGoalId, getWeekStart(today), today)
                         .catch(() => new Set<string>())
                     : Promise.resolve(new Set<string>()),
-                loadCoveredDates(streak.userId, streak.habitGoalId, cadence, lastCompleted, today).catch(() => undefined),
+                loadDaysWonAsMember(streak.userId, streak.habitGoalId, lastCompleted, today).catch(() => undefined),
             ]);
-            covered = coveredDates;
-            live = pausedDays.size ? { ...live, risk: 'safe' } : computeWithCover(judged, covered);
+            coveredDates = wonDates;
+            live = pausedDays.size ? { ...live, risk: 'safe' } : computeLiveStreak({ ...judged, coveredDates });
         }
 
         // The check-in applies a Plus member's weekly freeze before it judges the gap, so one that is
@@ -239,14 +196,14 @@ const judgeStreak = async (
         if (live.missedPeriods > 0 || live.risk !== 'safe') {
             const pool = await loadRefilledPool(streak, isPlus);
             if (pool) {
-                live = computeWithCover({ ...judged, ...pool }, covered);
+                live = computeLiveStreak({ ...judged, ...pool, coveredDates });
             }
         }
-        return { live, coveredDates: covered?.later };
+        return { live, coveredDates };
     } catch {
         // What is known without the failed read, warning included, unless that says broken.
         return live && !live.isBroken
-            ? { live, coveredDates: covered?.later }
+            ? { live, coveredDates }
             : { live: storedView(streak), isUnconfirmed: true };
     }
 };
@@ -374,7 +331,7 @@ const loadQuotaCover = async (
     countsToday: () => Promise<boolean>,
 ): Promise<{ isSafe: boolean; isRequired: boolean } | null> => {
     const weekStart = getWeekStart(today);
-    const { later: coveredDates } = await loadCoveredDates(userId, habitGoalId, cadence, weekStart, today);
+    const coveredDates = await loadDaysWonAsMember(userId, habitGoalId, weekStart, today);
     if (!coveredDates.size) {
         return null;
     }
@@ -422,8 +379,7 @@ export const loadNudgeStreak = async ({
     if (isUnconfirmed) {
         nudge.freezesRemaining = undefined;
     } else {
-        // `critical` with a freeze left: a day won by a pact about to end will need it.
-        nudge.freezesRemaining = live.risk === 'critical' ? 0 : Math.max(0, live.freezesRemaining - live.missedPeriods);
+        nudge.freezesRemaining = Math.max(0, live.freezesRemaining - live.missedPeriods);
     }
     if (!live.liveStreak || isUnconfirmed || nudge.isStreakSafeToday) {
         return nudge;
@@ -463,7 +419,6 @@ export const loadHabitsCoveredOn = async (userId: string, habitGoalIds: string[]
     if (!habitGoalIds.length) {
         return new Set();
     }
-    const goals: any[] = await Store.habitGoals.getByIds(habitGoalIds);
-    const covered = await Promise.all(goals.map((goal) => loadCoveredDates(userId, goal.id, getCadence(goal), date, date)));
-    return new Set(goals.filter((_goal, index) => covered[index].later.has(date)).map((goal) => goal.id));
+    const covered = await Promise.all(habitGoalIds.map((id) => loadDaysWonAsMember(userId, id, date, date)));
+    return new Set(habitGoalIds.filter((_id, index) => covered[index].has(date)));
 };

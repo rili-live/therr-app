@@ -369,6 +369,39 @@ export default class PactsStore {
     }
 
     /**
+     * The pacts whose won days protect this person's own streak on a habit: the ones running now and
+     * the ones that ended while they were still in them (#3832). A pact that ends, is renewed or
+     * continues as a new cycle keeps its won days, so a day it carried goes on counting.
+     *
+     * Someone who left or was removed is not covered by that pact any more. The member row stays
+     * `active` when a pact ends, which is what tells the two apart.
+     */
+    getCoveringByUserAndHabitGoal(userId: string, habitGoalId: string): Promise<{ id: string; joinedAt: Date | null }[]> {
+        const queryString = knexBuilder
+            .distinct([`${PACTS_TABLE_NAME}.id`, `${PACT_MEMBERS_TABLE_NAME}.joinedAt`])
+            .from(PACTS_TABLE_NAME)
+            .leftJoin(PACT_MEMBERS_TABLE_NAME, function joinMembers() {
+                this.on(`${PACT_MEMBERS_TABLE_NAME}.pactId`, '=', `${PACTS_TABLE_NAME}.id`)
+                    .andOn(`${PACT_MEMBERS_TABLE_NAME}.userId`, '=', knexBuilder.raw('?', [userId]));
+            })
+            .where(`${PACTS_TABLE_NAME}.habitGoalId`, habitGoalId)
+            .andWhereNot(`${PACTS_TABLE_NAME}.status`, 'pending')
+            .andWhere((builder) => {
+                builder.where(`${PACT_MEMBERS_TABLE_NAME}.status`, 'active')
+                    .orWhere((legacy) => {
+                        legacy.whereNull(`${PACT_MEMBERS_TABLE_NAME}.id`)
+                            .andWhere((participant) => {
+                                participant.where(`${PACTS_TABLE_NAME}.creatorUserId`, userId)
+                                    .orWhere(`${PACTS_TABLE_NAME}.partnerUserId`, userId);
+                            });
+                    });
+            })
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
      * The cycle that already continues `pactId`, if one does.
      *
      * This is the check that makes re-commit idempotent. The "one live pact per habit goal"

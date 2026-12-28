@@ -58,6 +58,7 @@ describe('createCheckin — free-tier habit cap', () => {
     beforeEach(() => {
         sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good' } as any);
         getActivePactsStub = sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([]);
+        sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([]);
         getByUserAndHabitStub = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves(undefined);
         sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [] }] as any);
         countActiveStub = sinon.stub(Store.userHabits, 'countActiveByUser').resolves(HABITS_FREE_HABIT_LIMIT);
@@ -188,6 +189,7 @@ describe('createCheckin — first-habit solo grace', () => {
     beforeEach(() => {
         sinon.stub(Store.habitGoals, 'getByIdForUser').resolves({ id: GOAL_ID, goalType: 'build_good' } as any);
         getActivePactsStub = sinon.stub(Store.pacts, 'getActiveByUserAndHabitGoal').resolves([]);
+        sinon.stub(Store.pacts, 'getCoveringByUserAndHabitGoal').resolves([]);
         getByUserAndHabitStub = sinon.stub(Store.userHabits, 'getByUserAndHabit').resolves(graceRow(8) as any);
         countInvitedStub = sinon.stub(Store.pactMembers, 'countDistinctInvitedByCreator').resolves(0);
         findUserStub = sinon.stub(Store.users, 'findUser').resolves([{ accessLevels: [] }] as any);

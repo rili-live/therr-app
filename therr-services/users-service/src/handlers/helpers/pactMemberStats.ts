@@ -1,6 +1,7 @@
 import Store from '../../store';
 import {
     buildPactMemberStats,
+    countScheduledAroundPauses,
     countScheduledCheckins,
     getPactStatsWindow,
     IPactMemberStats,
@@ -8,6 +9,9 @@ import {
 } from '../../utilities/pactMemberStats';
 import { getLocalDate, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
 import { FALLBACK_TIME_ZONE } from '../../utilities/localReminderSchedule';
+import { expandExcusedDates } from '../../utilities/habitCadence';
+import { groupExcusedRangesByHabit } from '../../utilities/habitPause';
+import { normalizeDateString } from '../../utilities/streakHelpers';
 import { canContinueSolo } from '../../utilities/pactStreak';
 
 interface IStatsTarget {
@@ -21,6 +25,34 @@ interface IStatsTarget {
 const statsKey = (pactId: string, userId: string) => `${pactId}:${userId}`;
 
 const withStats = (member: any, stats: IPactMemberStats) => ({ ...member, ...stats });
+
+/**
+ * The days in each member's window that they had paused and did not check in on, by `key`. Members
+ * without a pause are absent. Nearly nobody has one, so the check-ins are read only for those who do.
+ */
+const loadPausedDays = async (targets: IStatsTarget[]): Promise<Record<string, Set<string>>> => {
+    const from = targets.map((target) => target.startDate).sort()[0];
+    const upTo = targets.map((target) => target.endDate).sort().pop() as string;
+    const pauses = await Store.habitPauses.getOverlappingForUsers([...new Set(targets.map((target) => target.userId))], from, upTo);
+    if (!pauses.length) {
+        return {};
+    }
+
+    const pausedDays: Record<string, Set<string>> = {};
+    await Promise.all(targets.map(async ({
+        key, userId, habitGoalId, startDate, endDate,
+    }) => {
+        const ranges = groupExcusedRangesByHabit(pauses.filter((pause) => pause.userId === userId)).get(habitGoalId);
+        const days = expandExcusedDates(ranges, startDate, endDate);
+        if (!days.size) {
+            return;
+        }
+        const rows: any[] = await Store.habitCheckins.getByUserAndDateRange(userId, startDate, endDate, habitGoalId);
+        rows.filter((row) => row.status === 'completed').forEach((row) => days.delete(normalizeDateString(row.scheduledDate)));
+        pausedDays[key] = days;
+    }));
+    return pausedDays;
+};
 
 /**
  * Attach the pact-level fields the client needs to render the group without recomputing them:
@@ -48,8 +80,8 @@ const withPactSummary = (pact: any, members: any[]) => {
  * streaks. Every member comes back with numeric stats, so clients never have to
  * distinguish "no progress" from "never computed".
  *
- * Batched across the whole page: four queries total regardless of how many
- * pacts or members are passed in.
+ * Batched across the whole page: the number of queries does not grow with the
+ * pacts or members passed in, except one more for each member who paused.
  */
 export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
     if (!pacts.length) {
@@ -116,11 +148,12 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
     });
     const fallbackToday = getLocalDate(FALLBACK_TIME_ZONE);
 
-    const [goals, streaks, completedCounts, completedToday] = await Promise.all([
+    const [goals, streaks, completedCounts, completedToday, pausedDays] = await Promise.all([
         Store.habitGoals.getByIds([...goalIds]),
         Store.streaks.getByUserHabitPairs(pairs),
         Store.habitCheckins.getCompletedCountsForWindows(targets),
         Store.habitCheckins.getCompletedOnDateForPairs(datedPairs, fallbackToday),
+        loadPausedDays(targets),
     ]);
 
     const goalsById: Record<string, any> = goals.reduce((acc: any, goal: any) => {
@@ -133,7 +166,8 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
     }, {});
 
     // The cadence is a property of the habit goal, so every member of a pact
-    // shares the same denominator — compute it once per pact.
+    // shares the same denominator — compute it once per pact. Only a member who
+    // paused has their own (#3830).
     const scheduledByPactId: Record<string, number> = {};
     pacts.forEach((pact) => {
         const statsWindow = windowsByPactId[pact?.id];
@@ -148,12 +182,21 @@ export const attachPactMemberStats = async (pacts: any[]): Promise<any[]> => {
 
     return pacts.map((pact) => {
         const members = pact?.members || [];
-        if (!windowsByPactId[pact?.id]) {
+        const statsWindow = windowsByPactId[pact?.id];
+        if (!statsWindow) {
             return withPactSummary(pact, members.map((member: any) => withStats(member, ZERO_PACT_MEMBER_STATS)));
         }
 
         return withPactSummary(pact, members.map((member: any) => withStats(member, buildPactMemberStats({
-            scheduledCount: scheduledByPactId[pact.id] || 0,
+            scheduledCount: pausedDays[statsKey(pact.id, member.userId)]
+                ? countScheduledAroundPauses(
+                    statsWindow.startDate,
+                    statsWindow.endDate,
+                    goalsById[pact.habitGoalId],
+                    pausedDays[statsKey(pact.id, member.userId)],
+                )
+                : scheduledByPactId[pact.id] || 0,
+            fullScheduledCount: scheduledByPactId[pact.id] || 0,
             completedCheckins: completedCounts[statsKey(pact.id, member.userId)] || 0,
             streak: streaksByPair[`${member.userId}:${pact.habitGoalId}`],
             checkedInToday: completedToday.has(`${member.userId}:${pact.habitGoalId}`),
