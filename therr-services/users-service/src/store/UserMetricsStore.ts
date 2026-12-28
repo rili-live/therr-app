@@ -11,7 +11,7 @@ export const USER_METRICS_TABLE_NAME = 'main.userMetrics';
 const countryReverseGeo = countryGeo.country_reverse_geocoding();
 export interface ICreateUserMetricsParams {
     name: MetricNames;
-    userId: string;
+    userId: string | null; // null for system-level metrics; the column is a uuid, so '' is rejected
     region?: string;
     latitude?: number;
     longitude?: number;
