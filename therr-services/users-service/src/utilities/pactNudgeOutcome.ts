@@ -13,7 +13,7 @@ export const NUDGE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 export type NudgeFailureReason =
     /** Nudged within the last NUDGE_COOLDOWN_MS. Retry after `nextNudgeAvailableAt`. */
     | 'cooldown'
-    /** No way to reach them: no Habits install, and no email or phone on file. Retrying won't help. */
+    /** No way to reach them: no Habits install and no email or phone on file, or a deactivated account. Retrying won't help. */
     | 'undeliverable'
     /** Dispatch threw. Transient as far as we can tell, so retrying is worth offering. */
     | 'error';
