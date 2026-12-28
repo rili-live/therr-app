@@ -369,6 +369,41 @@ export default class PactsStore {
     }
 
     /**
+     * `getActiveByUserAndHabitGoal` for many (user, habit goal) pairs in one read, keyed
+     * `${userId}:${habitGoalId}`. The two must agree on who is in a pact
+     * (tests/integration/liveStreakBatch.integration.test.ts).
+     */
+    getActiveByUserHabitPairs(
+        pairs: { userId: string; habitGoalId: string }[],
+    ): Promise<Record<string, { id: string; endDate: Date | string | null }[]>> {
+        if (!pairs.length) {
+            return Promise.resolve({});
+        }
+
+        const values = pairs.map(() => '(?::uuid, ?::uuid)').join(', ');
+        const bindings = pairs.flatMap((pair) => [pair.userId, pair.habitGoalId]);
+        const queryString = knexBuilder.raw(
+            `WITH pairs("userId", "habitGoalId") AS (VALUES ${values})
+            SELECT DISTINCT pairs."userId" AS "forUserId", p."habitGoalId", p."id", p."endDate"
+            FROM pairs
+            JOIN ${PACTS_TABLE_NAME} p ON p."habitGoalId" = pairs."habitGoalId"
+            LEFT JOIN ${PACT_MEMBERS_TABLE_NAME} m ON m."pactId" = p."id" AND m."userId" = pairs."userId"
+            WHERE p."status" = 'active'
+                AND (p."endDate" IS NULL OR p."endDate" > ?)
+                AND (m."status" = 'active'
+                    OR (m."id" IS NULL AND pairs."userId" IN (p."creatorUserId", p."partnerUserId")))`,
+            [...bindings, new Date()],
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows.reduce((acc: Record<string, any[]>, row: any) => {
+            const key = `${row.forUserId}:${row.habitGoalId}`;
+            acc[key] = acc[key] || [];
+            acc[key].push({ id: row.id, endDate: row.endDate });
+            return acc;
+        }, {}));
+    }
+
+    /**
      * The cycle that already continues `pactId`, if one does.
      *
      * This is the check that makes re-commit idempotent. The "one live pact per habit goal"

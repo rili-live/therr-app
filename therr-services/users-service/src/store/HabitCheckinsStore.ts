@@ -289,6 +289,41 @@ export default class HabitCheckinsStore {
     }
 
     /**
+     * The completed days of each (user, habit goal) pair within that pair's own dates, in one read.
+     * Keyed `${userId}:${habitGoalId}`.
+     */
+    getCompletedDatesForWindows(
+        windows: { userId: string; habitGoalId: string; startDate: string; endDate: string }[],
+    ): Promise<Record<string, string[]>> {
+        if (!windows.length) {
+            return Promise.resolve({});
+        }
+
+        const values = windows.map(() => '(?::uuid, ?::uuid, ?::date, ?::date)').join(', ');
+        const queryString = knexBuilder.raw(
+            `WITH windows("userId", "habitGoalId", "startDate", "endDate") AS (VALUES ${values})
+            SELECT DISTINCT c."userId", c."habitGoalId", c."scheduledDate"::text AS "scheduledDate"
+            FROM windows w
+            JOIN ${HABIT_CHECKINS_TABLE_NAME} c
+                ON c."userId" = w."userId"
+                AND c."habitGoalId" = w."habitGoalId"
+                AND c."scheduledDate" BETWEEN w."startDate" AND w."endDate"
+                AND c.status = 'completed'`,
+            windows.flatMap((window) => [window.userId, window.habitGoalId, window.startDate, window.endDate]),
+        ).toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows.reduce(
+            (acc: Record<string, string[]>, row: any) => {
+                const key = `${row.userId}:${row.habitGoalId}`;
+                acc[key] = acc[key] || [];
+                acc[key].push(String(row.scheduledDate).slice(0, 10));
+                return acc;
+            },
+            {},
+        ));
+    }
+
+    /**
      * Earliest completed check-in date per (user, habit goal), in one query.
      *
      * This is how the lifecycle engine knows a habit's age, and it is

@@ -123,4 +123,28 @@ export default class PactStreakDaysStore {
             response.rows.map((row: any) => String(row.streakDate).slice(0, 10)),
         ));
     }
+
+    /** `getCreditedDatesForPacts`, kept apart by pact, for callers that judge many people at once. */
+    getCreditedDatesByPact(pactIds: string[], startDate: string, endDate: string): Promise<Record<string, string[]>> {
+        if (!pactIds.length) {
+            return Promise.resolve({});
+        }
+
+        const queryString = knexBuilder
+            .select('pactId', knexBuilder.raw('"streakDate"::text AS "streakDate"'))
+            .from(PACT_STREAK_DAYS_TABLE_NAME)
+            .whereIn('pactId', pactIds)
+            .andWhere('streakDate', '>=', startDate)
+            .andWhere('streakDate', '<=', endDate)
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows.reduce(
+            (acc: Record<string, string[]>, row: any) => {
+                acc[row.pactId] = acc[row.pactId] || [];
+                acc[row.pactId].push(String(row.streakDate).slice(0, 10));
+                return acc;
+            },
+            {},
+        ));
+    }
 }
