@@ -925,6 +925,11 @@ const getSSOIdentity = async (ssoProvider: string | undefined, response: any): P
     }
     if (ssoProvider === 'facebook-instagram') {
         const me = (await facebook.getMe(response.access_token))?.data;
+        // getMe resolves a failed request to `{ errors }`, and `errors` is undefined when Facebook never
+        // answered. That is an outage, not a person without an e-mail.
+        if (!me || 'errors' in me) {
+            throw new Error('Facebook profile request failed');
+        }
         return { email: me?.email, firstName: me?.first_name, lastName: me?.last_name };
     }
     return {};
@@ -950,7 +955,8 @@ const findUsersBySSOEmail = async (email: string): Promise<any[]> => {
 /**
  * Resolves to `[isValid, userDetails, providerResponse, matchedUsers]`. For SSO, `matchedUsers` is the
  * account the provider's e-mail belongs to, looked up here (empty when this sign-in created it), and
- * `userSearchResults` is used only when `isSignedIn`.
+ * `userSearchResults` is used only when `isSignedIn`. For SSO, `isValid` is false only when the provider
+ * shares no verified e-mail; a token or a request that fails rejects.
  */
 const validateCredentials = (headers: InternalConfigHeaders, userSearchResults, {
     locale,
