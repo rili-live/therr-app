@@ -88,7 +88,8 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
 - `pact_join_requests` - Requests to join an *open* pact (`pacts.isOpen`). Deliberately not `pact_members` rows,
   so an unanswered stranger counts in no membership query; approval turns one into an ordinary active member
   (the creator's, or the digest's handoff when the creator has gone quiet — `handlers/helpers/openPactHandoff.ts`, the only
-  writer of `pacts."creatorUserId"` after creation and of the `expired` status). `awaiting_capacity`: approved while the
+  writer of the `expired` status). `pacts."creatorUserId"` also changes when the host hands the pact over, leaves or deletes
+  their account (`store/handOverSharedHabitsSql.ts`). `awaiting_capacity`: approved while the
   requester had no free habit slot, held as a pending invite until they accept it (a full slot, no guest seat — see
   `acceptPact`) or the digest expires it
 - `pact_buddy_requests` - "Pair me with someone on this habit". One `searching` row per habit match key (partial unique
