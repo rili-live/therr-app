@@ -51,22 +51,21 @@ describe('createOrUpdateAchievement — brand gating', () => {
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive');
 
         const therrClasses = ['socialite', 'explorer', 'influencer', 'thinker', 'communityLeader'];
-        for (const achievementClass of therrClasses) {
-            // eslint-disable-next-line no-await-in-loop
-            const result = await createOrUpdateAchievement({
-                authorization: 'Bearer test',
-                'x-userid': 'user-1',
-                'x-brand-variation': BrandVariations.TEEM,
-                'x-platform': 'mobile',
-                'x-localecode': 'en-us',
-            }, {
-                achievementClass,
-                achievementTier: '1_1',
-                progressCount: 1,
-            });
+        const results = await Promise.all(therrClasses.map((achievementClass) => createOrUpdateAchievement({
+            authorization: 'Bearer test',
+            'x-userid': 'user-1',
+            'x-brand-variation': BrandVariations.TEEM,
+            'x-platform': 'mobile',
+            'x-localecode': 'en-us',
+        }, {
+            achievementClass,
+            achievementTier: '1_1',
+            progressCount: 1,
+        })));
+        results.forEach((result) => {
             expect(result.created).to.have.lengthOf(0);
             expect(result.updated).to.have.lengthOf(0);
-        }
+        });
 
         expect(updateAndCreateStub.called).to.equal(false);
     });
