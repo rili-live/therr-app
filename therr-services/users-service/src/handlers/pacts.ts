@@ -2137,10 +2137,10 @@ const handOverPact: RequestHandler = async (req: any, res: any) => {
         }
         notifyPactHandedOver(handedOver, userId, isTestAccount(req.headers), new Date(), { isHostStaying: true });
         // A pact's host is connected to everyone in it, as after any other handoff (openPactHandoff.ts),
-        // but someone else's choice of host does not undo a connection one of them ended.
+        // but someone else's choice of host does not override a block, a declined request or an ended connection.
         Promise.all(members
             .filter((m: any) => m.status === 'active' && m.userId !== newHostId)
-            .map((m: any) => ensureCompletedUserConnection(newHostId, m.userId, { isBrokenKept: true })))
+            .map((m: any) => ensureCompletedUserConnection(newHostId, m.userId, { isUnasked: true })))
             .catch((err) => {
                 logSpan({
                     level: 'error',

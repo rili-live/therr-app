@@ -248,9 +248,6 @@ describe('Invite acceptance on first login', () => {
                 isConnectionBroken: true,
             }]);
 
-            await ensureCompletedUserConnection(INVITER_ID, INVITEE.id, { isBrokenKept: true });
-            expect(updateUserConnectionStub.called, 'kept broken when neither of them asked').to.equal(false);
-
             await ensureCompletedUserConnection(INVITER_ID, INVITEE.id);
 
             expect(updateUserConnectionStub.calledOnce).to.equal(true);
@@ -259,6 +256,58 @@ describe('Invite acceptance on first login', () => {
                 acceptingUserId: INVITER_ID,
             });
             expect(updateUserConnectionStub.firstCall.args[1].isConnectionBroken).to.equal(false);
+        });
+
+        describe('when neither of them asked (a pact passed to a new host)', () => {
+            const connectUnasked = () => ensureCompletedUserConnection(INVITER_ID, INVITEE.id, { isUnasked: true });
+            const storedRow = (requestStatus: UserConnectionTypes, isConnectionBroken = false) => getUserConnectionsStub.resolves([{
+                id: 'existing-connection-id',
+                requestingUserId: INVITER_ID,
+                acceptingUserId: INVITEE.id,
+                requestStatus,
+                isConnectionBroken,
+            }]);
+            let findUsersStub: sinon.SinonStub;
+
+            beforeEach(() => {
+                findUsersStub = sinon.stub(Store.users, 'findUsers').resolves([
+                    { id: INVITER_ID, blockedUsers: [] }, { id: INVITEE.id, blockedUsers: null },
+                ]);
+            });
+
+            [
+                ['a declined request', UserConnectionTypes.DENIED, false],
+                ['a request still waiting for an answer', UserConnectionTypes.PENDING, false],
+                ['a connection one of them ended', UserConnectionTypes.COMPLETE, true],
+            ].forEach(([what, status, isBroken]: any) => {
+                it(`leaves ${what} as it is`, async () => {
+                    storedRow(status, isBroken);
+                    await connectUnasked();
+                    expect(updateUserConnectionStub.called).to.equal(false);
+                    expect(createUserConnectionStub.called).to.equal(false);
+                });
+            });
+
+            [INVITER_ID, INVITEE.id].forEach((blockerId) => {
+                it(`connects nobody when ${blockerId} blocked the other`, async () => {
+                    findUsersStub.resolves([INVITER_ID, INVITEE.id].map((id) => ({
+                        id, blockedUsers: id === blockerId ? [id === INVITER_ID ? INVITEE.id : INVITER_ID] : [],
+                    })));
+                    expect(await connectUnasked()).to.equal(null);
+                    storedRow(UserConnectionTypes.MIGHT_KNOW);
+                    expect(await connectUnasked()).to.equal(null);
+                    expect(updateUserConnectionStub.called).to.equal(false);
+                    expect(createUserConnectionStub.called).to.equal(false);
+                });
+            });
+
+            it('still connects strangers and people who might know each other', async () => {
+                await connectUnasked();
+                expect(createUserConnectionStub.calledOnce).to.equal(true);
+                storedRow(UserConnectionTypes.MIGHT_KNOW);
+                await connectUnasked();
+                expect(updateUserConnectionStub.firstCall.args[1].requestStatus).to.equal(UserConnectionTypes.COMPLETE);
+            });
         });
 
         it('returns null for a self pair or missing ids', async () => {

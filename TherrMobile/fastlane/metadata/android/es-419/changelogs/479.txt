@@ -1,0 +1,5 @@
+Novedades de esta actualización:
+• Los chats de grupo ya no muestran mensajes de las personas que bloqueaste. Si desbloqueas a alguien, sus mensajes vuelven a aparecer
+• Al desactivar tu cuenta se cierra tu sesión en todos los dispositivos. Inicia sesión de nuevo cuando quieras para reactivarla
+
+¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.
