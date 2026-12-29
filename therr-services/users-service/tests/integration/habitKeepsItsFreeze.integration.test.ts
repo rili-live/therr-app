@@ -191,6 +191,18 @@ describe('Integration Tests - A habit keeps the freeze its own streak needs', ()
             });
         });
 
+        it('gives the lent freeze back on that late check-in when a Plus member\'s weekly freeze is due too', async () => {
+            if (skipTests) return;
+            const s = await setup([{ freezes: 1, lastDaysAgo: 3 }, { freezes: 0, lastDaysAgo: 2 }], 2, true);
+            await runDailyPass(s);
+            expect(await read(s, 0), 'lent to the daily streak').to.deep.equal({ streak: 12, freezesUsed: 1 });
+
+            await checkIn(s, 0, daysAgo(1));
+
+            const { currentStreak, gracePeriodDays, graceDaysUsed } = await Store.streaks.getByUserAndHabit(s.userId, s.goalIds[0]);
+            expect({ currentStreak, freezesLeft: gracePeriodDays - graceDaysUsed }).to.deep.equal({ currentStreak: 13, freezesLeft: 1 });
+        });
+
         it('goes by the person\'s own midnight for the weekly freeze', async () => {
             if (skipTests) return;
             const s = await oneMissed({}, true);
