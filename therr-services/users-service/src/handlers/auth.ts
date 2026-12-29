@@ -769,6 +769,16 @@ const refreshToken: RequestHandler = async (req: any, res: any) => {
             });
         }
 
+        // Deactivating ends every session, so this is one from before it did (#3880). Refused rather than
+        // reactivated: a refresh runs in the background, and only the person signing in may undo it.
+        if (user.settingsIsAccountSoftDeleted) {
+            return handleHttpError({
+                res,
+                message: 'Account is deactivated',
+                statusCode: 401,
+            });
+        }
+
         // Ensure user still has a verified email (consistent with login check)
         if (!(user.accessLevels?.includes(AccessLevels.EMAIL_VERIFIED)
             || user.accessLevels?.includes(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES))) {
@@ -1010,6 +1020,10 @@ const redeemHandoff: RequestHandler = async (req: any, res: any) => {
         const dbUser = userResults[0];
         if (dbUser.isBlocked) {
             return handleHttpError({ res, message: 'User is blocked', statusCode: 403 });
+        }
+        // The code can be older than the deactivation, and it is not a sign-in (#3880)
+        if (dbUser.settingsIsAccountSoftDeleted) {
+            return handleHttpError({ res, message: 'Account is deactivated', statusCode: 403 });
         }
 
         const userOrgs = await Store.userOrganizations.get({ userId: dbUser.id }).catch(() => []);

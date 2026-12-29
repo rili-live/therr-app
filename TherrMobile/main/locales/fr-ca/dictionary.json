@@ -1509,7 +1509,7 @@
                 "accountDeleted": "Compte supprimé"
             },
             "alertMessages": {
-                "accountDeactived": "Votre compte a été désactivé.",
+                "accountDeactived": "Vous êtes déconnecté partout. Reconnectez-vous pour le réactiver.",
                 "accountDeactivedError": "Oups! Une erreur est survenue.",
                 "accountDeleted": "Votre compte a été supprimé avec succès. Déconnexion en cours."
             },
@@ -4234,7 +4234,7 @@
             "header2": "Désactiver le compte?",
             "header3": "Confirmer la suppression permanente",
             "deleteAccountMessage": "La suppression de votre compte est permanente et ne peut pas être annulée.",
-            "deactivateAccountMessage": "Souhaitez-vous plutôt désactiver votre compte? Votre profil et votre contenu ne seront plus consultables, mais vous pourrez réactiver votre compte à tout moment.",
+            "deactivateAccountMessage": "Souhaitez-vous plutôt désactiver votre compte? Votre profil et votre contenu ne seront plus consultables, et vous serez déconnecté de tous vos appareils et de toutes nos applications. Reconnectez-vous à tout moment pour le réactiver.",
             "confirmDelete": "Veuillez confirmer que vous souhaitez supprimer définitivement votre compte. Vous serez déconnecté immédiatement et votre compte sera supprimé."
         },
         "infoModalPoints": {

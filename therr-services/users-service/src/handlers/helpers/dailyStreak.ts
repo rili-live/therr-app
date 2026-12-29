@@ -1,3 +1,4 @@
+import { isAchievementClassEnabledForBrand } from 'therr-js-utilities/config';
 import { BrandVariations } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { getBrandContext } from 'therr-js-utilities/http';
@@ -91,10 +92,36 @@ const swallow = (label: string, userId: string) => (err: any) => {
 };
 
 /**
- * Turn walk events into achievement progress. Every award is idempotent at the achievement
- * store (a completed single-rung tier absorbs further progress as a no-op), and the milestone
- * ladder only receives first-time milestones (see walkDailyStreakDays), so re-evaluation never
- * double-awards. Fire-and-forget.
+ * How many of these perfect weeks were never counted before. A finished Sunday can be re-opened and
+ * close perfect again, once per check-in backdated to it, so each week is claimed in the
+ * `habits.daily_bonuses` ledger first (#3888). A failed claim counts nothing, and a claimed week whose award then fails stays uncounted,
+ * like the streak-day XP: missing one is better than paying twice.
+ */
+const claimPerfectWeeks = async (headers: InternalConfigHeaders, weekEnds: string[]): Promise<number> => {
+    const { brandVariation } = getBrandContext(headers as Record<string, any>);
+    // The ledger's key has no brand: a brand that can't earn the achievement must not use up the week.
+    if (!isAchievementClassEnabledForBrand('dailyStreak', brandVariation)) {
+        return 0;
+    }
+    const userId = headers['x-userid'] || '';
+    const claims = await Promise.all(weekEnds.map((weekEnd) => Store.dailyBonuses.claim({
+        userId,
+        brandVariation,
+        source: 'perfect-week',
+        sourceKey: weekEnd,
+        tier: 'standard',
+        rarity: 'common',
+        bonusXp: 0,
+    }).catch(swallow('perfect week claim', userId))));
+
+    return claims.filter(Boolean).length;
+};
+
+/**
+ * Turn walk events into achievement progress. Re-evaluation never double-awards: a completed
+ * single-rung tier absorbs further progress as a no-op, the milestone ladder only receives
+ * first-time milestones (see walkDailyStreakDays), and perfect weeks, whose tier has two rungs,
+ * are claimed once per week. Fire-and-forget.
  */
 export const awardDailyStreakAchievements = (headers: InternalConfigHeaders, events: IDailyStreakWalkEvents): void => {
     const userId = headers['x-userid'] || '';
@@ -110,8 +137,10 @@ export const awardDailyStreakAchievements = (headers: InternalConfigHeaders, eve
             award('1_1', delta, `milestone:${milestone}`);
         }
     });
-    if (events.perfectWeeksClosed > 0) {
-        award('1_2', 1, 'perfect-week');
+    if (events.perfectWeekEnds.length > 0) {
+        claimPerfectWeeks(headers, events.perfectWeekEnds)
+            .then((newWeeks) => (newWeeks > 0 ? award('1_2', newWeeks, 'perfect-week') : null))
+            .catch(swallow('perfect week award', userId));
     }
     if (events.reachedConsecutivePerfectWeeks) {
         award('1_3', 1, 'perfect-week-x4');
@@ -437,7 +466,7 @@ export const applyLiveToday = async (
         // Milestone and comeback fire now; perfect-week events wait for the finalizing walk.
         awardDailyStreakAchievements(headers, {
             ...events,
-            perfectWeeksClosed: 0,
+            perfectWeekEnds: [],
             reachedConsecutivePerfectWeeks: false,
             freezeSaved: false,
         });

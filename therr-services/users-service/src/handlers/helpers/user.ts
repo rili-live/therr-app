@@ -568,8 +568,10 @@ const createUserHelper = (
                 phoneNumber: userDetails.phoneNumber || undefined,
                 userName: userDetails.userName || undefined,
                 verificationCodes: JSON.stringify({
-                    // A provider vouched for an SSO e-mail, so its code counts as used (`isEmailProven`).
-                    [codeDetails.type]: isSSO ? {} : { code: codeDetails.code },
+                    // A provider vouched for an SSO e-mail, and an invite link was opened from the invited
+                    // one, so the code counts as used (`isEmailProven`). A pact claim (`isPreVerified`)
+                    // doesn't count: it can match on the phone number alone.
+                    [codeDetails.type]: (isSSO || emailChannelVerified) ? {} : { code: codeDetails.code },
                 }),
             });
         })
@@ -956,8 +958,8 @@ const findUsersBySSOEmail = async (email: string): Promise<any[]> => {
 };
 
 /**
- * Whether somebody has shown that the account's e-mail is theirs: they used the link sent to it, or a
- * sign-in provider vouched for it. Either one clears the code on the row. Being let in is not enough,
+ * Whether somebody has shown that the account's e-mail is theirs: they used the link sent to it, signed
+ * up from an invite sent to it, or a sign-in provider vouched for it. Each clears the code on the row. Being let in is not enough,
  * because a phone-first sign-up is let in on the strength of the phone. SSO accounts made before
  * 2026-12-28 kept their code, so they count as unproven until their next SSO sign-in.
  */

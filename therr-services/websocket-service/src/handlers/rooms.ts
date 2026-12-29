@@ -175,6 +175,7 @@ const joinRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, data
                 roomId: data.roomId,
                 message: {
                     id: createdMessage.id,
+                    fromUserId: roomUserIds.get(socket),
                     fromUserName: data.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: now,
@@ -253,6 +254,7 @@ const leaveRoom = (internalConfig: IInternalConfig, socket: socketio.Socket, dat
             roomId: data.roomId,
             message: {
                 key: Date.now().toString(),
+                fromUserId: roomUserIds.get(socket),
                 fromUserName: data.userName,
                 fromUserImgSrc: data.userImgSrc,
                 time: now,
