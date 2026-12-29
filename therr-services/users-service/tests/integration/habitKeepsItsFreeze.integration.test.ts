@@ -176,6 +176,37 @@ describe('Integration Tests - A habit keeps the freeze its own streak needs', ()
             expect(await readDaily(s)).to.equal(1);
         });
 
+        // An offline check-in from yesterday that arrives after the daily pass has closed yesterday
+        [true, false].forEach((isPassFirst) => {
+            it(`keeps the streak on a late check-in for yesterday, daily pass ${isPassFirst ? 'first' : 'last'}`, async () => {
+                if (skipTests) return;
+                const s = await setup([{ freezes: 1, lastDaysAgo: 3 }, { freezes: 0, lastDaysAgo: 2 }], 2);
+
+                if (isPassFirst) await runDailyPass(s);
+                await checkIn(s, 0, daysAgo(1));
+                await runDailyPass(s);
+
+                expect(await read(s, 0)).to.deep.equal({ streak: 13, freezesUsed: 1 });
+                expect(await readDaily(s)).to.equal(14);
+            });
+        });
+
+        it('goes by the person\'s own midnight for the weekly freeze', async () => {
+            if (skipTests) return;
+            const s = await oneMissed({}, true);
+            await conn().write.query('UPDATE main."users" SET "settingsTimezone" = \'Pacific/Auckland\' WHERE id = $1', [s.userId]);
+            const streak = await Store.streaks.getByUserAndHabit(s.userId, s.goalIds[0]);
+            const habits = await Store.userHabits.getActiveCadencesByUser(s.userId);
+            const canLend = async (dueAt: number) => {
+                const shieldRefilledAt = new Date(dueAt - 7 * 24 * 60 * 60 * 1000);
+                return [...(await loadFreezeLending([{ ...streak, shieldRefilledAt }], habits, daysAgo(1))).values()][0](daysAgo(1), []);
+            };
+            const utcMidnight = Date.parse(today);
+
+            expect(await canLend(utcMidnight - 60 * 60 * 1000), 'hours into the day there').to.equal(false);
+            expect(await canLend(utcMidnight - 14 * 60 * 60 * 1000)).to.equal(true);
+        });
+
         it('lends a freeze the habit can spare', async () => {
             if (skipTests) return;
             const s = await oneMissed({ freezes: 2 });
@@ -267,6 +298,40 @@ describe('Integration Tests - A habit keeps the freeze its own streak needs', ()
             expect(await read(s, 0)).to.deep.equal({ streak: 12, freezesUsed: 0 });
             await checkIn(s, 0);
             expect(await read(s, 0)).to.deep.equal({ streak: 13, freezesUsed: 1 });
+        });
+
+        [1, 2].forEach((freezes) => {
+            it(`costs nothing more when that fill-in is undone, with ${freezes} freeze(s)`, async () => {
+                if (skipTests) return;
+                const s = await setup([{ freezes, lastDaysAgo: 2 }, { freezes: 0, lastDaysAgo: 2 }], 2);
+                await runDailyPass(s);
+                const own = await checkIn(s, 0);
+                const other = await checkIn(s, 1, daysAgo(1));
+
+                await undo(s, other.id);
+                expect(await read(s, 0)).to.deep.equal({ streak: 13, freezesUsed: 1 });
+                expect(await readDaily(s)).to.equal(13);
+
+                await undo(s, own.id);
+                expect(await read(s, 0), 'the freeze belongs to the daily streak again').to.deep.equal({ streak: 12, freezesUsed: 1 });
+                await checkIn(s, 0);
+                expect(await read(s, 0)).to.deep.equal({ streak: 13, freezesUsed: 1 });
+            });
+        });
+
+        it('gives it back once the habit itself is filled in, whichever was filled in first', async () => {
+            if (skipTests) return;
+            const fillInBoth = async (first: number, second: number) => {
+                const s = await bothMissedYesterday();
+                await runDailyPass(s);
+                await checkIn(s, 0);
+                await checkIn(s, first, daysAgo(1));
+                await checkIn(s, second, daysAgo(1));
+                return (await read(s, 0)).freezesUsed;
+            };
+
+            expect(await fillInBoth(1, 0)).to.equal(0);
+            expect(await fillInBoth(0, 1)).to.equal(0);
         });
 
         it('gives it back when the habit itself is filled in before today\'s check-in', async () => {

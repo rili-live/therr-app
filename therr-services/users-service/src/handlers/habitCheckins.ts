@@ -73,6 +73,7 @@ import {
 import {
     addDays,
     daysBetween,
+    MAX_BACKDATE_DAYS,
     getLocalDate,
     getWeekStart,
     resolveCheckinHabitDate,
@@ -81,6 +82,7 @@ import {
 } from '../utilities/dailyStreak';
 import {
     evaluateDailyStreak,
+    rewindDailyStreak,
     getDailyStreakView,
     onCheckinCompleted,
     onCheckinDeleted,
@@ -851,6 +853,13 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // spend the freeze here and leave the daily streak none for the same day (#3842).
                 // Before the snapshot, so an undo doesn't give back a freeze the daily streak spent.
                 if (hasGapToJudge) {
+                    // The daily streak may have closed the very day being checked in, with this habit's
+                    // freeze (a check-in for yesterday that arrives after the daily pass). Open it again
+                    // first, so the freeze is back when the missed days before it are judged (#3859).
+                    if (daysBetween(localDate, todayLocal) <= MAX_BACKDATE_DAYS
+                        && (await Store.dailyStreakDays.getDatesFrozenByHabit(userId, habitGoalId, localDate, localDate)).size) {
+                        await rewindDailyStreak(userId, localDate);
+                    }
                     await evaluateDailyStreak(userId, addDays(checkinDate, -1), req.headers).catch((err: any) => {
                         logSpan({
                             level: 'error',

@@ -34,7 +34,9 @@
  * empty and the streak reset, while the user had done exactly what they committed to.
  */
 
-import { getLocalParts, isValidTimeZone, FALLBACK_TIME_ZONE } from './localReminderSchedule';
+import {
+    getLocalParts, isValidTimeZone, localTimeToInstant, FALLBACK_TIME_ZONE,
+} from './localReminderSchedule';
 
 export type DailyStreakDayStatus = 'upheld' | 'frozen' | 'missed' | 'rest';
 
@@ -124,6 +126,13 @@ export const getLocalDate = (timeZone: string, at: Date = new Date()): string =>
     // Both zones are validated IANA names; the fallback is a constant. This branch is
     // unreachable in practice but keeps the return type honest.
     return parts ? parts.date : fromUtcDate(at);
+};
+
+/** The instant the calendar date `dateString` begins in `timeZone`. */
+export const getStartOfLocalDate = (timeZone: string, dateString: string): number => {
+    const date = toUtcDate(dateString);
+    const parts = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+    return (localTimeToInstant(timeZone, parts, 0) || date).getTime();
 };
 
 /**
@@ -265,6 +274,8 @@ export interface IFreezeSource {
      * walk already borrowed from it for (#3859). Absent when the habit has nothing to protect.
      */
     canLendFor?: (localDate: string, borrowedOn: string[]) => boolean;
+    /** Missed days this habit has already paid a freeze for, which cover them at no further cost (#3881). */
+    paidDates?: Set<string>;
 }
 
 const toMillis = (value: string | Date | null): number => {
@@ -363,6 +374,8 @@ export interface IDailyStreakWalkResult {
     state: IDailyStreakWalkState;
     /** habits.streaks.id → number of freezes borrowed from it during this walk. */
     freezesBorrowed: Map<string, number>;
+    /** Days covered by a freeze spent before this walk (`IFreezeSource.paidDates`). */
+    freezesReused: { streakId: string; localDate: string }[];
     events: IDailyStreakWalkEvents;
 }
 
@@ -413,6 +426,7 @@ export const walkDailyStreakDays = ({
     const state: IDailyStreakWalkState = { ...initialState };
     const days: IDailyStreakDayResult[] = [];
     const freezesBorrowed = new Map<string, number>();
+    const freezesReused: IDailyStreakWalkResult['freezesReused'] = [];
     const borrowedOn = new Map<string, string[]>();
     const events: IDailyStreakWalkEvents = {
         milestonesReached: [],
@@ -425,7 +439,7 @@ export const walkDailyStreakDays = ({
 
     if (!isDateString(fromDate) || !isDateString(upTo) || daysBetween(fromDate, upTo) < 0) {
         return {
-            days, state, freezesBorrowed, events,
+            days, state, freezesBorrowed, freezesReused, events,
         };
     }
 
@@ -470,11 +484,17 @@ export const walkDailyStreakDays = ({
             // whole mechanism — not a reason to spend one of their at-most-three freezes.
             status = 'rest';
         } else {
-            const source = allowFreezes && state.currentStreak > 0
+            const canFreeze = allowFreezes && state.currentStreak > 0;
+            const paidSource = canFreeze ? freezeSources.find(({ paidDates }) => paidDates?.has(localDate)) : undefined;
+            const source = canFreeze && !paidSource
                 ? pickFreezeSource(freezeSources.filter(({ streakId, canLendFor }) => (
                     !canLendFor || canLendFor(localDate, borrowedOn.get(streakId) || []))))
                 : undefined;
-            if (source) {
+            if (paidSource) {
+                status = 'frozen';
+                freezeHabitGoalId = paidSource.habitGoalId;
+                freezesReused.push({ streakId: paidSource.streakId, localDate });
+            } else if (source) {
                 status = 'frozen';
                 freezeHabitGoalId = source.habitGoalId;
                 source.freezesRemaining -= 1;
@@ -515,7 +535,7 @@ export const walkDailyStreakDays = ({
     }
 
     return {
-        days, state, freezesBorrowed, events,
+        days, state, freezesBorrowed, freezesReused, events,
     };
 };
 

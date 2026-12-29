@@ -449,6 +449,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
             // Whether the habit can spare the freeze (#3859)
             sinon.stub(Store.habitPauses, 'getOverlappingForPairs').resolves([]);
             sinon.stub(Store.dailyStreakDays, 'getFrozenForUsers').resolves([]);
+            sinon.stub(Store.dailyStreakDays, 'getMovedFreezes').resolves([]);
             sinon.stub(Store.pacts, 'getCoveringByUserHabitPairs').resolves({});
             sinon.stub(Store.pactStreakDays, 'getCreditedDatesByPact').resolves({});
             sinon.stub(Store.users, 'findUsers').resolves([{ id: USER_ID, accessLevels: [] }] as any);

@@ -13,7 +13,7 @@ import {
     isStreakSafeOn,
 } from '../../utilities/habitCadence';
 import {
-    addDays, getLocalDate, getWeekStart, resolveCheckinTimeZone,
+    addDays, getLocalDate, getStartOfLocalDate, getWeekStart, resolveCheckinTimeZone,
 } from '../../utilities/dailyStreak';
 import { computeLiveStreak, ILiveStreak, ILiveStreakInput } from '../../utilities/liveStreak';
 import { normalizeDateString } from '../../utilities/streakHelpers';
@@ -369,7 +369,11 @@ const once = <R>(load: () => Promise<R>): (() => Promise<R>) => {
 };
 
 /** The same facts as `READ_PER_STREAK` and `createPlusLookup`, each read once for all these streaks. */
-const createBatchedReads = (items: IStreakToJudge<IStreakLike>[]): { reads: IGapReads; isPlus: IsPlus } => {
+const createBatchedReads = (items: IStreakToJudge<IStreakLike>[]): {
+    reads: IGapReads;
+    isPlus: IsPlus;
+    timeZoneOf: (userId: string) => Promise<string>;
+} => {
     const pairs = items.map(({ streak }) => ({ userId: streak.userId, habitGoalId: streak.habitGoalId }));
     const windows = items.map(({ streak, cadence }) => {
         const endDate = normalizeDateString(streak.lastCompletedDate as any);
@@ -398,6 +402,7 @@ const createBatchedReads = (items: IStreakToJudge<IStreakLike>[]): { reads: IGap
         .map((user: any) => user.id)));
 
     return {
+        timeZoneOf,
         isPlus: async (userId) => (await plusUserIds()).has(userId),
         reads: {
             excusedDates: async (streak, from, today) => {
@@ -504,12 +509,14 @@ export const loadFreezeLending = async <T extends IStreakLike & { id: string }>(
         return new Map();
     }
 
-    const { reads, isPlus } = createBatchedReads(items);
+    const { reads, isPlus, timeZoneOf } = createBatchedReads(items);
     const lending = await Promise.all(items.map(async ({ streak, cadence, effectiveFrom }): Promise<[string, CanLendFor]> => {
         const lastCompletedDate = normalizeDateString(streak.lastCompletedDate as any);
         const facts = await loadGapFacts(streak, cadence, effectiveFrom, lastCompletedDate, through, reads);
         // With a freeze spent there is always room for the weekly one, so only its date matters here.
-        const hasPlus = !!planShieldRefill({ ...streak, graceDaysUsed: 1 }, Date.parse(through)) && await isPlus(streak.userId);
+        // Read generously here, as if the day began at once; `heldOn` goes by the person's own midnight.
+        const hasPlus = !!planShieldRefill({ ...streak, graceDaysUsed: 1 }, Date.parse(addDays(through, 1))) && await isPlus(streak.userId);
+        const timeZone = hasPlus ? await timeZoneOf(streak.userId) : '';
 
         const missedOn = (nextDay: string, paidFor: string[]) => computeLiveStreak({
             ...facts,
@@ -523,7 +530,10 @@ export const loadFreezeLending = async <T extends IStreakLike & { id: string }>(
             const pool = Number(streak.gracePeriodDays) || 0;
             const used = (Number(streak.graceDaysUsed) || 0) + lent;
             const refill = hasPlus
-                ? planShieldRefill({ gracePeriodDays: pool, graceDaysUsed: used, shieldRefilledAt: streak.shieldRefilledAt }, Date.parse(nextDay))
+                ? planShieldRefill(
+                    { gracePeriodDays: pool, graceDaysUsed: used, shieldRefilledAt: streak.shieldRefilledAt },
+                    getStartOfLocalDate(timeZone, nextDay),
+                )
                 : null;
             return Math.max(0, (refill?.gracePeriodDays ?? pool) - (refill?.graceDaysUsed ?? used));
         };

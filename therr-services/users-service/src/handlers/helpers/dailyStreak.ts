@@ -5,7 +5,7 @@ import { getBrandContext } from 'therr-js-utilities/http';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
 import { IDBUserDailyStreak } from '../../store/UserDailyStreaksStore';
-import { IDailyStreakDay } from '../../store/DailyStreakDaysStore';
+import { IDailyStreakDay, IMovedFreeze } from '../../store/DailyStreakDaysStore';
 import {
     addDays,
     daysBetween,
@@ -160,7 +160,8 @@ const loadActiveStreaks = async (userId: string): Promise<any[]> => (await Store
 /** The freezes the user's habits hold. `lending` says which of them a habit's own streak needs (#3859). */
 const toFreezeSources = (
     streaks: any[],
-    lending: Awaited<ReturnType<typeof loadFreezeLending>> = new Map(),
+    lending: Awaited<ReturnType<typeof loadFreezeLending>>,
+    movedFreezes: IMovedFreeze[],
 ): IFreezeSource[] => (
     streaks
         .map((streak: any) => ({
@@ -170,6 +171,7 @@ const toFreezeSources = (
             currentStreak: Number(streak.currentStreak) || 0,
             createdAt: streak.createdAt || null,
             canLendFor: lending.get(streak.id),
+            paidDates: new Set(movedFreezes.filter(({ streakId }) => streakId === streak.id).map(({ localDate }) => localDate)),
         }))
 );
 
@@ -334,7 +336,11 @@ const evaluateOnce = async (userId: string, upTo: string): Promise<IEvaluateDail
     const lenders = mayBorrow
         ? streaks.filter((streak: any) => (Number(streak.gracePeriodDays) || 0) > (Number(streak.graceDaysUsed) || 0))
         : [];
-    const freezeSources = toFreezeSources(streaks, await loadFreezeLending(lenders, habits, upTo));
+    const [lending, movedFreezes] = await Promise.all([
+        loadFreezeLending(lenders, habits, upTo),
+        mayBorrow && streaks.length ? Store.dailyStreakDays.getMovedFreezes(userId, fromDate, upTo) : Promise.resolve([]),
+    ]);
+    const freezeSources = toFreezeSources(streaks, lending, movedFreezes);
 
     const walkState: IDailyStreakWalkState = {
         currentStreak: startStreak,
@@ -371,6 +377,7 @@ const evaluateOnce = async (userId: string, upTo: string): Promise<IEvaluateDail
         basedOn: state,
         days,
         freezesBorrowed: result.freezesBorrowed,
+        freezesReused: result.freezesReused,
         state: {
             currentStreak,
             longestStreak,
