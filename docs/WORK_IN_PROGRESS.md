@@ -321,18 +321,13 @@ append new items here rather than only printing them once.
 - [ ] After the niche/HABITS-general mobile change ships: the creator sees the "We let {name} know" info toast instead of "{name} joined your pact", and `habits_paywall_view` arrives with `source=open-pact-approved`.
 - [ ] After users-service deploys with the #3555 fix: invite a free account at its habit limit directly to an open pact it has also asked to join, then approve its request. Check no hold is created (`SELECT status FROM habits.pact_join_requests WHERE id = '<request>'` is `approved`, not `awaiting_capacity`) and that the requester's Accept still uses the invite's guest seat.
 
-## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)
+## Cloud SQL PostgreSQL 14 → 17 upgrade (#3522)
 
-Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522;
-commands to run in [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md).
+Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md) §4.
 
-Preflight, rehearsal and prod preparation (address range, PostGIS 3.5.2) were done on 2026-12-29 (runbook §1 to §3). The 2026-12-18 restart (#3392) was
-Google maintenance, not memory.
-
-- [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, ~24 min offline):** backup, merge the draft
-  rili-live/therr-infra-terraform#19, then `ANALYZE` in all four databases (runbook §4). Merging that PR *is* the
-  upgrade, so not before the window.
-- [ ] **After the upgrade:** add a `maintenance_window` in Terraform (runbook §5).
+- [ ] **In the app:** edit a space, and open a chat and send a message. Neither was tested on 17 through the app.
+- [ ] **Add a `maintenance_window`** in `therr-infra-terraform` (runbook §5). Google picked the time of the 2026-12-18 restart (#3392).
+- [ ] **After 2027-02-01:** check the first Cloud SQL invoice has no extended-support line, then close #3522.
 
 ## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
 

@@ -12,7 +12,7 @@ user (`therrAppUser`), in Cloud SQL Studio or `psql` through the proxy. `/prod-d
 | 1. Preflight | before the rehearsal | no | done 2026-12-29 |
 | 2. Rehearsal | ~1.5 h | no | done 2026-12-29 |
 | 3. Prepare prod | any day before the window | **yes** | done 2026-12-29 |
-| 4. Prod upgrade | the window | **yes, ~24 min offline** | open |
+| 4. Prod upgrade | the window | **yes, ~24 min offline** | done 2026-12-29 |
 | 5. Afterwards | after phase 4 | yes | open |
 
 ---
@@ -95,6 +95,11 @@ gcloud sql instances pre-check-major-version-upgrade therr-db-main-prod-14 \
 ---
 
 ## 4. Prod upgrade
+
+**Done 2026-12-29**, brought forward from 2027-01-12. Prod runs 17.12. The operation ran 17:19 to 17:57 UTC (38 min); the
+database was offline 17:29 to 17:52 UTC, apart from about a minute at 17:50. `ANALYZE` took 9 s. Afterwards app indexes
+and constraints matched, the services reported no database errors, and `terraform plan` showed no changes. On-demand
+backup from just before: `1798564322243`. The steps below are kept for the next major upgrade.
 
 Target Tue 2027-01-12 ~02:00 Central, fallback Tue 2027-01-26. Allow an hour. Every app feature that needs the database
 is down for about 24 minutes, so don't run it in the daytime. It must finish before the 08:00 job.
