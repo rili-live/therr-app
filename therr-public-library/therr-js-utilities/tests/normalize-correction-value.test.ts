@@ -239,6 +239,22 @@ describe('normalizeCorrectionValue', () => {
         });
     });
 
+    describe('businessStatus', () => {
+        ['open', 'closed', 'outdated'].forEach((status) => {
+            it(`accepts ${status}`, () => {
+                expect(normalizeCorrectionValue('businessStatus', status)).to.deep.equal({
+                    ok: true, normalized: status, canonical: status,
+                });
+            });
+        });
+
+        it('rejects anything that is not a known status', () => {
+            ['CLOSED', 'temporarily closed', '', null, true, { status: 'closed' }].forEach((value) => {
+                expect(errorCodeOf(normalizeCorrectionValue('businessStatus', value))).to.equal('INVALID_STATUS');
+            });
+        });
+    });
+
     describe('unsupported field', () => {
         it('returns an error for an unknown fieldName', () => {
             // @ts-expect-error intentional bad input

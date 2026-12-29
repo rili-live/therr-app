@@ -159,6 +159,7 @@ import * as PushNotifications from './enums/PushNotifications';
 import { PasswordRegex, PasswordSymbolRegex } from './PasswordRules';
 import SocketClientActionTypes from './enums/SocketClientActionTypes';
 import SocketServerActionTypes from './enums/SocketServerActionTypes';
+import SpaceBusinessStatuses from './enums/SpaceBusinessStatuses';
 import UserConnectionTypes from './enums/UserConnectionTypes';
 
 // If you change these string values, be sure to update the relative enums
@@ -295,6 +296,7 @@ export {
     ResourceExchangeRates,
     SocketClientActionTypes,
     SocketServerActionTypes,
+    SpaceBusinessStatuses,
     UserConnectionTypes,
     JWT_ISSUER,
     JWT_AUDIENCE,

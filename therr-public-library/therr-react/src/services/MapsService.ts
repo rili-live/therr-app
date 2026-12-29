@@ -353,7 +353,7 @@ class MapsService {
 
     submitSpaceCorrection = (
         spaceId: string,
-        body: { fieldName: 'phoneNumber' | 'websiteUrl' | 'openingHours'; value: unknown },
+        body: { fieldName: 'phoneNumber' | 'websiteUrl' | 'openingHours' | 'businessStatus'; value: unknown },
         extraHeaders?: Record<string, string>,
     ) => axios({
         method: 'post',

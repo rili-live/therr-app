@@ -1,6 +1,7 @@
 import { parsePhoneNumber } from 'awesome-phonenumber';
+import SpaceBusinessStatuses from './constants/enums/SpaceBusinessStatuses';
 
-export type SpaceCorrectionFieldName = 'phoneNumber' | 'websiteUrl' | 'openingHours';
+export type SpaceCorrectionFieldName = 'phoneNumber' | 'websiteUrl' | 'openingHours' | 'businessStatus';
 
 export interface IOpeningHoursValue {
     schema: string[];
@@ -139,6 +140,13 @@ const normalizeOpeningHours = (raw: unknown): NormalizeResult<IOpeningHoursValue
     return { ok: true, normalized: stableStringify(canonical), canonical };
 };
 
+const normalizeBusinessStatus = (raw: unknown): NormalizeResult<string> => {
+    const status = Object.values(SpaceBusinessStatuses).find((value) => value === raw);
+    return status
+        ? { ok: true, normalized: status, canonical: status }
+        : { ok: false, error: 'INVALID_STATUS' };
+};
+
 export default function normalizeCorrectionValue(
     fieldName: SpaceCorrectionFieldName,
     value: unknown,
@@ -152,6 +160,8 @@ export default function normalizeCorrectionValue(
             return normalizeWebsiteUrl(value);
         case 'openingHours':
             return normalizeOpeningHours(value);
+        case 'businessStatus':
+            return normalizeBusinessStatus(value);
         default:
             return { ok: false, error: 'UNSUPPORTED_FIELD' };
     }
