@@ -113,4 +113,102 @@ describe('group page chat', () => {
         expect(receiveFrom('blocked')).toBe(0);
         expect(receiveFrom('friend')).toBe(1);
     });
+
+    describe('when the newest messages are all from someone the viewer blocked (#3919)', () => {
+        const viewer = { ...signedIn, details: { ...signedIn.details, blockedUsers: ['blocked'] } };
+        const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+        const pageFrom = (fromUserId: string, count = 50) => Array.from({ length: count }, () => ({ fromUserId, text: `by ${fromUserId}`, time: '' }));
+
+        // Answers like the messages reducer: page one replaces, later pages add, a short page is the last
+        const openChat = async (history: (any[] | Error)[], user: any = viewer) => {
+            const { page, props } = buildPage(user);
+            props.searchForumMessages.mockImplementation((groupId: string, userId: string, { pageNumber, itemsPerPage }: any) => {
+                const answer = history[pageNumber - 1] || [];
+                if (answer instanceof Error) {
+                    return Promise.reject(answer);
+                }
+                const thread = [...(pageNumber === 1 ? [] : props.messages.forumMsgs[groupId]), ...answer];
+                if (answer.length < itemsPerPage && thread.length) {
+                    thread[thread.length - 1].isFirstMessage = true;
+                }
+                props.messages.forumMsgs[groupId] = thread;
+                return Promise.resolve();
+            });
+            page.componentDidMount();
+            await flush();
+            const requestedPages = () => props.searchForumMessages.mock.calls.map(([, , query]: any) => query.pageNumber);
+            return { page, props, requestedPages };
+        };
+
+        it('loads older pages until there is a message to show', async () => {
+            const { page, requestedPages } = await openChat([pageFrom('blocked'), pageFrom('blocked'), pageFrom('friend'), pageFrom('friend')]);
+
+            expect(requestedPages()).toEqual([1, 2, 3]);
+            expect(JSON.stringify(page.renderChatTab())).toContain('by friend');
+        });
+
+        it('keeps looking when "You joined the room" arrives in between', async () => {
+            const { page, props, requestedPages } = await openChat([pageFrom('blocked'), new Error('timeout'), pageFrom('friend')]);
+            // The announcement has no `fromUserId`, so it counts as visible
+            props.messages.forumMsgs[GROUP_ID].unshift({ fromUserName: 'you', text: 'You joined the room', isAnnouncement: true });
+            const answerPage = props.searchForumMessages.getMockImplementation();
+            props.searchForumMessages.mockImplementation((groupId: string, userId: string, query: any) => {
+                if (query.pageNumber === 2) {
+                    props.messages.forumMsgs[groupId].push(...pageFrom('blocked'));
+                    return Promise.resolve();
+                }
+                return answerPage(groupId, userId, query);
+            });
+            await page.loadMessages(2);
+
+            expect(requestedPages()).toEqual([1, 2, 2, 3]);
+        });
+
+        it('asks for one page when there is something to show', async () => {
+            expect((await openChat([[...pageFrom('blocked', 49), ...pageFrom('friend', 1)], pageFrom('friend')])).requestedPages()).toEqual([1]);
+        });
+
+        it('stops at the first message of the group', async () => {
+            expect((await openChat([pageFrom('blocked'), pageFrom('blocked', 3)])).requestedPages()).toEqual([1, 2]);
+            expect((await openChat([pageFrom('blocked'), []])).requestedPages()).toEqual([1, 2]);
+        });
+
+        it('stops after 200 messages', async () => {
+            expect((await openChat(Array.from({ length: 8 }, () => pageFrom('blocked')))).requestedPages()).toEqual([1, 2, 3, 4]);
+        });
+
+        it('does not repeat a page that failed', async () => {
+            expect((await openChat([pageFrom('blocked'), new Error('timeout')])).requestedPages()).toEqual([1, 2]);
+        });
+
+        it('does not repeat a page that brought nothing', async () => {
+            const { page, props, requestedPages } = await openChat([[]]);
+            props.messages.forumMsgs[GROUP_ID] = pageFrom('blocked');
+            // As when the browser is offline: the request resolves and the thread stays as it was
+            props.searchForumMessages.mockImplementation(() => Promise.resolve());
+            await page.loadMessages(2);
+
+            expect(requestedPages()).toEqual([1, 2]);
+        });
+
+        it('stops once the page is left', async () => {
+            const { page, props } = buildPage(viewer);
+            props.searchForumMessages.mockImplementation(() => {
+                props.messages.forumMsgs[GROUP_ID] = pageFrom('blocked');
+                return Promise.resolve();
+            });
+            page.componentDidMount();
+            page.componentWillUnmount();
+            await flush();
+
+            expect(props.searchForumMessages).toHaveBeenCalledTimes(1);
+        });
+
+        it('still welcomes to a group without messages', async () => {
+            const { page, requestedPages } = await openChat([[]]);
+
+            expect(requestedPages()).toEqual([1]);
+            expect(JSON.stringify(page.renderChatTab())).toContain('pages.chatForum.welcome');
+        });
+    });
 });
