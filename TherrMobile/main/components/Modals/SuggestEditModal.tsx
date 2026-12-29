@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SegmentedButtons } from 'react-native-paper';
+import { Chip, RadioButton } from 'react-native-paper';
 import { useSelector } from 'react-redux';
 import { MapsService } from 'therr-react/services';
+import { SpaceBusinessStatuses } from 'therr-js-utilities/constants';
 import { getTheme, ITherrThemeColors } from '../../styles/themes';
 import { fontSizes, fontWeights } from '../../styles/text';
 import { therrFontFamily } from '../../styles/font';
@@ -26,6 +27,8 @@ interface ISuggestEditModalProps {
     spaceId: string;
     /** Pre-selects a field when the modal is opened from a specific value. */
     initialField?: CorrectionFieldName;
+    /** The space's agreed status, so the form only offers the ones that would change it. */
+    currentStatus?: string | null;
     /**
      * Called when a submission reached the agreement threshold and was written
      * to the space immediately. The screen is showing the pre-correction value
@@ -45,8 +48,14 @@ interface ISuggestEditModalProps {
 
 const TRANSLATION_PREFIX = 'pages.viewSpace.suggestEdit';
 
+const FIELD_OPTIONS: { value: CorrectionFieldName; labelKey: string; icon: string }[] = [
+    { value: 'phoneNumber', labelKey: 'phoneOption', icon: 'phone' },
+    { value: 'websiteUrl', labelKey: 'websiteOption', icon: 'web' },
+    { value: 'businessStatus', labelKey: 'statusOption', icon: 'store-alert' },
+];
+
 /**
- * Crowdsourced correction workflow for space contact details, mirroring
+ * Crowdsourced correction workflow for space contact details and status, mirroring
  * `SuggestEditModal` in therr-client-web. Submissions are bucketed by
  * normalized value server-side and applied once enough people agree.
  *
@@ -58,6 +67,7 @@ const SuggestEditModal = ({
     onRequestClose,
     spaceId,
     initialField,
+    currentStatus,
     onApplied,
     translate,
     themeButtons,
@@ -86,6 +96,10 @@ const SuggestEditModal = ({
         [fieldName, value],
     );
 
+    const isStatusField = fieldName === 'businessStatus';
+    const statusOptions = Object.values(SpaceBusinessStatuses)
+        .filter((status) => status !== (currentStatus || SpaceBusinessStatuses.OPEN));
+
     const canSubmit = !!normalized && normalized.ok && !isSubmitting;
 
     /**
@@ -108,14 +122,14 @@ const SuggestEditModal = ({
     }, [translate]);
 
     const previewText = useMemo(() => {
-        if (!normalized) {
+        if (!normalized || isStatusField) {
             return '';
         }
         if (normalized.ok) {
             return `${translate(`${TRANSLATION_PREFIX}.normalizedPreview`)}: ${normalized.canonical}`;
         }
         return translateErrorCode(normalized.error);
-    }, [normalized, translate, translateErrorCode]);
+    }, [normalized, isStatusField, translate, translateErrorCode]);
 
     const handleSubmit = useCallback(() => {
         if (!normalized || !normalized.ok) {
@@ -212,42 +226,66 @@ const SuggestEditModal = ({
                     <Text style={[localStyles.label, { color: therrTheme.colors.onSurface }]}>
                         {translate(`${TRANSLATION_PREFIX}.fieldLabel`)}
                     </Text>
-                    <SegmentedButtons
-                        value={fieldName}
-                        onValueChange={(nextField) => setFieldName(nextField as CorrectionFieldName)}
-                        buttons={[
-                            {
-                                value: 'phoneNumber',
-                                label: translate(`${TRANSLATION_PREFIX}.phoneOption`),
-                                icon: 'phone',
-                                disabled: isSubmitting,
-                                testID: 'suggest-edit-field-phoneNumber',
-                            },
-                            {
-                                value: 'websiteUrl',
-                                label: translate(`${TRANSLATION_PREFIX}.websiteOption`),
-                                icon: 'web',
-                                disabled: isSubmitting,
-                                testID: 'suggest-edit-field-websiteUrl',
-                            },
-                        ]}
-                    />
-                    <BaseInput
-                        variant="square"
-                        containerStyle={localStyles.inputContainer}
-                        label={translate(`${TRANSLATION_PREFIX}.valueLabel`)}
-                        value={value}
-                        onChangeText={setValue}
-                        placeholder={fieldName === 'phoneNumber'
-                            ? translate(`${TRANSLATION_PREFIX}.phonePlaceholder`)
-                            : translate(`${TRANSLATION_PREFIX}.websitePlaceholder`)}
-                        keyboardType={fieldName === 'phoneNumber' ? 'phone-pad' : 'url'}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        editable={!isSubmitting}
-                        themeForms={themeForms}
-                        testID="suggest-edit-value-input"
-                    />
+                    {/* Chips rather than SegmentedButtons, which truncates three labels at modal width */}
+                    <View style={localStyles.fieldOptions}>
+                        {FIELD_OPTIONS.map((option) => (
+                            <Chip
+                                key={option.value}
+                                icon={fieldName === option.value ? 'check' : option.icon}
+                                mode={fieldName === option.value ? 'flat' : 'outlined'}
+                                selected={fieldName === option.value}
+                                disabled={isSubmitting}
+                                onPress={() => {
+                                    if (option.value !== fieldName) {
+                                        setFieldName(option.value);
+                                        setValue('');
+                                    }
+                                }}
+                                testID={`suggest-edit-field-${option.value}`}
+                            >
+                                {translate(`${TRANSLATION_PREFIX}.${option.labelKey}`)}
+                            </Chip>
+                        ))}
+                    </View>
+                    {isStatusField ? (
+                        <View style={localStyles.inputContainer}>
+                            <Text style={[localStyles.label, { color: therrTheme.colors.onSurface }]}>
+                                {translate(`${TRANSLATION_PREFIX}.statusLabel`)}
+                            </Text>
+                            <RadioButton.Group value={value} onValueChange={setValue}>
+                                {statusOptions.map((status) => (
+                                    <RadioButton.Item
+                                        key={status}
+                                        value={status}
+                                        label={translate(`${TRANSLATION_PREFIX}.statusOptions.${status}`)}
+                                        position="leading"
+                                        mode="android"
+                                        disabled={isSubmitting}
+                                        style={localStyles.statusOption}
+                                        labelStyle={[localStyles.statusOptionLabel, { color: therrTheme.colors.onSurface }]}
+                                        testID={`suggest-edit-status-${status}`}
+                                    />
+                                ))}
+                            </RadioButton.Group>
+                        </View>
+                    ) : (
+                        <BaseInput
+                            variant="square"
+                            containerStyle={localStyles.inputContainer}
+                            label={translate(`${TRANSLATION_PREFIX}.valueLabel`)}
+                            value={value}
+                            onChangeText={setValue}
+                            placeholder={fieldName === 'phoneNumber'
+                                ? translate(`${TRANSLATION_PREFIX}.phonePlaceholder`)
+                                : translate(`${TRANSLATION_PREFIX}.websitePlaceholder`)}
+                            keyboardType={fieldName === 'phoneNumber' ? 'phone-pad' : 'url'}
+                            autoCapitalize="none"
+                            autoCorrect={false}
+                            editable={!isSubmitting}
+                            themeForms={themeForms}
+                            testID="suggest-edit-value-input"
+                        />
+                    )}
                     {previewText ? (
                         <Text style={[
                             localStyles.previewText,
@@ -282,8 +320,21 @@ const localStyles = StyleSheet.create({
         paddingTop: space.md,
         paddingBottom: space.sm,
     },
+    fieldOptions: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: space.sm,
+    },
     inputContainer: {
         marginTop: space.md,
+    },
+    statusOption: {
+        paddingHorizontal: 0,
+    },
+    statusOptionLabel: {
+        fontFamily: therrFontFamily,
+        fontSize: fontSizes.md,
+        textAlign: 'left',
     },
     previewText: {
         fontFamily: therrFontFamily,

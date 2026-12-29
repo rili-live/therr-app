@@ -15,7 +15,9 @@
  * re-normalizes whatever we send and its rejection is surfaced in the modal.
  */
 
-export type CorrectionFieldName = 'phoneNumber' | 'websiteUrl';
+import { SpaceBusinessStatuses } from 'therr-js-utilities/constants';
+
+export type CorrectionFieldName = 'phoneNumber' | 'websiteUrl' | 'businessStatus';
 
 export interface ICorrectionValueOk {
     ok: true;
@@ -153,6 +155,11 @@ const normalizeCorrectionValue = (
     }
     if (fieldName === 'websiteUrl') {
         return normalizeWebsiteUrl(value);
+    }
+    if (fieldName === 'businessStatus') {
+        return Object.values(SpaceBusinessStatuses).includes(value as SpaceBusinessStatuses)
+            ? { ok: true, canonical: value }
+            : { ok: false, error: 'INVALID_STATUS' };
     }
 
     return { ok: false, error: 'UNSUPPORTED_FIELD' };

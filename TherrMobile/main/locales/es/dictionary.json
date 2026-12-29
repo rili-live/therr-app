@@ -1744,14 +1744,32 @@
         "helpful": "Útil",
         "notHelpful": "No útil"
       },
+      "statusNotice": {
+        "closed": {
+          "title": "Cerrado permanentemente",
+          "body": "Los visitantes informan que este lugar cerró."
+        },
+        "outdated": {
+          "title": "Es posible que esta información esté desactualizada",
+          "body": "Los visitantes informan que este lugar se mudó, cambió de nombre o fue reemplazado."
+        },
+        "reportWrong": "¿Es un error? Avísanos"
+      },
       "suggestEdit": {
         "trigger": "Sugerir una edición",
         "title": "Sugerir una edición",
-        "description": "¿Viste información incorrecta? Sugiere una corrección. La aplicaremos cuando varias personas estén de acuerdo.",
+        "description": "¿Viste información incorrecta o un lugar que ya cerró? Avísanos. Actualizaremos la página cuando varias personas estén de acuerdo.",
         "fieldLabel": "¿Qué necesita actualización?",
         "valueLabel": "Valor correcto",
         "phoneOption": "Teléfono",
         "websiteOption": "Sitio web",
+        "statusOption": "Cerrado o desactualizado",
+        "statusLabel": "¿Qué debemos saber sobre este lugar?",
+        "statusOptions": {
+          "open": "Está abierto y la información es correcta",
+          "closed": "Cerró permanentemente",
+          "outdated": "La información está desactualizada (se mudó, cambió de nombre o fue reemplazado)"
+        },
         "phonePlaceholder": "+34 600 000 000",
         "websitePlaceholder": "https://ejemplo.com",
         "normalizedPreview": "Se guardará como",
@@ -1769,6 +1787,7 @@
           "EMPTY_URL": "Por favor, introduce un sitio web.",
           "INVALID_URL": "Eso no parece una URL válida.",
           "INVALID_FIELD_NAME": "Ese campo no se puede editar.",
+          "INVALID_STATUS": "Por favor, elige una de las opciones.",
           "UNSUPPORTED_FIELD": "Ese campo no se puede editar.",
           "SPACE_NOT_FOUND": "Este lugar ya no está disponible."
         }

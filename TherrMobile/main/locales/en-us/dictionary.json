@@ -1744,14 +1744,32 @@
         "helpful": "Helpful",
         "notHelpful": "Not helpful"
       },
+      "statusNotice": {
+        "closed": {
+          "title": "Permanently closed",
+          "body": "Visitors report that this place has shut down."
+        },
+        "outdated": {
+          "title": "This listing may be out of date",
+          "body": "Visitors report that this place has moved, changed its name or been replaced."
+        },
+        "reportWrong": "Is this wrong? Let us know"
+      },
       "suggestEdit": {
         "trigger": "Suggest an edit",
         "title": "Suggest an edit",
-        "description": "Spotted incorrect info? Suggest a fix. We'll apply it once a few visitors agree.",
+        "description": "Spotted incorrect info, or a place that has closed? Let us know. We'll update the page once a few visitors agree.",
         "fieldLabel": "What needs updating?",
         "valueLabel": "Correct value",
         "phoneOption": "Phone",
         "websiteOption": "Website",
+        "statusOption": "Closed or out of date",
+        "statusLabel": "What should we know about this place?",
+        "statusOptions": {
+          "open": "It's open and this listing is correct",
+          "closed": "It has permanently closed",
+          "outdated": "This listing is out of date (moved, renamed or replaced)"
+        },
         "phonePlaceholder": "(415) 555-1234",
         "websitePlaceholder": "https://example.com",
         "normalizedPreview": "Will be saved as",
@@ -1769,6 +1787,7 @@
           "EMPTY_URL": "Please enter a website.",
           "INVALID_URL": "That doesn't look like a valid website URL.",
           "INVALID_FIELD_NAME": "That field can't be edited.",
+          "INVALID_STATUS": "Please choose one of the options.",
           "UNSUPPORTED_FIELD": "That field can't be edited.",
           "SPACE_NOT_FOUND": "This space is no longer available."
         }

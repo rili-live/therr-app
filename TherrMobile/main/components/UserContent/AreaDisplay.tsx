@@ -16,7 +16,7 @@ import { Button } from '../BaseButton';
 import { Image } from '../BaseImage';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { showToast } from '../../utilities/toasts';
-import { Categories, IncentiveRewardKeys } from 'therr-js-utilities/constants';
+import { Categories, IncentiveRewardKeys, SpaceBusinessStatuses } from 'therr-js-utilities/constants';
 import { IUserState } from 'therr-react/types';
 import { MapsService } from 'therr-react/services';
 import getConfig from '../../utilities/getConfig';
@@ -31,9 +31,11 @@ import formatDate from '../../utilities/formatDate';
 import MissingImagePlaceholder from './MissingImagePlaceholder';
 import AreaScrollerCard from './AreaScrollerCard';
 import HorizontalCardScroller, { getScrollerCardWidth } from './HorizontalCardScroller';
+import SpaceStatusNotice from './SpaceStatusNotice';
 import SuperUserStatusIcon from '../SuperUserStatusIcon';
 import SpaceRating from '../../components/Input/SpaceRating';
 import { buildSpaceUrl } from '../../utilities/shareUrls';
+import { CorrectionFieldName } from '../../utilities/correctionValue';
 import RichText from '../RichText';
 import handleMentionPress from '../../utilities/handleMentionPress';
 import { SheetManager } from 'react-native-actions-sheet';
@@ -88,7 +90,7 @@ interface IAreaDisplayProps {
      * provided (spaces only), the contact section renders even for a space
      * with no contact details yet — that's exactly where a correction helps most.
      */
-    onSuggestEditPress?: (fieldName?: 'phoneNumber' | 'websiteUrl') => void;
+    onSuggestEditPress?: (fieldName?: CorrectionFieldName) => void;
     myReaction?: any;
     updateAreaReaction: Function;
     user: IUserState;
@@ -515,6 +517,15 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
                         TouchableComponent={TouchableWithoutFeedbackComponent}
                     />
                 </View>
+                {
+                    isSpace && isExpanded
+                    && <SpaceStatusNotice
+                        businessStatus={area.businessStatus}
+                        onReportWrong={onSuggestEditPress ? () => onSuggestEditPress('businessStatus') : undefined}
+                        colors={theme.colors}
+                        translate={translate}
+                    />
+                }
                 {
                     isExpanded && actionLinks.length > 0
                     && <FlatList
@@ -945,6 +956,7 @@ export default class AreaDisplay extends React.Component<IAreaDisplayProps, IAre
                 }
                 {
                     isSpace && isExpanded && area.openingHours?.schema?.length > 0
+                    && area.businessStatus !== SpaceBusinessStatuses.CLOSED
                     && <View style={[spacingStyles.padHorizMd, spacingStyles.padVertMd]}>
                         <Text style={theme.styles.sectionTitleCenter}>
                             {translate('pages.viewSpace.h2.hours')}

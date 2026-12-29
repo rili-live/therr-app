@@ -24,7 +24,7 @@ jest.mock('../../main/utilities/anonSessionId', () => ({
     default: jest.fn(() => Promise.resolve('anon-session-uuid')),
 }));
 
-import { Provider as PaperProvider } from 'react-native-paper';
+import { Chip, Provider as PaperProvider, RadioButton } from 'react-native-paper';
 import SuggestEditModal from '../../main/components/Modals/SuggestEditModal';
 import ModalButton from '../../main/components/Modals/ModalButton';
 import { buildStyles as buildFormStyles } from '../../main/styles/forms';
@@ -82,6 +82,12 @@ const setValue = async (component: renderer.ReactTestRenderer, value: string) =>
     const input = component.root.findAllByProps({ testID: 'suggest-edit-value-input' })[0];
     await act(async () => {
         input.props.onChangeText(value);
+    });
+};
+
+const chooseStatus = async (component: renderer.ReactTestRenderer, status: string) => {
+    await act(async () => {
+        component.root.findByType(RadioButton.Group).props.onValueChange(status);
     });
 };
 
@@ -229,5 +235,46 @@ describe('SuggestEditModal', () => {
             { fieldName: 'websiteUrl', value: 'https://example.com/menu' },
             { 'x-anon-session-id': 'anon-session-uuid' },
         );
+    });
+
+    it('reports a space as closed without asking for a typed value', async () => {
+        const component = await renderModal({ initialField: 'businessStatus' });
+
+        expect(component.root.findAllByProps({ testID: 'suggest-edit-value-input' })).toHaveLength(0);
+        expect(getModalButton(component, copy.submit)?.props.disabled).toBe(true);
+
+        await chooseStatus(component, 'closed');
+        // The raw status is not something to preview as "Will be saved as: closed"
+        expect(renderedText(component).join(' ')).not.toContain(copy.normalizedPreview);
+        await submit(component);
+
+        expect(mockSubmitSpaceCorrection).toHaveBeenCalledWith(
+            'space-1',
+            { fieldName: 'businessStatus', value: 'closed' },
+            { 'x-anon-session-id': 'anon-session-uuid' },
+        );
+    });
+
+    it('offers only the statuses that would change the space', async () => {
+        const unreported = renderedText(await renderModal({ initialField: 'businessStatus' }));
+        expect(unreported).toContain(copy.statusOptions.closed);
+        expect(unreported).toContain(copy.statusOptions.outdated);
+        expect(unreported).not.toContain(copy.statusOptions.open);
+
+        const closed = renderedText(await renderModal({ initialField: 'businessStatus', currentStatus: 'closed' }));
+        expect(closed).toContain(copy.statusOptions.open);
+        expect(closed).not.toContain(copy.statusOptions.closed);
+    });
+
+    it('does not carry a value over when the field changes', async () => {
+        const component = await renderModal();
+        await setValue(component, '(415) 555-1234');
+
+        await act(async () => {
+            component.root.findAllByType(Chip)
+                .find((chip) => chip.props.testID === 'suggest-edit-field-businessStatus')?.props.onPress();
+        });
+
+        expect(getModalButton(component, copy.submit)?.props.disabled).toBe(true);
     });
 });

@@ -846,6 +846,7 @@ export const ViewSpace = ({
                 onRequestClose={() => setIsSuggestEditModalVisible(false)}
                 spaceId={space.id}
                 initialField={suggestEditInitialField}
+                currentStatus={spaceInView?.businessStatus}
                 onApplied={handleCorrectionApplied}
                 translate={translate}
                 themeButtons={themeButtons}
