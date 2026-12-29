@@ -2926,7 +2926,7 @@
                 "nudgeError": "No se pudo enviar el recordatorio. Inténtalo de nuevo.",
                 "nudgeCooldownUntil": "Ya les enviaste un recordatorio. Podrás enviar otro el {date}.",
                 "nudgePartial": "Recordatorio enviado a {nudgedCount} de {totalCount} compañeros. No pudimos contactar al resto.",
-                "nudgeUndeliverable": "No tenemos forma de contactarlos: no han instalado {appName} y no hay correo ni teléfono en su cuenta. Comparte el enlace de invitación.",
+                "nudgeUndeliverable": "No pudimos contactarlos. Comparte el enlace de invitación o invita a alguien más.",
                 "nudgeErrorOffline": "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
                 "noResponseYet": "Sin respuesta aún. ¿Qué te gustaría hacer?",
                 "inviteSomeoneElse": "Invitar a alguien más",
@@ -3577,7 +3577,8 @@
             "dayStatus": {
                 "upheld": "{date}: cumplido con {checkinCount} registros",
                 "frozen": "{date}: cubierto por un congelamiento de racha",
-                "missed": "{date}: sin cumplir"
+                "missed": "{date}: sin cumplir",
+                "rest": "{date}: día de descanso"
             },
             "deltaUp": "+{count} frente a la semana pasada",
             "deltaDown": "-{count} frente a la semana pasada",
@@ -4804,7 +4805,7 @@
             },
             "dailyStreak_1_2": {
                 "title": "Semana perfecta",
-                "description": "Registra tus hábitos todos los días de una semana calendario, sin usar congelaciones"
+                "description": "Termina una semana calendario sin días fallados ni congelados"
             },
             "dailyStreak_1_2_1": {
                 "title": "Cinco semanas perfectas",

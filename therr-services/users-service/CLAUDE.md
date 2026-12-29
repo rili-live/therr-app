@@ -109,7 +109,8 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
   habit — no miss, no freeze, not required for the daily streak. Kept as history, not a column on `user_habits`,
   because the daily streak re-walks finalized days. Rules: `utilities/habitPause.ts`
 - `daily_bonuses` - Ledger of the XP paid once per local day: the random bonus and the fixed daily-streak XP
-  (`streak-day`) at the first check-in, and the buddy quest. UNIQUE
+  (`streak-day`) at the first check-in, and the buddy quest. `perfect-week` rows pay no XP: they claim a week
+  so it counts once towards "Five Perfect Weeks". UNIQUE
   (userId, source, sourceKey) is the only thing stopping a retry or second device paying twice; see
   `utilities/dailyBonus.ts` for the odds
 - `checkin_xp_awards` - Ledger of the leaderboard XP a completed check-in pays (base, open-pact, weekly-quota,
