@@ -115,12 +115,17 @@ export const autoContinuePact = async (pact: any, activeMembers: any[]): Promise
     try {
         // From the start of the cycle, not from this run a few hours later: they were in it all along.
         const joinedAt = new Date(pact.endDate);
+        // Set for people invited by a host who has handed the pact over since: they still count for that host.
+        const invitedBy = (userId: string) => {
+            const { invitedByUserId } = activeMembers.find((member) => member.userId === userId) || {};
+            return invitedByUserId ? { invitedByUserId } : {};
+        };
         await Store.pactMembers.createBulk([
             {
-                pactId: created.id, userId: creatorUserId, role: 'creator', status: 'active', joinedAt,
+                pactId: created.id, userId: creatorUserId, role: 'creator', status: 'active', joinedAt, ...invitedBy(creatorUserId),
             },
             ...partnerIds.map((userId) => ({
-                pactId: created.id, userId, role: 'partner' as const, status: 'active', joinedAt,
+                pactId: created.id, userId, role: 'partner' as const, status: 'active', joinedAt, ...invitedBy(userId),
             })),
         ]);
 

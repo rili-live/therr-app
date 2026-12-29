@@ -281,9 +281,10 @@ interface ICreateMessageConfig {
     // free habit slot, so the approval waits as an invite (users-service pactJoinRequests.ts §
     // holdApprovalForCapacity). Not "you're in": the copy says what gets them in, per cap hit.
     // 'hostLeft': the pact passed to the recipient because its host left. 'partnerLeft': the same, with
-    // nobody else in it (users-service helpers/handoverNotifications.ts).
+    // nobody else in it. 'hostPassed': its host chose the recipient and stayed, and is the one named
+    // (users-service helpers/handoverNotifications.ts).
     pactJoinApprovedReason?: 'handoff' | 'handoffHost' | 'handoffFormerCreator' | 'handoffPartner' | 'buddyMatched'
-        | 'awaitingCapacity' | 'awaitingCapacityStartLimit' | 'hostLeft' | 'partnerLeft';
+        | 'awaitingCapacity' | 'awaitingCapacityStartLimit' | 'hostLeft' | 'hostPassed' | 'partnerLeft';
     // `challengeJoined` copy selector: the challenge passed to the recipient because its host left. Copy only.
     challengeJoinedReason?: 'handoffHost';
     // Pact chat: the first line of the message a `pactMessage` push announces, already trimmed
@@ -1499,12 +1500,13 @@ const createMessage = (
                 awaitingCapacity: 'bodyAwaitingCapacity',
                 awaitingCapacityStartLimit: 'bodyAwaitingCapacityStartLimit',
                 hostLeft: 'bodyHostLeft',
+                hostPassed: 'bodyHostPassed',
                 partnerLeft: 'bodyPartnerLeft',
             }[reason] || 'body';
             let titleKey = 'title';
             if (reason === 'handoffFormerCreator' || reason === 'handoffPartner') {
                 titleKey = 'titleNewHost';
-            } else if (reason === 'hostLeft') {
+            } else if (reason === 'hostLeft' || reason === 'hostPassed') {
                 titleKey = 'titleHostLeft';
             } else if (reason === 'partnerLeft') {
                 titleKey = 'titlePartnerLeft';

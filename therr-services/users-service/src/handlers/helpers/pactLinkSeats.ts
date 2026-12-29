@@ -64,7 +64,11 @@ export const claimLinkSeat = async (token: string, userId: string): Promise<{ ou
     try {
         const [invited] = await Store.pactMembers.invitePartnersBulk(pactId, [userId]);
         if (invited) {
-            await Store.pactMembers.update(invited.id, { invitedVia: 'link' });
+            await Store.pactMembers.update(invited.id, {
+                invitedVia: 'link',
+                // Set when the host who shared it has handed the pact over since: they invited this person.
+                ...(seat.invitedByUserId && { invitedByUserId: seat.invitedByUserId }),
+            });
         }
     } catch (err) {
         await Store.pactLinkSeats.release(seat.id, userId).catch(() => undefined);
