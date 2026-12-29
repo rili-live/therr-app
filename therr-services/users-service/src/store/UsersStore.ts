@@ -1038,6 +1038,12 @@ export default class UsersStore {
             .where(normalizedConditions)
             .returning('*');
 
+        // Deactivating signs the person out of every device and both apps (#3880), in the same statement, so
+        // coming back is always a sign-in, which is what reactivates the account. See `revokeAllSessions`.
+        if (params.settingsIsAccountSoftDeleted === true) {
+            queryString = queryString.increment('tokenVersion', 1);
+        }
+
         // TODO: Ensure this is absolutely secure
         // Maybe create a separate method specifically for updating coins
         if (params.settingsTherrCoinTotal != null && params.settingsTherrCoinTotal > 0) {
