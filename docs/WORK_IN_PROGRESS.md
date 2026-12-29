@@ -117,7 +117,7 @@ append new items here rather than only printing them once.
 
 ## Handing a pact to another member, and warning a quiet host (added 2026-12-28, #3871, #3872)
 
-- [ ] (2026-12-28) After users-service, api-gateway and push-notifications-service deploy: check that the migrations `20261228000001_habits.pacts.hostWarnedAt` and `20261228000002_habits.pact_members.invitedByUserId` ran. Until the second does, handing over a pact fails (nobody has the button yet). Until the first does, the daily digest logs "failed to read the open pacts that may soon pass on" and sends no warnings; the join-request emails still go out.
+- [ ] (2026-12-28) After users-service, api-gateway and push-notifications-service deploy: check that the migrations `20261228000001_habits.pacts.hostWarnedAt` and `20261228000002_habits.pact_members.invitedByUserId` ran. Until the second does, handing over a pact fails (nobody has the button yet). The digest's pact invite reminders, inviter prompts and invite e-mails also fail and are logged, and go out on the next run after it (#3918). Until the first does, the daily digest logs "failed to read the open pacts that may soon pass on" and sends no warnings; the join-request emails still go out.
 - [ ] (2026-12-28) Same deploy (#3906): a pact that passes on before `20261228000002` has run doesn't keep its former host's invites, so run the migrations promptly. The same goes for pacts that passed on before this deploy: who hosted them was never stored, so nothing can put those right.
 - [ ] (2026-12-28) A week after the deploy: in the digest's `joinRequestEmails` counters, `warningErrors` is 0. `pactsWarned` can stay 0 for a while, because it needs an open pact with someone waiting on a host quiet for 5 days.
 - [ ] (2026-12-28) With the Friends with Habits release that has "Hand over pact", on a device with three throwaway accounts: A starts a pact, B and C join. A hands it to B. The dialog says when each was last active. A stays in the pact, now as a member. B gets a push naming A, and C one naming B. Tapping either opens the pact, and B can now remove C.
@@ -321,25 +321,13 @@ append new items here rather than only printing them once.
 - [ ] After the niche/HABITS-general mobile change ships: the creator sees the "We let {name} know" info toast instead of "{name} joined your pact", and `habits_paywall_view` arrives with `source=open-pact-approved`.
 - [ ] After users-service deploys with the #3555 fix: invite a free account at its habit limit directly to an open pact it has also asked to join, then approve its request. Check no hold is created (`SELECT status FROM habits.pact_join_requests WHERE id = '<request>'` is `approved`, not `awaiting_capacity`) and that the requester's Accept still uses the invite's guest seat.
 
-## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)
+## Cloud SQL PostgreSQL 14 → 17 upgrade (#3522)
 
-Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522;
-commands to run in [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md).
+Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md) §4.
 
-- [ ] **Preflight (read-only, `/prod-db`, each of users/maps/messages/reactions):** list extensions behind their
-  default version and `pg_replication_slots`. Update the extensions on 14 and drop unused slots before upgrading.
-- [ ] **Rehearse on a clone (2026-12-30):** `gcloud sql instances clone therr-db-main-prod-14 therr-db-pg17-rehearsal`,
-  patch it to `POSTGRES_17`, time it, update extensions, `ANALYZE`, insert and update a space (exercises
-  `main.no_area_overlaps`), then delete the clone.
-- [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, clear of all three scheduler jobs):** on-demand backup,
-  `gcloud sql instances patch therr-db-main-prod-14 --database-version=POSTGRES_17 --project therr-app`, then
-  `ALTER EXTENSION … UPDATE` + `SELECT postgis_extensions_upgrade();` and `ANALYZE` on every database. Statistics do
-  not survive the upgrade, so skipping `ANALYZE` means bad query plans.
-- [ ] **Then, not before:** merge the `therr-infra-terraform` change (`POSTGRES_17`, `edition = "ENTERPRISE"`) once
-  `terraform plan` shows no diff. Merging that repo applies it.
-- [ ] **Find why Postgres restarted on 2026-12-18 ~05:30 UTC (#3392):** maintenance or out of memory
-  (runbook §2.1). Decide a `maintenance_window` and the `db-f1-micro` → `db-g1-small` tier from it, as separate
-  Terraform changes after the upgrade.
+- [ ] **In the app:** edit a space, and open a chat and send a message. Neither was tested on 17 through the app.
+- [ ] **Add a `maintenance_window`** in `therr-infra-terraform` (runbook §5). Google picked the time of the 2026-12-18 restart (#3392).
+- [ ] **After 2027-02-01:** check the first Cloud SQL invoice has no extended-support line, then close #3522.
 
 ## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
 

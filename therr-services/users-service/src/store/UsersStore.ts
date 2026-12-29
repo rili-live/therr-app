@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels, CurrencyTransactionMessages, UserConnectionTypes } from 'therr-js-utilities/constants';
+import { withTransaction } from 'therr-js-utilities/db';
 import normalizePhoneNumber from 'therr-js-utilities/normalize-phone-number';
 import formatSQLJoinAsJSON from 'therr-js-utilities/format-sql-join-as-json';
 import normalizeEmail from 'normalize-email';
@@ -1333,46 +1334,37 @@ export default class UsersStore {
     }
 
     transferTherrCoin(fromUserId: string, toUserId: string, amount: number) {
-        return this.db.write.connect()
-            .then((client) => client.query('BEGIN')
-                .then(() => {
-                    // 1. Attempt to reduce the fromUserId's coin total
-                    const decrementQueryString = knexBuilder
-                        .from(USERS_TABLE_NAME)
-                        .returning(['id', 'settingsTherrCoinTotal'])
-                        .where({ id: fromUserId })
-                        .decrement('settingsTherrCoinTotal', amount)
-                        .toString();
+        let isDecremented = false;
 
-                    return client.query(decrementQueryString).then((response) => response.rows[0]);
-                })
-                .then((decrementedUser) => {
-                    if (decrementedUser?.settingsTherrCoinTotal < 0) {
-                        return client.query('ROLLBACK').then(() => ({ transactionStatus: CurrencyTransactionMessages.INSUFFICIENT_FUNDS, user: {} }));
-                    }
+        return withTransaction(this.db.write, async (client, rollback) => {
+            // 1. Attempt to reduce the fromUserId's coin total
+            const decrementQueryString = knexBuilder
+                .from(USERS_TABLE_NAME)
+                .returning(['id', 'settingsTherrCoinTotal'])
+                .where({ id: fromUserId })
+                .decrement('settingsTherrCoinTotal', amount)
+                .toString();
+            const { rows: [decrementedUser] } = await client.query(decrementQueryString);
 
-                    // 2. Attempt to increment the toUserId's coin total
-                    const incrementQueryString = knexBuilder
-                        .from(USERS_TABLE_NAME)
-                        .returning(['id', 'settingsTherrCoinTotal'])
-                        .where({ id: toUserId })
-                        .increment('settingsTherrCoinTotal', amount)
-                        .toString();
+            if (decrementedUser?.settingsTherrCoinTotal < 0) {
+                return rollback({ transactionStatus: CurrencyTransactionMessages.INSUFFICIENT_FUNDS, user: {} });
+            }
+            isDecremented = true;
 
-                    return client.query(incrementQueryString)
-                        .then((incrResponse) => client.query('COMMIT').then(() => ({
-                            transactionStatus: 'success',
-                            user: incrResponse.rows?.[0],
-                        })))
-                        .catch((err) => ({ transactionStatus: 'increment-failed', error: err?.message }));
-                })
-                .catch((err) => {
-                    console.log(err);
-                    return client.query('ROLLBACK').then(() => ({ transactionStatus: 'unknown', error: err?.message }));
-                }) // rollback if either fail
-                .finally(() => {
-                    client.release();
-                }));
+            // 2. Attempt to increment the toUserId's coin total
+            const incrementQueryString = knexBuilder
+                .from(USERS_TABLE_NAME)
+                .returning(['id', 'settingsTherrCoinTotal'])
+                .where({ id: toUserId })
+                .increment('settingsTherrCoinTotal', amount)
+                .toString();
+            const { rows } = await client.query(incrementQueryString);
+
+            return { transactionStatus: 'success', user: rows?.[0] };
+        }).catch((err) => {
+            console.log(err);
+            return { transactionStatus: isDecremented ? 'increment-failed' : 'unknown', error: err?.message };
+        });
     }
 
     sumTotalCoins() {
@@ -1460,31 +1452,29 @@ export default class UsersStore {
         });
     }
 
-    private async handOverAndDelete(userId: string) {
-        const client = await this.db.write.connect();
-        // Resolves with the rows of the last statement.
-        const run = async (statements: string[]) => {
-            let rows: any[] = [];
-            // eslint-disable-next-line no-restricted-syntax
-            for (const statement of statements) {
-                // eslint-disable-next-line no-await-in-loop
-                ({ rows } = await client.query(statement, [userId]));
-            }
-            return rows;
-        };
-        // New pods run before the migrations that add the columns these write.
-        const runIfMigrated = async (statements: string[]) => {
-            await client.query('SAVEPOINT before_new_columns');
-            await run(statements).catch((err) => {
-                if (err?.code !== PG_UNDEFINED_COLUMN) {
-                    throw err;
+    private handOverAndDelete(userId: string) {
+        return withTransaction(this.db.write, async (client) => {
+            // Resolves with the rows of the last statement.
+            const run = async (statements: string[]) => {
+                let rows: any[] = [];
+                // eslint-disable-next-line no-restricted-syntax
+                for (const statement of statements) {
+                    // eslint-disable-next-line no-await-in-loop
+                    ({ rows } = await client.query(statement, [userId]));
                 }
-                return client.query('ROLLBACK TO SAVEPOINT before_new_columns');
-            });
-        };
+                return rows;
+            };
+            // New pods run before the migrations that add the columns these write.
+            const runIfMigrated = async (statements: string[]) => {
+                await client.query('SAVEPOINT before_new_columns');
+                await run(statements).catch((err) => {
+                    if (err?.code !== PG_UNDEFINED_COLUMN) {
+                        throw err;
+                    }
+                    return client.query('ROLLBACK TO SAVEPOINT before_new_columns');
+                });
+            };
 
-        try {
-            await client.query('BEGIN');
             await run(LOCK_OWNED_HABITS_SQL);
             await runIfMigrated(CREDIT_INVITES_BEFORE_DELETE_SQL);
             await runIfMigrated(MARK_HANDED_OVER_SQL);
@@ -1492,13 +1482,7 @@ export default class UsersStore {
             const handedOverChallenges: IHandedOverChallenge[] = await run([HAND_OVER_CHALLENGES_SQL]);
             await run([HAND_OVER_GOALS_SQL]);
             const response = await client.query(getDeleteUsersQuery({ id: userId }));
-            await client.query('COMMIT');
             return { deletedUser: response.rows[0], handedOverPacts, handedOverChallenges };
-        } catch (err) {
-            await client.query('ROLLBACK').catch(() => undefined);
-            throw err;
-        } finally {
-            client.release();
-        }
+        });
     }
 }

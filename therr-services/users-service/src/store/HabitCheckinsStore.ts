@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import {
     HABIT_CHECKINS_TABLE_NAME,
@@ -917,11 +918,8 @@ export default class HabitCheckinsStore {
      * A pause the check-in ended is opened again, and a day it won for a pact is taken back
      * (`takeBackPactDays`).
      */
-    async undo(id: string, userId: string) {
-        const client = await this.db.write.connect();
-        let releaseError: Error | undefined;
-        try {
-            await client.query('BEGIN');
+    undo(id: string, userId: string) {
+        return withTransaction(this.db.write, async (client, rollback) => {
             // First, as `DailyStreakDaysStore.settle` does: a settlement can move the cost of a freeze to
             // this check-in, and one that lands between the reads and the delete below would be lost.
             await client.query(knexBuilder
@@ -937,8 +935,7 @@ export default class HabitCheckinsStore {
                 .forUpdate()
                 .toString());
             if (!locked.rows.length) {
-                await client.query('ROLLBACK');
-                return undefined;
+                return rollback(undefined);
             }
 
             // Before the delete: the foreign key clears `checkinId` on these rows with it.
@@ -1014,17 +1011,8 @@ export default class HabitCheckinsStore {
             if (checkin.status === 'completed' || ended.rows.length) {
                 await this.takeBackPactDays(client, userId, checkin.habitGoalId, locked.rows[0].scheduledDate);
             }
-            await client.query('COMMIT');
             return checkin;
-        } catch (err: any) {
-            await client.query('ROLLBACK').catch((rollbackErr: Error) => {
-                // The connection is unusable; hand it to `release` so the pool drops it.
-                releaseError = rollbackErr;
-            });
-            throw err;
-        } finally {
-            client.release(releaseError);
-        }
+        });
     }
 
     /**

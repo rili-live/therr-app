@@ -357,10 +357,12 @@ const runSeatReminders = async (
                     continue;
                 }
 
-                // eslint-disable-next-line no-await-in-loop
-                const fromName = await names.getUserDisplayName(seat.creatorUserId);
                 const daysLeft = Math.max(1, Math.ceil((new Date(seat.claimTokenExpiresAt).getTime() - now.getTime()) / MS_PER_DAY));
                 const locale = seat.settingsLocale || 'en-us';
+                const fromName = seat.inviterUserId
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await names.getUserDisplayName(seat.inviterUserId)
+                    : translate(locale, 'notifications.unknownSender');
                 // eslint-disable-next-line no-await-in-loop
                 await sendPactSeatReminderEmail({
                     subject: translate(locale, 'emails.pactSeatReminder.subject', { fromName }),

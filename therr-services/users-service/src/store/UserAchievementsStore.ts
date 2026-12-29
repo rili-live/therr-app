@@ -2,7 +2,7 @@ import KnexBuilder, { Knex } from 'knex';
 // eslint-disable-next-line import/extensions, import/no-unresolved
 import { IAchievement } from 'therr-js-utilities/config';
 // eslint-disable-next-line import/extensions, import/no-unresolved
-import { withBrandOnInsert } from 'therr-js-utilities/db';
+import { IPooledClient, withBrandOnInsert, withTransaction } from 'therr-js-utilities/db';
 import BrandScopedStore, { BrandValue } from './BrandScopedStore';
 import { IConnection } from './connection';
 
@@ -46,7 +46,7 @@ export interface IApplyProgressResponse extends ICreateOrUpdateResponse {
 }
 
 /** Runs a query: a pool, or the one client that holds a transaction. */
-type IQueryRunner = Pick<IConnection['write'], 'query'>;
+type IQueryRunner = Pick<IPooledClient, 'query'>;
 
 const getAchIdNumber = (id: string) => {
     const arr = id.split('_');
@@ -151,7 +151,7 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
      * `progress` is a number to add, or `{ reachedLevel }` for rungs that ask for a level held at one
      * moment. What a level still lacks depends on the latest row, so it is worked out under the lock (#3920).
      */
-    async updateAndCreateConsecutive(
+    updateAndCreateConsecutive(
         brand: BrandValue,
         commonProps: {
             userId: string;
@@ -162,17 +162,8 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
         tierAchievements: (IAchievement & { id: string })[],
     ): Promise<IApplyProgressResponse> {
         const { userId, achievementClass, achievementTier } = commonProps;
-        const client = await this.db.write.connect();
-        let releaseError: Error | undefined;
-        // The pool stops listening while a client is checked out, and an 'error' event nobody hears ends
-        // the process. The query in flight rejects as well, so the award still fails like any other.
-        const onConnectionError = (err: Error) => {
-            releaseError = err;
-        };
-        client.on('error', onConnectionError);
 
-        try {
-            await client.query('BEGIN');
+        return withTransaction(this.db.write, async (client) => {
             await client.query(
                 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
                 [['userAchievements', brand, userId, achievementClass, achievementTier].join(':')],
@@ -190,22 +181,12 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
             const result: ICreateOrUpdateResponse = isLevelAlreadyReached
                 ? { created: [], updated: [], action: 'incomplete' }
                 : await this.applyProgress(client, brand, commonProps, progressCount, tierAchievements, latestAch);
-            await client.query('COMMIT');
 
             return {
                 ...result,
                 priorInProgressCount: latestAch && !latestAch.completedAt ? latestAch.progressCount : 0,
             };
-        } catch (err) {
-            await client.query('ROLLBACK').catch((rollbackErr) => {
-                releaseError = rollbackErr;
-            });
-            throw err;
-        } finally {
-            // A connection that could not roll back is destroyed, not pooled with the lock still held.
-            client.removeListener('error', onConnectionError);
-            client.release(releaseError);
-        }
+        });
     }
 
     private async applyProgress(
