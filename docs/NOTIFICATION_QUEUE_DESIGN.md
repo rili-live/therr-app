@@ -407,8 +407,8 @@ is currently a cap on queued notifications, not on notifications.
 
 ### Where the frequency actually is
 
-- **Five types are delivery-half-only** — `morningMotivation`, `streakBroken`,
-  `newPersonalRecord`, `partnerCelebrated`, `pactCompleted`. Copy in three
+- **Four types are delivery-half-only** — `morningMotivation`, `streakBroken`,
+  `newPersonalRecord`, `pactCompleted`. Copy in three
   locales, channels, intent actions, tests, and no caller anywhere.
   `dailyHabitReminder` was the seventh and gained a producer with the digest's
   reminder pass; `eveningCheckIn` was the sixth and is now the evening

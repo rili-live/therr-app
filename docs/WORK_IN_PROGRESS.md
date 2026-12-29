@@ -1919,9 +1919,9 @@ backend change needed — it refuses to treat Play's own
   and because that query orders `startedAt ASC` the habits that fall off the end belong to
   the newest users — the cohort this pass exists to retain. Raise the limit or page the
   query when it flips; the run also logs a warn-level span.
-- [ ] (2026-08-07, push-notifications-debug) **Five HABITS notification types still have no
-  sender.** `morningMotivation`, `streakBroken`, `newPersonalRecord`, `partnerCelebrated`
-  and `pactCompleted` have copy in all three locales, Android channel routing, per-brand
+- [ ] (2026-08-07, push-notifications-debug) **Four HABITS notification types still have no
+  sender.** `morningMotivation`, `streakBroken`, `newPersonalRecord` and `pactCompleted`
+  have copy in all three locales, Android channel routing, per-brand
   intent actions and test coverage — and nothing in this repo ever calls them. They are not
   scheduled on-device either (`sendTriggerNotification` is used only by Moments/Events).
   `dailyHabitReminder` was wired by the digest's reminder pass, and `eveningCheckIn` is now

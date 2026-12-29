@@ -69,7 +69,7 @@ These have copy in all three locales, channel routing, brand intent actions and
 tests — and **nothing in this repo ever sends them**:
 
 `dailyHabitReminder`, `morningMotivation`, `eveningCheckIn`, `streakBroken`,
-`newPersonalRecord`, `partnerCelebrated`, `pactCompleted`
+`newPersonalRecord`, `pactCompleted`
 
 They are not scheduled locally on-device either (`sendTriggerNotification` is
 used only by Moments and Events). If you expected a daily habit reminder, that
