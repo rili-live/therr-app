@@ -231,7 +231,6 @@ describe('Daily streak — a perfect week counts once', () => {
             claimed.add(key);
             return { id: key } as any;
         });
-        sinon.stub(Store.userAchievements, 'get').resolves([]);
         applyProgress = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive')
             .resolves({ created: [], updated: [], action: 'incomplete' } as any);
     });
