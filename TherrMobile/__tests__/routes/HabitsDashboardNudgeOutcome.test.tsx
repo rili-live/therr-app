@@ -182,8 +182,17 @@ describe('habits dashboard nudge outcome toasts', () => {
 
         const call: any = (Toast.show as any).mock.calls[0][0];
         expect(call.type).toBe('error');
-        expect(call.text1).toMatch(/no way to reach/i);
+        expect(call.text1).toMatch(/couldn't reach them/i);
         expect(call.text1).not.toMatch(/try again/i);
+        // Also true for someone who deactivated their account, so it gives no reason (#3885).
+        expect(call.text1).not.toMatch(/installed|email|phone|deactivated/i);
+
+        const updaters = (instance.setState as any).mock.calls
+            .map(([update]: any[]) => update)
+            .filter((update: any) => typeof update === 'function');
+        expect(updaters).toHaveLength(1);
+        expect(updaters[0]({ unreachablePartnerIds: ['p0', 'p1'] })).toEqual({ unreachablePartnerIds: ['p0', 'p1'] });
+        expect(updaters[0]({ unreachablePartnerIds: [] })).toEqual({ unreachablePartnerIds: ['p1'] });
     });
 
     it('names the date the cooldown lifts when the server reports one', async () => {

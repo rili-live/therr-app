@@ -91,6 +91,18 @@ describe('SentInviteCard (compact row)', () => {
         expect(onInviteSomeoneElse).toHaveBeenCalledTimes(1);
     });
 
+    // #3885: an undeliverable nudge never sets `nudgedAt`, so the card kept offering one that always failed.
+    it('offers invite someone else instead of a nudge that cannot be delivered', () => {
+        const onInviteSomeoneElse = jest.fn();
+        const component = render({ unreachableUserIds: ['sam'], onNudge: jest.fn(), onInviteSomeoneElse });
+        expect(pressables(component, 'pages.pacts.outgoing.sendNudge')).toHaveLength(0);
+        const [button] = pressables(component, 'pages.pacts.outgoing.inviteSomeoneElse');
+        act(() => {
+            button.props.onPress();
+        });
+        expect(onInviteSomeoneElse).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps share and the tap through to the pact', () => {
         const onPress = jest.fn();
         const component = render({ onPress });

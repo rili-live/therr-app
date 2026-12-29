@@ -235,6 +235,8 @@ interface IHabitsDashboardState {
     nudgingPactId: string | null;
     /** The last delivered nudge, so its card plays the poke (#3423). */
     nudgePoke?: { pactId: string; key: number };
+    /** Partners a nudge could not reach, so their card stops offering one (#3885). */
+    unreachablePartnerIds: string[];
     pactIdPendingDecline: string | null;
     // The awaiting-partner habit whose "continue solo" / "archive" request is in
     // flight, keyed by goal id so its card can show a spinner while both buttons
@@ -402,6 +404,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             respondingPactId: null,
             renewingPactId: null,
             nudgingPactId: null,
+            unreachablePartnerIds: [],
             pactIdPendingDecline: null,
             awaitingActionGoalId: null,
             habitPendingArchive: null,
@@ -1647,6 +1650,15 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     this.setState({ nudgePoke: { pactId: pact.id, key: Date.now() } });
                 }
 
+                const undeliverableIds = results
+                    .filter((result) => result.reason === 'undeliverable')
+                    .map((result) => result.partnerId);
+                if (undeliverableIds.length) {
+                    this.setState((prev) => ({
+                        unreachablePartnerIds: [...new Set([...prev.unreachablePartnerIds, ...undeliverableIds])],
+                    }));
+                }
+
                 showToast[toast.type]({
                     text1: this.translate(toast.key, toast.params),
                     // Partial and undeliverable outcomes need a sentence of explanation; a
@@ -2660,6 +2672,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     userName={user.details?.userName || ''}
                     groupPosition={groupPosition}
                     isNudging={nudgingPactId === item.id}
+                    unreachableUserIds={this.state.unreachablePartnerIds}
                     onNudge={this.handleNudge}
                     nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
                     onInviteSomeoneElse={this.handleInviteSomeoneElse}
@@ -2971,6 +2984,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const extraData = [
             respondingPactId, renewingPactId, nudgingPactId,
             this.state.nudgePoke?.key,
+            this.state.unreachablePartnerIds.join(','),
             // The awaiting-partner card's spinner keys off this; without it here the
             // continue-solo/archive buttons would neither spin nor disable while their
             // request runs — the same second-tap hole the pact flags close.

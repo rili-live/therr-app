@@ -2938,7 +2938,7 @@
                 "nudgeError": "Impossible d'envoyer le rappel. Veuillez réessayer.",
                 "nudgeCooldownUntil": "Vous leur avez déjà envoyé un rappel. Vous pourrez en envoyer un autre le {date}.",
                 "nudgePartial": "Rappel envoyé à {nudgedCount} partenaire(s) sur {totalCount}. Nous n'avons pas pu joindre les autres.",
-                "nudgeUndeliverable": "Nous n'avons aucun moyen de les joindre : {appName} n'est pas installé et aucun courriel ni téléphone n'est associé à leur compte. Partagez plutôt le lien d'invitation.",
+                "nudgeUndeliverable": "Nous n'avons pas pu les joindre. Partagez le lien d'invitation ou invitez quelqu'un d'autre.",
                 "nudgeErrorOffline": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
                 "noResponseYet": "Pas encore de réponse. Que souhaitez-vous faire ?",
                 "inviteSomeoneElse": "Inviter quelqu'un d'autre",
@@ -3589,7 +3589,8 @@
             "dayStatus": {
                 "upheld": "{date} : tenu avec {checkinCount} suivis",
                 "frozen": "{date} : couvert par un gel de série",
-                "missed": "{date} : manqué"
+                "missed": "{date} : manqué",
+                "rest": "{date} : jour de repos"
             },
             "deltaUp": "+{count} par rapport à la semaine dernière",
             "deltaDown": "-{count} par rapport à la semaine dernière",
@@ -4816,7 +4817,7 @@
             },
             "dailyStreak_1_2": {
                 "title": "Semaine parfaite",
-                "description": "Faites un check-in chaque jour d'une semaine civile, sans utiliser de gel"
+                "description": "Terminez une semaine civile sans jour manqué ni gelé"
             },
             "dailyStreak_1_2_1": {
                 "title": "Cinq semaines parfaites",

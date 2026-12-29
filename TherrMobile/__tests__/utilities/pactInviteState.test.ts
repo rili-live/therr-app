@@ -285,3 +285,43 @@ describe('isPactWithoutInvitee', () => {
         expect(isPactWithoutInvitee(undefined)).toBe(false);
     });
 });
+
+// #3885: the server never sets `nudgedAt` for a partner it could not reach.
+describe('getSentInviteState with unreachable partners', () => {
+    const HOUR = 60 * 60 * 1000;
+    const NOW = Date.UTC(2026, 6, 30, 12, 0, 0);
+    const buildSentPact = (partners: any[]): IPact => buildPact({
+        creatorUserId: ME,
+        members: [buildMember(ME, 'creator', 'active'), ...partners],
+    } as Partial<IPact>);
+    const a = buildMember('a', 'partner', 'pending');
+    const c = buildMember('c', 'partner', 'pending');
+    const nudged = (hoursAgo: number) => ({ ...c, nudgedAt: new Date(NOW - (hoursAgo * HOUR)).toISOString() });
+
+    it('offers someone else once the only invitee is unreachable', () => {
+        const state = getSentInviteState(buildSentPact([a]), ME, NOW, ['a']);
+
+        expect(state.canNudge).toBe(false);
+        expect(state.showRecoveryPath).toBe(true);
+        expect(state.partnerMember?.userId).toBe('a');
+    });
+
+    it('brings the nudge back for someone added to the pact', () => {
+        const state = getSentInviteState(buildSentPact([a, c]), ME, NOW, ['a']);
+
+        expect(state.canNudge).toBe(true);
+        expect(state.showRecoveryPath).toBe(false);
+        expect(state.partnerMember?.userId).toBe('c');
+    });
+
+    it('follows the nudged partner, not the unreachable one listed first', () => {
+        const recent = getSentInviteState(buildSentPact([a, nudged(2)]), ME, NOW, ['a']);
+        expect(recent.canNudge).toBe(false);
+        expect(recent.nudgeSentRecently).toBe(true);
+        expect(recent.showRecoveryPath).toBe(false);
+
+        const dayOld = getSentInviteState(buildSentPact([a, nudged(25)]), ME, NOW, ['a']);
+        expect(dayOld.canNudge).toBe(false);
+        expect(dayOld.showRecoveryPath).toBe(true);
+    });
+});

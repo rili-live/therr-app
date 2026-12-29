@@ -2938,7 +2938,7 @@
                 "nudgeError": "Could not send the nudge. Please try again.",
                 "nudgeCooldownUntil": "You already nudged them. You can nudge again on {date}.",
                 "nudgePartial": "Nudged {nudgedCount} of {totalCount} partners. We could not reach the rest.",
-                "nudgeUndeliverable": "We have no way to reach them — they have not installed {appName}, and there is no email or phone on their account. Share the invite link instead.",
+                "nudgeUndeliverable": "We couldn't reach them. Share the invite link, or invite someone else.",
                 "nudgeErrorOffline": "We could not reach the server. Check your connection and try again.",
                 "noResponseYet": "No response yet. What would you like to do?",
                 "inviteSomeoneElse": "Invite Someone Else",
@@ -3589,7 +3589,8 @@
             "dayStatus": {
                 "upheld": "{date}: upheld with {checkinCount} check-ins",
                 "frozen": "{date}: covered by a streak freeze",
-                "missed": "{date}: missed"
+                "missed": "{date}: missed",
+                "rest": "{date}: rest day"
             },
             "deltaUp": "+{count} vs last week",
             "deltaDown": "-{count} vs last week",
@@ -4816,7 +4817,7 @@
             },
             "dailyStreak_1_2": {
                 "title": "Perfect Week",
-                "description": "Check in every day of a calendar week, with no freezes"
+                "description": "Finish a calendar week with no missed or frozen days"
             },
             "dailyStreak_1_2_1": {
                 "title": "Five Perfect Weeks",

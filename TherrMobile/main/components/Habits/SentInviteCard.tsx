@@ -25,6 +25,8 @@ interface ISentInviteCardProps {
     /** Defaults to `only`: a self-contained card. The Pacts view passes each row's place in "Waiting on friends". */
     groupPosition?: PactGroupRowPosition;
     isNudging?: boolean;
+    /** Partners a nudge came back undeliverable for (see `getSentInviteState`). */
+    unreachableUserIds?: string[];
     onNudge?: (pact: IPact) => void;
     /**
      * `Date.now()` of a delivered nudge on this pact: plays the poke. Ignored once it is a few
@@ -48,7 +50,7 @@ const getInitials = (label: string): string => {
 /**
  * One sent invite, as a compact row in the Pacts view's "Waiting on friends" group (#3460):
  * initials, habit name, "Sam · invited 2 days ago", and one action — Nudge, or Invite someone else
- * once a nudge has gone unanswered for a day — plus a share icon. Full-size cards made three sent
+ * once a nudge has gone unanswered for a day or can't be delivered — plus a share icon. Full-size cards made three sent
  * invites fill the screen and pushed "All pacts" below the fold. Tapping the row opens PactDetail.
  */
 const SentInviteCard: React.FC<ISentInviteCardProps> = ({
@@ -58,6 +60,7 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
     userName,
     groupPosition = 'only',
     isNudging,
+    unreachableUserIds,
     onNudge,
     nudgePokeKey,
     onInviteSomeoneElse,
@@ -72,7 +75,7 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
         canNudge,
         nudgeSentRecently,
         showRecoveryPath,
-    } = getSentInviteState(pact, currentUserId);
+    } = getSentInviteState(pact, currentUserId, Date.now(), unreachableUserIds);
     const partnerLabel = partnerMember?.firstName
         || partnerMember?.userName
         || translate('pages.pacts.partnerFallback');
@@ -149,7 +152,7 @@ const SentInviteCard: React.FC<ISentInviteCardProps> = ({
                     ]}
                 >
                     <FontAwesome5Icon name="user-plus" size={12} color={themeHabits.colors.onBrand} />
-                    <Text style={styles.pactGroupRowActionText} numberOfLines={1}>
+                    <Text style={styles.pactGroupRowActionText} numberOfLines={2}>
                         {translate('pages.pacts.outgoing.inviteSomeoneElse')}
                     </Text>
                 </Pressable>
