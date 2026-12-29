@@ -66,7 +66,7 @@ const serializeChallenge = async (
     const tallies = await Store.challenges.getStandings(challenge);
     const ranked = rankChallengeStandings(tallies, isMeasured);
     const viewerRow = viewerUserId ? ranked.find((row) => row.userId === viewerUserId) : undefined;
-    // A deactivated account is off the board but can still be signed in, and is still a member.
+    // A deactivated account is off the board but still a member, and until its access token runs out it can still ask.
     const isMember = !!viewerRow
         || (!!viewerUserId && (await Store.challenges.getMember(challenge.id, viewerUserId))?.status === 'active');
     const timing = describeChallengeTiming(challenge.startDate, challenge.endDate, today);
