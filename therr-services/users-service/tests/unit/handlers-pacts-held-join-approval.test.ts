@@ -69,7 +69,7 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ role: 'partner', status: 'pending' } as any);
             checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacityForGoal').resolves(undefined as any);
             activate = sinon.stub(pactMembershipModule, 'activatePactMembership').resolves({ id: PACT_ID, status: 'active' } as any);
-            sinon.stub(Store.userAchievements, 'get').resolves([] as any);
+            sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({ created: [], updated: [] } as any);
         });
 
         it('charges a full slot, without the guest seat an invite gets', async () => {

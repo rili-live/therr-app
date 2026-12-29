@@ -249,6 +249,7 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-28, #3837) In the same deploy: `hourlyMorningPass.dayTwoEmailed` in the `Hourly morning pass complete` log lines is above 0 on a day after someone in Japan, Korea, eastern Australia or New Zealand without a device made their first check-in. Their `retention:day-two` row in `habits.onboarding_messages` has the channel `email` and was created between 08:00 and 10:00 their time. The counter includes e-mails SES refused, so check the logs for `Error sending email` too. As above, count the first check-ins before calling a 0 broken.
 - [ ] (2026-12-28, #3845) In the same deploy, with two test accounts in a pact on a daily habit: deactivate one (Settings, manage account) and don't check in on either. The next day the deactivated account gets no push or e-mail, and the other gets no "missed a day" push about it. Anything already queued for it shows in `main."notificationQueue"` as `skipped` with `lastError` `account-deactivated`. Sign in again on the deactivated account: it is active, and reminders start again (#3849). Repeat with an account that signs in by text message; that one needs the api-gateway deploy too.
 - [ ] (2026-12-28, #3850) In the same deploy, with two test accounts: deactivate one, then invite it to a pact and nudge it from the other. It gets no push, e-mail or text message, and the nudge says it couldn't reach them. Sign in again on the deactivated account: the invitation is in the app.
+- [ ] (2026-12-29, #3922) After users-service deploys, count the duplicate achievement rows left from before the fix, with the `prod-db` skill: `SELECT "brandVariation", COUNT(*) FROM (SELECT "userId", "brandVariation", "achievementId" FROM main."userAchievements" GROUP BY 1, 2, 3 HAVING COUNT(*) > 1) d GROUP BY 1`. New ones can't form from overlapping awards, but old ones stay: the spare row can show as unfinished forever, or be claimed a second time. If there are any, merge them, then add a unique index on (`userId`, `brandVariation`, `achievementId`), built `CONCURRENTLY`. If there are none, only the index is left.
 - [ ] (2026-12-29, #3859) After users-service deploys, with a test account that has a fixed-weekday habit with one freeze and a daily habit with none, both on running streaks: miss the weekday habit on a day you do the daily one, then the next day, when only the daily one is due, do nothing. The day after, the overall streak is 0 and the weekday habit still shows its streak and its freeze. Checking in on it uses the freeze and the streak goes on.
 - [ ] (2026-12-28, #3893, #3885) **Before approving the Friends with Habits release that carries this** (`/quality-peer-review-niche`), look at two screens on an emulator or a phone, in light and dark. Tests cover the logic, not the look. (1) Weekly recap, for a week with a rest day and a missed day: the rest day is a grey dash with no ring, the missed day an empty ring, and TalkBack reads "rest day". (2) Pacts, "Waiting on friends": nudge someone who can't be reached. The message gives no reason, and the button on that row changes from "Send Nudge" to "Invite Someone Else" and fits in en-us, es and fr-ca.
 - [ ] (2026-12-29, #3880) After users-service and api-gateway deploy, with one test account signed in to Therr and to Friends with Habits: deactivate it in one app. Both apps ask you to sign in at their next request. Signing in again on either makes the account active. Installed apps do this too; the new wording and the immediate sign-out need an app release. Accounts deactivated before this deploy are signed out at their next token refresh, within 7 days.
@@ -322,11 +323,12 @@ append new items here rather than only printing them once.
 
 ## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)
 
-Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522.
+Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522;
+commands to run in [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md).
 
 - [ ] **Preflight (read-only, `/prod-db`, each of users/maps/messages/reactions):** list extensions behind their
   default version and `pg_replication_slots`. Update the extensions on 14 and drop unused slots before upgrading.
-- [ ] **Rehearse on a clone (early January):** `gcloud sql instances clone therr-db-main-prod-14 therr-db-pg17-rehearsal`,
+- [ ] **Rehearse on a clone (2026-12-30):** `gcloud sql instances clone therr-db-main-prod-14 therr-db-pg17-rehearsal`,
   patch it to `POSTGRES_17`, time it, update extensions, `ANALYZE`, insert and update a space (exercises
   `main.no_area_overlaps`), then delete the clone.
 - [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, clear of all three scheduler jobs):** on-demand backup,
@@ -335,6 +337,9 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
   not survive the upgrade, so skipping `ANALYZE` means bad query plans.
 - [ ] **Then, not before:** merge the `therr-infra-terraform` change (`POSTGRES_17`, `edition = "ENTERPRISE"`) once
   `terraform plan` shows no diff. Merging that repo applies it.
+- [ ] **Find why Postgres restarted on 2026-12-18 ~05:30 UTC (#3392):** maintenance or out of memory
+  (runbook §2.1). Decide a `maintenance_window` and the `db-f1-micro` → `db-g1-small` tier from it, as separate
+  Terraform changes after the upgrade.
 
 ## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
 
