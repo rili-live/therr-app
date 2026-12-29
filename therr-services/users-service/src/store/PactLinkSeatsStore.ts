@@ -12,6 +12,8 @@ export interface IPactLinkSeatRow {
     claimedAt: Date | null;
     /** NULL while unclaimed, and again if the claimer deletes their account. Read `claimedAt` for "spent". */
     claimedByUserId: string | null;
+    /** Who shared it, when they have handed the pact over since. Otherwise the pact's host did. */
+    invitedByUserId?: string | null;
 }
 
 /**

@@ -28,11 +28,14 @@ export interface IAcceptInvitesResult {
  * second user, so the resulting connection skips the PENDING request state — the
  * request/accept ceremony already happened out-of-band via the invite itself.
  *
+ * `isBrokenKept` leaves a connection one of them ended as it is, for when neither of them asked.
+ *
  * Returns the connection row, or null when the pair is invalid (missing/self).
  */
 export const ensureCompletedUserConnection = async (
     requestingUserId: string,
     acceptingUserId: string,
+    { isBrokenKept = false }: { isBrokenKept?: boolean } = {},
 ): Promise<any | null> => {
     if (!requestingUserId || !acceptingUserId || requestingUserId === acceptingUserId) {
         return null;
@@ -46,6 +49,9 @@ export const ensureCompletedUserConnection = async (
     if (existing.length) {
         const connection = existing[0];
         if (connection.requestStatus === UserConnectionTypes.COMPLETE && !connection.isConnectionBroken) {
+            return connection;
+        }
+        if (isBrokenKept && connection.isConnectionBroken) {
             return connection;
         }
         // Existing PENDING/MIGHT_KNOW/broken row — promote it in place using the

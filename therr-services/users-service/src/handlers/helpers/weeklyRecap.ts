@@ -12,6 +12,10 @@
  * before the recap pass runs (see runDailyHabitsDigest) — and for a direct read
  * of the *current* week it is correct anyway, since a day nobody has upheld yet
  * is not upheld.
+ *
+ * The same holds for the streak of the week in progress: it is the stored live number, so a
+ * missed yesterday that is not settled yet still shows the old streak. The app settles the
+ * daily streak each time it opens, so this is rarely seen.
  */
 
 import Store from '../../store';
@@ -19,6 +23,7 @@ import {
     addDays,
     getLocalDate,
     getWeekEnd,
+    getWeekStart,
     resolveCheckinTimeZone,
 } from '../../utilities/dailyStreak';
 import {
@@ -112,13 +117,13 @@ export const buildWeeklyRecap = async ({
         completedCount: row.completedCount,
     }));
 
-    // The streak as it stood when the week closed, read off the ledger rather
-    // than off `user_daily_streaks.currentStreak` — that column is live, so for
-    // a recap of a week that ended days ago it answers a different question.
-    const lastDayOfWeek = days[days.length - 1];
-    const streakAtWeekEnd = lastDayOfWeek
-        ? (ledgerRows.find((row) => row.localDate === lastDayOfWeek.date)?.streakAfter ?? 0)
-        : 0;
+    // For a closed week, the streak as it stood when the week closed, read off the ledger rather
+    // than off `user_daily_streaks.currentStreak`: that column is live, so for a week that ended
+    // days ago it answers a different question. For the week in progress the live number is the
+    // question. Today has no ledger row until its first check-in, so the ledger would read as a
+    // streak of 0 every morning (#3913).
+    const closingStreak = ledgerRows.find((row) => row.localDate === weekEndDate)?.streakAfter ?? 0;
+    const isCurrentWeek = getWeekStart(today) === weekStartDate;
 
     return assembleWeeklyRecap({
         weekStartDate,
@@ -128,7 +133,7 @@ export const buildWeeklyRecap = async ({
         previousTotals,
         hasPreviousWeek,
         habits,
-        streakAtWeekEnd,
+        streakAtWeekEnd: isCurrentWeek ? streakState.currentStreak : closingStreak,
         longestStreak: streakState.longestStreak,
     });
 };

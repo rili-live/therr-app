@@ -403,6 +403,8 @@ const handOffPact = async (
                         role: 'partner',
                         status: 'pending',
                     });
+                    // eslint-disable-next-line no-await-in-loop
+                    await Store.pactMembers.markUninvited(pact.id, request.requesterUserId);
                 }
                 // eslint-disable-next-line no-await-in-loop
                 currentPact = (await activatePactMembership(currentPact, request.requesterUserId)) || currentPact;

@@ -1,5 +1,6 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
+import * as dailyStreakHelper from '../../src/handlers/helpers/dailyStreak';
 import Store from '../../src/store';
 import * as retentionEmailModule from '../../src/api/email/for-social/sendHabitRetentionEmail';
 import runDailyHabitsDigest from '../../src/handlers/habitsDigest';
@@ -84,6 +85,8 @@ const stubStores = (timeZone: string | null, habits = [habitRow()]) => {
     sinon.stub(Store.userHabits, 'getActiveCadencesForUsers').resolves([] as any);
     sinon.stub(Store.habitPauses, 'getUnpausablePairKeys').resolves(new Set<string>() as any);
     sinon.stub(Store.users, 'getListedTimeZones').callsFake((names) => Promise.resolve(new Set(names)));
+    // Nothing left to settle before the reminders
+    sinon.stub(Store.userDailyStreaks, 'getOrCreate').resolves({ lastEvaluatedDate: '2999-01-01' } as any);
 };
 
 /** Decimal local hour of an instant in a zone. */
@@ -421,6 +424,34 @@ describe('hourly morning pass (#3155)', () => {
             await runHourlyMorningPass({ now: HOURLY_AT });
             expect(queue.rows.map((row) => row.dedupeKey)).to.deep.equal(['checkin-nudge:2026-12-24', 'last-chance:2026-12-24']);
             queue.rows.forEach((row) => expect(row.payload.freezesRemaining).to.equal(0));
+        });
+
+        // #3859: the pass runs hours before the daily run, which could still lend the promised freeze
+        it('settles the daily streak first, and counts the freezes that are left', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            const settle = sinon.stub(dailyStreakHelper, 'evaluateDailyStreak').resolves({ events: { freezeSaved: true } } as any);
+            const reread = sinon.stub(Store.streaks, 'getByUserAndHabit')
+                .resolves({ gracePeriodDays: 3, graceDaysUsed: 1 } as any);
+
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(settle.calledOnceWith(USER, '2026-12-23')).to.equal(true);
+            expect(reread.calledWith(USER, GOAL)).to.equal(true);
+            // Three, less the one lent, less the one the missed day has claimed
+            expect(queue.rows[0].payload.freezesRemaining).to.equal(1);
+        });
+
+        it('still sends the reminder when settling fails', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            sinon.stub(dailyStreakHelper, 'evaluateDailyStreak').rejects(new Error('db down'));
+
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(queue.rows.map((row) => row.dedupeKey)).to.include('checkin-nudge:2026-12-24');
         });
 
         it('changes nothing for a push that arrives on the day of the run', async () => {

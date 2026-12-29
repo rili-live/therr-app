@@ -115,6 +115,14 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) After the api-gateway deploy and the next Play upload of either app: in Honeycomb (`therr-api-gateway`), count status 400 on `/v1/reactions-service` where `validation.parameters` = `x-userid`. It should be 0. It was 179 in the last hours of 2026-12-24, nearly all from Google Play's test devices.
 
+## Handing a pact to another member, and warning a quiet host (added 2026-12-28, #3871, #3872)
+
+- [ ] (2026-12-28) After users-service, api-gateway and push-notifications-service deploy: check that the migrations `20261228000001_habits.pacts.hostWarnedAt` and `20261228000002_habits.pact_members.invitedByUserId` ran. Until the second does, handing over a pact fails (nobody has the button yet). Until the first does, the daily digest logs "failed to read the open pacts that may soon pass on" and sends no warnings; the join-request emails still go out.
+- [ ] (2026-12-28) Same deploy (#3906): a pact that passes on before `20261228000002` has run doesn't keep its former host's invites, so run the migrations promptly. The same goes for pacts that passed on before this deploy: who hosted them was never stored, so nothing can put those right.
+- [ ] (2026-12-28) A week after the deploy: in the digest's `joinRequestEmails` counters, `warningErrors` is 0. `pactsWarned` can stay 0 for a while, because it needs an open pact with someone waiting on a host quiet for 5 days.
+- [ ] (2026-12-28) With the Friends with Habits release that has "Hand over pact", on a device with three throwaway accounts: A starts a pact, B and C join. A hands it to B. The dialog says when each was last active. A stays in the pact, now as a member. B gets a push naming A, and C one naming B. Tapping either opens the pact, and B can now remove C.
+- [ ] (2026-12-28) When the Friends with Habits release with "Hand over" has been live for a few weeks: add handing the pact over to the warning email's ways to keep it running (`emails.pactJoinRequest.warningHowToKeep`, three locales). It was left out because older apps have no such button.
+
 ## Photos on private posts (added 2026-12-22, #2840)
 
 - [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it
@@ -241,6 +249,8 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-28, #3837) In the same deploy: `hourlyMorningPass.dayTwoEmailed` in the `Hourly morning pass complete` log lines is above 0 on a day after someone in Japan, Korea, eastern Australia or New Zealand without a device made their first check-in. Their `retention:day-two` row in `habits.onboarding_messages` has the channel `email` and was created between 08:00 and 10:00 their time. The counter includes e-mails SES refused, so check the logs for `Error sending email` too. As above, count the first check-ins before calling a 0 broken.
 - [ ] (2026-12-28, #3845) In the same deploy, with two test accounts in a pact on a daily habit: deactivate one (Settings, manage account) and don't check in on either. The next day the deactivated account gets no push or e-mail, and the other gets no "missed a day" push about it. Anything already queued for it shows in `main."notificationQueue"` as `skipped` with `lastError` `account-deactivated`. Sign in again on the deactivated account: it is active, and reminders start again (#3849). Repeat with an account that signs in by text message; that one needs the api-gateway deploy too.
 - [ ] (2026-12-28, #3850) In the same deploy, with two test accounts: deactivate one, then invite it to a pact and nudge it from the other. It gets no push, e-mail or text message, and the nudge says it couldn't reach them. Sign in again on the deactivated account: the invitation is in the app.
+- [ ] (2026-12-29, #3859) After users-service deploys, with a test account that has a fixed-weekday habit with one freeze and a daily habit with none, both on running streaks: miss the weekday habit on a day you do the daily one, then the next day, when only the daily one is due, do nothing. The day after, the overall streak is 0 and the weekday habit still shows its streak and its freeze. Checking in on it uses the freeze and the streak goes on.
+- [ ] (2026-12-28, #3893, #3885) **Before approving the Friends with Habits release that carries this** (`/quality-peer-review-niche`), look at two screens on an emulator or a phone, in light and dark. Tests cover the logic, not the look. (1) Weekly recap, for a week with a rest day and a missed day: the rest day is a grey dash with no ring, the missed day an empty ring, and TalkBack reads "rest day". (2) Pacts, "Waiting on friends": nudge someone who can't be reached. The message gives no reason, and the button on that row changes from "Send Nudge" to "Invite Someone Else" and fits in en-us, es and fr-ca.
 - [ ] (2026-12-29, #3880) After users-service and api-gateway deploy, with one test account signed in to Therr and to Friends with Habits: deactivate it in one app. Both apps ask you to sign in at their next request. Signing in again on either makes the account active. Installed apps do this too; the new wording and the immediate sign-out need an app release. Accounts deactivated before this deploy are signed out at their next token refresh, within 7 days.
 - [ ] (2026-12-28) After users-service deploys, sign in with an existing account through Google (Android and therr.com), Apple (iOS) and Facebook (dashboard). Each opens the same account as before, and no second account is created.
 - [ ] (2026-12-28, #3882) In the same deploy: sign in to the dashboard with a Facebook account and decline the e-mail permission. The message says Facebook didn't share a verified e-mail address, not that the username or password is wrong.
@@ -1911,9 +1921,9 @@ backend change needed — it refuses to treat Play's own
   and because that query orders `startedAt ASC` the habits that fall off the end belong to
   the newest users — the cohort this pass exists to retain. Raise the limit or page the
   query when it flips; the run also logs a warn-level span.
-- [ ] (2026-08-07, push-notifications-debug) **Five HABITS notification types still have no
-  sender.** `morningMotivation`, `streakBroken`, `newPersonalRecord`, `partnerCelebrated`
-  and `pactCompleted` have copy in all three locales, Android channel routing, per-brand
+- [ ] (2026-08-07, push-notifications-debug) **Four HABITS notification types still have no
+  sender.** `morningMotivation`, `streakBroken`, `newPersonalRecord` and `pactCompleted`
+  have copy in all three locales, Android channel routing, per-brand
   intent actions and test coverage — and nothing in this repo ever calls them. They are not
   scheduled on-device either (`sendTriggerNotification` is used only by Moments/Events).
   `dailyHabitReminder` was wired by the digest's reminder pass, and `eveningCheckIn` is now

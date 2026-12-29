@@ -57,14 +57,22 @@ export const claimLinkSeat = async (token: string, userId: string): Promise<{ ou
         return { outcome: 'not-accepting', pactId };
     }
 
-    if (!await Store.pactLinkSeats.claim(seat.id, userId)) {
+    // As claimed, not as read above: the pact may have passed on in between, which notes who shared it.
+    const claimedSeat = await Store.pactLinkSeats.claim(seat.id, userId);
+    if (!claimedSeat) {
         return { outcome: 'not-redeemable', pactId };
     }
 
     try {
         const [invited] = await Store.pactMembers.invitePartnersBulk(pactId, [userId]);
         if (invited) {
-            await Store.pactMembers.update(invited.id, { invitedVia: 'link' });
+            const hasOtherInviter = !!invited.invitedByUserId && invited.invitedByUserId !== userId;
+            await Store.pactMembers.update(invited.id, {
+                invitedVia: 'link',
+                // Set when the pact has left the host who shared it: they invited this person, unless
+                // somebody else had before. Their own id means that nobody had (`markUninvited`).
+                ...(claimedSeat.invitedByUserId && !hasOtherInviter && { invitedByUserId: claimedSeat.invitedByUserId }),
+            });
         }
     } catch (err) {
         await Store.pactLinkSeats.release(seat.id, userId).catch(() => undefined);

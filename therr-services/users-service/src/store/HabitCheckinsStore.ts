@@ -7,6 +7,7 @@ import {
     PACT_STREAK_DAYS_TABLE_NAME,
     PACTS_TABLE_NAME,
     STREAKS_TABLE_NAME,
+    USER_DAILY_STREAKS_TABLE_NAME,
     STREAK_HISTORY_TABLE_NAME,
 } from './tableNames';
 import { reopenPauseSql } from './HabitPausesStore';
@@ -921,6 +922,14 @@ export default class HabitCheckinsStore {
         let releaseError: Error | undefined;
         try {
             await client.query('BEGIN');
+            // First, as `DailyStreakDaysStore.settle` does: a settlement can move the cost of a freeze to
+            // this check-in, and one that lands between the reads and the delete below would be lost.
+            await client.query(knexBuilder
+                .select('userId')
+                .from(USER_DAILY_STREAKS_TABLE_NAME)
+                .where({ userId })
+                .forUpdate()
+                .toString());
             const locked = await client.query(knexBuilder
                 .select('id', knexBuilder.raw('"scheduledDate"::text AS "scheduledDate"'))
                 .from(HABIT_CHECKINS_TABLE_NAME)

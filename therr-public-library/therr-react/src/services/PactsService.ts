@@ -103,6 +103,17 @@ class PactsService {
     });
 
     /**
+     * Cheer one other active member on. Answers 201 with `{ pactId, targetUserId, isAlreadySent }`, or
+     * 200 with `isAlreadySent: true` when the caller already cheered them today. 400 when they are not
+     * active in the pact, or it isn't running.
+     */
+    cheer = (id: string, targetUserId: string) => axios({
+        method: 'post',
+        url: `/users-service/habits/pacts/${id}/activities`,
+        data: { activityType: 'encouragement_sent', targetUserId },
+    });
+
+    /**
      * Reserve a seat behind a share link, for a friend with no account to invite. Creator only.
      * Repeating it returns the same link with a later expiry; once someone has claimed the seat,
      * it returns a new link.
@@ -165,6 +176,16 @@ class PactsService {
     removeMember = (id: string, userId: string) => axios({
         method: 'delete',
         url: `/users-service/habits/pacts/${id}/members/${userId}`,
+    });
+
+    /**
+     * The host hands the pact to another active member and stays in it as a partner. Host only.
+     * Answers 200 with the pact under its new host; 400/409 when that member can't take it.
+     */
+    handOver = (id: string, userId: string) => axios({
+        method: 'put',
+        url: `/users-service/habits/pacts/${id}/host`,
+        data: { userId },
     });
 
     /**

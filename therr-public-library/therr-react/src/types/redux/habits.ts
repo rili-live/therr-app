@@ -411,6 +411,18 @@ export interface IPactMember {
      * only for recent weeks. A miss they have not answered is never sent to their partners.
      */
     honouredPledge?: IPledgeMiss | null;
+    /**
+     * Whole days since this member was last active. Pact detail only, sent to the host alone, for the
+     * other active members: it helps them choose who takes the pact over. Absent from a users-service
+     * that predates handing a pact over, so its presence also says the action exists.
+     */
+    daysSinceActive?: number;
+    /**
+     * Whether the viewer already cheered this member today. Pact detail only, for the other active
+     * members of a running pact. Absent from a users-service that predates cheers, so its presence also
+     * says one can be sent.
+     */
+    cheeredToday?: boolean;
     // Joined fields
     userName?: string;
     firstName?: string;
@@ -427,7 +439,8 @@ export interface IPactNudgeResult {
      * Why the nudge did not reach this partner. Mirrors `NudgeFailureReason` in
      * users-service `src/utilities/pactNudgeOutcome.ts`:
      *   cooldown      — nudged in the last 7 days; retry after `nextNudgeAvailableAt`
-     *   undeliverable — no Habits install and no email or phone on file; retrying cannot help
+     *   undeliverable — no Habits install and no email or phone on file, or a deactivated
+     *                   account; retrying cannot help, and the app must not say which it was
      *   error         — dispatch threw; retrying is worth offering
      */
     reason?: 'cooldown' | 'undeliverable' | 'error';
@@ -1012,6 +1025,7 @@ export enum HabitsActionTypes {
     // solo continuation, which all change the membership or shape of an existing pact rather
     // than creating or ending one.
     UPDATE_PACT = 'UPDATE_PACT',
+    CHEER_PACT_MEMBER = 'CHEER_PACT_MEMBER',
     // One member's pledge changed. The pledge endpoints answer with the pledge alone, not the
     // hydrated pact, so this patches that member in place rather than replacing the pact.
     SET_PACT_MEMBER_PLEDGE = 'SET_PACT_MEMBER_PLEDGE',

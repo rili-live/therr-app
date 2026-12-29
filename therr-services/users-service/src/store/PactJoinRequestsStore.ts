@@ -43,7 +43,7 @@ export interface IPactAwaitingHandoffRow {
     pactId: string;
     creatorUserId: string;
     habitGoalName: string | null;
-    /** The creator's most recent sign of life: login, check-in, or a message in this pact's chat. */
+    /** The creator's most recent sign of life (login, check-in, or a message in this pact's chat), or when they took it over if later. */
     creatorLastActiveAt: Date | null;
     creatorIsSoftDeleted: boolean;
 }
@@ -73,7 +73,16 @@ const userLastActiveSql = (userAlias: string, pactIdSql: string) => {
         + ')';
 };
 
-const creatorLastActiveSql = () => userLastActiveSql('creator', `${PACTS_TABLE_NAME}."id"`);
+// How long a pact's host has been quiet *as its host*. Somebody it was just handed to may have been
+// away for weeks, and gets the full time to answer before it can pass on again (#3871).
+// GREATEST ignores a NULL "handedOverAt".
+const creatorLastActiveSql = () => `GREATEST(${userLastActiveSql('creator', `${PACTS_TABLE_NAME}."id"`)}, ${PACTS_TABLE_NAME}."handedOverAt")`;
+
+const waitingSql = (aggregate: 'MIN' | 'MAX') => `(SELECT ${aggregate}(jr."createdAt") FROM ${PACT_JOIN_REQUESTS_TABLE_NAME} AS jr`
+    + ` WHERE jr."pactId" = ${PACTS_TABLE_NAME}."id" AND jr."status" = 'pending')`;
+
+/** When the longest-waiting pending request on the outer query's pact was made. */
+const oldestWaitingSql = waitingSql('MIN');
 
 export interface IPactJoinRequestRow {
     id: string;
@@ -106,6 +115,27 @@ export interface IUnansweredJoinRequestRow {
     creatorSettingsEmailReminders: boolean | null;
     creatorSettingsLocale: string | null;
     createdAt: Date;
+}
+
+/**
+ * An open pact that may soon pass from its quiet creator to someone else, and how to reach them. See
+ * `getPactsNearingHandoff`.
+ */
+export interface IPactNearingHandoffRow {
+    pactId: string;
+    habitGoalName: string | null;
+    oldestRequestAt: Date;
+    newestRequestAt: Date;
+    endDate: Date | null;
+    /** Or when they took it over, if later. */
+    creatorLastActiveAt: Date;
+    creatorUserId: string;
+    creatorUserName: string | null;
+    creatorFirstName: string | null;
+    creatorEmail: string | null;
+    creatorIsUnclaimed: boolean | null;
+    creatorSettingsEmailReminders: boolean | null;
+    creatorSettingsLocale: string | null;
 }
 
 /**
@@ -326,8 +356,6 @@ export default class PactJoinRequestsStore {
         limit: number,
         now: Date = new Date(),
     ): Promise<IPactAwaitingHandoffRow[]> {
-        const oldestWaitingSql = `(SELECT MIN(jr."createdAt") FROM ${PACT_JOIN_REQUESTS_TABLE_NAME} AS jr`
-            + ` WHERE jr."pactId" = ${PACTS_TABLE_NAME}."id" AND jr."status" = 'pending')`;
         const queryString = knexBuilder
             .select([
                 `${PACTS_TABLE_NAME}.id as pactId`,
@@ -358,6 +386,87 @@ export default class PactJoinRequestsStore {
             ...row,
             creatorIsSoftDeleted: !!row.creatorIsSoftDeleted,
         })));
+    }
+
+    /**
+     * Open, running pacts with a request pending since at least `requestCreatedBefore` whose creator
+     * has shown no sign of life since `creatorQuietBefore` and has not been warned in this quiet spell
+     * that the pact may pass on. The same pacts `getPactsAwaitingHandoff` will find, a little earlier,
+     * without deleted accounts, which have nobody to warn. Longest quiet first.
+     *
+     * A warning sent to somebody who hosted it before does not count for the host it passed to.
+     */
+    getPactsNearingHandoff(
+        requestCreatedBefore: Date,
+        creatorQuietBefore: Date,
+        joinableStatuses: string[],
+        limit: number,
+        now: Date = new Date(),
+    ): Promise<IPactNearingHandoffRow[]> {
+        const queryString = knexBuilder
+            .select([
+                `${PACTS_TABLE_NAME}.id as pactId`,
+                `${HABIT_GOALS_TABLE_NAME}.name as habitGoalName`,
+                `${PACTS_TABLE_NAME}.endDate`,
+                knexBuilder.raw(`${oldestWaitingSql} as "oldestRequestAt"`),
+                knexBuilder.raw(`${waitingSql('MAX')} as "newestRequestAt"`),
+                knexBuilder.raw(`${creatorLastActiveSql()} as "creatorLastActiveAt"`),
+                `${PACTS_TABLE_NAME}.creatorUserId`,
+                'creator.userName as creatorUserName',
+                'creator.firstName as creatorFirstName',
+                'creator.email as creatorEmail',
+                'creator.isUnclaimed as creatorIsUnclaimed',
+                'creator.settingsEmailReminders as creatorSettingsEmailReminders',
+                'creator.settingsLocale as creatorSettingsLocale',
+            ])
+            .from(PACTS_TABLE_NAME)
+            .innerJoin(HABIT_GOALS_TABLE_NAME, `${HABIT_GOALS_TABLE_NAME}.id`, `${PACTS_TABLE_NAME}.habitGoalId`)
+            .innerJoin(`${USERS_TABLE_NAME} as creator`, 'creator.id', `${PACTS_TABLE_NAME}.creatorUserId`)
+            .where(`${PACTS_TABLE_NAME}.isOpen`, true)
+            .whereIn(`${PACTS_TABLE_NAME}.status`, joinableStatuses)
+            .andWhere((builder) => {
+                builder.whereNull(`${PACTS_TABLE_NAME}.endDate`)
+                    .orWhere(`${PACTS_TABLE_NAME}.endDate`, '>', now);
+            })
+            .andWhereRaw(`${oldestWaitingSql} <= ?`, [requestCreatedBefore])
+            .andWhereRaw('NOT COALESCE(creator."settingsIsAccountSoftDeleted", false)')
+            .andWhereRaw(`${creatorLastActiveSql()} <= ?`, [creatorQuietBefore])
+            .andWhere((builder) => {
+                builder.whereNull(`${PACTS_TABLE_NAME}.hostWarnedAt`)
+                    .orWhereRaw(`${PACTS_TABLE_NAME}."hostWarnedAt" < ${creatorLastActiveSql()}`);
+            })
+            .orderByRaw(`${creatorLastActiveSql()} ASC`)
+            .limit(Math.max(1, limit))
+            .toString();
+
+        return this.db.read.query(queryString).then((response) => response.rows);
+    }
+
+    /**
+     * Claims the warning on each pact `creatorUserId` still hosts, still has open and still has
+     * someone waiting on, and returns the ids it claimed. `warnedBefore` is a quiet spell's length
+     * ago: a warning any newer was sent in this spell, by an overlapping run, unless the pact has
+     * changed hands since.
+     */
+    claimHostWarnings(pactIds: string[], creatorUserId: string, warnedBefore: Date, now: Date = new Date()): Promise<string[]> {
+        if (!pactIds.length) {
+            return Promise.resolve([]);
+        }
+        const queryString = knexBuilder
+            .whereIn('id', pactIds)
+            .andWhere({ creatorUserId, isOpen: true })
+            .andWhereRaw(`${oldestWaitingSql} IS NOT NULL`)
+            .andWhere((builder) => {
+                builder.whereNull('hostWarnedAt')
+                    .orWhere('hostWarnedAt', '<=', warnedBefore)
+                    .orWhereRaw('"hostWarnedAt" < "handedOverAt"');
+            })
+            .update({ hostWarnedAt: now })
+            .into(PACTS_TABLE_NAME)
+            .returning('id')
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows.map((row: any) => row.id));
     }
 
     /**

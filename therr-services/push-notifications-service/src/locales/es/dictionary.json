@@ -186,8 +186,8 @@
       "bodyNoPreview": "{userName} envió un mensaje a tu pacto."
     },
     "partnerCelebrated": {
-      "title": "{partnerName} envió una felicitación",
-      "body": "{partnerName} acaba de animarte — abre la app para ver lo que dijo."
+      "title": "{partnerName} te está animando",
+      "body": "Ánimo con {habitName}. ¡Tú puedes!"
     },
     "pactInvitation": {
       "title": "Te invitaron a un pacto",
@@ -251,6 +251,7 @@
       "bodyAwaitingCapacityStartLimit": "{userName} aceptó tu solicitud para su pacto de {habitName}. Ya usaste tus inicios de hábitos gratis por ahora. Tu invitación está guardada: ábrela para ver cómo unirte.",
       "titleHostLeft": "Ahora organizas este pacto",
       "bodyHostLeft": "Quien organizaba tu pacto de {habitName} se fue, así que ahora lo organizas tú. Tus registros y tu racha no cambian.",
+      "bodyHostPassed": "{userName} te eligió para organizar su pacto de {habitName}. Sigue en el pacto, y tus registros y tu racha no cambian.",
       "titlePartnerLeft": "Tu compañero de pacto se fue",
       "bodyPartnerLeft": "Ahora solo quedas tú en tu pacto de {habitName}. Tus registros y tu racha siguen aquí. Invita a alguien para continuar en compañía."
     },

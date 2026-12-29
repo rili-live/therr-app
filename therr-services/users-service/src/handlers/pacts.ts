@@ -27,6 +27,7 @@ import { resolveUserDisplayName } from '../utilities/notificationNames';
 import { checkHabitCapacityForGoal } from './helpers/habitCapacity';
 import { activatePactMembership, ensureActiveHabitTracking } from './helpers/pactMembership';
 import { claimLinkSeat, getLinkSeatExpiry } from './helpers/pactLinkSeats';
+import { withCheersSentToday } from './helpers/pactCheers';
 import { attachMemberStatsToPact, attachPactMemberStats } from './helpers/pactMemberStats';
 import { toPledgeMiss, withPledgeOutcomes } from './helpers/pledgeMisses';
 import { attachUnreadMessageCounts } from './pactChat';
@@ -34,6 +35,7 @@ import { withAmountProgress, withSavingsProgress } from './helpers/savings';
 import resolveWeekBounds from './helpers/weekBounds';
 import { announceOpenedPact } from './helpers/openPactAnnouncement';
 import { notifyPactHandedOver } from './helpers/handoverNotifications';
+import { ensureCompletedUserConnection } from './helpers/inviteAcceptance';
 import { awardLeaderboardPoints } from './helpers/leaderboards';
 import { LeaderboardXpValues } from '../utilities/leaderboardHelpers';
 import {
@@ -59,6 +61,8 @@ import {
 } from './helpers/awardHabitAchievements';
 
 const MAX_BULK_INVITEES = 5;
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 const dedupeUserIds = (ids: string[]): string[] => Array.from(new Set(ids.filter((id): id is string => typeof id === 'string' && id.length > 0)));
 
@@ -593,6 +597,38 @@ const bulkInvitePact: RequestHandler = async (req: any, res: any) => {
 };
 
 // READ
+/**
+ * How many days ago each active member was last active, for the host only: it is what they go by when
+ * choosing who takes the pact over (#3871). Whole days, so it never says when somebody was online. The
+ * same measure decides which host has gone quiet (PactJoinRequestsStore). Left out if it can't be read.
+ */
+const withMemberActivity = async (pact: any, viewerId: string) => {
+    const otherIds = (pact.members || [])
+        .filter((m: any) => m.status === 'active' && m.userId !== viewerId)
+        .map((m: any) => m.userId);
+    if (pact.creatorUserId !== viewerId || pact.status !== 'active' || !otherIds.length) {
+        return pact;
+    }
+
+    try {
+        const lastActive = await Store.pactJoinRequests.getLastActiveAtByUser(pact.id, otherIds);
+        return {
+            ...pact,
+            members: pact.members.map((m: any) => (otherIds.includes(m.userId) && lastActive[m.userId]
+                ? { ...m, daysSinceActive: Math.max(0, Math.floor((Date.now() - lastActive[m.userId].getTime()) / MS_PER_DAY)) }
+                : m)),
+        };
+    } catch (err: any) {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to read when pact members were last active'],
+            traceArgs: { 'error.message': err?.message, 'pact.id': pact.id },
+        });
+        return pact;
+    }
+};
+
 const getPact: RequestHandler = async (req: any, res: any) => {
     const { locale, userId } = parseHeaders(req.headers);
     const { id } = req.params;
@@ -642,7 +678,9 @@ const getPact: RequestHandler = async (req: any, res: any) => {
                 : await resolveWeekBounds(userId, req.query?.timeZone);
             const withAmounts = await withAmountProgress(withSavings, members, userId, weekBounds);
             const [withUnread] = await attachUnreadMessageCounts([withAmounts], userId);
-            return res.status(200).send(await withPledgeOutcomes(withUnread, userId));
+            const withActivity = await withMemberActivity(withUnread, userId);
+            const withCheers = await withCheersSentToday(withActivity, userId);
+            return res.status(200).send(await withPledgeOutcomes(withCheers, userId));
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
@@ -1166,6 +1204,23 @@ const declinePact: RequestHandler = async (req: any, res: any) => {
     }
 };
 
+/**
+ * Takes a partner out of a pact, or returns false when they have been made its host since it was read
+ * (#3871). The write is conditional on their row, so it waits for a handover under way and then sees it.
+ * An empty result is checked against the pact, because an old row can carry the wrong role or be missing.
+ */
+const departUnlessHost = async (pactId: string, memberId: string, how: 'leave' | 'remove'): Promise<boolean> => {
+    if (await Store.pactMembers[how](pactId, memberId, { role: 'partner' })) {
+        return true;
+    }
+    const current = await Store.pacts.getById(pactId);
+    if (current?.creatorUserId === memberId) {
+        return false;
+    }
+    await Store.pactMembers[how](pactId, memberId);
+    return true;
+};
+
 const abandonPact: RequestHandler = async (req: any, res: any) => {
     const {
         locale,
@@ -1243,7 +1298,10 @@ const abandonPact: RequestHandler = async (req: any, res: any) => {
 
     if (!userIsCreator && (pact.partnerUserId !== userId || hasOtherPartners)) {
         try {
-            await Store.pactMembers.leave(id, userId);
+            if (!await departUnlessHost(id, userId, 'leave')) {
+                // They were made its host since it was read, which changes what leaving means.
+                throw new Error('Pact changed while a member was leaving');
+            }
             await clearDepartedPartner(pact, userId);
         } catch (err: any) {
             return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
@@ -2020,13 +2078,85 @@ const removePactMember: RequestHandler = async (req: any, res: any) => {
     }
 
     try {
-        await Store.pactMembers.remove(id, targetUserId);
+        if (!await departUnlessHost(id, targetUserId, 'remove')) {
+            // The pact was handed to them since it was read, so this user no longer hosts it.
+            return handleHttpError({
+                res,
+                message: translate(locale, 'errorMessages.pacts.removeMemberCreatorOnly'),
+                statusCode: 403,
+                errorCode: ErrorCodes.NOT_PERMITTED,
+            });
+        }
         await clearDepartedPartner(pact, targetUserId);
         if (member.status === 'pending') {
             await cancelHeldJoinRequest(id, targetUserId);
         }
         const members = await Store.pactMembers.getByPactId(id);
         return res.status(200).send(await attachMemberStatsToPact({ ...pact, members }));
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
+    }
+};
+
+// HAND OVER — the host picks an active member to run the pact and stays in it as a partner (#3871).
+// The new host does not have to accept. They are told straight away, and `handedOverAt` lets them
+// leave without ending it for the others (abandonPact).
+const handOverPact: RequestHandler = async (req: any, res: any) => {
+    const { locale, userId } = parseHeaders(req.headers);
+    const { id } = req.params;
+    const { userId: newHostId } = req.body || {};
+
+    const refuse = (messageKey: string, statusCode: number, errorCode: string) => handleHttpError({
+        res,
+        message: translate(locale, `errorMessages.pacts.${messageKey}`),
+        statusCode,
+        errorCode,
+    });
+
+    try {
+        const pact = await Store.pacts.getByIdWithDetails(id);
+        if (!pact) {
+            return refuse('notFound', 404, ErrorCodes.NOT_FOUND);
+        }
+        if (pact.creatorUserId !== userId) {
+            return refuse('handOverHostOnly', 403, ErrorCodes.NOT_PERMITTED);
+        }
+        if (pact.status !== 'active') {
+            return refuse('notActive', 400, ErrorCodes.BAD_REQUEST);
+        }
+        const members = await Store.pactMembers.getByPactId(id);
+        const newHost = members.find((m: any) => m.userId === newHostId && m.userId !== userId);
+        if (newHost?.status !== 'active') {
+            return refuse('handOverMemberUnavailable', 400, ErrorCodes.BAD_REQUEST);
+        }
+
+        const handedOver = await Store.pacts.handToMember(id, userId, newHostId);
+        if (!handedOver) {
+            // The pact or the member changed since they were read, or the member deactivated their account.
+            return refuse('handOverMemberUnavailable', 409, ErrorCodes.BAD_REQUEST);
+        }
+        notifyPactHandedOver(handedOver, userId, isTestAccount(req.headers), new Date(), { isHostStaying: true });
+        // A pact's host is connected to everyone in it, as after any other handoff (openPactHandoff.ts),
+        // but someone else's choice of host does not undo a connection one of them ended.
+        Promise.all(members
+            .filter((m: any) => m.status === 'active' && m.userId !== newHostId)
+            .map((m: any) => ensureCompletedUserConnection(newHostId, m.userId, { isBrokenKept: true })))
+            .catch((err) => {
+                logSpan({
+                    level: 'error',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to connect a pact\'s new host to its members'],
+                    traceArgs: { 'error.message': err?.message, 'pact.id': id },
+                });
+            });
+
+        // The roles are set here rather than read back: a read replica can still have the old ones.
+        const roles: Record<string, string> = { [newHostId]: 'creator', [userId]: 'partner' };
+        return res.status(200).send(await attachMemberStatsToPact({
+            ...pact,
+            ...handedOver,
+            members: members.map((m: any) => ({ ...m, role: roles[m.userId] || m.role })),
+        }));
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' });
     }
@@ -2401,6 +2531,7 @@ export {
     renewPact,
     addPactMembers,
     removePactMember,
+    handOverPact,
     continueSoloPact,
     setPactPledge,
     clearPactPledge,

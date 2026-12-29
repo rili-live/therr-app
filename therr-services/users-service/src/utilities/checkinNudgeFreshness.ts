@@ -4,6 +4,7 @@ import Store from '../store';
 import { loadHabitsCoveredOn } from '../handlers/helpers/liveStreakRead';
 import { INotificationQueueRow } from '../store/NotificationQueueStore';
 import { getLocalDate, resolveCheckinTimeZone } from './dailyStreak';
+import evaluatePactCheerFreshness, { PACT_CHEER_TYPES } from './pactCheerRecipient';
 import evaluatePactMessageFreshness, { PACT_MESSAGE_TYPES } from './pactMessageFreshness';
 
 /**
@@ -234,7 +235,8 @@ const readHabitGoalIds = (
  * Decide whether a claimed queue row should still go out.
  *
  * Only ever consulted for `CHECKIN_NUDGE_TYPES`, `PARTNER_CHECKIN_TYPES`,
- * `PACT_INVITE_TYPES`, `HABIT_PAUSE_REMINDER_TYPES` and `PACT_MESSAGE_TYPES` (utilities/pactMessageFreshness.ts);
+ * `PACT_INVITE_TYPES`, `HABIT_PAUSE_REMINDER_TYPES`, `PACT_MESSAGE_TYPES` (utilities/pactMessageFreshness.ts)
+ * and `PACT_CHEER_TYPES` (utilities/pactCheerRecipient.ts);
  * every other type returns `shouldSend` without touching
  * the database.
  */
@@ -254,6 +256,11 @@ const evaluateCheckinNudgeFreshness = async (row: INotificationQueueRow): Promis
     // Pact chat: skipped once the recipient has read the thread past the message.
     if (PACT_MESSAGE_TYPES.has(row.type)) {
         return evaluatePactMessageFreshness(row);
+    }
+
+    // A cheer: skipped once the recipient blocked the sender, or muted or left the pact.
+    if (PACT_CHEER_TYPES.has(row.type)) {
+        return evaluatePactCheerFreshness(row);
     }
 
     if (!isCheckinNudgeType(row.type)) {
