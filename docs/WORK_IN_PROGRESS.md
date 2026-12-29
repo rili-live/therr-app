@@ -326,20 +326,13 @@ append new items here rather than only printing them once.
 Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522;
 commands to run in [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md).
 
-- [ ] **Preflight (read-only, `/prod-db`, each of users/maps/messages/reactions):** list extensions behind their
-  default version and `pg_replication_slots`. Update the extensions on 14 and drop unused slots before upgrading.
-- [ ] **Rehearse on a clone (2026-12-30):** `gcloud sql instances clone therr-db-main-prod-14 therr-db-pg17-rehearsal`,
-  patch it to `POSTGRES_17`, time it, update extensions, `ANALYZE`, insert and update a space (exercises
-  `main.no_area_overlaps`), then delete the clone.
-- [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, clear of all three scheduler jobs):** on-demand backup,
-  `gcloud sql instances patch therr-db-main-prod-14 --database-version=POSTGRES_17 --project therr-app`, then
-  `ALTER EXTENSION … UPDATE` + `SELECT postgis_extensions_upgrade();` and `ANALYZE` on every database. Statistics do
-  not survive the upgrade, so skipping `ANALYZE` means bad query plans.
-- [ ] **Then, not before:** merge the `therr-infra-terraform` change (`POSTGRES_17`, `edition = "ENTERPRISE"`) once
-  `terraform plan` shows no diff. Merging that repo applies it.
-- [ ] **Find why Postgres restarted on 2026-12-18 ~05:30 UTC (#3392):** maintenance or out of memory
-  (runbook §2.1). Decide a `maintenance_window` and the `db-f1-micro` → `db-g1-small` tier from it, as separate
-  Terraform changes after the upgrade.
+Preflight, rehearsal and prod preparation (address range, PostGIS 3.5.2) were done on 2026-12-29 (runbook §1 to §3). The 2026-12-18 restart (#3392) was
+Google maintenance, not memory.
+
+- [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, ~24 min offline):** backup, merge the draft
+  rili-live/therr-infra-terraform#19, then `ANALYZE` in all four databases (runbook §4). Merging that PR *is* the
+  upgrade, so not before the window.
+- [ ] **After the upgrade:** add a `maintenance_window` in Terraform (runbook §5).
 
 ## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
 
