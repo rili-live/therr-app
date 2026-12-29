@@ -2,6 +2,8 @@
  * Integration Tests — handing a pact to another member (#3871), and which quiet hosts are warned
  * before one passes on (#3872)
  *
+ * And who keeps the credit for inviting its members, however it passes on (#3906).
+ *
  * One host per pact, and one warning per quiet spell, are decided by single SQL statements, which a
  * stubbed store cannot show.
  *
@@ -173,6 +175,129 @@ describe('Integration Tests - who hosts a pact (#3871, #3872)', () => {
             await Store.pacts.handToMember(pactId, memberId, hostId);
             expect(await countInvited(hostId), 'after it comes back').to.equal(3);
             expect(await countInvited(memberId), 'after it comes back').to.equal(1);
+        });
+
+        // Without the former host choosing who gets it: the digest, a host leaving, a deleted account.
+        [
+            { name: 'the digest passes it on', passOn: () => Store.pacts.transferCreator(pactId, hostId, memberId) },
+            {
+                name: 'a host leaves one that had passed to them',
+                passOn: async () => {
+                    await Store.pacts.update(pactId, { handedOverAt: daysAgo(3) } as any);
+                    return Store.pacts.passToNextMember(pactId, hostId);
+                },
+            },
+        ].forEach(({ name, passOn }) => {
+            it(`stays theirs when ${name} (#3906)`, async function run() {
+                if (skipTests) this.skip();
+                await addMember(thirdId, 'partner', 'pending');
+                const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+                expect(await countInvited(hostId)).to.equal(3);
+
+                expect((await passOn())?.creatorUserId).to.equal(memberId);
+                // As the digest does for the host it replaced; leaving does it by itself.
+                await Store.pactMembers.updateByPactAndUser(pactId, hostId, { role: 'partner', status: 'left' });
+                await Store.pactMembers.updateByPactAndUser(pactId, memberId, { role: 'creator' });
+                expect(await countInvited(hostId)).to.equal(3);
+                expect(await countInvited(memberId)).to.equal(0);
+
+                const linkFriendId = await createUser();
+                expect(await claimLinkSeat(seat.token, linkFriendId)).to.include({ outcome: 'invited' });
+                expect(await countInvited(hostId), 'the link was theirs').to.equal(3);
+                expect(await countInvited(memberId), 'the link was not theirs').to.equal(0);
+
+                const requesterId = await createUser();
+                await addMember(requesterId, 'partner', 'pending');
+                await Store.pactMembers.markUninvited(pactId, requesterId);
+                expect(await countInvited(memberId), 'nobody invited a requester the digest let in').to.equal(0);
+                expect(await countInvited(requesterId)).to.equal(0);
+
+                await Store.pactMembers.invitePartnersBulk(pactId, [await createUser()]);
+                expect(await countInvited(memberId), 'their own invite').to.equal(1);
+                expect(await countInvited(hostId)).to.equal(3);
+            });
+
+            it(`still lets it pass while the column does not exist: ${name}`, async function run() {
+                if (skipTests) this.skip();
+                await query('ALTER TABLE habits.pact_members RENAME COLUMN "invitedByUserId" TO "invitedByHidden"');
+                try {
+                    expect((await passOn())?.creatorUserId).to.equal(memberId);
+                    await Store.pactMembers.markUninvited(pactId, memberId);
+                } finally {
+                    await query('ALTER TABLE habits.pact_members RENAME COLUMN "invitedByHidden" TO "invitedByUserId"');
+                }
+            });
+        });
+
+        [
+            { name: 'leaves', passOn: () => Store.pacts.passToNextMember(pactId, memberId) },
+            { name: 'hands it over', passOn: () => Store.pacts.handToMember(pactId, memberId, hostId) },
+        ].forEach(({ name, passOn }) => it(`goes to nobody for people from before a handover without notes, when the host ${name}`, async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner');
+            // As handovers before the migration left it: hosted by the member, with no note on who invited whom.
+            await query('UPDATE habits.pacts SET "creatorUserId" = $2, "handedOverAt" = NOW() WHERE id = $1', [pactId, memberId]);
+            await Store.pactMembers.invitePartnersBulk(pactId, [await createUser()]);
+
+            await passOn();
+
+            expect(await countInvited(memberId), 'only their own invite').to.equal(1);
+            expect(await countInvited((await findPact()).creatorUserId)).to.equal(0);
+        }));
+
+        it('goes to whoever shared the link for somebody nobody had invited before', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pactMembers.markUninvited(pactId, thirdId);
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+
+            expect(await claimLinkSeat(seat.token, thirdId)).to.include({ outcome: 'invited' });
+
+            expect(await countInvited(hostId)).to.equal(2);
+        });
+
+        it('stays with whoever invited someone first when they come back through a later link', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, memberId, hostId);
+
+            expect(await claimLinkSeat(seat.token, thirdId)).to.include({ outcome: 'invited' });
+
+            expect(await countInvited(hostId)).to.equal(2);
+            expect(await countInvited(memberId)).to.equal(0);
+        });
+
+        it('does not move to the next host when an account is deleted (#3906)', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner');
+            await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            await Store.pactMembers.invitePartnersBulk(pactId, [await createUser()]);
+
+            await Store.users.deleteAccount(memberId);
+
+            // Both joined on the same day, so either may be next. The first host keeps the third
+            // member and the link; whoever hosts now gets nothing for the person the deleted one invited.
+            const nextHostId = (await findPact()).creatorUserId;
+            expect([hostId, thirdId]).to.include(nextHostId);
+            expect(await countInvited(hostId)).to.equal(2);
+            expect(await countInvited(thirdId)).to.equal(0);
+        });
+
+        it('does not stop an account from being deleted while the column does not exist', async function run() {
+            if (skipTests) this.skip();
+            await query('ALTER TABLE habits.pact_link_seats RENAME COLUMN "invitedByUserId" TO "invitedByHidden"');
+            try {
+                await Store.users.deleteAccount(hostId);
+            } finally {
+                await query('ALTER TABLE habits.pact_link_seats RENAME COLUMN "invitedByHidden" TO "invitedByUserId"');
+            }
+            const pact = await findPact();
+            expect(pact.creatorUserId).to.equal(memberId);
+            expect(pact.handedOverAt).to.not.equal(null);
         });
 
         it('is counted from the current host while the column does not exist', async function run() {

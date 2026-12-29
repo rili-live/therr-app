@@ -37,6 +37,46 @@ export const MARK_HANDED_OVER_SQL = [
 ];
 
 /**
+ * Notes on everyone in the person's pacts that they invited them, or the new host would be counted
+ * as having done so (PactMembersStore.countDistinctInvitedByCreator). Runs before the handover, and
+ * apart from it for the same reason as MARK_HANDED_OVER_SQL, which must come after: this reads the
+ * `handedOverAt` of the handover before.
+ *
+ * Somebody without a note who was there before that one was invited by a host nobody wrote down,
+ * because the column did not exist yet. They count for no host from here on: their own id says so.
+ */
+export const CREDIT_INVITES_BEFORE_DELETE_SQL = [
+    `UPDATE habits.pact_members AS pm
+     SET "invitedByUserId" = CASE WHEN pm."createdAt" <= p."handedOverAt" THEN pm."userId" ELSE $1 END
+     FROM habits.pacts AS p
+     WHERE p.id = pm."pactId" AND p."creatorUserId" = $1 AND pm."invitedByUserId" IS NULL`,
+    `UPDATE habits.pact_link_seats SET "invitedByUserId" = $1
+     WHERE "invitedByUserId" IS NULL AND "claimedAt" IS NULL AND "pactId" IN (SELECT id FROM habits.pacts WHERE "creatorUserId" = $1)`,
+];
+
+/**
+ * The same for one pact that is about to pass on without its host choosing who gets it. $1 is the
+ * pact, $2 its host; does nothing when they no longer host it. If the pact then stays where it is,
+ * nothing has changed: no note means the current host too. Locks the pact before its members, in the
+ * order LOCK_OWNED_HABITS_SQL does.
+ */
+export const CREDIT_INVITES_TO_HOST_SQL = `
+WITH pact AS (
+    SELECT id, "handedOverAt" FROM habits.pacts WHERE id = $1 AND "creatorUserId" = $2 FOR UPDATE
+),
+seats AS (
+    UPDATE habits.pact_link_seats AS seat
+    SET "invitedByUserId" = $2
+    FROM pact
+    WHERE seat."pactId" = pact.id AND seat."claimedAt" IS NULL AND seat."invitedByUserId" IS NULL
+)
+UPDATE habits.pact_members AS pm
+SET "invitedByUserId" = CASE WHEN pm."createdAt" <= pact."handedOverAt" THEN pm."userId" ELSE $2 END
+FROM pact
+WHERE pm."pactId" = pact.id AND pm."invitedByUserId" IS NULL
+`;
+
+/**
  * To the longest-standing other member who is still in it, a deactivated account last. An invite nobody accepted is not a
  * member, so a pact still waiting for its first partner is deleted. The columns that are written
  * from the creator's side follow the change: the host cannot also be the legacy 1:1 partner, and
@@ -183,13 +223,13 @@ RETURNING p.*
  * `partnerUserId` names the one partner of a pact between two people. If that was the new host, it is
  * the former one now: whoever is named there ends the pact by leaving when nobody else is in it.
  *
- * Everyone invited so far stays credited to whoever invited them (`invitedByUserId`), which the solo
- * unlock counts. Requests still waiting may be emailed about once more, because the new host has not
+ * Everyone invited so far stays credited to whoever invited them (`invitedByUserId`, by the rule in
+ * CREDIT_INVITES_BEFORE_DELETE_SQL), which the solo unlock counts. Requests still waiting may be emailed about once more, because the new host has not
  * heard of them.
  */
 export const HAND_PACT_TO_MEMBER_SQL = `
 WITH pact AS (
-    SELECT id FROM habits.pacts
+    SELECT id, "handedOverAt" FROM habits.pacts
     WHERE id = $1 AND "creatorUserId" = $2 AND status = 'active'
     FOR UPDATE
 ),
@@ -205,10 +245,10 @@ host AS (
 members AS (
     UPDATE habits.pact_members AS pm
     SET role = CASE WHEN pm.id = host.id THEN 'creator' ELSE 'partner' END,
-        "invitedByUserId" = COALESCE(pm."invitedByUserId", $2),
+        "invitedByUserId" = COALESCE(pm."invitedByUserId", CASE WHEN pm."createdAt" <= pact."handedOverAt" THEN pm."userId" ELSE $2 END),
         "updatedAt" = NOW()
-    FROM host
-    WHERE pm."pactId" = $1
+    FROM host, pact
+    WHERE pm."pactId" = pact.id
 ),
 seats AS (
     UPDATE habits.pact_link_seats AS seat

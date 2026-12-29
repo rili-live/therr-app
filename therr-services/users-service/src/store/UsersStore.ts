@@ -5,6 +5,7 @@ import formatSQLJoinAsJSON from 'therr-js-utilities/format-sql-join-as-json';
 import normalizeEmail from 'normalize-email';
 import { IConnection } from './connection';
 import {
+    CREDIT_INVITES_BEFORE_DELETE_SQL,
     HAND_OVER_CHALLENGES_SQL,
     HAND_OVER_GOALS_SQL,
     HAND_OVER_PACTS_SQL,
@@ -1471,17 +1472,22 @@ export default class UsersStore {
             }
             return rows;
         };
+        // New pods run before the migrations that add the columns these write.
+        const runIfMigrated = async (statements: string[]) => {
+            await client.query('SAVEPOINT before_new_columns');
+            await run(statements).catch((err) => {
+                if (err?.code !== PG_UNDEFINED_COLUMN) {
+                    throw err;
+                }
+                return client.query('ROLLBACK TO SAVEPOINT before_new_columns');
+            });
+        };
 
         try {
             await client.query('BEGIN');
             await run(LOCK_OWNED_HABITS_SQL);
-            await client.query('SAVEPOINT mark_handed_over');
-            await run(MARK_HANDED_OVER_SQL).catch((err) => {
-                if (err?.code !== PG_UNDEFINED_COLUMN) {
-                    throw err;
-                }
-                return client.query('ROLLBACK TO SAVEPOINT mark_handed_over');
-            });
+            await runIfMigrated(CREDIT_INVITES_BEFORE_DELETE_SQL);
+            await runIfMigrated(MARK_HANDED_OVER_SQL);
             const handedOverPacts: IHandedOverPact[] = await run([HAND_OVER_PACTS_SQL]);
             const handedOverChallenges: IHandedOverChallenge[] = await run([HAND_OVER_CHALLENGES_SQL]);
             await run([HAND_OVER_GOALS_SQL]);

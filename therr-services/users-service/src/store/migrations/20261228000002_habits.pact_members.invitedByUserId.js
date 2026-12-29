@@ -5,8 +5,9 @@
 // who hands a pact over and stays would lose everyone they invited, and the new host would gain them.
 //
 //   - habits.pact_members.invitedByUserId and habits.pact_link_seats.invitedByUserId: uuid, nullable.
-//     Written only when a host hands the pact over (HAND_PACT_TO_MEMBER_SQL), and copied to the member
-//     row when such a seat is claimed. NULL, the usual case, means the pact's current host.
+//     Written when a pact passes to another host, chosen by the former one or not (see
+//     handOverSharedHabitsSql.ts), and copied to the member row when such a seat is claimed. Someone the
+//     digest let in without an invite holds their own id. NULL, the usual case, means the current host.
 //
 // No foreign key: the value is only ever compared with a signed-in user's id, so a deleted account's
 // id counts for nobody. No index: the count reaches these rows through the user's own memberships,

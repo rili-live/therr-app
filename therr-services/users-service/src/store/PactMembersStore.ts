@@ -197,7 +197,7 @@ export default class PactMembersStore {
      * while nobody has claimed it: whoever does becomes a partner row and is counted as one. A pact
      * holds one unclaimed seat at a time, so re-sharing a link adds nothing.
      *
-     * Handing a pact to another member moves none of this (#3871): each person counts once, for
+     * A pact that passes to another member moves none of this (#3871, #3906): each person counts once, for
      * whoever invited them first. The new host is counted only for those they add to it. Sending on a
      * link the former host already shared, or inviting back someone who left, adds nobody.
      */
@@ -384,6 +384,25 @@ export default class PactMembersStore {
             claimToken: null,
             claimCode: null,
             claimTokenExpiresAt: null,
+        });
+    }
+
+    /**
+     * For someone nobody invited: they asked to join and the digest let them in, so they count for no
+     * host. Their own id says so. Does nothing until the migration that adds the column has run.
+     */
+    markUninvited(pactId: string, userId: string) {
+        const queryString = knexBuilder
+            .where({ pactId, userId })
+            .whereNull('invitedByUserId')
+            .update({ invitedByUserId: userId })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
         });
     }
 
