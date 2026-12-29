@@ -186,8 +186,8 @@
       "bodyNoPreview": "{userName} sent a message to your pact."
     },
     "partnerCelebrated": {
-      "title": "{partnerName} sent a celebration",
-      "body": "{partnerName} just cheered you on — open the app to see what they said."
+      "title": "{partnerName} cheered you on",
+      "body": "A cheer for {habitName}. You've got this!"
     },
     "pactInvitation": {
       "title": "You've been invited to a pact",

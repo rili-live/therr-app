@@ -326,6 +326,20 @@ describe('habits reducer', () => {
         expect(result.pacts.map((p: any) => p.id)).toEqual(['p2']);
     });
 
+    describe('CHEER_PACT_MEMBER', () => {
+        it('marks only that member as cheered today', () => {
+            const withPacts = reducer(initialState, {
+                type: HabitsActionTypes.GET_USER_PACTS,
+                data: [{ id: 'p1', members: [{ userId: 'u1', cheeredToday: false }, { userId: 'u2', cheeredToday: false }] }],
+            });
+            const result = reducer(withPacts, {
+                type: HabitsActionTypes.CHEER_PACT_MEMBER,
+                data: { pactId: 'p1', userId: 'u2' },
+            });
+            expect(result.pacts[0].members?.map((m) => m.cheeredToday)).toEqual([false, true]);
+        });
+    });
+
     describe('SET_PACT_OPEN', () => {
         it('patches the flag in every list holding the pact, keeping its members', () => {
             const withPacts = reducer(initialState, {

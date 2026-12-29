@@ -27,6 +27,7 @@ import { resolveUserDisplayName } from '../utilities/notificationNames';
 import { checkHabitCapacityForGoal } from './helpers/habitCapacity';
 import { activatePactMembership, ensureActiveHabitTracking } from './helpers/pactMembership';
 import { claimLinkSeat, getLinkSeatExpiry } from './helpers/pactLinkSeats';
+import { withCheersSentToday } from './helpers/pactCheers';
 import { attachMemberStatsToPact, attachPactMemberStats } from './helpers/pactMemberStats';
 import { toPledgeMiss, withPledgeOutcomes } from './helpers/pledgeMisses';
 import { attachUnreadMessageCounts } from './pactChat';
@@ -678,7 +679,8 @@ const getPact: RequestHandler = async (req: any, res: any) => {
             const withAmounts = await withAmountProgress(withSavings, members, userId, weekBounds);
             const [withUnread] = await attachUnreadMessageCounts([withAmounts], userId);
             const withActivity = await withMemberActivity(withUnread, userId);
-            return res.status(200).send(await withPledgeOutcomes(withActivity, userId));
+            const withCheers = await withCheersSentToday(withActivity, userId);
+            return res.status(200).send(await withPledgeOutcomes(withCheers, userId));
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACTS_ROUTES:ERROR' }));
 };
