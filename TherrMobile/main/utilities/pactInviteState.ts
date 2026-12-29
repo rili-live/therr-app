@@ -9,11 +9,11 @@ export interface ISentInviteState {
     partnerMember?: IPactMember;
     invitedAt: Date;
     nudgedAt: Date | null;
-    /** No nudge sent yet, so offer one. */
+    /** No nudge sent yet, and none came back undeliverable, so offer one. */
     canNudge: boolean;
     /** A nudge was sent recently — acknowledge it instead of repeating it. */
     nudgeSentRecently: boolean;
-    /** Nudged and still no answer: offer to invite someone else. */
+    /** Nudged and still no answer, or out of a nudge's reach: offer to invite someone else. */
     showRecoveryPath: boolean;
 }
 
@@ -48,30 +48,37 @@ const isPactInviteAwaitingResponse = (pact?: IPact, currentUserId?: string): boo
 /**
  * Derives what the sender should see for an invite they sent: nudge, an
  * acknowledgement of the nudge they already sent, or — once a nudge has gone
- * unanswered for a day — a way to invite someone else instead.
+ * unanswered for a day, or can't be delivered — a way to invite someone else instead.
+ *
+ * `unreachableUserIds` are partners the server reported as `undeliverable`. The state follows an
+ * invitee a nudge can still reach when there is one, so adding someone to the pact brings the nudge
+ * back, and an unreachable first partner can't hold the card on a nudge that has already gone out.
  */
 const getSentInviteState = (
     pact: IPact,
     currentUserId?: string,
     now: number = Date.now(),
+    unreachableUserIds: string[] = [],
 ): ISentInviteState => {
     // Someone who declined or was removed stays on the pact as a closed row, while it waits for the others.
     const openMembers = pact.members?.filter((m) => m.status === 'pending' || m.status === 'active');
-    const partnerMember = openMembers?.find((m) => m.role === 'partner')
+    const partnerMember = openMembers?.find((m) => m.role === 'partner' && m.status === 'pending' && !unreachableUserIds.includes(m.userId))
+        || openMembers?.find((m) => m.role === 'partner')
         || openMembers?.find((m) => m.userId !== currentUserId);
     const invitedAt = partnerMember?.invitedAt
         ? new Date(partnerMember.invitedAt)
         : new Date(pact.createdAt);
     const nudgedAt = partnerMember?.nudgedAt ? new Date(partnerMember.nudgedAt) : null;
+    const isUnreachable = !!partnerMember && unreachableUserIds.includes(partnerMember.userId);
     const nudgeAge = nudgedAt ? now - nudgedAt.getTime() : null;
 
     return {
         partnerMember,
         invitedAt,
         nudgedAt,
-        canNudge: !nudgedAt,
+        canNudge: !nudgedAt && !isUnreachable,
         nudgeSentRecently: nudgeAge !== null && nudgeAge < NUDGE_RECOVERY_AFTER_MS,
-        showRecoveryPath: nudgeAge !== null && nudgeAge >= NUDGE_RECOVERY_AFTER_MS,
+        showRecoveryPath: isUnreachable || (nudgeAge !== null && nudgeAge >= NUDGE_RECOVERY_AFTER_MS),
     };
 };
 

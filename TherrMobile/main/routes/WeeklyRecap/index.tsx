@@ -96,7 +96,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
  * nothing else in the app needs a recap in its store, and the week being viewed is screen
  * state by definition.
  */
-class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> {
+export class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> {
     private theme = buildStyles();
 
     private themeMenu = buildMenuStyles();
@@ -203,6 +203,7 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
 
         const isUpheld = day.status === 'upheld';
         const isFrozen = day.status === 'frozen';
+        const isRest = day.status === 'rest';
 
         return (
             <View key={day.date} style={styles.weeklyRecapDay}>
@@ -217,12 +218,16 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
                         styles.weeklyRecapDayDot,
                         isUpheld && styles.weeklyRecapDayDotUpheld,
                         isFrozen && styles.weeklyRecapDayDotFrozen,
+                        isRest && styles.weeklyRecapDayDotRest,
                     ]}
                 >
                     {day.checkinCount > 0 && (
                         <Text style={isUpheld ? styles.weeklyRecapDayCount : styles.weeklyRecapDayCountMuted}>
                             {day.checkinCount}
                         </Text>
+                    )}
+                    {isRest && day.checkinCount === 0 && (
+                        <Text style={styles.weeklyRecapDayRestMark}>–</Text>
                     )}
                 </View>
             </View>

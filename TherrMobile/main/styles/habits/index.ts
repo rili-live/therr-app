@@ -2851,6 +2851,15 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             backgroundColor: tint(therrTheme.colors.brand, 0.16),
             borderColor: therrTheme.colors.brand,
         },
+        // No ring: an empty ring is what a missed day looks like.
+        weeklyRecapDayDotRest: {
+            borderColor: 'transparent',
+        },
+        weeklyRecapDayRestMark: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            color: therrTheme.colors.textGray,
+        },
         // On a brand-filled dot, so `onBrand` rather than any of the surface
         // text colours — `textWhite` is #363636 on the light theme and would
         // render dark-on-dark here.
