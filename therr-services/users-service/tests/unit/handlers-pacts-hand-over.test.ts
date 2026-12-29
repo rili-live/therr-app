@@ -73,7 +73,7 @@ describe('handing a pact to another member', () => {
         expect(notify.calledOnce).to.equal(true);
         expect(notify.firstCall.args[1]).to.equal(HOST);
         expect(notify.firstCall.args[4]).to.deep.equal({ isHostStaying: true });
-        expect(connect.args, 'connected to the active members only').to.deep.equal([[MEMBER, HOST, { isBrokenKept: true }]]);
+        expect(connect.args, 'connected to the active members only').to.deep.equal([[MEMBER, HOST, { isUnasked: true }]]);
     });
 
     it('refuses anyone but the host', async () => {
