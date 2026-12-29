@@ -98,6 +98,10 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Reporting a closed or outdated space (added 2026-12-29)
+
+- [ ] (2026-12-29) **On a device or simulator, before approving a Therr release that carries this, and after maps-service and api-gateway deploy.** Nobody has seen the mobile screens yet. On an unclaimed test space, open "Suggest an edit": the three options wrap without being cut off (try Spanish and French on a narrow phone), and "Closed or out of date" replaces the text field with two choices. Report it closed from three accounts: the third sees "applied", and the page shows "Permanently closed" without its hours, in the light and dark themes. "Is this wrong? Let us know" opens the form on the status choice, with "It's open" offered. Report it open from three accounts to clear it.
+
 ## Per-visitor rate limits (added 2026-12-24, docs/CLOUDFLARE_CDN.md → Real Client IP, #3674)
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
