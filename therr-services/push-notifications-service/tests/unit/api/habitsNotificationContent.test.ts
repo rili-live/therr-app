@@ -100,6 +100,16 @@ describe('habits notification content', () => {
     });
 
     describe('partner copy interpolation', () => {
+        it('names the habit in a cheer, and promises no message to read (#3862)', () => {
+            const message: any = createMessage(PushNotifications.Types.partnerCelebrated, {}, {
+                ...config, partnerName: 'Dana', habitName: 'Reading', pactId: 'pact-1',
+            }, BrandVariations.HABITS);
+
+            expect(message.data.notificationTitle).to.contain('Dana cheered you on');
+            expect(message.data.notificationBody).to.equal("A cheer for Reading. You've got this!");
+            expect(message.data.pactId).to.equal('pact-1');
+        });
+
         const partnerTypes = [
             PushNotifications.Types.partnerCheckedIn,
             PushNotifications.Types.partnerMissedDay,
