@@ -451,6 +451,7 @@ describe('A streak that pact-covered days save (#3803)', () => {
             sinon.stub(Store.dailyStreakDays, 'getFrozenForUsers').resolves([]);
             sinon.stub(Store.pacts, 'getCoveringByUserHabitPairs').resolves({});
             sinon.stub(Store.pactStreakDays, 'getCreditedDatesByPact').resolves({});
+            sinon.stub(Store.users, 'findUsers').resolves([{ id: USER_ID, accessLevels: [] }] as any);
             sinon.stub(Store.dailyStreakDays, 'getRange').resolves([{ localDate: '2026-12-21', status: 'upheld', streakAfter: 8 }] as any);
             const settle = sinon.stub(Store.dailyStreakDays, 'settle').callsFake(async (_userId, { basedOn, days, state }) => {
                 (days || []).filter((day) => day.status === 'frozen').forEach((day) => frozen.add(day.localDate));
