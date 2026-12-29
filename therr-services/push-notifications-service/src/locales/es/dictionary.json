@@ -345,7 +345,7 @@
       "title": "Tu semana en resumen",
       "titlePerfect": "Una semana perfecta",
       "body": {
-        "perfectWeek": "Los siete días cumplidos y {checkinCount} registros. Toca para ver la semana que acabas de tener.",
+        "perfectWeek": "Ningún día perdido la semana pasada. Registros: {checkinCount}. Toca para ver la semana que acabas de tener.",
         "firstWeek": "{checkinCount} registros en {perfectDays} días — tu primera semana ya cuenta. Toca para verla.",
         "improved": "{checkinCount} registros la semana pasada, más que la anterior. Toca para ver el detalle.",
         "steady": "{checkinCount} registros la semana pasada, igual que la anterior. La constancia es lo que fija los hábitos — toca para verlo.",
