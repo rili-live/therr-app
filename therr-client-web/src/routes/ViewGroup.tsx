@@ -37,6 +37,7 @@ import {
 import { UsersService } from 'therr-react/services';
 import formatMessageTime from 'therr-react/utilities/formatMessageTime';
 import subscribeToRoomRejoin from 'therr-react/utilities/subscribeToRoomRejoin';
+import withoutBlockedUsers from 'therr-react/utilities/withoutBlockedUsers';
 import { socketIO } from '../socket-io-middleware';
 import { toIntlLocale } from '../utilities/formatDate';
 import withNavigation from '../wrappers/withNavigation';
@@ -256,9 +257,11 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
         if (isAuthenticated) {
             const { groupId } = this.state;
-            const forumMessages = messages.forumMsgs[groupId];
-            const prevMessages = prevProps.messages.forumMsgs[groupId];
-            if (forumMessages && forumMessages.length > 3 && prevMessages && forumMessages.length > prevMessages.length) {
+            // Without blocked people on both sides, or a message that isn't shown would scroll the page (#3856)
+            const blockedUsers = user.details?.blockedUsers;
+            const forumMessages = withoutBlockedUsers(messages.forumMsgs[groupId] || [], blockedUsers);
+            const prevMessages = prevProps.messages.forumMsgs[groupId] && withoutBlockedUsers(prevProps.messages.forumMsgs[groupId], blockedUsers);
+            if (forumMessages.length > 3 && prevMessages && forumMessages.length > prevMessages.length) {
                 scrollTo(document.body.scrollHeight, 100);
             }
         }
@@ -427,9 +430,9 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
     }
 
     renderChatTab = () => {
-        const { messages } = this.props;
+        const { messages, user } = this.props;
         const forumMsgsRaw = messages.forumMsgs[this.state.groupId];
-        const forumMessages = forumMsgsRaw ? [...forumMsgsRaw].reverse() : forumMsgsRaw;
+        const forumMessages = forumMsgsRaw ? [...withoutBlockedUsers(forumMsgsRaw, user?.details?.blockedUsers)].reverse() : forumMsgsRaw;
 
         return (
             <div className="forum-chat-tab">
