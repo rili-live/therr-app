@@ -197,20 +197,28 @@ export class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecap
      */
     canGoForward = (): boolean => !!this.state.recap && !this.state.recap.isCurrentWeek;
 
-    renderDay = (day: IWeeklyRecapDay) => {
+    /**
+     * The server has no status for a day still open: today reads `missed` until the first check-in
+     * (#3898). The screen corrects it, because installed builds have no label for a new status.
+     */
+    renderDay = (day: IWeeklyRecapDay, isToday = false) => {
         const { styles } = this.themeHabits;
         const dayLabels: string[] = this.translate('pages.weeklyRecap.dayInitials').split(',');
 
         const isUpheld = day.status === 'upheld';
         const isFrozen = day.status === 'frozen';
         const isRest = day.status === 'rest';
+        const isPending = isToday && day.status === 'missed';
+        const labelKey = isPending
+            ? 'pages.dailyStreak.dayStatus.pending'
+            : `pages.weeklyRecap.dayStatus.${day.status}`;
 
         return (
             <View key={day.date} style={styles.weeklyRecapDay}>
                 <Text style={styles.weeklyRecapDayLabel}>{dayLabels[day.dow] || ''}</Text>
                 <View
                     accessible
-                    accessibilityLabel={this.translate(`pages.weeklyRecap.dayStatus.${day.status}`, {
+                    accessibilityLabel={this.translate(labelKey, {
                         date: day.date,
                         checkinCount: day.checkinCount,
                     })}
@@ -219,6 +227,7 @@ export class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecap
                         isUpheld && styles.weeklyRecapDayDotUpheld,
                         isFrozen && styles.weeklyRecapDayDotFrozen,
                         isRest && styles.weeklyRecapDayDotRest,
+                        isPending && styles.weeklyRecapDayDotPending,
                     ]}
                 >
                     {day.checkinCount > 0 && (
@@ -287,7 +296,11 @@ export class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecap
                         {this.translate('pages.weeklyRecap.sections.days')}
                     </Text>
                     <View style={styles.weeklyRecapStrip}>
-                        {recap.days.map(this.renderDay)}
+                        {/* The days of the week in progress stop at today, so the last one is today. */}
+                        {recap.days.map((day, index) => this.renderDay(
+                            day,
+                            recap.isCurrentWeek && index === recap.days.length - 1,
+                        ))}
                     </View>
                 </View>
 

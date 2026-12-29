@@ -2902,6 +2902,10 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         weeklyRecapDayDotRest: {
             borderColor: 'transparent',
         },
+        // Today, not checked in yet: the same brand ring as in the celebration week strip.
+        weeklyRecapDayDotPending: {
+            borderColor: therrTheme.colors.brand,
+        },
         weeklyRecapDayRestMark: {
             fontFamily: therrFontFamily,
             fontSize: fontSizes.md,

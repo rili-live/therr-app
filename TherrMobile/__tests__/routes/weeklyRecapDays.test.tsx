@@ -100,4 +100,64 @@ describe('WeeklyRecap day strip', () => {
         });
         expect(new Set(labels).size).toBe(4);
     });
+
+    // The server sends today as `missed` until the first check-in (#3898).
+    const renderWeek = (isCurrentWeek: boolean, lastStatus = 'missed', locale = 'en-us') => {
+        const instance = new WeeklyRecap({
+            user: { settings: { locale, mobileThemeName: 'light' }, details: { id: 'me' } },
+            navigation: { navigate: jest.fn() },
+            route: {},
+        } as any);
+        const totals = {
+            checkinCount: 1, upheldDays: 1, frozenDays: 0, missedDays: 1,
+        };
+        let component: renderer.ReactTestRenderer;
+        act(() => {
+            component = renderer.create(instance.renderRecap({
+                weekStartDate: '2026-12-21',
+                weekEndDate: '2026-12-27',
+                isCurrentWeek,
+                days: ['upheld', 'missed', lastStatus].map((status, dow) => ({
+                    date: `2026-12-${21 + dow}`, dow, status, checkinCount: status === 'upheld' ? 1 : 0,
+                })),
+                totals,
+                previousTotals: totals,
+                hasPreviousWeek: false,
+                habits: [],
+                topHabit: null,
+                streakAtWeekEnd: 0,
+                headline: 'steady',
+            } as any));
+        });
+        return component!.root
+            .findAll((node: any) => node.type === 'View' && !!node.props?.accessibilityLabel)
+            .map((node: any) => ({ label: node.props.accessibilityLabel, dotStyle: node.props.style }));
+    };
+
+    it.each([
+        ['en-us', '2026-12-23: today, not checked in yet', '2026-12-22: missed'],
+        ['es', '2026-12-23: hoy, aún sin registrar', '2026-12-22: sin cumplir'],
+        ['fr-ca', "2026-12-23 : aujourd'hui, pas encore de suivi", '2026-12-22 : manqué'],
+    ])('shows an open today as not checked in yet, and yesterday as missed, in %s', (locale, todayLabel, yesterdayLabel) => {
+        const [, yesterday, today] = renderWeek(true, 'missed', locale);
+
+        expect(today.label).toBe(todayLabel);
+        expect(today.dotStyle).toContainEqual(styles.weeklyRecapDayDotPending);
+        expect(yesterday.label).toBe(yesterdayLabel);
+        expect(yesterday.dotStyle).not.toContainEqual(styles.weeklyRecapDayDotPending);
+    });
+
+    it('keeps the last day of a closed week missed', () => {
+        const days = renderWeek(false);
+
+        expect(days[2].label).toBe('2026-12-23: missed');
+        expect(days[2].dotStyle).not.toContainEqual(styles.weeklyRecapDayDotPending);
+    });
+
+    it('shows a today that already counts as it is', () => {
+        const days = renderWeek(true, 'upheld');
+
+        expect(days[2].label).toContain('upheld');
+        expect(days[2].dotStyle).not.toContainEqual(styles.weeklyRecapDayDotPending);
+    });
 });
