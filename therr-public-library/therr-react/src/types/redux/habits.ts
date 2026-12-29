@@ -417,6 +417,12 @@ export interface IPactMember {
      * that predates handing a pact over, so its presence also says the action exists.
      */
     daysSinceActive?: number;
+    /**
+     * Whether the viewer already cheered this member today. Pact detail only, for the other active
+     * members of a running pact. Absent from a users-service that predates cheers, so its presence also
+     * says one can be sent.
+     */
+    cheeredToday?: boolean;
     // Joined fields
     userName?: string;
     firstName?: string;
@@ -1019,6 +1025,7 @@ export enum HabitsActionTypes {
     // solo continuation, which all change the membership or shape of an existing pact rather
     // than creating or ending one.
     UPDATE_PACT = 'UPDATE_PACT',
+    CHEER_PACT_MEMBER = 'CHEER_PACT_MEMBER',
     // One member's pledge changed. The pledge endpoints answer with the pledge alone, not the
     // hydrated pact, so this patches that member in place rather than replacing the pact.
     SET_PACT_MEMBER_PLEDGE = 'SET_PACT_MEMBER_PLEDGE',

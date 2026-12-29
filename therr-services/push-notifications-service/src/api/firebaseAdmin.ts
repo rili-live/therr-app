@@ -1931,7 +1931,7 @@ const createMessage = (
                         partnerName: celebratedPartnerName,
                     }),
                     notificationBody: translate(config.userLocale, 'notifications.partnerCelebrated.body', {
-                        partnerName: celebratedPartnerName,
+                        habitName: String(config.habitName || ''),
                     }),
                     notificationPressActionId: PushNotifications.PressActionIds.pactView,
                 },

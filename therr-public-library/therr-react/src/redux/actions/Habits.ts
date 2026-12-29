@@ -122,6 +122,14 @@ const Habits = {
         return response.data;
     }),
 
+    cheerPactMember: (id: string, userId: string) => (dispatch: any) => PactsService.cheer(id, userId).then((response) => {
+        dispatch({
+            type: HabitsActionTypes.CHEER_PACT_MEMBER,
+            data: { pactId: id, userId },
+        });
+        return response.data;
+    }),
+
     acceptPact: (id: string) => (dispatch: any) => PactsService.accept(id).then((response) => {
         dispatch({
             type: HabitsActionTypes.ACCEPT_PACT,
