@@ -22,8 +22,10 @@ import {
 } from '../../utilities/pactPledge';
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
+import { getMemberName } from '../../components/Habits/PactMemberRow';
 import {
-    isPactRenewable, isPactSuperseded, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
+    isPactRenewable, isPactSuperseded, canManagePactMembers, canRemovePactMember, getComparedMember, getHandOverCandidates,
+    getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
 import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
@@ -38,7 +40,7 @@ import Toast from 'react-native-toast-message';
 import translator from '../../utilities/translator';
 import { Button } from '../../components/BaseButton';
 import {
-    AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, PledgeMissCard,
+    AmountProgressCard, HandOverPactModal, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, PledgeMissCard,
     SavingsProgressCard,
 } from '../../components/Habits';
 import HabitGlyph from '../../components/Habits/HabitGlyph';
@@ -65,6 +67,7 @@ interface IPactDetailDispatchProps {
     renewPact: Function;
     continueSoloPact: Function;
     removePactMember: Function;
+    handOverPact: Function;
     setPactPledge: Function;
     removePactPledge: Function;
     honourPactPledge: Function;
@@ -101,6 +104,8 @@ interface IPactDetailState {
     confirmAction: 'decline' | 'abandon' | 'removeMember' | null;
     /** The member the removal confirm is targeting, set only for confirmAction === 'removeMember'. */
     memberToRemove: IPactMember | null;
+    isHandOverVisible: boolean;
+    isHandingOver: boolean;
     /** Open pacts: requests waiting on the creator. Only ever fetched for the creator. */
     joinRequests: IPactJoinRequest[];
     /** The creator's own pact-buddy wait on this pact, if they asked for one. */
@@ -138,6 +143,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     renewPact: HabitActions.renewPact,
     continueSoloPact: HabitActions.continueSoloPact,
     removePactMember: HabitActions.removePactMember,
+    handOverPact: HabitActions.handOverPact,
     setPactPledge: HabitActions.setPactPledge,
     removePactPledge: HabitActions.removePactPledge,
     honourPactPledge: HabitActions.honourPactPledge,
@@ -171,6 +177,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             showConfirmModal: false,
             confirmAction: null,
             memberToRemove: null,
+            isHandOverVisible: false,
+            isHandingOver: false,
             joinRequests: [],
             buddyRequest: null,
             isBuddyCancelling: false,
@@ -725,6 +733,49 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         this.setState({ showConfirmModal: true, confirmAction: 'removeMember', memberToRemove: member });
     };
 
+    handleOpenHandOver = () => {
+        this.setState({ isHandOverVisible: true });
+    };
+
+    handleCancelHandOver = () => {
+        this.setState({ isHandOverVisible: false });
+    };
+
+    handleHandOver = (member: IPactMember) => {
+        const { handOverPact, route, user } = this.props;
+        const { pactId } = route.params;
+
+        this.setState({ isHandingOver: true });
+
+        return handOverPact(pactId, member.userId)
+            .then(() => {
+                logAppEvent('habit_pact_handed_over', {
+                    userId: user.details?.id,
+                    daysSinceActive: member.daysSinceActive,
+                });
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.successTitle'),
+                    text2: this.translate('pages.pacts.handOver.success', { name: getMemberName(member, this.translate) }),
+                    visibilityTime: 3000,
+                });
+            })
+            .catch((error: any) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.handOver.error'),
+                    visibilityTime: 4000,
+                });
+            })
+            .finally(() => {
+                // Even while the screen is frozen behind others: it comes back with this state (#3763).
+                this.setState({ isHandingOver: false, isHandOverVisible: false });
+                // After a refusal too: it usually means the pact or its members changed.
+                this.handleRefresh();
+            });
+    };
+
     handleContinueSolo = () => {
         const { continueSoloPact, route } = this.props;
         const { pactId } = route.params;
@@ -1191,6 +1242,22 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         onPress={() => this.handleShareLink(pact)}
                         loading={this.state.isLinkLoading}
                         disabled={this.state.isLinkLoading}
+                    />
+                )}
+                {getHandOverCandidates(pact, currentUserId).length > 0 && (
+                    <Button
+                        buttonStyle={[this.themeButtons.styles.btnClear, { marginTop: 12 }]}
+                        titleStyle={this.themeButtons.styles.btnTitleBlack}
+                        icon={(
+                            <MaterialIcon
+                                name="swap-horiz"
+                                size={20}
+                                color={this.themeHabits.colors.primary3}
+                                style={{ marginRight: 8 }}
+                            />
+                        )}
+                        title={this.translate('pages.pacts.handOver.button')}
+                        onPress={this.handleOpenHandOver}
                     />
                 )}
             </View>
@@ -1664,6 +1731,18 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     translate={this.translate}
                     user={user}
                     themeMenu={this.themeMenu}
+                />
+
+                <HandOverPactModal
+                    isVisible={this.state.isHandOverVisible}
+                    isSaving={this.state.isHandingOver}
+                    candidates={getHandOverCandidates(pact, currentUserId)}
+                    members={pact.members || []}
+                    onCancel={this.handleCancelHandOver}
+                    onConfirm={this.handleHandOver}
+                    themeButtons={this.themeButtons}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
                 />
 
                 <ConfirmModal

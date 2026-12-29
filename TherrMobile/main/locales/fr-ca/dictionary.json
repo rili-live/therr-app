@@ -2855,6 +2855,18 @@
             "removeMemberAction": "Retirer {name}",
             "removeMemberSuccess": "Membre retiré du pacte.",
             "removeMemberError": "Nous n'avons pas pu retirer ce membre. Réessaie.",
+            "handOver": {
+                "button": "Confier le pacte",
+                "title": "Choisis qui l'anime",
+                "body": "Cette personne prend le relais tout de suite : elle ajoute et retire des membres et répond aux demandes. Tu restes dans le pacte, et tes suivis et ta série ne changent pas. Elle seule peut te le redonner.",
+                "confirm": "Confier",
+                "activeRecently": "Activité dans la dernière journée",
+                "activeOneDayAgo": "Dernière activité il y a 1 jour",
+                "activeDaysAgo": "Dernière activité il y a {count} jours",
+                "referralNote": "Les amis qui ont rejoint l'application grâce à ce pacte pourraient ne plus compter pour ton Plus gratuit.",
+                "success": "{name} anime ce pacte maintenant.",
+                "error": "Nous n'avons pas pu confier ce pacte. Réessaie."
+            },
             "pactStreak": {
                 "title": "Série du pacte",
                 "currentLabel": "Actuelle",

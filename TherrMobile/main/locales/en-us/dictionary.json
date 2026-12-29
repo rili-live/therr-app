@@ -2855,6 +2855,18 @@
             "removeMemberAction": "Remove {name}",
             "removeMemberSuccess": "Member removed from the pact.",
             "removeMemberError": "We couldn't remove that member. Please try again.",
+            "handOver": {
+                "button": "Hand over pact",
+                "title": "Choose a new organizer",
+                "body": "They take over right away: they add and remove members and answer join requests. You stay in the pact, and your check-ins and streak don't change. Only they can hand it back.",
+                "confirm": "Hand over",
+                "activeRecently": "Active in the last day",
+                "activeOneDayAgo": "Last active 1 day ago",
+                "activeDaysAgo": "Last active {count} days ago",
+                "referralNote": "Friends who joined the app through this pact may stop counting toward your free Plus.",
+                "success": "{name} runs this pact now.",
+                "error": "We couldn't hand over this pact. Please try again."
+            },
             "pactStreak": {
                 "title": "Pact streak",
                 "currentLabel": "Current",

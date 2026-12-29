@@ -2855,6 +2855,18 @@
             "removeMemberAction": "Quitar a {name}",
             "removeMemberSuccess": "Miembro quitado del pacto.",
             "removeMemberError": "No pudimos quitar a ese miembro. Inténtalo de nuevo.",
+            "handOver": {
+                "button": "Pasar el pacto",
+                "title": "Elige quién lo organiza",
+                "body": "Se encarga de inmediato: agrega y quita miembros y responde a las solicitudes. Tú sigues en el pacto, y tus registros y tu racha no cambian. Solo esa persona puede devolvértelo.",
+                "confirm": "Pasar",
+                "activeRecently": "Con actividad en el último día",
+                "activeOneDayAgo": "Última actividad hace 1 día",
+                "activeDaysAgo": "Última actividad hace {count} días",
+                "referralNote": "Es posible que los amigos que se unieron a la app por este pacto dejen de contar para tu Plus gratis.",
+                "success": "{name} organiza este pacto ahora.",
+                "error": "No pudimos pasar este pacto. Inténtalo de nuevo."
+            },
             "pactStreak": {
                 "title": "Racha del pacto",
                 "currentLabel": "Actual",

@@ -3,6 +3,7 @@ import {
     MIN_PACT_MEMBERS,
     canManagePactMembers,
     canRemovePactMember,
+    getHandOverCandidates,
     getNonTerminalPactMemberIds,
 } from '../../main/routes/Habits/pactState';
 
@@ -100,5 +101,38 @@ describe('canRemovePactMember', () => {
 
     it('does not remove a member who has already left', () => {
         expect(canRemovePactMember({ activeMemberCount: 3 }, { role: 'partner', status: 'left' })).toBe(false);
+    });
+});
+
+describe('getHandOverCandidates (#3871)', () => {
+    const pact: any = {
+        creatorUserId: 'host',
+        status: 'active',
+        members: [
+            { userId: 'host', status: 'active' },
+            { userId: 'quiet', status: 'active', daysSinceActive: 9 },
+            { userId: 'busy', status: 'active', daysSinceActive: 0 },
+            { userId: 'invited', status: 'pending' },
+            { userId: 'gone', status: 'left', daysSinceActive: 0 },
+        ],
+    };
+    const getIds = (overrides: any = {}, userId = 'host') => getHandOverCandidates({ ...pact, ...overrides }, userId)
+        .map((member) => member.userId);
+
+    it('lists the other active members, the most recently active first', () => {
+        expect(getIds()).toEqual(['busy', 'quiet']);
+    });
+
+    it('is empty for anyone but the host', () => {
+        expect(getIds({}, 'busy')).toEqual([]);
+    });
+
+    it('is empty for a pact that is not running', () => {
+        expect(getIds({ status: 'pending' })).toEqual([]);
+        expect(getIds({ endDate: '2020-01-01T00:00:00.000Z' })).toEqual([]);
+    });
+
+    it('is empty against a users-service that cannot hand a pact over', () => {
+        expect(getIds({ members: [{ userId: 'host', status: 'active' }, { userId: 'busy', status: 'active' }] })).toEqual([]);
     });
 });
