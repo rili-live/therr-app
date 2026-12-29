@@ -168,6 +168,16 @@ class PactsService {
     });
 
     /**
+     * The host hands the pact to another active member and stays in it as a partner. Host only.
+     * Answers 200 with the pact under its new host; 400/409 when that member can't take it.
+     */
+    handOver = (id: string, userId: string) => axios({
+        method: 'put',
+        url: `/users-service/habits/pacts/${id}/host`,
+        data: { userId },
+    });
+
+    /**
      * The last remaining active member opts to keep the pact going alone. Answers 200 with the
      * pact now flagged solo; 409 if more than one member is still active or it is already solo.
      */

@@ -248,6 +248,9 @@ describe('Invite acceptance on first login', () => {
                 isConnectionBroken: true,
             }]);
 
+            await ensureCompletedUserConnection(INVITER_ID, INVITEE.id, { isBrokenKept: true });
+            expect(updateUserConnectionStub.called, 'kept broken when neither of them asked').to.equal(false);
+
             await ensureCompletedUserConnection(INVITER_ID, INVITEE.id);
 
             expect(updateUserConnectionStub.calledOnce).to.equal(true);

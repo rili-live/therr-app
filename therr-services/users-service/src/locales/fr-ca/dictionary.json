@@ -68,6 +68,8 @@
             "notActive": "Ce pacte n'est pas actif",
             "addMembersCreatorOnly": "Seule la personne qui a créé ce pacte peut ajouter des membres",
             "removeMemberCreatorOnly": "Seule la personne qui a créé ce pacte peut retirer des membres",
+            "handOverHostOnly": "Seule la personne qui anime ce pacte peut le confier à quelqu'un d'autre",
+            "handOverMemberUnavailable": "Cette personne ne peut pas prendre ce pacte en charge pour l'instant. Actualise et choisis quelqu'un qui en fait encore partie.",
             "cannotRemoveCreator": "La personne qui a créé le pacte ne peut pas être retirée",
             "memberNotFound": "Cette personne n'est pas membre de ce pacte",
             "removeMemberBelowMinimum": "Un pacte a besoin d'au moins deux personnes : tu ne peux pas retirer le dernier partenaire",
@@ -344,7 +346,13 @@
             "body1Many": "Ces personnes ont trouvé tes pactes ouverts et ont demandé à les rejoindre : {requestList}. Elles attendent toujours ta réponse.",
             "body2": "Ouvre {brandName} et va dans le pacte pour accepter ou refuser. Les personnes que tu acceptes deviennent partenaires tout de suite.",
             "buttonText": "Ouvrir {brandName}",
-            "postBody1": "On ne t'envoie qu'un seul courriel par demande."
+            "postBody1": "On t'envoie un courriel par demande, et un autre si ton pacte risque de passer à quelqu'un d'autre.",
+            "postBodyWarning": "On n'envoie cet avertissement qu'une seule fois pendant ton absence.",
+            "subjectWarningOne": "Ton pacte {habitName} pourrait passer à quelqu'un d'autre",
+            "subjectWarningMany": "{count} de tes pactes pourraient passer à quelqu'un d'autre",
+            "warningOne": "Quelqu'un attend de rejoindre ton pacte {habitName}, et ta dernière activité remonte à quelques jours. Si rien ne change, le pacte pourrait passer à quelqu'un d'autre dès le {date}.",
+            "warningMany": "Des personnes attendent de rejoindre tes pactes ouverts, et ta dernière activité remonte à quelques jours. Si rien ne change, ceux-ci pourraient passer à quelqu'un d'autre dès la date indiquée : {pactList}.",
+            "warningHowToKeep": "Pour continuer à l'animer, réponds à toutes les personnes qui attendent ou ferme le pacte aux nouvelles personnes. Dans tous les cas, tes suivis et ta série restent à toi."
         },
         "soloGraceEnding": {
             "subject": "Ta semaine en solo pour {habitName} se termine demain",

@@ -55,6 +55,18 @@ describe('open pact push copy', () => {
         expect(message.notification.body).to.contain('Morning run');
     });
 
+    ['en-us', 'es', 'fr-ca'].forEach((userLocale) => {
+        it(`tells whoever the host chose who chose them, and not that anyone left (#3871, ${userLocale})`, () => {
+            const chosen = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason: 'hostPassed' }).notification;
+            const hostLeft = build(PushNotifications.Types.pactJoinApproved, { userLocale, pactJoinApprovedReason: 'hostLeft' }).notification;
+
+            expect(chosen.title).to.equal(hostLeft.title);
+            expect(chosen.body).to.not.equal(hostLeft.body);
+            expect(chosen.body).to.contain('sam_runs').and.to.contain('Morning run');
+            expect(chosen.body).to.not.match(/[{}]|notifications\./);
+        });
+    });
+
     // #3730. An unknown reason falls back to "{userName} let you in", so each one is pinned per locale.
     ['en-us', 'es', 'fr-ca'].forEach((userLocale) => {
         it(`tells whoever a pact or challenge passed to that its host left (${userLocale})`, () => {

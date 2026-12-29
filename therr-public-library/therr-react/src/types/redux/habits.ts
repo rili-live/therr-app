@@ -411,6 +411,12 @@ export interface IPactMember {
      * only for recent weeks. A miss they have not answered is never sent to their partners.
      */
     honouredPledge?: IPledgeMiss | null;
+    /**
+     * Whole days since this member was last active. Pact detail only, sent to the host alone, for the
+     * other active members: it helps them choose who takes the pact over. Absent from a users-service
+     * that predates handing a pact over, so its presence also says the action exists.
+     */
+    daysSinceActive?: number;
     // Joined fields
     userName?: string;
     firstName?: string;

@@ -182,6 +182,15 @@ const Habits = {
             return response.data;
         }),
 
+    handOverPact: (id: string, userId: string) => (dispatch: any) => PactsService
+        .handOver(id, userId).then((response) => {
+            dispatch({
+                type: HabitsActionTypes.UPDATE_PACT,
+                data: response.data,
+            });
+            return response.data;
+        }),
+
     continueSoloPact: (id: string) => (dispatch: any) => PactsService.continueSolo(id).then((response) => {
         dispatch({
             type: HabitsActionTypes.UPDATE_PACT,
