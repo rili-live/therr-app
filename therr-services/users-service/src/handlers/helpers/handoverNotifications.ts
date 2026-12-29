@@ -5,13 +5,13 @@ import Store from '../../store';
 import { IHandedOverChallenge, IHandedOverPact } from '../../store/handOverSharedHabitsSql';
 import enqueueNotification from '../../utilities/enqueueNotification';
 import { resolveHabitDisplayName, resolveUserDisplayName } from '../../utilities/notificationNames';
-import { openPactHandoffNoticeDedupeKey } from '../../utilities/openPacts';
+import { pactHandedOverDedupeKey } from '../../utilities/openPacts';
 
 /**
- * Tells people that a pact or challenge passed to another member because its host left: they deleted
+ * Tells people that a pact or challenge passed to another member. Either its host left: they deleted
  * their account (handlers/users.ts), or had taken it over themselves and moved on (handlers/pacts.ts,
- * handlers/challenges.ts). The digest's handoff of a quiet creator's pact tells its own people
- * (openPactHandoff.ts).
+ * handlers/challenges.ts). Or a pact's host chose who runs it next and stayed (`isHostStaying`). The
+ * digest's handoff of a quiet creator's pact tells its own people (openPactHandoff.ts).
  *
  * Nothing here throws. The handover is already saved, and a push must not fail it.
  */
@@ -40,6 +40,7 @@ export const notifyPactHandedOver = async (
     formerHostId: string,
     isFromTestAccount: boolean,
     now: Date = new Date(),
+    { isHostStaying = false }: { isHostStaying?: boolean } = {},
 ): Promise<void> => {
     if (pact.status !== 'active') {
         return;
@@ -51,29 +52,39 @@ export const notifyPactHandedOver = async (
         const partnerIds: string[] = members
             .filter((member: any) => member.status === 'active' && member.userId !== hostId && member.userId !== formerHostId)
             .map((member: any) => member.userId);
-        const [hostName, habitName, locales] = await Promise.all([
+        const [hostName, habitName, locales, formerHostName] = await Promise.all([
             resolveUserDisplayName(hostId),
             resolveHabitDisplayName(pact.habitGoalId),
             getRecipientLocales([hostId, ...partnerIds], isFromTestAccount),
+            isHostStaying ? resolveUserDisplayName(formerHostId) : '',
         ]);
-        const queue = (audience: 'host' | 'partner', toUserId: string, pactJoinApprovedReason: string) => locales.has(toUserId) && enqueueNotification({
+        // A host who is still in the pact is named to whoever they chose. Everyone else hears who hosts now.
+        const newHost = { id: hostId, userName: hostName };
+        const hostNotice = isHostStaying
+            ? { reason: 'hostPassed', fromUser: { id: formerHostId, userName: formerHostName } }
+            : { reason: partnerIds.length ? 'hostLeft' : 'partnerLeft', fromUser: newHost };
+        const queue = (
+            audience: 'host' | 'partner',
+            toUserId: string,
+            { reason, fromUser }: { reason: string; fromUser: { id: string; userName: string } },
+        ) => locales.has(toUserId) && enqueueNotification({
             // Pacts exist only in Friends with Habits. An account can be deleted from the Therr app too.
             brandVariation: BrandVariations.HABITS,
             toUserId,
             type: PushNotifications.Types.pactJoinApproved,
-            dedupeKey: openPactHandoffNoticeDedupeKey(audience, pact.id, formerHostId, now),
+            dedupeKey: pactHandedOverDedupeKey(audience, pact.id, pact.handedOverAt || now),
             payload: {
                 pactId: pact.id,
                 habitName,
-                fromUser: { id: hostId, userName: hostName },
-                pactJoinApprovedReason,
+                fromUser,
+                pactJoinApprovedReason: reason,
                 locale: locales.get(toUserId),
             },
         });
 
         await Promise.all([
-            queue('host', hostId, partnerIds.length ? 'hostLeft' : 'partnerLeft'),
-            ...partnerIds.map((partnerId) => queue('partner', partnerId, 'handoffPartner')),
+            queue('host', hostId, hostNotice),
+            ...partnerIds.map((partnerId) => queue('partner', partnerId, { reason: 'handoffPartner', fromUser: newHost })),
         ]);
     } catch (err: any) {
         logFailure(err, 'Failed to tell the members of a pact who hosts it now', { 'pact.id': pact.id });

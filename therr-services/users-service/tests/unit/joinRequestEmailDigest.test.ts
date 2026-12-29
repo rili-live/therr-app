@@ -28,12 +28,35 @@ describe('open pacts — the join request email pass', () => {
     let read: sinon.SinonStub;
     let claim: sinon.SinonStub;
     let sendEmail: sinon.SinonStub;
+    let readNearing: sinon.SinonStub;
+    let claimWarnings: sinon.SinonStub;
+
+    /** Quiet for 5 days on NOW, with a request older than that: the pact can pass on from 2026-11-09. */
+    const nearing = (overrides: any = {}) => ({
+        pactId: 'pact-1',
+        habitGoalName: 'Leer',
+        oldestRequestAt: new Date('2026-11-01T10:00:00Z'),
+        newestRequestAt: new Date('2026-11-01T10:00:00Z'),
+        endDate: null,
+        creatorLastActiveAt: new Date('2026-11-02T10:00:00Z'),
+        creatorUserId: 'creator-1',
+        creatorUserName: 'creator',
+        creatorFirstName: 'Cam',
+        creatorEmail: 'cam@example.com',
+        creatorIsUnclaimed: false,
+        creatorSettingsEmailReminders: true,
+        creatorSettingsLocale: 'es',
+        ...overrides,
+    });
 
     const stub = ({
         rows = [request()],
+        nearingRows = [],
         claimed,
         emailFails = false,
     }: any = {}) => {
+        readNearing = sinon.stub(Store.pactJoinRequests, 'getPactsNearingHandoff').resolves(nearingRows);
+        claimWarnings = sinon.stub(Store.pactJoinRequests, 'claimHostWarnings').callsFake(async (ids: string[]) => ids);
         read = sinon.stub(Store.pactJoinRequests, 'getUnansweredForEmailReminder').resolves(rows);
         claim = sinon.stub(Store.pactJoinRequests, 'claimEmailReminders')
             .callsFake(async (ids: string[]) => (claimed ? ids.filter((id) => claimed.includes(id)) : ids));
@@ -45,6 +68,7 @@ describe('open pacts — the join request email pass', () => {
     afterEach(() => {
         sinon.restore();
         delete process.env.HABIT_JOIN_REQUEST_EMAILS_ENABLED;
+        delete process.env.HABIT_OPEN_PACT_HANDOFF_ENABLED;
     });
 
     it('reads pending requests 1 to 7 days old, on pacts that can still take the requester', async () => {
@@ -151,5 +175,118 @@ describe('open pacts — the join request email pass', () => {
 
         expect(counters.requestsEvaluated).to.equal(0);
         expect(read.called).to.equal(false);
+    });
+
+    describe('warning a quiet creator that the pact may pass on (#3872)', () => {
+        it('looks for creators quiet for 5 days with a request at least a day old', async () => {
+            stub({ rows: [] });
+            await runJoinRequestEmailPass(context, NOW);
+
+            const [requestedBefore, quietBefore, statuses] = readNearing.firstCall.args;
+            expect(requestedBefore.toISOString()).to.equal('2026-11-06T14:00:00.000Z');
+            expect(quietBefore.toISOString()).to.equal('2026-11-02T14:00:00.000Z');
+            expect(statuses).to.deep.equal(['pending', 'active']);
+        });
+
+        it('adds the warning to the email about the request when both are due', async () => {
+            stub({ nearingRows: [nearing()] });
+            const counters = await runJoinRequestEmailPass(context, NOW);
+
+            expect(counters).to.include({ creatorsEmailed: 1, requestsEmailed: 1, pactsWarned: 1 });
+            expect(sendEmail.calledOnce).to.equal(true);
+            const [emailConfig, htmlConfig] = sendEmail.firstCall.args;
+            expect(emailConfig.subject).to.equal('sam pidió unirse a tu pacto de Leer');
+            expect(htmlConfig.body3).to.contain('Leer').and.to.contain('9 de noviembre');
+        });
+
+        it('sends it alone when the request was emailed about earlier, after claiming it', async () => {
+            stub({ rows: [], nearingRows: [nearing()] });
+            const counters = await runJoinRequestEmailPass(context, NOW);
+
+            expect(counters).to.include({ creatorsEmailed: 1, requestsEmailed: 0, pactsWarned: 1 });
+            expect(claimWarnings.calledBefore(sendEmail)).to.equal(true);
+            expect(claimWarnings.firstCall.args.slice(0, 2)).to.deep.equal([['pact-1'], 'creator-1']);
+            const [emailConfig, htmlConfig] = sendEmail.firstCall.args;
+            expect(emailConfig.subject).to.equal('Tu pacto de Leer puede pasar a otra persona');
+            expect(htmlConfig.body1).to.contain('9 de noviembre');
+            expect(htmlConfig.body2).to.equal(undefined);
+        });
+
+        ['en-us', 'es', 'fr-ca'].forEach((creatorSettingsLocale) => {
+            it(`rolls several pacts into one complete email (${creatorSettingsLocale})`, async () => {
+                stub({
+                    rows: [],
+                    nearingRows: [
+                        nearing({ creatorSettingsLocale }),
+                        nearing({ creatorSettingsLocale, pactId: 'pact-2', habitGoalName: 'Run' }),
+                    ],
+                });
+                await runJoinRequestEmailPass(context, NOW);
+
+                expect(sendEmail.calledOnce).to.equal(true);
+                const [{ subject }, htmlConfig] = sendEmail.firstCall.args;
+                expect(subject).to.contain('2');
+                expect(htmlConfig.body1).to.contain('Leer (').and.to.contain('Run (');
+                expect(`${subject}${htmlConfig.body1}${htmlConfig.postBody1}`).to.not.match(/[{}]|emails\./);
+            });
+        });
+
+        // NOW + 1 day at the earliest, and 9 November for this pact.
+        [
+            ['ends before it can pass on', { endDate: new Date('2026-11-09T09:00:00Z') }, 0],
+            ['ends after it can pass on', { endDate: new Date('2026-11-10T10:00:00Z') }, 1],
+            ['has only a request that will have expired by then', { newestRequestAt: new Date('2026-10-26T10:00:00Z') }, 0],
+        ].forEach(([what, overrides, pactsWarned]: any) => {
+            it(`${pactsWarned ? 'warns' : 'does not warn'} about a pact that ${what}`, async () => {
+                stub({ rows: [], nearingRows: [nearing({ oldestRequestAt: new Date('2026-10-26T10:00:00Z'), ...overrides })] });
+
+                expect(await runJoinRequestEmailPass(context, NOW)).to.include({ pactsWarned });
+                expect(claimWarnings.called).to.equal(!!pactsWarned);
+            });
+        });
+
+        it('never names a day before the next run, when the pact is only waiting for someone to host it', async () => {
+            stub({ rows: [], nearingRows: [nearing({ creatorLastActiveAt: new Date('2026-10-01T10:00:00Z') })] });
+            await runJoinRequestEmailPass(context, NOW);
+
+            expect(sendEmail.firstCall.args[1].body1).to.contain('8 de noviembre');
+        });
+
+        it('sends nothing to a creator with email reminders off, or one already warned', async () => {
+            stub({ rows: [], nearingRows: [nearing({ creatorSettingsEmailReminders: false })] });
+            await runJoinRequestEmailPass(context, NOW);
+            expect(claimWarnings.called).to.equal(false);
+            expect(sendEmail.called).to.equal(false);
+
+            sinon.restore();
+            stub({ rows: [], nearingRows: [nearing()] });
+            claimWarnings.resolves([]);
+            await runJoinRequestEmailPass(context, NOW);
+            expect(sendEmail.called).to.equal(false);
+        });
+
+        it('warns nobody while the handoff is switched off', async () => {
+            process.env.HABIT_OPEN_PACT_HANDOFF_ENABLED = 'false';
+            stub({ rows: [], nearingRows: [nearing()] });
+            await runJoinRequestEmailPass(context, NOW);
+
+            expect(readNearing.called).to.equal(false);
+            expect(sendEmail.called).to.equal(false);
+        });
+
+        // New pods run before the migration that adds "hostWarnedAt".
+        it('still emails about requests when the pacts to warn about cannot be read or claimed', async () => {
+            stub();
+            readNearing.rejects(new Error('column "hostWarnedAt" does not exist'));
+            expect(await runJoinRequestEmailPass(context, NOW)).to.include({ requestsEmailed: 1, warningErrors: 1, emailErrors: 0 });
+
+            sinon.restore();
+            stub({ nearingRows: [nearing()] });
+            claimWarnings.rejects(new Error('write failed'));
+            expect(await runJoinRequestEmailPass(context, NOW)).to.include({
+                requestsEmailed: 1, pactsWarned: 0, warningErrors: 1, emailErrors: 0,
+            });
+            expect(sendEmail.calledOnce).to.equal(true);
+        });
     });
 });

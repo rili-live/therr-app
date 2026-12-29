@@ -108,7 +108,7 @@ describe('abandonPact', () => {
             stubPact({ partnerUserId: null, handedOverAt: new Date(), habitGoalId: 'goal-1' });
             getByPactId.resolves([member(CREATOR, 'creator'), member(PARTNER), member(GROUP_MEMBER)]);
             const passToNextMember = sinon.stub(Store.pacts, 'passToNextMember').resolves({
-                id: PACT_ID, creatorUserId: PARTNER, habitGoalId: 'goal-1', status: 'active',
+                id: PACT_ID, creatorUserId: PARTNER, habitGoalId: 'goal-1', status: 'active', handedOverAt: new Date(),
             });
             sinon.stub(Store.habitGoals, 'getById').resolves({ name: 'Read' } as any);
             sinon.stub(Store.users, 'findUsers').resolves([{ id: PARTNER, settingsLocale: 'fr-ca' }, { id: GROUP_MEMBER }] as any);
@@ -287,6 +287,40 @@ describe('abandonPact', () => {
 
             expect(remove.calledOnceWith(PACT_ID, PARTNER)).to.equal(true);
             expect(update.calledOnceWith(PACT_ID, { partnerUserId: null })).to.equal(true);
+        });
+
+        it('changes nothing for somebody made its host while they were leaving or being removed (#3871)', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER), row(GROUP_MEMBER)]);
+            leave.resolves(undefined);
+            const getById = Store.pacts.getById as sinon.SinonStub;
+            const read = await getById(PACT_ID);
+            const handedToPartner = () => {
+                getById.reset();
+                getById.onFirstCall().resolves(read);
+                getById.resolves({ ...read, creatorUserId: PARTNER });
+            };
+
+            handedToPartner();
+            expect((await callHandler(PARTNER)).statusCode).to.equal(500);
+            expect(leave.callCount).to.equal(1);
+
+            sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves(row(PARTNER) as any);
+            sinon.stub(Store.pactMembers, 'countActiveByPactId').resolves(3);
+            const remove = sinon.stub(Store.pactMembers, 'remove').resolves(undefined as any);
+            handedToPartner();
+            expect((await callHandler(CREATOR, removePactMember, { userId: PARTNER })).statusCode).to.equal(403);
+            expect(remove.callCount).to.equal(1);
+
+            expect(update.called).to.equal(false);
+            expect(push.called).to.equal(false);
+        });
+
+        it('still lets someone leave whose old row carries the wrong role', async () => {
+            getByPactId.resolves([row(CREATOR), row(PARTNER), row(GROUP_MEMBER)]);
+            leave.onFirstCall().resolves(undefined);
+
+            expect((await callHandler(PARTNER)).statusCode).to.equal(200);
+            expect(leave.secondCall.args).to.deep.equal([PACT_ID, PARTNER]);
         });
     });
 });

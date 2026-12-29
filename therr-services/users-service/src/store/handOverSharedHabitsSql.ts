@@ -174,6 +174,64 @@ WHERE p.id = $1
 RETURNING p.*
 `;
 
+/**
+ * A host hands a running pact to a member they chose and stays in it as a partner (#3871). $1 is the
+ * pact, $2 its host, $3 the member. One statement, so the pact always has exactly one host: of two at
+ * the same moment, the second finds $2 no longer hosting. Writes and returns nothing then, or when the
+ * member is no longer active or has deactivated their account.
+ *
+ * `partnerUserId` names the one partner of a pact between two people. If that was the new host, it is
+ * the former one now: whoever is named there ends the pact by leaving when nobody else is in it.
+ *
+ * Everyone invited so far stays credited to whoever invited them (`invitedByUserId`), which the solo
+ * unlock counts. Requests still waiting may be emailed about once more, because the new host has not
+ * heard of them.
+ */
+export const HAND_PACT_TO_MEMBER_SQL = `
+WITH pact AS (
+    SELECT id FROM habits.pacts
+    WHERE id = $1 AND "creatorUserId" = $2 AND status = 'active'
+    FOR UPDATE
+),
+host AS (
+    SELECT pm.id, pm."userId"
+    FROM habits.pact_members AS pm
+    INNER JOIN pact ON pact.id = pm."pactId"
+    INNER JOIN main.users AS u ON u.id = pm."userId"
+    WHERE pm."userId" = $3 AND pm."userId" <> $2 AND pm.status = 'active'
+        AND NOT COALESCE(u."settingsIsAccountSoftDeleted", false)
+    FOR UPDATE OF pm
+),
+members AS (
+    UPDATE habits.pact_members AS pm
+    SET role = CASE WHEN pm.id = host.id THEN 'creator' ELSE 'partner' END,
+        "invitedByUserId" = COALESCE(pm."invitedByUserId", $2),
+        "updatedAt" = NOW()
+    FROM host
+    WHERE pm."pactId" = $1
+),
+seats AS (
+    UPDATE habits.pact_link_seats AS seat
+    SET "invitedByUserId" = $2
+    FROM host
+    WHERE seat."pactId" = $1 AND seat."claimedAt" IS NULL AND seat."invitedByUserId" IS NULL
+),
+requests AS (
+    UPDATE habits.pact_join_requests AS request
+    SET "emailReminderSentAt" = NULL
+    FROM host
+    WHERE request."pactId" = $1 AND request.status = 'pending'
+)
+UPDATE habits.pacts AS p
+SET "creatorUserId" = host."userId",
+    "partnerUserId" = CASE WHEN p."partnerUserId" = host."userId" THEN p."creatorUserId" ELSE p."partnerUserId" END,
+    "handedOverAt" = NOW(),
+    "updatedAt" = NOW()
+FROM host
+WHERE p.id = $1
+RETURNING p.*
+`;
+
 /** `PASS_PACT_ON_SQL` for a challenge: $1 is the challenge, $2 the leaving host. */
 export const PASS_CHALLENGE_ON_SQL = `
 WITH challenge AS (
@@ -211,6 +269,8 @@ export interface IHandedOverPact {
     /** The new host. */
     creatorUserId: string;
     status: string;
+    /** Missing when the account was deleted: that is marked in a statement of its own (MARK_HANDED_OVER_SQL). */
+    handedOverAt?: Date | string | null;
 }
 
 export interface IHandedOverChallenge {

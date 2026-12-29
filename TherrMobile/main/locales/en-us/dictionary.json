@@ -1509,7 +1509,7 @@
                 "accountDeleted": "Account Deleted"
             },
             "alertMessages": {
-                "accountDeactived": "Your account has been deactivated.",
+                "accountDeactived": "You're signed out everywhere. Sign in again to reactivate.",
                 "accountDeactivedError": "Oops! Something went wrong.",
                 "accountDeleted": "Your account has been successfully deleted. Logging out."
             },
@@ -2855,6 +2855,18 @@
             "removeMemberAction": "Remove {name}",
             "removeMemberSuccess": "Member removed from the pact.",
             "removeMemberError": "We couldn't remove that member. Please try again.",
+            "handOver": {
+                "button": "Hand over pact",
+                "title": "Choose a new organizer",
+                "body": "They take over right away: they add and remove members and answer join requests. You stay in the pact, and your check-ins and streak don't change. Only they can hand it back.",
+                "confirm": "Hand over",
+                "activeRecently": "Active in the last day",
+                "activeOneDayAgo": "Last active 1 day ago",
+                "activeDaysAgo": "Last active {count} days ago",
+                "referralNote": "Friends who joined the app through this pact may stop counting toward your free Plus.",
+                "success": "{name} runs this pact now.",
+                "error": "We couldn't hand over this pact. Please try again."
+            },
             "pactStreak": {
                 "title": "Pact streak",
                 "currentLabel": "Current",
@@ -4235,7 +4247,7 @@
             "header2": "Deactivate Account?",
             "header3": "Confirm Permanent Deletion",
             "deleteAccountMessage": "Deleting your account is permanent and cannot be undone.",
-            "deactivateAccountMessage": "Would you like to deactivate your account instead? Your profile and content will no longer be searchable, but you can reactivate your account at any time.",
+            "deactivateAccountMessage": "Would you like to deactivate your account instead? Your profile and content will no longer be searchable, and you'll be signed out on every device and in all our apps. Sign in again at any time to reactivate it.",
             "confirmDelete": "Please confirm that you would like to permanently delete your account. You will be logged out immediately and your account will be deleted."
         },
         "infoModalPoints": {

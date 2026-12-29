@@ -1509,7 +1509,7 @@
                 "accountDeleted": "Cuenta eliminada"
             },
             "alertMessages": {
-                "accountDeactived": "Tu cuenta ha sido desactivada.",
+                "accountDeactived": "Cerramos tu sesión en todas partes. Inicia sesión para reactivarla.",
                 "accountDeactivedError": "¡Ups! Algo salió mal.",
                 "accountDeleted": "Tu cuenta ha sido eliminada exitosamente. Cerrando sesión."
             },
@@ -2855,6 +2855,18 @@
             "removeMemberAction": "Quitar a {name}",
             "removeMemberSuccess": "Miembro quitado del pacto.",
             "removeMemberError": "No pudimos quitar a ese miembro. Inténtalo de nuevo.",
+            "handOver": {
+                "button": "Pasar el pacto",
+                "title": "Elige quién lo organiza",
+                "body": "Se encarga de inmediato: agrega y quita miembros y responde a las solicitudes. Tú sigues en el pacto, y tus registros y tu racha no cambian. Solo esa persona puede devolvértelo.",
+                "confirm": "Pasar",
+                "activeRecently": "Con actividad en el último día",
+                "activeOneDayAgo": "Última actividad hace 1 día",
+                "activeDaysAgo": "Última actividad hace {count} días",
+                "referralNote": "Es posible que los amigos que se unieron a la app por este pacto dejen de contar para tu Plus gratis.",
+                "success": "{name} organiza este pacto ahora.",
+                "error": "No pudimos pasar este pacto. Inténtalo de nuevo."
+            },
             "pactStreak": {
                 "title": "Racha del pacto",
                 "currentLabel": "Actual",
@@ -4235,7 +4247,7 @@
             "header2": "¿Desactivar cuenta?",
             "header3": "Confirmar eliminación permanente",
             "deleteAccountMessage": "Eliminar tu cuenta es permanente y no se puede deshacer.",
-            "deactivateAccountMessage": "¿Te gustaría desactivar tu cuenta en su lugar? Tu perfil y contenido ya no serán visibles en búsquedas, pero puedes reactivar tu cuenta en cualquier momento.",
+            "deactivateAccountMessage": "¿Te gustaría desactivar tu cuenta en su lugar? Tu perfil y contenido ya no serán visibles en búsquedas, y se cerrará tu sesión en todos los dispositivos y en todas nuestras apps. Inicia sesión de nuevo en cualquier momento para reactivarla.",
             "confirmDelete": "Por favor, confirma que deseas eliminar permanentemente tu cuenta. Se cerrará tu sesión inmediatamente y tu cuenta será eliminada."
         },
         "infoModalPoints": {

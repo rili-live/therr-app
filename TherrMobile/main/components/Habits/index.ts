@@ -14,6 +14,7 @@ import OpenPactCard from './OpenPactCard';
 import PactBuddySearchCard from './PactBuddySearchCard';
 import PactCard from './PactCard';
 import PactRow from './PactRow';
+import HandOverPactModal from './HandOverPactModal';
 import PactMemberRow from './PactMemberRow';
 import PactOnboardingGuard from './PactOnboardingGuard';
 import PactPreviewOverlay, { HABITS_PRESTAGED_TEMPLATE_ID } from './PactPreviewOverlay';
@@ -46,6 +47,7 @@ export {
     PactBuddySearchCard,
     PactCard,
     PactRow,
+    HandOverPactModal,
     PactMemberRow,
     PactOnboardingGuard,
     PactPreviewOverlay,

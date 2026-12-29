@@ -68,6 +68,8 @@
             "notActive": "This pact isn't active",
             "addMembersCreatorOnly": "Only the person who created this pact can add members",
             "removeMemberCreatorOnly": "Only the person who created this pact can remove members",
+            "handOverHostOnly": "Only the pact's host can hand it to someone else",
+            "handOverMemberUnavailable": "That person can't take over this pact right now. Refresh and choose someone who is still in it.",
             "cannotRemoveCreator": "The pact's creator can't be removed",
             "memberNotFound": "That person isn't a member of this pact",
             "removeMemberBelowMinimum": "A pact needs at least two people — you can't remove the last partner",
@@ -344,7 +346,13 @@
             "body1Many": "These people found your open pacts and asked to join: {requestList}. They're still waiting on your answer.",
             "body2": "Open {brandName} and go to the pact to approve or decline. Anyone you approve joins as a partner straight away.",
             "buttonText": "Open {brandName}",
-            "postBody1": "We only email you once about each request."
+            "postBody1": "We email you once about each request, and once more if your pact may pass to someone else.",
+            "postBodyWarning": "We only send this warning once while you're away.",
+            "subjectWarningOne": "Your {habitName} pact may pass to someone else",
+            "subjectWarningMany": "{count} of your pacts may pass to someone else",
+            "warningOne": "Someone is waiting to join your {habitName} pact, and it's been a few days since you were last active. If nothing changes, the pact may pass to someone else as early as {date}.",
+            "warningMany": "People are waiting to join your open pacts, and it's been a few days since you were last active. If nothing changes, these may pass to someone else, as early as the date shown: {pactList}.",
+            "warningHowToKeep": "To stay the host, answer everyone who's waiting, or close the pact to new people. Either way, your own check-ins and streak stay yours."
         },
         "soloGraceEnding": {
             "subject": "Your {habitName} solo week ends tomorrow",
