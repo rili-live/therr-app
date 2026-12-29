@@ -23,7 +23,6 @@ describe('scanMultiHabitConsistency — cadence', () => {
 
     beforeEach(() => {
         achievementCalls = [];
-        sinon.stub(Store.userAchievements, 'get').resolves([] as any);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').callsFake((...args: any[]) => {
             achievementCalls.push(args);
             // The real shape: downstream reduces over both lists to value the XP award.
