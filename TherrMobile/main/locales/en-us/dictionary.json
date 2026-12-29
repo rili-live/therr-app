@@ -2855,6 +2855,13 @@
             "removeMemberAction": "Remove {name}",
             "removeMemberSuccess": "Member removed from the pact.",
             "removeMemberError": "We couldn't remove that member. Please try again.",
+            "cheer": {
+                "action": "Cheer {name} on",
+                "sentLabel": "You cheered {name} on today",
+                "success": "You cheered {name} on!",
+                "alreadySent": "You already cheered {name} on today",
+                "error": "We couldn't send your cheer. Please try again."
+            },
             "handOver": {
                 "button": "Hand over pact",
                 "title": "Choose a new organizer",

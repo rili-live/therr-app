@@ -2855,6 +2855,13 @@
             "removeMemberAction": "Quitar a {name}",
             "removeMemberSuccess": "Miembro quitado del pacto.",
             "removeMemberError": "No pudimos quitar a ese miembro. Inténtalo de nuevo.",
+            "cheer": {
+                "action": "Animar a {name}",
+                "sentLabel": "Ya animaste a {name} hoy",
+                "success": "¡Animaste a {name}!",
+                "alreadySent": "Ya animaste a {name} hoy",
+                "error": "No pudimos enviar tu ánimo. Inténtalo de nuevo."
+            },
             "handOver": {
                 "button": "Pasar el pacto",
                 "title": "Elige quién lo organiza",

@@ -2855,6 +2855,13 @@
             "removeMemberAction": "Retirer {name}",
             "removeMemberSuccess": "Membre retiré du pacte.",
             "removeMemberError": "Nous n'avons pas pu retirer ce membre. Réessaie.",
+            "cheer": {
+                "action": "Encourager {name}",
+                "sentLabel": "Tu as encouragé {name} aujourd'hui",
+                "success": "Tu as encouragé {name}!",
+                "alreadySent": "Tu as déjà encouragé {name} aujourd'hui",
+                "error": "Nous n'avons pas pu envoyer ton encouragement. Réessaie."
+            },
             "handOver": {
                 "button": "Confier le pacte",
                 "title": "Choisis qui l'anime",
