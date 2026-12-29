@@ -65,6 +65,27 @@ const getLatestAchievement = (rows: IDBAchievement[]): IDBAchievement | undefine
     || b.progressCount - a.progressCount
 ))[0];
 
+/**
+ * Progress still missing before every rung up to `reachedLevel` is complete, given the user's latest
+ * row in the tier. 0 once those rungs are complete, so the same level can be reported any number of times.
+ */
+const getProgressToReachLevel = (
+    tierAchievements: (IAchievement & { id: string })[],
+    latestAch: IDBAchievement | undefined,
+    reachedLevel: number,
+): number => {
+    const latestIndex = latestAch ? tierAchievements.findIndex((ach) => ach.id === latestAch.achievementId) : -1;
+    const banked = tierAchievements.slice(0, latestIndex + 1).reduce((sum, ach, index) => {
+        const isInProgress = index === latestIndex && !latestAch?.completedAt;
+        return sum + (isInProgress ? (latestAch?.progressCount || 0) : ach.countToComplete);
+    }, 0);
+    const needed = tierAchievements
+        .filter((ach) => ach.countToComplete <= reachedLevel)
+        .reduce((sum, ach) => sum + ach.countToComplete, 0);
+
+    return Math.max(0, needed - banked);
+};
+
 export default class UserAchievementsStore extends BrandScopedStore<IConnection> {
     constructor(dbConnection: IConnection) {
         // Brand-scoped per docs/NICHE_APP_DATABASE_GUIDELINES.md.
@@ -126,6 +147,9 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
      * and wrote the same total, or both found no row and created one each (#3922). It is an advisory
      * lock because a first award has no row to lock. COMMIT or ROLLBACK releases it. Everything runs
      * on one connection, so awards waiting for each other can't deadlock the pool.
+     *
+     * `progress` is a number to add, or `{ reachedLevel }` for rungs that ask for a level held at one
+     * moment. What a level still lacks depends on the latest row, so it is worked out under the lock (#3920).
      */
     updateAndCreateConsecutive(
         brand: BrandValue,
@@ -134,7 +158,7 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
             achievementClass: string;
             achievementTier: string;
         },
-        totalProgressCount: number,
+        progress: number | { reachedLevel: number },
         tierAchievements: (IAchievement & { id: string })[],
     ): Promise<IApplyProgressResponse> {
         const { userId, achievementClass, achievementTier } = commonProps;
@@ -150,7 +174,13 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
                 .toString();
             const { rows } = await client.query(latestQuery);
             const latestAch = getLatestAchievement(rows);
-            const result = await this.applyProgress(client, brand, commonProps, totalProgressCount, tierAchievements, latestAch);
+            const progressCount = typeof progress === 'object'
+                ? getProgressToReachLevel(tierAchievements, latestAch, progress.reachedLevel)
+                : progress;
+            const isLevelAlreadyReached = typeof progress === 'object' && progressCount === 0;
+            const result: ICreateOrUpdateResponse = isLevelAlreadyReached
+                ? { created: [], updated: [], action: 'incomplete' }
+                : await this.applyProgress(client, brand, commonProps, progressCount, tierAchievements, latestAch);
 
             return {
                 ...result,
