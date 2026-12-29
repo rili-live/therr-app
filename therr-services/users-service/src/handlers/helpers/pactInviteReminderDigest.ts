@@ -30,6 +30,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { resolveReminderSchedule } from '../../utilities/localReminderSchedule';
 import { createNameResolvers } from '../../utilities/notificationNames';
+import translate from '../../utilities/translator';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -125,7 +126,7 @@ export const runPactInviteReminderPass = async (
         Store.userDeviceTokens.getTokensForUsers(brandVariation, inviteeIds),
     ]);
     const inviteesWithDevice = new Set((deviceTokens || []).map((row: any) => row.userId));
-    // The same naming rule as every other habits push, and memoized: one creator often invites several people.
+    // The same naming rule as every other habits push, and memoized: one person often invites several.
     const names = createNameResolvers();
 
     // Sequential: one enqueue per invite and a small population. Keeps the log order deterministic.
@@ -140,8 +141,10 @@ export const runPactInviteReminderPass = async (
             }
 
             const schedule = resolveReminderSchedule(preferences, now, { jitterSeed: invite.inviteeUserId });
-            // eslint-disable-next-line no-await-in-loop
-            const inviterName = await names.getUserDisplayName(invite.creatorUserId);
+            const inviterName = invite.inviterUserId
+                // eslint-disable-next-line no-await-in-loop
+                ? await names.getUserDisplayName(invite.inviterUserId)
+                : translate(invite.inviteeLocale || 'en-us', 'notifications.unknownSender');
             // eslint-disable-next-line no-await-in-loop
             const outcome = await queuePush(
                 invite.inviteeUserId,
@@ -151,8 +154,8 @@ export const runPactInviteReminderPass = async (
                     // `fromUser` and `fromUserId` are what the worker turns into the push's
                     // "{userName}" and its x-userid; `pactId` is what the Accept action accepts.
                     // `pactMemberId` is for the send-time check that the invite is still open.
-                    fromUser: { id: invite.creatorUserId, userName: inviterName },
-                    fromUserId: invite.creatorUserId,
+                    fromUser: { id: invite.inviterUserId || undefined, userName: inviterName },
+                    fromUserId: invite.inviterUserId || undefined,
                     pactId: invite.pactId,
                     pactMemberId: invite.pactMemberId,
                     habitName: invite.habitGoalName || '',
