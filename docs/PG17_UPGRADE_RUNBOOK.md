@@ -11,7 +11,7 @@ user (`therrAppUser`), in Cloud SQL Studio or `psql` through the proxy. `/prod-d
 |---|---|---|---|
 | 1. Preflight | before the rehearsal | no | done 2026-12-29 |
 | 2. Rehearsal | ~1.5 h | no | done 2026-12-29 |
-| 3. Prepare prod | any day before the window | **yes** | open |
+| 3. Prepare prod | any day before the window | **yes** | done 2026-12-29 |
 | 4. Prod upgrade | the window | **yes, ~24 min offline** | open |
 | 5. Afterwards | after phase 4 | yes | open |
 
@@ -50,12 +50,15 @@ What it changed in this plan:
    fails on 14 (`must be superuser to create an operator class`) and on 17 (`postgis_topology` needs to edit system
    tables). Both failures roll back cleanly. CI runs `postgis/postgis:17-3.5`, so 3.5.2 is also what we test on.
 3. **A plain `gcloud sql instances clone` fails** (`ERROR_SN_SUBNET_CREATION_FAILURE`): the VPC's reserved range
-   `google-managed-services-default` no longer exists, so no new private-IP instance can be created. Rollback needs
-   one. Fix: rili-live/therr-infra-terraform#18.
+   `google-managed-services-default` no longer existed, so no new private-IP instance could be created. Rollback needs
+   one. Fixed the same day by rili-live/therr-infra-terraform#18.
 
 ---
 
-## 3. Prepare prod (any day before the window)
+## 3. Prepare prod (done 2026-12-29)
+
+The range is restored and a throwaway private-IP instance was created from it (`10.110.0.3`). PostGIS is at 3.5.2 in all
+four databases (about 30 seconds, no errors), and the pre-check on prod reports no issues. Repeat 3.3 on the day.
 
 **3.1 Restore the address range.** Merge rili-live/therr-infra-terraform#18 (merging applies it), then prove a
 private-IP instance can be created, and delete it:

@@ -326,13 +326,9 @@ append new items here rather than only printing them once.
 Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522;
 commands to run in [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md).
 
-Preflight and rehearsal were done on 2026-12-29 (results in the runbook, §1 and §2). The 2026-12-18 restart (#3392) was
+Preflight, rehearsal and prod preparation (address range, PostGIS 3.5.2) were done on 2026-12-29 (runbook §1 to §3). The 2026-12-18 restart (#3392) was
 Google maintenance, not memory.
 
-- [ ] **Restore the reserved address range:** merge rili-live/therr-infra-terraform#18, then prove a private-IP instance
-  can be created (runbook §3.1). Rollback needs this.
-- [ ] **Update PostGIS to 3.5.2 on prod, all four databases** (runbook §3.2), then run the pre-check (§3.3). On 3.2.5
-  the upgrade is refused.
 - [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, ~24 min offline):** backup, merge the draft
   rili-live/therr-infra-terraform#19, then `ANALYZE` in all four databases (runbook §4). Merging that PR *is* the
   upgrade, so not before the window.
