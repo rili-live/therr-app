@@ -305,8 +305,8 @@ export interface IDailyStreakDayResult {
 export interface IDailyStreakWalkEvents {
     /** Milestones reached for the first time ever (streak length exceeded the previous longest). */
     milestonesReached: number[];
-    /** A Monday–Sunday week closed with all seven days upheld. */
-    perfectWeeksClosed: number;
+    /** The Sundays of the perfect weeks that closed (`isWeekPerfectThrough`). */
+    perfectWeekEnds: string[];
     /** A week closed during this walk with `consecutivePerfectWeeks` at CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT or more. */
     reachedConsecutivePerfectWeeks: boolean;
     /** At least one day in this walk was saved by a freeze. */
@@ -408,7 +408,7 @@ export const walkDailyStreakDays = ({
     const freezesBorrowed = new Map<string, number>();
     const events: IDailyStreakWalkEvents = {
         milestonesReached: [],
-        perfectWeeksClosed: 0,
+        perfectWeekEnds: [],
         reachedConsecutivePerfectWeeks: false,
         freezeSaved: false,
         comeback: false,
@@ -489,7 +489,7 @@ export const walkDailyStreakDays = ({
 
         if (isWeekEnd(localDate)) {
             if (isWeekPerfectThrough(localDate, weekStatuses)) {
-                events.perfectWeeksClosed += 1;
+                events.perfectWeekEnds.push(localDate);
                 state.consecutivePerfectWeeks += 1;
                 // Not `===`: a recount after a re-opened Sunday can take the run from below the mark
                 // to past it (#3860). The achievement has one rung, so repeats do nothing.
