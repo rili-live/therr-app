@@ -21,6 +21,32 @@ const getAchIdNumber = (id: string) => {
     return parseInt(arr.join(''), 10);
 };
 
+/**
+ * Progress still missing before every rung up to `reachedLevel` is complete, given the user's latest
+ * row in the tier. 0 once those rungs are complete, so the same level can be reported any number of times.
+ */
+const getProgressToReachLevel = (
+    tierAchievements: { id: string; countToComplete: number }[],
+    latestAch: IDBAchievement | undefined,
+    reachedLevel: number,
+): number => {
+    const latestIndex = latestAch ? tierAchievements.findIndex((ach) => ach.id === latestAch.achievementId) : -1;
+    const banked = tierAchievements.slice(0, latestIndex + 1).reduce((sum, ach, index) => {
+        const isInProgress = index === latestIndex && !latestAch?.completedAt;
+        return sum + (isInProgress ? (latestAch?.progressCount || 0) : ach.countToComplete);
+    }, 0);
+    const needed = tierAchievements
+        .filter((ach) => ach.countToComplete <= reachedLevel)
+        .reduce((sum, ach) => sum + ach.countToComplete, 0);
+
+    return Math.max(0, needed - banked);
+};
+
+/**
+ * Pass `progressCount` for activity that adds up ("one more invite"). Pass `reachedLevel` instead when
+ * each rung asks for a level held at one moment ("3 habits at once"): reporting it again adds nothing,
+ * and a level between two rungs counts as the lower one.
+ */
 const createOrUpdateAchievement: (
     requesterDetails: InternalConfigHeaders,
     requestBody: any,
@@ -28,6 +54,7 @@ const createOrUpdateAchievement: (
     achievementClass,
     achievementTier,
     progressCount,
+    reachedLevel,
 }) => {
     if (!achievementsByClass[achievementClass]) {
         return Promise.reject(Error('invalid-achievement-class'));
@@ -57,6 +84,15 @@ const createOrUpdateAchievement: (
             .filter((key:string) => achievementsInClass[key].tier === achievementTier);
         const tierAchievementsArr = tierAchievementKeys.map((key) => ({ ...achievementsInClass[key], id: key }));
 
+        // Worked out from the same read as the write below. A caller doing its own read first could be
+        // overtaken by another check-in and add the difference to the next rung.
+        const progressToApply = reachedLevel === undefined
+            ? progressCount
+            : getProgressToReachLevel(tierAchievementsArr, latestAch, reachedLevel);
+        if (reachedLevel !== undefined && progressToApply === 0) {
+            return { result: NO_OP_RESPONSE, priorInProgressCount: 0 };
+        }
+
         // Progress already banked on the in-progress row before this call — needed below to
         // compute the XP-eligible delta actually applied by this activity.
         const priorInProgressCount = (latestAch && !latestAch.completedAt) ? latestAch.progressCount : 0;
@@ -65,7 +101,7 @@ const createOrUpdateAchievement: (
             userId: headers['x-userid'] || '',
             achievementClass,
             achievementTier,
-        }, progressCount, tierAchievementsArr, latestAch).then((result) => ({ result, priorInProgressCount }));
+        }, progressToApply, tierAchievementsArr, latestAch).then((result) => ({ result, priorInProgressCount }));
     })
         .then(({ result, priorInProgressCount }) => {
             // Leaderboard XP: valued off the progress the store actually applied (created rows'
