@@ -345,7 +345,7 @@
       "title": "Last week in review",
       "titlePerfect": "A Perfect Week",
       "body": {
-        "perfectWeek": "All seven days upheld and {checkinCount} check-ins. Tap to see the week you just had.",
+        "perfectWeek": "No missed days last week. Check-ins: {checkinCount}. Tap to see the week you just had.",
         "firstWeek": "{checkinCount} check-ins across {perfectDays} days — your first week is on the board. Tap to see it.",
         "improved": "{checkinCount} check-ins last week, up on the week before. Tap for the full picture.",
         "steady": "{checkinCount} check-ins last week, same as the week before. Steady is how habits stick — tap to see it.",

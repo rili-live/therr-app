@@ -150,7 +150,6 @@ export default class UserAchievementsStore extends BrandScopedStore {
                 outcomeTag = 'achievement-tier-completed';
             }
             achievementsToCreate.push(achievement);
-            remainingCount -= tierAchievements[achievementsIndex].countToComplete;
             remainingCount = Math.max(0, remainingCount - tierAchievements[achievementsIndex].countToComplete);
             achievementsIndex += 1;
         }

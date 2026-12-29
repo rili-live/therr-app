@@ -345,7 +345,7 @@
       "title": "Ta semaine en revue",
       "titlePerfect": "Une semaine parfaite",
       "body": {
-        "perfectWeek": "Les sept jours tenus et {checkinCount} suivis. Touche pour revoir la semaine que tu viens de faire.",
+        "perfectWeek": "Aucun jour manqué la semaine dernière. Suivis : {checkinCount}. Touche pour revoir la semaine que tu viens de faire.",
         "firstWeek": "{checkinCount} suivis sur {perfectDays} jours — ta première semaine est inscrite. Touche pour la voir.",
         "improved": "{checkinCount} suivis la semaine dernière, plus que la précédente. Touche pour le portrait complet.",
         "steady": "{checkinCount} suivis la semaine dernière, comme la précédente. La régularité, c'est ce qui ancre les habitudes — touche pour voir.",
