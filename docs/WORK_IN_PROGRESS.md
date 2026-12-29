@@ -115,6 +115,13 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-25) After the api-gateway deploy and the next Play upload of either app: in Honeycomb (`therr-api-gateway`), count status 400 on `/v1/reactions-service` where `validation.parameters` = `x-userid`. It should be 0. It was 179 in the last hours of 2026-12-24, nearly all from Google Play's test devices.
 
+## Handing a pact to another member, and warning a quiet host (added 2026-12-28, #3871, #3872)
+
+- [ ] (2026-12-28) After users-service, api-gateway and push-notifications-service deploy: check that the migrations `20261228000001_habits.pacts.hostWarnedAt` and `20261228000002_habits.pact_members.invitedByUserId` ran. Until the second does, handing over a pact fails (nobody has the button yet). Until the first does, the daily digest logs "failed to read the open pacts that may soon pass on" and sends no warnings; the join-request emails still go out.
+- [ ] (2026-12-28) A week after the deploy: in the digest's `joinRequestEmails` counters, `warningErrors` is 0. `pactsWarned` can stay 0 for a while, because it needs an open pact with someone waiting on a host quiet for 5 days.
+- [ ] (2026-12-28) With the Friends with Habits release that has "Hand over pact", on a device with three throwaway accounts: A starts a pact, B and C join. A hands it to B. The dialog says when each was last active. A stays in the pact, now as a member. B gets a push naming A, and C one naming B. Tapping either opens the pact, and B can now remove C.
+- [ ] (2026-12-28) When the Friends with Habits release with "Hand over" has been live for a few weeks: add handing the pact over to the warning email's ways to keep it running (`emails.pactJoinRequest.warningHowToKeep`, three locales). It was left out because older apps have no such button.
+
 ## Photos on private posts (added 2026-12-22, #2840)
 
 - [ ] (2026-12-22) After the next Friends with Habits release: post a goal set to private with a photo, then open it

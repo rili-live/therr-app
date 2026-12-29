@@ -68,6 +68,8 @@
             "notActive": "Este pacto no está activo",
             "addMembersCreatorOnly": "Solo quien creó este pacto puede agregar miembros",
             "removeMemberCreatorOnly": "Solo quien creó este pacto puede quitar miembros",
+            "handOverHostOnly": "Solo quien organiza este pacto puede pasárselo a otra persona",
+            "handOverMemberUnavailable": "Esa persona no puede encargarse de este pacto ahora. Actualiza y elige a alguien que siga en él.",
             "cannotRemoveCreator": "No se puede eliminar a quien creó el pacto",
             "memberNotFound": "Esa persona no es miembro de este pacto",
             "removeMemberBelowMinimum": "Un pacto necesita al menos dos personas: no puedes quitar al último compañero",
@@ -344,7 +346,13 @@
             "body1Many": "Estas personas encontraron tus pactos abiertos y pidieron unirse: {requestList}. Todavía esperan tu respuesta.",
             "body2": "Abre {brandName} y ve al pacto para aprobar o rechazar. Quien apruebes se une como compañero de inmediato.",
             "buttonText": "Abrir {brandName}",
-            "postBody1": "Solo te enviamos un correo por cada solicitud."
+            "postBody1": "Te enviamos un correo por cada solicitud, y uno más si tu pacto puede pasar a otra persona.",
+            "postBodyWarning": "Solo enviamos este aviso una vez mientras no estás.",
+            "subjectWarningOne": "Tu pacto de {habitName} puede pasar a otra persona",
+            "subjectWarningMany": "{count} de tus pactos pueden pasar a otra persona",
+            "warningOne": "Alguien espera para unirse a tu pacto de {habitName}, y llevas unos días sin actividad. Si nada cambia, el pacto puede pasar a otra persona a partir del {date}.",
+            "warningMany": "Hay personas que esperan para unirse a tus pactos abiertos, y llevas unos días sin actividad. Si nada cambia, estos pueden pasar a otra persona a partir de la fecha indicada: {pactList}.",
+            "warningHowToKeep": "Para seguir organizándolo, responde a todas las personas que esperan o cierra el pacto a gente nueva. En cualquier caso, tus registros y tu racha siguen siendo tuyos."
         },
         "soloGraceEnding": {
             "subject": "Tu semana en solitario de {habitName} termina mañana",

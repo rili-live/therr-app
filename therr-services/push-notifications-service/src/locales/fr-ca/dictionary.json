@@ -251,6 +251,7 @@
       "bodyAwaitingCapacityStartLimit": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as utilisé tes débuts d'habitudes gratuits pour l'instant. Ton invitation est conservée : ouvre-la pour voir comment te joindre.",
       "titleHostLeft": "Tu animes maintenant ce pacte",
       "bodyHostLeft": "La personne qui animait ton pacte {habitName} est partie : c'est toi qui l'animes maintenant. Tes suivis et ta série ne changent pas.",
+      "bodyHostPassed": "{userName} te confie votre pacte {habitName} : c'est toi qui l'animes maintenant. Cette personne en fait toujours partie, et tes suivis et ta série ne changent pas.",
       "titlePartnerLeft": "Ton partenaire de pacte est parti",
       "bodyPartnerLeft": "Il ne reste que toi dans ton pacte {habitName}. Tes suivis et ta série sont toujours là. Invite quelqu'un pour continuer à deux."
     },

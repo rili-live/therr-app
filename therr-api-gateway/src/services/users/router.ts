@@ -987,6 +987,11 @@ usersServiceRouter.delete('/habits/pacts/:id/members/:userId', handleServiceRequ
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
 }));
+// HABITS — the host hands the pact to another member (body: { userId }).
+usersServiceRouter.put('/habits/pacts/:id/host', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
 // The nudge route existed in the service, in PactsService and in the mobile
 // PactsList screen, but was never registered here — so every "nudge" a user
 // sent died at the gateway with nothing in the UI to say so.
