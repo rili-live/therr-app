@@ -884,6 +884,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // A failed first attempt may have done that already, and then its snapshot counts.
                 const undoSnapshot = dayHistory.snapshot || toUndoSnapshot(streak);
 
+                // Days a freeze lent to the daily streak already paid for, and this check-in needs paid.
+                let prepaidDates: string[] = [];
+
                 // Gap handling — streak freezes. When required periods were
                 // missed since the last completion, consume available grace
                 // days ("streak freezes") to preserve the streak; otherwise
@@ -978,6 +981,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         if (frozenDates.size) {
                             const unpaid = countMissed(addFrozenDates(excusedDates, frozenDates));
                             prepaidMissed = effectiveMissed - unpaid;
+                            prepaidDates = [...frozenDates].filter((date) => countMissed(
+                                addFrozenDates(excusedDates, new Set([...frozenDates].filter((other) => other !== date))),
+                            ) > unpaid);
                             effectiveMissed = unpaid;
                         }
                     } else {
@@ -996,6 +1002,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         if (frozenDates.size) {
                             const unpaid = countMissed(addFrozenDates(notHeldAgainstThem, frozenDates));
                             prepaidMissed = effectiveMissed - unpaid;
+                            prepaidDates = [...frozenDates].filter((date) => countMissed(
+                                addFrozenDates(notHeldAgainstThem, new Set([...frozenDates].filter((other) => other !== date))),
+                            ) > unpaid);
                             effectiveMissed = unpaid;
                         }
                     }
@@ -1148,6 +1157,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             ...undoSnapshot,
                             graceDaysUsedChange: (Number(updatedStreak.graceDaysUsed) || 0) - undoSnapshot.graceDaysUsed,
                             ...(endedPause ? { endedPause } : {}),
+                            // A reset streak relied on nothing
+                            ...(prepaidDates.length && !streakBroken ? { prepaidDates } : {}),
                         },
                     );
                 }

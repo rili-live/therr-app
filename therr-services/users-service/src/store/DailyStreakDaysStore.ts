@@ -1,10 +1,41 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
-import { DAILY_STREAK_DAYS_TABLE_NAME, STREAKS_TABLE_NAME, USER_DAILY_STREAKS_TABLE_NAME } from './tableNames';
+import {
+    DAILY_STREAK_DAYS_TABLE_NAME,
+    HABIT_CHECKINS_TABLE_NAME,
+    STREAK_HISTORY_TABLE_NAME,
+    STREAKS_TABLE_NAME,
+    USER_DAILY_STREAKS_TABLE_NAME,
+} from './tableNames';
 import UserDailyStreaksStore, { IDBUserDailyStreak, IUpdateUserDailyStreakParams } from './UserDailyStreaksStore';
 import { DailyStreakDayStatus } from '../utilities/dailyStreak';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
+
+/**
+ * A freeze lent for a day that is re-opened, but which also saved the habit's own streak: its next
+ * check-in counted the day as paid for (`prepaidDates`), and nothing judges that gap again. The cost
+ * moves to that check-in, so undoing it gives the freeze back. Matches nothing when the habit itself was
+ * checked in for the day, because then it missed nothing (#3881).
+ */
+const MOVE_FREEZE_TO_CHECKIN_SQL = `
+    UPDATE ${STREAK_HISTORY_TABLE_NAME} h
+    SET "metadata" = jsonb_set(
+        jsonb_set(h."metadata", '{undo,graceDaysUsedChange}',
+            to_jsonb(COALESCE((h."metadata"->'undo'->>'graceDaysUsedChange')::int, 0) + 1)),
+        '{undo,prepaidDates}', (h."metadata"->'undo'->'prepaidDates') - $3::text)
+    FROM ${STREAKS_TABLE_NAME} s
+    WHERE h."streakId" = s.id
+        AND s."userId" = $1
+        AND s."habitGoalId" = $2
+        AND h."eventType" = 'completed'
+        AND h."eventDate" > $3::date
+        AND h."metadata"->'undo'->'prepaidDates' @> to_jsonb($3::text)
+        AND NOT EXISTS (
+            SELECT 1 FROM ${HABIT_CHECKINS_TABLE_NAME} c
+            WHERE c."userId" = $1 AND c."habitGoalId" = $2 AND c."localDate" = $3::date AND c."status" = 'completed'
+        )
+`;
 
 /**
  * Re-exported rather than redeclared. This type had a second, independent definition here, and
@@ -25,7 +56,10 @@ export interface IDailyStreakDay {
 export interface ISettleDailyStreakParams {
     /** The row the caller worked from. Nothing is written if it has changed since. */
     basedOn: IDBUserDailyStreak;
-    /** Delete the days from this one on first, and give back the freezes they borrowed. */
+    /**
+     * Delete the days from this one on first, and give back the freezes they borrowed. A freeze that a
+     * habit's own later check-in relied on stays spent (#3881).
+     */
     reopenFrom?: string;
     days?: Omit<IDailyStreakDay, 'userId'>[];
     /** Freezes to spend, by habit streak id. */
@@ -213,6 +247,11 @@ export default class DailyStreakDaysStore {
                 const { rows: deleted } = await client.query(deleteQuery);
                 const refunds = deleted.filter((row) => row.status === 'frozen' && row.freezeHabitGoalId);
                 for (let i = 0; i < refunds.length; i += 1) {
+                    // eslint-disable-next-line no-await-in-loop
+                    const { rowCount: isStillNeeded } = await client.query(
+                        MOVE_FREEZE_TO_CHECKIN_SQL,
+                        [userId, refunds[i].freezeHabitGoalId, DailyStreakDaysStore.normalize(refunds[i]).localDate],
+                    );
                     // Never below 0: a reset of the habit's streak may have zeroed the count since.
                     const refundQuery = knexBuilder
                         .from(STREAKS_TABLE_NAME)
@@ -222,8 +261,10 @@ export default class DailyStreakDaysStore {
                             updatedAt: now,
                         })
                         .toString();
-                    // eslint-disable-next-line no-await-in-loop
-                    await client.query(refundQuery);
+                    if (!isStillNeeded) {
+                        // eslint-disable-next-line no-await-in-loop
+                        await client.query(refundQuery);
+                    }
                 }
             }
 

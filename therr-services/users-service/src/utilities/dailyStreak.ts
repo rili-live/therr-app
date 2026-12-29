@@ -18,7 +18,8 @@
  *     are all daily no day is ever a rest day and none of this applies.
  *   - Missed, freeze available: borrow exactly one freeze from exactly one habit's streak row
  *     (highest freezes remaining → longest per-habit streak → oldest habit). The day is
- *     'frozen': the streak continues but the day is not "perfect".
+ *     'frozen': the streak continues but the day is not "perfect". A habit keeps the freezes its
+ *     own streak needs, even when the daily streak then ends (#3859, decided 2026-12-29).
  *   - Missed, no freezes: streak resets to 0; `longest` is retained.
  *   - Several missed days are evaluated one by one, one freeze per day, until freezes run out.
  *   - Perfect week: every day of a Monday–Sunday week is upheld or rest, at least one is upheld,
@@ -259,6 +260,11 @@ export interface IFreezeSource {
     currentStreak: number;
     /** When the habit's streak row was created, for the final tie-break (oldest wins). */
     createdAt: string | Date | null;
+    /**
+     * Whether the habit's own streak survives lending a freeze for this missed day, given the days this
+     * walk already borrowed from it for (#3859). Absent when the habit has nothing to protect.
+     */
+    canLendFor?: (localDate: string, borrowedOn: string[]) => boolean;
 }
 
 const toMillis = (value: string | Date | null): number => {
@@ -271,7 +277,8 @@ const toMillis = (value: string | Date | null): number => {
 
 /**
  * Which habit lends the freeze for a missed day. Highest freezes remaining, tie → longest
- * per-habit streak, tie → oldest habit. Returns undefined when nobody has one to lend.
+ * per-habit streak, tie → oldest habit. Returns undefined when nobody has one to lend. The walk
+ * leaves out the habits that need theirs (`canLendFor`).
  */
 export const pickFreezeSource = (sources: IFreezeSource[]): IFreezeSource | undefined => sources
     .filter((source) => source.freezesRemaining > 0)
@@ -406,6 +413,7 @@ export const walkDailyStreakDays = ({
     const state: IDailyStreakWalkState = { ...initialState };
     const days: IDailyStreakDayResult[] = [];
     const freezesBorrowed = new Map<string, number>();
+    const borrowedOn = new Map<string, string[]>();
     const events: IDailyStreakWalkEvents = {
         milestonesReached: [],
         perfectWeekEnds: [],
@@ -462,12 +470,16 @@ export const walkDailyStreakDays = ({
             // whole mechanism — not a reason to spend one of their at-most-three freezes.
             status = 'rest';
         } else {
-            const source = allowFreezes && state.currentStreak > 0 ? pickFreezeSource(freezeSources) : undefined;
+            const source = allowFreezes && state.currentStreak > 0
+                ? pickFreezeSource(freezeSources.filter(({ streakId, canLendFor }) => (
+                    !canLendFor || canLendFor(localDate, borrowedOn.get(streakId) || []))))
+                : undefined;
             if (source) {
                 status = 'frozen';
                 freezeHabitGoalId = source.habitGoalId;
                 source.freezesRemaining -= 1;
                 freezesBorrowed.set(source.streakId, (freezesBorrowed.get(source.streakId) || 0) + 1);
+                borrowedOn.set(source.streakId, [...(borrowedOn.get(source.streakId) || []), localDate]);
                 events.freezeSaved = true;
                 // The streak continues, unchanged.
             } else {
