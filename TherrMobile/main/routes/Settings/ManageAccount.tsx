@@ -6,7 +6,7 @@ import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import { IUserState } from 'therr-react/types';
 import { UsersService } from 'therr-react/services';
-import { showToast } from '../../utilities/toasts';
+import { DURATION, showToast } from '../../utilities/toasts';
 import { getAnalytics, logEvent } from '@react-native-firebase/analytics';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import UsersActions from '../../redux/actions/UsersActions';
@@ -205,7 +205,10 @@ export class ManageAccount extends React.Component<IManageAccountProps, IManageA
             showToast.success({
                 text1: this.translate('pages.advancedSettings.alertTitles.accountDeactived'),
                 text2: this.translate('pages.advancedSettings.alertMessages.accountDeactived'),
+                duration: DURATION.LONG,
             });
+            // The server has ended every session of the account, this one included (#3880)
+            return this.props.logout();
         })
         .catch((error: any) => {
             console.log(error);

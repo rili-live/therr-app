@@ -15,7 +15,9 @@ import { expect } from 'chai';
 import jwt from 'jsonwebtoken';
 import * as sinon from 'sinon';
 import redisClient, { isTokenRevoked } from '../../../../src/store/redisClient';
-import usersServiceRouter, { recordLogoutEverywhereRevocation, recordNewSession } from '../../../../src/services/users/router';
+import usersServiceRouter, {
+    recordDeactivationRevocation, recordLogoutEverywhereRevocation, recordNewSession,
+} from '../../../../src/services/users/router';
 
 // The hook does not await the Redis write (it must never delay the logout response), so let it land.
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -116,6 +118,30 @@ describe('recordLogoutEverywhereRevocation', () => {
         await flush();
 
         expect(evalStub.called).to.equal(false);
+    });
+
+    it('refuses every older access token once the account is deactivated (#3880)', async () => {
+        recordDeactivationRevocation({ id: 'user-1', settingsIsAccountSoftDeleted: true, tokenVersion: 4 });
+        await flush();
+
+        expect(await isTokenRevoked({ jti: 'other-app', id: 'user-1', tv: 3 })).to.equal(true);
+        expect(await isTokenRevoked({ jti: 'signed-in-again', id: 'user-1', tv: 4 })).to.equal(false);
+    });
+
+    it('records nothing for a profile save on an active account', async () => {
+        [false, null, undefined].forEach((settingsIsAccountSoftDeleted) => {
+            recordDeactivationRevocation({ id: 'user-1', settingsIsAccountSoftDeleted, tokenVersion: 4 });
+        });
+        recordDeactivationRevocation(undefined);
+        await flush();
+
+        expect(evalStub.called).to.equal(false);
+    });
+
+    it('records deactivations on the profile route', () => {
+        const source = fs.readFileSync(path.join(__dirname, '../../../../src/services/users/router.ts'), 'utf8');
+        const updateRoute = source.slice(source.indexOf("usersServiceRouter.put('/users/:id', "));
+        expect(updateRoute.slice(0, updateRoute.indexOf('}));'))).to.contain('recordDeactivationRevocation(responseData)');
     });
 
     it('runs on the sign-in route', () => {
