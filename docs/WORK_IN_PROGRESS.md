@@ -183,6 +183,11 @@ append new items here rather than only printing them once.
 
 - [ ] (2026-12-26) **On a device or simulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`), and after users-service deploys.** Unit tests cover the logic, but nobody has tapped through it. With two throwaway accounts: (a) report the other one: "User Report Sent" appears and the profile stays open; (b) block them: "User Blocked" appears and the profile closes, to the map feed in Therr and to the previous screen in Friends with Habits; (c) in airplane mode, both show an error and the profile stays open, with the button usable again.
 
+## Blocked people in group chat (added 2026-12-28, #3856)
+
+- [ ] (2026-12-28) **Deploy websocket-service before a mobile release that carries this.** Live group messages name their sender only from that deploy on. Until then a blocked person's new message still shows, and is gone once the chat is opened again.
+- [ ] (2026-12-28) **On a device or simulator, before approving a Therr mobile release that carries this (`/quality-peer-review`), and after that deploy.** Unit tests cover the logic, but nobody has seen the chat with someone blocked. With three throwaway accounts A, B and C in one group: (a) A blocks B, then B's earlier messages are gone from A's group chat and C's are still there; (b) with A's chat open, B and C each send a message, and A sees only C's; (c) with more than a page of messages from B on top, A's chat still loads C's older ones; (d) A unblocks B, and B's messages are back; (e) C sees everything throughout, and a live message shows the right name and opens the right profile when pressed. The group page on therr.com should do the same for (a), (b) and (d).
+
 ## Unblocking someone (added 2026-12-28, #3790)
 
 - [ ] (2026-12-28) **Deploy users-service and api-gateway before a mobile release that carries this.** Without the new routes, Settings → Blocked People shows "We couldn't load this list". `npm run gateway-routes:check` says whether they are on `main`.
