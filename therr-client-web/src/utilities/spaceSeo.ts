@@ -1,3 +1,4 @@
+import { SpaceBusinessStatuses } from 'therr-js-utilities/constants';
 import translator from '../services/translator';
 
 /**
@@ -94,6 +95,14 @@ export const isPlaceholderSpaceMessage = (space: any): boolean => {
     return !!addressReadable && (addressReadable.startsWith(message) || message === addressReadable);
 };
 
+/**
+ * The hours worth publishing to search engines: none for a space visitors report as
+ * permanently closed, so its structured data can't contradict the notice on the page.
+ */
+export const getPublishableHours = (space: any): string[] => (
+    space?.businessStatus === SpaceBusinessStatuses.CLOSED ? [] : (space?.openingHours?.schema || [])
+);
+
 const buildLocationPhrase = (space: any): { location: string; preposition: 'at' | 'in' | '' } => {
     const street = (space?.addressStreetAddress || '').trim();
     const locality = (space?.addressLocality || '').trim();
@@ -136,7 +145,7 @@ export const buildSpaceFactsDescription = (space: any, name: string, locale: str
     }
 
     const lead = translator(locale, `${KEY_PREFIX}.lead.${leadKey}`, { name, category, location });
-    const hasHours = !!space?.openingHours?.schema?.length;
+    const hasHours = getPublishableHours(space).length > 0;
     const tail = translator(locale, `${KEY_PREFIX}.${hasHours ? 'tailWithHours' : 'tail'}`);
 
     return `${lead} ${tail}`;

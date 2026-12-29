@@ -1,19 +1,24 @@
 import * as React from 'react';
 import {
-    Modal, Stack, Select, TextInput, Group, Button, Alert, Text,
+    Modal, Stack, Select, TextInput, Group, Button, Alert, Text, Radio,
 } from '@mantine/core';
 import { MapsService } from 'therr-react/services';
+import { SpaceBusinessStatuses } from 'therr-js-utilities/constants';
 // eslint-disable-next-line import/no-unresolved, import/extensions
 import normalizeCorrectionValue from 'therr-js-utilities/normalize-correction-value';
 import getOrCreateAnonSessionId from '../utilities/anonSessionId';
 
-type FieldName = 'phoneNumber' | 'websiteUrl';
+export type FieldName = 'phoneNumber' | 'websiteUrl' | 'businessStatus';
 
 interface ISuggestEditModalProps {
     opened: boolean;
     onClose: () => void;
     spaceId: string;
     initialField?: FieldName;
+    /** The space's agreed status, so the form only offers the ones that would change it. */
+    currentStatus?: string | null;
+    /** The page is showing the old value when a submission is applied, so callers should refetch. */
+    onApplied?: () => void;
     translate: (key: string, params?: any) => string;
 }
 
@@ -25,7 +30,7 @@ interface ISubmissionResult {
 }
 
 const SuggestEditModal: React.FC<ISuggestEditModalProps> = ({
-    opened, onClose, spaceId, initialField, translate,
+    opened, onClose, spaceId, initialField, currentStatus, onApplied, translate,
 }) => {
     const [fieldName, setFieldName] = React.useState<FieldName>(initialField || 'phoneNumber');
     const [value, setValue] = React.useState('');
@@ -57,6 +62,10 @@ const SuggestEditModal: React.FC<ISuggestEditModalProps> = ({
             || translate('pages.viewSpace.suggestEdit.invalidValue');
     })();
 
+    const isStatusField = fieldName === 'businessStatus';
+    const statusOptions = Object.values(SpaceBusinessStatuses)
+        .filter((status) => status !== (currentStatus || SpaceBusinessStatuses.OPEN));
+
     const canSubmit = !!normalized && normalized.ok && !isSubmitting;
 
     // Server returns codes like 'INVALID_VALUE:INVALID_PHONE' from the normalizer
@@ -85,7 +94,11 @@ const SuggestEditModal: React.FC<ISuggestEditModalProps> = ({
                 { fieldName, value: normalized.canonical },
                 anonSessionId ? { 'x-anon-session-id': anonSessionId } : undefined,
             );
-            setResult(response.data as ISubmissionResult);
+            const submission = response.data as ISubmissionResult;
+            setResult(submission);
+            if (submission?.status === 'applied') {
+                onApplied?.();
+            }
         } catch (err: any) {
             setError(translateServerError(err?.response?.data?.message));
         } finally {
@@ -130,24 +143,48 @@ const SuggestEditModal: React.FC<ISuggestEditModalProps> = ({
                         <Select
                             label={translate('pages.viewSpace.suggestEdit.fieldLabel')}
                             value={fieldName}
-                            onChange={(v) => v && setFieldName(v as FieldName)}
+                            onChange={(v) => {
+                                if (!v) return;
+                                setFieldName(v as FieldName);
+                                setValue('');
+                            }}
                             data={[
                                 { value: 'phoneNumber', label: translate('pages.viewSpace.suggestEdit.phoneOption') },
                                 { value: 'websiteUrl', label: translate('pages.viewSpace.suggestEdit.websiteOption') },
+                                { value: 'businessStatus', label: translate('pages.viewSpace.suggestEdit.statusOption') },
                             ]}
                             disabled={isSubmitting}
                         />
-                        <TextInput
-                            label={translate('pages.viewSpace.suggestEdit.valueLabel')}
-                            value={value}
-                            onChange={(e) => setValue(e.currentTarget.value)}
-                            placeholder={fieldName === 'phoneNumber'
-                                ? translate('pages.viewSpace.suggestEdit.phonePlaceholder')
-                                : translate('pages.viewSpace.suggestEdit.websitePlaceholder')}
-                            disabled={isSubmitting}
-                            autoFocus
-                        />
-                        {previewText && (
+                        {isStatusField ? (
+                            <Radio.Group
+                                label={translate('pages.viewSpace.suggestEdit.statusLabel')}
+                                value={value}
+                                onChange={setValue}
+                            >
+                                <Stack gap="xs" mt="xs">
+                                    {statusOptions.map((status) => (
+                                        <Radio
+                                            key={status}
+                                            value={status}
+                                            label={translate(`pages.viewSpace.suggestEdit.statusOptions.${status}`)}
+                                            disabled={isSubmitting}
+                                        />
+                                    ))}
+                                </Stack>
+                            </Radio.Group>
+                        ) : (
+                            <TextInput
+                                label={translate('pages.viewSpace.suggestEdit.valueLabel')}
+                                value={value}
+                                onChange={(e) => setValue(e.currentTarget.value)}
+                                placeholder={fieldName === 'phoneNumber'
+                                    ? translate('pages.viewSpace.suggestEdit.phonePlaceholder')
+                                    : translate('pages.viewSpace.suggestEdit.websitePlaceholder')}
+                                disabled={isSubmitting}
+                                autoFocus
+                            />
+                        )}
+                        {previewText && !isStatusField && (
                             <Text size="xs" c={normalized?.ok ? 'dimmed' : 'red'}>
                                 {normalized?.ok
                                     ? `${translate('pages.viewSpace.suggestEdit.normalizedPreview')}: ${previewText}`

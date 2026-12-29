@@ -31,6 +31,7 @@ jest.mock('therr-js-utilities/constants', () => ({
             USER_IMAGE_PUBLIC: 'public',
         },
     },
+    SpaceBusinessStatuses: { OPEN: 'open', CLOSED: 'closed', OUTDATED: 'outdated' },
 }));
 
 jest.mock('therr-react/components', () => ({

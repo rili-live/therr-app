@@ -8,7 +8,9 @@ import { ContentActions, MapActions } from 'therr-react/redux/actions';
 import { MapsService } from 'therr-react/services';
 import { IContentState, IMapState, IUserState } from 'therr-react/types';
 import { IconCheck, IconPencil } from '@tabler/icons-react';
-import { Categories, Cities, Content } from 'therr-js-utilities/constants';
+import {
+    Categories, Cities, Content, SpaceBusinessStatuses,
+} from 'therr-js-utilities/constants';
 import {
     ActionIcon, Container, Stack, Group, Title, Text, Badge, Anchor,
     Divider, Image, Skeleton, Breadcrumbs, Tooltip,
@@ -22,7 +24,8 @@ import withTranslation from '../wrappers/withTranslation';
 import getUserContentUri from '../utilities/getUserContentUri';
 import ProgressiveImage from '../components/ProgressiveImage';
 import ListPickerPopover from './Bookmarks/ListPickerPopover';
-import SuggestEditModal from '../components/SuggestEditModal';
+import SpaceStatusNotice from '../components/SpaceStatusNotice';
+import SuggestEditModal, { FieldName as SuggestEditFieldName } from '../components/SuggestEditModal';
 import { getGuidesBySpaceId } from '../utilities/guideContent';
 
 // Only lazy-load on client (Leaflet requires window/document)
@@ -104,7 +107,7 @@ interface IViewSpaceState {
     locationError: string;
     isHeroBlank: boolean;
     isSuggestEditModalOpen: boolean;
-    suggestEditInitialField: 'phoneNumber' | 'websiteUrl' | undefined;
+    suggestEditInitialField: SuggestEditFieldName | undefined;
 }
 
 const mapStateToProps = (state: any) => ({
@@ -946,6 +949,18 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
         return <Breadcrumbs className="space-breadcrumbs">{items}</Breadcrumbs>;
     }
 
+    openSuggestEdit = (fieldName?: SuggestEditFieldName) => {
+        this.setState({ isSuggestEditModalOpen: true, suggestEditInitialField: fieldName });
+    };
+
+    handleCorrectionApplied = () => {
+        this.props.getSpaceDetails(this.state.spaceId, {
+            withMedia: true,
+            withUser: true,
+            withRatings: true,
+        }).catch(() => { /* non-fatal: the modal already confirmed the correction */ });
+    };
+
     renderFeaturedInGuides(spaceId: string): JSX.Element | null {
         const guides = getGuidesBySpaceId(spaceId);
         if (!guides.length) return null;
@@ -990,7 +1005,7 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
     }
 
     renderOpeningHours(space: any): JSX.Element | null {
-        if (!space.openingHours?.schema?.length) return null;
+        if (!space.openingHours?.schema?.length || space.businessStatus === SpaceBusinessStatuses.CLOSED) return null;
 
         const hours = parseOpeningHours(space.openingHours.schema);
 
@@ -1024,7 +1039,7 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                         component="button"
                         type="button"
                         size="xs"
-                        onClick={() => this.setState({ isSuggestEditModalOpen: true, suggestEditInitialField: undefined })}
+                        onClick={() => this.openSuggestEdit()}
                     >
                         <Group gap={4} align="center" wrap="nowrap">
                             <IconPencil size={12} />
@@ -1358,6 +1373,12 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                     {/* Breadcrumbs */}
                     {this.renderBreadcrumbs(space)}
 
+                    <SpaceStatusNotice
+                        businessStatus={space.businessStatus}
+                        onReportWrong={() => this.openSuggestEdit('businessStatus')}
+                        translate={this.props.translate}
+                    />
+
                     {/* Hero Image — wrapper collapsed when source is an effectively-blank (single flat color) image.
                         Uses display:none rather than conditional unmount so ProgressiveImage stays mounted to
                         re-evaluate blankness when src changes (e.g., navigating between spaces). */}
@@ -1526,6 +1547,8 @@ export class ViewSpaceComponent extends React.Component<IViewSpaceProps, IViewSp
                     onClose={() => this.setState({ isSuggestEditModalOpen: false })}
                     spaceId={this.state.spaceId}
                     initialField={this.state.suggestEditInitialField}
+                    currentStatus={space.businessStatus}
+                    onApplied={this.handleCorrectionApplied}
                     translate={this.props.translate}
                 />
             </Container>

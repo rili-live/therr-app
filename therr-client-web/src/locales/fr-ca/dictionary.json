@@ -1078,14 +1078,32 @@
         "successMessage": "Votre avis a été soumis. Merci!",
         "errorMessage": "Une erreur s'est produite lors de la soumission de votre avis. Veuillez réessayer."
       },
+      "statusNotice": {
+        "closed": {
+          "title": "Fermé définitivement",
+          "body": "Des visiteurs signalent que ce lieu a fermé."
+        },
+        "outdated": {
+          "title": "Cette fiche n'est peut-être plus à jour",
+          "body": "Des visiteurs signalent que ce lieu a déménagé, changé de nom ou été remplacé."
+        },
+        "reportWrong": "C'est une erreur? Dites-le-nous"
+      },
       "suggestEdit": {
         "trigger": "Suggérer une modification",
         "title": "Suggérer une modification",
-        "description": "Vous avez repéré une information incorrecte? Suggérez une correction. Nous l'appliquerons lorsque plusieurs visiteurs seront d'accord.",
+        "description": "Vous avez repéré une information incorrecte ou un lieu qui a fermé? Dites-le-nous. Nous mettrons la page à jour lorsque plusieurs visiteurs seront d'accord.",
         "fieldLabel": "Qu'est-ce qui doit être mis à jour?",
         "valueLabel": "Valeur correcte",
         "phoneOption": "Numéro de téléphone",
         "websiteOption": "Site Web",
+        "statusOption": "Fermé ou plus à jour",
+        "statusLabel": "Que devrions-nous savoir sur ce lieu?",
+        "statusOptions": {
+          "open": "Il est ouvert et la fiche est exacte",
+          "closed": "Il a fermé définitivement",
+          "outdated": "La fiche n'est plus à jour (déménagé, renommé ou remplacé)"
+        },
         "phonePlaceholder": "(514) 555-1234",
         "websitePlaceholder": "https://exemple.com",
         "normalizedPreview": "Sera enregistré sous",
@@ -1107,6 +1125,7 @@
           "INVALID_HOURS_SHAPE": "Le format des heures n'est pas valide.",
           "INVALID_HOURS_SCHEMA": "Le schéma des heures n'est pas valide.",
           "INVALID_HOURS_TIMEZONE": "Le fuseau horaire n'est pas valide.",
+          "INVALID_STATUS": "Veuillez choisir une des options.",
           "UNSUPPORTED_FIELD": "Ce champ ne peut pas être modifié."
         }
       },

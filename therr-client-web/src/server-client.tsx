@@ -102,7 +102,7 @@ import {
     matchHabitsComparePath,
 } from './utilities/habitsComparePages';
 import { HABITS_HOSTS, resolveAppleAppSiteAssociation, resolveAssetLinksFileName } from './utilities/wellKnownAssets';
-import { buildSpaceMetaDescription, pruneEmptyJsonLdFields } from './utilities/spaceSeo';
+import { buildSpaceMetaDescription, getPublishableHours, pruneEmptyJsonLdFields } from './utilities/spaceSeo';
 
 axios.defaults.baseURL = (globalConfig[process.env.NODE_ENV] || globalConfig.production).baseApiGatewayRoute;
 axios.defaults.headers['x-platform'] = 'desktop';
@@ -1910,7 +1910,8 @@ const renderSpaceView = (req, res, config, {
         };
     }
 
-    spaceSchema.openingHours = space?.openingHours?.schema;
+    const spaceHours = getPublishableHours(space);
+    spaceSchema.openingHours = spaceHours;
 
     if (space?.reviews) {
         spaceSchema.review = space?.reviews.slice(0, 10).map((review) => ({
@@ -1968,10 +1969,10 @@ const renderSpaceView = (req, res, config, {
         });
     }
 
-    if (space?.openingHours?.schema?.length) {
+    if (spaceHours.length) {
         faqEntries.push({
             question: `What are the hours of ${spaceNameForFaq}?`,
-            answer: `The hours are: ${space.openingHours.schema.join('; ')}.`,
+            answer: `The hours are: ${spaceHours.join('; ')}.`,
         });
     }
 

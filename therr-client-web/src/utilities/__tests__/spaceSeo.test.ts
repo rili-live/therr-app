@@ -4,6 +4,7 @@
 import {
     SPACE_META_DESCRIPTION_MAX_LENGTH,
     buildSpaceMetaDescription,
+    getPublishableHours,
     isPlaceholderSpaceMessage,
     pruneEmptyJsonLdFields,
     truncateOnWordBoundary,
@@ -146,5 +147,19 @@ describe('pruneEmptyJsonLdFields', () => {
     it('keeps numbers, including zero, and non-empty arrays', () => {
         expect(pruneEmptyJsonLdFields({ ratingValue: 0, openingHours: ['Mo-Fr 09:00-17:00', ''] }))
             .toEqual({ ratingValue: 0, openingHours: ['Mo-Fr 09:00-17:00'] });
+    });
+});
+
+describe('getPublishableHours', () => {
+    it('publishes hours unless visitors report the space as permanently closed', () => {
+        expect(getPublishableHours(wagonWheel)).toEqual(['Mo-Su 11:00-02:00']);
+        expect(getPublishableHours({ ...wagonWheel, businessStatus: 'outdated' })).toEqual(['Mo-Su 11:00-02:00']);
+        expect(getPublishableHours({ ...wagonWheel, businessStatus: 'closed' })).toEqual([]);
+        expect(getPublishableHours(hilyard)).toEqual([]);
+    });
+
+    it('does not promise hours in the description of a closed space', () => {
+        expect(buildSpaceMetaDescription({ ...wagonWheel, businessStatus: 'closed' }, wagonWheel.notificationMsg, 'en-us'))
+            .not.toBe(buildSpaceMetaDescription(wagonWheel, wagonWheel.notificationMsg, 'en-us'));
     });
 });

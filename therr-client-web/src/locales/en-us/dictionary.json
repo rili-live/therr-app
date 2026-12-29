@@ -1122,14 +1122,32 @@
         "successMessage": "Your review has been submitted. Thank you!",
         "errorMessage": "There was an error submitting your review. Please try again."
       },
+      "statusNotice": {
+        "closed": {
+          "title": "Permanently closed",
+          "body": "Visitors report that this place has shut down."
+        },
+        "outdated": {
+          "title": "This listing may be out of date",
+          "body": "Visitors report that this place has moved, changed its name or been replaced."
+        },
+        "reportWrong": "Is this wrong? Let us know"
+      },
       "suggestEdit": {
         "trigger": "Suggest an edit",
         "title": "Suggest an edit",
-        "description": "Spotted incorrect info? Suggest a fix. We'll apply it once a few visitors agree.",
+        "description": "Spotted incorrect info, or a place that has closed? Let us know. We'll update the page once a few visitors agree.",
         "fieldLabel": "What needs updating?",
         "valueLabel": "Correct value",
         "phoneOption": "Phone number",
         "websiteOption": "Website",
+        "statusOption": "Closed or out of date",
+        "statusLabel": "What should we know about this place?",
+        "statusOptions": {
+          "open": "It's open and this listing is correct",
+          "closed": "It has permanently closed",
+          "outdated": "This listing is out of date (moved, renamed or replaced)"
+        },
         "phonePlaceholder": "(415) 555-1234",
         "websitePlaceholder": "https://example.com",
         "normalizedPreview": "Will be saved as",
@@ -1151,6 +1169,7 @@
           "INVALID_HOURS_SHAPE": "Hours format is invalid.",
           "INVALID_HOURS_SCHEMA": "Hours schema is invalid.",
           "INVALID_HOURS_TIMEZONE": "Timezone is invalid.",
+          "INVALID_STATUS": "Please choose one of the options.",
           "UNSUPPORTED_FIELD": "That field can't be edited."
         }
       },
