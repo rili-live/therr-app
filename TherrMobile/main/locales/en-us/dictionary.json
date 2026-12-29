@@ -1420,7 +1420,7 @@
         "accountDeleted": "Account Deleted"
       },
       "alertMessages": {
-        "accountDeactived": "Your account has been deactivated.",
+        "accountDeactived": "You're signed out everywhere. Sign in again to reactivate.",
         "accountDeactivedError": "Oops! Something went wrong.",
         "accountDeleted": "Your account has been successfully deleted. Logging out."
       },
@@ -2570,7 +2570,7 @@
       "header2": "Deactivate Account?",
       "header3": "Confirm Permanent Deletion",
       "deleteAccountMessage": "Deleting your account is permanent and cannot be undone.",
-      "deactivateAccountMessage": "Would you like to deactivate your account instead? Your profile and content will no longer be searchable, but you can reactivate your account at any time.",
+      "deactivateAccountMessage": "Would you like to deactivate your account instead? Your profile and content will no longer be searchable, and you'll be signed out on every device and in all our apps. Sign in again at any time to reactivate it.",
       "confirmDelete": "Please confirm that you would like to permanently delete your account. You will be logged out immediately and your account will be deleted."
     },
     "infoModalPoints": {
@@ -3039,15 +3039,15 @@
       },
       "socialEnergizer_1_1": {
         "title": "Cheerleader",
-        "description": "React to 10 partner check-ins"
+        "description": "Cheer on your pact partners 10 times"
       },
       "socialEnergizer_1_1_1": {
         "title": "Hype Squad",
-        "description": "React to 50 partner check-ins"
+        "description": "Cheer on your pact partners 50 times"
       },
       "socialEnergizer_1_1_2": {
         "title": "Crowd Pleaser",
-        "description": "React to 250 partner check-ins"
+        "description": "Cheer on your pact partners 250 times"
       },
       "socialEnergizer_1_2": {
         "title": "Milestone Maker",

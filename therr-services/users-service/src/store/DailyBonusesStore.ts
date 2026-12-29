@@ -9,7 +9,10 @@ const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 //                (sourceKey = that day). See handlers/buddyQuest.ts.
 // 'streak-day':  the fixed daily-streak XP for the first check-in of a local day (sourceKey = that
 //                day). Claimed so a check-in on another habit after an undo is not paid again (#3732).
-export type DailyBonusSource = 'daily-streak' | 'buddy-quest' | 'streak-day';
+// 'perfect-week': a week counted towards the perfect-week achievements (sourceKey = its Sunday).
+//                Pays no XP itself, so bonusXp is 0. Claimed so a week that is re-opened and closes
+//                perfect again is not counted twice (#3888).
+export type DailyBonusSource = 'daily-streak' | 'buddy-quest' | 'streak-day' | 'perfect-week';
 
 export interface IDBDailyBonus {
     id: string;

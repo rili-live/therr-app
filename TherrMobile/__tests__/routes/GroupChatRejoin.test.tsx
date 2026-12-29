@@ -89,4 +89,52 @@ describe('an open group chat', () => {
 
         screen.componentWillUnmount();
     });
+
+    describe('with a blocked member (#3856)', () => {
+        const message = (id: string, fromUserId: string) => ({ id, fromUserId, text: id });
+        const pages: Record<number, any[]> = {};
+        const requestedPages = () => searchForumMessages.mock.calls.map((call: any) => call[2].pageNumber);
+
+        beforeEach(() => {
+            Object.keys(pages).forEach((page) => delete pages[Number(page)]);
+            screen.props = {
+                ...screen.props,
+                user: { ...user, details: { ...user.details, blockedUsers: ['blocked'] } },
+            };
+            searchForumMessages.mockImplementation((forumId: string, _: string, { pageNumber }: any) => {
+                const loaded = pageNumber === 1 ? [] : (screen.props.messages.forumMsgs[forumId] || []);
+                screen.props = {
+                    ...screen.props,
+                    messages: { forumMsgs: { [forumId]: [...loaded, ...(pages[pageNumber] || [])] } },
+                };
+                return Promise.resolve();
+            });
+        });
+
+        it('leaves their messages out, and shows them again after unblocking', async () => {
+            pages[1] = [message('c', 'friend'), message('b', 'blocked'), message('a', 'friend')];
+            await screen.searchForumMsgsByPage(1);
+            const shownIds = () => screen.renderSceneMap({ route: { key: 'chat' } }).props.data.map(({ id }: any) => id);
+
+            expect(shownIds()).toEqual(['c', 'a']);
+            expect(requestedPages()).toEqual([1]);
+
+            screen.props = { ...screen.props, user };
+            expect(shownIds()).toEqual(['c', 'b', 'a']);
+        });
+
+        it('goes on to the page that has something to show, and stops when a page brings nothing', async () => {
+            pages[1] = [message('d', 'blocked')];
+            pages[2] = [message('c', 'blocked')];
+            pages[3] = [message('b', 'friend')];
+            await screen.searchForumMsgsByPage(1);
+            await flush();
+            expect(requestedPages()).toEqual([1, 2, 3]);
+
+            pages[4] = [message('a', 'blocked')];
+            screen.tryLoadMore();
+            await flush();
+            expect(requestedPages()).toEqual([1, 2, 3, 4, 5]);
+        });
+    });
 });

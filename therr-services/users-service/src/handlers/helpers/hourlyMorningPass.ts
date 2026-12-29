@@ -5,7 +5,7 @@ import Store from '../../store';
 import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
-import { getWeekStart } from '../../utilities/dailyStreak';
+import { addDays, getWeekStart } from '../../utilities/dailyStreak';
 import { getCadence, getWarnableFrom } from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
@@ -36,6 +36,7 @@ import {
     withLearnedReminderTimes,
 } from './learnedReminderTimes';
 import { isSoloGraceCheckinRefused } from './soloHabitAccess';
+import { evaluateDailyStreak } from './dailyStreak';
 import { createPlusLookup, loadNudgeStreak } from './liveStreakRead';
 import {
     decideNudgeRetention,
@@ -458,6 +459,27 @@ export const runHourlyMorningPass = async ({
 
         const nudges = createCheckinNudgeAccumulator();
         const isPlus = createPlusLookup();
+        /**
+         * Settles the person's daily streak up to yesterday, once, before their reminder counts freezes. The
+         * daily run does this first; here it may be hours away, and could still borrow the freeze the reminder
+         * promises (#3859). Resolves to whether it spent one. A failure leaves the days to the daily run.
+         */
+        const settledUsers = new Map<string, Promise<boolean>>();
+        const settleBeforeNudge = (userId: string): Promise<boolean> => {
+            const settled = settledUsers.get(userId) || evaluateDailyStreak(userId, addDays(localToday, -1))
+                .then(({ events }) => !!events?.freezeSaved)
+                .catch((err: any) => {
+                    logSpan({
+                        level: 'warn',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Hourly morning pass: could not settle the daily streak first'],
+                        traceArgs: { 'error.message': err?.message, 'user.id': userId },
+                    });
+                    return false;
+                });
+            settledUsers.set(userId, settled);
+            return settled;
+        };
         const leftUsers = new Set<string>();
         // eslint-disable-next-line no-restricted-syntax
         for (const habit of windowHabits) {
@@ -508,6 +530,12 @@ export const runHourlyMorningPass = async ({
                     habit.currentStreakStartDate,
                     habit.lastResumedOn,
                 );
+                // eslint-disable-next-line no-await-in-loop
+                const hasSpentFreeze = await settleBeforeNudge(habit.userId);
+                const freezes = hasSpentFreeze
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await Store.streaks.getByUserAndHabit(habit.userId, habit.habitGoalId) || habit
+                    : habit;
                 // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
                 nudges.add(habit.userId, {
                     habitGoalId: habit.habitGoalId,
@@ -526,8 +554,8 @@ export const runHourlyMorningPass = async ({
                             isActive: !!habit.streakIsActive,
                             lastCompletedDate: habit.lastCompletedDate,
                             currentStreakStartDate: habit.currentStreakStartDate,
-                            gracePeriodDays: Number(habit.gracePeriodDays),
-                            graceDaysUsed: Number(habit.graceDaysUsed),
+                            gracePeriodDays: Number(freezes.gracePeriodDays),
+                            graceDaysUsed: Number(freezes.graceDaysUsed),
                             shieldRefilledAt: habit.shieldRefilledAt,
                         },
                         cadence,

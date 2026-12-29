@@ -1420,7 +1420,7 @@
         "accountDeleted": "Cuenta eliminada"
       },
       "alertMessages": {
-        "accountDeactived": "Tu cuenta ha sido desactivada.",
+        "accountDeactived": "Cerramos tu sesión en todas partes. Inicia sesión para reactivarla.",
         "accountDeactivedError": "¡Ups! Algo salió mal.",
         "accountDeleted": "Tu cuenta ha sido eliminada exitosamente. Cerrando sesión."
       },
@@ -2570,7 +2570,7 @@
       "header2": "¿Desactivar cuenta?",
       "header3": "Confirmar eliminación permanente",
       "deleteAccountMessage": "Eliminar tu cuenta es permanente y no se puede deshacer.",
-      "deactivateAccountMessage": "¿Te gustaría desactivar tu cuenta en su lugar? Tu perfil y contenido ya no serán visibles en búsquedas, pero puedes reactivar tu cuenta en cualquier momento.",
+      "deactivateAccountMessage": "¿Te gustaría desactivar tu cuenta en su lugar? Tu perfil y contenido ya no serán visibles en búsquedas, y se cerrará tu sesión en todos los dispositivos y en todas nuestras apps. Inicia sesión de nuevo en cualquier momento para reactivarla.",
       "confirmDelete": "Por favor, confirma que deseas eliminar permanentemente tu cuenta. Se cerrará tu sesión inmediatamente y tu cuenta será eliminada."
     },
     "infoModalPoints": {
@@ -3039,15 +3039,15 @@
       },
       "socialEnergizer_1_1": {
         "title": "Animador",
-        "description": "Reacciona a 10 check-ins de tu compañero"
+        "description": "Anima a tus compañeros de pacto 10 veces"
       },
       "socialEnergizer_1_1_1": {
         "title": "Equipo de ánimo",
-        "description": "Reacciona a 50 check-ins de tu compañero"
+        "description": "Anima a tus compañeros de pacto 50 veces"
       },
       "socialEnergizer_1_1_2": {
         "title": "Favorito de la multitud",
-        "description": "Reacciona a 250 check-ins de tu compañero"
+        "description": "Anima a tus compañeros de pacto 250 veces"
       },
       "socialEnergizer_1_2": {
         "title": "Hacedor de hitos",

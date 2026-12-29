@@ -186,8 +186,8 @@
       "bodyNoPreview": "{userName} sent a message to your pact."
     },
     "partnerCelebrated": {
-      "title": "{partnerName} sent a celebration",
-      "body": "{partnerName} just cheered you on — open the app to see what they said."
+      "title": "{partnerName} cheered you on",
+      "body": "A cheer for {habitName}. You've got this!"
     },
     "pactInvitation": {
       "title": "You've been invited to a pact",
@@ -251,6 +251,7 @@
       "bodyAwaitingCapacityStartLimit": "{userName} approved you for their {habitName} pact. You've used your free habit starts for now. Your invite is saved: open it to see how to join.",
       "titleHostLeft": "You host this pact now",
       "bodyHostLeft": "The host of your {habitName} pact left, so it's yours to run now. Your check-ins and streak haven't changed.",
+      "bodyHostPassed": "{userName} chose you to run your {habitName} pact. They're still in it, and your check-ins and streak haven't changed.",
       "titlePartnerLeft": "Your pact partner left",
       "bodyPartnerLeft": "You're the only one in your {habitName} pact now. Your check-ins and streak are still here. Invite someone to keep going together."
     },
@@ -345,7 +346,7 @@
       "title": "Last week in review",
       "titlePerfect": "A Perfect Week",
       "body": {
-        "perfectWeek": "All seven days upheld and {checkinCount} check-ins. Tap to see the week you just had.",
+        "perfectWeek": "No missed days last week. Check-ins: {checkinCount}. Tap to see the week you just had.",
         "firstWeek": "{checkinCount} check-ins across {perfectDays} days — your first week is on the board. Tap to see it.",
         "improved": "{checkinCount} check-ins last week, up on the week before. Tap for the full picture.",
         "steady": "{checkinCount} check-ins last week, same as the week before. Steady is how habits stick — tap to see it.",

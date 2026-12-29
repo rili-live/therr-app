@@ -18,7 +18,8 @@
  *     are all daily no day is ever a rest day and none of this applies.
  *   - Missed, freeze available: borrow exactly one freeze from exactly one habit's streak row
  *     (highest freezes remaining → longest per-habit streak → oldest habit). The day is
- *     'frozen': the streak continues but the day is not "perfect".
+ *     'frozen': the streak continues but the day is not "perfect". A habit keeps the freezes its
+ *     own streak needs, even when the daily streak then ends (#3859, decided 2026-12-29).
  *   - Missed, no freezes: streak resets to 0; `longest` is retained.
  *   - Several missed days are evaluated one by one, one freeze per day, until freezes run out.
  *   - Perfect week: every day of a Monday–Sunday week is upheld or rest, at least one is upheld,
@@ -33,7 +34,9 @@
  * empty and the streak reset, while the user had done exactly what they committed to.
  */
 
-import { getLocalParts, isValidTimeZone, FALLBACK_TIME_ZONE } from './localReminderSchedule';
+import {
+    getLocalParts, isValidTimeZone, localTimeToInstant, FALLBACK_TIME_ZONE,
+} from './localReminderSchedule';
 
 export type DailyStreakDayStatus = 'upheld' | 'frozen' | 'missed' | 'rest';
 
@@ -123,6 +126,13 @@ export const getLocalDate = (timeZone: string, at: Date = new Date()): string =>
     // Both zones are validated IANA names; the fallback is a constant. This branch is
     // unreachable in practice but keeps the return type honest.
     return parts ? parts.date : fromUtcDate(at);
+};
+
+/** The instant the calendar date `dateString` begins in `timeZone`. */
+export const getStartOfLocalDate = (timeZone: string, dateString: string): number => {
+    const date = toUtcDate(dateString);
+    const parts = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
+    return (localTimeToInstant(timeZone, parts, 0) || date).getTime();
 };
 
 /**
@@ -259,6 +269,13 @@ export interface IFreezeSource {
     currentStreak: number;
     /** When the habit's streak row was created, for the final tie-break (oldest wins). */
     createdAt: string | Date | null;
+    /**
+     * Whether the habit's own streak survives lending a freeze for this missed day, given the days this
+     * walk already borrowed from it for (#3859). Absent when the habit has nothing to protect.
+     */
+    canLendFor?: (localDate: string, borrowedOn: string[]) => boolean;
+    /** Missed days this habit has already paid a freeze for, which cover them at no further cost (#3881). */
+    paidDates?: Set<string>;
 }
 
 const toMillis = (value: string | Date | null): number => {
@@ -271,7 +288,8 @@ const toMillis = (value: string | Date | null): number => {
 
 /**
  * Which habit lends the freeze for a missed day. Highest freezes remaining, tie → longest
- * per-habit streak, tie → oldest habit. Returns undefined when nobody has one to lend.
+ * per-habit streak, tie → oldest habit. Returns undefined when nobody has one to lend. The walk
+ * leaves out the habits that need theirs (`canLendFor`).
  */
 export const pickFreezeSource = (sources: IFreezeSource[]): IFreezeSource | undefined => sources
     .filter((source) => source.freezesRemaining > 0)
@@ -305,8 +323,8 @@ export interface IDailyStreakDayResult {
 export interface IDailyStreakWalkEvents {
     /** Milestones reached for the first time ever (streak length exceeded the previous longest). */
     milestonesReached: number[];
-    /** Perfect Monday–Sunday weeks that closed (`isWeekPerfectThrough`). */
-    perfectWeeksClosed: number;
+    /** The Sundays of the perfect weeks that closed (`isWeekPerfectThrough`). */
+    perfectWeekEnds: string[];
     /** A week closed during this walk with `consecutivePerfectWeeks` at CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT or more. */
     reachedConsecutivePerfectWeeks: boolean;
     /** At least one day in this walk was saved by a freeze. */
@@ -356,6 +374,8 @@ export interface IDailyStreakWalkResult {
     state: IDailyStreakWalkState;
     /** habits.streaks.id → number of freezes borrowed from it during this walk. */
     freezesBorrowed: Map<string, number>;
+    /** Days covered by a freeze spent before this walk (`IFreezeSource.paidDates`). */
+    freezesReused: { streakId: string; localDate: string }[];
     events: IDailyStreakWalkEvents;
 }
 
@@ -406,9 +426,11 @@ export const walkDailyStreakDays = ({
     const state: IDailyStreakWalkState = { ...initialState };
     const days: IDailyStreakDayResult[] = [];
     const freezesBorrowed = new Map<string, number>();
+    const freezesReused: IDailyStreakWalkResult['freezesReused'] = [];
+    const borrowedOn = new Map<string, string[]>();
     const events: IDailyStreakWalkEvents = {
         milestonesReached: [],
-        perfectWeeksClosed: 0,
+        perfectWeekEnds: [],
         reachedConsecutivePerfectWeeks: false,
         freezeSaved: false,
         comeback: false,
@@ -417,7 +439,7 @@ export const walkDailyStreakDays = ({
 
     if (!isDateString(fromDate) || !isDateString(upTo) || daysBetween(fromDate, upTo) < 0) {
         return {
-            days, state, freezesBorrowed, events,
+            days, state, freezesBorrowed, freezesReused, events,
         };
     }
 
@@ -462,12 +484,22 @@ export const walkDailyStreakDays = ({
             // whole mechanism — not a reason to spend one of their at-most-three freezes.
             status = 'rest';
         } else {
-            const source = allowFreezes && state.currentStreak > 0 ? pickFreezeSource(freezeSources) : undefined;
-            if (source) {
+            const canFreeze = allowFreezes && state.currentStreak > 0;
+            const paidSource = canFreeze ? freezeSources.find(({ paidDates }) => paidDates?.has(localDate)) : undefined;
+            const source = canFreeze && !paidSource
+                ? pickFreezeSource(freezeSources.filter(({ streakId, canLendFor }) => (
+                    !canLendFor || canLendFor(localDate, borrowedOn.get(streakId) || []))))
+                : undefined;
+            if (paidSource) {
+                status = 'frozen';
+                freezeHabitGoalId = paidSource.habitGoalId;
+                freezesReused.push({ streakId: paidSource.streakId, localDate });
+            } else if (source) {
                 status = 'frozen';
                 freezeHabitGoalId = source.habitGoalId;
                 source.freezesRemaining -= 1;
                 freezesBorrowed.set(source.streakId, (freezesBorrowed.get(source.streakId) || 0) + 1);
+                borrowedOn.set(source.streakId, [...(borrowedOn.get(source.streakId) || []), localDate]);
                 events.freezeSaved = true;
                 // The streak continues, unchanged.
             } else {
@@ -489,7 +521,7 @@ export const walkDailyStreakDays = ({
 
         if (isWeekEnd(localDate)) {
             if (isWeekPerfectThrough(localDate, weekStatuses)) {
-                events.perfectWeeksClosed += 1;
+                events.perfectWeekEnds.push(localDate);
                 state.consecutivePerfectWeeks += 1;
                 // Not `===`: a recount after a re-opened Sunday can take the run from below the mark
                 // to past it (#3860). The achievement has one rung, so repeats do nothing.
@@ -503,7 +535,7 @@ export const walkDailyStreakDays = ({
     }
 
     return {
-        days, state, freezesBorrowed, events,
+        days, state, freezesBorrowed, freezesReused, events,
     };
 };
 

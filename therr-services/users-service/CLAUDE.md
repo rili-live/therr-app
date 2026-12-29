@@ -88,7 +88,8 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
 - `pact_join_requests` - Requests to join an *open* pact (`pacts.isOpen`). Deliberately not `pact_members` rows,
   so an unanswered stranger counts in no membership query; approval turns one into an ordinary active member
   (the creator's, or the digest's handoff when the creator has gone quiet — `handlers/helpers/openPactHandoff.ts`, the only
-  writer of `pacts."creatorUserId"` after creation and of the `expired` status). `awaiting_capacity`: approved while the
+  writer of the `expired` status). `pacts."creatorUserId"` also changes when the host hands the pact over, leaves or deletes
+  their account (`store/handOverSharedHabitsSql.ts`). `awaiting_capacity`: approved while the
   requester had no free habit slot, held as a pending invite until they accept it (a full slot, no guest seat — see
   `acceptPact`) or the digest expires it
 - `pact_buddy_requests` - "Pair me with someone on this habit". One `searching` row per habit match key (partial unique
@@ -109,7 +110,8 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
   habit — no miss, no freeze, not required for the daily streak. Kept as history, not a column on `user_habits`,
   because the daily streak re-walks finalized days. Rules: `utilities/habitPause.ts`
 - `daily_bonuses` - Ledger of the XP paid once per local day: the random bonus and the fixed daily-streak XP
-  (`streak-day`) at the first check-in, and the buddy quest. UNIQUE
+  (`streak-day`) at the first check-in, and the buddy quest. `perfect-week` rows pay no XP: they claim a week
+  so it counts once towards "Five Perfect Weeks". UNIQUE
   (userId, source, sourceKey) is the only thing stopping a retry or second device paying twice; see
   `utilities/dailyBonus.ts` for the odds
 - `checkin_xp_awards` - Ledger of the leaderboard XP a completed check-in pays (base, open-pact, weekly-quota,
