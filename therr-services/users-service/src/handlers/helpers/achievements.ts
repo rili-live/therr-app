@@ -4,7 +4,7 @@ import { getBrandContext } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
-import { ICreateOrUpdateResponse, IDBAchievement } from '../../store/UserAchievementsStore';
+import { ICreateOrUpdateResponse } from '../../store/UserAchievementsStore';
 import notifyUserOfUpdate from '../../utilities/notifyUserOfUpdate';
 import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
 import { awardLeaderboardPoints } from './leaderboards';
@@ -13,33 +13,6 @@ const NO_OP_RESPONSE: ICreateOrUpdateResponse = {
     created: [],
     updated: [],
     action: 'incomplete',
-};
-
-const getAchIdNumber = (id: string) => {
-    const arr = id.split('_');
-    arr.shift();
-    return parseInt(arr.join(''), 10);
-};
-
-/**
- * Progress still missing before every rung up to `reachedLevel` is complete, given the user's latest
- * row in the tier. 0 once those rungs are complete, so the same level can be reported any number of times.
- */
-const getProgressToReachLevel = (
-    tierAchievements: { id: string; countToComplete: number }[],
-    latestAch: IDBAchievement | undefined,
-    reachedLevel: number,
-): number => {
-    const latestIndex = latestAch ? tierAchievements.findIndex((ach) => ach.id === latestAch.achievementId) : -1;
-    const banked = tierAchievements.slice(0, latestIndex + 1).reduce((sum, ach, index) => {
-        const isInProgress = index === latestIndex && !latestAch?.completedAt;
-        return sum + (isInProgress ? (latestAch?.progressCount || 0) : ach.countToComplete);
-    }, 0);
-    const needed = tierAchievements
-        .filter((ach) => ach.countToComplete <= reachedLevel)
-        .reduce((sum, ach) => sum + ach.countToComplete, 0);
-
-    return Math.max(0, needed - banked);
 };
 
 /**
@@ -72,38 +45,17 @@ const createOrUpdateAchievement: (
         return Promise.resolve(NO_OP_RESPONSE);
     }
 
-    return Store.userAchievements.get(brandVariation, {
+    const achievementsInClass = achievementsByClass[achievementClass];
+    const tierAchievementsArr = Object.keys(achievementsInClass)
+        .filter((key: string) => achievementsInClass[key].tier === achievementTier)
+        .map((key) => ({ ...achievementsInClass[key], id: key }));
+
+    return Store.userAchievements.updateAndCreateConsecutive(brandVariation, {
         userId: headers['x-userid'] || '',
-        achievementTier,
         achievementClass,
-    }).then((results) => {
-        const sortedResults = results.sort((a, b) => getAchIdNumber(a.achievementId) - getAchIdNumber(b.achievementId));
-        const latestAch: IDBAchievement = sortedResults[sortedResults.length - 1];
-        const achievementsInClass = achievementsByClass[achievementClass];
-        const tierAchievementKeys = Object.keys(achievementsInClass)
-            .filter((key:string) => achievementsInClass[key].tier === achievementTier);
-        const tierAchievementsArr = tierAchievementKeys.map((key) => ({ ...achievementsInClass[key], id: key }));
-
-        // Worked out from the same read as the write below. A caller doing its own read first could be
-        // overtaken by another check-in and add the difference to the next rung.
-        const progressToApply = reachedLevel === undefined
-            ? progressCount
-            : getProgressToReachLevel(tierAchievementsArr, latestAch, reachedLevel);
-        if (reachedLevel !== undefined && progressToApply === 0) {
-            return { result: NO_OP_RESPONSE, priorInProgressCount: 0 };
-        }
-
-        // Progress already banked on the in-progress row before this call — needed below to
-        // compute the XP-eligible delta actually applied by this activity.
-        const priorInProgressCount = (latestAch && !latestAch.completedAt) ? latestAch.progressCount : 0;
-
-        return Store.userAchievements.updateAndCreateConsecutive(brandVariation, {
-            userId: headers['x-userid'] || '',
-            achievementClass,
-            achievementTier,
-        }, progressToApply, tierAchievementsArr, latestAch).then((result) => ({ result, priorInProgressCount }));
-    })
-        .then(({ result, priorInProgressCount }) => {
+        achievementTier,
+    }, reachedLevel === undefined ? progressCount : { reachedLevel }, tierAchievementsArr)
+        .then(({ priorInProgressCount, ...result }) => {
             // Leaderboard XP: valued off the progress the store actually applied (created rows'
             // progress + the delta added to the in-progress row), so repeat calls that no-op on
             // an already-complete tier award nothing — the XP path inherits the achievement

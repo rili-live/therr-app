@@ -40,7 +40,53 @@ export interface ICreateOrUpdateResponse {
     action: IResultAction;
 }
 
-export default class UserAchievementsStore extends BrandScopedStore {
+export interface IApplyProgressResponse extends ICreateOrUpdateResponse {
+    /** Progress already banked on the rung in progress, before this call added to it. */
+    priorInProgressCount: number;
+}
+
+/** Runs a query: a pool, or the one client that holds a transaction. */
+type IQueryRunner = Pick<IConnection['write'], 'query'>;
+
+const getAchIdNumber = (id: string) => {
+    const arr = id.split('_');
+    arr.shift();
+    return parseInt(arr.join(''), 10);
+};
+
+/**
+ * The row that new progress continues from: the highest rung reached. Awards that overlapped before
+ * they were locked (#3922) left some users two rows for one rung. The one furthest along wins, so a
+ * rung that was already paid is not completed a second time through its twin.
+ */
+const getLatestAchievement = (rows: IDBAchievement[]): IDBAchievement | undefined => [...rows].sort((a, b) => (
+    getAchIdNumber(b.achievementId) - getAchIdNumber(a.achievementId)
+    || Number(!!b.completedAt) - Number(!!a.completedAt)
+    || b.progressCount - a.progressCount
+))[0];
+
+/**
+ * Progress still missing before every rung up to `reachedLevel` is complete, given the user's latest
+ * row in the tier. 0 once those rungs are complete, so the same level can be reported any number of times.
+ */
+const getProgressToReachLevel = (
+    tierAchievements: (IAchievement & { id: string })[],
+    latestAch: IDBAchievement | undefined,
+    reachedLevel: number,
+): number => {
+    const latestIndex = latestAch ? tierAchievements.findIndex((ach) => ach.id === latestAch.achievementId) : -1;
+    const banked = tierAchievements.slice(0, latestIndex + 1).reduce((sum, ach, index) => {
+        const isInProgress = index === latestIndex && !latestAch?.completedAt;
+        return sum + (isInProgress ? (latestAch?.progressCount || 0) : ach.countToComplete);
+    }, 0);
+    const needed = tierAchievements
+        .filter((ach) => ach.countToComplete <= reachedLevel)
+        .reduce((sum, ach) => sum + ach.countToComplete, 0);
+
+    return Math.max(0, needed - banked);
+};
+
+export default class UserAchievementsStore extends BrandScopedStore<IConnection> {
     constructor(dbConnection: IConnection) {
         // Brand-scoped per docs/NICHE_APP_DATABASE_GUIDELINES.md.
         // Stays in 'shadow' for one release cycle; flip to 'enforce' once shadow logs are clean.
@@ -78,7 +124,7 @@ export default class UserAchievementsStore extends BrandScopedStore {
         return this.db.read.query(getAchievementQueryString).then((response) => response.rows[0]);
     }
 
-    create(brand: BrandValue, paramsList: ICreateUserAchievementParams[]) {
+    create(brand: BrandValue, paramsList: ICreateUserAchievementParams[], runner: IQueryRunner = this.db.write) {
         this.assertBrand(brand);
         if (!paramsList.length) {
             return Promise.resolve([] as IDBAchievement[]);
@@ -89,10 +135,81 @@ export default class UserAchievementsStore extends BrandScopedStore {
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+        return runner.query(queryString).then((response) => response.rows);
     }
 
-    updateAndCreateConsecutive(
+    /**
+     * Adds progress to a user's tier: fills the rung in progress, then starts the next ones with what
+     * is left over.
+     *
+     * The read and the writes are one step per user, brand, class and tier. An award that overlaps
+     * another waits for it, then adds to what that one wrote. Without the lock both read the same row
+     * and wrote the same total, or both found no row and created one each (#3922). It is an advisory
+     * lock because a first award has no row to lock. COMMIT or ROLLBACK releases it. Everything runs
+     * on one connection, so awards waiting for each other can't deadlock the pool.
+     *
+     * `progress` is a number to add, or `{ reachedLevel }` for rungs that ask for a level held at one
+     * moment. What a level still lacks depends on the latest row, so it is worked out under the lock (#3920).
+     */
+    async updateAndCreateConsecutive(
+        brand: BrandValue,
+        commonProps: {
+            userId: string;
+            achievementClass: string;
+            achievementTier: string;
+        },
+        progress: number | { reachedLevel: number },
+        tierAchievements: (IAchievement & { id: string })[],
+    ): Promise<IApplyProgressResponse> {
+        const { userId, achievementClass, achievementTier } = commonProps;
+        const client = await this.db.write.connect();
+        let releaseError: Error | undefined;
+        // The pool stops listening while a client is checked out, and an 'error' event nobody hears ends
+        // the process. The query in flight rejects as well, so the award still fails like any other.
+        const onConnectionError = (err: Error) => {
+            releaseError = err;
+        };
+        client.on('error', onConnectionError);
+
+        try {
+            await client.query('BEGIN');
+            await client.query(
+                'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+                [['userAchievements', brand, userId, achievementClass, achievementTier].join(':')],
+            );
+            const latestQuery = this.scopedQuery(brand)
+                .select()
+                .where({ userId, achievementClass, achievementTier })
+                .toString();
+            const { rows } = await client.query(latestQuery);
+            const latestAch = getLatestAchievement(rows);
+            const progressCount = typeof progress === 'object'
+                ? getProgressToReachLevel(tierAchievements, latestAch, progress.reachedLevel)
+                : progress;
+            const isLevelAlreadyReached = typeof progress === 'object' && progressCount === 0;
+            const result: ICreateOrUpdateResponse = isLevelAlreadyReached
+                ? { created: [], updated: [], action: 'incomplete' }
+                : await this.applyProgress(client, brand, commonProps, progressCount, tierAchievements, latestAch);
+            await client.query('COMMIT');
+
+            return {
+                ...result,
+                priorInProgressCount: latestAch && !latestAch.completedAt ? latestAch.progressCount : 0,
+            };
+        } catch (err) {
+            await client.query('ROLLBACK').catch((rollbackErr) => {
+                releaseError = rollbackErr;
+            });
+            throw err;
+        } finally {
+            // A connection that could not roll back is destroyed, not pooled with the lock still held.
+            client.removeListener('error', onConnectionError);
+            client.release(releaseError);
+        }
+    }
+
+    private async applyProgress(
+        client: IQueryRunner,
         brand: BrandValue,
         commonProps: {
             userId: string;
@@ -103,7 +220,7 @@ export default class UserAchievementsStore extends BrandScopedStore {
         tierAchievements: (IAchievement & { id: string })[],
         latestAch: IDBAchievement | undefined,
     ): Promise<ICreateOrUpdateResponse> {
-        let updateAchievementPromise: Promise<any[]> = Promise.resolve([]);
+        let updated: IDBAchievement[] = [];
         const achievementsToCreate: ICreateUserAchievementParams[] = [];
         const currentAchievementIndex = !latestAch ? 0 : tierAchievements.findIndex((ach) => ach.id === latestAch.achievementId);
         let achievementsIndex = currentAchievementIndex;
@@ -119,11 +236,11 @@ export default class UserAchievementsStore extends BrandScopedStore {
                 outcomeTag = 'updated-in-progress-tier';
                 const completedAt = (latestAch.progressCount + remainingCount) >= tierAchievements[achievementsIndex].countToComplete ? new Date() : undefined;
                 const unclaimedRewardPts = completedAt ? tierAchievements[achievementsIndex].pointReward : 0;
-                updateAchievementPromise = this.update(brand, latestAch.id, {
+                updated = await this.update(brand, latestAch.id, {
                     progressCount: Math.min(latestAch.progressCount + remainingCount, tierAchievements[achievementsIndex].countToComplete),
                     completedAt,
                     unclaimedRewardPts,
-                });
+                }, client);
                 remainingCount = Math.max(0, (latestAch.progressCount + remainingCount) - tierAchievements[achievementsIndex].countToComplete);
                 if (completedAt) {
                     achievementsIndex += 1;
@@ -154,25 +271,24 @@ export default class UserAchievementsStore extends BrandScopedStore {
             achievementsIndex += 1;
         }
 
-        return Promise.all([this.create(brand, achievementsToCreate), updateAchievementPromise]).then(([created, updated]) => {
-            if (!created.length && !updated.length) {
-                outcomeTag = 'achievement-tier-already-complete';
-            }
+        const created = await this.create(brand, achievementsToCreate, client);
+        if (!created.length && !updated.length) {
+            outcomeTag = 'achievement-tier-already-complete';
+        }
 
-            return {
-                created,
-                updated,
-                action: outcomeTag,
-            };
-        });
+        return {
+            created,
+            updated,
+            action: outcomeTag,
+        };
     }
 
-    update(brand: BrandValue, id: string, params: any) {
+    update(brand: BrandValue, id: string, params: any, runner: IQueryRunner = this.db.write) {
         const queryString = this.scopedUpdate(brand, { id })
             .update(params)
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((updateResponse) => updateResponse.rows);
+        return runner.query(queryString).then((updateResponse) => updateResponse.rows);
     }
 }

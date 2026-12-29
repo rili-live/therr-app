@@ -23,7 +23,6 @@ describe('scanMultiHabitConsistency — cadence', () => {
 
     beforeEach(() => {
         achievementCalls = [];
-        sinon.stub(Store.userAchievements, 'get').resolves([] as any);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').callsFake((...args: any[]) => {
             achievementCalls.push(args);
             // The real shape: downstream reduces over both lists to value the XP award.
@@ -107,7 +106,12 @@ describe('scanMultiHabitConsistency — repeated check-ins', () => {
     /** The real rung logic in the store, over an in-memory table. */
     beforeEach(() => {
         rows = [];
-        sinon.stub(Store.userAchievements, 'get').callsFake(() => Promise.resolve(rows.map((row) => ({ ...row }))));
+        sinon.stub((Store.userAchievements as any).db.write, 'connect').resolves({
+            query: async (sql: string) => ({ rows: sql.startsWith('select') ? rows.map((row) => ({ ...row })) : [] }),
+            on: () => undefined,
+            removeListener: () => undefined,
+            release: () => undefined,
+        });
         sinon.stub(Store.userAchievements, 'create').callsFake((brand: any, created: any[]) => {
             const stored = created.map((row, index) => ({ ...row, id: `row-${rows.length + index}` }));
             rows.push(...stored);
