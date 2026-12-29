@@ -430,7 +430,10 @@ export default class StreaksStore {
         streakAfter: number,
         // `graceDaysUsedChange`: up when the check-in spent freezes, down when it reset the streak.
         // `endedPause`: the pause the check-in ended, as it was closed.
-        undo?: IStreakUndoSnapshot & { graceDaysUsedChange: number; endedPause?: IHabitPauseRow },
+        // `prepaidDates`: missed days a freeze lent to the daily streak paid for, without which this
+        // check-in would have spent one or reset the streak. `movedDates`: of those, the ones another habit
+        // was filled in for since, whose cost is in `graceDaysUsedChange` now (`DailyStreakDaysStore.settle`, #3881).
+        undo?: IStreakUndoSnapshot & { graceDaysUsedChange: number; endedPause?: IHabitPauseRow; prepaidDates?: string[]; movedDates?: string[] },
     ) {
         return this.createHistoryEntry({
             streakId,
