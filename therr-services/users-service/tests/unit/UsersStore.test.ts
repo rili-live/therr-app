@@ -340,6 +340,10 @@ describe('UsersStore', () => {
             expect(sql).to.contain('"tokenVersion" = "tokenVersion" + 1');
         });
 
+        it('also when the client sent the flag as text', () => {
+            expect(sqlFor('true')).to.contain('"tokenVersion" = "tokenVersion" + 1');
+        });
+
         it('leaves sessions alone on a reactivation and on any other save', () => {
             [false, null, undefined].forEach((value) => {
                 expect(sqlFor(value)).not.to.contain('tokenVersion');

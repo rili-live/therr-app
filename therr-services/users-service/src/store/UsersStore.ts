@@ -1040,7 +1040,8 @@ export default class UsersStore {
 
         // Deactivating signs the person out of every device and both apps (#3880), in the same statement, so
         // coming back is always a sign-in, which is what reactivates the account. See `revokeAllSessions`.
-        if (params.settingsIsAccountSoftDeleted === true) {
+        // Any truthy value: Postgres reads the string "true" as deactivated too.
+        if (params.settingsIsAccountSoftDeleted) {
             queryString = queryString.increment('tokenVersion', 1);
         }
 
