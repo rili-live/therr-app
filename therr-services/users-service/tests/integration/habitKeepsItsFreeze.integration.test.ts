@@ -319,6 +319,30 @@ describe('Integration Tests - A habit keeps the freeze its own streak needs', ()
             });
         });
 
+        it('waits for a settlement that is moving the cost to the check-in being undone', async () => {
+            if (skipTests) return;
+            const s = await bothMissedYesterday();
+            await runDailyPass(s);
+            const { id } = await checkIn(s, 0);
+            const settlement = await conn().write.connect();
+            try {
+                await settlement.query('BEGIN');
+                await settlement.query('SELECT 1 FROM habits."user_daily_streaks" WHERE "userId" = $1 FOR UPDATE', [s.userId]);
+                const undone = undo(s, id);
+                await new Promise((resolve) => { setTimeout(resolve, 150); });
+                await settlement.query(`
+                    UPDATE habits."streak_history" SET "metadata" = jsonb_set("metadata", '{undo,graceDaysUsedChange}', '1')
+                    WHERE "checkinId" = $1 AND "eventType" = 'completed'
+                `, [id]);
+                await settlement.query('COMMIT');
+                await undone;
+            } finally {
+                settlement.release();
+            }
+
+            expect((await read(s, 0)).freezesUsed).to.equal(0);
+        });
+
         it('gives it back once the habit itself is filled in, whichever was filled in first', async () => {
             if (skipTests) return;
             const fillInBoth = async (first: number, second: number) => {
