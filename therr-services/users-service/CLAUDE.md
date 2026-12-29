@@ -70,10 +70,14 @@ wins, so the caller gets the credit.
 ### Background workers
 `index.ts` starts in-process timers (`startNotificationQueueWorker`, `startHourlyMorningPass`,
 `startTestAccountCleanupWorker`). A tick must never reject: an unhandled rejection reaches the `uncaughtException`
-handler, which exits the process, and every pod ticks at the same minute, so one DB blip takes them all down. Open
-pool clients *inside* the `try`, and have the scheduler `.catch(() => undefined)` the tick as a backstop. A client
-holding a session advisory lock whose unlock failed must be released with the error (`client.release(err)`), which
-destroys it rather than pooling it with the lock still held.
+handler, which exits the process, and every pod ticks at the same minute, so one DB blip takes them all down. Take
+database connections *inside* the `try`, and have the scheduler `.catch(() => undefined)` the tick as a backstop.
+
+### Transactions
+Never call `db.write.connect()` yourself. Use `withTransaction` from `therr-js-utilities/db`, or `withPooledClient` when
+you need one connection without a transaction (a session advisory lock). A checked-out client has no `error` listener,
+so if its connection drops the process exits, whatever the `try/catch` does (#3930). Both helpers listen, and destroy a
+broken connection instead of pooling it. To end a transaction early without an error, `return rollback(result)`.
 
 ## Database Tables
 

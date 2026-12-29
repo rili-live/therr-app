@@ -650,6 +650,8 @@ describe('UsersStore', () => {
                     }
                     return Promise.resolve({ rows: [{ id: 'user-1' }] });
                 }),
+                on: sinon.stub(),
+                removeListener: sinon.stub(),
                 release: sinon.stub(),
             };
         };

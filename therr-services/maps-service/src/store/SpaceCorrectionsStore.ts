@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
@@ -118,9 +119,7 @@ export default class SpaceCorrectionsStore {
             throw new Error(`Unsupported correction field: ${params.fieldName}`);
         }
 
-        const client = await this.db.write.connect();
-        try {
-            await client.query('BEGIN');
+        return withTransaction(this.db.write, async (client, rollback) => {
             // Lock the space row to serialize concurrent applies for the same space
             // AND read the ownership flags we need to decide auto-apply.
             const spaceRow = await client.query(
@@ -129,10 +128,9 @@ export default class SpaceCorrectionsStore {
                 [params.spaceId],
             );
             if (spaceRow.rowCount === 0) {
-                await client.query('ROLLBACK');
-                return {
+                return rollback({
                     didApply: false, agreementCount: 0, spaceExists: false, isOwnerClaimed: false,
-                };
+                });
             }
             const space = spaceRow.rows[0];
             const isOwnerClaimed = space.fromUserId !== opts.superAdminId || space.requestedByUserId != null;
@@ -192,16 +190,10 @@ export default class SpaceCorrectionsStore {
                 didApply = true;
             }
 
-            await client.query('COMMIT');
             return {
                 didApply, agreementCount, spaceExists: true, isOwnerClaimed,
             };
-        } catch (err) {
-            try { await client.query('ROLLBACK'); } catch { /* ignore */ }
-            throw err;
-        } finally {
-            client.release();
-        }
+        });
     }
 
     /**
