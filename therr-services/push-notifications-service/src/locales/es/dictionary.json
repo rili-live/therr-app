@@ -186,8 +186,8 @@
       "bodyNoPreview": "{userName} envió un mensaje a tu pacto."
     },
     "partnerCelebrated": {
-      "title": "{partnerName} envió una felicitación",
-      "body": "{partnerName} acaba de animarte — abre la app para ver lo que dijo."
+      "title": "{partnerName} te está animando",
+      "body": "Ánimo con {habitName}. ¡Tú puedes!"
     },
     "pactInvitation": {
       "title": "Te invitaron a un pacto",

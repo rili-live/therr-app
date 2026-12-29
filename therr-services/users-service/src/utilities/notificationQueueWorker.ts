@@ -193,6 +193,7 @@ const TYPE_SEND_PRIORITY: Record<string, number> = {
     'pact-invitation': 2,
     'partner-checked-in': 3,
     'partner-missed-day': 3,
+    'partner-celebrated': 3,
     'habit-maintenance-check-in': 4,
     'habit-comeback': 4,
 };

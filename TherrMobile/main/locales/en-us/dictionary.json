@@ -2855,6 +2855,13 @@
             "removeMemberAction": "Remove {name}",
             "removeMemberSuccess": "Member removed from the pact.",
             "removeMemberError": "We couldn't remove that member. Please try again.",
+            "cheer": {
+                "action": "Cheer {name} on",
+                "sentLabel": "You cheered {name} on today",
+                "success": "You cheered {name} on!",
+                "alreadySent": "You already cheered {name} on today",
+                "error": "We couldn't send your cheer. Please try again."
+            },
             "handOver": {
                 "button": "Hand over pact",
                 "title": "Choose a new organizer",
@@ -4713,15 +4720,15 @@
             },
             "socialEnergizer_1_1": {
                 "title": "Cheerleader",
-                "description": "React to 10 friend check-ins"
+                "description": "Cheer on your pact friends 10 times"
             },
             "socialEnergizer_1_1_1": {
                 "title": "Hype Squad",
-                "description": "React to 50 friend check-ins"
+                "description": "Cheer on your pact friends 50 times"
             },
             "socialEnergizer_1_1_2": {
                 "title": "Crowd Pleaser",
-                "description": "React to 250 friend check-ins"
+                "description": "Cheer on your pact friends 250 times"
             },
             "socialEnergizer_1_2": {
                 "title": "Milestone Maker",

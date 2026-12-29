@@ -1579,6 +1579,18 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             alignItems: 'center',
             paddingVertical: 12,
         },
+        // Cheer, message and remove together leave no room for the name on a narrow phone.
+        pactMemberRowStacked: {
+            flexDirection: 'column',
+            alignItems: 'stretch',
+        },
+        pactMemberRowLinkStacked: {
+            flex: 0,
+        },
+        pactMemberActions: {
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+        },
         pactMemberRowDivided: {
             borderTopWidth: 1,
             borderTopColor: therrTheme.colors.primary4,
