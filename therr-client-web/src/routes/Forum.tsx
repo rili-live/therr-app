@@ -30,6 +30,7 @@ import {
 } from 'therr-react/types';
 import { ForumsService, UsersService } from 'therr-react/services';
 import formatMessageTime from 'therr-react/utilities/formatMessageTime';
+import withoutBlockedUsers from 'therr-react/utilities/withoutBlockedUsers';
 import { toIntlLocale } from '../utilities/formatDate';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
@@ -253,9 +254,11 @@ export class ForumComponent extends React.Component<IForumProps, IForumState> {
         }
 
         const currentRoom = this.props.user.socketDetails.currentRoom;
-        const messages = this.props.messages.forumMsgs[currentRoom];
-        const prevMessages = prevProps.messages.forumMsgs[currentRoom];
-        if (messages && messages.length > 3 && prevMessages && messages.length > prevMessages.length) {
+        // Without blocked people on both sides, or a message that isn't shown would scroll the page (#3856)
+        const blockedUsers = this.props.user.details?.blockedUsers;
+        const messages = withoutBlockedUsers(this.props.messages.forumMsgs[currentRoom] || [], blockedUsers);
+        const prevMessages = prevProps.messages.forumMsgs[currentRoom] && withoutBlockedUsers(prevProps.messages.forumMsgs[currentRoom], blockedUsers);
+        if (messages.length > 3 && prevMessages && messages.length > prevMessages.length) {
             scrollTo(document.body.scrollHeight, 100);
         }
     }
@@ -390,7 +393,7 @@ export class ForumComponent extends React.Component<IForumProps, IForumState> {
     renderChatTab = () => {
         const { messages, user } = this.props;
         const forumMsgsRaw = messages.forumMsgs[user.socketDetails.currentRoom];
-        const forumMessages = forumMsgsRaw ? [...forumMsgsRaw].reverse() : forumMsgsRaw;
+        const forumMessages = forumMsgsRaw ? [...withoutBlockedUsers(forumMsgsRaw, user.details?.blockedUsers)].reverse() : forumMsgsRaw;
 
         return (
             <div className="forum-chat-tab">
