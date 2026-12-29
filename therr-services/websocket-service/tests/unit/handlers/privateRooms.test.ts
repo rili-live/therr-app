@@ -34,6 +34,22 @@ describe('joinRoom and private groups', () => {
         sinon.restore();
     });
 
+    it('names who joined and who left by the token, so that people who blocked them can leave it out (#3856)', async () => {
+        sinon.stub(restRequestModule, 'default').resolves({ data: { id: 'announcement-1' } } as any);
+        const socket = buildSocket();
+        const broadcastEmit = sinon.spy();
+        socket.broadcast.to.returns({ emit: broadcastEmit });
+
+        joinRoom(config, socket, room, token);
+        await flush();
+        // The token can have expired by the time they leave
+        leaveRoom(config, socket, room, undefined);
+
+        expect(broadcastEmit.args.map(([, action]) => action.type))
+            .to.deep.equal([SocketServerActionTypes.OTHER_JOINED_ROOM, SocketServerActionTypes.LEFT_ROOM]);
+        expect(broadcastEmit.args.map(([, action]) => action.data.message.fromUserId)).to.deep.equal(['viewer-id', 'viewer-id']);
+    });
+
     it('keeps someone who may not read the group out of the live room', async () => {
         sinon.stub(restRequestModule, 'default').rejects(refusal({ canRead: false }));
         const socket = buildSocket();

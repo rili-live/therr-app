@@ -11,10 +11,12 @@ jest.mock('../../socket-io-middleware', () => {
     const { EventEmitter } = jest.requireActual('events');
     return { socketIO: new EventEmitter() };
 });
+jest.mock('therr-js-utilities/scroll-to', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../wrappers/withNavigation', () => (c: any) => c);
 jest.mock('../../wrappers/withTranslation', () => (c: any) => c);
 
 import { SocketServerActionTypes } from 'therr-js-utilities/constants';
+import scrollTo from 'therr-js-utilities/scroll-to';
 import { ViewGroupComponent } from '../ViewGroup';
 import { socketIO } from '../../socket-io-middleware';
 
@@ -76,5 +78,39 @@ describe('group page chat', () => {
         expect(props.joinForum).not.toHaveBeenCalled();
         expect(props.searchForumMessages).not.toHaveBeenCalled();
         expect(props.leaveForum).not.toHaveBeenCalled();
+    });
+
+    it('leaves out messages from someone the viewer blocked (#3856)', () => {
+        const { page, props } = buildPage({ ...signedIn, details: { ...signedIn.details, blockedUsers: ['blocked'] } });
+        props.messages.forumMsgs[GROUP_ID] = [
+            {
+                key: '2', fromUserId: 'blocked', fromUserName: 'sam', text: 'from someone blocked', time: '',
+            },
+            {
+                key: '1', fromUserId: 'friend', fromUserName: 'alex', text: 'from a friend', time: '',
+            },
+        ];
+        const shown = () => JSON.stringify(page.renderChatTab());
+
+        expect(shown()).toContain('from a friend');
+        expect(shown()).not.toContain('from someone blocked');
+
+        page.props.user.details.blockedUsers = [];
+        expect(shown()).toContain('from someone blocked');
+    });
+
+    it('scrolls down for a new message, but not for one from someone blocked (#3856)', () => {
+        const { page, props } = buildPage({ ...signedIn, details: { ...signedIn.details, blockedUsers: ['blocked'] } });
+        const thread = ['1', '2', '3', '4'].map((key) => ({ key, fromUserId: 'friend' }));
+        const receiveFrom = (fromUserId: string) => {
+            const prevProps = { ...props, messages: { forumMsgs: { [GROUP_ID]: thread } } };
+            page.props = { ...props, messages: { forumMsgs: { [GROUP_ID]: [{ key: '5', fromUserId }, ...thread] } } };
+            (scrollTo as jest.Mock).mockClear();
+            page.componentDidUpdate(prevProps);
+            return (scrollTo as jest.Mock).mock.calls.length;
+        };
+
+        expect(receiveFrom('blocked')).toBe(0);
+        expect(receiveFrom('friend')).toBe(1);
     });
 });

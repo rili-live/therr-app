@@ -93,7 +93,7 @@ export const getSenderColor = (senderKey: any, palette: string[]): string => get
 
 /**
  * Whether a chat message is the viewer's own. Live messages echoed back by the websocket service
- * carry `fromUserName: 'you'` and no sender id; stored ones carry `fromUserId`. Compared exactly:
+ * carry `fromUserName: 'you'` and no sender id; all others carry `fromUserId`. Compared exactly:
  * a substring match on "you" also claimed messages from anyone named, say, "Youssef".
  */
 export const isOwnForumMessage = (item: any, viewerUserId?: string): boolean => {
