@@ -26,7 +26,9 @@ const buildMockConnection = (failOn?: (sql: string) => boolean) => {
         return Promise.resolve({ rows: sql.startsWith('insert') ? [{ id: 'row', sql }] : [], rowCount: 1 });
     });
     const release = sinon.stub();
-    const connect = sinon.stub().resolves({ query: clientQuery, release });
+    const connect = sinon.stub().resolves({
+        query: clientQuery, release, on: sinon.stub(), removeListener: sinon.stub(),
+    });
     return {
         connection: { read: { query: sinon.stub() } as any, write: { connect } as any },
         clientQuery,

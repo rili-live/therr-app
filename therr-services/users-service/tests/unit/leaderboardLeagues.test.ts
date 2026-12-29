@@ -364,9 +364,12 @@ describe('leaderboard league SQL', () => {
             return Promise.resolve({ rows: [] });
         });
         const release = sinon.stub();
+        const client = {
+            query: clientQuery, release, on: sinon.stub(), removeListener: sinon.stub(),
+        };
         const connection = {
             read: { query: sinon.stub() },
-            write: { query: sinon.stub(), connect: sinon.stub().resolves({ query: clientQuery, release }) },
+            write: { query: sinon.stub(), connect: sinon.stub().resolves(client) },
         } as any;
         return { clientQuery, release, results: new LeaderboardPeriodResultsStore(connection) };
     };

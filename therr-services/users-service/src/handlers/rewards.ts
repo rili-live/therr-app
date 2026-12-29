@@ -205,7 +205,7 @@ const transferCoins = (req, res) => {
 
                 return res.status(200).send({ message: 'Coins transferred successfully!', ...result });
             });
-    });
+    }).catch((err) => handleHttpError({ err, res, message: 'SQL:REWARDS_ROUTES:ERROR' }));
 };
 
 export {
