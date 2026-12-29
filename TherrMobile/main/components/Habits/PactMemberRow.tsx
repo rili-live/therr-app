@@ -246,9 +246,9 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                         <MaterialIcon
                             name={checkedInToday ? 'check' : 'schedule'}
                             size={14}
-                            color={checkedInToday
-                                ? themeHabits.colors.alertSuccess
-                                : themeHabits.colors.textGray}
+                            style={checkedInToday
+                                ? themeHabits.styles.pactMemberTodayIconDone
+                                : themeHabits.styles.pactMemberTodayIconPending}
                         />
                     </Animated.View>
                 )}
@@ -270,13 +270,16 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                         onPress={onCheerPress}
                         style={({ pressed }) => [
                             themeHabits.styles.pactMemberAction,
+                            member.cheeredToday && themeHabits.styles.pactMemberActionDone,
                             pressed && themeHabits.styles.pactPressedSurface,
                         ]}
                     >
                         <MaterialIcon
                             name={member.cheeredToday || isCheering ? 'thumb-up' : 'thumb-up-off-alt'}
                             size={20}
-                            color={member.cheeredToday ? themeHabits.colors.alertSuccess : themeHabits.colors.primary3}
+                            style={member.cheeredToday
+                                ? themeHabits.styles.pactMemberActionIconDone
+                                : themeHabits.styles.pactMemberActionIcon}
                         />
                     </Pressable>
                 )}
@@ -293,7 +296,7 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                         <MaterialIcon
                             name="chat-bubble-outline"
                             size={20}
-                            color={themeHabits.colors.primary3}
+                            style={themeHabits.styles.pactMemberActionIcon}
                         />
                     </Pressable>
                 )}
@@ -304,13 +307,14 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                         onPress={onRemovePress}
                         style={({ pressed }) => [
                             themeHabits.styles.pactMemberAction,
+                            themeHabits.styles.pactMemberActionDanger,
                             pressed && themeHabits.styles.pactPressedSurface,
                         ]}
                     >
                         <MaterialIcon
                             name="person-remove"
                             size={20}
-                            color={themeHabits.colors.alertError || themeHabits.colors.textGray}
+                            style={themeHabits.styles.pactMemberActionIconDanger}
                         />
                     </Pressable>
                 )}
