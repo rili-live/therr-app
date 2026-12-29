@@ -30,6 +30,16 @@ describe('SpacesStore - searchPairedSpaces', () => {
         expect(query).to.include('"isClaimPending" = false');
     });
 
+    it('leaves out spaces reported as permanently closed, and only those', () => {
+        const { mockStore, mockMediaStore } = createMockStores();
+        const store = new SpacesStore(mockStore, mockMediaStore);
+
+        store.searchPairedSpaces('space-123', 40.7128, -74.0060, 'categories.restaurant/food');
+
+        // IS DISTINCT FROM, because a plain <> would also drop every space with no status
+        expect(mockStore.read.query.args[0][0]).to.include('"businessStatus" IS DISTINCT FROM \'closed\'');
+    });
+
     it('includes ST_DWithin with default 8000m radius', () => {
         const { mockStore, mockMediaStore } = createMockStores();
         const store = new SpacesStore(mockStore, mockMediaStore);

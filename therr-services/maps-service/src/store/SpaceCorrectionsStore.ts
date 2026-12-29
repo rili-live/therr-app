@@ -5,7 +5,7 @@ const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
 export const SPACE_CORRECTIONS_TABLE_NAME = 'main.spaceCorrections';
 
-export type SpaceCorrectionFieldName = 'phoneNumber' | 'websiteUrl' | 'openingHours';
+export type SpaceCorrectionFieldName = 'phoneNumber' | 'websiteUrl' | 'openingHours' | 'businessStatus';
 
 export interface IUpsertCorrectionParams {
     spaceId: string;
@@ -39,6 +39,7 @@ const FIELD_TO_COLUMN: Record<SpaceCorrectionFieldName, string> = {
     phoneNumber: 'phoneNumber',
     websiteUrl: 'websiteUrl',
     openingHours: 'openingHours',
+    businessStatus: 'businessStatus',
 };
 
 export default class SpaceCorrectionsStore {
@@ -149,7 +150,7 @@ export default class SpaceCorrectionsStore {
             let didApply = false;
             if (autoApplyAllowed && agreementCount >= opts.threshold) {
                 // Idempotent write — IS DISTINCT FROM no-ops when a parallel txn already applied.
-                // openingHours stores the canonical object as jsonb; phone/website are text columns
+                // openingHours stores the canonical object as jsonb; the other fields are text columns
                 // and the submittedValue is a JSON-encoded string, so we need different write paths.
                 if (params.fieldName === 'openingHours') {
                     await client.query(
@@ -159,9 +160,9 @@ export default class SpaceCorrectionsStore {
                         [params.spaceId, JSON.stringify(params.submittedValue)],
                     );
                 } else {
-                    // phoneNumber and websiteUrl are text columns. submittedValue
-                    // is the JS string the submitter sent (the handler enforces
-                    // this for these fields).
+                    // phoneNumber, websiteUrl and businessStatus are text columns.
+                    // submittedValue is the canonical string from the normalizer
+                    // (the handler enforces this for these fields).
                     if (typeof params.submittedValue !== 'string') {
                         throw new Error(`Expected string for ${params.fieldName}`);
                     }

@@ -1,6 +1,8 @@
 import KnexBuilder, { Knex } from 'knex';
 import * as countryGeo from 'country-reverse-geocoding';
-import { Categories, Content, Location } from 'therr-js-utilities/constants';
+import {
+    Categories, Content, Location, SpaceBusinessStatuses,
+} from 'therr-js-utilities/constants';
 import formatSQLJoinAsJSON from 'therr-js-utilities/format-sql-join-as-json';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import { IConnection } from './connection';
@@ -834,6 +836,9 @@ export default class SpacesStore {
      *     `fromUserId`, so without the transfer the approved business still could not
      *     see or manage the space it had just been told it owned.
      *
+     * Either way `businessStatus` is reset. Corrections never auto-apply to an owned space, so
+     * a "permanently closed" notice left by visitors could never be cleared once it has an owner.
+     *
      * Ownership moves here and only here. `updateSpace` scopes its WHERE to
      * `fromUserId` as an ownership check, and letting it reassign the same column would
      * let any caller hand a space to itself.
@@ -847,6 +852,7 @@ export default class SpacesStore {
             requestedByUserId: knexBuilder.raw(
                 'CASE WHEN "isClaimPending" = true AND "requestedByUserId" IS DISTINCT FROM "fromUserId" THEN NULL ELSE "requestedByUserId" END',
             ),
+            businessStatus: null,
             updatedAt: new Date(),
         })
             .into(SPACES_TABLE_NAME)
@@ -931,12 +937,13 @@ export default class SpacesStore {
                 AND s."isPublic" = true
                 AND s."isMatureContent" = false
                 AND s."isClaimPending" = false
+                AND s."businessStatus" IS DISTINCT FROM ?
                 AND ST_DWithin(s."geomCenter"::geography, ST_MakePoint(?, ?)::geography, ?)
             ORDER BY "catScore" DESC, "distInMeters" ASC
             LIMIT 6
         `, [
             longitude, latitude, complementaryCategories, category,
-            spaceId, spaceId, longitude, latitude, radiusMeters,
+            spaceId, spaceId, SpaceBusinessStatuses.CLOSED, longitude, latitude, radiusMeters,
         ]).toString();
 
         return this.db.read.query(queryString).then((response) => response.rows);

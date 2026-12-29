@@ -11,7 +11,7 @@ import handleHttpError from '../utilities/handleHttpError';
 import Store from '../store';
 import { SUPER_ADMIN_ID } from '../constants';
 
-const ALLOWED_FIELDS: SpaceCorrectionFieldName[] = ['phoneNumber', 'websiteUrl', 'openingHours'];
+const ALLOWED_FIELDS: SpaceCorrectionFieldName[] = ['phoneNumber', 'websiteUrl', 'openingHours', 'businessStatus'];
 
 const getThreshold = (): number => {
     const raw = process.env.CORRECTION_AGREEMENT_THRESHOLD;

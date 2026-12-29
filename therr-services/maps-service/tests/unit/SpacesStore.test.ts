@@ -316,6 +316,14 @@ describe('SpacesStore', () => {
             );
         });
 
+        it('clears a visitor-reported status, which could never be cleared once the space is owned', () => {
+            const mockStore = createMockWritableStore();
+            const store = new SpacesStore(mockStore, createMockMediaStore());
+            store.approveClaim('space-1');
+
+            expect(mockStore.write.query.args[0][0]).to.include('"businessStatus" = NULL');
+        });
+
         it('releases an approved space request back to unclaimed inventory', () => {
             const mockStore = createMockWritableStore();
             const store = new SpacesStore(mockStore, createMockMediaStore());

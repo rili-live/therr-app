@@ -3,6 +3,8 @@ import {
     header,
     param,
 } from 'express-validator';
+// eslint-disable-next-line import/extensions, import/no-unresolved
+import { SpaceBusinessStatuses } from 'therr-js-utilities/constants';
 import { createAreaValidation, updateAreaValidation } from './areas';
 
 export const getAsPostSpaceDetailsValidation = [
@@ -58,13 +60,19 @@ const isOpeningHoursShape = (v: unknown): boolean => {
 
 export const submitCorrectionValidation = [
     param('spaceId').isUUID(),
-    body('fieldName').isIn(['phoneNumber', 'websiteUrl', 'openingHours']),
+    body('fieldName').isIn(['phoneNumber', 'websiteUrl', 'openingHours', 'businessStatus']),
     body('value').exists(),
     body('value').custom((value, { req }) => {
         const fieldName = req.body?.fieldName;
         if (fieldName === 'phoneNumber' || fieldName === 'websiteUrl') {
             if (typeof value !== 'string' || !value.trim()) {
                 throw new Error(`${fieldName} value must be a non-empty string`);
+            }
+            return true;
+        }
+        if (fieldName === 'businessStatus') {
+            if (!Object.values(SpaceBusinessStatuses).includes(value)) {
+                throw new Error('businessStatus value is not a known status');
             }
             return true;
         }
