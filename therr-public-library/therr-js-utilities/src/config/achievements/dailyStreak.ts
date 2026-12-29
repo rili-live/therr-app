@@ -10,7 +10,7 @@
 //
 // Tiers:
 //   1_1 — streak length milestones (7 … 1000)
-//   1_2 — perfect weeks (Mon–Sun, every day upheld by a real check-in, no frozen days)
+//   1_2 — perfect weeks (Mon–Sun, no missed or frozen day; rest days are fine)
 //   1_3 — four consecutive perfect weeks
 //   1_4 — comeback: a new streak reaches 7 after a reset from 30+
 //   1_5 — a streak freeze saved the daily streak
@@ -129,7 +129,7 @@ const dailyStreakAchievements = {
     // Tier 1_2 — perfect weeks
     dailyStreak_1_2: {
         title: 'Perfect Week',
-        description: 'Check in every day of a calendar week, with no freezes',
+        description: 'Finish a calendar week with no missed or frozen days',
         bonusAbilityId: '',
         prerequisite: (userAchievements: { [key: string]: any }) => true,
         countToComplete: 1,

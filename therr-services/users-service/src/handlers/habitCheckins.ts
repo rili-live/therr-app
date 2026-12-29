@@ -73,6 +73,7 @@ import {
 import {
     addDays,
     daysBetween,
+    MAX_BACKDATE_DAYS,
     getLocalDate,
     getWeekStart,
     resolveCheckinHabitDate,
@@ -81,6 +82,7 @@ import {
 } from '../utilities/dailyStreak';
 import {
     evaluateDailyStreak,
+    rewindDailyStreak,
     getDailyStreakView,
     onCheckinCompleted,
     onCheckinDeleted,
@@ -828,6 +830,17 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                     return cached;
                 };
 
+                // The daily streak may have closed the very day being checked in, with this habit's
+                // freeze (a check-in for yesterday that arrives after the daily pass). Open it again
+                // first, so the freeze is back when the missed days before it are judged (#3859), and
+                // before the weekly refill: that gives a spent freeze back too, and the count can't go
+                // below 0, so refunding this one after it would lose it.
+                if (hasGapToJudge && daysBetween(localDate, todayLocal) <= MAX_BACKDATE_DAYS
+                    && (await Store.dailyStreakDays.getDatesFrozenByHabit(userId, habitGoalId, localDate, localDate)).size) {
+                    await rewindDailyStreak(userId, localDate);
+                    streak = await Store.streaks.getById(streak.id) || streak;
+                }
+
                 // The weekly refill lands before the gap is judged, so a Plus user who missed
                 // a day this week has the refilled freeze available to cover it.
                 if (!isBeforeLastCompletion && await isPlus()) {
@@ -883,6 +896,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                 // not this check-in stands, and before the gap below spends or resets anything.
                 // A failed first attempt may have done that already, and then its snapshot counts.
                 const undoSnapshot = dayHistory.snapshot || toUndoSnapshot(streak);
+
+                // Days a freeze lent to the daily streak already paid for, and this check-in needs paid.
+                let prepaidDates: string[] = [];
 
                 // Gap handling — streak freezes. When required periods were
                 // missed since the last completion, consume available grace
@@ -978,6 +994,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         if (frozenDates.size) {
                             const unpaid = countMissed(addFrozenDates(excusedDates, frozenDates));
                             prepaidMissed = effectiveMissed - unpaid;
+                            prepaidDates = [...frozenDates].filter((date) => countMissed(
+                                addFrozenDates(excusedDates, new Set([...frozenDates].filter((other) => other !== date))),
+                            ) > unpaid);
                             effectiveMissed = unpaid;
                         }
                     } else {
@@ -996,6 +1015,9 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                         if (frozenDates.size) {
                             const unpaid = countMissed(addFrozenDates(notHeldAgainstThem, frozenDates));
                             prepaidMissed = effectiveMissed - unpaid;
+                            prepaidDates = [...frozenDates].filter((date) => countMissed(
+                                addFrozenDates(notHeldAgainstThem, new Set([...frozenDates].filter((other) => other !== date))),
+                            ) > unpaid);
                             effectiveMissed = unpaid;
                         }
                     }
@@ -1148,6 +1170,8 @@ const createCheckin: RequestHandler = async (req: any, res: any) => {
                             ...undoSnapshot,
                             graceDaysUsedChange: (Number(updatedStreak.graceDaysUsed) || 0) - undoSnapshot.graceDaysUsed,
                             ...(endedPause ? { endedPause } : {}),
+                            // A reset streak relied on nothing
+                            ...(prepaidDates.length && !streakBroken ? { prepaidDates } : {}),
                         },
                     );
                 }

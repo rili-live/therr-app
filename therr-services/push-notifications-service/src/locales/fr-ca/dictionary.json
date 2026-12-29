@@ -186,8 +186,8 @@
       "bodyNoPreview": "{userName} a envoyé un message à ton pacte."
     },
     "partnerCelebrated": {
-      "title": "{partnerName} t'a envoyé une célébration",
-      "body": "{partnerName} vient de t'encourager — ouvre l'application pour voir ce qu'il/elle a dit."
+      "title": "{partnerName} t'encourage",
+      "body": "Un encouragement pour {habitName}. Tu vas y arriver!"
     },
     "pactInvitation": {
       "title": "Tu as été invité à un pacte",
@@ -251,6 +251,7 @@
       "bodyAwaitingCapacityStartLimit": "{userName} a accepté ta demande pour son pacte {habitName}. Tu as utilisé tes débuts d'habitudes gratuits pour l'instant. Ton invitation est conservée : ouvre-la pour voir comment te joindre.",
       "titleHostLeft": "Tu animes maintenant ce pacte",
       "bodyHostLeft": "La personne qui animait ton pacte {habitName} est partie : c'est toi qui l'animes maintenant. Tes suivis et ta série ne changent pas.",
+      "bodyHostPassed": "{userName} te confie votre pacte {habitName} : c'est toi qui l'animes maintenant. Cette personne en fait toujours partie, et tes suivis et ta série ne changent pas.",
       "titlePartnerLeft": "Ton partenaire de pacte est parti",
       "bodyPartnerLeft": "Il ne reste que toi dans ton pacte {habitName}. Tes suivis et ta série sont toujours là. Invite quelqu'un pour continuer à deux."
     },
@@ -345,7 +346,7 @@
       "title": "Ta semaine en revue",
       "titlePerfect": "Une semaine parfaite",
       "body": {
-        "perfectWeek": "Les sept jours tenus et {checkinCount} suivis. Touche pour revoir la semaine que tu viens de faire.",
+        "perfectWeek": "Aucun jour manqué la semaine dernière. Suivis : {checkinCount}. Touche pour revoir la semaine que tu viens de faire.",
         "firstWeek": "{checkinCount} suivis sur {perfectDays} jours — ta première semaine est inscrite. Touche pour la voir.",
         "improved": "{checkinCount} suivis la semaine dernière, plus que la précédente. Touche pour le portrait complet.",
         "steady": "{checkinCount} suivis la semaine dernière, comme la précédente. La régularité, c'est ce qui ancre les habitudes — touche pour voir.",

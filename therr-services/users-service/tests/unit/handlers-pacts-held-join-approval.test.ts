@@ -157,7 +157,7 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
             const captured = await removeRequester();
 
             expect(captured.statusCode).to.equal(200);
-            expect(remove.calledOnceWithExactly(PACT_ID, REQUESTER)).to.equal(true);
+            expect(remove.calledOnceWith(PACT_ID, REQUESTER)).to.equal(true);
             expect(resolveHeld.args).to.deep.equal([[REQUEST_ID, 'cancelled']]);
         });
 

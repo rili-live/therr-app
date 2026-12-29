@@ -184,6 +184,16 @@ const habits = produce((draft: IHabitsState, action: any) => {
             }
             break;
         }
+        case HabitsActionTypes.CHEER_PACT_MEMBER: {
+            const { pactId, userId } = action.data || {};
+            (['pacts', 'activePacts'] as const).forEach((key) => {
+                const member = draft[key].find((p) => p.id === pactId)?.members?.find((m) => m.userId === userId);
+                if (member) {
+                    member.cheeredToday = true;
+                }
+            });
+            break;
+        }
         case HabitsActionTypes.SET_PACT_OPEN: {
             const { pactId, isOpen } = action.data || {};
             if (!pactId) {

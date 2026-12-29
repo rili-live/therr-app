@@ -6,6 +6,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import sendEmailAndOrPushNotification from '../../utilities/sendEmailAndOrPushNotification';
 import recordFunnelMetric from '../../utilities/recordFunnelMetric';
+import { isBlockedEitherWay } from '../../utilities/pactBuddies';
 
 export interface IFirstLoginUser {
     id: string;
@@ -28,11 +29,16 @@ export interface IAcceptInvitesResult {
  * second user, so the resulting connection skips the PENDING request state — the
  * request/accept ceremony already happened out-of-band via the invite itself.
  *
- * Returns the connection row, or null when the pair is invalid (missing/self).
+ * `isUnasked` is for when neither of them asked, such as a pact that passes to a new host. A request
+ * that was declined or not answered yet, and a connection one of them ended, then stay as they are, and
+ * people of whom one blocked the other are not connected. A connection opens a private profile.
+ *
+ * Returns the connection row, or null when the pair is invalid (missing/self) or blocked.
  */
 export const ensureCompletedUserConnection = async (
     requestingUserId: string,
     acceptingUserId: string,
+    { isUnasked = false }: { isUnasked?: boolean } = {},
 ): Promise<any | null> => {
     if (!requestingUserId || !acceptingUserId || requestingUserId === acceptingUserId) {
         return null;
@@ -48,6 +54,20 @@ export const ensureCompletedUserConnection = async (
         if (connection.requestStatus === UserConnectionTypes.COMPLETE && !connection.isConnectionBroken) {
             return connection;
         }
+        if (isUnasked && (connection.isConnectionBroken || connection.requestStatus !== UserConnectionTypes.MIGHT_KNOW)) {
+            return connection;
+        }
+    }
+
+    if (isUnasked) {
+        const users = await Store.users.findUsers({ ids: [requestingUserId, acceptingUserId] }, ['id', 'blockedUsers']);
+        if (users.length !== 2 || isBlockedEitherWay(users[0], users[1])) {
+            return null;
+        }
+    }
+
+    if (existing.length) {
+        const connection = existing[0];
         // Existing PENDING/MIGHT_KNOW/broken row — promote it in place using the
         // row's own column order so the WHERE clause matches.
         const updated = await Store.userConnections.updateUserConnection({

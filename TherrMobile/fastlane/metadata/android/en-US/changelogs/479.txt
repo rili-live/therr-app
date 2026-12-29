@@ -1,0 +1,5 @@
+What's new in this update:
+• Group chats no longer show messages from people you've blocked. Unblock someone and their messages come back
+• Deactivating your account now signs you out on every device. Sign in again at any time to reactivate it
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

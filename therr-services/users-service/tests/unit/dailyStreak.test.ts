@@ -397,7 +397,7 @@ describe('Daily streak — walkDailyStreakDays', () => {
             upheldDates: new Set(week),
             freezeSources: [],
         });
-        expect(perfect.events.perfectWeeksClosed).to.equal(1);
+        expect(perfect.events.perfectWeekEnds).to.have.length(1);
         expect(perfect.state.consecutivePerfectWeeks).to.equal(1);
 
         const withFrozenDay = walkDailyStreakDays({
@@ -408,7 +408,7 @@ describe('Daily streak — walkDailyStreakDays', () => {
             freezeSources: [freeze({ freezesRemaining: 1 })],
         });
         expect(statusesOf(withFrozenDay.days)['2026-09-10']).to.equal('frozen');
-        expect(withFrozenDay.events.perfectWeeksClosed).to.equal(0);
+        expect(withFrozenDay.events.perfectWeekEnds).to.have.length(0);
         expect(withFrozenDay.state.consecutivePerfectWeeks).to.equal(0);
     });
 
@@ -428,7 +428,7 @@ describe('Daily streak — walkDailyStreakDays', () => {
             priorWeekStatuses,
         });
 
-        expect(result.events.perfectWeeksClosed).to.equal(1);
+        expect(result.events.perfectWeekEnds).to.have.length(1);
     });
 
     it('raises the four-consecutive-perfect-weeks event exactly once', () => {
@@ -443,7 +443,7 @@ describe('Daily streak — walkDailyStreakDays', () => {
             freezeSources: [],
         });
 
-        expect(result.events.perfectWeeksClosed).to.equal(4);
+        expect(result.events.perfectWeekEnds).to.have.length(4);
         expect(result.state.consecutivePerfectWeeks).to.equal(CONSECUTIVE_PERFECT_WEEKS_FOR_ACHIEVEMENT);
         expect(result.events.reachedConsecutivePerfectWeeks).to.equal(true);
     });
@@ -625,7 +625,7 @@ describe('Daily streak — rest days', () => {
         expect(result.days.map((d) => d.status)).to.deep.equal([
             'upheld', 'upheld', 'upheld', 'upheld', 'rest', 'rest', 'rest',
         ]);
-        expect(result.events.perfectWeeksClosed).to.equal(1);
+        expect(result.events.perfectWeekEnds).to.have.length(1);
         expect(result.state.consecutivePerfectWeeks).to.equal(1);
         expect(result.state.currentStreak).to.equal(4);
     });
@@ -642,7 +642,7 @@ describe('Daily streak — rest days', () => {
         });
 
         expect(result.days[5].status).to.equal('frozen');
-        expect(result.events.perfectWeeksClosed).to.equal(0);
+        expect(result.events.perfectWeekEnds).to.have.length(0);
     });
 
     it('does not celebrate a week in which nothing was ever asked', () => {
@@ -656,7 +656,7 @@ describe('Daily streak — rest days', () => {
         });
 
         expect(result.days.every((d) => d.status === 'rest')).to.equal(true);
-        expect(result.events.perfectWeeksClosed).to.equal(0);
+        expect(result.events.perfectWeekEnds).to.have.length(0);
         expect(result.state.currentStreak).to.equal(0);
     });
 
