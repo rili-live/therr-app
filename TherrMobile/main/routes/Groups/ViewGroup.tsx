@@ -20,6 +20,7 @@ import { ContentActions, ForumActions, MessageActions, SocketActions, UserConnec
 import { IContentState, IForumsState, IMessageState, IUserState, IUserConnectionsState } from 'therr-react/types';
 import { ForumsService, UsersService } from 'therr-react/services';
 import subscribeToRoomRejoin from 'therr-react/utilities/subscribeToRoomRejoin';
+import withoutBlockedUsers from 'therr-react/utilities/withoutBlockedUsers';
 import { Content, GroupMemberRoles, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import translator from '../../utilities/translator';
 import { getConnectRequestErrorToast } from '../../utilities/connectRequestErrors';
@@ -309,9 +310,32 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
         }
     };
 
+    getLoadedMessages = (): any[] => this.props.messages?.forumMsgs?.[this.props.route.params.id] || [];
+
+    getVisibleMessages = (): any[] => withoutBlockedUsers(this.getLoadedMessages(), this.props.user?.details?.blockedUsers);
+
+    /**
+     * The list asks for an older page when its content grows. A page written only by people the viewer
+     * blocked adds nothing to it, so ask for the next one here, or the chat would seem to end there.
+     */
+    loadPastBlockedMessages = (pageNumber: number, loadedBefore: number, visibleBefore: number) => {
+        const visibleCount = this.getVisibleMessages().length;
+        const loadedCount = this.getLoadedMessages().length;
+        // Page one replaces the thread. A later page that brought nothing (it failed) must not repeat.
+        const isStuck = pageNumber === 1
+            ? visibleCount === 0
+            : loadedCount > loadedBefore && visibleCount === visibleBefore;
+
+        if (!this.isUnmounted && isStuck && visibleCount < loadedCount) {
+            this.tryLoadMore();
+        }
+    };
+
     searchForumMsgsByPage = (pageNumber: number) => {
         const { searchForumMessages, user, route } = this.props;
         const { id: forumId } = route.params;
+        const loadedBefore = this.getLoadedMessages().length;
+        const visibleBefore = this.getVisibleMessages().length;
 
         this.setState({
             isLoading: true,
@@ -332,7 +356,10 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
         }).finally(() => {
             this.setState({
                 isLoading: false,
-            }, () => resolve(null));
+            }, () => {
+                this.loadPastBlockedMessages(pageNumber, loadedBefore, visibleBefore);
+                resolve(null);
+            });
         }));
     };
 
@@ -359,9 +386,7 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
 
     tryLoadMore = () => {
         const { pageNumber } = this.state;
-        const { messages, route } = this.props;
-        const { id: forumId } = route.params;
-        const msgs = messages.forumMsgs ? (messages.forumMsgs[forumId] || []) : [];
+        const msgs = this.getLoadedMessages();
 
         if (!msgs.length || msgs[msgs.length - 1].isFirstMessage || msgs.length > 200) {
             // Don't load more than 200 historical messages
@@ -407,9 +432,7 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
 
     scrollTop = () => {
         const { groupMembers } = this.state;
-        const { messages } = this.props;
-        const { id: forumId } = this.props.route.params;
-        const mgs = messages.forumMsgs[forumId] || [];
+        const mgs = this.getVisibleMessages();
         const events = [];
 
         if (mgs?.length) {
@@ -606,9 +629,8 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
 
     renderSceneMap = ({ route }) => {
         const { groupEvents } = this.state;
-        const { content, createOrUpdateEventReaction, messages, user } = this.props;
-        const { id: forumId } = this.props.route.params;
-        const mgs = messages.forumMsgs[forumId] || [];
+        const { content, createOrUpdateEventReaction, user } = this.props;
+        const mgs = this.getVisibleMessages();
 
         switch (route.key) {
             case GROUP_CAROUSEL_TABS.CHAT:

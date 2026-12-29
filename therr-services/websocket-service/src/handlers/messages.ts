@@ -184,6 +184,8 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                 message: {
                     id: message?.id,
                     key: messageKey,
+                    // Clients leave out people the reader blocked by this id (#3856)
+                    fromUserId: sender.id,
                     fromUserName: sender.userName,
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,

@@ -49,6 +49,7 @@ const utilities = [
     'utilities/holdMessagesForFreshToken',
     'utilities/subscribeToRoomRejoin',
     'utilities/subscribeToSocketReconnect',
+    'utilities/withoutBlockedUsers',
 ];
 
 module.exports = {

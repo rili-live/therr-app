@@ -21,6 +21,7 @@ export interface IDirectMsg {
 
 export interface IForumMsg {
     key: string;
+    fromUserId?: string; // absent on the reader's own live messages, and on live ones from older servers
     fromUserName: string;
     fromUserImgSrc: string;
     time: string;
