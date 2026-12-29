@@ -9,12 +9,14 @@ import { expect } from 'chai';
 import { randomUUID } from 'crypto';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
+import { normalizeDateString } from '../../src/utilities/streakHelpers';
 import { getTestConnection, closeTestConnection, checkConnection } from './testDbConnection';
 
 describe('Integration Tests - pact cheers (#3862)', () => {
     let skipTests = false;
     let userIds: string[] = [];
     let pactId: string;
+    let habitGoalId: string;
 
     const createUser = async (): Promise<string> => {
         const suffix = randomUUID().slice(0, 12);
@@ -47,6 +49,7 @@ describe('Integration Tests - pact cheers (#3862)', () => {
         const goal = await Store.habitGoals.create({ name: 'Read', createdByUserId: userIds[0] } as any);
         const pact = await Store.pacts.create({ creatorUserId: userIds[0], habitGoalId: goal.id, durationDays: 30 } as any);
         pactId = pact.id;
+        habitGoalId = goal.id;
     });
 
     afterEach(async () => {
@@ -87,5 +90,37 @@ describe('Integration Tests - pact cheers (#3862)', () => {
         const first = await Store.pactActivities.createCheer(params);
         await Store.pactActivities.deleteById(first.id);
         expect(await Store.pactActivities.createCheer(params)).to.be.an('object');
+    });
+
+    it('records one celebration per sender and habit day, also after an undo or from another pact (#3921)', async function run() {
+        if (skipTests) this.skip();
+        const [sender, member, third] = userIds;
+        const checkIn = (scheduledDate: string) => Store.habitCheckins.createOrUpdate({
+            userId: member, habitGoalId, scheduledDate, status: 'completed',
+        });
+        const celebrate = (userId: string, checkin: any, inPactId = pactId) => Store.pactActivities.createCelebration({
+            pactId: inPactId,
+            userId,
+            targetUserId: member,
+            checkinId: checkin.id,
+            habitGoalId,
+            scheduledDate: normalizeDateString(checkin.scheduledDate),
+        });
+
+        const checkin = await checkIn('2026-12-28');
+        const taps = await Promise.all([1, 2, 3, 4, 5].map(() => celebrate(sender, checkin)));
+        expect(taps.filter(Boolean)).to.have.length(1);
+        expect(taps.find(Boolean)).to.include({ activityType: 'celebration_sent', checkinId: checkin.id });
+
+        await Store.habitCheckins.undo(checkin.id, member);
+        const redone = await checkIn('2026-12-28');
+        expect(redone.id).to.not.equal(checkin.id);
+        expect(await celebrate(sender, redone)).to.equal(undefined);
+
+        const otherPact = await Store.pacts.create({ creatorUserId: sender, habitGoalId, durationDays: 30 } as any);
+        expect(await celebrate(sender, redone, otherPact.id)).to.equal(undefined);
+
+        expect(await celebrate(third, redone)).to.be.an('object');
+        expect(await celebrate(sender, await checkIn('2026-12-29'))).to.be.an('object');
     });
 });

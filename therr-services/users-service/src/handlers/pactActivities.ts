@@ -6,15 +6,21 @@ import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import { isActivePactParticipant } from '../utilities/pactHelpers';
+import { normalizeDateString } from '../utilities/streakHelpers';
 import { PactActivityType } from '../store/PactActivitiesStore';
 import { sendPactCheer } from './helpers/pactCheers';
-import {
-    awardSocialEnergizerReactionAchievement,
-    awardSocialEnergizerCelebrationAchievement,
-} from './helpers/awardHabitAchievements';
+import { awardSocialEnergizerCelebrationAchievement } from './helpers/awardHabitAchievements';
 
-const REACTION_TYPES: PactActivityType[] = ['reaction_added'];
-const CELEBRATION_TYPES: PactActivityType[] = ['celebration_sent'];
+/** Lower-cased because Postgres matches ids in any case and the comparisons here don't. */
+const normalizeId = (id: any): string => (isUuid(id) ? id.toLowerCase() : '');
+
+const isOtherActiveMember = async (pact: any, userId: string, targetUserId: string): Promise<boolean> => {
+    if (!targetUserId || targetUserId === userId) {
+        return false;
+    }
+    const member = await Store.pactMembers.getByPactAndUser(pact.id, targetUserId);
+    return isActivePactParticipant(pact, member, targetUserId);
+};
 
 /**
  * A cheer to one other active member (#3862). 201 when it is new, 200 when the sender already cheered
@@ -22,8 +28,7 @@ const CELEBRATION_TYPES: PactActivityType[] = ['celebration_sent'];
  */
 const createCheer = async (req: any, res: any, pact: any) => {
     const { locale, userId, whiteLabelOrigin } = parseHeaders(req.headers);
-    // Lower-cased because Postgres matches ids in any case and the comparisons here don't.
-    const targetUserId = isUuid(req.body.targetUserId) ? req.body.targetUserId.toLowerCase() : '';
+    const targetUserId = normalizeId(req.body.targetUserId);
 
     if (pact.status !== 'active') {
         return handleHttpError({
@@ -35,10 +40,7 @@ const createCheer = async (req: any, res: any, pact: any) => {
     }
 
     try {
-        const recipientMember = targetUserId && targetUserId !== userId
-            ? await Store.pactMembers.getByPactAndUser(pact.id, targetUserId)
-            : undefined;
-        if (!targetUserId || targetUserId === userId || !isActivePactParticipant(pact, recipientMember, targetUserId)) {
+        if (!await isOtherActiveMember(pact, userId, targetUserId)) {
             return handleHttpError({
                 res,
                 message: translate(locale, 'errorMessages.pacts.memberNotFound'),
@@ -56,6 +58,68 @@ const createCheer = async (req: any, res: any, pact: any) => {
             whiteLabelOrigin,
         });
         return res.status(isAlreadySent ? 200 : 201).send({ pactId: pact.id, targetUserId, isAlreadySent });
+    } catch (err: any) {
+        return handleHttpError({ err, res, message: 'SQL:PACT_ACTIVITIES_ROUTES:ERROR' });
+    }
+};
+
+/**
+ * The check-in a celebration can count for towards "Milestone Maker" (#3921): a completed one on the pact's
+ * habit, by another active member of a running pact. The once-only claim is keyed on that habit day, so a
+ * celebration without one is recorded but earns nothing.
+ */
+const getCelebratedCheckin = async (
+    pact: any,
+    userId: string,
+    targetUserId: string,
+    checkinId: string,
+): Promise<any | undefined> => {
+    if (pact.status !== 'active' || !checkinId || !await isOtherActiveMember(pact, userId, targetUserId)) {
+        return undefined;
+    }
+    const checkin = await Store.habitCheckins.getById(checkinId);
+    const isCountable = checkin?.userId === targetUserId
+        && checkin.habitGoalId === pact.habitGoalId
+        && checkin.status === 'completed';
+    return isCountable ? checkin : undefined;
+};
+
+const createCelebration = async (req: any, res: any, pact: any) => {
+    const { userId } = parseHeaders(req.headers);
+    const { data } = req.body;
+    const targetUserId = normalizeId(req.body.targetUserId);
+    const checkinId = normalizeId(req.body.checkinId);
+
+    try {
+        const checkin = await getCelebratedCheckin(pact, userId, targetUserId, checkinId);
+        if (!checkin) {
+            const activity = await Store.pactActivities.create({
+                pactId: pact.id,
+                userId,
+                targetUserId: req.body.targetUserId,
+                activityType: 'celebration_sent',
+                checkinId: req.body.checkinId,
+                data,
+            });
+            return res.status(201).send(activity);
+        }
+
+        const celebration = await Store.pactActivities.createCelebration({
+            pactId: pact.id,
+            userId,
+            targetUserId,
+            checkinId,
+            habitGoalId: checkin.habitGoalId,
+            scheduledDate: normalizeDateString(checkin.scheduledDate),
+            data,
+        });
+        if (!celebration) {
+            return res.status(200).send({
+                pactId: pact.id, targetUserId, checkinId, isAlreadySent: true,
+            });
+        }
+        awardSocialEnergizerCelebrationAchievement(req.headers, 1);
+        return res.status(201).send(celebration);
     } catch (err: any) {
         return handleHttpError({ err, res, message: 'SQL:PACT_ACTIVITIES_ROUTES:ERROR' });
     }
@@ -101,6 +165,11 @@ const createActivity: RequestHandler = async (req: any, res: any) => {
         return createCheer(req, res, pact);
     }
 
+    if (activityType === 'celebration_sent') {
+        return createCelebration(req, res, pact);
+    }
+
+    // Nothing recorded below earns an achievement: these types have no limit on repeats (#3921).
     return Store.pactActivities.create({
         pactId,
         userId,
@@ -109,15 +178,7 @@ const createActivity: RequestHandler = async (req: any, res: any) => {
         checkinId,
         data,
     })
-        .then((activity) => {
-            if (REACTION_TYPES.includes(activityType)) {
-                awardSocialEnergizerReactionAchievement(req.headers, 1);
-            }
-            if (CELEBRATION_TYPES.includes(activityType)) {
-                awardSocialEnergizerCelebrationAchievement(req.headers, 1);
-            }
-            return res.status(201).send(activity);
-        })
+        .then((activity) => res.status(201).send(activity))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:PACT_ACTIVITIES_ROUTES:ERROR' }));
 };
 
