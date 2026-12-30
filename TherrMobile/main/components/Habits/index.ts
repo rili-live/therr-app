@@ -24,6 +24,7 @@ import PledgeMissCard from './PledgeMissCard';
 import ReferralRewardCard from './ReferralRewardCard';
 import SavingsAmountInput from './SavingsAmountInput';
 import SavingsProgressCard from './SavingsProgressCard';
+import SectionLoading from './SectionLoading';
 import SentInviteCard from './SentInviteCard';
 import StreakWidget from './StreakWidget';
 import UpgradeNudgeCard from './UpgradeNudgeCard';
@@ -58,6 +59,7 @@ export {
     ReferralRewardCard,
     SavingsAmountInput,
     SavingsProgressCard,
+    SectionLoading,
     SentInviteCard,
     StreakWidget,
     HABITS_PRESTAGED_TEMPLATE_ID,

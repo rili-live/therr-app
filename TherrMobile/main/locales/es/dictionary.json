@@ -2524,6 +2524,7 @@
                 "all": "Todos"
             },
             "loadingList": "Cargando tus hábitos…",
+            "loadingMonth": "Cargando este mes",
             "loadHabitFailed": "No pudimos cargar este hábito.",
             "loadRetry": "Reintentar",
             "notificationPrefs": {

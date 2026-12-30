@@ -4,9 +4,12 @@ import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { IHabitCheckin } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
 import { toLocalDateKey } from '../../utilities/localDateKey';
+import SectionLoading from './SectionLoading';
 
 interface IHabitCalendarProps {
     checkins: IHabitCheckin[];
+    /** The check-ins of `month` are still on their way, so its days say nothing yet (#3947). */
+    isLoading?: boolean;
     month: Date;
     onMonthChange: (date: Date) => void;
     onDayPress?: (date: Date, checkin?: IHabitCheckin) => void;
@@ -28,6 +31,7 @@ const formatDateKey = toLocalDateKey;
 
 const HabitCalendar: React.FC<IHabitCalendarProps> = ({
     checkins,
+    isLoading = false,
     month,
     onMonthChange,
     onDayPress,
@@ -185,16 +189,18 @@ const HabitCalendar: React.FC<IHabitCalendarProps> = ({
                 </Pressable>
             </View>
 
-            <View style={themeHabits.styles.calendarGrid}>
-                {DAYS_OF_WEEK_KEYS.map((dayKey) => (
-                    <View key={dayKey} style={themeHabits.styles.calendarDayHeader}>
-                        <Text style={themeHabits.styles.calendarDayHeaderText}>
-                            {translate(`pages.habits.daysOfWeekShort.${dayKey}`)}
-                        </Text>
-                    </View>
-                ))}
-                {renderDays()}
-            </View>
+            <SectionLoading isLoading={isLoading} label={translate('pages.habits.loadingMonth')} theme={themeHabits}>
+                <View style={themeHabits.styles.calendarGrid}>
+                    {DAYS_OF_WEEK_KEYS.map((dayKey) => (
+                        <View key={dayKey} style={themeHabits.styles.calendarDayHeader}>
+                            <Text style={themeHabits.styles.calendarDayHeaderText}>
+                                {translate(`pages.habits.daysOfWeekShort.${dayKey}`)}
+                            </Text>
+                        </View>
+                    ))}
+                    {renderDays()}
+                </View>
+            </SectionLoading>
         </View>
     );
 };
