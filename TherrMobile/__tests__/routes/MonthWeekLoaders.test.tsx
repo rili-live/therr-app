@@ -49,10 +49,12 @@ jest.mock('react-redux', () => ({
     useSelector: (selector: any) => selector(mockState),
 }));
 
+import { Provider } from 'react-redux';
+import { HabitActions } from 'therr-react/redux/actions';
 import { DailyStreakService, WeeklyRecapService } from 'therr-react/services';
-import { HabitCalendar } from '../../main/components/Habits';
+import { HabitCalendar, StreakWidget } from '../../main/components/Habits';
 import DailyStreak from '../../main/routes/DailyStreak';
-import { HabitDetail } from '../../main/routes/Habits/HabitDetail';
+import ConnectedHabitDetail, { HabitDetail } from '../../main/routes/Habits/HabitDetail';
 import { WeeklyRecap } from '../../main/routes/WeeklyRecap';
 import { showToast } from '../../main/utilities/toasts';
 
@@ -172,6 +174,51 @@ describe('habit detail calendar', () => {
         await act(async () => { component.unmount(); });
     });
 
+    it.each([
+        ['offline', (request: any) => request.resolve(undefined)],
+        ['refused', (request: any) => request.reject({ statusCode: 500 })],
+    ])('says a first load failed instead of showing a month without check-ins, when %s (#3951)', async (_name, fail) => {
+        const { component, pending, props, calendar } = await openDetail();
+        const days = () => component.root
+            .findAll((node) => !!node.props.onPress && /view check-in details$/.test(node.props.accessibilityLabel)).length;
+        const failed = () => component.root.findAll((node) => node.props.testID === 'habits-load-failed').length > 0;
+        expect(days()).toBeGreaterThan(27);
+        expect(failed()).toBe(false);
+
+        await act(async () => { fail(pending[0]); });
+        expect(failed()).toBe(true);
+        expect(textOf(component)).toContain("We couldn't load this month.");
+        expect(days()).toBe(0);
+        // The calendar says it, so no second message on top
+        expect(showToast.error).not.toHaveBeenCalled();
+
+        await act(async () => { calendar().onRetry(); });
+        expect(failed()).toBe(false);
+        expect(loaders(component)).toBe(1);
+        expect(isPullIndicatorOn(component)).toBe(false);
+        // The streak was asked for at the same moment, so it is asked for again too
+        expect(props.getStreakByHabit).toHaveBeenCalledTimes(2);
+
+        await act(async () => { pending[1].resolve([checkin('current')]); });
+        expect(failed()).toBe(false);
+        expect(loaders(component)).toBe(0);
+        expect(days()).toBeGreaterThan(27);
+        await act(async () => { component.unmount(); });
+    });
+
+    it('still says so when another month is tapped and fails too', async () => {
+        const { component, pending, calendar, goTo } = await openDetail();
+        await act(async () => { pending[0].resolve(undefined); });
+        await goTo(-1);
+        const tapped = calendar().month;
+        expect(calendar().hasFailed).toBe(false);
+
+        await act(async () => { pending[1].resolve(undefined); });
+        expect(calendar().hasFailed).toBe(true);
+        expect(calendar().month).toEqual(tapped);
+        await act(async () => { component.unmount(); });
+    });
+
     it('shows the pull indicator for a pull, without dimming the month on screen', async () => {
         const { component, pending } = await openDetail();
         expect(isPullIndicatorOn(component)).toBe(false);
@@ -186,6 +233,61 @@ describe('habit detail calendar', () => {
         await act(async () => { pending[1].resolve([]); });
         expect(isPullIndicatorOn(component)).toBe(false);
         await act(async () => { component.unmount(); });
+    });
+});
+
+describe('habit detail, opened from a link to a second habit (#3951)', () => {
+    it("shows the second habit's check-ins and streak, never the first one's", async () => {
+        const day = { id: 'a-1', habitGoalId: 'goal-a', scheduledDate: '2026-12-01', status: 'completed' };
+        const { request, pending } = queue();
+        const resolved = () => jest.fn(() => Promise.resolve([])) as any;
+        const spies = [
+            jest.spyOn(HabitActions, 'getCheckinsByRange').mockImplementation(request),
+            jest.spyOn(HabitActions, 'getStreakByHabit').mockImplementation(((id: string) => Promise.resolve({
+                currentStreak: id === 'goal-a' ? 41 : 7, longestStreak: id === 'goal-a' ? 41 : 7,
+            })) as any),
+            jest.spyOn(HabitActions, 'getUserHabits').mockImplementation(resolved()),
+            jest.spyOn(HabitActions, 'getUserPacts').mockImplementation(resolved()),
+        ];
+        const state = {
+            user,
+            content: { media: {} },
+            habits: {
+                habitGoals: [{ id: 'goal-a', name: 'Read' }, { id: 'goal-b', name: 'Run' }],
+                userHabits: [],
+                activePacts: [],
+                pacts: [],
+                todayCheckins: [],
+            },
+        };
+        const store: any = { getState: () => state, subscribe: () => () => undefined, dispatch: (action: any) => action };
+        const nav = navigation();
+        const screen = (habitGoalId: string) => (
+            <Provider store={store}><ConnectedHabitDetail navigation={nav} route={{ params: { habitGoalId } }} /></Provider>
+        );
+        const component = await open(screen('goal-a'));
+        const calendar = () => component.root.findByType(HabitCalendar as any).props;
+        await act(async () => { pending[0].resolve([day]); });
+        expect(calendar().checkins).toEqual([day]);
+        expect(textOf(component)).toContain('41');
+
+        // A slow answer for the first habit is still on its way when the link is tapped
+        await act(async () => { calendar().onMonthChange(new Date(2026, 10, 1)); });
+        await act(async () => { component.update(screen('goal-b')); });
+        await act(async () => { pending[1].resolve([day]); });
+
+        expect(pending[2].args[2]).toBe('goal-b');
+        expect(calendar().checkins).toEqual([]);
+        expect(loaders(component)).toBe(1);
+        expect(textOf(component)).not.toContain('41');
+
+        const dayOfB = { ...day, id: 'b-1', habitGoalId: 'goal-b' };
+        await act(async () => { pending[2].resolve([dayOfB]); });
+        expect(calendar().checkins).toEqual([dayOfB]);
+        expect(loaders(component)).toBe(0);
+        expect(component.root.findByType(StreakWidget as any).props.streak.currentStreak).toBe(7);
+        await act(async () => { component.unmount(); });
+        spies.forEach((spy) => spy.mockRestore());
     });
 });
 
@@ -214,6 +316,7 @@ describe('habit detail, offline', () => {
     it('does not put its message over another screen', async () => {
         const instance = await openOffline();
         instance.isUnmounted = true;
+        instance.state.checkinsMonth = new Date(2026, 11, 1);
         await instance.loadCheckins(new Date(2026, 10, 1));
         expect(showToast.error).not.toHaveBeenCalled();
         expect(instance.state.isLoadingCheckins).toBe(false);

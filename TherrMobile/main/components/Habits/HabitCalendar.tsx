@@ -4,15 +4,19 @@ import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { IHabitCheckin } from 'therr-react/types';
 import { ITherrThemeColors } from '../../styles/themes';
 import { toLocalDateKey } from '../../utilities/localDateKey';
+import HabitsLoadFailed from './HabitsLoadFailed';
 import SectionLoading from './SectionLoading';
 
 interface IHabitCalendarProps {
     checkins: IHabitCheckin[];
+    /** No month has loaded, so there are no days to show: an empty grid reads as nothing done (#3951). */
+    hasFailed?: boolean;
     /** The check-ins of `month` are still on their way, so its days say nothing yet (#3947). */
     isLoading?: boolean;
     month: Date;
     onMonthChange: (date: Date) => void;
     onDayPress?: (date: Date, checkin?: IHabitCheckin) => void;
+    onRetry: () => void;
     themeHabits: {
         colors: ITherrThemeColors;
         styles: any;
@@ -31,10 +35,12 @@ const formatDateKey = toLocalDateKey;
 
 const HabitCalendar: React.FC<IHabitCalendarProps> = ({
     checkins,
+    hasFailed = false,
     isLoading = false,
     month,
     onMonthChange,
     onDayPress,
+    onRetry,
     themeHabits,
     translate,
 }) => {
@@ -189,18 +195,27 @@ const HabitCalendar: React.FC<IHabitCalendarProps> = ({
                 </Pressable>
             </View>
 
-            <SectionLoading isLoading={isLoading} label={translate('pages.habits.loadingMonth')} theme={themeHabits}>
-                <View style={themeHabits.styles.calendarGrid}>
-                    {DAYS_OF_WEEK_KEYS.map((dayKey) => (
-                        <View key={dayKey} style={themeHabits.styles.calendarDayHeader}>
-                            <Text style={themeHabits.styles.calendarDayHeaderText}>
-                                {translate(`pages.habits.daysOfWeekShort.${dayKey}`)}
-                            </Text>
-                        </View>
-                    ))}
-                    {renderDays()}
-                </View>
-            </SectionLoading>
+            {hasFailed ? (
+                <HabitsLoadFailed
+                    message={translate('pages.habits.loadMonthFailed')}
+                    onRetry={onRetry}
+                    retryLabel={translate('pages.habits.loadRetry')}
+                    theme={themeHabits}
+                />
+            ) : (
+                <SectionLoading isLoading={isLoading} label={translate('pages.habits.loadingMonth')} theme={themeHabits}>
+                    <View style={themeHabits.styles.calendarGrid}>
+                        {DAYS_OF_WEEK_KEYS.map((dayKey) => (
+                            <View key={dayKey} style={themeHabits.styles.calendarDayHeader}>
+                                <Text style={themeHabits.styles.calendarDayHeaderText}>
+                                    {translate(`pages.habits.daysOfWeekShort.${dayKey}`)}
+                                </Text>
+                            </View>
+                        ))}
+                        {renderDays()}
+                    </View>
+                </SectionLoading>
+            )}
         </View>
     );
 };

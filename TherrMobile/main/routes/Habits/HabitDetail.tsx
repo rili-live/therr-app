@@ -212,7 +212,8 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
             calendarMonth: new Date(today.getFullYear(), today.getMonth(), 1),
             checkins: [],
             checkinsMonth: null,
-            isLoadingCheckins: false,
+            // The first load starts on mount, and until then nothing has failed
+            isLoadingCheckins: true,
             streak: null,
             selectedDay: null,
             selectedDayCheckin: undefined,
@@ -612,7 +613,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
     /**
      * The check-ins of one month. Never rejects: the calendar says for itself when a month could
-     * not load, by going back to the one it still has (#3947).
+     * not load, by going back to the one it still has (#3947), or with a retry when it has none (#3951).
      */
     loadCheckins = (month: Date): Promise<void> => {
         const { getCheckinsByRange, route } = this.props;
@@ -637,7 +638,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 const { checkinsMonth } = this.state;
                 this.setState({ isLoadingCheckins: false, calendarMonth: checkinsMonth || month });
                 // Not over another screen: a dead connection takes a while to fail.
-                if (!this.isUnmounted && checkinsMonth?.getTime() !== month.getTime()) {
+                if (!this.isUnmounted && checkinsMonth && checkinsMonth.getTime() !== month.getTime()) {
                     showToast.error({
                         text1: this.translate('alertTitles.backendErrorMessage'),
                         text2: this.translate('alertMessages.backendErrorMessage'),
@@ -687,6 +688,13 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     /** After a failed first load, everything the mount asked for probably failed with it. */
     handleRetry = () => {
         this.handlePullToRefresh();
+        this.loadRunningChallenge();
+    };
+
+    /** The same, from the calendar: the loader is on the calendar, so no pull indicator (#3947). */
+    handleCalendarRetry = () => {
+        this.handleRefresh();
+        this.loadPacts();
         this.loadRunningChallenge();
     };
 
@@ -1734,10 +1742,12 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
                         <HabitCalendar
                             checkins={checkins}
+                            hasFailed={!isLoadingCheckins && !checkinsMonth}
                             isLoading={isLoadingCheckins && checkinsMonth?.getTime() !== calendarMonth.getTime()}
                             month={calendarMonth}
                             onMonthChange={this.handleMonthChange}
                             onDayPress={this.handleDayPress}
+                            onRetry={this.handleCalendarRetry}
                             themeHabits={this.themeHabits}
                             translate={this.translate}
                         />
