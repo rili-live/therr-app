@@ -159,7 +159,9 @@ const rewardMomentPosted = ({
     })
     .catch((err) => {
         if (err?.message === CurrencyTransactionMessages.INSUFFICIENT_FUNDS
-            || err?.response?.data?.message === CurrencyTransactionMessages.INSUFFICIENT_FUNDS) {
+            || err?.response?.data?.message === CurrencyTransactionMessages.INSUFFICIENT_FUNDS
+            // No account to pay from: the app then offers to post without the reward
+            || err?.response?.data?.errorCode === ErrorCodes.NOT_FOUND) {
             throw new Error(CurrencyTransactionMessages.INSUFFICIENT_FUNDS);
         }
 

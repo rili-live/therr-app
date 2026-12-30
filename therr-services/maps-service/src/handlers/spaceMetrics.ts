@@ -147,6 +147,16 @@ const createSpaceMetric = async (req, res) => {
             };
         }
 
+        // No account to pay from: nothing is paid, but the visit still counts (#3941)
+        if (error?.response?.data?.errorCode === ErrorCodes.NOT_FOUND) {
+            return {
+                data: {
+                    transactionStatus: 'success',
+                    skippedTransfer: true,
+                },
+            };
+        }
+
         // Let the error trickle down to our catch 500 block
         throw error;
     }).then((response) => {
