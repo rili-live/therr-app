@@ -7,10 +7,14 @@
  * Prerequisites: see oneFreezePerMissedDay.integration.test.ts
  */
 import { expect } from 'chai';
+import { randomUUID } from 'crypto';
+import sinon from 'sinon';
 import { CurrencyTransactionMessages } from 'therr-js-utilities/constants';
 import { createCheckin, deleteCheckin } from '../../src/handlers/habitCheckins';
 import { evaluateDailyStreak } from '../../src/handlers/helpers/dailyStreak';
+import { transferCoins } from '../../src/handlers/rewards';
 import Store from '../../src/store';
+import { TRANSFER_USER_NOT_FOUND } from '../../src/store/UsersStore';
 import { getLocalDate } from '../../src/utilities/dailyStreak';
 import { getTestConnection, checkConnection } from './testDbConnection';
 
@@ -189,6 +193,42 @@ describe('Integration Tests - coin transfers', () => {
             expect(await balances()).to.deep.equal([3, 7]);
         } finally {
             await db.query('DELETE FROM main."users" WHERE id = ANY($1::uuid[])', [[from, to]]);
+        }
+    });
+
+    it('changes no balance when the sender or the recipient has no account (#3941)', async function run() {
+        if (!(await checkConnection())) this.skip();
+        const db = getTestConnection().write;
+        const missingId = randomUUID();
+        const { rows: [{ id }] } = await db.query(`
+            INSERT INTO main."users" ("userName", "firstName", "lastName", "email", "password", "accessLevels", "settingsTherrCoinTotal")
+            VALUES ($1::text, 'Coin', 'Tester', $1::text || '@example-test.com', 'x', '["user.default"]', 5) RETURNING id
+        `, [`coin-c-${Date.now()}`]);
+        const send = async (fromUserId: string, toUserId: string) => {
+            const res: any = { status: sinon.stub().returnsThis(), send: sinon.stub().returnsThis() };
+            await transferCoins({
+                headers: { 'x-localecode': 'en-us', 'x-brand-variation': 'therr' },
+                body: { fromUserId, toUserId, amount: 2 },
+            } as any, res);
+            return res.status.args;
+        };
+        const balance = async () => Number((await db.query(
+            'SELECT "settingsTherrCoinTotal" AS total FROM main."users" WHERE id = $1',
+            [id],
+        )).rows[0].total);
+
+        try {
+            // The store on its own: an account can be deleted after the handler has read it.
+            expect((await Store.users.transferTherrCoin(id, missingId, 2)).transactionStatus).to.equal(TRANSFER_USER_NOT_FOUND);
+            expect(await balance()).to.equal(5);
+            expect((await Store.users.transferTherrCoin(missingId, id, 2)).transactionStatus).to.equal(TRANSFER_USER_NOT_FOUND);
+            expect(await balance()).to.equal(5);
+
+            expect(await send(id, missingId)).to.deep.equal([[404]]);
+            expect(await send(missingId, id)).to.deep.equal([[404]]);
+            expect(await balance()).to.equal(5);
+        } finally {
+            await db.query('DELETE FROM main."users" WHERE id = $1', [id]);
         }
     });
 });

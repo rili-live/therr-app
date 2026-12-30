@@ -45,6 +45,8 @@ export interface IApplyProgressResponse extends ICreateOrUpdateResponse {
     priorInProgressCount: number;
 }
 
+export type ClaimOutcome = 'claimed' | 'not-found' | 'incomplete' | 'already-claimed';
+
 /** Runs a query: a pool, or the one client that holds a transaction. */
 type IQueryRunner = Pick<IPooledClient, 'query'>;
 
@@ -186,6 +188,45 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
                 ...result,
                 priorInProgressCount: latestAch && !latestAch.completedAt ? latestAch.progressCount : 0,
             };
+        });
+    }
+
+    /**
+     * Takes a finished achievement's points, and has `pay` credit them, in one transaction.
+     *
+     * The row stays locked until the payment is saved, so a second claim waits and then finds nothing
+     * left to take (#3929). If `pay` rejects, the points stay claimable. `pay` must run its queries on
+     * the client it is given, or they are not part of the transaction.
+     */
+    claimPoints(
+        brand: BrandValue,
+        { id, userId }: { id: string; userId: string },
+        pay: (client: IPooledClient, points: number) => Promise<unknown>,
+    ): Promise<{ outcome: ClaimOutcome, achievement?: IDBAchievement }> {
+        return withTransaction(this.db.write, async (client) => {
+            const lockQuery = this.scopedQuery(brand)
+                .select()
+                .where({ id, userId })
+                .forUpdate()
+                .toString();
+            const { rows: [achievement] } = await client.query(lockQuery);
+
+            if (!achievement) {
+                return { outcome: 'not-found' };
+            }
+            if (!achievement.completedAt) {
+                return { outcome: 'incomplete' };
+            }
+            // `pg` returns a decimal as a string
+            const points = Number(achievement.unclaimedRewardPts);
+            if (!(points > 0)) {
+                return { outcome: 'already-claimed' };
+            }
+
+            const [claimed] = await this.update(brand, id, { unclaimedRewardPts: 0 }, client);
+            await pay(client, points);
+
+            return { outcome: 'claimed', achievement: claimed };
         });
     }
 
