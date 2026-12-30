@@ -2524,6 +2524,8 @@
                 "all": "Toutes"
             },
             "loadingList": "Chargement de tes habitudes…",
+            "loadHabitFailed": "Nous n'avons pas pu charger cette habitude.",
+            "loadRetry": "Réessayer",
             "notificationPrefs": {
                 "title": "Notifications",
                 "description": "Choisissez ce dont {habitName} peut vous aviser. Vos autres habitudes conservent leurs propres réglages.",
@@ -2832,6 +2834,8 @@
             "invitesTabLabel": "Invitations",
             "allTabLabel": "Tous",
             "pactNotFound": "Pacte introuvable",
+            "loadingList": "Chargement de tes pactes…",
+            "loadFailed": "Nous n'avons pas pu charger tes pactes.",
             "acceptedTitle": "Pacte accepté!",
             "acceptedMessage": "Vous avez rejoint ce pacte de responsabilité",
             "successTitle": "Succès",

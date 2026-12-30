@@ -2524,6 +2524,8 @@
                 "all": "Todos"
             },
             "loadingList": "Cargando tus hábitos…",
+            "loadHabitFailed": "No pudimos cargar este hábito.",
+            "loadRetry": "Reintentar",
             "notificationPrefs": {
                 "title": "Notificaciones",
                 "description": "Elige sobre qué puede avisarte {habitName}. Tus otros hábitos mantienen su propia configuración.",
@@ -2832,6 +2834,8 @@
             "invitesTabLabel": "Invitaciones",
             "allTabLabel": "Todos",
             "pactNotFound": "Pacto no encontrado",
+            "loadingList": "Cargando tus pactos…",
+            "loadFailed": "No pudimos cargar tus pactos.",
             "acceptedTitle": "¡Pacto aceptado!",
             "acceptedMessage": "Te has unido a este pacto de responsabilidad",
             "successTitle": "Éxito",

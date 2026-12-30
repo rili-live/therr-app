@@ -8,6 +8,7 @@ import HabitCalendar from './HabitCalendar';
 import HabitCard from './HabitCard';
 import HabitNotificationSettings from './HabitNotificationSettings';
 import HabitsListLoader from './HabitsListLoader';
+import HabitsLoadFailed from './HabitsLoadFailed';
 import MyChallengesSection from './MyChallengesSection';
 import NewPactButton from './NewPactButton';
 import OpenPactCard from './OpenPactCard';
@@ -41,6 +42,7 @@ export {
     HabitCard,
     HabitNotificationSettings,
     HabitsListLoader,
+    HabitsLoadFailed,
     MyChallengesSection,
     NewPactButton,
     OpenPactCard,
