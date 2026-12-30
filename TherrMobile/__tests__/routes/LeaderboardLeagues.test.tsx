@@ -1,4 +1,4 @@
-import { Text } from 'react-native';
+import { ActivityIndicator, FlatList, Text } from 'react-native';
 import React from 'react';
 
 // Note: test renderer must be required after react-native.
@@ -20,6 +20,7 @@ import {
     resolveLeague,
 } from '../../main/routes/Leaderboard/leagues';
 import { buildStyles as buildLeaderboardStyles } from '../../main/styles/leaderboard';
+import { showToast } from '../../main/utilities/toasts';
 import translator from '../../main/utilities/translator';
 
 jest.mock('therr-react/services', () => ({
@@ -270,6 +271,98 @@ describe('Leaderboard screen — first load', () => {
         expect(getLeaderboard).toHaveBeenCalledTimes(1);
         expect(textOf(component)).not.toContain('League 3 of 6');
         expect(textOf(component)).toContain('two');
+        await act(async () => { component.unmount(); });
+    });
+
+    const findTab = (component: renderer.ReactTestRenderer, label: string) => component.root.findAll((node) => node.props.onPress
+        && node.findAllByType(Text).some((textNode) => [].concat(textNode.props.children).join('') === label))[0];
+    const isPullIndicatorOn = (component: renderer.ReactTestRenderer) => component.root
+        .findByType(FlatList).props.refreshControl.props.refreshing;
+    const deferred = () => {
+        let resolve: (value: any) => void = () => {};
+        let reject: (error: any) => void = () => {};
+        const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+        return { promise, resolve, reject };
+    };
+
+    // A tab used to highlight at once while the list kept the old tab's people (#3947).
+    it('shows a loader instead of the previous board while a tab loads', async () => {
+        const friends = deferred();
+        getLeaderboard.mockResolvedValueOnce(board()).mockImplementationOnce(() => friends.promise);
+
+        const component = await renderScreen();
+        expect(textOf(component)).toContain('two');
+        await act(async () => { findTab(component, 'Friends').props.onPress(); });
+
+        expect(textOf(component)).not.toContain('two');
+        expect(component.root.findAllByType(ActivityIndicator)).toHaveLength(1);
+        expect(isPullIndicatorOn(component)).toBe(false);
+
+        await act(async () => {
+            friends.resolve(board({
+                scope: 'connections',
+                entries: [{ userId: 'user-3', userName: 'three', points: 10, rank: 1, isRequestingUser: false }],
+            }));
+        });
+        expect(textOf(component)).toContain('three');
+        expect(component.root.findAllByType(ActivityIndicator)).toHaveLength(0);
+        await act(async () => { component.unmount(); });
+    });
+
+    it('goes back to the board it still has, and says so, when a tab cannot load', async () => {
+        const offline = { data: {}, isOfflineFallback: true };
+        getLeaderboard
+            .mockResolvedValueOnce(board())
+            .mockResolvedValueOnce(offline)
+            .mockRejectedValueOnce({ statusCode: 500 })
+            .mockResolvedValue(board());
+        const toastError = jest.spyOn(showToast, 'error').mockImplementation(() => {});
+
+        const component = await renderScreen();
+        await act(async () => { findTab(component, 'Friends').props.onPress(); });
+        expect(textOf(component)).toContain('two');
+        expect(toastError).toHaveBeenCalledTimes(1);
+
+        await act(async () => { findTab(component, 'All Time').props.onPress(); });
+        expect(textOf(component)).toContain('two');
+        expect(toastError).toHaveBeenCalledTimes(2);
+        // Going back shows what is held; it asks for nothing.
+        expect(getLeaderboard).toHaveBeenCalledTimes(3);
+
+        // And the next tab still loads.
+        await act(async () => { findTab(component, 'Friends').props.onPress(); });
+        expect(getLeaderboard).toHaveBeenCalledTimes(4);
+        expect(getLeaderboard.mock.calls[3][0]).toMatchObject({ scope: 'connections', period: 'week' });
+        toastError.mockRestore();
+        await act(async () => { component.unmount(); });
+    });
+
+    it('turns the pull indicator on for a pull only, and keeps the rows meanwhile', async () => {
+        const first = deferred();
+        const pull = deferred();
+        getLeaderboard.mockImplementationOnce(() => first.promise).mockImplementationOnce(() => pull.promise);
+
+        const component = await renderScreen();
+        expect(isPullIndicatorOn(component)).toBe(false);
+        expect(component.root.findAllByType(ActivityIndicator)).toHaveLength(1);
+        await act(async () => { first.resolve(board()); });
+
+        await act(async () => { component.root.findByType(FlatList).props.refreshControl.props.onRefresh(); });
+        expect(isPullIndicatorOn(component)).toBe(true);
+        expect(textOf(component)).toContain('two');
+        await act(async () => { pull.resolve(board()); });
+        expect(isPullIndicatorOn(component)).toBe(false);
+        await act(async () => { component.unmount(); });
+    });
+
+    it('does not call a board empty when nothing could be loaded', async () => {
+        getLeaderboard.mockResolvedValue({ data: {}, isOfflineFallback: true });
+
+        const component = await renderScreen();
+        expect(textOf(component)).toContain('Please try again later.');
+        await act(async () => { findTab(component, 'Friends').props.onPress(); });
+        expect(textOf(component)).toContain('Please try again later.');
+        expect(textOf(component)).not.toContain(translator('en-us', 'pages.leaderboard.info.noFriendScores'));
         await act(async () => { component.unmount(); });
     });
 });
