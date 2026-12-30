@@ -2524,6 +2524,8 @@
                 "all": "All"
             },
             "loadingList": "Loading your habits…",
+            "loadHabitFailed": "We couldn't load this habit.",
+            "loadRetry": "Try again",
             "notificationPrefs": {
                 "title": "Notifications",
                 "description": "Choose what {habitName} is allowed to notify you about. Your other habits keep their own settings.",
@@ -2832,6 +2834,8 @@
             "invitesTabLabel": "Invites",
             "allTabLabel": "All",
             "pactNotFound": "Pact not found",
+            "loadingList": "Loading your pacts…",
+            "loadFailed": "We couldn't load your pacts.",
             "acceptedTitle": "Pact Accepted!",
             "acceptedMessage": "You have joined this accountability pact",
             "successTitle": "Success",

@@ -39,7 +39,7 @@ import ConfirmModal from '../../components/Modals/ConfirmModal';
 import BaseModal from '../../components/Modals/BaseModal';
 import ModalButton from '../../components/Modals/ModalButton';
 import {
-    CheckinButton, CheckinDayDetailSheet, HabitCalendar, HabitNotificationSettings, StreakWidget,
+    CheckinButton, CheckinDayDetailSheet, HabitCalendar, HabitNotificationSettings, HabitsListLoader, HabitsLoadFailed, StreakWidget,
 } from '../../components/Habits';
 import CadencePicker from '../../components/Habits/CadencePicker';
 import {
@@ -84,6 +84,7 @@ import {
 const CADENCE_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 interface IHabitDetailDispatchProps {
+    getUserGoals: Function;
     getCheckinsByRange: Function;
     getStreakByHabit: Function;
     createCheckin: Function;
@@ -120,6 +121,8 @@ export interface IHabitDetailProps extends IStoreProps {
 }
 
 interface IHabitDetailState {
+    /** Where the request for a habit that was not in the store stands. Not read once the habit is. */
+    habitLoad: 'loading' | 'loaded' | 'failed';
     isRefreshing: boolean;
     isCheckinLoading: boolean;
     calendarMonth: Date;
@@ -164,6 +167,7 @@ const mapStateToProps = (state: any) => ({
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
+    getUserGoals: HabitActions.getUserGoals,
     getCheckinsByRange: HabitActions.getCheckinsByRange,
     getStreakByHabit: HabitActions.getStreakByHabit,
     createCheckin: HabitActions.createCheckin,
@@ -197,6 +201,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
         const today = new Date();
         this.state = {
+            habitLoad: this.getHabitGoal() ? 'loaded' : 'loading',
             isRefreshing: false,
             isCheckinLoading: false,
             calendarMonth: new Date(today.getFullYear(), today.getMonth(), 1),
@@ -229,10 +234,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     componentDidMount = () => {
         // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
         this.isUnmounted = false;
-        const habitGoal = this.getHabitGoal();
-        this.props.navigation.setOptions({
-            title: habitGoal?.name || this.translate('pages.habits.detailTitle'),
-        });
+        this.setHeaderTitle();
 
         this.handleRefresh();
         this.loadPacts();
@@ -243,6 +245,11 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     };
 
     componentDidUpdate(prevProps: IHabitDetailProps) {
+        // A cold open from a push has no habit to name the header after until it loads (#3946)
+        if (prevProps.habits.habitGoals !== this.props.habits.habitGoals) {
+            this.setHeaderTitle();
+        }
+
         // The tracking row may arrive after mount (a cold open from the notification), and the
         // param may change while this screen is already on the stack (a second push tapped).
         if (prevProps.habits.userHabits !== this.props.habits.userHabits
@@ -255,6 +262,28 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         this.isUnmounted = true;
         this.unsubscribeFocus?.();
     }
+
+    setHeaderTitle = () => {
+        this.props.navigation.setOptions({
+            title: this.getHabitGoal()?.name || this.translate('pages.habits.detailTitle'),
+        });
+    };
+
+    /**
+     * Requests the habit when it is not in the store: this screen opens from pushes and links, where
+     * nothing else has run (#3946). "Not found" is only true once the server has answered, so a
+     * request that failed, or resolved with nothing because the phone is offline, is told apart.
+     */
+    loadMissingHabit = () => {
+        if (this.getHabitGoal()) {
+            return;
+        }
+
+        this.setState({ habitLoad: 'loading' });
+        this.props.getUserGoals()
+            .then((goals: any) => this.setState({ habitLoad: goals ? 'loaded' : 'failed' }))
+            .catch(() => this.setState({ habitLoad: 'failed' }));
+    };
 
     /**
      * Arrived from a streak nudge's "Pause" button: open the pause dialog, so the one thing to do
@@ -582,6 +611,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         const { habitGoalId } = route.params;
 
         this.setState({ isRefreshing: true });
+        this.loadMissingHabit();
 
         const { startDate, endDate } = this.getDateRange(calendarMonth);
 
@@ -617,6 +647,12 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     handlePullToRefresh = () => {
         this.handleRefresh();
         this.loadPacts();
+    };
+
+    /** After a failed first load, everything the mount asked for probably failed with it. */
+    handleRetry = () => {
+        this.handlePullToRefresh();
+        this.loadRunningChallenge();
     };
 
     getHabitPact = (): IPact | undefined => {
@@ -1502,6 +1538,34 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         return habits.todayCheckins.find((c: IHabitCheckin) => c.habitGoalId === habitGoalId);
     };
 
+    /** What to show while there is no habit to show: still loading, failed to load, or not found. */
+    renderMissingHabit = () => {
+        const { habitLoad } = this.state;
+
+        if (habitLoad === 'loading') {
+            return <HabitsListLoader theme={this.themeHabits} />;
+        }
+
+        if (habitLoad === 'failed') {
+            return (
+                <HabitsLoadFailed
+                    message={this.translate('pages.habits.loadHabitFailed')}
+                    onRetry={this.handleRetry}
+                    retryLabel={this.translate('pages.habits.loadRetry')}
+                    theme={this.themeHabits}
+                />
+            );
+        }
+
+        return (
+            <View style={this.themeHabits.styles.emptyStateContainer}>
+                <Text style={this.themeHabits.styles.emptyStateTitle}>
+                    {this.translate('pages.habits.habitNotFound')}
+                </Text>
+            </View>
+        );
+    };
+
     render() {
         const { content, user } = this.props;
         const {
@@ -1535,11 +1599,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 <>
                     <BaseStatusBar therrThemeName={user.settings?.mobileThemeName} />
                     <SafeAreaView edges={[]} style={this.theme.styles.safeAreaView}>
-                        <View style={this.themeHabits.styles.emptyStateContainer}>
-                            <Text style={this.themeHabits.styles.emptyStateTitle}>
-                                {this.translate('pages.habits.habitNotFound')}
-                            </Text>
-                        </View>
+                        {this.renderMissingHabit()}
                     </SafeAreaView>
                     {/* A habit reached by a stale deep link or notification may not resolve;
                         the menu is the way back to a main page rather than a dead end. */}

@@ -16,7 +16,7 @@ import { HabitActions } from 'therr-react/redux/actions';
 import { IHabitsState, IJournalFeedItem, IUserHabit, IUserState } from 'therr-react/types';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
 import BaseStatusBar from '../../components/BaseStatusBar';
-import { HabitsListLoader } from '../../components/Habits';
+import { HabitsListLoader, HabitsLoadFailed } from '../../components/Habits';
 import addScreenReturnListener from '../../utilities/addScreenReturnListener';
 import translator from '../../utilities/translator';
 import getDeviceTimeZone from '../../utilities/deviceTimeZone';
@@ -50,6 +50,12 @@ export interface IJournalProps extends IStoreProps {
 }
 
 interface IJournalState {
+    /**
+     * Where the first load stands. Kept here because `habits.isLoading` is one flag for several
+     * requests: the habit list answering first turned it off while the entries were still on their
+     * way (#3948). Once `loaded`, a later refresh never brings the loader back.
+     */
+    firstLoad: 'loading' | 'loaded' | 'failed';
     isRefreshing: boolean;
     isLoadingMore: boolean;
     isCreateMenuVisible: boolean;
@@ -113,6 +119,7 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
         super(props);
 
         this.state = {
+            firstLoad: 'loading',
             isRefreshing: false,
             isLoadingMore: false,
             isCreateMenuVisible: false,
@@ -165,12 +172,25 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
     };
 
     loadFeed = () => this.props.getJournalFeed({})
+        .then((feed: any) => {
+            // Offline with nothing stored resolves with no feed, which is not an empty journal
+            this.setState(({ firstLoad }) => ({ firstLoad: feed || firstLoad === 'loaded' ? 'loaded' : 'failed' }));
+        })
         .catch(() => {
-            showToast.error({
-                text1: this.translate('alertTitles.backendErrorMessage'),
-                text2: this.translate('pages.journal.errors.loadFailed'),
-            });
+            // With no entries to show, the list says so itself, with a way to try again
+            if (this.state.firstLoad === 'loaded' || this.props.habits.journalFeed?.length) {
+                showToast.error({
+                    text1: this.translate('alertTitles.backendErrorMessage'),
+                    text2: this.translate('pages.journal.errors.loadFailed'),
+                });
+            }
+            this.setState(({ firstLoad }) => ({ firstLoad: firstLoad === 'loaded' ? 'loaded' : 'failed' }));
         });
+
+    handleRetryFirstLoad = () => {
+        this.setState({ firstLoad: 'loading' });
+        this.loadFeed();
+    };
 
     handleRefresh = () => {
         this.setState({ isRefreshing: true });
@@ -352,9 +372,20 @@ export class Journal extends React.Component<IJournalProps, IJournalState> {
      * nothing in the moment before showing them everything.
      */
     renderEmptyStateOrLoader = () => {
-        const { habits } = this.props;
+        const { firstLoad } = this.state;
 
-        if (habits.isLoading) {
+        if (firstLoad === 'failed') {
+            return (
+                <HabitsLoadFailed
+                    message={this.translate('pages.journal.errors.loadFailed')}
+                    onRetry={this.handleRetryFirstLoad}
+                    retryLabel={this.translate('pages.habits.loadRetry')}
+                    theme={this.themeJournal}
+                />
+            );
+        }
+
+        if (firstLoad === 'loading') {
             return (
                 <HabitsListLoader
                     label={this.translate('pages.journal.loadingList')}
