@@ -2,6 +2,7 @@ import { RequestHandler } from 'express';
 import { achievementsByClass } from 'therr-js-utilities/config';
 import { getBrandContext, parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
+import { ClaimOutcome } from '../store/UserAchievementsStore';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import { createOrUpdateAchievement } from './helpers/achievements';
@@ -85,47 +86,28 @@ const getPublicUserAchievements: RequestHandler = (req: any, res: any) => {
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ACHIEVEMENTS_ROUTES:ERROR' }));
 };
 
-// READ
+// UPDATE
+const CLAIM_REFUSALS: Record<Exclude<ClaimOutcome, 'claimed'>, { message: string; statusCode: number }> = {
+    'not-found': { message: 'NotFound', statusCode: 404 },
+    incomplete: { message: 'IncompleteAchievement', statusCode: 400 },
+    'already-claimed': { message: 'AlreadyClaimed', statusCode: 400 },
+};
+
 const claimAchievement = (req, res) => {
     const userId = req.headers['x-userid'];
     const { brandVariation } = getBrandContext(req.headers);
 
-    return Store.userAchievements.get(brandVariation, {
-        id: req.params.id,
-        userId,
-    })
-        .then((results) => {
-            if (!results.length) {
-                return handleHttpError({
-                    res,
-                    message: 'NotFound',
-                    statusCode: 404,
-                });
+    return Store.userAchievements.claimPoints(
+        brandVariation,
+        { id: req.params.id, userId },
+        (client, points) => Store.users.updateUser({ settingsTherrCoinTotal: points }, { id: userId }, client),
+    )
+        .then(({ outcome, achievement }) => {
+            if (outcome !== 'claimed') {
+                return handleHttpError({ res, ...CLAIM_REFUSALS[outcome] });
             }
 
-            if (!results[0].completedAt) {
-                return handleHttpError({
-                    res,
-                    message: 'IncompleteAchievement',
-                    statusCode: 400,
-                });
-            }
-
-            if (results[0].unclaimedRewardPts <= 0) {
-                return handleHttpError({
-                    res,
-                    message: 'AlreadyClaimed',
-                    statusCode: 400,
-                });
-            }
-
-            return Store.users.updateUser({
-                settingsTherrCoinTotal: results[0].unclaimedRewardPts,
-            }, {
-                id: userId,
-            }).then(() => Store.userAchievements.update(brandVariation, req.params.id, {
-                unclaimedRewardPts: 0,
-            }).then((updatedResults) => res.status(200).send(updatedResults[0])));
+            return res.status(200).send(achievement);
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ACHIEVEMENTS_ROUTES:ERROR' }));
 };
