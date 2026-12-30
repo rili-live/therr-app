@@ -210,6 +210,8 @@ describe('referral reward (founder unlock for active friends)', () => {
                     sent.push(sql);
                     return onQuery(sql);
                 },
+                on: sinon.stub(),
+                removeListener: sinon.stub(),
                 release: sinon.stub(),
             };
             const db: any = { write: { connect: () => Promise.resolve(client) }, read: {} };

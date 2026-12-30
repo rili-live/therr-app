@@ -103,7 +103,7 @@ export interface IWeeklyRecap {
     /** Busiest habit first, then alphabetical so the order is stable between two equal counts. */
     habits: IWeeklyRecapHabit[];
     topHabit: IWeeklyRecapHabit | null;
-    /** The daily streak as of the last day of this week. */
+    /** The daily streak as of the last day of this week, or the live streak for the week in progress. */
     streakAtWeekEnd: number;
     longestStreak: number;
     isPerfectWeek: boolean;

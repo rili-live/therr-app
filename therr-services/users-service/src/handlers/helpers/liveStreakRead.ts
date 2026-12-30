@@ -13,7 +13,7 @@ import {
     isStreakSafeOn,
 } from '../../utilities/habitCadence';
 import {
-    getLocalDate, getWeekStart, resolveCheckinTimeZone,
+    addDays, getLocalDate, getStartOfLocalDate, getWeekStart, resolveCheckinTimeZone,
 } from '../../utilities/dailyStreak';
 import { computeLiveStreak, ILiveStreak, ILiveStreakInput } from '../../utilities/liveStreak';
 import { normalizeDateString } from '../../utilities/streakHelpers';
@@ -152,6 +152,36 @@ const getGapStart = (cadence: Cadence, lastCompleted: string): string => (
     cadence.kind === 'weeklyQuota' ? getWeekStart(lastCompleted) : lastCompleted
 );
 
+/** Everything the check-in weighs when it judges the gap after `lastCompleted`, for `computeLiveStreak`. */
+const loadGapFacts = async (
+    streak: IStreakLike,
+    cadence: Cadence,
+    effectiveFrom: string | null | undefined,
+    lastCompleted: string,
+    today: string,
+    reads: IGapReads,
+) => {
+    const isQuota = cadence.kind === 'weeklyQuota';
+    const from = getGapStart(cadence, lastCompleted);
+    const [excusedDates, frozenDates, coveredDates, completedDates, startedOn] = await Promise.all([
+        reads.excusedDates(streak, from, today),
+        reads.frozenDates(streak, from, today),
+        reads.wonDates(streak, from, today),
+        isQuota ? reads.completedDates(streak, from, lastCompleted) : Promise.resolve(undefined),
+        isQuota ? reads.startedOn(streak) : Promise.resolve(null),
+    ]);
+    const streakStartedOn = streak.currentStreakStartDate
+        ? normalizeDateString(streak.currentStreakStartDate)
+        : null;
+    return {
+        effectiveFrom: getStreakJudgedFrom(cadence, effectiveFrom, getRunStartedOn(startedOn, streakStartedOn)),
+        excusedDates,
+        frozenDates,
+        coveredDates,
+        completedDates,
+    };
+};
+
 /**
  * One streak as it stands today, reading only what its state calls for. Never rejects. `refillAt` is the
  * time a Plus member's weekly freeze must be due by. `reads` is where the facts about a gap come from.
@@ -190,25 +220,9 @@ export const judgeStreak = async (
             || (isActiveStreak && hasClosedQuotaWeek(cadence, streak.lastCompletedDate, today));
         if (hasGapToJudge && streak.lastCompletedDate) {
             const lastCompleted = normalizeDateString(streak.lastCompletedDate as any);
-            const from = getGapStart(cadence, lastCompleted);
-            const [excusedDates, frozenDates, wonDates, completedDates, startedOn] = await Promise.all([
-                reads.excusedDates(streak, from, today),
-                reads.frozenDates(streak, from, today),
-                reads.wonDates(streak, from, today),
-                isQuota ? reads.completedDates(streak, from, lastCompleted) : Promise.resolve(undefined),
-                isQuota ? reads.startedOn(streak) : Promise.resolve(null),
-            ]);
+            const { coveredDates: wonDates, ...facts } = await loadGapFacts(streak, cadence, effectiveFrom, lastCompleted, today, reads);
             coveredDates = wonDates;
-            const streakStartedOn = streak.currentStreakStartDate
-                ? normalizeDateString(streak.currentStreakStartDate)
-                : null;
-            judged = {
-                ...base,
-                effectiveFrom: getStreakJudgedFrom(cadence, effectiveFrom, getRunStartedOn(startedOn, streakStartedOn)),
-                excusedDates,
-                frozenDates,
-                completedDates,
-            };
+            judged = { ...base, ...facts };
             live = computeLiveStreak({ ...judged, coveredDates });
         } else if (live.risk !== 'safe' && streak.lastCompletedDate) {
             // Nothing missed yet, but today is needed. A day the pact won, today included, is not held
@@ -355,7 +369,11 @@ const once = <R>(load: () => Promise<R>): (() => Promise<R>) => {
 };
 
 /** The same facts as `READ_PER_STREAK` and `createPlusLookup`, each read once for all these streaks. */
-const createBatchedReads = (items: IStreakToJudge<IStreakLike>[]): { reads: IGapReads; isPlus: IsPlus } => {
+const createBatchedReads = (items: IStreakToJudge<IStreakLike>[]): {
+    reads: IGapReads;
+    isPlus: IsPlus;
+    timeZoneOf: (userId: string) => Promise<string>;
+} => {
     const pairs = items.map(({ streak }) => ({ userId: streak.userId, habitGoalId: streak.habitGoalId }));
     const windows = items.map(({ streak, cadence }) => {
         const endDate = normalizeDateString(streak.lastCompletedDate as any);
@@ -384,6 +402,7 @@ const createBatchedReads = (items: IStreakToJudge<IStreakLike>[]): { reads: IGap
         .map((user: any) => user.id)));
 
     return {
+        timeZoneOf,
         isPlus: async (userId) => (await plusUserIds()).has(userId),
         reads: {
             excusedDates: async (streak, from, today) => {
@@ -454,6 +473,79 @@ export const loadLiveStreakCounts = async <T extends IStreakLike>(
         }));
     }
     return counts;
+};
+
+/** Whether a habit's own streak survives lending the daily streak a freeze. See `IFreezeSource.canLendFor`. */
+type CanLendFor = (localDate: string, borrowedOn: string[]) => boolean;
+
+/**
+ * For each of one person's streaks: may it lend the daily streak a freeze for a missed day (#3859)?
+ * Not when the habit's next check-in, on the day after, would then lack a freeze for its own misses.
+ * The gap is judged as that check-in judges it, a Plus member's due weekly freeze included. Keyed by
+ * streak id. The reads are batched, eight at most.
+ *
+ * A streak that is lost either way has nothing to protect, and neither has a habit missing from `habits`
+ * (archived, or no longer tracked): those lend freely.
+ *
+ * Rejects on a failed read. The days then stay open for the next pass, like any other failed read of the
+ * daily streak: a guess could cost a streak for good.
+ */
+export const loadFreezeLending = async <T extends IStreakLike & { id: string }>(
+    streaks: T[],
+    habits: (Parameters<typeof getCadenceEffectiveFrom>[0] & { habitGoalId: string })[],
+    upTo: string,
+): Promise<Map<string, CanLendFor>> => {
+    const habitsByGoal = new Map(habits.map((habit) => [habit.habitGoalId, habit]));
+    const through = addDays(upTo, 1);
+    const items = streaks.flatMap((streak) => {
+        const habit = habitsByGoal.get(streak.habitGoalId);
+        return habit && streak.isActive !== false && Number(streak.currentStreak) > 0 && streak.lastCompletedDate
+            ? [{
+                streak, cadence: getCadence(habit), effectiveFrom: getCadenceEffectiveFrom(habit), today: through,
+            }]
+            : [];
+    });
+    if (!items.length) {
+        return new Map();
+    }
+
+    const { reads, isPlus, timeZoneOf } = createBatchedReads(items);
+    const lending = await Promise.all(items.map(async ({ streak, cadence, effectiveFrom }): Promise<[string, CanLendFor]> => {
+        const lastCompletedDate = normalizeDateString(streak.lastCompletedDate as any);
+        const facts = await loadGapFacts(streak, cadence, effectiveFrom, lastCompletedDate, through, reads);
+        // With a freeze spent there is always room for the weekly one, so only its date matters here.
+        // Read generously here, as if the day began at once; `heldOn` goes by the person's own midnight.
+        const hasPlus = !!planShieldRefill({ ...streak, graceDaysUsed: 1 }, Date.parse(addDays(through, 1))) && await isPlus(streak.userId);
+        const timeZone = hasPlus ? await timeZoneOf(streak.userId) : '';
+
+        const missedOn = (nextDay: string, paidFor: string[]) => computeLiveStreak({
+            ...facts,
+            cadence,
+            currentStreak: streak.currentStreak,
+            lastCompletedDate,
+            today: nextDay,
+            frozenDates: new Set([...facts.frozenDates, ...paidFor]),
+        }).missedPeriods;
+        const heldOn = (nextDay: string, lent: number) => {
+            const pool = Number(streak.gracePeriodDays) || 0;
+            const used = (Number(streak.graceDaysUsed) || 0) + lent;
+            const refill = hasPlus
+                ? planShieldRefill(
+                    { gracePeriodDays: pool, graceDaysUsed: used, shieldRefilledAt: streak.shieldRefilledAt },
+                    getStartOfLocalDate(timeZone, nextDay),
+                )
+                : null;
+            return Math.max(0, (refill?.gracePeriodDays ?? pool) - (refill?.graceDaysUsed ?? used));
+        };
+
+        return [streak.id, (localDate, borrowedOn) => {
+            const nextDay = addDays(localDate, 1);
+            // A freeze lent for a day this habit missed too pays for both.
+            return missedOn(nextDay, [...borrowedOn, localDate]) <= heldOn(nextDay, borrowedOn.length + 1)
+                || missedOn(nextDay, borrowedOn) > heldOn(nextDay, borrowedOn.length);
+        }];
+    }));
+    return new Map(lending);
 };
 
 /** What a check-in nudge says about one habit: the fields of `ICheckinNudgeCandidate` that depend on its streak. */

@@ -403,6 +403,8 @@ const handOffPact = async (
                         role: 'partner',
                         status: 'pending',
                     });
+                    // eslint-disable-next-line no-await-in-loop
+                    await Store.pactMembers.markUninvited(pact.id, request.requesterUserId);
                 }
                 // eslint-disable-next-line no-await-in-loop
                 currentPact = (await activatePactMembership(currentPact, request.requesterUserId)) || currentPact;
@@ -447,8 +449,9 @@ const handOffPact = async (
     // joiner to the creator). The joiners above were connected to the new host as they came in;
     // partners already in a running pact were connected only to the creator who left. Same
     // fire-and-forget contract: a connection failure never undoes the handoff. The partner list is
-    // the one read before any write, so it never includes the creator who just left.
-    Promise.all(remainingPartners.map((member: any) => ensureCompletedUserConnection(hostUserId, member.userId)))
+    // the one read before any write, so it never includes the creator who just left. None of them asked
+    // for it, so it overrides no block, declined request or ended connection.
+    Promise.all(remainingPartners.map((member: any) => ensureCompletedUserConnection(hostUserId, member.userId, { isUnasked: true })))
         .catch((err: any) => {
             logSpan({
                 level: 'error',

@@ -4,7 +4,7 @@ import { getBrandContext } from 'therr-js-utilities/http';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { internalRestRequest, InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
-import { ICreateOrUpdateResponse, IDBAchievement } from '../../store/UserAchievementsStore';
+import { ICreateOrUpdateResponse } from '../../store/UserAchievementsStore';
 import notifyUserOfUpdate from '../../utilities/notifyUserOfUpdate';
 import { LeaderboardXpValues } from '../../utilities/leaderboardHelpers';
 import { awardLeaderboardPoints } from './leaderboards';
@@ -15,12 +15,11 @@ const NO_OP_RESPONSE: ICreateOrUpdateResponse = {
     action: 'incomplete',
 };
 
-const getAchIdNumber = (id: string) => {
-    const arr = id.split('_');
-    arr.shift();
-    return parseInt(arr.join(''), 10);
-};
-
+/**
+ * Pass `progressCount` for activity that adds up ("one more invite"). Pass `reachedLevel` instead when
+ * each rung asks for a level held at one moment ("3 habits at once"): reporting it again adds nothing,
+ * and a level between two rungs counts as the lower one.
+ */
 const createOrUpdateAchievement: (
     requesterDetails: InternalConfigHeaders,
     requestBody: any,
@@ -28,6 +27,7 @@ const createOrUpdateAchievement: (
     achievementClass,
     achievementTier,
     progressCount,
+    reachedLevel,
 }) => {
     if (!achievementsByClass[achievementClass]) {
         return Promise.reject(Error('invalid-achievement-class'));
@@ -45,29 +45,17 @@ const createOrUpdateAchievement: (
         return Promise.resolve(NO_OP_RESPONSE);
     }
 
-    return Store.userAchievements.get(brandVariation, {
+    const achievementsInClass = achievementsByClass[achievementClass];
+    const tierAchievementsArr = Object.keys(achievementsInClass)
+        .filter((key: string) => achievementsInClass[key].tier === achievementTier)
+        .map((key) => ({ ...achievementsInClass[key], id: key }));
+
+    return Store.userAchievements.updateAndCreateConsecutive(brandVariation, {
         userId: headers['x-userid'] || '',
-        achievementTier,
         achievementClass,
-    }).then((results) => {
-        const sortedResults = results.sort((a, b) => getAchIdNumber(a.achievementId) - getAchIdNumber(b.achievementId));
-        const latestAch: IDBAchievement = sortedResults[sortedResults.length - 1];
-        const achievementsInClass = achievementsByClass[achievementClass];
-        const tierAchievementKeys = Object.keys(achievementsInClass)
-            .filter((key:string) => achievementsInClass[key].tier === achievementTier);
-        const tierAchievementsArr = tierAchievementKeys.map((key) => ({ ...achievementsInClass[key], id: key }));
-
-        // Progress already banked on the in-progress row before this call — needed below to
-        // compute the XP-eligible delta actually applied by this activity.
-        const priorInProgressCount = (latestAch && !latestAch.completedAt) ? latestAch.progressCount : 0;
-
-        return Store.userAchievements.updateAndCreateConsecutive(brandVariation, {
-            userId: headers['x-userid'] || '',
-            achievementClass,
-            achievementTier,
-        }, progressCount, tierAchievementsArr, latestAch).then((result) => ({ result, priorInProgressCount }));
-    })
-        .then(({ result, priorInProgressCount }) => {
+        achievementTier,
+    }, reachedLevel === undefined ? progressCount : { reachedLevel }, tierAchievementsArr)
+        .then(({ priorInProgressCount, ...result }) => {
             // Leaderboard XP: valued off the progress the store actually applied (created rows'
             // progress + the delta added to the in-progress row), so repeat calls that no-op on
             // an already-complete tier award nothing — the XP path inherits the achievement

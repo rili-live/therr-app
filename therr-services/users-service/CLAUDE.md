@@ -70,10 +70,14 @@ wins, so the caller gets the credit.
 ### Background workers
 `index.ts` starts in-process timers (`startNotificationQueueWorker`, `startHourlyMorningPass`,
 `startTestAccountCleanupWorker`). A tick must never reject: an unhandled rejection reaches the `uncaughtException`
-handler, which exits the process, and every pod ticks at the same minute, so one DB blip takes them all down. Open
-pool clients *inside* the `try`, and have the scheduler `.catch(() => undefined)` the tick as a backstop. A client
-holding a session advisory lock whose unlock failed must be released with the error (`client.release(err)`), which
-destroys it rather than pooling it with the lock still held.
+handler, which exits the process, and every pod ticks at the same minute, so one DB blip takes them all down. Take
+database connections *inside* the `try`, and have the scheduler `.catch(() => undefined)` the tick as a backstop.
+
+### Transactions
+Never call `db.write.connect()` yourself. Use `withTransaction` from `therr-js-utilities/db`, or `withPooledClient` when
+you need one connection without a transaction (a session advisory lock). A checked-out client has no `error` listener,
+so if its connection drops the process exits, whatever the `try/catch` does (#3930). Both helpers listen, and destroy a
+broken connection instead of pooling it. To end a transaction early without an error, `return rollback(result)`.
 
 ## Database Tables
 
@@ -88,7 +92,8 @@ Key tables: `users`, `userConnections`, `userGroups`, `notifications`, `userAchi
 - `pact_join_requests` - Requests to join an *open* pact (`pacts.isOpen`). Deliberately not `pact_members` rows,
   so an unanswered stranger counts in no membership query; approval turns one into an ordinary active member
   (the creator's, or the digest's handoff when the creator has gone quiet — `handlers/helpers/openPactHandoff.ts`, the only
-  writer of `pacts."creatorUserId"` after creation and of the `expired` status). `awaiting_capacity`: approved while the
+  writer of the `expired` status). `pacts."creatorUserId"` also changes when the host hands the pact over, leaves or deletes
+  their account (`store/handOverSharedHabitsSql.ts`). `awaiting_capacity`: approved while the
   requester had no free habit slot, held as a pending invite until they accept it (a full slot, no guest seat — see
   `acceptPact`) or the digest expires it
 - `pact_buddy_requests` - "Pair me with someone on this habit". One `searching` row per habit match key (partial unique

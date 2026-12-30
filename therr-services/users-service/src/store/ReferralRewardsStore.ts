@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { BrandVariations } from 'therr-js-utilities/constants';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import { INVITES_TABLE_NAME } from './InvitesStore';
 import {
@@ -170,23 +171,13 @@ export default class ReferralRewardsStore {
             .where({ id: userId })
             .toString();
 
-        return this.db.write.connect().then((client) => client.query('BEGIN')
-            .then(() => client.query(insertQuery))
-            .then((response) => {
-                const grant: IReferralRewardRow | undefined = response.rows[0];
-                if (!grant) {
-                    return client.query('COMMIT').then(() => undefined);
-                }
-                return client.query(updateUserQuery)
-                    .then(() => client.query('COMMIT'))
-                    .then(() => grant);
-            })
-            .catch((err) => client.query('ROLLBACK').then(() => {
-                throw err;
-            }))
-            .finally(() => {
-                client.release();
-            }));
+        return withTransaction(this.db.write, async (client) => {
+            const { rows: [grant] } = await client.query(insertQuery);
+            if (grant) {
+                await client.query(updateUserQuery);
+            }
+            return grant as IReferralRewardRow | undefined;
+        });
     }
 
     /** Every friend this user brought in, with how many days each has been active. */
