@@ -2525,6 +2525,7 @@
             },
             "loadingList": "Chargement de tes habitudes…",
             "loadingMonth": "Chargement de ce mois",
+            "loadMonthFailed": "Nous n'avons pas pu charger ce mois.",
             "loadHabitFailed": "Nous n'avons pas pu charger cette habitude.",
             "loadRetry": "Réessayer",
             "notificationPrefs": {
