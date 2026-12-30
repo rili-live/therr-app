@@ -60,6 +60,11 @@ type ILeaderboardPeriod = 'week' | 'allTime';
 // so in the response's `scope`) whenever leagues are not running for the brand.
 type ILeaderboardScope = 'global' | 'connections' | 'league';
 
+interface ILeaderboardBoard {
+    period: ILeaderboardPeriod;
+    scope: ILeaderboardScope;
+}
+
 interface ILeaderboardEntry {
     userId: string;
     userName: string;
@@ -131,7 +136,14 @@ export const Leaderboard = ({
     const initialScope = route?.params?.initialScope === 'connections' ? 'connections' : 'global';
     const [scope, setScope] = useState<ILeaderboardScope>(initialScope);
     const [league, setLeague] = useState<ILeaderboardLeagueStatus | null>(null);
-    const [isRefreshing, setIsRefreshing] = useState(false);
+    // The board `entries` belong to, null until one has loaded. A tab moves `period` and `scope` at
+    // once, so until its response lands they name a board whose rows are not here yet (#3947).
+    const [shownBoard, setShownBoard] = useState<ILeaderboardBoard | null>(null);
+    const shownBoardRef = useRef<ILeaderboardBoard | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
+    // Whether the load was asked for with a pull (or the menu's refresh button). Only that shows the
+    // pull-to-refresh indicator; a tab shows its loader in the list.
+    const [isUserRefresh, setIsUserRefresh] = useState(false);
     const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
     const isMountedRef = useRef(true);
     // Leagues open on the user's own league the first time the server says one is running, once
@@ -141,8 +153,9 @@ export const Leaderboard = ({
     // A board opened on a specific scope (the home-screen widget) keeps it and skips that probe.
     const hasPickedInitialScopeRef = useRef(!!route?.params?.initialScope);
     // Set when a response moves `scope` to the board it already served, so the effect that fetches
-    // on scope changes does not request that same board a second time.
-    const skipNextFetchRef = useRef(false);
+    // on scope changes does not request that same board a second time. Names the board, so a tab
+    // tapped in the same moment is still fetched.
+    const skipNextFetchRef = useRef<ILeaderboardBoard | null>(null);
     // Only the latest request may update the board: a slow response must not overwrite a tab the
     // user has since switched to.
     const latestRequestIdRef = useRef(0);
@@ -186,8 +199,13 @@ export const Leaderboard = ({
         [user.settings?.locale],
     );
 
-    const fetchLeaderboard = useCallback((nextPeriod: ILeaderboardPeriod, nextScope: ILeaderboardScope) => {
-        setIsRefreshing(true);
+    const fetchLeaderboard = useCallback((
+        nextPeriod: ILeaderboardPeriod,
+        nextScope: ILeaderboardScope,
+        isRefresh = false,
+    ) => {
+        setIsLoading(true);
+        setIsUserRefresh(isRefresh);
         const requestId = latestRequestIdRef.current + 1;
         latestRequestIdRef.current = requestId;
         const isInitialProbe = !hasPickedInitialScopeRef.current && nextScope === 'global' && nextPeriod === 'week';
@@ -197,6 +215,22 @@ export const Leaderboard = ({
             // into a league request and land them back on My League.
             hasPickedInitialScopeRef.current = true;
         }
+        // The tab the user tapped has nothing to show, so go back to the board still held. Answers
+        // whether there was one to go back to.
+        const returnToShownBoard = (): boolean => {
+            const board = shownBoardRef.current;
+            if (!board || (board.period === nextPeriod && board.scope === nextScope)) {
+                return false;
+            }
+            skipNextFetchRef.current = board;
+            setPeriod(board.period);
+            setScope(board.scope);
+            return true;
+        };
+        const showLoadFailed = () => showToast.error({
+            text1: translate('alertTitles.backendErrorMessage'),
+            text2: translate('alertMessages.backendErrorMessage'),
+        });
         return UsersService.getLeaderboard({
             period: nextPeriod,
             scope: isInitialProbe ? 'league' : nextScope,
@@ -209,6 +243,9 @@ export const Leaderboard = ({
             // `{ data: {}, isOfflineFallback: true }` — keep the last board visible
             // instead of clobbering it with an empty response (offline-first pattern).
             if (response?.isOfflineFallback || !Array.isArray(response?.data?.entries)) {
+                if (returnToShownBoard()) {
+                    showLoadFailed();
+                }
                 return;
             }
             setEntries(response.data.entries);
@@ -218,6 +255,12 @@ export const Leaderboard = ({
             setLeague(nextLeague);
             // A server that predates leagues omits `league` and answers an unknown scope globally.
             const servedScope: ILeaderboardScope = nextLeague && response.data.scope === 'league' ? 'league' : 'global';
+            const board: ILeaderboardBoard = {
+                period: nextPeriod,
+                scope: nextScope === 'connections' ? 'connections' : servedScope,
+            };
+            shownBoardRef.current = board;
+            setShownBoard(board);
             if (pendingClimbRef.current) {
                 const plan = planLeaderboardClimb(pendingClimbRef.current, {
                     servedScope: nextScope === 'connections' ? 'connections' : servedScope,
@@ -239,7 +282,7 @@ export const Leaderboard = ({
             hasPickedInitialScopeRef.current = true;
             if (isInitialProbe) {
                 if (servedScope === 'league') {
-                    skipNextFetchRef.current = true;
+                    skipNextFetchRef.current = board;
                     setScope('league');
                 }
                 return;
@@ -247,22 +290,20 @@ export const Leaderboard = ({
             // Asked for a league that is not running (it ended, or this brand never had one): the
             // server served the global board, so the tabs should say so too.
             if (nextScope === 'league' && servedScope !== 'league') {
-                skipNextFetchRef.current = true;
+                skipNextFetchRef.current = board;
                 setScope('global');
             }
         }).catch(() => {
             // Non-transient server errors (transient ones resolve via the interceptor
             // fallback above). Keep the previous board and let the user know.
             if (isMountedRef.current && requestId === latestRequestIdRef.current) {
-                showToast.error({
-                    text1: translate('alertTitles.backendErrorMessage'),
-                    text2: translate('alertMessages.backendErrorMessage'),
-                });
+                returnToShownBoard();
+                showLoadFailed();
             }
         }).finally(() => {
             // A superseded request leaves the spinner to the one that replaced it.
             if (isMountedRef.current && requestId === latestRequestIdRef.current) {
-                setIsRefreshing(false);
+                setIsLoading(false);
                 setHasLoadedOnce(true);
             }
         });
@@ -304,8 +345,9 @@ export const Leaderboard = ({
     }, [climbParam?.key]);
 
     useEffect(() => {
-        if (skipNextFetchRef.current) {
-            skipNextFetchRef.current = false;
+        const alreadyHeld = skipNextFetchRef.current;
+        skipNextFetchRef.current = null;
+        if (alreadyHeld?.period === period && alreadyHeld.scope === scope) {
             return;
         }
         fetchLeaderboard(period, scope);
@@ -646,10 +688,20 @@ export const Leaderboard = ({
         );
     };
 
-    const currentUserIndex = entries.findIndex((entry) => entry.isRequestingUser);
+    // Never one board's rows under another board's tab.
+    const isBoardLoading = shownBoard
+        ? shownBoard.period !== period || shownBoard.scope !== scope
+        : isLoading;
+    const boardEntries = isBoardLoading ? [] : entries;
+    // Without a board nothing has answered yet, so "no scores" would be a guess.
+    const boardEmptyTextKey = scope === 'connections'
+        ? 'pages.leaderboard.info.noFriendScores'
+        : 'pages.leaderboard.info.noScores';
+    const emptyTextKey = shownBoard ? boardEmptyTextKey : 'alertMessages.backendErrorMessage';
+    const currentUserIndex = boardEntries.findIndex((entry) => entry.isRequestingUser);
     const isCurrentUserVisible = currentUserIndex >= 0;
     const climbingIndex = climb && climb.slots > 0 ? currentUserIndex : -1;
-    const isRankBarVisible = !isCurrentUserVisible && !!currentUser;
+    const isRankBarVisible = !isBoardLoading && !isCurrentUserVisible && !!currentUser;
 
     // A podium finish gets the full-screen celebration (queued on app foreground), so only the
     // rest land here. Newest first, and only the first one: a stack of cards above the board is
@@ -738,7 +790,7 @@ export const Leaderboard = ({
                     <ClimbingCellContext.Provider value={climbingIndex}>
                         <FlatList
                             ref={listRef}
-                            data={entries}
+                            data={boardEntries}
                             onViewableItemsChanged={handleViewableItemsChanged}
                             viewabilityConfig={ROW_VIEWABILITY_CONFIG}
                             onScrollToIndexFailed={handleScrollToIndexFailed}
@@ -748,18 +800,14 @@ export const Leaderboard = ({
                             extraData={climb}
                             contentContainerStyle={isRankBarVisible ? undefined : themeLeaderboard.styles.listContentContainer}
                             refreshControl={<RefreshControl
-                                refreshing={isRefreshing}
-                                onRefresh={() => fetchLeaderboard(period, scope)}
+                                refreshing={isLoading && isUserRefresh}
+                                onRefresh={() => fetchLeaderboard(period, scope, true)}
                             />}
                             ListEmptyComponent={
                                 <View style={themeLeaderboard.styles.emptyContainer}>
                                     {
-                                        hasLoadedOnce
-                                            ? <Text style={themeLeaderboard.styles.emptyText}>
-                                                {translate(scope === 'connections'
-                                                    ? 'pages.leaderboard.info.noFriendScores'
-                                                    : 'pages.leaderboard.info.noScores')}
-                                            </Text>
+                                        hasLoadedOnce && !isBoardLoading
+                                            ? <Text style={themeLeaderboard.styles.emptyText}>{translate(emptyTextKey)}</Text>
                                             : <ActivityIndicator size="large" color={theme.colors.primary3} />
                                     }
                                 </View>
@@ -795,7 +843,7 @@ export const Leaderboard = ({
             </SafeAreaView>
             <MainButtonMenu
                 navigation={navigation}
-                onActionButtonPress={() => fetchLeaderboard(period, scope)}
+                onActionButtonPress={() => fetchLeaderboard(period, scope, true)}
                 translate={translate}
                 user={user}
                 themeMenu={themeMenu}

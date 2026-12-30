@@ -83,6 +83,21 @@ describe('updateUserValidation', () => {
         expect(result.array().some((e: any) => e.path === 'phoneNumber')).to.be.eq(true);
     });
 
+    it('passes the deactivation flag on as a real boolean, so the text "false" signs nobody out', async () => {
+        const passedOn = async (settingsIsAccountSoftDeleted: any) => {
+            const req = buildReq({ body: { settingsIsAccountSoftDeleted } });
+            const result = await runValidation(updateUserValidation, req);
+            expect(result.isEmpty(), JSON.stringify(result.array())).to.be.eq(true);
+            return req.body.settingsIsAccountSoftDeleted;
+        };
+
+        expect(await passedOn('false')).to.be.eq(false);
+        expect(await passedOn(false)).to.be.eq(false);
+        expect(await passedOn('true')).to.be.eq(true);
+        expect(await passedOn(true)).to.be.eq(true);
+        expect(await passedOn(null)).to.be.eq(null);
+    });
+
     it('accepts null for a name or setting the account never had', async () => {
         // The app sends the stored profile back, and names are optional in onboarding, so a new
         // account's first save carries null names.

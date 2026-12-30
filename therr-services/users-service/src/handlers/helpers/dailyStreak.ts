@@ -5,7 +5,7 @@ import { getBrandContext } from 'therr-js-utilities/http';
 import { InternalConfigHeaders } from 'therr-js-utilities/internal-rest-request';
 import Store from '../../store';
 import { IDBUserDailyStreak } from '../../store/UserDailyStreaksStore';
-import { IDailyStreakDay } from '../../store/DailyStreakDaysStore';
+import { IDailyStreakDay, IMovedFreeze } from '../../store/DailyStreakDaysStore';
 import {
     addDays,
     daysBetween,
@@ -45,6 +45,7 @@ import { createOrUpdateAchievement } from './achievements';
 import { awardLeaderboardPoints } from './leaderboards';
 import { getPendingPlacementsForUser, IPendingPlacement } from './leaderboardPeriods';
 import { awardDailyBonus, getDailyBonusForDay, IDailyBonusView } from './dailyBonus';
+import { loadFreezeLending } from './liveStreakRead';
 
 /**
  * Leaderboard XP for each day the daily streak is upheld by a real check-in (frozen days earn
@@ -153,18 +154,26 @@ export const awardDailyStreakAchievements = (headers: InternalConfigHeaders, eve
     }
 };
 
-const loadFreezeSources = async (userId: string): Promise<IFreezeSource[]> => {
-    const streaks = await Store.streaks.getByUserId(userId);
-    return (streaks || [])
-        .filter((streak: any) => streak.isActive !== false)
+const loadActiveStreaks = async (userId: string): Promise<any[]> => (await Store.streaks.getByUserId(userId) || [])
+    .filter((streak: any) => streak.isActive !== false);
+
+/** The freezes the user's habits hold. `lending` says which of them a habit's own streak needs (#3859). */
+const toFreezeSources = (
+    streaks: any[],
+    lending: Awaited<ReturnType<typeof loadFreezeLending>>,
+    movedFreezes: IMovedFreeze[],
+): IFreezeSource[] => (
+    streaks
         .map((streak: any) => ({
             streakId: streak.id,
             habitGoalId: streak.habitGoalId,
             freezesRemaining: Math.max(0, (Number(streak.gracePeriodDays) || 0) - (Number(streak.graceDaysUsed) || 0)),
             currentStreak: Number(streak.currentStreak) || 0,
             createdAt: streak.createdAt || null,
-        }));
-};
+            canLendFor: lending.get(streak.id),
+            paidDates: new Set(movedFreezes.filter(({ streakId }) => streakId === streak.id).map(({ localDate }) => localDate)),
+        }))
+);
 
 /**
  * The zone to read a weekly-quota habit's start day in, or null when no such habit started near
@@ -197,7 +206,11 @@ const loadZoneForRecentStarts = async (userId: string, habits: IUserHabitCadence
  * Completions reach back to the Monday of `fromDate`'s week because a weekly quota's verdict on
  * a day depends on what was already done earlier that week, including before the walk begins.
  */
-const loadRequiredDates = async (userId: string, fromDate: string, upTo: string): Promise<Set<string>> => {
+const loadRequiredDates = async (
+    userId: string,
+    fromDate: string,
+    upTo: string,
+): Promise<{ requiredDates: Set<string>; habits: IUserHabitCadence[] }> => {
     const weekStart = getWeekStart(fromDate);
     // Deliberately not caught. An empty cadence list reads as "nothing was required", which
     // writes every unfilled day to the append-only ledger as 'rest' — a transient read failure
@@ -210,7 +223,7 @@ const loadRequiredDates = async (userId: string, fromDate: string, upTo: string)
 
     const recentStartZone = await loadZoneForRecentStarts(userId, habits, weekStart);
 
-    return computeRequiredDates({
+    const requiredDates = computeRequiredDates({
         fromDate,
         upTo,
         completions,
@@ -232,6 +245,7 @@ const loadRequiredDates = async (userId: string, fromDate: string, upTo: string)
             };
         }),
     });
+    return { requiredDates, habits };
 };
 
 const loadPriorWeekStatuses = async (userId: string, fromDate: string): Promise<Map<string, DailyStreakDayStatus>> => {
@@ -307,13 +321,26 @@ const evaluateOnce = async (userId: string, upTo: string): Promise<IEvaluateDail
         return { state, events: null, daysEvaluated: 0 };
     }
 
-    const [upheldDates, freezeSources, priorWeekStatuses, startStreak, requiredDates] = await Promise.all([
+    const [upheldDates, streaks, priorWeekStatuses, startStreak, { requiredDates, habits }] = await Promise.all([
         Store.habitCheckins.getCompletedLocalDates(userId, fromDate, upTo),
-        isBackfill ? Promise.resolve([] as IFreezeSource[]) : loadFreezeSources(userId),
+        isBackfill ? Promise.resolve([]) : loadActiveStreaks(userId),
         loadPriorWeekStatuses(userId, fromDate),
         streakAsOf(userId, state.lastEvaluatedDate),
         loadRequiredDates(userId, fromDate, upTo),
     ]);
+
+    // Read only when a freeze could be borrowed at all: a required day went by empty, and there is a
+    // streak to save and a freeze to save it with.
+    const mayBorrow = (startStreak > 0 || upheldDates.size > 0)
+        && [...requiredDates].some((date) => !upheldDates.has(date));
+    const lenders = mayBorrow
+        ? streaks.filter((streak: any) => (Number(streak.gracePeriodDays) || 0) > (Number(streak.graceDaysUsed) || 0))
+        : [];
+    const [lending, movedFreezes] = await Promise.all([
+        loadFreezeLending(lenders, habits, upTo),
+        mayBorrow && streaks.length ? Store.dailyStreakDays.getMovedFreezes(userId, fromDate, upTo) : Promise.resolve([]),
+    ]);
+    const freezeSources = toFreezeSources(streaks, lending, movedFreezes);
 
     const walkState: IDailyStreakWalkState = {
         currentStreak: startStreak,
@@ -350,6 +377,7 @@ const evaluateOnce = async (userId: string, upTo: string): Promise<IEvaluateDail
         basedOn: state,
         days,
         freezesBorrowed: result.freezesBorrowed,
+        freezesReused: result.freezesReused,
         state: {
             currentStreak,
             longestStreak,
@@ -772,7 +800,7 @@ export const getIsAtStakeToday = async (userId: string, view: IDailyStreakView):
     if (view.currentStreak <= 0 || todayStatus === 'upheld') {
         return false;
     }
-    const requiredDates = await loadRequiredDates(userId, view.today, view.today);
+    const { requiredDates } = await loadRequiredDates(userId, view.today, view.today);
     return isDailyStreakAtStakeToday({
         currentStreak: view.currentStreak,
         todayStatus,

@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'util';
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import { IConnection } from './connection';
-import { HAND_PACT_TO_MEMBER_SQL, PASS_PACT_ON_SQL } from './handOverSharedHabitsSql';
+import { CREDIT_INVITES_TO_HOST_SQL, HAND_PACT_TO_MEMBER_SQL, PASS_PACT_ON_SQL } from './handOverSharedHabitsSql';
 import {
     PACTS_TABLE_NAME,
     HABIT_GOALS_TABLE_NAME,
@@ -20,6 +20,9 @@ import {
 } from '../utilities/openPacts';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
+
+/** Postgres `undefined_column`: new pods serve traffic before migrations run. */
+const PG_UNDEFINED_COLUMN = '42703';
 
 const DEFAULT_PACT_TYPE = 'accountability';
 const DEFAULT_PACT_DURATION_DAYS = 30;
@@ -858,13 +861,28 @@ export default class PactsStore {
     }
 
     /**
+     * Keeps the people a host invited counting for them once the pact passes on (#3906). A statement
+     * of its own, because new pods run before the migration that adds the column, and a pact has to
+     * be able to pass on in between.
+     */
+    private creditInvitesToHost(id: string, hostId: string) {
+        return this.db.write.query(CREDIT_INVITES_TO_HOST_SQL, [id, hostId]).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
+        });
+    }
+
+    /**
      * Makes `toUserId` the pact's creator — its host, the one who answers join requests. Conditional
      * on `fromUserId` still being the creator, so an overlapping digest run (or anything else that
      * moved the pact first) gets undefined back and hands nothing off twice. `partnerUserId` is the
      * legacy 1:1 column; it is cleared if it named the new host, who cannot be both.
      * Used only by helpers/openPactHandoff.ts.
      */
-    transferCreator(id: string, fromUserId: string, toUserId: string): Promise<any | undefined> {
+    async transferCreator(id: string, fromUserId: string, toUserId: string): Promise<any | undefined> {
+        await this.creditInvitesToHost(id, fromUserId);
+
         const queryString = knexBuilder
             .where({ id, creatorUserId: fromUserId })
             .update({
@@ -896,7 +914,9 @@ export default class PactsStore {
      * A host who took the pact over (`handedOverAt`) leaves it to the next member. Returns the pact
      * under its new host, or undefined when nothing was written (see PASS_PACT_ON_SQL).
      */
-    passToNextMember(id: string, leavingHostId: string): Promise<any | undefined> {
+    async passToNextMember(id: string, leavingHostId: string): Promise<any | undefined> {
+        await this.creditInvitesToHost(id, leavingHostId);
+
         return this.db.write.query(PASS_PACT_ON_SQL, [id, leavingHostId]).then((response) => withoutHostWarning(response.rows[0]));
     }
 

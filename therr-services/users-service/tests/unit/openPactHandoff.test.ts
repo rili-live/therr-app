@@ -48,6 +48,7 @@ describe('open pacts — the handoff pass', () => {
     let transferCreator: sinon.SinonStub;
     let updateMember: sinon.SinonStub;
     let createMember: sinon.SinonStub;
+    let markUninvited: sinon.SinonStub;
     let activatePact: sinon.SinonStub;
     let expireStale: sinon.SinonStub;
     let expireHeld: sinon.SinonStub;
@@ -87,6 +88,7 @@ describe('open pacts — the handoff pass', () => {
             .callsFake(async (_id: string, _from: string, to: string) => (transferred ? { ...pact, creatorUserId: to } : undefined));
         updateMember = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
         createMember = sinon.stub(Store.pactMembers, 'create').resolves({} as any);
+        markUninvited = sinon.stub(Store.pactMembers, 'markUninvited').resolves(undefined);
         activatePact = sinon.stub(Store.pacts, 'activate').callsFake(async () => ({ ...pact, status: 'active' }));
         sinon.stub(Store.pactMembers, 'activate').resolves({} as any);
         sinon.stub(Store.streaks, 'getOrCreate').resolves({} as any);
@@ -123,6 +125,13 @@ describe('open pacts — the handoff pass', () => {
         expect(requestBefore.toISOString()).to.equal('2026-11-21T14:00:00.000Z');
         expect(inactiveBefore.toISOString()).to.equal('2026-11-16T14:00:00.000Z');
         expect(statuses).to.deep.equal(['pending', 'active']);
+    });
+
+    it('credits nobody with inviting the requesters it lets in (#3906)', async () => {
+        stub();
+        await runOpenPactHandoffPass(queuePush, context, NOW);
+
+        expect(markUninvited.args).to.deep.equal([[PACT_ID, SECOND]]);
     });
 
     it('makes the longest-waiting requester the host and lets the others in under them', async () => {

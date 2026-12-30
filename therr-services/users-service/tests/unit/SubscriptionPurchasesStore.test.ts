@@ -32,6 +32,8 @@ const makeFakeClient = (existingRow: any) => {
 
             return Promise.resolve({ rows: [{ id: 'sub-1', userId: 'user-1' }] });
         },
+        on: sinon.stub(),
+        removeListener: sinon.stub(),
         release: () => {
             client.released = true;
         },

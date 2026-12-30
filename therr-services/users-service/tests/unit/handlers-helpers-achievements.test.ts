@@ -29,7 +29,6 @@ describe('createOrUpdateAchievement — brand gating', () => {
         // `explorer` is content-coupled to Therr and stays outside the HABITS
         // allow-list even after the habit ladder was enabled — a HABITS user's
         // Therr-shaped activity still short-circuits before any DB read/write.
-        const getStub = sinon.stub(Store.userAchievements, 'get');
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive');
 
         const result = await createOrUpdateAchievement({
@@ -44,13 +43,11 @@ describe('createOrUpdateAchievement — brand gating', () => {
             progressCount: 1,
         });
 
-        expect(getStub.called, 'Store.userAchievements.get must not be called for HABITS').to.equal(false);
         expect(updateAndCreateStub.called, 'updateAndCreateConsecutive must not be called for HABITS').to.equal(false);
         expect(result).to.deep.equal({ created: [], updated: [], action: 'incomplete' });
     });
 
     it('no-ops on a niche brand (TEEM) for every Therr-themed class', async () => {
-        const getStub = sinon.stub(Store.userAchievements, 'get');
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive');
 
         const therrClasses = ['socialite', 'explorer', 'influencer', 'thinker', 'communityLeader'];
@@ -70,7 +67,6 @@ describe('createOrUpdateAchievement — brand gating', () => {
             expect(result.updated).to.have.lengthOf(0);
         });
 
-        expect(getStub.called).to.equal(false);
         expect(updateAndCreateStub.called).to.equal(false);
     });
 
@@ -79,7 +75,6 @@ describe('createOrUpdateAchievement — brand gating', () => {
         // habit-themed ladder + socialite + weeklyChampion were allow-listed for
         // HABITS. Streak/consistency awards from habit check-ins now persist rows
         // stamped with the habits brand.
-        const getStub = sinon.stub(Store.userAchievements, 'get').resolves([]);
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
@@ -98,14 +93,11 @@ describe('createOrUpdateAchievement — brand gating', () => {
             progressCount: 1,
         });
 
-        expect(getStub.calledOnce, 'consistency is HABITS-enabled — must proceed').to.equal(true);
-        expect(getStub.firstCall.args[0]).to.equal(BrandVariations.HABITS);
         expect(updateAndCreateStub.calledOnce).to.equal(true);
         expect(updateAndCreateStub.firstCall.args[0]).to.equal(BrandVariations.HABITS);
     });
 
     it('proceeds on HABITS for `socialite` (pact-invite virality credited again)', async () => {
-        const getStub = sinon.stub(Store.userAchievements, 'get').resolves([]);
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
@@ -124,17 +116,16 @@ describe('createOrUpdateAchievement — brand gating', () => {
             progressCount: 1,
         });
 
-        expect(getStub.calledOnce, 'socialite is HABITS-enabled — must proceed').to.equal(true);
         expect(updateAndCreateStub.calledOnce).to.equal(true);
         expect(updateAndCreateStub.firstCall.args[0]).to.equal(BrandVariations.HABITS);
     });
 
     it('proceeds normally on the THERR brand', async () => {
-        const getStub = sinon.stub(Store.userAchievements, 'get').resolves([]);
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
             action: 'incomplete',
+            priorInProgressCount: 0,
         });
 
         await createOrUpdateAchievement({
@@ -149,15 +140,13 @@ describe('createOrUpdateAchievement — brand gating', () => {
             progressCount: 1,
         });
 
-        expect(getStub.calledOnce, 'Store.userAchievements.get should run for THERR').to.equal(true);
         expect(updateAndCreateStub.calledOnce, 'updateAndCreateConsecutive should run for THERR').to.equal(true);
         // First arg is the brand — must thread through unchanged.
-        expect(getStub.firstCall.args[0]).to.equal(BrandVariations.THERR);
         expect(updateAndCreateStub.firstCall.args[0]).to.equal(BrandVariations.THERR);
     });
 
     it('rejects an unknown achievement class regardless of brand', async () => {
-        const getStub = sinon.stub(Store.userAchievements, 'get');
+        const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive');
 
         try {
             await createOrUpdateAchievement({
@@ -175,18 +164,18 @@ describe('createOrUpdateAchievement — brand gating', () => {
         } catch (err: any) {
             expect(err.message).to.equal('invalid-achievement-class');
         }
-        expect(getStub.called).to.equal(false);
+        expect(updateAndCreateStub.called).to.equal(false);
     });
 
     it('defaults to a non-explicit brand context as THERR (legacy token path)', async () => {
         // Legacy clients without x-brand-variation are treated as THERR by
         // getBrandContext — see therr-js-utilities/http/get-brand-context. The
         // achievement helper must respect that and proceed as THERR, not skip.
-        const getStub = sinon.stub(Store.userAchievements, 'get').resolves([]);
         const updateAndCreateStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
             action: 'incomplete',
+            priorInProgressCount: 0,
         });
 
         await createOrUpdateAchievement({
@@ -200,8 +189,6 @@ describe('createOrUpdateAchievement — brand gating', () => {
             progressCount: 1,
         });
 
-        expect(getStub.calledOnce).to.equal(true);
-        expect(getStub.firstCall.args[0]).to.equal(BrandVariations.THERR);
         expect(updateAndCreateStub.calledOnce).to.equal(true);
     });
 });

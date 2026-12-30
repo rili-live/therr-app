@@ -161,6 +161,9 @@ export const updateUserValidation = [
     body('settingsEmailMarketing').optional({ nullable: true }).isBoolean(),
     body('settingsEmailBusMarketing').optional({ nullable: true }).isBoolean(),
     body('settingsIsProfilePublic').optional({ nullable: true }).isBoolean(),
+    // Turned into a real boolean: users-service ends every session on a truthy value (#3880), and the
+    // text "false" is one.
+    body('settingsIsAccountSoftDeleted').optional({ nullable: true }).isBoolean().toBoolean(),
     body('settingsPushMarketing').optional({ nullable: true }).isBoolean(),
     body('settingsPushBackground').optional({ nullable: true }).isBoolean(),
     // Validated against the *selectable* list, not the full ContentAlgorithms enum, so a

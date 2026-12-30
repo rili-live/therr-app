@@ -2,6 +2,9 @@
  * Integration Tests — handing a pact to another member (#3871), and which quiet hosts are warned
  * before one passes on (#3872)
  *
+ * And who keeps the credit for inviting its members, however it passes on (#3906), and who the
+ * reminders about an unanswered invite go to and name (#3918).
+ *
  * One host per pact, and one warning per quiet spell, are decided by single SQL statements, which a
  * stubbed store cannot show.
  *
@@ -12,7 +15,7 @@
  */
 import { expect } from 'chai';
 import { randomUUID } from 'crypto';
-import { AccessLevels } from 'therr-js-utilities/constants';
+import { AccessLevels, BrandVariations } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { JOINABLE_PACT_STATUSES } from '../../src/utilities/openPacts';
 import { autoContinuePact } from '../../src/handlers/helpers/pactAutoContinue';
@@ -175,6 +178,129 @@ describe('Integration Tests - who hosts a pact (#3871, #3872)', () => {
             expect(await countInvited(memberId), 'after it comes back').to.equal(1);
         });
 
+        // Without the former host choosing who gets it: the digest, a host leaving, a deleted account.
+        [
+            { name: 'the digest passes it on', passOn: () => Store.pacts.transferCreator(pactId, hostId, memberId) },
+            {
+                name: 'a host leaves one that had passed to them',
+                passOn: async () => {
+                    await Store.pacts.update(pactId, { handedOverAt: daysAgo(3) } as any);
+                    return Store.pacts.passToNextMember(pactId, hostId);
+                },
+            },
+        ].forEach(({ name, passOn }) => {
+            it(`stays theirs when ${name} (#3906)`, async function run() {
+                if (skipTests) this.skip();
+                await addMember(thirdId, 'partner', 'pending');
+                const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+                expect(await countInvited(hostId)).to.equal(3);
+
+                expect((await passOn())?.creatorUserId).to.equal(memberId);
+                // As the digest does for the host it replaced; leaving does it by itself.
+                await Store.pactMembers.updateByPactAndUser(pactId, hostId, { role: 'partner', status: 'left' });
+                await Store.pactMembers.updateByPactAndUser(pactId, memberId, { role: 'creator' });
+                expect(await countInvited(hostId)).to.equal(3);
+                expect(await countInvited(memberId)).to.equal(0);
+
+                const linkFriendId = await createUser();
+                expect(await claimLinkSeat(seat.token, linkFriendId)).to.include({ outcome: 'invited' });
+                expect(await countInvited(hostId), 'the link was theirs').to.equal(3);
+                expect(await countInvited(memberId), 'the link was not theirs').to.equal(0);
+
+                const requesterId = await createUser();
+                await addMember(requesterId, 'partner', 'pending');
+                await Store.pactMembers.markUninvited(pactId, requesterId);
+                expect(await countInvited(memberId), 'nobody invited a requester the digest let in').to.equal(0);
+                expect(await countInvited(requesterId)).to.equal(0);
+
+                await Store.pactMembers.invitePartnersBulk(pactId, [await createUser()]);
+                expect(await countInvited(memberId), 'their own invite').to.equal(1);
+                expect(await countInvited(hostId)).to.equal(3);
+            });
+
+            it(`still lets it pass while the column does not exist: ${name}`, async function run() {
+                if (skipTests) this.skip();
+                await query('ALTER TABLE habits.pact_members RENAME COLUMN "invitedByUserId" TO "invitedByHidden"');
+                try {
+                    expect((await passOn())?.creatorUserId).to.equal(memberId);
+                    await Store.pactMembers.markUninvited(pactId, memberId);
+                } finally {
+                    await query('ALTER TABLE habits.pact_members RENAME COLUMN "invitedByHidden" TO "invitedByUserId"');
+                }
+            });
+        });
+
+        [
+            { name: 'leaves', passOn: () => Store.pacts.passToNextMember(pactId, memberId) },
+            { name: 'hands it over', passOn: () => Store.pacts.handToMember(pactId, memberId, hostId) },
+        ].forEach(({ name, passOn }) => it(`goes to nobody for people from before a handover without notes, when the host ${name}`, async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner');
+            // As handovers before the migration left it: hosted by the member, with no note on who invited whom.
+            await query('UPDATE habits.pacts SET "creatorUserId" = $2, "handedOverAt" = NOW() WHERE id = $1', [pactId, memberId]);
+            await Store.pactMembers.invitePartnersBulk(pactId, [await createUser()]);
+
+            await passOn();
+
+            expect(await countInvited(memberId), 'only their own invite').to.equal(1);
+            expect(await countInvited((await findPact()).creatorUserId)).to.equal(0);
+        }));
+
+        it('goes to whoever shared the link for somebody nobody had invited before', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pactMembers.markUninvited(pactId, thirdId);
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+
+            expect(await claimLinkSeat(seat.token, thirdId)).to.include({ outcome: 'invited' });
+
+            expect(await countInvited(hostId)).to.equal(2);
+        });
+
+        it('stays with whoever invited someone first when they come back through a later link', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, memberId, hostId);
+
+            expect(await claimLinkSeat(seat.token, thirdId)).to.include({ outcome: 'invited' });
+
+            expect(await countInvited(hostId)).to.equal(2);
+            expect(await countInvited(memberId)).to.equal(0);
+        });
+
+        it('does not move to the next host when an account is deleted (#3906)', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner');
+            await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            await Store.pactMembers.invitePartnersBulk(pactId, [await createUser()]);
+
+            await Store.users.deleteAccount(memberId);
+
+            // Both joined on the same day, so either may be next. The first host keeps the third
+            // member and the link; whoever hosts now gets nothing for the person the deleted one invited.
+            const nextHostId = (await findPact()).creatorUserId;
+            expect([hostId, thirdId]).to.include(nextHostId);
+            expect(await countInvited(hostId)).to.equal(2);
+            expect(await countInvited(thirdId)).to.equal(0);
+        });
+
+        it('does not stop an account from being deleted while the column does not exist', async function run() {
+            if (skipTests) this.skip();
+            await query('ALTER TABLE habits.pact_link_seats RENAME COLUMN "invitedByUserId" TO "invitedByHidden"');
+            try {
+                await Store.users.deleteAccount(hostId);
+            } finally {
+                await query('ALTER TABLE habits.pact_link_seats RENAME COLUMN "invitedByHidden" TO "invitedByUserId"');
+            }
+            const pact = await findPact();
+            expect(pact.creatorUserId).to.equal(memberId);
+            expect(pact.handedOverAt).to.not.equal(null);
+        });
+
         it('is counted from the current host while the column does not exist', async function run() {
             if (skipTests) this.skip();
             await query('ALTER TABLE habits.pact_members RENAME COLUMN "invitedByUserId" TO "invitedByHidden"');
@@ -186,6 +312,127 @@ describe('Integration Tests - who hosts a pact (#3871, #3872)', () => {
                 await query('ALTER TABLE habits.pact_members RENAME COLUMN "invitedByHidden" TO "invitedByUserId"');
                 await query('ALTER TABLE habits.pact_link_seats RENAME COLUMN "invitedByHidden" TO "invitedByUserId"');
             }
+        });
+    });
+
+    describe('who sent an invite nobody has answered (#3918)', () => {
+        const now = () => new Date(Date.now() + 1000);
+        const from = () => daysAgo(30);
+        const mine = (rows: any[]) => rows.filter((row) => row.pactId === pactId && row.inviteeUserId === thirdId);
+
+        /** Whom the digests prompt about the third person's invite, and whom its two reminders name. */
+        const findSenders = async () => {
+            const [prompted, pushed, emailed] = await Promise.all([
+                Store.onboardingMessages.getUnclaimedSeatsForInviter(now(), from(), 'inviter-d1', 1000),
+                Store.pactMembers.getUnansweredInvitesForReminder(BrandVariations.HABITS, now(), from(), 1000),
+                Store.onboardingMessages.getExpiringEmailSeats(new Date(), now(), from(), 'd3', 1000),
+            ]);
+            expect(mine(pushed), 'the push reminder still goes out').to.have.length(1);
+            expect(mine(emailed), 'the e-mail reminder still goes out').to.have.length(1);
+            return {
+                prompted: mine(prompted).map((row) => row.creatorUserId),
+                pushNames: mine(pushed)[0].inviterUserId,
+                emailNames: mine(emailed)[0].inviterUserId,
+            };
+        };
+        const sentByHost = (userId: string) => ({ prompted: [userId], pushNames: userId, emailNames: userId });
+        const sentByOther = (userId: string | null) => ({ prompted: [], pushNames: userId, emailNames: userId });
+
+        /** An invite the e-mail reminder reads too: that one is only for claim links. */
+        const addClaimLink = () => query(
+            `UPDATE habits.pact_members SET "invitedVia" = COALESCE("invitedVia", 'email'), "claimToken" = $3, "claimTokenExpiresAt" = $4
+             WHERE "pactId" = $1 AND "userId" = $2`,
+            [pactId, thirdId, randomUUID(), new Date(Date.now() + 5 * DAY_MS)],
+        );
+        const invite = async () => {
+            expect(await Store.pactMembers.invitePartnersBulk(pactId, [thirdId])).to.have.length(1);
+            await addClaimLink();
+        };
+
+        beforeEach(async () => {
+            if (skipTests) return;
+            await query('UPDATE main.users SET "brandVariations" = $2::jsonb WHERE id = $1', [thirdId, JSON.stringify([{ brand: BrandVariations.HABITS }])]);
+        });
+
+        it('is the host of a pact that never changed hands', async function run() {
+            if (skipTests) this.skip();
+            await invite();
+            expect(await findSenders()).to.deep.equal(sentByHost(hostId));
+        });
+
+        [
+            { name: 'hands it over', passOn: () => Store.pacts.handToMember(pactId, hostId, memberId) },
+            { name: 'loses it to the digest', passOn: () => Store.pacts.transferCreator(pactId, hostId, memberId) },
+        ].forEach(({ name, passOn }) => it(`stays the former host when that host ${name}`, async function run() {
+            if (skipTests) this.skip();
+            await invite();
+            await passOn();
+            expect(await findSenders()).to.deep.equal(sentByOther(hostId));
+        }));
+
+        it('is the host again when the pact comes back to them', async function run() {
+            if (skipTests) this.skip();
+            await invite();
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            await Store.pacts.handToMember(pactId, memberId, hostId);
+            expect(await findSenders()).to.deep.equal(sentByHost(hostId));
+        });
+
+        it('is nobody when the former host deleted their account', async function run() {
+            if (skipTests) this.skip();
+            await invite();
+            await Store.users.deleteAccount(hostId);
+            expect((await findPact()).creatorUserId).to.equal(memberId);
+            expect(await findSenders()).to.deep.equal(sentByOther(null));
+        });
+
+        it('is nobody when their own id is on the invite, or a handover left no note', async function run() {
+            if (skipTests) this.skip();
+            await invite();
+            await query('UPDATE habits.pacts SET "creatorUserId" = $2, "handedOverAt" = NOW() WHERE id = $1', [pactId, memberId]);
+            expect(await findSenders()).to.deep.equal(sentByOther(null));
+
+            await Store.pactMembers.markUninvited(pactId, thirdId);
+            expect(await findSenders()).to.deep.equal(sentByOther(null));
+        });
+
+        it('is the new host for someone they invite, also when the former host had invited them before', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            await invite();
+            expect(await findSenders()).to.deep.equal(sentByHost(memberId));
+        });
+
+        it('is nobody, not whoever invited them first, once a pact passes on after they were invited back', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            await invite();
+            await Store.pacts.handToMember(pactId, memberId, hostId);
+            expect(await findSenders()).to.deep.equal(sentByOther(null));
+        });
+
+        it('is not the former host for a link the new host shared with someone who was invited before', async function run() {
+            if (skipTests) this.skip();
+            await addMember(thirdId, 'partner', 'left');
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            expect(await claimLinkSeat(seat.token, thirdId)).to.include({ outcome: 'invited' });
+
+            const [pushed] = mine(await Store.pactMembers.getUnansweredInvitesForReminder(BrandVariations.HABITS, now(), from(), 1000));
+            expect(pushed.inviterUserId).to.equal(null);
+        });
+
+        it('is the former host for a link they shared that is opened after the handover', async function run() {
+            if (skipTests) this.skip();
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS));
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            expect(await claimLinkSeat(seat.token, thirdId)).to.include({ outcome: 'invited' });
+
+            const [pushed] = mine(await Store.pactMembers.getUnansweredInvitesForReminder(BrandVariations.HABITS, now(), from(), 1000));
+            expect(pushed.inviterUserId).to.equal(hostId);
+            expect(mine(await Store.onboardingMessages.getUnclaimedSeatsForInviter(now(), from(), 'inviter-d1', 1000))).to.deep.equal([]);
         });
     });
 

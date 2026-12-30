@@ -1,11 +1,11 @@
-import { PoolClient } from 'pg';
 import { BrandVariations, HabitGoalTypes, PushNotifications } from 'therr-js-utilities/constants';
+import { withPooledClient } from 'therr-js-utilities/db';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
 import enqueueNotification, { EnqueueOutcome } from '../../utilities/enqueueNotification';
 import { shouldNudgeToday } from '../../utilities/streakHelpers';
-import { getWeekStart } from '../../utilities/dailyStreak';
+import { addDays, getWeekStart } from '../../utilities/dailyStreak';
 import { getCadence, getWarnableFrom } from '../../utilities/habitCadence';
 import {
     checkinNudgeDedupeKey,
@@ -36,6 +36,7 @@ import {
     withLearnedReminderTimes,
 } from './learnedReminderTimes';
 import { isSoloGraceCheckinRefused } from './soloHabitAccess';
+import { evaluateDailyStreak } from './dailyStreak';
 import { createPlusLookup, loadNudgeStreak } from './liveStreakRead';
 import {
     decideNudgeRetention,
@@ -458,6 +459,27 @@ export const runHourlyMorningPass = async ({
 
         const nudges = createCheckinNudgeAccumulator();
         const isPlus = createPlusLookup();
+        /**
+         * Settles the person's daily streak up to yesterday, once, before their reminder counts freezes. The
+         * daily run does this first; here it may be hours away, and could still borrow the freeze the reminder
+         * promises (#3859). Resolves to whether it spent one. A failure leaves the days to the daily run.
+         */
+        const settledUsers = new Map<string, Promise<boolean>>();
+        const settleBeforeNudge = (userId: string): Promise<boolean> => {
+            const settled = settledUsers.get(userId) || evaluateDailyStreak(userId, addDays(localToday, -1))
+                .then(({ events }) => !!events?.freezeSaved)
+                .catch((err: any) => {
+                    logSpan({
+                        level: 'warn',
+                        messageOrigin: 'API_SERVER',
+                        messages: ['Hourly morning pass: could not settle the daily streak first'],
+                        traceArgs: { 'error.message': err?.message, 'user.id': userId },
+                    });
+                    return false;
+                });
+            settledUsers.set(userId, settled);
+            return settled;
+        };
         const leftUsers = new Set<string>();
         // eslint-disable-next-line no-restricted-syntax
         for (const habit of windowHabits) {
@@ -508,6 +530,12 @@ export const runHourlyMorningPass = async ({
                     habit.currentStreakStartDate,
                     habit.lastResumedOn,
                 );
+                // eslint-disable-next-line no-await-in-loop
+                const hasSpentFreeze = await settleBeforeNudge(habit.userId);
+                const freezes = hasSpentFreeze
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await Store.streaks.getByUserAndHabit(habit.userId, habit.habitGoalId) || habit
+                    : habit;
                 // The same candidate the daily run's reminder pass records — see habitsDigest.ts.
                 nudges.add(habit.userId, {
                     habitGoalId: habit.habitGoalId,
@@ -526,8 +554,8 @@ export const runHourlyMorningPass = async ({
                             isActive: !!habit.streakIsActive,
                             lastCompletedDate: habit.lastCompletedDate,
                             currentStreakStartDate: habit.currentStreakStartDate,
-                            gracePeriodDays: Number(habit.gracePeriodDays),
-                            graceDaysUsed: Number(habit.graceDaysUsed),
+                            gracePeriodDays: Number(freezes.gracePeriodDays),
+                            graceDaysUsed: Number(freezes.graceDaysUsed),
                             shieldRefilledAt: habit.shieldRefilledAt,
                         },
                         cadence,
@@ -750,32 +778,32 @@ export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHou
         return counters;
     }
 
-    // `connect()` is inside the try: the tick runs from a timer with nothing awaiting it, so a
-    // rejection here (pool exhausted, DB restarting) would be unhandled, and the process-level
+    // The connection is taken inside the try: the tick runs from a timer with nothing awaiting it, so
+    // a rejection here (pool exhausted, DB restarting) would be unhandled, and the process-level
     // handler exits on those — every pod at once, since they all tick at the same minute.
-    let client: PoolClient | undefined;
-    let locked = false;
-    // Set when the lock may still be held on this session: the client is then destroyed rather
-    // than returned to the pool, because a session advisory lock lives as long as the connection.
-    let releaseError: Error | undefined;
     try {
-        client = await Store.db.write.connect();
-        const result = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [HOURLY_MORNING_PASS_LOCK_KEY]);
-        locked = !!result.rows[0]?.locked;
-        if (!locked) {
-            return counters;
-        }
-        await runHourlyMorningPass({ now, counters });
-        logSpan({
-            level: 'info',
-            messageOrigin: 'API_SERVER',
-            messages: ['Hourly morning pass complete'],
-            traceArgs: {
-                ...Object.fromEntries(Object.entries(counters).map(([key, value]) => [`hourlyMorningPass.${key}`, value])),
-                source: 'users-service',
-            },
+        await withPooledClient(Store.db.write, async (client, discard) => {
+            const { rows } = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [HOURLY_MORNING_PASS_LOCK_KEY]);
+            if (!rows[0]?.locked) {
+                return;
+            }
+            try {
+                await runHourlyMorningPass({ now, counters });
+            } finally {
+                // If this fails the lock may still be held, and a session advisory lock lives as long as
+                // its connection. So the client is destroyed rather than returned to the pool.
+                await client.query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch(discard);
+            }
+            logSpan({
+                level: 'info',
+                messageOrigin: 'API_SERVER',
+                messages: ['Hourly morning pass complete'],
+                traceArgs: {
+                    ...Object.fromEntries(Object.entries(counters).map(([key, value]) => [`hourlyMorningPass.${key}`, value])),
+                    source: 'users-service',
+                },
+            });
         });
-        return counters;
     } catch (err: any) {
         counters.errors += 1;
         logSpan({
@@ -783,17 +811,8 @@ export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHou
             messageOrigin: 'API_SERVER',
             messages: [err?.message, 'Hourly morning pass failed'],
         });
-        return counters;
-    } finally {
-        if (locked) {
-            await (client as PoolClient).query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch((err: any) => {
-                releaseError = err instanceof Error ? err : new Error(String(err?.message || err));
-            });
-        }
-        if (client) {
-            client.release(releaseError);
-        }
     }
+    return counters;
 };
 
 /**

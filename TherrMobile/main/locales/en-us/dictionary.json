@@ -2524,6 +2524,7 @@
                 "all": "All"
             },
             "loadingList": "Loading your habits…",
+            "loadingMonth": "Loading this month",
             "loadHabitFailed": "We couldn't load this habit.",
             "loadRetry": "Try again",
             "notificationPrefs": {

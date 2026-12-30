@@ -25,7 +25,8 @@ describe('pact invite reminder — the digest pass', () => {
         pactId: 'pact-1',
         inviteeUserId: 'invitee-1',
         habitGoalName: 'Morning run',
-        creatorUserId: 'creator-1',
+        inviterUserId: 'creator-1',
+        inviteeLocale: 'es',
         ...overrides,
     });
 
@@ -86,6 +87,15 @@ describe('pact invite reminder — the digest pass', () => {
         await runPactInviteReminderPass(queuePush, BrandVariations.HABITS, NOW);
 
         expect(queuePush.firstCall.args[3].fromUser.userName).to.equal('Your partner');
+    });
+
+    it('names nobody, in the language of the invitee, when it is not known who sent the invite (#3918)', async () => {
+        stub({ invites: [invite({ inviterUserId: null })] });
+        await runPactInviteReminderPass(queuePush, BrandVariations.HABITS, NOW);
+
+        const extras = queuePush.firstCall.args[3];
+        expect(extras.fromUser).to.deep.equal({ id: undefined, userName: 'Alguien' });
+        expect(extras.fromUserId).to.equal(undefined);
     });
 
     it('dedupes once per invite, with nothing time-varying in the key', () => {
