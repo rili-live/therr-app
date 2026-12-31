@@ -98,6 +98,27 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Notification click reviews (added 2026-12-31, docs/niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md)
+
+The plan switches nothing on until the review before it is recorded in its § 7. Until the queue keeps sent
+rows for longer than 30 days, a review that is more than a day or two late loses data for good.
+
+- [ ] (2026-12-31) On an Android phone with Friends with Habits, tap the New Year push. Then check that its `main."notificationQueue"` row (dedupe key `seasonal:new-year:…`) has an `openedAt`. Nobody has confirmed that this kind of push records taps. If it doesn't, the reviews undercount it.
+- [ ] (2026-12-31) Answer the five decisions in § 8 of the plan, or accept the defaults.
+- [ ] (due 2027-01-25) **Baseline review, real users only.** Run `npm run db:query -- --file docs/niche-sub-apps/habits/queries/notification_review.sql`, fill in the first row of § 7, and add the two switched-off counts from § 6.
+- [ ] (due 2027-02-22) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-03-22) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-04-19) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-05-17) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-06-14) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-07-12) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-08-09) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-09-06) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-10-04) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-11-01) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-11-29) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-12-27) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+
 ## The phone step of a new profile (added 2026-12-31, #3957, #3958)
 
 - [ ] (2026-12-31) After the client-web deploy: on therr.com, sign up with a throwaway account and enter a real US or Canadian number on the profile form. The page asks for the code from the text message (it used to move on to Explore before that). With a second account, leave the number empty: the profile is saved and Explore opens without an error.

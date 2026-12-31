@@ -67,6 +67,7 @@ went unread.
 - [TEST_ACCOUNTS.md](./TEST_ACCOUNTS.md) — store-review / QA accounts: how one is flagged, what stays hidden from real users, the cleanup worker, and the known gaps (#3073)
 - [NOTIFICATION_QUEUE_DESIGN.md](./NOTIFICATION_QUEUE_DESIGN.md) — the deduplicated, schedulable notification queue; what must land before send frequency goes up
 - [HABIT_LIFECYCLE_MESSAGING.md](./HABIT_LIFECYCLE_MESSAGING.md) — habit phases and adaptive taper; why "21 days" is a myth, what Lally (2010) actually measured, and the split between push (users-service) and email (messaging automator)
+- [niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md](./niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md) — **proposed**: the 2027 plan to replace repetitive Friends with Habits reminders with rotating copy, streak checkpoints, an identity journey and a seasonal calendar, gated on a click review every 28 days
 - [CLOUDFLARE_CDN.md](./CLOUDFLARE_CDN.md) — CDN configuration
 - [AUTOMATION_ROADMAP.md](./AUTOMATION_ROADMAP.md) — cross-repo automation priorities, ranked
 
