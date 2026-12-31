@@ -37,6 +37,8 @@ import {
     phoneAuthStartValidation,
     phoneAuthVerifyValidation,
     phoneAuthSelectValidation,
+    phoneVerifyValidation,
+    phoneValidateCodeValidation,
 } from './validation/phone';
 import resolvePhoneLoginError from './resolvePhoneLoginError';
 import refuseUntextableRegion, { sendRegionRefused } from './refuseUntextableRegion';
@@ -377,8 +379,11 @@ const phoneRouter = express.Router();
  * NOTE: This is the *authenticated* variant, used when an already signed-in user adds or
  * changes the phone number on their profile. The passwordless sign-in/sign-up routes further
  * down are unauthenticated and key their codes on the phone number rather than the user id.
+ *
+ * Validation runs before the limiter, here and on `/validate-code`: a request with nothing in it
+ * sends no text and guesses no code, so it shouldn't cost one of the few attempts.
  */
-phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate, async (req, res) => {
+phoneRouter.post('/verify', phoneVerifyValidation, validate, refuseUntextableRegion, verifyPhoneLimiter, async (req, res) => {
     const userId = req['x-userid'];
     const userLocale = (req.headers['x-localecode'] || 'en-us') as string;
 
@@ -390,7 +395,7 @@ phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate
             const config: any = {
                 headers: buildInternalHeaders(req),
                 method: 'get',
-                url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/by-phone/${normalizedPhoneNumber}`,
+                url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/by-phone/${encodeURIComponent(normalizedPhoneNumber)}`,
             };
 
             restRequest(config)
@@ -456,7 +461,7 @@ phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate
     }
 });
 
-phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req, res) => {
+phoneRouter.post('/validate-code', phoneValidateCodeValidation, validate, verifyPhoneLongLimiter, async (req, res) => {
     const userId = req['x-userid'];
 
     try {
