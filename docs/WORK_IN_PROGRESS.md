@@ -98,6 +98,10 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Badges on a friend's profile (added 2026-12-31, #3965)
+
+- [ ] (2026-12-31) After users-service **and** api-gateway deploy (both halves are needed), with two connected throwaway accounts in Friends with Habits: make one profile private and give it at least one badge. The other account sees that badge on the profile's Achievements tab. Disconnect them: the badge is gone. Then, on a public profile with a badge for a habit to break ("First Day Free" after one check-in), a stranger sees the other badges but not that one. No app release is needed.
+
 ## The phone step of a new profile (added 2026-12-31, #3957, #3958)
 
 - [ ] (2026-12-31) After the client-web deploy: on therr.com, sign up with a throwaway account and enter a real US or Canadian number on the profile form. The page asks for the code from the text message (it used to move on to Explore before that). With a second account, leave the number empty: the profile is saved and Explore opens without an error.

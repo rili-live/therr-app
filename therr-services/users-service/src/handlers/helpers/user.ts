@@ -1153,7 +1153,10 @@ const getUserOrgsIdsFromHeaders = (userOrgs: { [key: string]: string[] }, access
 };
 
 export {
+    getUserFriendship,
     getUserHelper,
+    isCompletedConnection,
+    isUserInfoPublic,
     isRefusedUserName,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,
