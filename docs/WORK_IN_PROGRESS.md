@@ -103,6 +103,11 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-31) After the client-web deploy: on therr.com, sign up with a throwaway account and enter a real US or Canadian number on the profile form. The page asks for the code from the text message (it used to move on to Explore before that). With a second account, leave the number empty: the profile is saved and Explore opens without an error.
 - [ ] (2026-12-31) **On an Android device or emulator, and an iPhone or simulator if one is at hand, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic with the real phone library, but nobody has tapped through it. (a) Both apps, phone sign-up: enter a valid number, tap Send code, then Change number: the number is still in the field, readable in the light and dark themes. (b) Same place: pick another country with the flag. The field keeps only the new dialing code and Send code turns gray. (c) Therr only (Friends with Habits has no phone step in its profile flow): on the phone step of a new profile, enter a valid non-US number, go back one step and return: the number and its flag are still there, and Verify uses that number.
 
+## Refused Google and Apple sign-ins (added 2026-12-31, #3883)
+
+- [ ] (2026-12-31) After the client-web deploy: open the therr.com login page, choose the Google account, and block the request to `/users-service/auth` in the browser's developer tools. A red message says there is a connection error, and the Google button is back.
+- [ ] (2026-12-31) **On an Android device or emulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, not the look. The message for a Google or Apple account without a verified e-mail is long for a toast, which cuts off after three lines. The two forms also keep it on screen; the first sign-up screen has only the toast, for four seconds. In a debug build, make `buildSSOUserDetails` answer `null` and tap Continue with Google on the sign-in and sign-up screens, in es and fr-ca: the whole text can be read, in light and dark. Then restore the function.
+
 ## Per-visitor rate limits (added 2026-12-24, docs/CLOUDFLARE_CDN.md → Real Client IP, #3674)
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
@@ -4332,9 +4337,6 @@ component trees. Hoist to Redux for a single source of truth.
 These small toasts/dialogs each individually look minor but the
 post-onboarding feel is the sum of them.
 
-- `TherrMobile/main/routes/Login/LoginForm.tsx:133`,
-  `routes/Register/RegisterForm.tsx:294` — RMOBILE-26: UI alert for
-  registration failures
 - `TherrMobile/main/components/Input/HeaderSearchUsersInput.tsx:95` — Red
   dot to show filters enabled (blocked: user-search has no filter UI yet)
 - `TherrMobile/main/components/UserContent/UserImage.tsx:33` — Image
