@@ -137,12 +137,15 @@ const getRoutes = (routePropsConfig: IRoutePropsConfig): IRoute[] => [
         />,
     },
     {
+        // EMAIL_VERIFIED is accepted too, because saving the form completes the profile. Without it this
+        // check sent people away in the middle of the page, before they could enter the texted code.
+        // CreateProfile itself turns away someone who arrives with a complete profile.
         path: '/create-profile',
         element: <AuthRoute
             component={CreateProfile}
             isAuthorized={routePropsConfig.isAuthorized({
-                type: AccessCheckType.ALL,
-                levels: [AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES],
+                type: AccessCheckType.ANY,
+                levels: [AccessLevels.EMAIL_VERIFIED, AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES],
             })}
             redirectPath={'/login'}
         />,
