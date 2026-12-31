@@ -1,4 +1,5 @@
 import { ErrorCodes } from 'therr-js-utilities/constants';
+import { getSSOUnverifiedEmailCopy } from './ssoLogin';
 
 type Translate = (key: string, params?: any) => string;
 
@@ -36,6 +37,11 @@ export const getLoginErrorCopy = (error: any, translate: Translate): IAuthErrorC
             title: translate('alertTitles.loginError'),
             message: translate('forms.loginForm.oneTimePasswordExpired'),
         };
+    }
+
+    if (error?.errorCode === ErrorCodes.SSO_EMAIL_MISSING) {
+        // The app usually catches this before asking the server. No password was involved.
+        return getSSOUnverifiedEmailCopy(translate);
     }
 
     if (statusCode === 429) {
