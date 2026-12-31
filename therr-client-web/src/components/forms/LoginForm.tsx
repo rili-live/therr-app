@@ -52,6 +52,25 @@ export class LoginFormComponent extends React.Component<ILoginFormProps, ILoginF
             || this.state.isSubmitting;
     }
 
+    /** The text for a refused sign-in, with a password or with Google. */
+    getErrorMessage(error: any): string {
+        const { translate } = this.props;
+
+        if (error?.statusCode === 401 || error?.statusCode === 404) {
+            // Already in the visitor's language
+            return error.message || translate('components.loginForm.backendErrorMessage');
+        }
+        if (error?.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
+            return translate('components.loginForm.oneTimePasswordExpired');
+        }
+        if (error?.statusCode === 429
+            && error.message === 'Too many login attempts, please try again later.') {
+            return translate('components.loginForm.tooManyRequests');
+        }
+
+        return translate('components.loginForm.backendErrorMessage');
+    }
+
     onSubmit = (event: any) => {
         event.preventDefault();
         const { password, rememberMe, userName } = this.state.inputs;
@@ -68,31 +87,8 @@ export class LoginFormComponent extends React.Component<ILoginFormProps, ILoginF
                         password,
                         rememberMe,
                     }).catch((error: any) => {
-                        if (error.statusCode === 401 || error.statusCode === 404) {
-                            this.setState({
-                                prevLoginError: error.message,
-                            });
-                        } else if (error.errorCode === ErrorCodes.ONE_TIME_PASSWORD_EXPIRED) {
-                            this.setState({
-                                prevLoginError: this.props.translate(
-                                    'components.loginForm.oneTimePasswordExpired',
-                                ),
-                            });
-                        } else if (error.statusCode === 429
-                            && error.message === 'Too many login attempts, please try again later.') {
-                            this.setState({
-                                prevLoginError: this.props.translate(
-                                    'components.loginForm.tooManyRequests',
-                                ),
-                            });
-                        } else {
-                            this.setState({
-                                prevLoginError: this.props.translate(
-                                    'components.loginForm.backendErrorMessage',
-                                ),
-                            });
-                        }
                         this.setState({
+                            prevLoginError: this.getErrorMessage(error),
                             isSubmitting: false,
                         });
                     });
@@ -209,8 +205,11 @@ export class LoginFormComponent extends React.Component<ILoginFormProps, ILoginF
                                     onSuccess={(ssoData) => {
                                         this.setState({ isGoogleSubmitting: true, prevLoginError: '' });
                                         this.props.onGoogleLogin(ssoData)
-                                            .catch(() => {
-                                                this.setState({ isGoogleSubmitting: false });
+                                            .catch((error: any) => {
+                                                this.setState({
+                                                    prevLoginError: this.getErrorMessage(error),
+                                                    isGoogleSubmitting: false,
+                                                });
                                             });
                                     }}
                                     onError={(msg) => this.setState({ prevLoginError: msg, isGoogleSubmitting: false })}
