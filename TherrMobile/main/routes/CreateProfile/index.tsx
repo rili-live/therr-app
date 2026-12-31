@@ -545,6 +545,7 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
             croppedImageDetails,
             errorMsg,
             inputs,
+            isPhoneNumberValid,
             isSubmitting,
             isSyncingContacts,
             stage,
@@ -732,6 +733,8 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
                                 <CreateProfilePhoneVerify
                                     user={user}
                                     errorMsg={errorMsg}
+                                    // Only a number entered here: the profile can hold a placeholder instead of one
+                                    initialPhoneNumber={isPhoneNumberValid ? inputs.phoneNumber : undefined}
                                     isFormDisabled={this.isFormPhoneDisabled()}
                                     onInputChange={this.onPhoneInputChange}
                                     onSubmit={() => this.onSubmit(stage)}

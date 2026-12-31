@@ -98,6 +98,11 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## The phone step of a new profile (added 2026-12-31, #3957, #3958)
+
+- [ ] (2026-12-31) After the client-web deploy: on therr.com, sign up with a throwaway account and enter a real US or Canadian number on the profile form. The page asks for the code from the text message (it used to move on to Explore before that). With a second account, leave the number empty: the profile is saved and Explore opens without an error.
+- [ ] (2026-12-31) **On an Android device or emulator, and an iPhone or simulator if one is at hand, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic with the real phone library, but nobody has tapped through it. (a) Both apps, phone sign-up: enter a valid number, tap Send code, then Change number: the number is still in the field, readable in the light and dark themes. (b) Same place: pick another country with the flag. The field keeps only the new dialing code and Send code turns gray. (c) Therr only (Friends with Habits has no phone step in its profile flow): on the phone step of a new profile, enter a valid non-US number, go back one step and return: the number and its flag are still there, and Verify uses that number.
+
 ## Per-visitor rate limits (added 2026-12-24, docs/CLOUDFLARE_CDN.md → Real Client IP, #3674)
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.

@@ -53,10 +53,10 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
  * app, and everywhere else it lands here. Both paths call the same two gateway endpoints, so
  * a user can finish verification on whichever surface they started on.
  *
- * Kept separate from `/create-profile` because that route is gated on
+ * Kept separate from `/create-profile` because that page turns away anyone who arrives without
  * EMAIL_VERIFIED_MISSING_PROPERTIES — a user with a complete profile whose MOBILE_VERIFIED was
- * revoked (the server drops it whenever a profile save changes the number) does not match that
- * gate and would be redirected away from the one screen that could help them.
+ * revoked (the server drops it whenever a profile save changes the number) would be redirected
+ * away from the one screen that could help them.
  */
 export class VerifyPhoneComponent extends React.Component<IVerifyPhoneProps, IVerifyPhoneState> {
     constructor(props: IVerifyPhoneProps) {
