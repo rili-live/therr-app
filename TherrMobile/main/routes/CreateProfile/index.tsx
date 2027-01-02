@@ -283,7 +283,9 @@ export class CreateProfile extends React.Component<ICreateProfileProps, ICreateP
             email: user.details.email,
             // The profile can hold another number, or the placeholder Apple sign-in writes. Saving that
             // over the number just verified would count as a phone change and undo the verification.
-            phoneNumber: verifiedPhoneNumber || user.details.phoneNumber || phoneNumber,
+            // An unfinished number, or only a dialing code after picking a country, is left out: the
+            // server refuses it, and the whole save with it.
+            phoneNumber: verifiedPhoneNumber || user.details.phoneNumber || (isPhoneNumberValid ? phoneNumber : undefined),
             firstName,
             lastName,
             userName,
