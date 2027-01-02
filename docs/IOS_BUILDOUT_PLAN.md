@@ -149,7 +149,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-17 | #3226 | n/a | ◐ | account (human) | — | Membership renewed 2027-01-02. Left: record the renewal date, App IDs and capabilities, the APNs key on both iOS apps in the one Firebase project (`therr-app`), App Store Connect API key |
-| IOS-18 | #3227 | G (+H) | ◐ | any to write; account to run + decision | IOS-17 | Written 2027-01-02 for Therr, not yet run: automatic signing, the EAS iOS profile, the runner config script. Left: EAS variable `GOOGLE_SERVICE_INFO_PLIST`, Apple credentials on EAS, the version number (**decision**), a signed upload, iOS checks in `/mobile-release-preflight`, the same for Habits |
+| IOS-18 | #3227 | G (+H) | ◐ | any to write; account to run + decision | IOS-17 | Written 2027-01-02 for Therr, not yet run: automatic signing, the EAS iOS profile, the runner config script. Left: EAS variable `GOOGLE_SERVICE_INFO_PLIST`, Apple credentials on EAS, a signed upload, iOS checks in `/mobile-release-preflight`, the same for Habits |
 | IOS-19 | #3228 | G + H | ◐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
 | IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
 
@@ -399,7 +399,7 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | Paid features on iOS | Free tier only to start: no price, offer or purchase link on iOS. StoreKit comes later, if paid conversion on Android justifies it | 2026-12-22 | IOS-14 |
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
 | Build/submit pipeline | EAS. Android already ships through it, it can manage the Apple certificates, and it can build on a Mac when the cloud quota runs out | 2027-01-02 | IOS-18 |
-| Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
+| Therr iOS marketing version | Match Android, starting at 3.18.18, so support and analytics can compare the two. The build number stays separate and only goes up: 214 is next | 2027-01-02 | IOS-18 |
 | Session recording on iOS | Off. LogRocket recorded release builds with no consent and no visible indicator, which guideline 2.5.14 requires. Its pod is left out of the iOS app; Android still records | 2026-12-22 | IOS-19 |
 | Habits on iPad | iPhone only. iPad owners can still run it in a phone-sized window. iPad can be added later, but Apple does not allow removing it once released | 2026-12-22 | IOS-19 |
 | Apple Developer membership | Renewed 2027-01-02 for team `22AN4MZ6H5`, to ship Friends with Habits. It had lapsed by 2026-12-14. Next renewal date: not recorded yet | 2027-01-02 | IOS-17 |
