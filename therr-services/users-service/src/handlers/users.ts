@@ -595,7 +595,7 @@ const getUserByPhoneNumber = (req, res) => {
                 existingUsers: otherAccounts,
             });
         });
-    });
+    }).catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 };
 
 // READ

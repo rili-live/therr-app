@@ -55,7 +55,7 @@ const CONNECTIONS_ONLY_ACHIEVEMENT_CLASSES = ['cleanBreak'];
 
 // READ — variant for viewing another user's completed achievements (badges).
 // Anonymous-readable, and it opens for the same viewers as the profile itself (`isUserInfoPublic`):
-// anyone on a public profile, otherwise only the owner and completed connections. Everyone else, and
+// anyone on a public profile, otherwise only the owner and completed connections they haven't blocked. Everyone else, and
 // a soft-deleted or missing user, gets 404 to avoid disclosing existence. Strips unclaimedRewardPts
 // and other private fields so a viewer never sees in-progress progress counts or pending
 // point balances on a non-self profile.
@@ -69,7 +69,7 @@ const getPublicUserAchievements: RequestHandler = (req: any, res: any) => {
     }
     return Store.users.getUserById(
         targetUserId,
-        ['id', 'settingsIsProfilePublic', 'settingsIsAccountSoftDeleted'],
+        ['id', 'settingsIsProfilePublic', 'settingsIsAccountSoftDeleted', 'blockedUsers'],
     )
         .then(async (userRows) => {
             const target = userRows?.[0];
@@ -77,7 +77,7 @@ const getPublicUserAchievements: RequestHandler = (req: any, res: any) => {
                 return handleHttpError({ res, message: 'NotFound', statusCode: 404 });
             }
 
-            const friendship = await getUserFriendship(viewerId === target.id, target.id, viewerId);
+            const friendship = await getUserFriendship(viewerId === target.id, target, viewerId);
             if (!isUserInfoPublic(target, friendship)) {
                 return handleHttpError({ res, message: 'NotFound', statusCode: 404 });
             }

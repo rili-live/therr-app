@@ -98,6 +98,11 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Blocked connections, deactivated API keys, phone lookup (added 2027-01-01, #3972, #3901, #3955)
+
+- [ ] (2027-01-01) After users-service and api-gateway deploy, with two connected throwaway accounts A and B, A's profile private: A blocks B. B sees A's profile as a stranger does, without last name or badges. After A unblocks B, both are back. Installed apps need no update.
+- [ ] (2027-01-01) On the same deploy, with a throwaway account that has an API key: deactivate the account and wait 5 minutes, because the gateway remembers a key that long. A request with the key answers 401. Sign in again, and the same key works.
+
 ## Notification click reviews (added 2026-12-31, docs/niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md) (#3976)
 
 The plan switches nothing on until the review before it is recorded in its § 7. Until the queue keeps sent

@@ -391,27 +391,38 @@ phoneRouter.post('/verify', phoneVerifyValidation, validate, refuseUntextableReg
         const { phoneNumber } = req.body;
         const normalizedPhoneNumber = normalizePhoneNumber(phoneNumber);
 
-        const isNumberValid: boolean = await new Promise((resolve) => {
+        const numberStatus: 'free' | 'taken' | 'unknown' = await new Promise((resolve) => {
             const config: any = {
                 headers: buildInternalHeaders(req),
                 method: 'get',
                 url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/by-phone/${encodeURIComponent(normalizedPhoneNumber)}`,
+                timeout: 10000,
             };
 
             restRequest(config)
-                .then(() => resolve(true))
+                .then(() => resolve('free'))
                 .catch((error) => {
                     // Phone number is already in use, so we cannot allow this user to use it
                     // NOTE: Users are allowed one personal account, one creator account, and one business account per phone number
                     if (error?.response?.data?.statusCode === 400 && error?.response?.data?.errorCode === ErrorCodes.TOO_MANY_ACCOUNTS) {
-                        return resolve(false);
+                        return resolve('taken');
                     }
 
-                    return resolve(true);
+                    const status = error?.response?.status;
+                    return resolve(!status || status >= 500 ? 'unknown' : 'free');
                 });
         });
 
-        if (!isNumberValid) {
+        // users-service couldn't say, so the number must not pass as free (#3955)
+        if (numberStatus === 'unknown') {
+            return handleHttpError({
+                res,
+                message: 'Unable to check this phone number right now. Please try again.',
+                statusCode: 503,
+            });
+        }
+
+        if (numberStatus === 'taken') {
             return handleHttpError({
                 err: new Error('Phone number already exists'),
                 errorCode: ErrorCodes.USER_EXISTS,

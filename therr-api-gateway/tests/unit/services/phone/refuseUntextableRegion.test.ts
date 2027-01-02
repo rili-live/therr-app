@@ -65,6 +65,9 @@ describe('refuseUntextableRegion', () => {
             hits[key] = (hits[key] || 0) + 1;
             return { totalHits: hits[key], resetTime: new Date(Date.now() + this.windowMs) };
         });
+        sandbox.stub(RedisStore.prototype, 'decrement').callsFake(async (key: string) => {
+            hits[key] -= 1;
+        });
         // An account limit refusal, so a request that gets past the limiter stops before Redis and Twilio.
         upstream = sandbox.stub(restRequestModule, 'default').rejects({
             response: { data: { statusCode: 400, errorCode: ErrorCodes.TOO_MANY_ACCOUNTS } },
@@ -110,6 +113,26 @@ describe('refuseUntextableRegion', () => {
         expect((await send('/verify', US_NUMBER)).status).to.equal(400);
         expect((await send('/verify', US_NUMBER)).status).to.equal(429);
     });
+
+    [
+        { name: 'answers with a server error', error: { response: { status: 500, data: { statusCode: 500 } } } },
+        { name: 'does not answer', error: new Error('connect ECONNREFUSED') },
+    ].forEach(({ name, error }) => it(`asks to try again, and sends no code, when the number lookup ${name} (#3955)`, async () => {
+        const refusal = { response: { data: { statusCode: 400, errorCode: ErrorCodes.TOO_MANY_ACCOUNTS } } };
+        upstream.rejects(error);
+        for (let i = 0; i < 4; i += 1) {
+            // eslint-disable-next-line no-await-in-loop
+            const response = await send('/verify', US_NUMBER);
+            expect(response.status).to.equal(503);
+            expect(response.body.message).to.contain('try again');
+        }
+
+        // None of those cost an attempt, and the limit is there again afterwards
+        upstream.rejects(refusal);
+        expect((await send('/verify', US_NUMBER)).status).to.equal(400);
+        expect((await send('/verify', US_NUMBER)).status).to.equal(400);
+        expect((await send('/verify', US_NUMBER)).status).to.equal(429);
+    }));
 
     it('lets someone correct the number after refusals', async () => {
         await send('/verify', BOLIVIA_NUMBER);
