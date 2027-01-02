@@ -3,6 +3,7 @@ import axios from 'axios';
 import { ILogLevel } from 'therr-js-utilities/constants';
 import { getSearchQueryString } from 'therr-js-utilities/http';
 import { ISearchQuery } from '../types';
+import { IReportForumBody } from './ForumsService';
 
 class MessagesService {
     sendAppLog = (data: { [key: string]: string }, logLevel?: ILogLevel) => {
@@ -45,6 +46,20 @@ class MessagesService {
         method: 'put',
         url: `/messages-service/direct-messages/${directMessageId}/reaction`,
         data: { emoji },
+    });
+
+    /** Reports one direct message. Resolves the same way when the viewer already reported it. */
+    reportDirectMessage = (directMessageId: string, data: IReportForumBody = {}) => axios({
+        method: 'post',
+        url: `/messages-service/direct-messages/${directMessageId}/report`,
+        data,
+    });
+
+    /** Reports one group message. Resolves the same way when the viewer already reported it. */
+    reportForumMessage = (forumMessageId: string, data: IReportForumBody = {}) => axios({
+        method: 'post',
+        url: `/messages-service/forums-messages/${forumMessageId}/report`,
+        data,
     });
 
     searchForumMessages = (forumId: string, query: ISearchQuery) => {
