@@ -341,13 +341,18 @@ Read on Apple's own pages except where noted.
 | Age checks in some US states (Texas, California; more to come). Apple says App Review does not check this; the duty is the developer's | varies | Open: a legal question first, then the Declared Age Range API |
 | EU trader status | since 2025-02-17 | Account step |
 
-**Guideline 1.2 gaps, from reading the code:**
-- A direct message or a group message cannot be reported. Only its sender can, from their profile.
-  Posts, thoughts and Habits pact chat have a report action.
-- Nobody is told about a report. Posts record `userHasReported`, which hides the post from the person
-  who reported it; people record `wasReportedBy`, which nothing reads.
-- Direct and group messages are not filtered at all. Elsewhere a word list marks posts and thoughts
-  as mature and refuses group names, and Sightengine checks images in posts.
+**Guideline 1.2 gaps.** All three were written on `claude/message-reports` on 2027-01-02. The server part
+must be in production before Therr is submitted; it has not been deployed, and the buttons have not been
+seen on a device.
+- **Reporting:** a direct message (long press, then the flag) and a group message (the flag by the time).
+  Rows go to `main."messageReports"` with a copy of the text.
+- **Someone is told:** users-service emails the admin addresses once per new report of a person, a
+  message, a group or a post. The email holds ids, not text. There is no review screen; read the row in
+  the database. Apple expects action within 24 hours.
+- **Filter:** objectionable words in direct and group messages are stored as asterisks. The list is
+  English first. Elsewhere it marks posts and thoughts as mature and refuses group names, and
+  Sightengine checks images in posts.
+- **Still open, for Friends with Habits:** pact chat text is not masked.
 
 ## Friends with Habits: App Store setup
 

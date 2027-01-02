@@ -74,7 +74,7 @@
 - **Bookmarks** — save content for later; browse saved items by type
 - **Ratings** — 1-5 star ratings for spaces and events
 - **Check-ins** — check in at spaces (with valuation tiers for rewards). A check-in that pays nothing is still saved, and the app says so (#3994)
-- **Content reporting** — flag content for moderation
+- **Content reporting** — flag a post, a person, a group, or a single direct or group message. The admins get one email per new report, with ids only; reported messages are in `main.messageReports`. Objectionable words in direct and group messages are masked with asterisks
 - **Content sharing** — share URLs to external platforms
 
 ### Gamification & Rewards

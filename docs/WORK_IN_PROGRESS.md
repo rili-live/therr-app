@@ -1031,6 +1031,9 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   The renewal put listing `id1569988763` back on sale at 1.69.2 (2024-11-02). Nobody has checked that
   build against today's backend. Install it on an iPhone and sign in. If it is broken, remove it from
   sale in App Store Connect until the update is published. → IOS-20 (#3229)
+- [ ] **Check that a report reaches someone** (added 2027-01-02). After the message-report work is deployed,
+  report a direct message between two test accounts. An email titled "Report to review" must arrive at the
+  admin addresses. Do this before submitting Therr to Apple. → #3228
 - [ ] **Re-test denied permissions on one Android phone** (added 2026-12-22, #3409; the iPhone
   simulator half passed 2026-12-23 in both apps). Deny the camera, then add a photo to a moment: choosing an existing photo
   must work with no camera prompt, and the camera must show a message that opens Settings. Do the
