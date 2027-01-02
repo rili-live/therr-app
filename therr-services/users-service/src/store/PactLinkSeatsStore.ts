@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IConnection } from './connection';
 import { PACT_LINK_SEATS_TABLE_NAME } from './tableNames';
 
@@ -12,6 +13,10 @@ export interface IPactLinkSeatRow {
     claimedAt: Date | null;
     /** NULL while unclaimed, and again if the claimer deletes their account. Read `claimedAt` for "spent". */
     claimedByUserId: string | null;
+    /** Who shared it, when they have handed the pact over since. Otherwise the pact's host did. */
+    invitedByUserId?: string | null;
+    /** Who shared the link last. Missing until the migration that adds the column has run. */
+    sentByUserId?: string | null;
 }
 
 /**
@@ -52,7 +57,12 @@ export default class PactLinkSeatsStore {
      * token and gets the later expiry, so sharing again revives a link already sent rather than
      * killing it. `wasCreated` tells a new seat from a repeat (`xmax` is 0 only on a fresh insert).
      */
-    reserve(pactId: string, token: string, expiresAt: Date): Promise<IPactLinkSeatRow & { wasCreated: boolean }> {
+    reserve(
+        pactId: string,
+        token: string,
+        expiresAt: Date,
+        sharedByUserId: string,
+    ): Promise<IPactLinkSeatRow & { wasCreated: boolean }> {
         const queryString = knexBuilder
             .insert({ pactId, token, expiresAt })
             .into(PACT_LINK_SEATS_TABLE_NAME)
@@ -61,7 +71,34 @@ export default class PactLinkSeatsStore {
             .returning(['*', knexBuilder.raw('(xmax = 0) AS "wasCreated"')] as any)
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows[0]);
+        return this.db.write.query(queryString).then(async (response) => {
+            const seat = response.rows[0];
+            if (seat && 'sentByUserId' in seat && seat.sentByUserId !== sharedByUserId) {
+                await this.setSentBy(seat.id, sharedByUserId);
+            }
+            return seat;
+        });
+    }
+
+    /**
+     * Notes who shared the link last: a new host who shares the former host's link again is the one who
+     * sent it (#3928). Apart from the insert because new pods serve traffic before the migration that adds
+     * the column has run. Never throws: only the name in a reminder hangs on it, not the link.
+     */
+    private setSentBy(id: string, sentByUserId: string): Promise<unknown> {
+        const queryString = knexBuilder
+            .where({ id })
+            .whereNull('claimedAt')
+            .update({ sentByUserId })
+            .into(PACT_LINK_SEATS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString).catch((err) => logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Failed to note who shared a pact link'],
+            traceArgs: { 'error.message': err?.message, 'pactLinkSeat.id': id },
+        }));
     }
 
     /** Takes the seat for `userId`, or returns undefined when someone else already has or it expired. */

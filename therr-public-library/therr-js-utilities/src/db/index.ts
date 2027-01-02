@@ -2,6 +2,12 @@ import getDbCountQueryString, { ICountDbRecords } from './get-db-count-query-str
 import getDbQueryString, { ISearchDbRecords } from './get-db-query-string';
 import quoteTableName from './quote-table-name';
 import {
+    IClientPool,
+    IPooledClient,
+    withPooledClient,
+    withTransaction,
+} from './with-transaction';
+import {
     BRAND_VARIATION_COLUMN,
     BrandScopeMode,
     MissingBrandContextError,
@@ -17,6 +23,10 @@ export {
     getDbQueryString,
     ISearchDbRecords,
     quoteTableName,
+    IClientPool,
+    IPooledClient,
+    withPooledClient,
+    withTransaction,
     BRAND_VARIATION_COLUMN,
     BrandScopeMode,
     MissingBrandContextError,

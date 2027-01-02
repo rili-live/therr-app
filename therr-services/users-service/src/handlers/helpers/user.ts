@@ -264,7 +264,16 @@ const getUserProfileResponse = (userResult, friendship: undefined | { [key: stri
     };
 };
 
-const getUserFriendship = (isMe, targetUserId, requestingUserId?) => {
+/**
+ * How the viewer stands to `target`, for what of their profile opens (`isUserInfoPublic`). Somebody the
+ * target has blocked is a stranger here whatever their connection says, because blocking doesn't end
+ * the connection (#3972). Unblocking brings the connection back as it was.
+ */
+const getUserFriendship = (
+    isMe: boolean,
+    target: { id: string; blockedUsers?: string[] | null },
+    requestingUserId?: string,
+): Promise<undefined | { [key: string]: any }> => {
     if (!requestingUserId) {
         return Promise.resolve(undefined);
     }
@@ -273,8 +282,12 @@ const getUserFriendship = (isMe, targetUserId, requestingUserId?) => {
         return Promise.resolve({ isMe: true });
     }
 
+    if (Array.isArray(target.blockedUsers) && target.blockedUsers.includes(requestingUserId)) {
+        return Promise.resolve(undefined);
+    }
+
     return Store.userConnections.getUserConnections({
-        acceptingUserId: targetUserId,
+        acceptingUserId: target.id,
         requestingUserId,
     }, true).then((response) => response[0]);
 };
@@ -311,7 +324,7 @@ const getUserHelper = ({
             requestStatus: UserConnectionTypes.COMPLETE,
         });
         const syncsPromise = Store.socialSyncs.getSyncs(userResult.id).then((syncResults) => getMappedSocialSyncResults(isMe, syncResults));
-        const friendPromise: Promise<undefined | { [key: string]: any }> = getUserFriendship(isMe, userResult.id, requestingUserId);
+        const friendPromise: Promise<undefined | { [key: string]: any }> = getUserFriendship(isMe, userResult, requestingUserId);
 
         userPromises.push(friendPromise, countPromise, syncsPromise);
 
@@ -568,8 +581,10 @@ const createUserHelper = (
                 phoneNumber: userDetails.phoneNumber || undefined,
                 userName: userDetails.userName || undefined,
                 verificationCodes: JSON.stringify({
-                    // A provider vouched for an SSO e-mail, so its code counts as used (`isEmailProven`).
-                    [codeDetails.type]: isSSO ? {} : { code: codeDetails.code },
+                    // A provider vouched for an SSO e-mail, and an invite link was opened from the invited
+                    // one, so the code counts as used (`isEmailProven`). A pact claim (`isPreVerified`)
+                    // doesn't count: it can match on the phone number alone.
+                    [codeDetails.type]: (isSSO || emailChannelVerified) ? {} : { code: codeDetails.code },
                 }),
             });
         })
@@ -956,8 +971,8 @@ const findUsersBySSOEmail = async (email: string): Promise<any[]> => {
 };
 
 /**
- * Whether somebody has shown that the account's e-mail is theirs: they used the link sent to it, or a
- * sign-in provider vouched for it. Either one clears the code on the row. Being let in is not enough,
+ * Whether somebody has shown that the account's e-mail is theirs: they used the link sent to it, signed
+ * up from an invite sent to it, or a sign-in provider vouched for it. Each clears the code on the row. Being let in is not enough,
  * because a phone-first sign-up is let in on the strength of the phone. SSO accounts made before
  * 2026-12-28 kept their code, so they count as unproven until their next SSO sign-in.
  */
@@ -1151,7 +1166,10 @@ const getUserOrgsIdsFromHeaders = (userOrgs: { [key: string]: string[] }, access
 };
 
 export {
+    getUserFriendship,
     getUserHelper,
+    isCompletedConnection,
+    isUserInfoPublic,
     isRefusedUserName,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,

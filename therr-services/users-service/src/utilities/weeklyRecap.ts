@@ -40,6 +40,7 @@ import {
     getWeekEnd,
     getWeekStart,
     isDateString,
+    isWeekPerfectThrough,
 } from './dailyStreak';
 import type { DailyStreakDayStatus } from './dailyStreak';
 
@@ -96,13 +97,16 @@ export interface IWeeklyRecap {
     isCurrentWeek: boolean;
     days: IWeeklyRecapDay[];
     totals: IWeeklyRecapTotals;
-    /** The week before. All zeros when the user has no history that far back — see `hasPreviousWeek`. */
+    /**
+     * The week before, or for the week in progress only as many of its days as this week has so far
+     * (#3915). All zeros when the user has no history that far back — see `hasPreviousWeek`.
+     */
     previousTotals: IWeeklyRecapTotals;
     hasPreviousWeek: boolean;
     /** Busiest habit first, then alphabetical so the order is stable between two equal counts. */
     habits: IWeeklyRecapHabit[];
     topHabit: IWeeklyRecapHabit | null;
-    /** The daily streak as of the last day of this week. */
+    /** The daily streak as of the last day of this week, or the live streak for the week in progress. */
     streakAtWeekEnd: number;
     longestStreak: number;
     isPerfectWeek: boolean;
@@ -202,7 +206,7 @@ export const rankRecapHabits = (habits: IWeeklyRecapHabit[]): IWeeklyRecapHabit[
 /**
  * Which story to tell, in precedence order:
  *
- *   1. `perfectWeek` — seven upheld days, no freezes. Earned outright and beats
+ *   1. `perfectWeek` — every day upheld or rest, no freezes. Earned outright and beats
  *      every comparison; a perfect week that happens to be one check-in down on
  *      the last one is still a perfect week.
  *   2. `firstWeek` — no previous week to compare against.
@@ -241,13 +245,12 @@ export const pickWeeklyRecapHeadline = ({
 };
 
 /**
- * A week is perfect only when every one of its seven days was upheld by a real
- * check-in. A frozen day keeps the streak alive and is explicitly not perfect —
- * same rule as `walkDailyStreakDays`, which is what makes the recap's verdict
- * and the perfect-week achievement agree.
+ * Whether a closed week was perfect. The rule is `isWeekPerfectThrough`, the one the
+ * perfect-week achievement uses, so the two agree: rest days are neutral, a frozen or
+ * missed day is not (#3889). A week still in progress has fewer than seven days here.
  */
 export const isPerfectRecapWeek = (days: IWeeklyRecapDay[]): boolean => days.length === 7
-    && days.every((day) => day.status === 'upheld');
+    && isWeekPerfectThrough(days[6].date, new Map(days.map((day) => [day.date, day.status])));
 
 export interface IAssembleWeeklyRecapArgs {
     weekStartDate: string;

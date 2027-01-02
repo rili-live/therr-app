@@ -39,7 +39,7 @@ import ConfirmModal from '../../components/Modals/ConfirmModal';
 import BaseModal from '../../components/Modals/BaseModal';
 import ModalButton from '../../components/Modals/ModalButton';
 import {
-    CheckinButton, CheckinDayDetailSheet, HabitCalendar, HabitNotificationSettings, StreakWidget,
+    CheckinButton, CheckinDayDetailSheet, HabitCalendar, HabitNotificationSettings, HabitsListLoader, HabitsLoadFailed, StreakWidget,
 } from '../../components/Habits';
 import CadencePicker from '../../components/Habits/CadencePicker';
 import {
@@ -84,6 +84,7 @@ import {
 const CADENCE_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 interface IHabitDetailDispatchProps {
+    getUserGoals: Function;
     getCheckinsByRange: Function;
     getStreakByHabit: Function;
     createCheckin: Function;
@@ -120,10 +121,15 @@ export interface IHabitDetailProps extends IStoreProps {
 }
 
 interface IHabitDetailState {
+    /** Where the request for a habit that was not in the store stands. Not read once the habit is. */
+    habitLoad: 'loading' | 'loaded' | 'failed';
     isRefreshing: boolean;
     isCheckinLoading: boolean;
     calendarMonth: Date;
     checkins: IHabitCheckin[];
+    /** The month `checkins` belong to, null until one has loaded. */
+    checkinsMonth: Date | null;
+    isLoadingCheckins: boolean;
     streak: IStreak | null;
     selectedDay: Date | null;
     selectedDayCheckin?: IHabitCheckin;
@@ -164,6 +170,7 @@ const mapStateToProps = (state: any) => ({
 });
 
 const mapDispatchToProps = (dispatch: any) => bindActionCreators({
+    getUserGoals: HabitActions.getUserGoals,
     getCheckinsByRange: HabitActions.getCheckinsByRange,
     getStreakByHabit: HabitActions.getStreakByHabit,
     createCheckin: HabitActions.createCheckin,
@@ -191,16 +198,22 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
      */
     private isUnmounted = false;
     private unsubscribeFocus?: () => void;
+    /** Only the latest request may fill the calendar: two quick month taps can answer out of order. */
+    private latestCheckinsRequestId = 0;
 
     constructor(props: IHabitDetailProps) {
         super(props);
 
         const today = new Date();
         this.state = {
+            habitLoad: this.getHabitGoal() ? 'loaded' : 'loading',
             isRefreshing: false,
             isCheckinLoading: false,
             calendarMonth: new Date(today.getFullYear(), today.getMonth(), 1),
             checkins: [],
+            checkinsMonth: null,
+            // The first load starts on mount, and until then nothing has failed
+            isLoadingCheckins: true,
             streak: null,
             selectedDay: null,
             selectedDayCheckin: undefined,
@@ -229,10 +242,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     componentDidMount = () => {
         // A screen frozen in the background (`freezeOnBlur`) unmounts and mounts again as the same instance
         this.isUnmounted = false;
-        const habitGoal = this.getHabitGoal();
-        this.props.navigation.setOptions({
-            title: habitGoal?.name || this.translate('pages.habits.detailTitle'),
-        });
+        this.setHeaderTitle();
 
         this.handleRefresh();
         this.loadPacts();
@@ -243,6 +253,11 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
     };
 
     componentDidUpdate(prevProps: IHabitDetailProps) {
+        // A cold open from a push has no habit to name the header after until it loads (#3946)
+        if (prevProps.habits.habitGoals !== this.props.habits.habitGoals) {
+            this.setHeaderTitle();
+        }
+
         // The tracking row may arrive after mount (a cold open from the notification), and the
         // param may change while this screen is already on the stack (a second push tapped).
         if (prevProps.habits.userHabits !== this.props.habits.userHabits
@@ -255,6 +270,28 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         this.isUnmounted = true;
         this.unsubscribeFocus?.();
     }
+
+    setHeaderTitle = () => {
+        this.props.navigation.setOptions({
+            title: this.getHabitGoal()?.name || this.translate('pages.habits.detailTitle'),
+        });
+    };
+
+    /**
+     * Requests the habit when it is not in the store: this screen opens from pushes and links, where
+     * nothing else has run (#3946). "Not found" is only true once the server has answered, so a
+     * request that failed, or resolved with nothing because the phone is offline, is told apart.
+     */
+    loadMissingHabit = () => {
+        if (this.getHabitGoal()) {
+            return;
+        }
+
+        this.setState({ habitLoad: 'loading' });
+        this.props.getUserGoals()
+            .then((goals: any) => this.setState({ habitLoad: goals ? 'loaded' : 'failed' }))
+            .catch(() => this.setState({ habitLoad: 'failed' }));
+    };
 
     /**
      * Arrived from a streak nudge's "Pause" button: open the pause dialog, so the one thing to do
@@ -574,49 +611,91 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         };
     };
 
-    handleRefresh = () => {
-        const {
-            getCheckinsByRange, getStreakByHabit, getUserHabits, route,
-        } = this.props;
-        const { calendarMonth } = this.state;
+    /**
+     * The check-ins of one month. Never rejects: the calendar says for itself when a month could
+     * not load, by going back to the one it still has (#3947), or with a retry when it has none (#3951).
+     */
+    loadCheckins = (month: Date): Promise<void> => {
+        const { getCheckinsByRange, route } = this.props;
+        const { startDate, endDate } = this.getDateRange(month);
+
+        this.latestCheckinsRequestId += 1;
+        const requestId = this.latestCheckinsRequestId;
+        this.setState({ isLoadingCheckins: true });
+
+        return getCheckinsByRange(startDate, endDate, route.params.habitGoalId)
+            // Offline, the action resolves with nothing. That is not a month without check-ins.
+            .catch(() => undefined)
+            .then((checkins?: IHabitCheckin[]) => {
+                if (requestId !== this.latestCheckinsRequestId) {
+                    return;
+                }
+                if (checkins) {
+                    this.setState({ checkins, checkinsMonth: month, isLoadingCheckins: false });
+                    return;
+                }
+
+                const { checkinsMonth } = this.state;
+                this.setState({ isLoadingCheckins: false, calendarMonth: checkinsMonth || month });
+                // Not over another screen: a dead connection takes a while to fail.
+                if (!this.isUnmounted && checkinsMonth && checkinsMonth.getTime() !== month.getTime()) {
+                    showToast.error({
+                        text1: this.translate('alertTitles.backendErrorMessage'),
+                        text2: this.translate('alertMessages.backendErrorMessage'),
+                    });
+                }
+            });
+    };
+
+    /** Loads what the screen shows. The pull-to-refresh indicator belongs to `handlePullToRefresh`. */
+    handleRefresh = (): Promise<any> => {
+        const { getStreakByHabit, getUserHabits, route } = this.props;
         const { habitGoalId } = route.params;
 
-        this.setState({ isRefreshing: true });
+        this.loadMissingHabit();
 
-        const { startDate, endDate } = this.getDateRange(calendarMonth);
-
-        Promise.all([
-            getCheckinsByRange(startDate, endDate, habitGoalId),
-            getStreakByHabit(habitGoalId),
+        return Promise.all([
+            this.loadCheckins(this.state.calendarMonth),
+            getStreakByHabit(habitGoalId)
+                // Nothing comes back only when offline: a habit without a streak still has a row.
+                .then((streak: any) => streak && this.setState({ streak }))
+                .catch(() => undefined),
             // The tracking rows, for archive and the notification switches. Fetched
             // here rather than only on the dashboard because this screen is a push
             // deep-link target: arriving from a notification, nothing else has run.
             // A failure only costs those two controls, so it must not take the
             // calendar down with it.
             getUserHabits(undefined, getDeviceTimeZone() || undefined).catch(() => undefined),
-        ]).then(([checkinsData, streakData]) => {
-            this.setState({
-                checkins: checkinsData || [],
-                streak: streakData || null,
-            });
-        }).finally(() => {
-            this.setState({ isRefreshing: false });
-        });
+        ]);
     };
 
     /**
      * The pacts behind the "Pact with …" link. Already in the store when the user came from the
      * dashboard, but this screen is also a push deep-link target, where nothing has loaded. Kept
-     * out of `handleRefresh`, which also runs on every calendar month change, and a failure only
-     * costs the link.
+     * out of `handleRefresh`, which also runs after every check-in, and a failure only costs the
+     * link.
      */
     loadPacts = () => {
         this.props.getUserPacts().catch(() => undefined);
     };
 
     handlePullToRefresh = () => {
+        this.setState({ isRefreshing: true });
+        this.handleRefresh().finally(() => this.setState({ isRefreshing: false }));
+        this.loadPacts();
+    };
+
+    /** After a failed first load, everything the mount asked for probably failed with it. */
+    handleRetry = () => {
+        this.handlePullToRefresh();
+        this.loadRunningChallenge();
+    };
+
+    /** The same, from the calendar: the loader is on the calendar, so no pull indicator (#3947). */
+    handleCalendarRetry = () => {
         this.handleRefresh();
         this.loadPacts();
+        this.loadRunningChallenge();
     };
 
     getHabitPact = (): IPact | undefined => {
@@ -1224,7 +1303,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
     handleMonthChange = (month: Date) => {
         this.setState({ calendarMonth: month }, () => {
-            this.handleRefresh();
+            this.loadCheckins(month);
         });
     };
 
@@ -1502,6 +1581,34 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
         return habits.todayCheckins.find((c: IHabitCheckin) => c.habitGoalId === habitGoalId);
     };
 
+    /** What to show while there is no habit to show: still loading, failed to load, or not found. */
+    renderMissingHabit = () => {
+        const { habitLoad } = this.state;
+
+        if (habitLoad === 'loading') {
+            return <HabitsListLoader theme={this.themeHabits} />;
+        }
+
+        if (habitLoad === 'failed') {
+            return (
+                <HabitsLoadFailed
+                    message={this.translate('pages.habits.loadHabitFailed')}
+                    onRetry={this.handleRetry}
+                    retryLabel={this.translate('pages.habits.loadRetry')}
+                    theme={this.themeHabits}
+                />
+            );
+        }
+
+        return (
+            <View style={this.themeHabits.styles.emptyStateContainer}>
+                <Text style={this.themeHabits.styles.emptyStateTitle}>
+                    {this.translate('pages.habits.habitNotFound')}
+                </Text>
+            </View>
+        );
+    };
+
     render() {
         const { content, user } = this.props;
         const {
@@ -1509,6 +1616,8 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
             isCheckinLoading,
             calendarMonth,
             checkins,
+            checkinsMonth,
+            isLoadingCheckins,
             streak,
             selectedDay,
             selectedDayCheckin,
@@ -1535,17 +1644,13 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 <>
                     <BaseStatusBar therrThemeName={user.settings?.mobileThemeName} />
                     <SafeAreaView edges={[]} style={this.theme.styles.safeAreaView}>
-                        <View style={this.themeHabits.styles.emptyStateContainer}>
-                            <Text style={this.themeHabits.styles.emptyStateTitle}>
-                                {this.translate('pages.habits.habitNotFound')}
-                            </Text>
-                        </View>
+                        {this.renderMissingHabit()}
                     </SafeAreaView>
                     {/* A habit reached by a stale deep link or notification may not resolve;
                         the menu is the way back to a main page rather than a dead end. */}
                     <MainButtonMenu
                         navigation={this.props.navigation}
-                        onActionButtonPress={this.handleRefresh}
+                        onActionButtonPress={this.handlePullToRefresh}
                         translate={this.translate}
                         user={user}
                         themeMenu={this.themeMenu}
@@ -1637,9 +1742,12 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
 
                         <HabitCalendar
                             checkins={checkins}
+                            hasFailed={!isLoadingCheckins && !checkinsMonth}
+                            isLoading={isLoadingCheckins && checkinsMonth?.getTime() !== calendarMonth.getTime()}
                             month={calendarMonth}
                             onMonthChange={this.handleMonthChange}
                             onDayPress={this.handleDayPress}
+                            onRetry={this.handleCalendarRetry}
                             themeHabits={this.themeHabits}
                             translate={this.translate}
                         />
@@ -1813,7 +1921,7 @@ export class HabitDetail extends React.Component<IHabitDetailProps, IHabitDetail
                 </SafeAreaView>
                 <MainButtonMenu
                     navigation={this.props.navigation}
-                    onActionButtonPress={this.handleRefresh}
+                    onActionButtonPress={this.handlePullToRefresh}
                     translate={this.translate}
                     user={user}
                     themeMenu={this.themeMenu}

@@ -8,12 +8,14 @@ import HabitCalendar from './HabitCalendar';
 import HabitCard from './HabitCard';
 import HabitNotificationSettings from './HabitNotificationSettings';
 import HabitsListLoader from './HabitsListLoader';
+import HabitsLoadFailed from './HabitsLoadFailed';
 import MyChallengesSection from './MyChallengesSection';
 import NewPactButton from './NewPactButton';
 import OpenPactCard from './OpenPactCard';
 import PactBuddySearchCard from './PactBuddySearchCard';
 import PactCard from './PactCard';
 import PactRow from './PactRow';
+import HandOverPactModal from './HandOverPactModal';
 import PactMemberRow from './PactMemberRow';
 import PactOnboardingGuard from './PactOnboardingGuard';
 import PactPreviewOverlay, { HABITS_PRESTAGED_TEMPLATE_ID } from './PactPreviewOverlay';
@@ -22,6 +24,7 @@ import PledgeMissCard from './PledgeMissCard';
 import ReferralRewardCard from './ReferralRewardCard';
 import SavingsAmountInput from './SavingsAmountInput';
 import SavingsProgressCard from './SavingsProgressCard';
+import SectionLoading from './SectionLoading';
 import SentInviteCard from './SentInviteCard';
 import StreakWidget from './StreakWidget';
 import UpgradeNudgeCard from './UpgradeNudgeCard';
@@ -40,12 +43,14 @@ export {
     HabitCard,
     HabitNotificationSettings,
     HabitsListLoader,
+    HabitsLoadFailed,
     MyChallengesSection,
     NewPactButton,
     OpenPactCard,
     PactBuddySearchCard,
     PactCard,
     PactRow,
+    HandOverPactModal,
     PactMemberRow,
     PactOnboardingGuard,
     PactPreviewOverlay,
@@ -54,6 +59,7 @@ export {
     ReferralRewardCard,
     SavingsAmountInput,
     SavingsProgressCard,
+    SectionLoading,
     SentInviteCard,
     StreakWidget,
     HABITS_PRESTAGED_TEMPLATE_ID,

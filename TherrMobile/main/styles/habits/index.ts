@@ -77,6 +77,16 @@ const getActionToneColors = (base: string, themeName?: IMobileThemeName) => {
     };
 };
 
+/**
+ * The everyday counterpart of the two tones above, for an action with no warning in it (message,
+ * cheer). The dark ink is the streak bar's lightened brand colour: brand purple itself is under
+ * 3:1 on a dark card.
+ */
+const getBrandToneColors = (theme: ITherrTheme, themeName?: IMobileThemeName) => ({
+    ink: getStreakBarColors(theme, themeName).fill,
+    fill: tint(theme.colors.brand, isDarkTheme(themeName) ? 0.28 : 0.12),
+});
+
 // Height of the floating "new pact" action, and the bottom padding a scrolling
 // surface needs so its last row clears both that action and the button menu.
 const NEW_PACT_FAB_HEIGHT = 48;
@@ -106,6 +116,7 @@ const buildStyles = (themeName?: IMobileThemeName) => {
     const done = getDoneColors(therrTheme, themeName);
     const warningTone = getActionToneColors(therrTheme.colors.alertWarning, themeName);
     const dangerTone = getActionToneColors(therrTheme.colors.alertError, themeName);
+    const brandTone = getBrandToneColors(therrTheme, themeName);
 
     const styles = StyleSheet.create({
         // Checkin Button
@@ -1579,6 +1590,18 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             alignItems: 'center',
             paddingVertical: 12,
         },
+        // Cheer, message and remove together leave no room for the name on a narrow phone.
+        pactMemberRowStacked: {
+            flexDirection: 'column',
+            alignItems: 'stretch',
+        },
+        pactMemberRowLinkStacked: {
+            flex: 0,
+        },
+        pactMemberActions: {
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+        },
         pactMemberRowDivided: {
             borderTopWidth: 1,
             borderTopColor: therrTheme.colors.primary4,
@@ -1627,12 +1650,21 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             marginLeft: 4,
         },
         pactMemberTodayBadgeDone: {
-            backgroundColor: therrTheme.colorVariations.primary3Fade,
+            backgroundColor: done.fill,
+        },
+        pactMemberTodayIconDone: {
+            color: done.ink,
         },
         pactMemberTodayBadgePending: {
             borderWidth: 1,
             borderColor: therrTheme.colors.primary4,
         },
+        pactMemberTodayIconPending: {
+            color: therrTheme.colors.textGray,
+        },
+        // Each action is a pale tint of its own icon's colour, so purple, red and green keep their
+        // meaning and stay legible. One purple disc behind all three left every icon under 2:1 on
+        // a light card. Checked by __tests__/styles/pactMemberActionContrast.test.ts.
         pactMemberAction: {
             width: 40,
             height: 40,
@@ -1640,7 +1672,22 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             alignItems: 'center',
             justifyContent: 'center',
             marginLeft: 4,
-            backgroundColor: therrTheme.colorVariations.primary3Fade,
+            backgroundColor: brandTone.fill,
+        },
+        pactMemberActionIcon: {
+            color: brandTone.ink,
+        },
+        pactMemberActionDone: {
+            backgroundColor: done.fill,
+        },
+        pactMemberActionIconDone: {
+            color: done.ink,
+        },
+        pactMemberActionDanger: {
+            backgroundColor: dangerTone.fill,
+        },
+        pactMemberActionIconDanger: {
+            color: dangerTone.ink,
         },
         pactLinkRow: {
             flexDirection: 'row',
@@ -2850,6 +2897,19 @@ const buildStyles = (themeName?: IMobileThemeName) => {
         weeklyRecapDayDotFrozen: {
             backgroundColor: tint(therrTheme.colors.brand, 0.16),
             borderColor: therrTheme.colors.brand,
+        },
+        // No ring: an empty ring is what a missed day looks like.
+        weeklyRecapDayDotRest: {
+            borderColor: 'transparent',
+        },
+        // Today, not checked in yet: the same brand ring as in the celebration week strip.
+        weeklyRecapDayDotPending: {
+            borderColor: therrTheme.colors.brand,
+        },
+        weeklyRecapDayRestMark: {
+            fontFamily: therrFontFamily,
+            fontSize: fontSizes.md,
+            color: therrTheme.colors.textGray,
         },
         // On a brand-filled dot, so `onBrand` rather than any of the surface
         // text colours — `textWhite` is #363636 on the light theme and would

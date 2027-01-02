@@ -130,7 +130,9 @@ usersServiceRouter.get('/users/achievements', handleServiceRequest({
     method: 'get',
 }));
 
-usersServiceRouter.get('/users/achievements/:userId/public', handleServiceRequest({
+// Open to signed-out callers (config/unauthenticatedPaths.ts), so `authenticate` never runs here. Optional auth
+// tells users-service who is asking: connections see badges that strangers don't.
+usersServiceRouter.get('/users/achievements/:userId/public', authenticateOptional, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
@@ -296,6 +298,17 @@ export const recordLogoutEverywhereRevocation = (responseData) => {
             messages: ['Failed to record token version after logout everywhere'],
             traceArgs: { 'error.message': err instanceof Error ? err.message : String(err) },
         });
+    }
+};
+
+/**
+ * Deactivating an account ends every session (#3880): users-service bumps the token version and answers
+ * `PUT /users/:id` with the updated row. Recording that version refuses the older access tokens now, in
+ * both apps. A save on an active account records nothing.
+ */
+export const recordDeactivationRevocation = (responseData) => {
+    if (responseData?.settingsIsAccountSoftDeleted === true) {
+        recordLogoutEverywhereRevocation({ userId: responseData.id, tokenVersion: responseData.tokenVersion });
     }
 };
 
@@ -976,6 +989,11 @@ usersServiceRouter.delete('/habits/pacts/:id/members/:userId', handleServiceRequ
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'delete',
 }));
+// HABITS — the host hands the pact to another member (body: { userId }).
+usersServiceRouter.put('/habits/pacts/:id/host', handleServiceRequest({
+    basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
+    method: 'put',
+}));
 // The nudge route existed in the service, in PactsService and in the mobile
 // PactsList screen, but was never registered here — so every "nudge" a user
 // sent died at the gateway with nothing in the UI to say so.
@@ -1322,7 +1340,10 @@ usersServiceRouter.get('/users/:id', authenticateOptional, handleServiceRequest(
 usersServiceRouter.put('/users/:id', updateUserValidation, validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'put',
-}, recordNewSession));
+}, (responseData) => {
+    recordNewSession(responseData);
+    recordDeactivationRevocation(responseData);
+}));
 
 usersServiceRouter.post('/users/:id', [param('id').exists().isUUID(4)], validate, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,

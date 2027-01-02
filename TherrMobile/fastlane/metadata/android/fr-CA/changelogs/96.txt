@@ -1,0 +1,6 @@
+Nouveautés :
+• Encourage un membre depuis l'écran du pacte, une fois par jour. Il reçoit une notification
+• Tu organises un pacte ? Tu peux maintenant le confier à un autre membre et y rester
+• Ton bilan de la semaine montre les jours de repos, et aujourd'hui n'est plus compté comme manqué avant ton suivi
+• Habitudes, pactes et journal te disent s'ils n'ont pas pu charger, avec un bouton pour réessayer
+• Les clavardages de groupe cachent les messages des gens bloqués

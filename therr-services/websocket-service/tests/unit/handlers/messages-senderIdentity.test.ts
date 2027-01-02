@@ -81,6 +81,7 @@ describe('Socket message sender identity (#3349)', () => {
 
         expect(rest.args[0][1].data).to.not.have.property('fromUserId');
         expect(broadcastEmit.args[0][1].data.message.fromUserName).to.equal('caller');
+        expect(broadcastEmit.args[0][1].data.message.fromUserId).to.equal('caller-id'); // #3856
         expect(rest.args[1][1].data.excludedMembers).to.deep.equal(['caller-id']);
     });
 

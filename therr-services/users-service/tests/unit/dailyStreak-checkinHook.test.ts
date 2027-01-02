@@ -1,7 +1,9 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
 import Store from '../../src/store';
-import { evaluateDailyStreak, onCheckinCompleted, rewindDailyStreak } from '../../src/handlers/helpers/dailyStreak';
+import {
+    awardDailyStreakAchievements, evaluateDailyStreak, onCheckinCompleted, rewindDailyStreak,
+} from '../../src/handlers/helpers/dailyStreak';
 
 /**
  * The check-in hook must re-open (rewind) a day the evaluator has already finalized before
@@ -200,5 +202,68 @@ describe('Daily streak — re-opening a Sunday recounts perfect weeks', () => {
 
     it('still stops at a week in which nothing was asked', async () => {
         expect(await recount([fourDays, allRest, fourDays, fourDays])).to.equal(1);
+    });
+});
+
+// #3888: each re-opened Sunday that closed perfect again added one to "Five Perfect Weeks".
+describe('Daily streak — a perfect week counts once', () => {
+    const headersFor = (brand: string) => ({
+        'x-brand-variation': brand, 'x-localecode': 'en-us', 'x-userid': 'user-1',
+    }) as any;
+    let claimed: Set<string>;
+    let claim: sinon.SinonStub;
+    let applyProgress: sinon.SinonStub;
+
+    const close = async (perfectWeekEnds: string[], brand = 'habits') => {
+        awardDailyStreakAchievements(headersFor(brand), {
+            milestonesReached: [], perfectWeekEnds, reachedConsecutivePerfectWeeks: false, comeback: false, freezeSaved: false,
+        } as any);
+        // The awards are fire-and-forget
+        await new Promise((resolve) => { setTimeout(resolve, 5); });
+    };
+    const progress = () => applyProgress.getCalls().map((call) => call.args[2]);
+
+    beforeEach(() => {
+        claimed = new Set();
+        claim = sinon.stub(Store.dailyBonuses, 'claim').callsFake(async ({ source, sourceKey }) => {
+            const key = `${source}:${sourceKey}`;
+            if (claimed.has(key)) return null;
+            claimed.add(key);
+            return { id: key } as any;
+        });
+        applyProgress = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive')
+            .resolves({ created: [], updated: [], action: 'incomplete' } as any);
+    });
+
+    afterEach(() => {
+        sinon.restore();
+    });
+
+    it('adds nothing when the same week closes perfect again', async () => {
+        await close(['2026-09-13']);
+        await close(['2026-09-13']);
+
+        expect(progress()).to.deep.equal([1]);
+    });
+
+    it('counts five different weeks, also when one run closes several', async () => {
+        await close(['2026-09-13']);
+        await close(['2026-09-20']);
+        await close(['2026-09-20', '2026-09-27', '2026-10-04', '2026-10-11']);
+
+        expect(progress()).to.deep.equal([1, 1, 3]);
+    });
+
+    it('counts nothing when the claim fails', async () => {
+        claim.rejects(new Error('connection lost'));
+        await close(['2026-09-13']);
+
+        expect(progress()).to.deep.equal([]);
+    });
+
+    it('does not use up the week for a brand without the achievement', async () => {
+        await close(['2026-09-13'], 'therr');
+
+        expect(claim.called).to.equal(false);
     });
 });

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import axios from 'axios';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import * as globalConfig from '../../../global-config';
@@ -29,13 +30,24 @@ const parseApiKeyPrefix = (rawKey: string): string | null => {
     return keyPrefix;
 };
 
+const hashApiKey = (apiKey: string): string => crypto.createHash('sha256').update(apiKey).digest('hex');
+
+/** Whether a cached context was stored for this exact key. The cache is looked up by prefix, which is not secret. */
+const isCachedForKey = (cached: ICachedApiKeyContext, keyHash: string): boolean => {
+    const cachedHash = new Uint8Array(Buffer.from(cached.keyHash || '', 'hex'));
+    const givenHash = new Uint8Array(Buffer.from(keyHash, 'hex'));
+
+    return cachedHash.length === givenHash.length && crypto.timingSafeEqual(cachedHash, givenHash);
+};
+
 interface IValidateApiKeyResult {
     context: ICachedApiKeyContext | null;
     serviceError?: boolean;
 }
 
 /**
- * Validates an API key by first checking Redis cache, then falling back to users-service.
+ * Validates an API key by first checking Redis cache, then falling back to users-service, which also
+ * decides when the cached entry was stored for another key with the same prefix, or has no hash.
  * On cache miss, the validated context is cached for 5 minutes.
  */
 const validateApiKeyWithService = async (apiKey: string): Promise<IValidateApiKeyResult> => {
@@ -44,9 +56,11 @@ const validateApiKeyWithService = async (apiKey: string): Promise<IValidateApiKe
         return { context: null };
     }
 
+    const keyHash = hashApiKey(apiKey);
+
     // Check Redis cache first
     const cached = await getCachedApiKeyContext(keyPrefix);
-    if (cached) {
+    if (cached && isCachedForKey(cached, keyHash)) {
         return { context: cached };
     }
 
@@ -68,6 +82,7 @@ const validateApiKeyWithService = async (apiKey: string): Promise<IValidateApiKe
             accessLevels: response.data.accessLevels,
             organizations: response.data.organizations,
             keyPrefix: response.data.keyPrefix,
+            keyHash,
         };
 
         // Cache the validated context

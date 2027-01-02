@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'util';
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import { IConnection } from './connection';
-import { PASS_PACT_ON_SQL } from './handOverSharedHabitsSql';
+import { CREDIT_INVITES_TO_HOST_SQL, HAND_PACT_TO_MEMBER_SQL, PASS_PACT_ON_SQL } from './handOverSharedHabitsSql';
 import {
     PACTS_TABLE_NAME,
     HABIT_GOALS_TABLE_NAME,
@@ -20,6 +20,9 @@ import {
 } from '../utilities/openPacts';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
+
+/** Postgres `undefined_column`: new pods serve traffic before migrations run. */
+const PG_UNDEFINED_COLUMN = '42703';
 
 const DEFAULT_PACT_TYPE = 'accountability';
 const DEFAULT_PACT_DURATION_DAYS = 30;
@@ -55,6 +58,15 @@ export interface ICreatePactParams {
  * finished — means the predecessor is genuinely history.
  */
 const LIVE_SUCCESSOR_STATUSES = ['pending', 'active', 'completed', 'expired'];
+
+/** `hostWarnedAt` says when the host was last quiet, and pact rows are sent to every member. */
+const withoutHostWarning = (pact: any) => {
+    if (!pact) {
+        return pact;
+    }
+    const { hostWarnedAt, ...rest } = pact;
+    return rest;
+};
 
 /**
  * `supersededByPactId` — the newest cycle that continues this pact, or null.
@@ -197,7 +209,7 @@ export default class PactsStore {
         }
 
         return this.db.read.query(queryString.toString())
-            .then((response) => response.rows);
+            .then((response) => response.rows.map(withoutHostWarning));
     }
 
     getById(id: string) {
@@ -222,7 +234,7 @@ export default class PactsStore {
             .where(`${PACTS_TABLE_NAME}.id`, id);
 
         return this.db.read.query(queryString.toString())
-            .then((response) => response.rows[0]);
+            .then((response) => withoutHostWarning(response.rows[0]));
     }
 
     /**
@@ -297,7 +309,7 @@ export default class PactsStore {
         }
 
         return this.db.read.query(queryString.toString())
-            .then((response) => response.rows);
+            .then((response) => response.rows.map(withoutHostWarning));
     }
 
     getActivePactsByUserId(userId: string) {
@@ -457,7 +469,7 @@ export default class PactsStore {
             .limit(1);
 
         return this.db.read.query(queryString.toString())
-            .then((response) => response.rows[0]);
+            .then((response) => withoutHostWarning(response.rows[0]));
     }
 
     /**
@@ -545,7 +557,7 @@ export default class PactsStore {
             .orderBy(`${PACTS_TABLE_NAME}.createdAt`, 'desc');
 
         return this.db.read.query(queryString.toString())
-            .then((response) => response.rows);
+            .then((response) => response.rows.map(withoutHostWarning));
     }
 
     getExpiredPacts() {
@@ -652,7 +664,7 @@ export default class PactsStore {
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows[0]);
+        return this.db.write.query(queryString).then((response) => withoutHostWarning(response.rows[0]));
     }
 
     /**
@@ -667,7 +679,7 @@ export default class PactsStore {
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows[0]);
+        return this.db.write.query(queryString).then((response) => withoutHostWarning(response.rows[0]));
     }
 
     activate(id: string, startDate?: Date) {
@@ -849,13 +861,28 @@ export default class PactsStore {
     }
 
     /**
+     * Keeps the people a host invited counting for them once the pact passes on (#3906). A statement
+     * of its own, because new pods run before the migration that adds the column, and a pact has to
+     * be able to pass on in between.
+     */
+    private creditInvitesToHost(id: string, hostId: string) {
+        return this.db.write.query(CREDIT_INVITES_TO_HOST_SQL, [id, hostId]).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
+        });
+    }
+
+    /**
      * Makes `toUserId` the pact's creator — its host, the one who answers join requests. Conditional
      * on `fromUserId` still being the creator, so an overlapping digest run (or anything else that
      * moved the pact first) gets undefined back and hands nothing off twice. `partnerUserId` is the
      * legacy 1:1 column; it is cleared if it named the new host, who cannot be both.
      * Used only by helpers/openPactHandoff.ts.
      */
-    transferCreator(id: string, fromUserId: string, toUserId: string): Promise<any | undefined> {
+    async transferCreator(id: string, fromUserId: string, toUserId: string): Promise<any | undefined> {
+        await this.creditInvitesToHost(id, fromUserId);
+
         const queryString = knexBuilder
             .where({ id, creatorUserId: fromUserId })
             .update({
@@ -887,8 +914,18 @@ export default class PactsStore {
      * A host who took the pact over (`handedOverAt`) leaves it to the next member. Returns the pact
      * under its new host, or undefined when nothing was written (see PASS_PACT_ON_SQL).
      */
-    passToNextMember(id: string, leavingHostId: string): Promise<any | undefined> {
-        return this.db.write.query(PASS_PACT_ON_SQL, [id, leavingHostId]).then((response) => response.rows[0]);
+    async passToNextMember(id: string, leavingHostId: string): Promise<any | undefined> {
+        await this.creditInvitesToHost(id, leavingHostId);
+
+        return this.db.write.query(PASS_PACT_ON_SQL, [id, leavingHostId]).then((response) => withoutHostWarning(response.rows[0]));
+    }
+
+    /**
+     * The host hands the pact to a member they chose and stays in it. Returns the pact under its new
+     * host, or undefined when nothing was written (see HAND_PACT_TO_MEMBER_SQL).
+     */
+    handToMember(id: string, hostId: string, memberId: string): Promise<any | undefined> {
+        return this.db.write.query(HAND_PACT_TO_MEMBER_SQL, [id, hostId, memberId]).then((response) => withoutHostWarning(response.rows[0]));
     }
 
     /** Occupied seats on one pact — see `seatCountSql`. Checked again at approval time. */

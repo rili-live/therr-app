@@ -8,7 +8,7 @@ import { notifyChallengeHandedOver, notifyPactHandedOver } from '../../src/handl
 
 const NOW = new Date('2026-12-26T08:00:00Z');
 const pact = {
-    id: 'pact-1', habitGoalId: 'goal-1', creatorUserId: 'host', status: 'active',
+    id: 'pact-1', habitGoalId: 'goal-1', creatorUserId: 'host', status: 'active', handedOverAt: new Date('2026-12-26T10:00:00Z'),
 };
 const challenge = {
     id: 'challenge-1', habitGoalId: 'goal-1', title: null, joinToken: 'AbCdEf123456', creatorUserId: 'host', isRunning: true,
@@ -45,16 +45,36 @@ describe('handover notifications', () => {
 
         expect(enqueue.args.map(([brand]) => brand)).to.deep.equal([BrandVariations.HABITS, BrandVariations.HABITS]);
         expect(enqueue.args.map(([, row]) => [row.userId, row.dedupeKey, row.payload])).to.deep.equal([
-            ['host', 'open-pact-handoff-host:pact-1:former:2026-12-26', {
+            ['host', 'pact-handed-over-host:pact-1:2026-12-26T10:00:00.000Z', {
                 pactId: 'pact-1', habitName: 'Read', fromUser: { id: 'host', userName: 'Kim' }, pactJoinApprovedReason: 'hostLeft', locale: 'es',
             }],
-            ['partner', 'open-pact-handoff-partner:pact-1:former:2026-12-26', {
+            ['partner', 'pact-handed-over-partner:pact-1:2026-12-26T10:00:00.000Z', {
                 pactId: 'pact-1',
                 habitName: 'Read',
                 fromUser: { id: 'host', userName: 'Kim' },
                 pactJoinApprovedReason: 'handoffPartner',
                 locale: 'en-us',
             }],
+        ]);
+    });
+
+    it('still tells people when the row does not say when it was handed over, as on account deletion', async () => {
+        const { handedOverAt, ...deletedAccountsPact } = pact;
+        await notifyPactHandedOver(deletedAccountsPact, 'former', false, NOW);
+
+        expect(enqueue.args.map(([, row]) => row.dedupeKey)).to.deep.equal(['pact-handed-over-host:pact-1:2026-12-26T08:00:00.000Z']);
+    });
+
+    it('names the former host to whoever they chose, and the new host to everyone else, when the host stayed (#3871)', async () => {
+        getByPactId.resolves([
+            { userId: 'former', status: 'active' }, { userId: 'host', status: 'active' }, { userId: 'partner', status: 'active' },
+        ]);
+
+        await notifyPactHandedOver(pact, 'former', false, NOW, { isHostStaying: true });
+
+        expect(enqueue.args.map(([, { userId, payload }]) => [userId, payload.pactJoinApprovedReason, payload.fromUser.id])).to.deep.equal([
+            ['host', 'hostPassed', 'former'],
+            ['partner', 'handoffPartner', 'host'],
         ]);
     });
 

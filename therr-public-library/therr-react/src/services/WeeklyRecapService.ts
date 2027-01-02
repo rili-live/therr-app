@@ -1,7 +1,8 @@
 /* eslint-disable class-methods-use-this */
 import axios from 'axios';
 
-export type WeeklyRecapDayStatus = 'upheld' | 'frozen' | 'missed';
+/** `rest` is a day no tracked habit asked for: neither kept nor missed (#3893). */
+export type WeeklyRecapDayStatus = 'upheld' | 'frozen' | 'missed' | 'rest';
 
 /**
  * Which story the week tells. Decided by the server (users-service

@@ -326,6 +326,31 @@ describe('UsersStore', () => {
         });
     });
 
+    describe('updateUser on a deactivation (#3880)', () => {
+        const sqlFor = (settingsIsAccountSoftDeleted: any) => {
+            const mockStore = { write: { query: sinon.stub().resolves({ rows: [] }) } };
+            new UsersStore(mockStore).updateUser({ settingsIsAccountSoftDeleted, settingsBio: 'hi' }, { id: 'user-1' });
+            return mockStore.write.query.args[0][0];
+        };
+
+        it('ends every session in the same statement', () => {
+            const sql = sqlFor(true);
+
+            expect(sql).to.contain('"settingsIsAccountSoftDeleted" = true');
+            expect(sql).to.contain('"tokenVersion" = "tokenVersion" + 1');
+        });
+
+        it('also when the client sent the flag as text', () => {
+            expect(sqlFor('true')).to.contain('"tokenVersion" = "tokenVersion" + 1');
+        });
+
+        it('leaves sessions alone on a reactivation and on any other save', () => {
+            [false, null, undefined].forEach((value) => {
+                expect(sqlFor(value)).not.to.contain('tokenVersion');
+            });
+        });
+    });
+
     describe('updateUser', () => {
         it('only updates specific properties', () => {
             const expected = `update "main"."users" set "userName" = 'tests', "phoneNumber" = '+3176665849', "updatedAt" =`;
@@ -625,6 +650,8 @@ describe('UsersStore', () => {
                     }
                     return Promise.resolve({ rows: [{ id: 'user-1' }] });
                 }),
+                on: sinon.stub(),
+                removeListener: sinon.stub(),
                 release: sinon.stub(),
             };
         };

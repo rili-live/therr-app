@@ -6,7 +6,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { OAuth2Client } from 'google-auth-library';
 import appleSignin from 'apple-signin-auth';
-import { AccessLevels } from 'therr-js-utilities/constants';
+import { AccessLevels, ErrorCodes } from 'therr-js-utilities/constants';
 import * as oauth2 from '../../src/api/oauth2';
 import * as facebook from '../../src/api/facebook/user';
 import { awsSES } from '../../src/api/aws';
@@ -146,6 +146,8 @@ describe('SSO sign-in opens the account the provider vouches for', () => {
             await signIn({ ssoProvider: provider, userEmail: VICTIM.email });
 
             expect(res.status.firstCall.args[0]).to.equal(401);
+            // Clients choose their own text by this code
+            expect(res.send.firstCall.args[0].errorCode).to.equal(ErrorCodes.SSO_EMAIL_MISSING);
             expect(updateUser.called).to.equal(false);
             expect(createUser.called).to.equal(false);
         });

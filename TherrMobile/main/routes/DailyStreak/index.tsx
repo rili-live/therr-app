@@ -14,7 +14,7 @@ import { buildStyles as buildMenuStyles, buttonMenuHeight } from '../../styles/n
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
-import { HabitsListLoader } from '../../components/Habits';
+import { HabitsListLoader, SectionLoading } from '../../components/Habits';
 import DailyStreakCalendar from '../../components/Habits/DailyStreakCalendar';
 import HabitGlyph from '../../components/Habits/HabitGlyph';
 import translator from '../../utilities/translator';
@@ -55,18 +55,19 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
 
     const [calendar, setCalendar] = useState<IDailyStreakCalendar | null>(null);
     const [hasFetched, setHasFetched] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
+    // A pull (or the menu's refresh button) shows the indicator at the top; a month arrow shows a
+    // loader on the calendar, where it was tapped (#3947).
+    const [loading, setLoading] = useState<'refresh' | 'month' | null>(null);
     const [hasError, setHasError] = useState(false);
     const isMounted = useRef(true);
     // Guards against an earlier month's response landing after a later one: tapping the arrow
     // twice quickly must not leave the screen on the month the user tapped away from.
     const latestRequest = useRef(0);
 
-    const loadMonth = useCallback((month?: string) => {
+    const loadMonth = useCallback((month?: string, kind: 'refresh' | 'month' = 'refresh') => {
         latestRequest.current += 1;
         const requestId = latestRequest.current;
-        setIsLoading(true);
-        setHasError(false);
+        setLoading(kind);
 
         return DailyStreakService.getCalendar(month, getDeviceTimeZone() || undefined)
             .then((response: any) => {
@@ -76,6 +77,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                 const data: IDailyStreakCalendar | undefined = response?.data;
                 if (data && Array.isArray(data.days) && data.freezes && Array.isArray(data.freezes.habits)) {
                     setCalendar(data);
+                    setHasError(false);
                 } else {
                     setHasError(true);
                 }
@@ -90,7 +92,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                 if (!isMounted.current || requestId !== latestRequest.current) {
                     return;
                 }
-                setIsLoading(false);
+                setLoading(null);
                 setHasFetched(true);
             });
     }, []);
@@ -115,7 +117,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
         if (!calendar) {
             return;
         }
-        loadMonth(shiftMonth(calendar.month, offset));
+        loadMonth(shiftMonth(calendar.month, offset), 'month');
     }, [calendar, loadMonth]);
 
     const habitNames = useMemo(() => {
@@ -262,11 +264,17 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                             <MaterialIcon name="chevron-right" size={24} color={themeHabits.colors.onSurface} />
                         </Pressable>
                     </View>
-                    <DailyStreakCalendar
-                        days={data.days}
-                        themeHabits={themeHabits}
-                        translate={translate}
-                    />
+                    <SectionLoading
+                        isLoading={loading === 'month'}
+                        label={translate('pages.habits.loadingMonth')}
+                        theme={themeHabits}
+                    >
+                        <DailyStreakCalendar
+                            days={data.days}
+                            themeHabits={themeHabits}
+                            translate={translate}
+                        />
+                    </SectionLoading>
                     <View style={styles.dailyStreakLegend}>
                         <View style={styles.dailyStreakLegendItem}>
                             <View style={[styles.dailyStreakLegendSwatch, styles.dailyStreakDayUpheld]} />
@@ -308,7 +316,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                 leaving a gray band. The content padding below already clears the menu. */}
             <ScrollView
                 contentContainerStyle={{ paddingBottom: buttonMenuHeight + 16 }}
-                refreshControl={<RefreshControl refreshing={isLoading && hasFetched} onRefresh={onRefresh} />}
+                refreshControl={<RefreshControl refreshing={loading === 'refresh' && hasFetched} onRefresh={onRefresh} />}
             >
                 {!hasFetched && (
                     <View style={styles.weeklyRecapHeader}>
@@ -327,7 +335,7 @@ const DailyStreak: React.FC<IDailyStreakProps> = ({ navigation }) => {
                 {!!calendar && renderHero(calendar)}
                 {!!calendar && renderFreezes(calendar)}
                 {!!calendar && renderCalendar(calendar)}
-                {!!calendar && hasError && (
+                {!!calendar && hasError && !loading && (
                     <Text style={styles.dailyStreakMonthSummary}>{translate('pages.dailyStreak.loadFailed')}</Text>
                 )}
             </ScrollView>

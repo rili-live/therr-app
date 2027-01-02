@@ -164,6 +164,18 @@ describe('weeklyRecap — building the days', () => {
         expect(isPerfectRecapWeek(upheld)).to.equal(true);
     });
 
+    // #3889: the recap needed seven check-in days, so it contradicted the achievement.
+    it('calls a week with rest days perfect, unless a day was missed or nothing was done', () => {
+        const isPerfect = (week: string[]) => isPerfectRecapWeek(week.map((status, dow) => ({
+            date: `2026-09-${String(7 + dow).padStart(2, '0')}`, dow, status: status as any, checkinCount: status === 'upheld' ? 1 : 0,
+        })));
+
+        expect(isPerfect(['upheld', 'upheld', 'upheld', 'upheld', 'rest', 'rest', 'rest'])).to.equal(true);
+        expect(isPerfect(['upheld', 'upheld', 'upheld', 'missed', 'rest', 'rest', 'rest'])).to.equal(false);
+        expect(isPerfect(['upheld', 'upheld', 'upheld', 'frozen', 'rest', 'rest', 'rest'])).to.equal(false);
+        expect(isPerfect(Array(7).fill('rest'))).to.equal(false);
+    });
+
     it('does not call a partial week perfect even when every day so far was upheld', () => {
         const partial = buildRecapDays({
             weekStartDate: WEEK_START, upTo: '2026-09-09', ...fullWeek('upheld'),

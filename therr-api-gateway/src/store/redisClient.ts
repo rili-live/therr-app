@@ -188,11 +188,27 @@ const TOKEN_VERSION_TTL_SECONDS = 8 * 24 * 60 * 60;
 
 export const getTokenVersion = (value?: number | string | null) => Number(value) || 0;
 
+// Never lowers the stored version. Every sign-in records the version it was minted at, and one that
+// read the user just before a password change would otherwise bring the sessions it ended back.
+const RAISE_TOKEN_VERSION_SCRIPT = `
+if tonumber(ARGV[1]) < tonumber(redis.call('GET', KEYS[1]) or '0') then
+    return 0
+end
+redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+return 1
+`;
+
 export const setMinTokenVersion = async (userId: string, tokenVersion: number): Promise<void> => {
     if (!userId || !(tokenVersion > 0)) return;
 
     try {
-        await redisClient.set(`${TOKEN_VERSION_PREFIX}${userId}`, String(tokenVersion), 'EX', TOKEN_VERSION_TTL_SECONDS);
+        await redisClient.eval(
+            RAISE_TOKEN_VERSION_SCRIPT,
+            1,
+            `${TOKEN_VERSION_PREFIX}${userId}`,
+            String(tokenVersion),
+            String(TOKEN_VERSION_TTL_SECONDS),
+        );
     } catch (err) {
         console.error('Failed to record token version:', err);
     }
@@ -400,6 +416,8 @@ export interface ICachedApiKeyContext {
     accessLevels: string[];
     organizations: { [key: string]: string[] };
     keyPrefix: string;
+    /** SHA-256 of the whole key, so that a hit counts only for the key that was validated. */
+    keyHash: string;
 }
 
 export const cacheApiKeyContext = async (keyPrefix: string, context: ICachedApiKeyContext): Promise<void> => {

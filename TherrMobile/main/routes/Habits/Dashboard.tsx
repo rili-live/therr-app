@@ -31,7 +31,7 @@ import { buildStyles as buildButtonsStyles } from '../../styles/buttons';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import {
-    DoneHabitRow, HabitCard, HabitsListLoader, NewPactButton, PactCard, PactRow, SentInviteCard, UpgradeNudgeCard, UpsellGate,
+    DoneHabitRow, HabitCard, HabitsListLoader, HabitsLoadFailed, NewPactButton, PactCard, PactRow, SentInviteCard, UpgradeNudgeCard, UpsellGate,
 } from '../../components/Habits';
 import { ensurePurchaseRecovery } from '../../utilities/purchaseRecovery';
 import { getHabitCapacityNudge, isUpgradePurchasable, readHabitCapacity } from '../../utilities/upgradeNudge';
@@ -226,6 +226,11 @@ interface IHabitsDashboardState {
      * back to a loader under the user's finger.
      */
     hasFetched: boolean;
+    /**
+     * The same for the Pacts view, whose rows come from the pacts and the invites instead (#3945).
+     * Once `loaded`, a later refresh that fails does not take it back.
+     */
+    pactsLoad: 'loading' | 'loaded' | 'failed';
     activeTab: HabitsTab;
     checkinLoadingIds: Set<string>;
     /** Check-ins whose undo request is in flight (#3458), keyed by check-in id. */
@@ -235,6 +240,8 @@ interface IHabitsDashboardState {
     nudgingPactId: string | null;
     /** The last delivered nudge, so its card plays the poke (#3423). */
     nudgePoke?: { pactId: string; key: number };
+    /** Partners a nudge could not reach, so their card stops offering one (#3885). */
+    unreachablePartnerIds: string[];
     pactIdPendingDecline: string | null;
     // The awaiting-partner habit whose "continue solo" / "archive" request is in
     // flight, keyed by goal id so its card can show a spinner while both buttons
@@ -396,12 +403,14 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             isRefreshing: false,
             isPullRefresh: false,
             hasFetched: false,
+            pactsLoad: 'loading',
             activeTab: normalizeInitialTab(props.route?.params?.initialTab),
             checkinLoadingIds: new Set(),
             undoingCheckinIds: new Set(),
             respondingPactId: null,
             renewingPactId: null,
             nudgingPactId: null,
+            unreachablePartnerIds: [],
             pactIdPendingDecline: null,
             awaitingActionGoalId: null,
             habitPendingArchive: null,
@@ -976,6 +985,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         this.handleRefresh();
     };
 
+    handleRetryPacts = () => {
+        this.setState({ pactsLoad: 'loading' });
+        this.handleRefresh();
+    };
+
     handleRefresh = () => {
         const {
             getUserGoals, getTodayCheckins, getActiveStreaks, getActivePacts, getUserPacts,
@@ -996,6 +1010,17 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             }
         });
 
+        const pactsRequest = Promise.resolve(getUserPacts());
+        const invitesRequest = Promise.resolve(getPendingInvites());
+        // Both have to answer before an empty Pacts view means "no pacts". Offline with nothing stored
+        // resolves with no list, which is not an answer either. Not skipped while frozen in the
+        // background: it ends a wait (#3763).
+        Promise.all([pactsRequest.catch(() => undefined), invitesRequest.catch(() => undefined)]).then(([pacts, invites]) => {
+            this.setState(({ pactsLoad }) => ({
+                pactsLoad: (pacts && invites) || pactsLoad === 'loaded' ? 'loaded' : 'failed',
+            }));
+        });
+
         Promise.all([
             goalsRequest,
             // The device zone rides along for the same reason it does on the write in
@@ -1008,8 +1033,8 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             getActivePacts(),
             // Needed to tell a habit whose pact is live apart from one whose
             // invite is still outstanding — getActivePacts only returns the former.
-            getUserPacts(),
-            getPendingInvites(),
+            pactsRequest,
+            invitesRequest,
             // The tracking registry. Drives the archived filter (an archived habit
             // leaves the active list) and carries the id the continue-solo/archive
             // actions address. Failing drops the two decision buttons rather than
@@ -1021,9 +1046,9 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             // children and so never gets a fetch of its own. Failing drops the
             // progress line rather than blocking the whole refresh.
             getUserHabitEligibility().catch(() => {}),
-        ]).finally(() => {
+        ]).catch(() => undefined).finally(() => {
             if (!this.isUnmounted) {
-                this.setState({ isRefreshing: false, isPullRefresh: false, hasFetched: true });
+                this.setState({ isRefreshing: false, isPullRefresh: false });
             }
         });
     };
@@ -1409,9 +1434,11 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     /** Below every segment's list (or its empty state), so it never pushes today's habits down. */
     renderListFooter = () => {
         const whatsLeft = this.renderWhatsLeftCard();
-        const isReady = this.arePactsEnabled() && this.state.hasFetched;
+        const isPacts = this.getEffectiveTab() === 'pacts';
+        // Not offering a new pact to someone whose own pacts and invites are not known yet
+        const isReady = this.arePactsEnabled() && (isPacts ? this.state.pactsLoad === 'loaded' : this.state.hasFetched);
         const showsOpenPacts = isReady && this.state.isOpenPactSupported;
-        const showsPactsLink = isReady && this.getEffectiveTab() !== 'pacts';
+        const showsPactsLink = isReady && !isPacts;
         if (!showsOpenPacts && !showsPactsLink) {
             return whatsLeft;
         }
@@ -1645,6 +1672,15 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                 // undeliverable outcome keeps its toast and nothing celebratory.
                 if (toast.type === 'success') {
                     this.setState({ nudgePoke: { pactId: pact.id, key: Date.now() } });
+                }
+
+                const undeliverableIds = results
+                    .filter((result) => result.reason === 'undeliverable')
+                    .map((result) => result.partnerId);
+                if (undeliverableIds.length) {
+                    this.setState((prev) => ({
+                        unreachablePartnerIds: [...new Set([...prev.unreachablePartnerIds, ...undeliverableIds])],
+                    }));
                 }
 
                 showToast[toast.type]({
@@ -2660,6 +2696,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
                     userName={user.details?.userName || ''}
                     groupPosition={groupPosition}
                     isNudging={nudgingPactId === item.id}
+                    unreachableUserIds={this.state.unreachablePartnerIds}
                     onNudge={this.handleNudge}
                     nudgePokeKey={this.state.nudgePoke?.pactId === item.id ? this.state.nudgePoke.key : undefined}
                     onInviteSomeoneElse={this.handleInviteSomeoneElse}
@@ -2720,10 +2757,24 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
      * then replaced it with the user's actual habits. Show the loader until there is an answer.
      */
     renderEmptyStateOrLoader = () => {
-        if (!this.state.hasFetched) {
+        const { hasFetched, pactsLoad } = this.state;
+        const isPacts = this.getEffectiveTab() === 'pacts';
+
+        if (isPacts && pactsLoad === 'failed') {
+            return (
+                <HabitsLoadFailed
+                    message={this.translate('pages.pacts.loadFailed')}
+                    onRetry={this.handleRetryPacts}
+                    retryLabel={this.translate('pages.habits.loadRetry')}
+                    theme={this.themeHabits}
+                />
+            );
+        }
+
+        if (isPacts ? pactsLoad === 'loading' : !hasFetched) {
             return (
                 <HabitsListLoader
-                    label={this.translate('pages.habits.loadingList')}
+                    label={this.translate(isPacts ? 'pages.pacts.loadingList' : 'pages.habits.loadingList')}
                     theme={this.themeHabits}
                 />
             );
@@ -2957,7 +3008,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
     render() {
         const { navigation, user } = this.props;
         const {
-            isRefreshing, isPullRefresh, hasFetched, pactIdPendingDecline,
+            isRefreshing, isPullRefresh, hasFetched, pactsLoad, pactIdPendingDecline,
             checkinLoadingIds, respondingPactId, renewingPactId, nudgingPactId,
             awaitingActionGoalId, habitPendingArchive, companionHopSignal, companionDanceSignal,
         } = this.state;
@@ -2971,6 +3022,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
         const extraData = [
             respondingPactId, renewingPactId, nudgingPactId,
             this.state.nudgePoke?.key,
+            this.state.unreachablePartnerIds.join(','),
             // The awaiting-partner card's spinner keys off this; without it here the
             // continue-solo/archive buttons would neither spin nor disable while their
             // request runs — the same second-tap hole the pact flags close.
@@ -2983,6 +3035,7 @@ export class HabitsDashboard extends React.Component<IHabitsDashboardProps, IHab
             // settles — the loader would sit there forever instead of handing over to the empty
             // state. This is the only thing that tells it to look again.
             hasFetched,
+            pactsLoad,
             // The solo-grace countdown on a habit card reads eligibility, which none of the rows'
             // own data carries; a refetch that starts or clears the countdown must re-render (#3267).
             this.props.habits.userHabitEligibility?.soloGrace?.endsAt || '',

@@ -102,6 +102,24 @@ export const canRemovePactMember = (
         && pact.activeMemberCount - 1 >= MIN_PACT_MEMBERS;
 };
 
+/**
+ * Who the current user can hand this pact to: its other active members, the most recently active
+ * first. Empty for anyone but the host, and for a pact that is not running.
+ *
+ * Goes by `daysSinceActive`, which only a users-service that can hand a pact over sends. Against an
+ * older one the action would 404, so it is not offered.
+ */
+export const getHandOverCandidates = (pact: IPact | null | undefined, currentUserId?: string): IPactMember[] => {
+    if (!pact || !currentUserId || pact.creatorUserId !== currentUserId || pact.status !== 'active' || isPactRenewable(pact)) {
+        return [];
+    }
+    return (pact.members || [])
+        .filter((member) => member.userId !== currentUserId
+            && member.status === 'active'
+            && typeof member.daysSinceActive === 'number')
+        .sort((a, b) => (a.daysSinceActive as number) - (b.daysSinceActive as number));
+};
+
 /** Still in the pact or still invited. Someone who declined, left or was removed keeps a closed row on it. */
 export const isOpenPactMember = (member: { status?: string }): boolean => member.status === 'pending' || member.status === 'active';
 

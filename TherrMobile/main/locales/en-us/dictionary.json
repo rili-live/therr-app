@@ -1509,7 +1509,7 @@
                 "accountDeleted": "Account Deleted"
             },
             "alertMessages": {
-                "accountDeactived": "Your account has been deactivated.",
+                "accountDeactived": "You're signed out everywhere. Sign in again to reactivate.",
                 "accountDeactivedError": "Oops! Something went wrong.",
                 "accountDeleted": "Your account has been successfully deleted. Logging out."
             },
@@ -2017,7 +2017,9 @@
                 "unknownError": "Oops! Something went wrong. Try again later",
                 "ownSpaceCheckIn": "Cannot check in to own spaces",
                 "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
+                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
+                "checkInSavedTitle": "You're checked in",
+                "checkInSavedMessage": "Your visit was saved. This one didn't earn coins."
             },
             "bottomSheet": {
                 "noResults": "No Results"
@@ -2524,6 +2526,10 @@
                 "all": "All"
             },
             "loadingList": "Loading your habits…",
+            "loadingMonth": "Loading this month",
+            "loadMonthFailed": "We couldn't load this month.",
+            "loadHabitFailed": "We couldn't load this habit.",
+            "loadRetry": "Try again",
             "notificationPrefs": {
                 "title": "Notifications",
                 "description": "Choose what {habitName} is allowed to notify you about. Your other habits keep their own settings.",
@@ -2832,6 +2838,8 @@
             "invitesTabLabel": "Invites",
             "allTabLabel": "All",
             "pactNotFound": "Pact not found",
+            "loadingList": "Loading your pacts…",
+            "loadFailed": "We couldn't load your pacts.",
             "acceptedTitle": "Pact Accepted!",
             "acceptedMessage": "You have joined this accountability pact",
             "successTitle": "Success",
@@ -2855,6 +2863,25 @@
             "removeMemberAction": "Remove {name}",
             "removeMemberSuccess": "Member removed from the pact.",
             "removeMemberError": "We couldn't remove that member. Please try again.",
+            "cheer": {
+                "action": "Cheer {name} on",
+                "sentLabel": "You cheered {name} on today",
+                "success": "You cheered {name} on!",
+                "alreadySent": "You already cheered {name} on today",
+                "error": "We couldn't send your cheer. Please try again."
+            },
+            "handOver": {
+                "button": "Hand over pact",
+                "title": "Choose a new organizer",
+                "body": "They take over right away: they add and remove members and answer join requests. You stay in the pact, and your check-ins and streak don't change. Only they can hand it back.",
+                "confirm": "Hand over",
+                "activeRecently": "Active in the last day",
+                "activeOneDayAgo": "Last active 1 day ago",
+                "activeDaysAgo": "Last active {count} days ago",
+                "referralNote": "Friends who joined the app through this pact may stop counting toward your free Plus.",
+                "success": "{name} runs this pact now.",
+                "error": "We couldn't hand over this pact. Please try again."
+            },
             "pactStreak": {
                 "title": "Pact streak",
                 "currentLabel": "Current",
@@ -2926,7 +2953,7 @@
                 "nudgeError": "Could not send the nudge. Please try again.",
                 "nudgeCooldownUntil": "You already nudged them. You can nudge again on {date}.",
                 "nudgePartial": "Nudged {nudgedCount} of {totalCount} partners. We could not reach the rest.",
-                "nudgeUndeliverable": "We have no way to reach them — they have not installed {appName}, and there is no email or phone on their account. Share the invite link instead.",
+                "nudgeUndeliverable": "We couldn't reach them. Share the invite link, or invite someone else.",
                 "nudgeErrorOffline": "We could not reach the server. Check your connection and try again.",
                 "noResponseYet": "No response yet. What would you like to do?",
                 "inviteSomeoneElse": "Invite Someone Else",
@@ -3562,7 +3589,8 @@
                 "firstWeek": "Your first week is on the board.",
                 "improved": "A stronger week than the last one.",
                 "steady": "Steady week.",
-                "declined": "A quieter week."
+                "declined": "A quieter week.",
+                "notStarted": "A new week starts today."
             },
             "sections": {
                 "days": "Day by day",
@@ -3577,7 +3605,8 @@
             "dayStatus": {
                 "upheld": "{date}: upheld with {checkinCount} check-ins",
                 "frozen": "{date}: covered by a streak freeze",
-                "missed": "{date}: missed"
+                "missed": "{date}: missed",
+                "rest": "{date}: rest day"
             },
             "deltaUp": "+{count} vs last week",
             "deltaDown": "-{count} vs last week",
@@ -4234,7 +4263,7 @@
             "header2": "Deactivate Account?",
             "header3": "Confirm Permanent Deletion",
             "deleteAccountMessage": "Deleting your account is permanent and cannot be undone.",
-            "deactivateAccountMessage": "Would you like to deactivate your account instead? Your profile and content will no longer be searchable, but you can reactivate your account at any time.",
+            "deactivateAccountMessage": "Would you like to deactivate your account instead? Your profile and content will no longer be searchable, and you'll be signed out on every device and in all our apps. Sign in again at any time to reactivate it.",
             "confirmDelete": "Please confirm that you would like to permanently delete your account. You will be logged out immediately and your account will be deleted."
         },
         "infoModalPoints": {
@@ -4700,15 +4729,15 @@
             },
             "socialEnergizer_1_1": {
                 "title": "Cheerleader",
-                "description": "React to 10 friend check-ins"
+                "description": "Cheer on your pact friends 10 times"
             },
             "socialEnergizer_1_1_1": {
                 "title": "Hype Squad",
-                "description": "React to 50 friend check-ins"
+                "description": "Cheer on your pact friends 50 times"
             },
             "socialEnergizer_1_1_2": {
                 "title": "Crowd Pleaser",
-                "description": "React to 250 friend check-ins"
+                "description": "Cheer on your pact friends 250 times"
             },
             "socialEnergizer_1_2": {
                 "title": "Milestone Maker",
@@ -4804,7 +4833,7 @@
             },
             "dailyStreak_1_2": {
                 "title": "Perfect Week",
-                "description": "Check in every day of a calendar week, with no freezes"
+                "description": "Finish a calendar week with no missed or frozen days"
             },
             "dailyStreak_1_2_1": {
                 "title": "Five Perfect Weeks",

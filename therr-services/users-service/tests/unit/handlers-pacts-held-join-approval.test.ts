@@ -69,7 +69,7 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
             sinon.stub(Store.pactMembers, 'getByPactAndUser').resolves({ role: 'partner', status: 'pending' } as any);
             checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacityForGoal').resolves(undefined as any);
             activate = sinon.stub(pactMembershipModule, 'activatePactMembership').resolves({ id: PACT_ID, status: 'active' } as any);
-            sinon.stub(Store.userAchievements, 'get').resolves([] as any);
+            sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({ created: [], updated: [] } as any);
         });
 
         it('charges a full slot, without the guest seat an invite gets', async () => {
@@ -157,7 +157,7 @@ describe('pacts — accepting or declining an approval held for capacity', () =>
             const captured = await removeRequester();
 
             expect(captured.statusCode).to.equal(200);
-            expect(remove.calledOnceWithExactly(PACT_ID, REQUESTER)).to.equal(true);
+            expect(remove.calledOnceWith(PACT_ID, REQUESTER)).to.equal(true);
             expect(resolveHeld.args).to.deep.equal([[REQUEST_ID, 'cancelled']]);
         });
 

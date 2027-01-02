@@ -27,6 +27,13 @@ interface IPactMemberRowProps {
     /** Divider above the row — omitted on the first row of the card. */
     isDivided?: boolean;
     onPress: () => void;
+    /**
+     * Cheers this member on (#3862). Shown only when the server said whether they were cheered today,
+     * so an older one, which would accept a cheer and deliver nothing, gets no button.
+     */
+    onCheerPress?: () => void;
+    /** A cheer to this member is on its way. */
+    isCheering?: boolean;
     /** Omitted when direct messaging is unavailable for the brand. */
     onMessagePress?: () => void;
     /** Creator-only. Present makes this member removable from the pact. */
@@ -96,6 +103,8 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
     member,
     isDivided,
     onPress,
+    onCheerPress,
+    isCheering = false,
     onMessagePress,
     onRemovePress,
     isArrival = false,
@@ -152,9 +161,13 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
         transform: [{ scale: 0.8 + 0.2 * ringOpacity.value }],
     }));
 
+    const canCheer = !!onCheerPress && member.cheeredToday !== undefined;
+    const isStacked = canCheer && !!onMessagePress && !!onRemovePress;
+
     return (
         <View style={[
             themeHabits.styles.pactMemberRow,
+            isStacked && themeHabits.styles.pactMemberRowStacked,
             isDivided && themeHabits.styles.pactMemberRowDivided,
         ]}>
             <Pressable
@@ -163,6 +176,7 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                 onPress={onPress}
                 style={({ pressed }) => [
                     themeHabits.styles.pactMemberRowLink,
+                    isStacked && themeHabits.styles.pactMemberRowLinkStacked,
                     pressed && themeHabits.styles.pactPressedSurface,
                 ]}
             >
@@ -232,9 +246,9 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                         <MaterialIcon
                             name={checkedInToday ? 'check' : 'schedule'}
                             size={14}
-                            color={checkedInToday
-                                ? themeHabits.colors.alertSuccess
-                                : themeHabits.colors.textGray}
+                            style={checkedInToday
+                                ? themeHabits.styles.pactMemberTodayIconDone
+                                : themeHabits.styles.pactMemberTodayIconPending}
                         />
                     </Animated.View>
                 )}
@@ -244,40 +258,67 @@ const PactMemberRow: React.FC<IPactMemberRowProps> = ({
                     color={themeHabits.colors.textGray}
                 />
             </Pressable>
-            {onMessagePress && (
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={translate('pages.pacts.messagePartner', { name })}
-                    onPress={onMessagePress}
-                    style={({ pressed }) => [
-                        themeHabits.styles.pactMemberAction,
-                        pressed && themeHabits.styles.pactPressedSurface,
-                    ]}
-                >
-                    <MaterialIcon
-                        name="chat-bubble-outline"
-                        size={20}
-                        color={themeHabits.colors.primary3}
-                    />
-                </Pressable>
-            )}
-            {onRemovePress && (
-                <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={translate('pages.pacts.removeMemberAction', { name })}
-                    onPress={onRemovePress}
-                    style={({ pressed }) => [
-                        themeHabits.styles.pactMemberAction,
-                        pressed && themeHabits.styles.pactPressedSurface,
-                    ]}
-                >
-                    <MaterialIcon
-                        name="person-remove"
-                        size={20}
-                        color={themeHabits.colors.alertError || themeHabits.colors.textGray}
-                    />
-                </Pressable>
-            )}
+            <View style={themeHabits.styles.pactMemberActions}>
+                {canCheer && (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={translate(member.cheeredToday
+                            ? 'pages.pacts.cheer.sentLabel'
+                            : 'pages.pacts.cheer.action', { name })}
+                        accessibilityState={{ disabled: member.cheeredToday || isCheering, busy: isCheering }}
+                        disabled={member.cheeredToday || isCheering}
+                        onPress={onCheerPress}
+                        style={({ pressed }) => [
+                            themeHabits.styles.pactMemberAction,
+                            member.cheeredToday && themeHabits.styles.pactMemberActionDone,
+                            pressed && themeHabits.styles.pactPressedSurface,
+                        ]}
+                    >
+                        <MaterialIcon
+                            name={member.cheeredToday || isCheering ? 'thumb-up' : 'thumb-up-off-alt'}
+                            size={20}
+                            style={member.cheeredToday
+                                ? themeHabits.styles.pactMemberActionIconDone
+                                : themeHabits.styles.pactMemberActionIcon}
+                        />
+                    </Pressable>
+                )}
+                {onMessagePress && (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={translate('pages.pacts.messagePartner', { name })}
+                        onPress={onMessagePress}
+                        style={({ pressed }) => [
+                            themeHabits.styles.pactMemberAction,
+                            pressed && themeHabits.styles.pactPressedSurface,
+                        ]}
+                    >
+                        <MaterialIcon
+                            name="chat-bubble-outline"
+                            size={20}
+                            style={themeHabits.styles.pactMemberActionIcon}
+                        />
+                    </Pressable>
+                )}
+                {onRemovePress && (
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={translate('pages.pacts.removeMemberAction', { name })}
+                        onPress={onRemovePress}
+                        style={({ pressed }) => [
+                            themeHabits.styles.pactMemberAction,
+                            themeHabits.styles.pactMemberActionDanger,
+                            pressed && themeHabits.styles.pactPressedSurface,
+                        ]}
+                    >
+                        <MaterialIcon
+                            name="person-remove"
+                            size={20}
+                            style={themeHabits.styles.pactMemberActionIconDanger}
+                        />
+                    </Pressable>
+                )}
+            </View>
         </View>
     );
 };

@@ -1,7 +1,10 @@
 import { expect } from 'chai';
+import { EventEmitter } from 'events';
 import sinon from 'sinon';
+import * as dailyStreakHelper from '../../src/handlers/helpers/dailyStreak';
 import Store from '../../src/store';
 import * as retentionEmailModule from '../../src/api/email/for-social/sendHabitRetentionEmail';
+import { EmailNotSentError } from '../../src/api/email/sendEmail';
 import runDailyHabitsDigest from '../../src/handlers/habitsDigest';
 import {
     findUsersLeftToHourlyPass,
@@ -84,6 +87,8 @@ const stubStores = (timeZone: string | null, habits = [habitRow()]) => {
     sinon.stub(Store.userHabits, 'getActiveCadencesForUsers').resolves([] as any);
     sinon.stub(Store.habitPauses, 'getUnpausablePairKeys').resolves(new Set<string>() as any);
     sinon.stub(Store.users, 'getListedTimeZones').callsFake((names) => Promise.resolve(new Set(names)));
+    // Nothing left to settle before the reminders
+    sinon.stub(Store.userDailyStreaks, 'getOrCreate').resolves({ lastEvaluatedDate: '2999-01-01' } as any);
 };
 
 /** Decimal local hour of an instant in a zone. */
@@ -421,6 +426,34 @@ describe('hourly morning pass (#3155)', () => {
             await runHourlyMorningPass({ now: HOURLY_AT });
             expect(queue.rows.map((row) => row.dedupeKey)).to.deep.equal(['checkin-nudge:2026-12-24', 'last-chance:2026-12-24']);
             queue.rows.forEach((row) => expect(row.payload.freezesRemaining).to.equal(0));
+        });
+
+        // #3859: the pass runs hours before the daily run, which could still lend the promised freeze
+        it('settles the daily streak first, and counts the freezes that are left', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            const settle = sinon.stub(dailyStreakHelper, 'evaluateDailyStreak').resolves({ events: { freezeSaved: true } } as any);
+            const reread = sinon.stub(Store.streaks, 'getByUserAndHabit')
+                .resolves({ gracePeriodDays: 3, graceDaysUsed: 1 } as any);
+
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(settle.calledOnceWith(USER, '2026-12-23')).to.equal(true);
+            expect(reread.calledWith(USER, GOAL)).to.equal(true);
+            // Three, less the one lent, less the one the missed day has claimed
+            expect(queue.rows[0].payload.freezesRemaining).to.equal(1);
+        });
+
+        it('still sends the reminder when settling fails', async () => {
+            const queue = buildFakeQueue();
+            stubStores('Australia/Sydney', [oneFreeze()]);
+            stubDigestStores();
+            sinon.stub(dailyStreakHelper, 'evaluateDailyStreak').rejects(new Error('db down'));
+
+            await runHourlyMorningPass({ now: HOURLY_AT });
+
+            expect(queue.rows.map((row) => row.dedupeKey)).to.include('checkin-nudge:2026-12-24');
         });
 
         it('changes nothing for a push that arrives on the day of the run', async () => {
@@ -853,6 +886,22 @@ describe('hourly morning pass (#3155)', () => {
                 expect(counters.errors).to.equal(1);
             });
 
+            it('goes out at 09:00 when SES refuses it at 08:00 (#3839)', async () => {
+                buildFakeQueue();
+                stubDayTwo('Australia/Sydney');
+                sinon.stub(Store.onboardingMessages, 'releaseEmailClaim').callsFake(async (userId, key) => {
+                    claims = claims.filter((claimed) => claimed !== key);
+                });
+                sendEmail.onFirstCall().rejects(new EmailNotSentError({ message: 'Maximum sending rate exceeded.', $metadata: { httpStatusCode: 429 } }));
+
+                const refused = await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+                const sent = await runHourlyMorningPass({ now: new Date(EIGHT_AM_SYDNEY.getTime() + 60 * 60 * 1000) });
+
+                expect([refused.dayTwoEmailed, refused.errors]).to.deep.equal([0, 1]);
+                expect([sent.dayTwoEmailed, sent.errors]).to.deep.equal([1, 0]);
+                expect(emails).to.have.length(1);
+            });
+
             it('never goes out from a daily run that is on day three, with the hourly pass off', async () => {
                 process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'false';
                 buildFakeQueue();
@@ -963,7 +1012,9 @@ describe('hourly morning pass (#3155)', () => {
             process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'true';
             const release = sinon.stub();
             const query = sinon.stub().resolves({ rows: [{ locked: false }] });
-            sinon.stub(Store.db.write, 'connect').resolves({ query, release } as any);
+            sinon.stub(Store.db.write, 'connect').resolves({
+                query, release, on: sinon.stub(), removeListener: sinon.stub(),
+            } as any);
             const read = sinon.stub(Store.userHabits, 'getActiveForReminders').resolves([] as any);
 
             const counters = await runHourlyMorningTick(new Date('2026-11-29T23:05:00Z'));
@@ -981,7 +1032,9 @@ describe('hourly morning pass (#3155)', () => {
             stubStores('Asia/Kolkata');
             const release = sinon.stub();
             const query = sinon.stub().resolves({ rows: [{ locked: true }] });
-            sinon.stub(Store.db.write, 'connect').resolves({ query, release } as any);
+            sinon.stub(Store.db.write, 'connect').resolves({
+                query, release, on: sinon.stub(), removeListener: sinon.stub(),
+            } as any);
 
             const counters = await runHourlyMorningTick(new Date('2026-11-29T23:05:00Z'));
 
@@ -1006,6 +1059,32 @@ describe('hourly morning pass (#3155)', () => {
             expect(read.called).to.equal(false);
         });
 
+        // The connection sits idle while the pass runs, so nothing but this event says that it dropped.
+        it('survives its connection dropping during the pass, and destroys the client (#3930)', async () => {
+            process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'true';
+            const client: any = new EventEmitter(); // throws on an 'error' nobody listens to
+            const dropped = new Error('Connection terminated unexpectedly');
+            let isDropped = false;
+            client.query = sinon.stub().callsFake(async () => {
+                if (isDropped) throw new Error('Client has encountered a connection error and is not queryable');
+                return { rows: [{ locked: true }] };
+            });
+            client.release = sinon.stub();
+            sinon.stub(Store.db.write, 'connect').resolves(client);
+            const read = sinon.stub(Store.userHabits, 'getActiveForReminders').callsFake(async () => {
+                isDropped = true;
+                client.emit('error', dropped);
+                return [] as any;
+            });
+
+            const counters = await runHourlyMorningTick(new Date('2026-11-29T23:05:00Z'));
+
+            expect(read.called).to.equal(true);
+            expect(counters.errors).to.equal(0);
+            expect(client.release.calledOnce).to.equal(true);
+            expect(client.release.firstCall.args[0]).to.be.instanceOf(Error);
+        });
+
         it('destroys the client rather than pooling it when the unlock fails', async () => {
             process.env.HABIT_HOURLY_MORNING_PASS_ENABLED = 'true';
             buildFakeQueue();
@@ -1014,7 +1093,9 @@ describe('hourly morning pass (#3155)', () => {
             const query = sinon.stub();
             query.withArgs(sinon.match(/pg_try_advisory_lock/)).resolves({ rows: [{ locked: true }] });
             query.withArgs(sinon.match(/pg_advisory_unlock/)).rejects(new Error('connection terminated'));
-            sinon.stub(Store.db.write, 'connect').resolves({ query, release } as any);
+            sinon.stub(Store.db.write, 'connect').resolves({
+                query, release, on: sinon.stub(), removeListener: sinon.stub(),
+            } as any);
 
             const counters = await runHourlyMorningTick(new Date('2026-11-29T23:05:00Z'));
 

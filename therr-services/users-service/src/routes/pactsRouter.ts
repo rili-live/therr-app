@@ -16,6 +16,7 @@ import {
     renewPact,
     addPactMembers,
     removePactMember,
+    handOverPact,
     continueSoloPact,
     setPactPledge,
     clearPactPledge,
@@ -89,6 +90,7 @@ router.delete('/buddies/:requestId', cancelBuddyRequest);
 router.post('/:id/members', addPactMembers);
 router.post('/:id/link-seat', createPactLinkSeat);
 router.delete('/:id/members/:userId', removePactMember);
+router.put('/:id/host', handOverPact);
 
 // DELETE
 router.delete('/:id', deletePact);

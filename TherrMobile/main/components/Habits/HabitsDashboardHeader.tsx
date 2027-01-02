@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { CURRENT_BRAND_VARIATION } from '../../config/brandConfig';
 import { ITherrThemeColors } from '../../styles/themes';
@@ -13,6 +13,12 @@ const COMPANION_SIZE = 48;
 const RING_SIZE = 48;
 const RING_STROKE_WIDTH = 5;
 const PROGRESS_LINE_HIT_SLOP = { top: 14, bottom: 14, left: 6, right: 6 };
+// On two lines each half grows away from the other. Reaching into it, the lower half took most of
+// the upper one's taps, so the streak opened the leaderboard.
+const WRAPPED_STREAK_HIT_SLOP = { top: 28, bottom: 0, left: 6, right: 6 };
+const WRAPPED_LEADERBOARD_HIT_SLOP = { top: 0, bottom: 28, left: 6, right: 6 };
+// More than centring two halves of different heights on one line can move them.
+const WRAPPED_MIN_Y = 10;
 
 interface IHabitsDashboardHeaderProps {
     greeting: string;
@@ -86,6 +92,7 @@ const HabitsDashboardHeader = ({
     translate,
 }: IHabitsDashboardHeaderProps) => {
     const { colors, styles } = themeHabits;
+    const [isLeaderboardWrapped, setIsLeaderboardWrapped] = useState(false);
     const isDayDone = total > 0 && done >= total;
     const isCompanionInRingPlace = isCompanionShown && isDayDone;
 
@@ -154,7 +161,7 @@ const HabitsDashboardHeader = ({
                         : translate('pages.habits.widget.streakStart')}
                     accessibilityHint={translate('pages.habits.overallStreakHint')}
                     onPress={onPressStreak}
-                    hitSlop={PROGRESS_LINE_HIT_SLOP}
+                    hitSlop={isLeaderboardWrapped && leaderboardLabel ? WRAPPED_STREAK_HIT_SLOP : PROGRESS_LINE_HIT_SLOP}
                     testID="dashboard-progress-line-streak"
                     style={({ pressed }) => [styles.dashboardProgressLinePart, pressed && styles.pressedOpacity]}
                 >
@@ -170,7 +177,11 @@ const HabitsDashboardHeader = ({
                     </Text>
                 </Pressable>
                 {!!leaderboardLabel && (
-                    <View style={styles.dashboardProgressLinePart}>
+                    <View
+                        style={styles.dashboardProgressLinePart}
+                        onLayout={({ nativeEvent }) => setIsLeaderboardWrapped(nativeEvent.layout.y > WRAPPED_MIN_Y)}
+                        testID="dashboard-progress-line-leaderboard-part"
+                    >
                         <Text
                             style={styles.dashboardProgressLineSeparator}
                             accessibilityElementsHidden
@@ -182,7 +193,7 @@ const HabitsDashboardHeader = ({
                             accessibilityRole="button"
                             accessibilityLabel={leaderboardAccessibilityLabel || leaderboardLabel}
                             onPress={onPressLeaderboard}
-                            hitSlop={PROGRESS_LINE_HIT_SLOP}
+                            hitSlop={isLeaderboardWrapped ? WRAPPED_LEADERBOARD_HIT_SLOP : PROGRESS_LINE_HIT_SLOP}
                             testID="dashboard-progress-line-leaderboard"
                             style={({ pressed }) => [styles.dashboardProgressLinePart, pressed && styles.pressedOpacity]}
                         >

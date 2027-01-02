@@ -1,6 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels } from 'therr-js-utilities/constants';
-import { quoteTableName, withBrandOnInsert } from 'therr-js-utilities/db';
+import { quoteTableName, withBrandOnInsert, withTransaction } from 'therr-js-utilities/db';
 import BrandScopedStore, { BrandValue } from './BrandScopedStore';
 import { IConnection } from './connection';
 import UserDailyStreaksStore from './UserDailyStreaksStore';
@@ -153,9 +153,7 @@ export default class LeaderboardPeriodResultsStore extends BrandScopedStore<ICon
                 .toString());
         }
 
-        const client = await this.db.write.connect();
-        try {
-            await client.query('BEGIN');
+        return withTransaction(this.db.write, async (client) => {
             let written = 0;
             // eslint-disable-next-line no-restricted-syntax
             for (const queryString of queryStrings) {
@@ -163,14 +161,8 @@ export default class LeaderboardPeriodResultsStore extends BrandScopedStore<ICon
                 const response = await client.query(queryString);
                 written += response.rowCount || 0;
             }
-            await client.query('COMMIT');
             return written;
-        } catch (err) {
-            await client.query('ROLLBACK').catch(() => undefined);
-            throw err;
-        } finally {
-            client.release();
-        }
+        });
     }
 
     /**

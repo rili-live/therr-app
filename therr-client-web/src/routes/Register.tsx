@@ -116,6 +116,8 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
                 this.setState({
                     errorMessage: error?.message || this.props.translate('pages.register.registerError'),
                 });
+                // The form waits for this to bring the Google button back
+                throw error;
             });
     };
 

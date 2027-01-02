@@ -1509,7 +1509,7 @@
                 "accountDeleted": "Cuenta eliminada"
             },
             "alertMessages": {
-                "accountDeactived": "Tu cuenta ha sido desactivada.",
+                "accountDeactived": "Cerramos tu sesión en todas partes. Inicia sesión para reactivarla.",
                 "accountDeactivedError": "¡Ups! Algo salió mal.",
                 "accountDeleted": "Tu cuenta ha sido eliminada exitosamente. Cerrando sesión."
             },
@@ -2017,7 +2017,9 @@
                 "unknownError": "¡Ups! Algo salió mal. Inténtalo de nuevo más tarde",
                 "ownSpaceCheckIn": "No puedes registrarte en tus propios espacios",
                 "lowFunds": "El propietario del negocio no tiene fondos suficientes. Nos comunicaremos con él para solicitar una recarga",
-                "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación."
+                "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación.",
+                "checkInSavedTitle": "Tu visita quedó registrada",
+                "checkInSavedMessage": "Esta vez no ganaste monedas."
             },
             "bottomSheet": {
                 "noResults": "Sin resultados"
@@ -2524,6 +2526,10 @@
                 "all": "Todos"
             },
             "loadingList": "Cargando tus hábitos…",
+            "loadingMonth": "Cargando este mes",
+            "loadMonthFailed": "No pudimos cargar este mes.",
+            "loadHabitFailed": "No pudimos cargar este hábito.",
+            "loadRetry": "Reintentar",
             "notificationPrefs": {
                 "title": "Notificaciones",
                 "description": "Elige sobre qué puede avisarte {habitName}. Tus otros hábitos mantienen su propia configuración.",
@@ -2832,6 +2838,8 @@
             "invitesTabLabel": "Invitaciones",
             "allTabLabel": "Todos",
             "pactNotFound": "Pacto no encontrado",
+            "loadingList": "Cargando tus pactos…",
+            "loadFailed": "No pudimos cargar tus pactos.",
             "acceptedTitle": "¡Pacto aceptado!",
             "acceptedMessage": "Te has unido a este pacto de responsabilidad",
             "successTitle": "Éxito",
@@ -2855,6 +2863,25 @@
             "removeMemberAction": "Quitar a {name}",
             "removeMemberSuccess": "Miembro quitado del pacto.",
             "removeMemberError": "No pudimos quitar a ese miembro. Inténtalo de nuevo.",
+            "cheer": {
+                "action": "Animar a {name}",
+                "sentLabel": "Ya animaste a {name} hoy",
+                "success": "¡Animaste a {name}!",
+                "alreadySent": "Ya animaste a {name} hoy",
+                "error": "No pudimos enviar tu ánimo. Inténtalo de nuevo."
+            },
+            "handOver": {
+                "button": "Pasar el pacto",
+                "title": "Elige quién lo organiza",
+                "body": "Se encarga de inmediato: agrega y quita miembros y responde a las solicitudes. Tú sigues en el pacto, y tus registros y tu racha no cambian. Solo esa persona puede devolvértelo.",
+                "confirm": "Pasar",
+                "activeRecently": "Con actividad en el último día",
+                "activeOneDayAgo": "Última actividad hace 1 día",
+                "activeDaysAgo": "Última actividad hace {count} días",
+                "referralNote": "Es posible que los amigos que se unieron a la app por este pacto dejen de contar para tu Plus gratis.",
+                "success": "{name} organiza este pacto ahora.",
+                "error": "No pudimos pasar este pacto. Inténtalo de nuevo."
+            },
             "pactStreak": {
                 "title": "Racha del pacto",
                 "currentLabel": "Actual",
@@ -2926,7 +2953,7 @@
                 "nudgeError": "No se pudo enviar el recordatorio. Inténtalo de nuevo.",
                 "nudgeCooldownUntil": "Ya les enviaste un recordatorio. Podrás enviar otro el {date}.",
                 "nudgePartial": "Recordatorio enviado a {nudgedCount} de {totalCount} compañeros. No pudimos contactar al resto.",
-                "nudgeUndeliverable": "No tenemos forma de contactarlos: no han instalado {appName} y no hay correo ni teléfono en su cuenta. Comparte el enlace de invitación.",
+                "nudgeUndeliverable": "No pudimos contactarlos. Comparte el enlace de invitación o invita a alguien más.",
                 "nudgeErrorOffline": "No pudimos conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
                 "noResponseYet": "Sin respuesta aún. ¿Qué te gustaría hacer?",
                 "inviteSomeoneElse": "Invitar a alguien más",
@@ -3562,7 +3589,8 @@
                 "firstWeek": "Tu primera semana ya cuenta.",
                 "improved": "Una semana más fuerte que la anterior.",
                 "steady": "Semana constante.",
-                "declined": "Una semana más tranquila."
+                "declined": "Una semana más tranquila.",
+                "notStarted": "Hoy empieza una nueva semana."
             },
             "sections": {
                 "days": "Día a día",
@@ -3577,7 +3605,8 @@
             "dayStatus": {
                 "upheld": "{date}: cumplido con {checkinCount} registros",
                 "frozen": "{date}: cubierto por un congelamiento de racha",
-                "missed": "{date}: sin cumplir"
+                "missed": "{date}: sin cumplir",
+                "rest": "{date}: día de descanso"
             },
             "deltaUp": "+{count} frente a la semana pasada",
             "deltaDown": "-{count} frente a la semana pasada",
@@ -4234,7 +4263,7 @@
             "header2": "¿Desactivar cuenta?",
             "header3": "Confirmar eliminación permanente",
             "deleteAccountMessage": "Eliminar tu cuenta es permanente y no se puede deshacer.",
-            "deactivateAccountMessage": "¿Te gustaría desactivar tu cuenta en su lugar? Tu perfil y contenido ya no serán visibles en búsquedas, pero puedes reactivar tu cuenta en cualquier momento.",
+            "deactivateAccountMessage": "¿Te gustaría desactivar tu cuenta en su lugar? Tu perfil y contenido ya no serán visibles en búsquedas, y se cerrará tu sesión en todos los dispositivos y en todas nuestras apps. Inicia sesión de nuevo en cualquier momento para reactivarla.",
             "confirmDelete": "Por favor, confirma que deseas eliminar permanentemente tu cuenta. Se cerrará tu sesión inmediatamente y tu cuenta será eliminada."
         },
         "infoModalPoints": {
@@ -4700,15 +4729,15 @@
             },
             "socialEnergizer_1_1": {
                 "title": "Animador",
-                "description": "Reacciona a 10 check-ins de tus amigos"
+                "description": "Anima a tus amigos de pacto 10 veces"
             },
             "socialEnergizer_1_1_1": {
                 "title": "Equipo de ánimo",
-                "description": "Reacciona a 50 check-ins de tus amigos"
+                "description": "Anima a tus amigos de pacto 50 veces"
             },
             "socialEnergizer_1_1_2": {
                 "title": "Favorito de la multitud",
-                "description": "Reacciona a 250 check-ins de tus amigos"
+                "description": "Anima a tus amigos de pacto 250 veces"
             },
             "socialEnergizer_1_2": {
                 "title": "Hacedor de hitos",
@@ -4804,7 +4833,7 @@
             },
             "dailyStreak_1_2": {
                 "title": "Semana perfecta",
-                "description": "Registra tus hábitos todos los días de una semana calendario, sin usar congelaciones"
+                "description": "Termina una semana calendario sin días fallados ni congelados"
             },
             "dailyStreak_1_2_1": {
                 "title": "Cinco semanas perfectas",

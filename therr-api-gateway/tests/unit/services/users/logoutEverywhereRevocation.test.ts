@@ -15,7 +15,9 @@ import { expect } from 'chai';
 import jwt from 'jsonwebtoken';
 import * as sinon from 'sinon';
 import redisClient, { isTokenRevoked } from '../../../../src/store/redisClient';
-import usersServiceRouter, { recordLogoutEverywhereRevocation, recordNewSession } from '../../../../src/services/users/router';
+import usersServiceRouter, {
+    recordDeactivationRevocation, recordLogoutEverywhereRevocation, recordNewSession,
+} from '../../../../src/services/users/router';
 
 // The hook does not await the Redis write (it must never delay the logout response), so let it land.
 const flush = () => new Promise((resolve) => { setImmediate(resolve); });
@@ -23,15 +25,16 @@ const flush = () => new Promise((resolve) => { setImmediate(resolve); });
 describe('recordLogoutEverywhereRevocation', () => {
     let sandbox: sinon.SinonSandbox;
     let store: Map<string, string>;
-    let setStub: sinon.SinonStub;
+    let evalStub: sinon.SinonStub;
 
     beforeEach(() => {
         sandbox = sinon.createSandbox();
         store = new Map();
         // A minimal in-memory Redis, so what the hook writes is what isTokenRevoked reads back
-        setStub = sandbox.stub(redisClient, 'set').callsFake(async (key: any, value: any) => {
+        evalStub = sandbox.stub(redisClient, 'eval').callsFake(async (_script: any, _numKeys: any, key: any, value: any) => {
+            if (Number(value) < Number(store.get(String(key)) || 0)) return 0;
             store.set(String(key), String(value));
-            return 'OK' as any;
+            return 1;
         });
         sandbox.stub(redisClient, 'mget').callsFake(async (...keys: any[]) => keys.flat().map((key) => store.get(String(key)) ?? null) as any);
     });
@@ -44,13 +47,13 @@ describe('recordLogoutEverywhereRevocation', () => {
         recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 3 });
         await flush();
 
-        expect(setStub.callCount).to.be.eq(1);
-        const [key, value, mode, ttl] = setStub.firstCall.args;
+        expect(evalStub.callCount).to.be.eq(1);
+        const [script, , key, value, ttl] = evalStub.firstCall.args;
         expect(key).to.match(/token-version:user-1$/);
         expect(value).to.be.eq('3');
-        expect(mode).to.be.eq('EX');
+        expect(script).to.contain("'EX', ARGV[2]");
         // Must outlive the longest access token (7 days with rememberMe)
-        expect(ttl).to.be.at.least(7 * 24 * 60 * 60);
+        expect(Number(ttl)).to.be.at.least(7 * 24 * 60 * 60);
     });
 
     it('records nothing for a default (per-device) logout, which answers 204 with no body', async () => {
@@ -59,7 +62,7 @@ describe('recordLogoutEverywhereRevocation', () => {
         recordLogoutEverywhereRevocation({});
         await flush();
 
-        expect(setStub.called).to.be.eq(false);
+        expect(evalStub.called).to.be.eq(false);
     });
 
     it('records nothing when the response has no positive token version', async () => {
@@ -68,7 +71,7 @@ describe('recordLogoutEverywhereRevocation', () => {
         recordLogoutEverywhereRevocation({ tokenVersion: 2 });
         await flush();
 
-        expect(setStub.called).to.be.eq(false);
+        expect(evalStub.called).to.be.eq(false);
     });
 
     it('after a recorded version, refuses a token minted below it and accepts one minted at it', async () => {
@@ -84,7 +87,7 @@ describe('recordLogoutEverywhereRevocation', () => {
     });
 
     it('does not throw when the Redis write fails', async () => {
-        setStub.rejects(new Error('redis down'));
+        evalStub.rejects(new Error('redis down'));
 
         expect(() => recordLogoutEverywhereRevocation({ userId: 'user-1', tokenVersion: 2 })).to.not.throw();
         await flush();
@@ -100,11 +103,45 @@ describe('recordLogoutEverywhereRevocation', () => {
         expect(await isTokenRevoked({ jti: 'other', id: 'user-2', tv: 0 })).to.equal(false);
     });
 
+    it('keeps a password change in force when a sign-in that began before it finishes after it', async () => {
+        recordNewSession({ idToken: jwt.sign({ id: 'user-1', tv: 3 }, 'secret') });
+        await flush();
+        recordNewSession({ idToken: jwt.sign({ id: 'user-1', tv: 2 }, 'secret') });
+        await flush();
+
+        expect(await isTokenRevoked({ jti: 'stolen', id: 'user-1', tv: 2 })).to.equal(true);
+        expect(await isTokenRevoked({ jti: 'current', id: 'user-1', tv: 3 })).to.equal(false);
+    });
+
     it('records no version for a sign-in to an account whose sessions were never ended', async () => {
         recordNewSession({ idToken: jwt.sign({ id: 'user-1', tv: 0 }, 'secret') });
         await flush();
 
-        expect(setStub.called).to.equal(false);
+        expect(evalStub.called).to.equal(false);
+    });
+
+    it('refuses every older access token once the account is deactivated (#3880)', async () => {
+        recordDeactivationRevocation({ id: 'user-1', settingsIsAccountSoftDeleted: true, tokenVersion: 4 });
+        await flush();
+
+        expect(await isTokenRevoked({ jti: 'other-app', id: 'user-1', tv: 3 })).to.equal(true);
+        expect(await isTokenRevoked({ jti: 'signed-in-again', id: 'user-1', tv: 4 })).to.equal(false);
+    });
+
+    it('records nothing for a profile save on an active account', async () => {
+        [false, null, undefined].forEach((settingsIsAccountSoftDeleted) => {
+            recordDeactivationRevocation({ id: 'user-1', settingsIsAccountSoftDeleted, tokenVersion: 4 });
+        });
+        recordDeactivationRevocation(undefined);
+        await flush();
+
+        expect(evalStub.called).to.equal(false);
+    });
+
+    it('records deactivations on the profile route', () => {
+        const source = fs.readFileSync(path.join(__dirname, '../../../../src/services/users/router.ts'), 'utf8');
+        const updateRoute = source.slice(source.indexOf("usersServiceRouter.put('/users/:id', "));
+        expect(updateRoute.slice(0, updateRoute.indexOf('}));'))).to.contain('recordDeactivationRevocation(responseData)');
     });
 
     it('runs on the sign-in route', () => {

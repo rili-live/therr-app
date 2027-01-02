@@ -259,6 +259,98 @@ describe('judgePledgeWeek — streak freezes are never a miss', () => {
     });
 });
 
+describe('judgePledgeWeek — what the next check-in would not hold against the streak (#3847)', () => {
+    const restarted = { currentStreak: 5, gracePeriodDays: 1, graceDaysUsed: 0 };
+    const resetOn = (day: number) => [{ eventType: 'missed', eventDate: `2026-09-${20 + day}` }];
+    const quota = (overrides: Partial<IPledgeWeekInput>) => base({
+        cadence: getCadence({ frequencyType: 'weekly', frequencyCount: 4 }),
+        goal: { frequencyType: 'weekly', frequencyCount: 4, isMeasured: false },
+        completedDates: dates(1, 3),
+        streak: restarted,
+        ...overrides,
+    });
+
+    it('does not count a reset for last week\'s gap against this week', () => {
+        // Monday's check-in reset the streak for last week. Sunday was missed, and one freeze is held.
+        const facts = { completedDates: dates(1, 2, 3, 4, 5, 6), streak: restarted, streakEvents: resetOn(1) };
+        expect(judgePledgeWeek(base(facts))).to.equal('covered');
+        expect(judgePledgeWeek(base({ ...facts, streak: { ...restarted, gracePeriodDays: 0 } }))).to.equal('missed');
+    });
+
+    it('does not count it either when a pact won, or a pause took, the days before the reset', () => {
+        const facts = { completedDates: dates(2, 3, 4, 5, 6), streak: restarted, streakEvents: resetOn(2) };
+        expect(judgePledgeWeek(base({ ...facts, coveredDates: dates(1) }))).to.equal('covered');
+        expect(judgePledgeWeek(base({ ...facts, excusedDates: dates(1) }))).to.equal('covered');
+    });
+
+    it('does not count it when a freeze already paid for the days of this week before the reset', () => {
+        const facts = { completedDates: dates(3, 4, 5, 6, 7), streak: restarted, streakEvents: resetOn(3) };
+        expect(judgePledgeWeek(base({ ...facts, frozenDates: dates(1, 2) }))).to.equal('covered');
+        expect(judgePledgeWeek(base({ ...facts, frozenDates: dates(1) }))).to.equal('missed');
+    });
+
+    it('still counts a reset whose gap reached into this week', () => {
+        const facts = { completedDates: dates(2, 3, 4, 5, 6, 7), streak: restarted, streakEvents: resetOn(2) };
+        expect(judgePledgeWeek(base(facts))).to.equal('missed');
+        // A freeze spent later in the week does not pay for the day the streak was reset over.
+        expect(judgePledgeWeek(base({
+            ...facts,
+            completedDates: dates(2, 3, 5, 6, 7),
+            streakEvents: [...resetOn(2), { eventType: 'grace_used', eventDate: '2026-09-25' }],
+        }))).to.equal('missed');
+    });
+
+    it('judges fixed weekdays by the days they ask for, before the reset', () => {
+        const monWedFri = { targetDaysOfWeek: [1, 3, 5] };
+        const facts = {
+            cadence: getCadence(monWedFri),
+            goal: { ...monWedFri, isMeasured: false },
+            completedDates: dates(1, 3),
+            streak: restarted,
+            streakEvents: resetOn(1),
+        };
+        expect(judgePledgeWeek(base(facts))).to.equal('covered');
+        expect(judgePledgeWeek(base({ ...facts, completedDates: dates(3, 5), streakEvents: resetOn(3) }))).to.equal('missed');
+    });
+
+    it('never holds a weekly target to a reset inside the week, which is always an earlier week\'s', () => {
+        const facts = { runStartedOn: WEEK, streakEvents: resetOn(1) };
+        expect(judgePledgeWeek(quota(facts))).to.equal('covered');
+        expect(judgePledgeWeek(quota({ ...facts, streak: { ...restarted, gracePeriodDays: 0 } }))).to.equal('missed');
+    });
+
+    it('does not judge a weekly target in the week the run began, unless it was met or began on Monday', () => {
+        const noFreezes = { ...restarted, gracePeriodDays: 0 };
+        expect(judgePledgeWeek(quota({ streak: noFreezes, runStartedOn: '2026-09-23' }))).to.equal('notJudged');
+        expect(judgePledgeWeek(quota({ streak: noFreezes, runStartedOn: '2026-09-27' }))).to.equal('notJudged');
+        expect(judgePledgeWeek(quota({ completedDates: dates(3, 4, 5, 6), runStartedOn: '2026-09-23' }))).to.equal('kept');
+        expect(judgePledgeWeek(quota({ streak: noFreezes, runStartedOn: WEEK }))).to.equal('missed');
+        // The Monday after the week restarted the run, which says nothing about the week itself.
+        expect(judgePledgeWeek(quota({
+            streak: noFreezes, runStartedOn: '2026-09-28', streakEvents: resetOn(8),
+        }))).to.equal('missed');
+    });
+
+    it('judges a daily habit in the week the run began', () => {
+        expect(judgePledgeWeek(base({
+            completedDates: dates(3, 4, 5, 6, 7),
+            runStartedOn: '2026-09-23',
+            streak: { ...restarted, gracePeriodDays: 0 },
+        }))).to.equal('missed');
+    });
+
+    it('does not let a won day off make up for a missed required day, as the check-in does not', () => {
+        const monWedFri = { targetDaysOfWeek: [1, 3, 5] };
+        expect(judgePledgeWeek(base({
+            cadence: getCadence(monWedFri),
+            goal: { ...monWedFri, isMeasured: false },
+            completedDates: dates(1, 3),
+            coveredDates: dates(6),
+            streak: { ...restarted, gracePeriodDays: 0 },
+        }))).to.equal('missed');
+    });
+});
+
 describe('judgePledgeWeek — a paused habit asks nothing, so a pause is never a miss', () => {
     const noFreezes = { currentStreak: 20, gracePeriodDays: 0, graceDaysUsed: 0 };
     const quota = {

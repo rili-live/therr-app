@@ -271,7 +271,7 @@ export class LoginFormComponent extends React.Component<
             }));
         } else {
             const copy = getSSOUnverifiedEmailCopy(this.translate);
-            showToast.error({ text1: copy.title, text2: copy.message });
+            this.showLoginError(copy.message, copy.title);
         }
     };
 

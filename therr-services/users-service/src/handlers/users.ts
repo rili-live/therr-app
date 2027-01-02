@@ -595,7 +595,7 @@ const getUserByPhoneNumber = (req, res) => {
                 existingUsers: otherAccounts,
             });
         });
-    });
+    }).catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
 };
 
 // READ
@@ -1059,7 +1059,9 @@ const updateUser = (req, res) => {
                             // carries its new tokenVersion. Mint before the credentials go. Mobile
                             // builds that predate token adoption would persist the refresh token
                             // inside their saved user record, so they get none (#3389).
-                            const sessionTokens = passwordResult && canClientAdoptSessionTokens(req.headers, brandVariation)
+                            // Nor does someone who deactivates in the same request, who is signed out everywhere (#3880).
+                            const sessionTokens = passwordResult && !user.settingsIsAccountSoftDeleted
+                                && canClientAdoptSessionTokens(req.headers, brandVariation)
                                 ? await createSessionTokensAfterPasswordChange(user, brandVariation)
                                 : {};
                             // Remove credentials from object

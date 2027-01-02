@@ -2,6 +2,7 @@ import KnexBuilder, { Knex } from 'knex';
 import { IHabitPledge } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IConnection } from './connection';
+import { INVITE_SENT_BY_SQL } from './handOverSharedHabitsSql';
 import {
     HABIT_GOALS_TABLE_NAME,
     PACTS_TABLE_NAME,
@@ -12,6 +13,8 @@ import {
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
 
+const PG_UNDEFINED_COLUMN = '42703';
+
 export interface ICreatePactMemberParams {
     pactId: string;
     userId: string;
@@ -20,6 +23,8 @@ export interface ICreatePactMemberParams {
     dailyReminderTime?: string;
     /** Set when the member is created already active (an auto-continued cycle, #3271). */
     joinedAt?: Date;
+    /** See migration 20261228000002_habits.pact_members.invitedByUserId.js. */
+    invitedByUserId?: string;
 }
 
 export interface IUpdatePactMemberParams {
@@ -41,6 +46,7 @@ export interface IUpdatePactMemberParams {
     claimCode?: string | null;
     claimTokenExpiresAt?: Date | null;
     invitedVia?: string | null;
+    invitedByUserId?: string | null;
 }
 
 /**
@@ -66,7 +72,9 @@ export interface IUnansweredInviteRow {
     pactId: string;
     inviteeUserId: string;
     habitGoalName: string | null;
-    creatorUserId: string;
+    /** NULL when it is not known who sent it, or they deleted their account. */
+    inviterUserId: string | null;
+    inviteeLocale: string | null;
 }
 
 export interface IPactInviteClaim {
@@ -191,6 +199,10 @@ export default class PactMembersStore {
      * A seat reserved by a share link counts as one more person from the moment it is sent (#3009),
      * while nobody has claimed it: whoever does becomes a partner row and is counted as one. A pact
      * holds one unclaimed seat at a time, so re-sharing a link adds nothing.
+     *
+     * A pact that passes to another member moves none of this (#3871, #3906): each person counts once, for
+     * whoever invited them first. The new host is counted only for those they add to it. Sending on a
+     * link the former host already shared, or inviting back someone who left, adds nobody.
      */
     async countDistinctInvitedByCreator(creatorUserId: string): Promise<number> {
         const [memberCount, linkSeatCount] = await Promise.all([
@@ -212,29 +224,52 @@ export default class PactMembersStore {
     }
 
     private countUnclaimedLinkSeatsByCreator(creatorUserId: string): Promise<number> {
-        const queryString = knexBuilder
+        const seats = () => knexBuilder
+            .select('ls.id')
             .from(`${PACT_LINK_SEATS_TABLE_NAME} as ls`)
             .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'ls.pactId')
-            .where('p.creatorUserId', creatorUserId)
-            .whereNull('ls.claimedAt')
-            .count('ls.id as count')
-            .toString();
+            .whereNull('ls.claimedAt');
 
-        return this.db.read.query(queryString)
-            .then((response) => parseInt(response.rows[0]?.count ?? '0', 10));
+        return this.countInvited(
+            seats().andWhereRaw('COALESCE(ls."invitedByUserId", p."creatorUserId") = ?', [creatorUserId]),
+            seats().andWhere('p.creatorUserId', creatorUserId),
+        );
     }
 
     private countDistinctPartnersByCreator(creatorUserId: string): Promise<number> {
-        const queryString = knexBuilder
+        const partnersOfHost = () => knexBuilder
+            .select('pm.userId as id')
             .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
             .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
             .where('p.creatorUserId', creatorUserId)
-            .andWhere('pm.role', 'partner')
-            .countDistinct('pm.userId as count')
-            .toString();
+            .andWhere('pm.role', 'partner');
+        // From pacts they have since handed to somebody else. Reached through their own rows, which are indexed.
+        const invitedBeforeHandover = knexBuilder
+            .select('pm.userId as id')
+            .from(`${PACT_MEMBERS_TABLE_NAME} as mine`)
+            .innerJoin(`${PACT_MEMBERS_TABLE_NAME} as pm`, 'pm.pactId', 'mine.pactId')
+            .where('mine.userId', creatorUserId)
+            .andWhere('pm.invitedByUserId', creatorUserId)
+            .andWhereNot('pm.userId', creatorUserId);
 
-        return this.db.read.query(queryString)
+        return this.countInvited(
+            partnersOfHost().whereNull('pm.invitedByUserId').union(invitedBeforeHandover),
+            partnersOfHost(),
+        );
+    }
+
+    /** `beforeMigration` answers while `invitedByUserId` does not exist: new pods serve traffic before migrations run. */
+    private countInvited(invited: Knex.QueryBuilder, beforeMigration: Knex.QueryBuilder): Promise<number> {
+        const count = (rows: Knex.QueryBuilder) => this.db.read
+            .query(knexBuilder.from(rows.as('invited')).countDistinct('invited.id as count').toString())
             .then((response) => parseInt(response.rows[0]?.count ?? '0', 10));
+
+        return count(invited).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
+            return count(beforeMigration);
+        });
     }
 
     create(params: ICreatePactMemberParams) {
@@ -306,7 +341,15 @@ export default class PactMembersStore {
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+        return this.db.write.query(queryString).then(async (response) => {
+            // Left over from the invite before. Not part of the merge, because new pods serve traffic
+            // before the migration that adds the column has run.
+            const stale = response.rows.filter((row) => row.inviteSentByUserId).map((row) => row.userId);
+            if (stale.length) {
+                await this.setInviteSentBy(pactId, stale, null);
+            }
+            return response.rows;
+        });
     }
 
     update(id: string, params: IUpdatePactMemberParams) {
@@ -323,9 +366,10 @@ export default class PactMembersStore {
         return this.db.write.query(queryString).then((response) => response.rows[0]);
     }
 
-    updateByPactAndUser(pactId: string, userId: string, params: IUpdatePactMemberParams) {
+    /** `onlyIf` is judged on the row itself, so a concurrent change to it is seen once that commits. */
+    updateByPactAndUser(pactId: string, userId: string, params: IUpdatePactMemberParams, onlyIf: { role?: string } = {}) {
         const queryString = knexBuilder
-            .where({ pactId, userId })
+            .where({ pactId, userId, ...onlyIf })
             .update({
                 ...params,
                 updatedAt: new Date(),
@@ -351,6 +395,51 @@ export default class PactMembersStore {
             claimToken: null,
             claimCode: null,
             claimTokenExpiresAt: null,
+        });
+    }
+
+    /**
+     * Notes who sent the invite this member is waiting on, or with null that it is to be worked out
+     * (INVITE_SENT_BY_SQL). Says nothing about who gets credit for them (`invitedByUserId`). Never throws:
+     * only the name in a reminder hangs on it, so the invite goes ahead without. Does nothing until the
+     * migration that adds the column has run.
+     */
+    setInviteSentBy(pactId: string, userIds: string[], inviteSentByUserId: string | null) {
+        const queryString = knexBuilder
+            .where({ pactId })
+            .whereIn('userId', userIds)
+            .update({ inviteSentByUserId })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                logSpan({
+                    level: 'warn',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to note who sent a pact invite'],
+                    traceArgs: { 'error.message': err?.message, 'pact.id': pactId },
+                });
+            }
+        });
+    }
+
+    /**
+     * For someone nobody invited: they asked to join and the digest let them in, so they count for no
+     * host. Their own id says so. Does nothing until the migration that adds the column has run.
+     */
+    markUninvited(pactId: string, userId: string) {
+        const queryString = knexBuilder
+            .where({ pactId, userId })
+            .whereNull('invitedByUserId')
+            .update({ invitedByUserId: userId })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                throw err;
+            }
         });
     }
 
@@ -398,11 +487,11 @@ export default class PactMembersStore {
         return this.db.read.query(queryString).then((response) => response.rows[0]);
     }
 
-    leave(pactId: string, userId: string) {
+    leave(pactId: string, userId: string, onlyIf?: { role?: string }) {
         return this.updateByPactAndUser(pactId, userId, {
             status: 'left',
             leftAt: new Date(),
-        });
+        }, onlyIf);
     }
 
     /**
@@ -410,11 +499,11 @@ export default class PactMembersStore {
      * their own accord) only by status — `removed` vs `left` — so the two are told apart in
      * history and in the renewal invitee filter, which carries neither forward.
      */
-    remove(pactId: string, userId: string) {
+    remove(pactId: string, userId: string, onlyIf?: { role?: string }) {
         return this.updateByPactAndUser(pactId, userId, {
             status: 'removed',
             leftAt: new Date(),
-        });
+        }, onlyIf);
     }
 
     /**
@@ -562,12 +651,14 @@ export default class PactMembersStore {
                 'pm.pactId',
                 'pm.userId as inviteeUserId',
                 'g.name as habitGoalName',
-                'p.creatorUserId',
+                'inviter.id as inviterUserId',
+                'invitee.settingsLocale as inviteeLocale',
             ])
             .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
             .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
             .innerJoin(`${HABIT_GOALS_TABLE_NAME} as g`, 'g.id', 'p.habitGoalId')
             .innerJoin(`${USERS_TABLE_NAME} as invitee`, 'invitee.id', 'pm.userId')
+            .joinRaw(`LEFT JOIN ${USERS_TABLE_NAME} AS inviter ON inviter.id = ${INVITE_SENT_BY_SQL}`)
             .where('pm.role', 'partner')
             .andWhere('pm.status', 'pending')
             .whereIn('p.status', ['pending', 'active'])

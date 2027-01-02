@@ -24,7 +24,7 @@ import { buildStyles as buildMenuStyles, buttonMenuHeight } from '../../styles/n
 import { buildStyles as buildHabitStyles } from '../../styles/habits';
 import BaseStatusBar from '../../components/BaseStatusBar';
 import MainButtonMenu from '../../components/ButtonMenu/MainButtonMenu';
-import { HabitsListLoader } from '../../components/Habits';
+import { HabitsListLoader, SectionLoading } from '../../components/Habits';
 import translator from '../../utilities/translator';
 import { logAppEvent } from '../../utilities/analyticsEvents';
 import {
@@ -59,7 +59,12 @@ interface IWeeklyRecapState {
     recap: IWeeklyRecap | null;
     /** Distinct from `recap === null`: a refresh keeps the old week on screen while it loads. */
     hasFetched: boolean;
-    isLoading: boolean;
+    /**
+     * What is loading. `open` runs on opening or coming back to the screen. `refresh` shows the
+     * pull-to-refresh indicator, and `week` a loader on the recap, because the week arrows are
+     * below it, far from the top of the page (#3947).
+     */
+    loading: 'open' | 'refresh' | 'week' | null;
     hasError: boolean;
     /** null until the first response names a week; after that, what the arrows move. */
     weekStartDate: string | null;
@@ -96,7 +101,7 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
  * nothing else in the app needs a recap in its store, and the week being viewed is screen
  * state by definition.
  */
-class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> {
+export class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> {
     private theme = buildStyles();
 
     private themeMenu = buildMenuStyles();
@@ -107,13 +112,16 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
 
     private isMounted_ = false;
 
+    /** Only the latest request may answer: a slow earlier one must not bring its week back. */
+    private latestRequestId = 0;
+
     constructor(props: IWeeklyRecapProps) {
         super(props);
 
         this.state = {
             recap: null,
             hasFetched: false,
-            isLoading: false,
+            loading: null,
             hasError: false,
             weekStartDate: props.route?.params?.weekStartDate || null,
         };
@@ -126,7 +134,7 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
 
     componentDidMount() {
         this.isMounted_ = true;
-        this.loadRecap(this.state.weekStartDate);
+        this.loadRecap(this.state.weekStartDate, 'open');
 
         // For the founder card under the recap. Fire-and-forget and flag-gated,
         // as everywhere else: the card fails closed without an offer.
@@ -149,45 +157,53 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
         this.isMounted_ = false;
     }
 
-    loadRecap = (weekStartDate: string | null) => {
-        this.setState({ isLoading: true, hasError: false });
+    loadRecap = (weekStartDate: string | null, kind: 'open' | 'refresh' | 'week') => {
+        this.latestRequestId += 1;
+        const requestId = this.latestRequestId;
+        const isStale = () => !this.isMounted_ || requestId !== this.latestRequestId;
+        this.setState({ loading: kind });
 
         return WeeklyRecapService.getMine(weekStartDate || undefined, getDeviceTimeZone())
             .then((response: any) => {
-                if (!this.isMounted_) {
+                if (isStale()) {
                     return;
                 }
-                const recap: IWeeklyRecap = response?.data;
+                const recap: IWeeklyRecap | undefined = response?.data;
+                // Offline, the interceptor answers with an empty object. The week on screen stays.
+                if (!recap?.weekStartDate || !recap.totals || !Array.isArray(recap.days)) {
+                    this.setState({ hasError: true });
+                    return;
+                }
                 this.setState({
-                    recap: recap || null,
+                    recap,
                     // The server normalizes whatever was asked for, so the week the arrows move
                     // from is the week that came back — never the one that was requested.
-                    weekStartDate: recap?.weekStartDate || weekStartDate,
-                    hasError: !recap,
+                    weekStartDate: recap.weekStartDate,
+                    hasError: false,
                 });
             })
             .catch(() => {
-                if (!this.isMounted_) {
+                if (isStale()) {
                     return;
                 }
                 this.setState({ hasError: true });
             })
             .finally(() => {
-                if (!this.isMounted_) {
+                if (isStale()) {
                     return;
                 }
-                this.setState({ isLoading: false, hasFetched: true });
+                this.setState({ loading: null, hasFetched: true });
             });
     };
 
-    onRefresh = () => this.loadRecap(this.state.weekStartDate);
+    onRefresh = () => this.loadRecap(this.state.weekStartDate, 'refresh');
 
     goToWeek = (offsetWeeks: number) => {
         const { recap } = this.state;
         if (!recap) {
             return;
         }
-        this.loadRecap(shiftWeek(recap.weekStartDate, offsetWeeks));
+        this.loadRecap(shiftWeek(recap.weekStartDate, offsetWeeks), 'week');
     };
 
     /**
@@ -197,19 +213,28 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
      */
     canGoForward = (): boolean => !!this.state.recap && !this.state.recap.isCurrentWeek;
 
-    renderDay = (day: IWeeklyRecapDay) => {
+    /**
+     * The server has no status for a day still open: today reads `missed` until the first check-in
+     * (#3898). The screen corrects it, because installed builds have no label for a new status.
+     */
+    renderDay = (day: IWeeklyRecapDay, isToday = false) => {
         const { styles } = this.themeHabits;
         const dayLabels: string[] = this.translate('pages.weeklyRecap.dayInitials').split(',');
 
         const isUpheld = day.status === 'upheld';
         const isFrozen = day.status === 'frozen';
+        const isRest = day.status === 'rest';
+        const isPending = isToday && day.status === 'missed';
+        const labelKey = isPending
+            ? 'pages.dailyStreak.dayStatus.pending'
+            : `pages.weeklyRecap.dayStatus.${day.status}`;
 
         return (
             <View key={day.date} style={styles.weeklyRecapDay}>
                 <Text style={styles.weeklyRecapDayLabel}>{dayLabels[day.dow] || ''}</Text>
                 <View
                     accessible
-                    accessibilityLabel={this.translate(`pages.weeklyRecap.dayStatus.${day.status}`, {
+                    accessibilityLabel={this.translate(labelKey, {
                         date: day.date,
                         checkinCount: day.checkinCount,
                     })}
@@ -217,12 +242,17 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
                         styles.weeklyRecapDayDot,
                         isUpheld && styles.weeklyRecapDayDotUpheld,
                         isFrozen && styles.weeklyRecapDayDotFrozen,
+                        isRest && styles.weeklyRecapDayDotRest,
+                        isPending && styles.weeklyRecapDayDotPending,
                     ]}
                 >
                     {day.checkinCount > 0 && (
                         <Text style={isUpheld ? styles.weeklyRecapDayCount : styles.weeklyRecapDayCountMuted}>
                             {day.checkinCount}
                         </Text>
+                    )}
+                    {isRest && day.checkinCount === 0 && (
+                        <Text style={styles.weeklyRecapDayRestMark}>–</Text>
                     )}
                 </View>
             </View>
@@ -259,14 +289,17 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
         );
     };
 
-    renderRecap = (recap: IWeeklyRecap) => {
+    renderRecap = (recap: IWeeklyRecap & { hasStarted?: boolean }) => {
         const { styles } = this.themeHabits;
+        // Monday before the first check-in: the server compares nothing, so there is no story to
+        // tell yet (#3993). Older servers don't send the field.
+        const headlineKey = recap.hasStarted === false ? 'notStarted' : recap.headline;
 
         return (
             <>
                 <View style={styles.weeklyRecapHeader}>
                     <Text style={styles.weeklyRecapHeadline}>
-                        {this.translate(`pages.weeklyRecap.headlines.${recap.headline}`, {
+                        {this.translate(`pages.weeklyRecap.headlines.${headlineKey}`, {
                             checkinCount: recap.totals.checkinCount,
                             perfectDays: recap.totals.upheldDays,
                             habitName: recap.topHabit?.name || '',
@@ -282,7 +315,11 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
                         {this.translate('pages.weeklyRecap.sections.days')}
                     </Text>
                     <View style={styles.weeklyRecapStrip}>
-                        {recap.days.map(this.renderDay)}
+                        {/* The days of the week in progress stop at today, so the last one is today. */}
+                        {recap.days.map((day, index) => this.renderDay(
+                            day,
+                            recap.isCurrentWeek && index === recap.days.length - 1,
+                        ))}
                     </View>
                 </View>
 
@@ -390,7 +427,7 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
 
     render() {
         const { navigation, user } = this.props;
-        const { hasError, hasFetched, isLoading, recap } = this.state;
+        const { hasError, hasFetched, loading, recap } = this.state;
         const { styles } = this.themeHabits;
 
         return (
@@ -403,7 +440,7 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
                     so the scroll area runs down to it instead of stopping a menu-height short. */}
                 <ScrollView
                     contentContainerStyle={{ paddingBottom: buttonMenuHeight + 16 }}
-                    refreshControl={<RefreshControl refreshing={isLoading && hasFetched} onRefresh={this.onRefresh} />}
+                    refreshControl={<RefreshControl refreshing={loading === 'refresh'} onRefresh={this.onRefresh} />}
                 >
                     {/*
                       * Three states, matching MyHabits: a screen that has not loaded is not an
@@ -433,7 +470,16 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
                         </View>
                     )}
 
-                    {!!recap && this.renderRecap(recap)}
+                    {!!recap && (
+                        <SectionLoading
+                            isLoading={loading === 'week'}
+                            label={this.translate('pages.weeklyRecap.loading')}
+                            spinnerPosition="end"
+                            theme={this.themeHabits}
+                        >
+                            {this.renderRecap(recap)}
+                        </SectionLoading>
+                    )}
 
                     {!!recap && this.renderFounderCard()}
 
@@ -469,6 +515,12 @@ class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecapState> 
                                 </Text>
                             </Pressable>
                         </View>
+                    )}
+
+                    {!!recap && hasError && !loading && (
+                        <Text style={styles.weeklyRecapEmptyText}>
+                            {this.translate('pages.weeklyRecap.messages.loadFailed')}
+                        </Text>
                     )}
                 </ScrollView>
                 <MainButtonMenu

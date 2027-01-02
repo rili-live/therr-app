@@ -78,11 +78,44 @@ export const OPEN_PACT_HANDOFF_MIN_REQUEST_AGE_DAYS = 2;
 export const OPEN_PACT_CREATOR_INACTIVE_DAYS = 7;
 
 /**
+ * How long a creator with somebody waiting must have been quiet before they are warned that the pact
+ * may pass on (helpers/joinRequestEmailDigest.ts, #3872): two days before it can.
+ */
+export const OPEN_PACT_HOST_WARNING_QUIET_DAYS = OPEN_PACT_CREATOR_INACTIVE_DAYS - 2;
+
+/**
+ * The earliest the handoff can take a pact from its creator, if they stay quiet and leave the request
+ * unanswered. Never before the next daily run, which matters for a pact that is already due and is
+ * only waiting for somebody active to host it.
+ */
+export const getEarliestHandoffAt = (oldestRequestAt: Date | string, creatorLastActiveAt: Date | string, now: Date): Date => {
+    const msPerDay = 24 * 60 * 60 * 1000;
+    return new Date(Math.max(
+        new Date(oldestRequestAt).getTime() + OPEN_PACT_HANDOFF_MIN_REQUEST_AGE_DAYS * msPerDay,
+        new Date(creatorLastActiveAt).getTime() + OPEN_PACT_CREATOR_INACTIVE_DAYS * msPerDay,
+        now.getTime() + msPerDay,
+    ));
+};
+
+/**
  * A pending request older than this is expired, so it stops holding one of the requester's
  * MAX_PENDING_JOIN_REQUESTS_PER_USER slots. Reached only when the creator is active but never
  * answers, or closed the pact without answering — an inactive creator's pact is handed off first.
  */
 export const JOIN_REQUEST_EXPIRY_DAYS = 14;
+
+/**
+ * Whether a quiet host's pact can still pass on by the earliest date they would be warned of. Not when
+ * the pact ends first, or when everyone waiting will have expired.
+ */
+export const canStillPassOn = (
+    pact: { oldestRequestAt: Date | string; newestRequestAt: Date | string; creatorLastActiveAt: Date | string; endDate?: Date | string | null },
+    now: Date,
+): boolean => {
+    const handoffAt = getEarliestHandoffAt(pact.oldestRequestAt, pact.creatorLastActiveAt, now).getTime();
+    return (!pact.endDate || handoffAt < new Date(pact.endDate).getTime())
+        && handoffAt < new Date(pact.newestRequestAt).getTime() + JOIN_REQUEST_EXPIRY_DAYS * 24 * 60 * 60 * 1000;
+};
 
 /**
  * How long an approval given while the requester had no free habit slot (`awaiting_capacity`)
@@ -112,6 +145,11 @@ export const openPactHandoffNoticeDedupeKey = (
     formerCreatorUserId: string,
     handedOffAt: Date,
 ): string => `open-pact-handoff-${audience}:${pactId}:${formerCreatorUserId}:${handedOffAt.toISOString().slice(0, 10)}`;
+
+/** The same for a handover outside the digest, which can happen again within a day (handoverNotifications.ts). */
+export const pactHandedOverDedupeKey = (audience: 'host' | 'partner', pactId: string, handedOverAt: Date | string): string => (
+    `pact-handed-over-${audience}:${pactId}:${new Date(handedOverAt).toISOString()}`
+);
 
 /**
  * Which unanswered pacts the digest prompts about. A pact whose invites have sat unanswered for

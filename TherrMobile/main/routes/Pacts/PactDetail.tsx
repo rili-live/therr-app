@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-    View, Text, ScrollView, ActivityIndicator, Linking, Pressable,
+    AppState, AppStateStatus, View, Text, ScrollView, ActivityIndicator, Linking, Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { connect } from 'react-redux';
@@ -22,8 +22,10 @@ import {
 } from '../../utilities/pactPledge';
 // Shared so the pending-pact wording can't drift between the card and this screen.
 import { getStatusText } from '../../components/Habits/PactCard';
+import { getMemberName } from '../../components/Habits/PactMemberRow';
 import {
-    isPactRenewable, isPactSuperseded, canManagePactMembers, canRemovePactMember, getComparedMember, getNonTerminalPactMemberIds,
+    isPactRenewable, isPactSuperseded, canManagePactMembers, canRemovePactMember, getComparedMember, getHandOverCandidates,
+    getNonTerminalPactMemberIds,
 } from '../Habits/pactState';
 import { hasSeatForPactLink, sharePactLink } from '../../utilities/pactLinkShare';
 import getPactTimeline from '../../utilities/pactTimeline';
@@ -38,7 +40,7 @@ import Toast from 'react-native-toast-message';
 import translator from '../../utilities/translator';
 import { Button } from '../../components/BaseButton';
 import {
-    AmountProgressCard, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, PledgeMissCard,
+    AmountProgressCard, HandOverPactModal, OpenPactCard, PactBuddySearchCard, PactMemberRow, PledgeCard, PledgeMissCard,
     SavingsProgressCard,
 } from '../../components/Habits';
 import HabitGlyph from '../../components/Habits/HabitGlyph';
@@ -65,6 +67,8 @@ interface IPactDetailDispatchProps {
     renewPact: Function;
     continueSoloPact: Function;
     removePactMember: Function;
+    handOverPact: Function;
+    cheerPactMember: Function;
     setPactPledge: Function;
     removePactPledge: Function;
     honourPactPledge: Function;
@@ -101,6 +105,10 @@ interface IPactDetailState {
     confirmAction: 'decline' | 'abandon' | 'removeMember' | null;
     /** The member the removal confirm is targeting, set only for confirmAction === 'removeMember'. */
     memberToRemove: IPactMember | null;
+    isHandOverVisible: boolean;
+    isHandingOver: boolean;
+    /** The members a cheer is being sent to. */
+    cheeringUserIds: string[];
     /** Open pacts: requests waiting on the creator. Only ever fetched for the creator. */
     joinRequests: IPactJoinRequest[];
     /** The creator's own pact-buddy wait on this pact, if they asked for one. */
@@ -138,6 +146,8 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
     renewPact: HabitActions.renewPact,
     continueSoloPact: HabitActions.continueSoloPact,
     removePactMember: HabitActions.removePactMember,
+    handOverPact: HabitActions.handOverPact,
+    cheerPactMember: HabitActions.cheerPactMember,
     setPactPledge: HabitActions.setPactPledge,
     removePactPledge: HabitActions.removePactPledge,
     honourPactPledge: HabitActions.honourPactPledge,
@@ -159,6 +169,12 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
      */
     private isUnmounted = false;
     private unsubscribeTransitionEnd: (() => void) | null = null;
+    private unsubscribeFocus: (() => void) | null = null;
+    private unsubscribeBlur: (() => void) | null = null;
+    private appStateListener: { remove: () => void } | null = null;
+    /** The screen was left for another one, so what it shows may be old when it comes back. */
+    private wasBlurred = false;
+    private wasBackgrounded = false;
     private transitionFallbackTimeout: ReturnType<typeof setTimeout> | null = null;
 
     constructor(props: IPactDetailProps) {
@@ -171,6 +187,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
             showConfirmModal: false,
             confirmAction: null,
             memberToRemove: null,
+            isHandOverVisible: false,
+            isHandingOver: false,
+            cheeringUserIds: [],
             joinRequests: [],
             buddyRequest: null,
             isBuddyCancelling: false,
@@ -204,6 +223,9 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                 this.markTransitionDone();
             }
         }) || null;
+        this.unsubscribeFocus = this.props.navigation.addListener?.('focus', this.handleFocus) || null;
+        this.unsubscribeBlur = this.props.navigation.addListener?.('blur', () => { this.wasBlurred = true; }) || null;
+        this.appStateListener = AppState.addEventListener('change', this.handleAppStateChange);
         this.transitionFallbackTimeout = setTimeout(this.markTransitionDone, MOMENTS_TRANSITION_FALLBACK_MS);
 
         this.handleRefresh();
@@ -223,12 +245,38 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
     componentWillUnmount() {
         this.isUnmounted = true;
         this.unsubscribeTransitionEnd?.();
+        this.unsubscribeFocus?.();
+        this.unsubscribeBlur?.();
+        this.appStateListener?.remove();
         this.unsubscribeTransitionEnd = null;
         if (this.transitionFallbackTimeout) {
             clearTimeout(this.transitionFallbackTimeout);
             this.transitionFallbackTimeout = null;
         }
     }
+
+    /**
+     * Another screen may have reloaded the pact list meanwhile, which replaces this pact with a copy
+     * that lacks what only the detail carries: the cheer and hand-over buttons (#3862).
+     */
+    handleFocus = () => {
+        if (this.wasBlurred) {
+            this.wasBlurred = false;
+            this.handleRefresh();
+        }
+    };
+
+    /** Coming back the next day, yesterday's cheers would still show as sent. */
+    handleAppStateChange = (nextAppState: AppStateStatus) => {
+        if (nextAppState === 'background') {
+            this.wasBackgrounded = true;
+        } else if (nextAppState === 'active' && this.wasBackgrounded) {
+            this.wasBackgrounded = false;
+            if (this.props.navigation.isFocused?.()) {
+                this.handleRefresh();
+            }
+        }
+    };
 
     markTransitionDone = () => {
         if (this.transitionFallbackTimeout) {
@@ -725,6 +773,85 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
         this.setState({ showConfirmModal: true, confirmAction: 'removeMember', memberToRemove: member });
     };
 
+    handleOpenHandOver = () => {
+        this.setState({ isHandOverVisible: true });
+    };
+
+    handleCancelHandOver = () => {
+        this.setState({ isHandOverVisible: false });
+    };
+
+    handleHandOver = (member: IPactMember) => {
+        const { handOverPact, route, user } = this.props;
+        const { pactId } = route.params;
+
+        this.setState({ isHandingOver: true });
+
+        return handOverPact(pactId, member.userId)
+            .then(() => {
+                logAppEvent('habit_pact_handed_over', {
+                    userId: user.details?.id,
+                    daysSinceActive: member.daysSinceActive,
+                });
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate('pages.pacts.successTitle'),
+                    text2: this.translate('pages.pacts.handOver.success', { name: getMemberName(member, this.translate) }),
+                    visibilityTime: 3000,
+                });
+            })
+            .catch((error: any) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.handOver.error'),
+                    visibilityTime: 4000,
+                });
+            })
+            .finally(() => {
+                // Even while the screen is frozen behind others: it comes back with this state (#3763).
+                this.setState({ isHandingOver: false, isHandOverVisible: false });
+                // After a refusal too: it usually means the pact or its members changed.
+                this.handleRefresh();
+            });
+    };
+
+    handleCheer = (member: IPactMember) => {
+        const { cheerPactMember, route, user } = this.props;
+        const { pactId } = route.params;
+        const name = getMemberName(member, this.translate);
+
+        this.setState((prev) => ({ cheeringUserIds: [...prev.cheeringUserIds, member.userId] }));
+
+        return cheerPactMember(pactId, member.userId)
+            .then(({ isAlreadySent }: { isAlreadySent: boolean }) => {
+                if (!isAlreadySent) {
+                    logAppEvent('habit_pact_cheer_send', { userId: user.details?.id });
+                }
+                Toast.show({
+                    type: 'success',
+                    text1: this.translate(isAlreadySent
+                        ? 'pages.pacts.cheer.alreadySent'
+                        : 'pages.pacts.cheer.success', { name }),
+                    visibilityTime: 3000,
+                });
+            })
+            .catch((error: any) => {
+                Toast.show({
+                    type: 'error',
+                    text1: this.translate('pages.pacts.errorTitle'),
+                    text2: getApiErrorMessage(error) || this.translate('pages.pacts.cheer.error'),
+                    visibilityTime: 4000,
+                });
+                // A refusal usually means they left the pact, or it ended.
+                this.handleRefresh();
+            })
+            .finally(() => {
+                // Even while the screen is frozen behind others: it comes back with this state (#3763).
+                this.setState((prev) => ({ cheeringUserIds: prev.cheeringUserIds.filter((id) => id !== member.userId) }));
+            });
+    };
+
     handleContinueSolo = () => {
         const { continueSoloPact, route } = this.props;
         const { pactId } = route.params;
@@ -1147,6 +1274,8 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         member={member}
                         isDivided={index > 0}
                         onPress={() => this.goToUserProfile(member.userId)}
+                        onCheerPress={() => this.handleCheer(member)}
+                        isCheering={this.state.cheeringUserIds.includes(member.userId)}
                         onMessagePress={isDirectMessagingEnabled && member.userName
                             ? () => this.goToDirectMessage(member)
                             : undefined}
@@ -1191,6 +1320,22 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                         onPress={() => this.handleShareLink(pact)}
                         loading={this.state.isLinkLoading}
                         disabled={this.state.isLinkLoading}
+                    />
+                )}
+                {getHandOverCandidates(pact, currentUserId).length > 0 && (
+                    <Button
+                        buttonStyle={[this.themeButtons.styles.btnClear, { marginTop: 12 }]}
+                        titleStyle={this.themeButtons.styles.btnTitleBlack}
+                        icon={(
+                            <MaterialIcon
+                                name="swap-horiz"
+                                size={20}
+                                color={this.themeHabits.colors.primary3}
+                                style={{ marginRight: 8 }}
+                            />
+                        )}
+                        title={this.translate('pages.pacts.handOver.button')}
+                        onPress={this.handleOpenHandOver}
                     />
                 )}
             </View>
@@ -1664,6 +1809,18 @@ export class PactDetail extends React.Component<IPactDetailProps, IPactDetailSta
                     translate={this.translate}
                     user={user}
                     themeMenu={this.themeMenu}
+                />
+
+                <HandOverPactModal
+                    isVisible={this.state.isHandOverVisible}
+                    isSaving={this.state.isHandingOver}
+                    candidates={getHandOverCandidates(pact, currentUserId)}
+                    members={pact.members || []}
+                    onCancel={this.handleCancelHandOver}
+                    onConfirm={this.handleHandOver}
+                    themeButtons={this.themeButtons}
+                    themeHabits={this.themeHabits}
+                    translate={this.translate}
                 />
 
                 <ConfirmModal

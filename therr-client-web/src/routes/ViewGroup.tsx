@@ -37,12 +37,15 @@ import {
 import { UsersService } from 'therr-react/services';
 import formatMessageTime from 'therr-react/utilities/formatMessageTime';
 import subscribeToRoomRejoin from 'therr-react/utilities/subscribeToRoomRejoin';
+import withoutBlockedUsers from 'therr-react/utilities/withoutBlockedUsers';
 import { socketIO } from '../socket-io-middleware';
 import { toIntlLocale } from '../utilities/formatDate';
 import withNavigation from '../wrappers/withNavigation';
 import withTranslation from '../wrappers/withTranslation';
 
 const ITEMS_PER_PAGE = 50;
+// How far back to look for a message to show, as in the mobile app
+const MAX_HISTORICAL_MESSAGES = 200;
 
 const userColors: any = {};
 
@@ -203,6 +206,9 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
     private unsubscribeFromRejoin: (() => void) | undefined;
 
+    // Goes up with each fresh load and on leaving, so that an older load stops asking for more pages
+    private messagesLoadId = 0;
+
     static getDerivedStateFromProps(nextProps: IViewGroupProps) {
         if (!nextProps.routeParams.groupId) {
             setTimeout(() => nextProps.navigation.navigate('/'));
@@ -256,9 +262,11 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
 
         if (isAuthenticated) {
             const { groupId } = this.state;
-            const forumMessages = messages.forumMsgs[groupId];
-            const prevMessages = prevProps.messages.forumMsgs[groupId];
-            if (forumMessages && forumMessages.length > 3 && prevMessages && forumMessages.length > prevMessages.length) {
+            // Without blocked people on both sides, or a message that isn't shown would scroll the page (#3856)
+            const blockedUsers = user.details?.blockedUsers;
+            const forumMessages = withoutBlockedUsers(messages.forumMsgs[groupId] || [], blockedUsers);
+            const prevMessages = prevProps.messages.forumMsgs[groupId] && withoutBlockedUsers(prevProps.messages.forumMsgs[groupId], blockedUsers);
+            if (forumMessages.length > 3 && prevMessages && forumMessages.length > prevMessages.length) {
                 scrollTo(document.body.scrollHeight, 100);
             }
         }
@@ -269,6 +277,7 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
         const isAuthenticated = !!user?.isAuthenticated;
 
         this.unsubscribeFromRejoin?.();
+        this.messagesLoadId += 1;
 
         if (isAuthenticated) {
             this.props.leaveForum({
@@ -317,12 +326,36 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
     };
 
     loadNewestMessages = () => {
+        this.messagesLoadId += 1;
+        this.loadMessages(1);
+    };
+
+    getLoadedMessages = (): any[] => this.props.messages.forumMsgs[this.state.groupId] || [];
+
+    loadMessages = (pageNumber: number): Promise<void> => {
         const { searchForumMessages, user } = this.props;
         const { groupId } = this.state;
+        const loadId = this.messagesLoadId;
+        // Page one replaces the thread, later pages add to it
+        const loadedBefore = pageNumber === 1 ? 0 : this.getLoadedMessages().length;
 
-        searchForumMessages(groupId, user.details.id, {
+        return searchForumMessages(groupId, user.details.id, {
             itemsPerPage: ITEMS_PER_PAGE,
-            pageNumber: 1,
+            pageNumber,
+        }).then(() => {
+            // Nobody scrolls back in an empty chat, so when everything loaded is from people the viewer
+            // blocked, ask for the next page here, or the group would look as if nobody ever wrote (#3919)
+            const loaded = this.getLoadedMessages();
+            // "You joined the room" and the like can arrive in between, and are nothing to read.
+            const isEverythingBlocked = loaded.length > 0
+                && withoutBlockedUsers(loaded, this.props.user.details?.blockedUsers).every((message) => message.isAnnouncement);
+            const canLoadMore = loaded.length > loadedBefore
+                && loaded.length < MAX_HISTORICAL_MESSAGES
+                && !loaded[loaded.length - 1].isFirstMessage;
+
+            return loadId === this.messagesLoadId && isEverythingBlocked && canLoadMore
+                ? this.loadMessages(pageNumber + 1)
+                : undefined;
         }).catch((err: any) => {
             // A private group shows its messages to members only, and the server says so
             if (err?.statusCode === 403) {
@@ -427,9 +460,9 @@ export class ViewGroupComponent extends React.Component<IViewGroupProps, IViewGr
     }
 
     renderChatTab = () => {
-        const { messages } = this.props;
+        const { messages, user } = this.props;
         const forumMsgsRaw = messages.forumMsgs[this.state.groupId];
-        const forumMessages = forumMsgsRaw ? [...forumMsgsRaw].reverse() : forumMsgsRaw;
+        const forumMessages = forumMsgsRaw ? [...withoutBlockedUsers(forumMsgsRaw, user?.details?.blockedUsers)].reverse() : forumMsgsRaw;
 
         return (
             <div className="forum-chat-tab">

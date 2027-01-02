@@ -6,6 +6,8 @@ import phoneStyles from '../../styles/forms/phoneInput';
 import { ITherrThemeColors } from '../../styles/themes';
 
 interface IPhoneNumberInputProps {
+    /** Shown when the input appears, with its country code (+1...). The input keeps its own value after that. */
+    initialValue?: string;
     onSubmit?: (event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => void;
     onChangeText?: (value: string, isValid: boolean) => any;
     placeholder?: string;
@@ -39,6 +41,15 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
         };
     }
 
+    componentDidMount() {
+        const iso2 = this.props.initialValue && this.phone?.getISOCode();
+        if (iso2) {
+            this.setState({
+                countryCode: iso2.toUpperCase() as CountryCode,
+            });
+        }
+    }
+
     // A stable callback ref, never an inline arrow. React swaps an inline ref on every re-render of this
     // component: the old one is called with null during the commit's mutation phase, and the new one is
     // attached only after PhoneInput's setState callbacks have run in the layout phase. PhoneInput reports
@@ -55,6 +66,12 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
             countryCode: country.cca2,
             isCountryPickerVisible: false,
         });
+    };
+
+    // Another country empties the field down to its dialing code. The parent has to hear about it, or it
+    // goes on to use the number that is no longer shown.
+    onCountryChanged = (iso2: string) => {
+        this.onPhoneInputChange(this.phone?.getValue(), iso2);
     };
 
     onPressFlag = () => {
@@ -81,7 +98,7 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
     };
 
     render() {
-        const { onSubmit, placeholder, translate, theme, themeForms } = this.props;
+        const { initialValue, onSubmit, placeholder, translate, theme, themeForms } = this.props;
         const { countryCode, isCountryPickerVisible } = this.state;
 
         return (
@@ -92,7 +109,9 @@ class PhoneNumberInput extends React.Component<IPhoneNumberInputProps, IPhoneNum
                     onPressFlag={this.onPressFlag}
                     offset={0}
                     onChangePhoneNumber={this.onPhoneInputChange}
+                    onSelectCountry={this.onCountryChanged}
                     initialCountry={'us'}
+                    initialValue={initialValue}
                     flagStyle={theme.styles.displayNone}
                     style={themeForms.styles.phoneInput}
                     textProps={{
