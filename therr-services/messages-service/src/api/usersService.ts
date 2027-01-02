@@ -73,6 +73,14 @@ const getMe = (headers: InternalConfigHeaders) => internalRestRequest({
     url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/me`,
 });
 
+/** The people the caller (via x-userid) has blocked, as ids in `blockedUsers`. */
+const getBlockedUsers = (headers: InternalConfigHeaders) => internalRestRequest({
+    headers,
+}, {
+    method: 'get',
+    url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/blocked`,
+});
+
 const findUsers = (headers: InternalConfigHeaders, userIds: string[]) => internalRestRequest({
     headers,
 }, {
@@ -90,5 +98,6 @@ export {
     createUserForums,
     endNonMemberAccess,
     findUsers,
+    getBlockedUsers,
     getMe,
 };

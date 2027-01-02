@@ -52,6 +52,7 @@ import {
     isLapseBackoffEnabled,
     RetentionMessageVariant,
 } from '../../utilities/retentionLadder';
+import sendClaimedEmail from './sendClaimedEmail';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
 export interface IRetentionMessageCounters {
@@ -360,7 +361,7 @@ export const decideNudgeRetention = async (
         }
 
         const locale = profile?.settingsLocale || 'en-us';
-        await sendHabitRetentionEmail(variant, {
+        await sendClaimedEmail(row.userId, messageKey, () => sendHabitRetentionEmail(variant, {
             locale,
             toAddresses: [(profile as IRetentionProfileRow).email as string],
             agencyDomainName: emailContext.whiteLabelOrigin,
@@ -370,7 +371,7 @@ export const decideNudgeRetention = async (
             habitName: row.payload.habitName,
             habitGoalId: row.payload.habitGoalId,
             partnerName,
-        });
+        }));
         bucket.emailed += 1;
         return { action: 'emailed', variant };
     } catch (err: any) {
@@ -544,7 +545,7 @@ export const runComebackLadderPass = async ({
             }
 
             // eslint-disable-next-line no-await-in-loop
-            await sendHabitRetentionEmail(variant, {
+            await sendClaimedEmail(userId, messageKey, () => sendHabitRetentionEmail(variant, {
                 locale: profile?.settingsLocale || 'en-us',
                 toAddresses: [(profile as IRetentionProfileRow).email as string],
                 agencyDomainName: emailContext.whiteLabelOrigin,
@@ -554,7 +555,7 @@ export const runComebackLadderPass = async ({
                 habitName: habit.goalName,
                 habitGoalId: habit.habitGoalId,
                 partnerName,
-            });
+            }));
             bucket.emailed += 1;
         } catch (err: any) {
             bucket.errors += 1;

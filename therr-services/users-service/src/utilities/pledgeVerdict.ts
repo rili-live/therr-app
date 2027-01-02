@@ -27,11 +27,13 @@
  *
  *   - **Settled** — days before the last check-in inside the week. The check-in that closed
  *     their gap already decided them, and `habits.streak_history` recorded how: `grace_used`
- *     (a freeze saved the streak) or `missed` (it reset). A reset inside the week is a miss;
- *     otherwise the settled days are covered only if a freeze was actually recorded for them.
+ *     (a freeze saved the streak) or `missed` (it reset). A reset is a miss when its gap held one
+ *     of this week's days. A reset for last week's gap, dated on this week's first check-in, is
+ *     not (#3847). Otherwise the settled days are covered only if a freeze was recorded for them.
  *   - **Trailing** — required days after the last check-in, which nothing has judged yet. They
  *     are covered if the freezes the member holds right now would cover them when they next
- *     check in, which is what that check-in will do — unless it already happened, on the Monday
+ *     check in (the whole gap, which can reach back past this week: the digest checks that, #3847),
+ *     which is what that check-in will do — unless it already happened, on the Monday
  *     before this verdict ran, in which case its own `grace_used` / `missed` event (dated that
  *     Monday) is the answer. A weekly quota is always trailing: the
  *     check-in flow only judges a quota week once it has closed. A Plus member's weekly
@@ -47,6 +49,9 @@
  * Only weeks the pledge governed from their first day. A pledge set on Wednesday first applies
  * the following Monday; a pact that started mid-week, or a cadence changed mid-week, likewise
  * waits for the next full week. Every miss must be something the member saw coming.
+ *
+ * A weekly quota also waits when the member's run began partway through the week, a restart after a
+ * reset included: the check-in never holds that week to the full quota (`getStreakJudgedFrom`, #3847).
  *
  * PAUSED DAYS
  *
@@ -99,6 +104,8 @@ export interface IPledgeWeekInput {
     excusedDates?: Set<string>;
     /** Local dates in the week the daily streak covered with one of this habit's freezes (#3842). */
     frozenDates?: Set<string>;
+    /** The day the member's current run at this habit began (`getRunStartedOn`). Read for a weekly quota only. */
+    runStartedOn?: string | null;
     /** Sum of the week's recorded amounts on this habit. */
     weekAmount: number;
     /** The member's streak on this habit, or null when none exists. */
@@ -168,7 +175,9 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
         return 'kept';
     }
 
-    if (cadence.kind === 'weeklyQuota' && weekHasExcusedDay) {
+    const weekEnd = addDays(weekStart, 6);
+    const isFirstWeekOfRun = !!input.runStartedOn && input.runStartedOn > weekStart && input.runStartedOn <= weekEnd;
+    if (cadence.kind === 'weeklyQuota' && (weekHasExcusedDay || isFirstWeekOfRun)) {
         return 'notJudged';
     }
     const required = getRequiredDays(cadence, weekStart).filter((date) => !excused.has(date));
@@ -184,9 +193,15 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
         return 'missed';
     }
 
-    const weekEnd = addDays(weekStart, 6);
     const eventsInWeek = input.streakEvents.filter((event) => event.eventDate >= weekStart && event.eventDate <= weekEnd);
-    if (eventsInWeek.some((event) => event.eventType === 'missed')) {
+    // A frozen day is paid for, and the check-in leaves it out of the gap it judges. `freezesHeld` is what
+    // was left after it.
+    const unpaid = unmet.filter((date) => !input.frozenDates?.has(date));
+    // A reset is dated on the check-in that found the gap, which can lie wholly in the week before. It is
+    // this week's only when a day of this week was missed ahead of it. A quota is judged by closed weeks,
+    // so a reset dated inside this one is always an earlier week's.
+    if (cadence.kind !== 'weeklyQuota' && eventsInWeek.some((event) => event.eventType === 'missed'
+        && unpaid.some((date) => date < event.eventDate))) {
         return 'missed';
     }
 
@@ -222,10 +237,8 @@ export const judgePledgeWeek = (input: IPledgeWeekInput): PledgeVerdict => {
         .filter((date) => date >= weekStart && date <= weekEnd)
         .sort()
         .pop();
-    const settled = lastCompleted ? unmet.filter((date) => date < lastCompleted) : [];
-    // A frozen day is paid for: `freezesHeld` is what was left after it.
-    const trailing = (lastCompleted ? unmet.filter((date) => date > lastCompleted) : unmet)
-        .filter((date) => !input.frozenDates?.has(date));
+    const settled = lastCompleted ? unpaid.filter((date) => date < lastCompleted) : [];
+    const trailing = lastCompleted ? unpaid.filter((date) => date > lastCompleted) : unpaid;
 
     if (settled.length) {
         const freezeRecorded = eventsInWeek.some((event) => event.eventType === 'grace_used'

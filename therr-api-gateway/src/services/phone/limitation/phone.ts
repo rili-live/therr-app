@@ -1,4 +1,4 @@
-import RateLimit from 'express-rate-limit';
+import RateLimit, { Options } from 'express-rate-limit';
 import handleHttpError from '../../../utilities/handleHttpError';
 import { getClientIpKey } from '../../../utilities/clientIp';
 import { createRateLimiterRedisStore } from '../../../store/redisClient';
@@ -6,7 +6,7 @@ import { createRateLimiterRedisStore } from '../../../store/redisClient';
 const limitReachedStatusCode = 429;
 const limitReachedMessage = 'Too many attempts, please try again later.';
 
-const buildRateLimiter = (msg, count = 1, minutes = 1) => RateLimit({
+const buildRateLimiter = (msg, count = 1, minutes = 1, options: Partial<Options> = {}) => RateLimit({
     store: createRateLimiterRedisStore(`phone:${count}/${minutes}m`),
     windowMs: minutes * 60 * 1000, // 1 minutes
     max: process.env.NODE_ENV !== 'development' ? count : 10, // limit each IP to x requests per windowMs
@@ -20,9 +20,16 @@ const buildRateLimiter = (msg, count = 1, minutes = 1) => RateLimit({
         message: msg,
         statusCode: limitReachedStatusCode,
     }),
+    ...options,
 });
 
-const verifyPhoneLimiter = buildRateLimiter(limitReachedMessage, 2, 5);
+// A 503 says "try again" and comes before any text is sent, so it gives the attempt back (#3955). That is
+// written as a "success" to skip, because `skipFailedRequests` also gives the attempt back whenever the client
+// hangs up early, and the text goes out all the same: hanging up each time would lift the limit.
+const verifyPhoneLimiter = buildRateLimiter(limitReachedMessage, 2, 5, {
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode === 503,
+});
 const verifyPhoneLongLimiter = buildRateLimiter(limitReachedMessage, 5, 24 * 60);
 
 // Passwordless sign-in / sign-up. `start` sends an SMS on every call, so it is capped hard:

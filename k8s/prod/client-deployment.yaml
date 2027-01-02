@@ -59,11 +59,13 @@ spec:
             drop:
               - ALL
         resources:
+          # Two Node servers share this container (web and dashboard), and each one's heap may
+          # grow to about 259Mi. At a 256Mi limit it was OOMKilled 5 times on 2026-12-29.
           requests:
-            memory: "96Mi"
+            memory: "192Mi"
             cpu: "10m"
           limits:
-            memory: "256Mi"
+            memory: "384Mi"
             cpu: "100m"
         ports:
         - containerPort: 7070

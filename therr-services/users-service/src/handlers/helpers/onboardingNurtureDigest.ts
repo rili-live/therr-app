@@ -53,6 +53,7 @@ import { createNameResolvers } from '../../utilities/notificationNames';
 import { buildPactClaimUrl } from '../../utilities/dispatchPactInvitation';
 import translate from '../../utilities/translator';
 import { isHabitCapExempt } from './habitCapacity';
+import sendClaimedEmail from './sendClaimedEmail';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
 const MS_PER_HOUR = 60 * 60 * 1000;
@@ -224,7 +225,7 @@ const runNoHabitNudge = async (
 
             const locale = candidate.settingsLocale || 'en-us';
             // eslint-disable-next-line no-await-in-loop
-            await sendFirstHabitNudgeEmail({
+            await sendClaimedEmail(candidate.userId, NO_HABIT_MESSAGE_KEY, () => sendFirstHabitNudgeEmail({
                 subject: translate(locale, 'emails.firstHabitNudge.subject'),
                 locale,
                 toAddresses: [candidate.email as string],
@@ -232,7 +233,7 @@ const runNoHabitNudge = async (
                 brandVariation: context.brandVariation,
             }, {
                 toName: candidate.firstName || candidate.userName || '',
-            });
+            }));
             counters.emailed += 1;
         } catch (err: any) {
             counters.errors += 1;
@@ -350,22 +351,25 @@ const runSeatReminders = async (
                     continue;
                 }
 
+                const messageKey = seatMessageKey(seat.pactMemberId, reminder.suffix);
                 // eslint-disable-next-line no-await-in-loop
-                if (!(await Store.onboardingMessages.claim(seat.inviteeUserId, seatMessageKey(seat.pactMemberId, reminder.suffix), 'email'))) {
+                if (!(await Store.onboardingMessages.claim(seat.inviteeUserId, messageKey, 'email'))) {
                     counters.deduped += 1;
                     // eslint-disable-next-line no-continue
                     continue;
                 }
 
-                // eslint-disable-next-line no-await-in-loop
-                const fromName = await names.getUserDisplayName(seat.creatorUserId);
                 const daysLeft = Math.max(1, Math.ceil((new Date(seat.claimTokenExpiresAt).getTime() - now.getTime()) / MS_PER_DAY));
                 const locale = seat.settingsLocale || 'en-us';
+                const fromName = seat.inviterUserId
+                    // eslint-disable-next-line no-await-in-loop
+                    ? await names.getUserDisplayName(seat.inviterUserId)
+                    : translate(locale, 'notifications.unknownSender');
                 // eslint-disable-next-line no-await-in-loop
-                await sendPactSeatReminderEmail({
+                await sendClaimedEmail(seat.inviteeUserId, messageKey, () => sendPactSeatReminderEmail({
                     subject: translate(locale, 'emails.pactSeatReminder.subject', { fromName }),
                     locale,
-                    toAddresses: [seat.email],
+                    toAddresses: [seat.email as string],
                     agencyDomainName: context.whiteLabelOrigin,
                     brandVariation: context.brandVariation,
                 }, {
@@ -375,7 +379,7 @@ const runSeatReminders = async (
                     claimUrl: buildPactClaimUrl(context.whiteLabelOrigin, context.brandVariation, seat.claimToken),
                     claimCode: seat.claimCode || '',
                     daysLeft,
-                });
+                }));
                 counters.emailed += 1;
             } catch (err: any) {
                 counters.errors += 1;

@@ -55,15 +55,42 @@ export default class PactActivitiesStore {
     }: {
         pactId: string; userId: string; targetUserId: string; localDate: string;
     }) {
-        const cheerKey = ['encouragement_sent', pactId, userId, targetUserId, localDate].join(':').toLowerCase();
+        return this.createOnce(['encouragement_sent', pactId, userId, targetUserId, localDate], {
+            pactId,
+            userId,
+            targetUserId,
+            activityType: 'encouragement_sent',
+            data: { localDate },
+        });
+    }
+
+    /**
+     * Records a celebration of one member's habit day, or answers undefined when this sender already
+     * celebrated it. Keyed on the day and not the check-in's id, because an undone check-in is deleted and
+     * the next one gets a new id. The pact is left out, because one check-in can count in several pacts.
+     */
+    createCelebration({ habitGoalId, scheduledDate, ...params }: {
+        pactId: string;
+        userId: string;
+        targetUserId: string;
+        checkinId: string;
+        habitGoalId: string;
+        scheduledDate: string; // YYYY-MM-DD
+        data?: object;
+    }) {
+        return this.createOnce(['celebration_sent', params.userId, params.targetUserId, habitGoalId, scheduledDate], {
+            ...params,
+            activityType: 'celebration_sent',
+        });
+    }
+
+    /** Inserts under an id derived from `keyParts`; undefined when that id is already taken. */
+    private createOnce(keyParts: string[], params: ICreatePactActivityParams) {
         const queryString = knexBuilder
             .insert({
-                id: knexBuilder.raw('md5(?)::uuid', [cheerKey]),
-                pactId,
-                userId,
-                targetUserId,
-                activityType: 'encouragement_sent',
-                data: JSON.stringify({ localDate }),
+                ...params,
+                id: knexBuilder.raw('md5(?)::uuid', [keyParts.join(':').toLowerCase()]),
+                data: params.data ? JSON.stringify(params.data) : null,
             })
             .into(PACT_ACTIVITIES_TABLE_NAME)
             .onConflict('id')

@@ -2,6 +2,7 @@ import KnexBuilder, { Knex } from 'knex';
 import { IHabitPledge } from 'therr-js-utilities/constants';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { IConnection } from './connection';
+import { INVITE_SENT_BY_SQL } from './handOverSharedHabitsSql';
 import {
     HABIT_GOALS_TABLE_NAME,
     PACTS_TABLE_NAME,
@@ -71,7 +72,9 @@ export interface IUnansweredInviteRow {
     pactId: string;
     inviteeUserId: string;
     habitGoalName: string | null;
-    creatorUserId: string;
+    /** NULL when it is not known who sent it, or they deleted their account. */
+    inviterUserId: string | null;
+    inviteeLocale: string | null;
 }
 
 export interface IPactInviteClaim {
@@ -338,7 +341,15 @@ export default class PactMembersStore {
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+        return this.db.write.query(queryString).then(async (response) => {
+            // Left over from the invite before. Not part of the merge, because new pods serve traffic
+            // before the migration that adds the column has run.
+            const stale = response.rows.filter((row) => row.inviteSentByUserId).map((row) => row.userId);
+            if (stale.length) {
+                await this.setInviteSentBy(pactId, stale, null);
+            }
+            return response.rows;
+        });
     }
 
     update(id: string, params: IUpdatePactMemberParams) {
@@ -384,6 +395,32 @@ export default class PactMembersStore {
             claimToken: null,
             claimCode: null,
             claimTokenExpiresAt: null,
+        });
+    }
+
+    /**
+     * Notes who sent the invite this member is waiting on, or with null that it is to be worked out
+     * (INVITE_SENT_BY_SQL). Says nothing about who gets credit for them (`invitedByUserId`). Never throws:
+     * only the name in a reminder hangs on it, so the invite goes ahead without. Does nothing until the
+     * migration that adds the column has run.
+     */
+    setInviteSentBy(pactId: string, userIds: string[], inviteSentByUserId: string | null) {
+        const queryString = knexBuilder
+            .where({ pactId })
+            .whereIn('userId', userIds)
+            .update({ inviteSentByUserId })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                logSpan({
+                    level: 'warn',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to note who sent a pact invite'],
+                    traceArgs: { 'error.message': err?.message, 'pact.id': pactId },
+                });
+            }
         });
     }
 
@@ -614,12 +651,14 @@ export default class PactMembersStore {
                 'pm.pactId',
                 'pm.userId as inviteeUserId',
                 'g.name as habitGoalName',
-                'p.creatorUserId',
+                'inviter.id as inviterUserId',
+                'invitee.settingsLocale as inviteeLocale',
             ])
             .from(`${PACT_MEMBERS_TABLE_NAME} as pm`)
             .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
             .innerJoin(`${HABIT_GOALS_TABLE_NAME} as g`, 'g.id', 'p.habitGoalId')
             .innerJoin(`${USERS_TABLE_NAME} as invitee`, 'invitee.id', 'pm.userId')
+            .joinRaw(`LEFT JOIN ${USERS_TABLE_NAME} AS inviter ON inviter.id = ${INVITE_SENT_BY_SQL}`)
             .where('pm.role', 'partner')
             .andWhere('pm.status', 'pending')
             .whereIn('p.status', ['pending', 'active'])

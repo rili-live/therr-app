@@ -5,6 +5,8 @@
  * someone who then corrected the number read "Too many attempts". Only Redis, Twilio (tests/setup.ts)
  * and the call to users-service are replaced.
  */
+import http from 'http';
+import { AddressInfo } from 'net';
 import { expect } from 'chai';
 import express from 'express';
 import * as sinon from 'sinon';
@@ -65,6 +67,9 @@ describe('refuseUntextableRegion', () => {
             hits[key] = (hits[key] || 0) + 1;
             return { totalHits: hits[key], resetTime: new Date(Date.now() + this.windowMs) };
         });
+        sandbox.stub(RedisStore.prototype, 'decrement').callsFake(async (key: string) => {
+            hits[key] -= 1;
+        });
         // An account limit refusal, so a request that gets past the limiter stops before Redis and Twilio.
         upstream = sandbox.stub(restRequestModule, 'default').rejects({
             response: { data: { statusCode: 400, errorCode: ErrorCodes.TOO_MANY_ACCOUNTS } },
@@ -109,6 +114,58 @@ describe('refuseUntextableRegion', () => {
         expect((await send('/verify', US_NUMBER)).status).to.equal(400);
         expect((await send('/verify', US_NUMBER)).status).to.equal(400);
         expect((await send('/verify', US_NUMBER)).status).to.equal(429);
+    });
+
+    [
+        { name: 'answers with a server error', error: { response: { status: 500, data: { statusCode: 500 } } } },
+        { name: 'does not answer', error: new Error('connect ECONNREFUSED') },
+    ].forEach(({ name, error }) => it(`asks to try again, and sends no code, when the number lookup ${name} (#3955)`, async () => {
+        const refusal = { response: { data: { statusCode: 400, errorCode: ErrorCodes.TOO_MANY_ACCOUNTS } } };
+        upstream.rejects(error);
+        for (let i = 0; i < 4; i += 1) {
+            // eslint-disable-next-line no-await-in-loop
+            const response = await send('/verify', US_NUMBER);
+            expect(response.status).to.equal(503);
+            expect(response.body.message).to.contain('try again');
+        }
+
+        // None of those cost an attempt, and the limit is there again afterwards
+        upstream.rejects(refusal);
+        expect((await send('/verify', US_NUMBER)).status).to.equal(400);
+        expect((await send('/verify', US_NUMBER)).status).to.equal(400);
+        expect((await send('/verify', US_NUMBER)).status).to.equal(429);
+    }));
+
+    it('keeps the attempt spent when the client hangs up before the answer', async () => {
+        const server = app.listen(0);
+        const hangUpDuringLookup = () => new Promise<void>((resolve) => {
+            const client = http.request({
+                port: (server.address() as AddressInfo).port,
+                path: '/verify',
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+            });
+            client.on('error', () => undefined);
+            upstream.callsFake(async () => {
+                client.destroy();
+                // Long enough for the server to see the connection close
+                await new Promise((done) => { setTimeout(done, 50); });
+                setTimeout(resolve, 10);
+                throw Object.assign(new Error('refused'), {
+                    response: { data: { statusCode: 400, errorCode: ErrorCodes.TOO_MANY_ACCOUNTS } },
+                });
+            });
+            client.end(JSON.stringify({ phoneNumber: US_NUMBER }));
+        });
+
+        try {
+            await hangUpDuringLookup();
+            await hangUpDuringLookup();
+        } finally {
+            server.close();
+        }
+
+        expect(attemptsSpent()).to.equal(2);
     });
 
     it('lets someone correct the number after refusals', async () => {

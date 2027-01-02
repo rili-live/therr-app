@@ -416,6 +416,8 @@ export interface ICachedApiKeyContext {
     accessLevels: string[];
     organizations: { [key: string]: string[] };
     keyPrefix: string;
+    /** SHA-256 of the whole key, so that a hit counts only for the key that was validated. */
+    keyHash: string;
 }
 
 export const cacheApiKeyContext = async (keyPrefix: string, context: ICachedApiKeyContext): Promise<void> => {

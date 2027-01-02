@@ -30,21 +30,22 @@ describe('handlers/helpers/user', () => {
             return res;
         };
 
-        const stubStoresFor = (connectionRow: any, settingsIsProfilePublic = true) => {
+        const stubStoresFor = (connectionRow: any, settingsIsProfilePublic = true, blockedUsers: string[] = []) => {
             sinon.stub(Store.users, 'getUserByConditions').resolves([{
                 id: TARGET_USER_ID,
                 userName: 'targetuser',
                 firstName: 'Target',
                 lastName: 'User',
                 settingsIsProfilePublic,
+                blockedUsers,
             }]);
             sinon.stub(Store.userConnections, 'countUserConnections').resolves([{ count: '3' }]);
             sinon.stub(Store.socialSyncs, 'getSyncs').resolves([]);
             sinon.stub(Store.userConnections, 'getUserConnections').resolves(connectionRow ? [connectionRow] : []);
         };
 
-        const getProfileFor = async (connectionRow: any, settingsIsProfilePublic = true) => {
-            stubStoresFor(connectionRow, settingsIsProfilePublic);
+        const getProfileFor = async (connectionRow: any, settingsIsProfilePublic = true, blockedUsers: string[] = []) => {
+            stubStoresFor(connectionRow, settingsIsProfilePublic, blockedUsers);
             const res = mockResponse();
 
             await getUserHelper({
@@ -69,6 +70,29 @@ describe('handlers/helpers/user', () => {
             expect(profile.isNotConnected).to.equal(false);
             expect(profile.isPendingConnection).to.equal(false);
             expect(profile.connectionType).to.equal(2);
+        });
+
+        it('gives a connection the owner has blocked what a stranger gets, until they are unblocked (#3972)', async () => {
+            const connection = {
+                requestingUserId: VIEWER_USER_ID,
+                acceptingUserId: TARGET_USER_ID,
+                requestStatus: UserConnectionTypes.COMPLETE,
+                isConnectionBroken: false,
+                type: 2,
+            };
+            const answers: any[] = [];
+            for (const isPublic of [false, true]) { // eslint-disable-line no-restricted-syntax
+                answers.push(await getProfileFor(connection, isPublic, [VIEWER_USER_ID])); // eslint-disable-line no-await-in-loop
+                sinon.restore();
+                answers.push(await getProfileFor(undefined, isPublic)); // eslint-disable-line no-await-in-loop
+                sinon.restore();
+            }
+            expect(answers[0]).to.deep.equal(answers[1]);
+            expect(answers[0].firstName).to.equal('');
+            expect(answers[2]).to.deep.equal(answers[3]);
+            expect(JSON.stringify(answers)).to.not.contain('blockedUsers');
+
+            expect((await getProfileFor(connection, false)).firstName).to.equal('Target');
         });
 
         it('reports a completed connection stored in the reverse direction as connected', async () => {

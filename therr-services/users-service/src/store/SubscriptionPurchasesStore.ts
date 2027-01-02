@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import { SUBSCRIPTION_PURCHASES_TABLE_NAME } from './tableNames';
 
@@ -160,12 +161,8 @@ export default class SubscriptionPurchasesStore {
     ): Promise<{ purchase: ISubscriptionPurchaseRow; wasAlreadyRecorded: boolean; previousUserId?: string }> {
         const priceAmountMicros = params.priceAmountMicros != null ? String(params.priceAmountMicros) : null;
 
-        return this.db.write.connect().then((client) => client.query('BEGIN')
-            .then(() => {
-                if (params.status !== 'active') {
-                    return undefined;
-                }
-
+        return withTransaction(this.db.write, async (client) => {
+            if (params.status === 'active') {
                 // Expire any other active row for this account. Scoped by userId
                 // and excluding the current token so re-verifying the same token
                 // does not expire its own row.
@@ -175,112 +172,99 @@ export default class SubscriptionPurchasesStore {
                     .update({ status: 'expired', updatedAt: new Date() })
                     .toString();
 
-                return client.query(supersedeQuery);
-            })
-            .then(() => {
-                const existingQuery = knexBuilder
-                    .from(SUBSCRIPTION_PURCHASES_TABLE_NAME)
-                    .where({ purchaseToken: params.purchaseToken })
-                    .limit(1)
-                    .toString();
+                await client.query(supersedeQuery);
+            }
 
-                return client.query(existingQuery).then((response) => response.rows[0]);
-            })
-            .then((existing) => {
-                // A token already bound to another account must never be re-pointed by an
-                // update. `writableColumns` sets `userId`, so without this the row is simply
-                // reassigned and the second account is granted the first account's paid
-                // subscription — the exact replay the UNIQUE(purchaseToken) index exists to
-                // stop, defeated by writing through it instead of inserting past it.
-                //
-                // The handler checks this too and answers a clean 409, but its read happens
-                // outside this transaction: two concurrent verifies of the same stolen token
-                // can both see "unclaimed" before either writes. This is the check that holds
-                // under that race, so failing loudly here is correct even though it surfaces
-                // as a 500 — an error beats a silent transfer of a paid entitlement. The one
-                // transfer allowed is a client claiming a row a Play notification adopted.
-                const isClaimOfAdopted = !!existing && existing.userId !== params.userId
-                    && !!params.claimAdopted && !!existing.adoptedAt;
+            const existingQuery = knexBuilder
+                .from(SUBSCRIPTION_PURCHASES_TABLE_NAME)
+                .where({ purchaseToken: params.purchaseToken })
+                .limit(1)
+                .toString();
+            const { rows: [existing] } = await client.query(existingQuery);
 
-                if (existing && existing.userId !== params.userId && !isClaimOfAdopted) {
-                    throw new Error(
-                        `Subscription purchaseToken is already bound to user ${existing.userId}`,
-                    );
+            // A token already bound to another account must never be re-pointed by an
+            // update. `writableColumns` sets `userId`, so without this the row is simply
+            // reassigned and the second account is granted the first account's paid
+            // subscription — the exact replay the UNIQUE(purchaseToken) index exists to
+            // stop, defeated by writing through it instead of inserting past it.
+            //
+            // The handler checks this too and answers a clean 409, but its read happens
+            // outside this transaction: two concurrent verifies of the same stolen token
+            // can both see "unclaimed" before either writes. This is the check that holds
+            // under that race, so failing loudly here is correct even though it surfaces
+            // as a 500 — an error beats a silent transfer of a paid entitlement. The one
+            // transfer allowed is a client claiming a row a Play notification adopted.
+            const isClaimOfAdopted = !!existing && existing.userId !== params.userId
+                && !!params.claimAdopted && !!existing.adoptedAt;
+
+            if (existing && existing.userId !== params.userId && !isClaimOfAdopted) {
+                throw new Error(
+                    `Subscription purchaseToken is already bound to user ${existing.userId}`,
+                );
+            }
+
+            // An adoption never re-marks a row a client has already verified. The
+            // notification handler reads "no row" before calling here, so a verify
+            // landing in between would otherwise have its proven owner downgraded
+            // to a guess, and the row made claimable by another account.
+            const isAdoptionOfVerifiedRow = !!params.adoptedAt && !!existing && !existing.adoptedAt;
+            const shouldWriteAdoptedAt = params.adoptedAt !== undefined && !isAdoptionOfVerifiedRow;
+
+            const writableColumns = {
+                userId: params.userId,
+                platform: params.platform,
+                productId: params.productId,
+                linkedPurchaseToken: params.linkedPurchaseToken ?? null,
+                orderId: params.orderId ?? null,
+                status: params.status,
+                subscriptionState: params.subscriptionState ?? null,
+                autoRenewing: params.autoRenewing ?? null,
+                startTime: toIsoOrNull(params.startTime),
+                expiryTime: toIsoOrNull(params.expiryTime),
+                priceAmountMicros,
+                priceCurrencyCode: params.priceCurrencyCode ?? null,
+                basePlanId: params.basePlanId ?? null,
+                offerId: params.offerId ?? null,
+                verificationPayload: params.verificationPayload
+                    ? JSON.stringify(params.verificationPayload)
+                    : null,
+                ...(shouldWriteAdoptedAt ? { adoptedAt: toIsoOrNull(params.adoptedAt) } : {}),
+            };
+
+            if (existing) {
+                // Conditional on the owner (and, for a claim, the adoption marker)
+                // still being what was read above, so two concurrent claims of one
+                // adopted row cannot both win: the loser updates nothing and fails.
+                const updateBuilder = knexBuilder(SUBSCRIPTION_PURCHASES_TABLE_NAME)
+                    .where({ purchaseToken: params.purchaseToken, userId: existing.userId });
+                if (isClaimOfAdopted) {
+                    updateBuilder.whereNotNull('adoptedAt');
                 }
-
-                // An adoption never re-marks a row a client has already verified. The
-                // notification handler reads "no row" before calling here, so a verify
-                // landing in between would otherwise have its proven owner downgraded
-                // to a guess, and the row made claimable by another account.
-                const isAdoptionOfVerifiedRow = !!params.adoptedAt && !!existing && !existing.adoptedAt;
-                const shouldWriteAdoptedAt = params.adoptedAt !== undefined && !isAdoptionOfVerifiedRow;
-
-                const writableColumns = {
-                    userId: params.userId,
-                    platform: params.platform,
-                    productId: params.productId,
-                    linkedPurchaseToken: params.linkedPurchaseToken ?? null,
-                    orderId: params.orderId ?? null,
-                    status: params.status,
-                    subscriptionState: params.subscriptionState ?? null,
-                    autoRenewing: params.autoRenewing ?? null,
-                    startTime: toIsoOrNull(params.startTime),
-                    expiryTime: toIsoOrNull(params.expiryTime),
-                    priceAmountMicros,
-                    priceCurrencyCode: params.priceCurrencyCode ?? null,
-                    basePlanId: params.basePlanId ?? null,
-                    offerId: params.offerId ?? null,
-                    verificationPayload: params.verificationPayload
-                        ? JSON.stringify(params.verificationPayload)
-                        : null,
-                    ...(shouldWriteAdoptedAt ? { adoptedAt: toIsoOrNull(params.adoptedAt) } : {}),
-                };
-
-                if (existing) {
-                    // Conditional on the owner (and, for a claim, the adoption marker)
-                    // still being what was read above, so two concurrent claims of one
-                    // adopted row cannot both win: the loser updates nothing and fails.
-                    const updateBuilder = knexBuilder(SUBSCRIPTION_PURCHASES_TABLE_NAME)
-                        .where({ purchaseToken: params.purchaseToken, userId: existing.userId });
-                    if (isClaimOfAdopted) {
-                        updateBuilder.whereNotNull('adoptedAt');
-                    }
-                    const updateQuery = updateBuilder
-                        .update({ ...writableColumns, updatedAt: new Date() })
-                        .returning('*')
-                        .toString();
-
-                    return client.query(updateQuery)
-                        .then((response) => {
-                            if (!response.rows[0]) {
-                                throw new Error('Subscription purchaseToken changed owner while it was being recorded');
-                            }
-
-                            return client.query('COMMIT').then(() => ({
-                                purchase: response.rows[0] as ISubscriptionPurchaseRow,
-                                wasAlreadyRecorded: true,
-                                previousUserId: isClaimOfAdopted ? existing.userId as string : undefined,
-                            }));
-                        });
-                }
-
-                const insertQuery = knexBuilder(SUBSCRIPTION_PURCHASES_TABLE_NAME)
-                    .insert({ ...writableColumns, purchaseToken: params.purchaseToken })
+                const updateQuery = updateBuilder
+                    .update({ ...writableColumns, updatedAt: new Date() })
                     .returning('*')
                     .toString();
 
-                return client.query(insertQuery)
-                    .then((response) => client.query('COMMIT').then(() => ({
-                        purchase: response.rows[0] as ISubscriptionPurchaseRow,
-                        wasAlreadyRecorded: false,
-                    })));
-            })
-            .catch((err) => client.query('ROLLBACK').then(() => {
-                throw err;
-            }))
-            .finally(() => {
-                client.release();
-            }));
+                const { rows: [updated] } = await client.query(updateQuery);
+                if (!updated) {
+                    throw new Error('Subscription purchaseToken changed owner while it was being recorded');
+                }
+
+                return {
+                    purchase: updated as ISubscriptionPurchaseRow,
+                    wasAlreadyRecorded: true,
+                    previousUserId: isClaimOfAdopted ? existing.userId as string : undefined,
+                };
+            }
+
+            const insertQuery = knexBuilder(SUBSCRIPTION_PURCHASES_TABLE_NAME)
+                .insert({ ...writableColumns, purchaseToken: params.purchaseToken })
+                .returning('*')
+                .toString();
+
+            const { rows: [purchase] } = await client.query(insertQuery);
+            return { purchase: purchase as ISubscriptionPurchaseRow, wasAlreadyRecorded: false };
+        });
     }
 
     markAcknowledged(id: string) {

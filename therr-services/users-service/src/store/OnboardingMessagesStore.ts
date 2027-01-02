@@ -1,5 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { IConnection } from './connection';
+import { INVITE_SENT_BY_SQL } from './handOverSharedHabitsSql';
 import {
     HABIT_CHECKINS_TABLE_NAME,
     HABIT_GOALS_TABLE_NAME,
@@ -72,7 +73,8 @@ export interface IUnclaimedSeatRow {
 export interface IExpiringSeatRow {
     pactMemberId: string;
     pactId: string;
-    creatorUserId: string;
+    /** NULL when it is not known who sent it, or they deleted their account. */
+    inviterUserId: string | null;
     inviteeUserId: string;
     habitGoalName: string | null;
     claimToken: string;
@@ -144,6 +146,19 @@ export default class OnboardingMessagesStore {
         ).toString();
 
         return this.db.write.query(queryString).then((response) => response.rows.length > 0);
+    }
+
+    /**
+     * Give back an e-mail claim the caller just won, so a later run can send the message. Only for
+     * an e-mail SES refused: see handlers/helpers/sendClaimedEmail.ts.
+     */
+    releaseEmailClaim(userId: string, messageKey: string): Promise<void> {
+        const queryString = knexBuilder(ONBOARDING_MESSAGES_TABLE_NAME)
+            .where({ userId, messageKey, channel: 'email' })
+            .delete()
+            .toString();
+
+        return this.db.write.query(queryString).then(() => undefined);
     }
 
     /**
@@ -384,7 +399,8 @@ export default class OnboardingMessagesStore {
 
     /**
      * Invites unanswered inside the window, for the inviter's "they haven't joined yet" prompt.
-     * Claimed against the inviter, keyed per seat.
+     * Claimed against the inviter, keyed per seat. Only the pact's host is prompted, and only for
+     * invites they sent: not for those that were waiting when the pact passed to them (#3918).
      */
     getUnclaimedSeatsForInviter(
         invitedBefore: Date,
@@ -412,6 +428,7 @@ export default class OnboardingMessagesStore {
             .andWhere((builder) => {
                 builder.where('creator.settingsIsAccountSoftDeleted', false).orWhereNull('creator.settingsIsAccountSoftDeleted');
             })
+            .andWhereRaw(`${INVITE_SENT_BY_SQL} = p."creatorUserId"`)
             .andWhereRaw(notClaimedForSeatSql('p."creatorUserId"', suffix))
             .orderBy('pm.invitedAt', 'asc')
             .limit(Math.max(1, limit))
@@ -435,7 +452,7 @@ export default class OnboardingMessagesStore {
             .select([
                 'pm.id as pactMemberId',
                 'pm.pactId',
-                'p.creatorUserId',
+                'inviter.id as inviterUserId',
                 'pm.userId as inviteeUserId',
                 'g.name as habitGoalName',
                 'pm.claimToken',
@@ -451,6 +468,7 @@ export default class OnboardingMessagesStore {
             .innerJoin(`${PACTS_TABLE_NAME} as p`, 'p.id', 'pm.pactId')
             .innerJoin(`${HABIT_GOALS_TABLE_NAME} as g`, 'g.id', 'p.habitGoalId')
             .innerJoin(`${USERS_TABLE_NAME} as invitee`, 'invitee.id', 'pm.userId')
+            .joinRaw(`LEFT JOIN ${USERS_TABLE_NAME} AS inviter ON inviter.id = ${INVITE_SENT_BY_SQL}`)
             .where('pm.role', 'partner')
             .andWhere('pm.status', 'pending')
             .andWhere('pm.invitedVia', 'email')
