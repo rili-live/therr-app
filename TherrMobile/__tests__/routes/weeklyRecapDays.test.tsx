@@ -161,3 +161,49 @@ describe('WeeklyRecap day strip', () => {
         expect(days[2].dotStyle).not.toContainEqual(styles.weeklyRecapDayDotPending);
     });
 });
+
+/** On a Monday before the first check-in there is nothing to compare yet (#3993). */
+describe('WeeklyRecap heading', () => {
+    const renderHeading = (hasStarted: boolean | undefined, locale = 'en-us') => {
+        const instance = new WeeklyRecap({
+            user: { settings: { locale, mobileThemeName: 'light' }, details: { id: 'me' } },
+            navigation: { navigate: jest.fn() },
+            route: {},
+        } as any);
+        const totals = {
+            checkinCount: 0, upheldDays: 0, frozenDays: 0, missedDays: 1,
+        };
+        let component: renderer.ReactTestRenderer;
+        act(() => {
+            component = renderer.create(instance.renderRecap({
+                weekStartDate: '2026-12-21',
+                weekEndDate: '2026-12-27',
+                isCurrentWeek: true,
+                days: [{
+                    date: '2026-12-21', dow: 0, status: 'missed', checkinCount: 0,
+                }],
+                totals,
+                previousTotals: totals,
+                hasPreviousWeek: false,
+                hasStarted,
+                habits: [],
+                topHabit: null,
+                streakAtWeekEnd: 3,
+                headline: 'steady',
+            } as any));
+        });
+        return component!.root.findAll((node: any) => node.type === 'Text')[0].props.children;
+    };
+
+    it.each([
+        ['en-us', 'A new week starts today.'],
+        ['es', 'Hoy empieza una nueva semana.'],
+        ['fr-ca', "Une nouvelle semaine commence aujourd'hui."],
+    ])('says that the week starts today in %s', (locale, heading) => {
+        expect(renderHeading(false, locale)).toBe(heading);
+    });
+
+    it.each([true, undefined])('uses the headline the server picked when hasStarted is %s', (hasStarted) => {
+        expect(renderHeading(hasStarted)).toBe('Steady week.');
+    });
+});

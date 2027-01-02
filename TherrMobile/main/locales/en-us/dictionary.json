@@ -3587,7 +3587,8 @@
                 "firstWeek": "Your first week is on the board.",
                 "improved": "A stronger week than the last one.",
                 "steady": "Steady week.",
-                "declined": "A quieter week."
+                "declined": "A quieter week.",
+                "notStarted": "A new week starts today."
             },
             "sections": {
                 "days": "Day by day",
