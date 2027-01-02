@@ -289,14 +289,17 @@ export class WeeklyRecap extends React.Component<IWeeklyRecapProps, IWeeklyRecap
         );
     };
 
-    renderRecap = (recap: IWeeklyRecap) => {
+    renderRecap = (recap: IWeeklyRecap & { hasStarted?: boolean }) => {
         const { styles } = this.themeHabits;
+        // Monday before the first check-in: the server compares nothing, so there is no story to
+        // tell yet (#3993). Older servers don't send the field.
+        const headlineKey = recap.hasStarted === false ? 'notStarted' : recap.headline;
 
         return (
             <>
                 <View style={styles.weeklyRecapHeader}>
                     <Text style={styles.weeklyRecapHeadline}>
-                        {this.translate(`pages.weeklyRecap.headlines.${recap.headline}`, {
+                        {this.translate(`pages.weeklyRecap.headlines.${headlineKey}`, {
                             checkinCount: recap.totals.checkinCount,
                             perfectDays: recap.totals.upheldDays,
                             habitName: recap.topHabit?.name || '',
