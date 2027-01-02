@@ -403,6 +403,8 @@ const holdApprovalForCapacity = async (req: any, res: any, {
         } else if (existingMember.status !== 'pending') {
             // A past member (left, removed, declined) asking back in: invite them again.
             await Store.pactMembers.updateByPactAndUser(pact.id, requesterUserId, { status: 'pending' });
+            // The reminder must not name a former host, who may have sent their first invite (#3928).
+            await Store.pactMembers.setInviteSentBy(pact.id, [requesterUserId], userId);
         }
     } catch (err: any) {
         await Store.pactJoinRequests.revertApproval(request.id, 'awaiting_capacity').catch(() => undefined);

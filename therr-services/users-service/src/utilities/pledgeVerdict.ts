@@ -31,7 +31,8 @@
  *     otherwise the settled days are covered only if a freeze was actually recorded for them.
  *   - **Trailing** — required days after the last check-in, which nothing has judged yet. They
  *     are covered if the freezes the member holds right now would cover them when they next
- *     check in, which is what that check-in will do — unless it already happened, on the Monday
+ *     check in (the whole gap, which can reach back past this week: the digest checks that, #3847),
+ *     which is what that check-in will do — unless it already happened, on the Monday
  *     before this verdict ran, in which case its own `grace_used` / `missed` event (dated that
  *     Monday) is the answer. A weekly quota is always trailing: the
  *     check-in flow only judges a quota week once it has closed. A Plus member's weekly

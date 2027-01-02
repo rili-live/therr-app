@@ -1053,7 +1053,7 @@ const createPactLinkSeat: RequestHandler = async (req: any, res: any) => {
             });
         }
 
-        const seat = await Store.pactLinkSeats.reserve(id, randomUUID(), getLinkSeatExpiry());
+        const seat = await Store.pactLinkSeats.reserve(id, randomUUID(), getLinkSeatExpiry(), userId);
         if (seat.wasCreated) {
             recordFunnelMetric(MetricNames.FUNNEL_PACT_INVITE_SENT, userId, {
                 brandVariation: brandVariation || '',

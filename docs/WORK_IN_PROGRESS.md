@@ -427,6 +427,11 @@ Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.m
 - [ ] (2027-01-22, #3279) Compare weekly engaged users for Jan 1–21 with the December weeks.
 - [ ] (4 weeks after the release that ships the new share text, #3268 / #3281) Read invite→accept against the ~22% baseline (18 of 83), and read `habits.referral_rewards` grants and the share of friend-brought signups.
 
+## Recap, pledge verdict and invite sender (added 2027-01-01, #3915, #3847, #3928)
+
+- [ ] (2027-01-01) Run the users-service migration `20270102000001` with the deploy (the pipeline does this). Until it has run, sharing and claiming links work, but the invite reminder digests fail, so check that it ran before the next 14:00 UTC digest.
+- [ ] (2027-01-04) After the first Monday digest on this build, compare `pledgeMissesRecorded` with the Monday before. A few more misses are expected: members who stopped a habit with a freeze left were excused every week until now.
+
 ## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
 
 - [ ] After the users-service deploy, confirm migration `20261129000001_habits.pact_buddy_requests.js` ran (`habits.pact_buddy_requests` exists with the partial unique index `pact_buddy_requests_one_searching_per_habit`). New table, read by neither automator.
