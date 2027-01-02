@@ -1,0 +1,6 @@
+What's new:
+• Cheer on a pact member from the pact screen, once a day. They get a notification
+• Running a pact? You can now hand it over to another member and stay in it
+• Your weekly recap shows rest days, and today no longer counts as missed before you check in
+• Habits, pacts and your journal say when they couldn't load, with a button to try again
+• Group chats hide messages from people you blocked

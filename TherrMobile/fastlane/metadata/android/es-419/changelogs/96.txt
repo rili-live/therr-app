@@ -1,0 +1,6 @@
+Novedades:
+• Anima a un miembro desde la pantalla del pacto, una vez al día. Le llega una notificación
+• ¿Organizas un pacto? Ahora puedes pasarlo a otro miembro y seguir en él
+• Tu resumen semanal muestra los días de descanso, y hoy ya no cuenta como perdido antes de registrarte
+• Hábitos, pactos y diario te avisan si no cargaron, con un botón para reintentar
+• Los chats de grupo ocultan los mensajes de quienes bloqueaste
