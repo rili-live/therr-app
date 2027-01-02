@@ -46,6 +46,11 @@ export interface IWeeklyRecap {
     previousTotals: IWeeklyRecapTotals;
     /** False when there is no earlier week to compare against — do not render a comparison. */
     hasPreviousWeek: boolean;
+    /**
+     * False on the Monday of the week in progress, before its first check-in: show a heading of its own,
+     * not `headline` (#3993). Absent from servers older than this field.
+     */
+    hasStarted?: boolean;
     /** Busiest habit first. Empty for a week with no completed check-ins. */
     habits: IWeeklyRecapHabit[];
     topHabit: IWeeklyRecapHabit | null;
