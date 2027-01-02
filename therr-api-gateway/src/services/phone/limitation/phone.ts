@@ -23,10 +23,12 @@ const buildRateLimiter = (msg, count = 1, minutes = 1, options: Partial<Options>
     ...options,
 });
 
-// A 503 says "try again" and comes before any text is sent, so it gives the attempt back (#3955).
+// A 503 says "try again" and comes before any text is sent, so it gives the attempt back (#3955). That is
+// written as a "success" to skip, because `skipFailedRequests` also gives the attempt back whenever the client
+// hangs up early, and the text goes out all the same: hanging up each time would lift the limit.
 const verifyPhoneLimiter = buildRateLimiter(limitReachedMessage, 2, 5, {
-    skipFailedRequests: true,
-    requestWasSuccessful: (req, res) => res.statusCode !== 503,
+    skipSuccessfulRequests: true,
+    requestWasSuccessful: (req, res) => res.statusCode === 503,
 });
 const verifyPhoneLongLimiter = buildRateLimiter(limitReachedMessage, 5, 24 * 60);
 
