@@ -6,11 +6,13 @@ import {
     searchMyDirectMessages,
     setDirectMessageReaction,
 } from '../handlers/directMessages';
+import { reportDirectMessage } from '../handlers/messageReports';
 
 const router = express.Router();
 
 // CREATE
 router.post('/', createDirectMessage);
+router.post('/:directMessageId/report', reportDirectMessage);
 
 // READ
 router.get('/', searchDirectMessages);

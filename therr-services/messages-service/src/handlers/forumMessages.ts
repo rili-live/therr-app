@@ -6,6 +6,7 @@ import { ErrorCodes, GroupRequestStatuses } from 'therr-js-utilities/constants';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import Store from '../store';
+import { maskUnsafeText } from '../utilities/contentSafety';
 import * as globalConfig from '../../../../global-config';
 import { findUsers, getUserForums } from '../api/usersService';
 
@@ -59,6 +60,8 @@ const createForumMessage = (req, res) => {
         });
     }
 
+    const message = maskUnsafeText(req.body.message);
+
     return getForumAccess(req.headers, brandVariation, forumId)
         .then(({ canPost, canRead }) => {
             if (!canPost) {
@@ -75,12 +78,13 @@ const createForumMessage = (req, res) => {
 
             return Store.forumMessages.createForumMessage(brandVariation, {
                 forumId,
-                message: req.body.message,
+                message,
                 fromUserId: userId,
                 isAnnouncement: req.body.isAnnouncement,
                 fromUserLocale: locale,
             })
-                .then(([forumMessage]) => res.status(201).send(forumMessage));
+                // `message` is the text as stored: websocket-service relays it instead of what was typed
+                .then(([forumMessage]) => res.status(201).send({ ...forumMessage, message }));
         })
         .catch((err) => handleHttpError({ err, res, message: 'SQL:FORUM_MESSAGES_ROUTES:ERROR' }));
 };
@@ -166,5 +170,6 @@ const searchForumMessages: RequestHandler = (req: any, res: any) => {
 
 export {
     createForumMessage,
+    getForumAccess,
     searchForumMessages,
 };

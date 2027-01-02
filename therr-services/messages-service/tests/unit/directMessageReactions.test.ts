@@ -196,6 +196,7 @@ describe('Direct message reactions', () => {
             sinon.stub(Store.forumReadStates, 'deleteByUserId').resolves(0);
             sinon.stub(Store.forumReports, 'deleteByUserId').resolves(0);
             const reactionsStub = sinon.stub(Store.directMessageReactions, 'deleteByUserId').resolves(3);
+            sinon.stub(Store.messageReports, 'deleteByUserId').resolves(0);
 
             const res = await run(deleteUserData, { headers: { 'x-userid': VIEWER_ID } });
 

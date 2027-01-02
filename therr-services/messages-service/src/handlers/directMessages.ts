@@ -7,6 +7,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import Store from '../store';
+import { maskUnsafeText } from '../utilities/contentSafety';
 import { IDirectMessageReactionRow } from '../store/DirectMessageReactionsStore';
 import { findUsers } from '../api/usersService';
 
@@ -53,14 +54,17 @@ const createDirectMessage = (req, res) => {
         return handleHttpError({ res, message: translate(locale, 'errorMessages.accessDenied'), statusCode: 401 });
     }
 
+    const message = maskUnsafeText(req.body.message);
+
     return Store.directMessages.createDirectMessage(brandVariation, {
-        message: req.body.message,
+        message,
         toUserId: req.body.toUserId,
         fromUserId: userId,
         isUnread: req.body.isUnread,
         locale,
     })
-        .then(([directMessage]) => res.status(201).send(directMessage))
+        // `message` is the text as stored: websocket-service relays it instead of what was typed
+        .then(([directMessage]) => res.status(201).send({ ...directMessage, message }))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:DIRECT_MESSAGES_ROUTES:ERROR' }));
 };
 

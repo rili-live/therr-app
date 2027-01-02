@@ -6,6 +6,7 @@ import ForumsStore from './ForumsStore';
 import ForumMessagesStore from './ForumMessagesStore';
 import ForumReadStatesStore from './ForumReadStatesStore';
 import ForumReportsStore from './ForumReportsStore';
+import MessageReportsStore from './MessageReportsStore';
 
 class Store {
     db: IConnection;
@@ -24,6 +25,8 @@ class Store {
 
     forumReports: ForumReportsStore;
 
+    messageReports: MessageReportsStore;
+
     constructor(dbConnection) {
         this.db = dbConnection;
 
@@ -34,6 +37,7 @@ class Store {
         this.forumMessages = new ForumMessagesStore(this.db);
         this.forumReadStates = new ForumReadStatesStore(this.db);
         this.forumReports = new ForumReportsStore(this.db);
+        this.messageReports = new MessageReportsStore(this.db);
     }
 }
 

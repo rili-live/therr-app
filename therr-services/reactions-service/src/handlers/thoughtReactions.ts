@@ -6,6 +6,7 @@ import translate from '../utilities/translator';
 import updateAchievements from '../utilities/updateAchievements';
 import validateReactionMetrics from '../utilities/validateReactionMetrics';
 import pickReactionWriteFields from '../utilities/pickReactionWriteFields';
+import notifyContentReported from '../utilities/notifyContentReported';
 // import sendUserCoinUpdateRequest from '../utilities/sendUserCoinUpdateRequest';
 // import * as globalConfig from '../../../../global-config';
 
@@ -26,6 +27,8 @@ const createOrUpdateThoughtReaction = (req, res) => {
         userId,
         thoughtId: req.params.thoughtId,
     }).then((reactionsResponse) => {
+        notifyContentReported(req, 'thought', req.params.thoughtId, reactionsResponse?.[0]);
+
         // TODO: Use INSERT...ON CONFLICT...MERGE
         // Use the resulting created at vs. updated at to determine if this was an INSERT or an UPDATE
         if (reactionsResponse?.length) {

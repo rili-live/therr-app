@@ -91,7 +91,24 @@ const findUsers = (headers: InternalConfigHeaders, userIds: string[]) => interna
     },
 });
 
+export interface IContentReport {
+    contentType: 'direct-message' | 'group-message' | 'group';
+    contentId: string;
+    reportedUserId?: string;
+    reason?: string;
+}
+
+/** Adds the report to the sender's record and emails the admins. The reporter is the caller (x-userid). */
+const notifyContentReported = (headers: InternalConfigHeaders, data: IContentReport) => internalRestRequest({
+    headers,
+}, {
+    method: 'post',
+    url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/internal/content-reported`,
+    data,
+});
+
 export {
+    notifyContentReported,
     getUserForums,
     createUserForum,
     countForumMembers,

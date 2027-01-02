@@ -190,7 +190,7 @@ export default class DirectMessagesStore extends BrandScopedStore {
     getParticipantMessage(brand: BrandValue, directMessageId: string, userId: string) {
         this.assertBrand(brand);
         const sql = `
-            SELECT "id", "fromUserId", "toUserId" FROM "main"."directMessages"
+            SELECT "id", "fromUserId", "toUserId", "message" FROM "main"."directMessages"
             WHERE "id" = ?
                 AND "brandVariation" = ?
                 AND ("fromUserId" = ? OR "toUserId" = ?)
@@ -201,7 +201,7 @@ export default class DirectMessagesStore extends BrandScopedStore {
         // The write pool: a message the sender's socket only just created may not have reached
         // the read replica yet, and reacting to it straight away is the normal case.
         return this.db.write.query(native.sql, native.bindings as any[])
-            .then((response) => response.rows?.[0] as { id: string; fromUserId: string; toUserId: string } | undefined);
+            .then((response) => response.rows?.[0] as { id: string; fromUserId: string; toUserId: string; message: string } | undefined);
     }
 
     createDirectMessage(brand: BrandValue, params: ICreateDirectMessageParams) {

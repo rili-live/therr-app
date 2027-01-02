@@ -10,13 +10,14 @@ import {
     redactUserCreds,
 } from '../../src/handlers/helpers/user';
 import {
-    blockUser, createUser, getBlockedUsers, getMe, reportUser, unblockUser, updateUser, updateUserCoins,
+    blockUser, contentReported, createUser, getBlockedUsers, getMe, reportUser, unblockUser, updateUser, updateUserCoins,
 } from '../../src/handlers/users';
 // Aliased: two existing tests below declare a local `UsersStore` via require().
 import UsersStoreClass from '../../src/store/UsersStore';
 import UserAchievementsStore from '../../src/store/UserAchievementsStore';
 import VerificationCodesStore from '../../src/store/VerificationCodesStore';
 import { awsSES } from '../../src/api/aws';
+import * as reportedEmail from '../../src/api/email/admin/sendContentReportedEmail';
 
 // Minimal Express res double that captures the status + payload getMe sends.
 const makeRes = () => {
@@ -39,6 +40,12 @@ const makeRes = () => {
 };
 
 describe('Users Handler', () => {
+    let emailAdmins: sinon.SinonStub;
+
+    beforeEach(() => {
+        emailAdmins = sinon.stub(reportedEmail, 'default').resolves({});
+    });
+
     afterEach(() => {
         sinon.restore();
     });
@@ -1083,6 +1090,58 @@ describe('Users Handler', () => {
 
             expect(addReporter.args).to.deep.equal([['sam', 'me']]);
             expect(res.statusCode).to.equal(200);
+        });
+
+        it('emails the admins about a first report, not a repeat', async () => {
+            const findUser = sinon.stub(Store.users, 'findUser').resolves([{ id: 'sam', wasReportedBy: ['someone-else'] }]);
+            sinon.stub(Store.users, 'addReporter').resolves([]);
+            const req = { headers: { 'x-userid': 'me' }, params: { id: 'sam' }, body: {} };
+
+            await (reportUser as any)(req, makeRes());
+            findUser.resolves([{ id: 'sam', wasReportedBy: ['someone-else', 'me'] }]);
+            await (reportUser as any)(req, makeRes());
+            await new Promise((resolve) => { setImmediate(resolve); });
+
+            expect(emailAdmins.callCount).to.equal(1);
+            expect(emailAdmins.args[0][1]).to.deep.equal({ contentType: 'user', contentId: 'sam', reportedByUserId: 'me' });
+        });
+    });
+
+    describe('contentReported', () => {
+        const CONTENT_ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+        const AUTHOR_ID = '99999999-8888-4777-8666-555555555555';
+        const report = async (body: any) => {
+            const res = makeRes();
+            await (contentReported as any)({ headers: { 'x-userid': 'me' }, body }, res);
+            await new Promise((resolve) => { setImmediate(resolve); });
+            return res;
+        };
+
+        it('adds the reporter to the author\'s record and emails the admins', async () => {
+            const addReporter = sinon.stub(Store.users, 'addReporter').resolves([]);
+            const res = await report({
+                contentType: 'direct-message', contentId: CONTENT_ID, reportedUserId: AUTHOR_ID, reason: 'spam',
+            });
+
+            expect(res.statusCode).to.equal(200);
+            expect(addReporter.args).to.deep.equal([[AUTHOR_ID, 'me']]);
+            expect(emailAdmins.args[0][1]).to.deep.equal({
+                contentType: 'direct-message', contentId: CONTENT_ID, reportedUserId: AUTHOR_ID, reason: 'spam', reportedByUserId: 'me',
+            });
+        });
+
+        it('works without an author, as for a post, and drops an unknown reason', async () => {
+            const addReporter = sinon.stub(Store.users, 'addReporter');
+            await report({ contentType: 'moment', contentId: CONTENT_ID, reason: '<b>x</b>' });
+
+            expect(addReporter.called).to.equal(false);
+            expect(emailAdmins.args[0][1].reason).to.equal(undefined);
+        });
+
+        it('refuses values that do not belong in the email', async () => {
+            expect((await report({ contentType: '<b>', contentId: CONTENT_ID })).statusCode).to.equal(400);
+            expect((await report({ contentType: 'moment', contentId: '<b>' })).statusCode).to.equal(400);
+            expect(emailAdmins.called).to.equal(false);
         });
     });
 

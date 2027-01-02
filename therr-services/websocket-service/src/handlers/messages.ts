@@ -44,6 +44,8 @@ const sendDirectMessage = async (internalConfig: IInternalConfig, socket: socket
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         // TODO: RFRONT-25 - localize dates
         const timeFormatted = moment(message.createdAt || Date.now()).format(COMMON_DATE_FORMAT);
+        // messages-service masks objectionable words; what it stored is what people see
+        const text = message.message ?? data.message;
         // `time` is in the server's time zone and kept for released apps; current clients format `createdAt` (#3411)
         const createdAt = new Date(message.createdAt || Date.now()).toISOString();
         socket.emit('action', {
@@ -57,7 +59,7 @@ const sendDirectMessage = async (internalConfig: IInternalConfig, socket: socket
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
                     createdAt,
-                    text: data.message,
+                    text,
                 },
             },
         });
@@ -72,7 +74,7 @@ const sendDirectMessage = async (internalConfig: IInternalConfig, socket: socket
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
                     createdAt,
-                    text: data.message,
+                    text,
                 },
             },
         }));
@@ -160,6 +162,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
     }, socket, decodedAuthenticationToken).then(({ data: message }) => {
         const timeFormatted = moment(message?.createdAt || Date.now()).format(COMMON_DATE_FORMAT); // TODO: RFRONT-25 - localize dates
         const createdAt = new Date(message?.createdAt || Date.now()).toISOString(); // formatted on the device (#3411)
+        const text = message?.message ?? data.message; // as stored, with objectionable words masked
         // The stored id, as in messages loaded over REST, so a client can tell when a page repeats this one
         const messageKey = `${message?.id || Date.now()}`;
         socket.emit('action', {
@@ -173,7 +176,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
                     createdAt,
-                    text: data.message,
+                    text,
                 },
             },
         });
@@ -190,7 +193,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                     fromUserImgSrc: data.userImgSrc,
                     time: timeFormatted,
                     createdAt,
-                    text: data.message,
+                    text,
                 },
             },
         });
@@ -204,7 +207,7 @@ const sendForumMessage = (internalConfig: IInternalConfig, socket: socketio.Sock
                 groupName: data.roomName,
                 excludedMembers: [sender.id],
                 // Read for @username tags: a tagged member is told so instead of getting the generic push
-                message: data.message,
+                message: text,
             },
         }, socket, decodedAuthenticationToken).catch((err) => {
             logSpan({

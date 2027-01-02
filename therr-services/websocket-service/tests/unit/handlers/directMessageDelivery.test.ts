@@ -59,6 +59,18 @@ describe('sendDirectMessage delivery', () => {
         expect(notifications()[0].shouldSendPushNotification).to.be.eq(true);
     });
 
+    it('shows both people the text as stored, not as typed', async () => {
+        rest.resolves({ data: { id: 'dm-1', message: '**' } } as any);
+        sinon.stub(redisHelper, 'getUserById').resolves({ socketId: 'open-socket', user: {} });
+        const recipient = remote('habits');
+        const socket = buildSocket({ 'open-socket': recipient });
+
+        await send(socket);
+
+        expect(recipient.emit.args[0][1].data.message.text).to.equal('**');
+        expect(socket.emit.args[0][1].data.message.text).to.equal('**');
+    });
+
     it('delivers live, and still notifies, when the sender\'s app did not know the recipient was online', async () => {
         sinon.stub(redisHelper, 'getUserById').resolves({ socketId: 'open-socket', user: {} });
         const recipient = remote('habits');

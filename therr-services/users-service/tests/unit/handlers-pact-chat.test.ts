@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import sinon from 'sinon';
 import { PushNotifications } from 'therr-js-utilities/constants';
 import * as internalRestRequestModule from 'therr-js-utilities/internal-rest-request';
+import * as reportedEmail from '../../src/api/email/admin/sendContentReportedEmail';
 import Store from '../../src/store';
 import sendEmailAndOrPushNotification from '../../src/utilities/sendEmailAndOrPushNotification';
 import {
@@ -478,6 +479,7 @@ describe('pact chat', () => {
         it('records the report on the message and on the author, like the existing report-user path', async () => {
             stubAccess({ id: MESSAGE_ID, pactId: PACT_ID, userId: PARTNER });
             const reportMessage = sinon.stub(Store.pactChat, 'reportMessage').resolves({} as any);
+            const emailAdmins = sinon.stub(reportedEmail, 'default').resolves({});
             sinon.stub(Store.users, 'findUser').resolves([{ id: PARTNER, wasReportedBy: ['someone-else'] }] as any);
             const updateUser = sinon.stub(Store.users, 'updateUser').resolves([] as any);
 
@@ -485,6 +487,8 @@ describe('pact chat', () => {
 
             expect(result.statusCode).to.equal(200);
             expect(reportMessage.firstCall.args).to.deep.equal([MESSAGE_ID, SENDER]);
+            await new Promise((resolve) => { setImmediate(resolve); });
+            expect(emailAdmins.firstCall.args[1].contentType).to.equal('pact-message');
             expect(updateUser.firstCall.args).to.deep.equal([{ wasReportedBy: ['someone-else', SENDER] }, { id: PARTNER }]);
         });
 

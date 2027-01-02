@@ -96,6 +96,7 @@ describe('Messages Delete User Data', () => {
             const readStatesStub = sinon.stub(Store.forumReadStates, 'deleteByUserId').resolves(3);
             const reportsStub = sinon.stub(Store.forumReports, 'deleteByUserId').resolves(1);
             const reactionsStub = sinon.stub(Store.directMessageReactions, 'deleteByUserId').resolves(2);
+            const messageReportsStub = sinon.stub(Store.messageReports, 'deleteByUserId').resolves(4);
             const res = buildMockRes();
 
             await deleteUserData({ headers: { 'x-userid': 'user-1' } }, res);
@@ -106,6 +107,7 @@ describe('Messages Delete User Data', () => {
             expect(readStatesStub.calledOnceWith('user-1')).to.be.eq(true);
             expect(reportsStub.calledOnceWith('user-1')).to.be.eq(true);
             expect(reactionsStub.calledOnceWith('user-1')).to.be.eq(true);
+            expect(messageReportsStub.calledOnceWith('user-1')).to.be.eq(true);
             expect(res.status.args[0][0]).to.equal(202);
             expect(res.send.args[0][0]).to.deep.equal({
                 directMessages: [{ id: 'dm-1' }],
@@ -114,6 +116,7 @@ describe('Messages Delete User Data', () => {
                 forums: [{ id: 'forum-1' }],
                 forumReadStates: 3,
                 forumReports: 1,
+                messageReports: 4,
             });
         });
 
@@ -136,6 +139,7 @@ describe('Messages Delete User Data', () => {
             sinon.stub(Store.forumReadStates, 'deleteByUserId').resolves(0);
             sinon.stub(Store.forumReports, 'deleteByUserId').resolves(0);
             sinon.stub(Store.directMessageReactions, 'deleteByUserId').resolves(0);
+            sinon.stub(Store.messageReports, 'deleteByUserId').resolves(0);
 
             await deleteUserData({ headers: { 'x-userid': 'user-1' } }, buildMockRes());
 

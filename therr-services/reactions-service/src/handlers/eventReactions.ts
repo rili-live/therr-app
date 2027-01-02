@@ -6,6 +6,7 @@ import translate from '../utilities/translator';
 import incrementInterestEngagement from '../utilities/incrementInterestEngagement';
 import validateReactionMetrics from '../utilities/validateReactionMetrics';
 import pickReactionWriteFields from '../utilities/pickReactionWriteFields';
+import notifyContentReported from '../utilities/notifyContentReported';
 
 // CREATE/UPDATE
 const createOrUpdateEventReaction = (req, res) => {
@@ -27,6 +28,8 @@ const createOrUpdateEventReaction = (req, res) => {
         userId,
         eventId: req.params.eventId,
     }).then((existing) => {
+        notifyContentReported(req, 'event', req.params.eventId, existing?.[0]);
+
         if (existing?.length) {
             return Store.eventReactions.update({
                 userId,

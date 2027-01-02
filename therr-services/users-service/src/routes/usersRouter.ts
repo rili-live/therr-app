@@ -25,6 +25,7 @@ import {
     approveSpaceRequest,
     updateLastKnownLocation,
     clearUserDeviceToken,
+    contentReported,
     getUserPushDiagnostics,
     sendUserPushDiagnosticsTest,
 } from '../handlers/users';
@@ -71,6 +72,9 @@ router.delete('/:id', deleteUser);
 
 // Service-to-service only: clear a user's FCM device token after FCM reports it invalid
 router.post('/internal/clear-device-token', clearUserDeviceToken);
+
+// Service-to-service only: a message or post was reported. Records it and emails the admins
+router.post('/internal/content-reported', contentReported);
 
 // OTHER
 router.post('/forgot-password', createOneTimePassword);

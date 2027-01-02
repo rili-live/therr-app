@@ -6,6 +6,7 @@ import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
 import enqueueNotification from '../utilities/enqueueNotification';
+import notifyAdminsOfReport from '../utilities/notifyAdminsOfReport';
 import { resolveHabitDisplayName, resolveUserDisplayName } from '../utilities/notificationNames';
 import { isUserInPact } from '../utilities/pactHelpers';
 import { isOpenPactBonusEligible, LeaderboardXpValues } from '../utilities/leaderboardHelpers';
@@ -568,6 +569,11 @@ const reportPactMessage: RequestHandler = async (req: any, res: any) => {
                 source: 'users-service',
             },
         });
+
+        const isRepeat = Array.isArray(message.reportedByUserIds) && message.reportedByUserIds.includes(userId as string);
+        if (!isRepeat) {
+            notifyAdminsOfReport(req.headers, { contentType: 'pact-message', contentId: messageId, reportedUserId: message.userId });
+        }
 
         return res.status(200).send({ messageId, isReported: true });
     } catch (err: any) {

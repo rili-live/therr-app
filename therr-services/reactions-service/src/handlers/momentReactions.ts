@@ -8,6 +8,7 @@ import updateAchievements from '../utilities/updateAchievements';
 import sendUserCoinUpdateRequest from '../utilities/sendUserCoinUpdateRequest';
 import validateReactionMetrics from '../utilities/validateReactionMetrics';
 import pickReactionWriteFields from '../utilities/pickReactionWriteFields';
+import notifyContentReported from '../utilities/notifyContentReported';
 
 // CREATE/UPDATE
 const createOrUpdateMomentReaction = (req, res) => {
@@ -27,6 +28,8 @@ const createOrUpdateMomentReaction = (req, res) => {
         userId,
         momentId: req.params.momentId,
     }).then((reactionsResponse) => {
+        notifyContentReported(req, 'moment', req.params.momentId, reactionsResponse?.[0]);
+
         if (reactionsResponse?.length) {
             updateAchievements(req.headers, req.body);
 

@@ -24,6 +24,7 @@ import {
     getUserForums,
 } from '../api/usersService';
 import { isTextUnsafe } from '../utilities/contentSafety';
+import tellAdminsOfReport from '../utilities/tellAdminsOfReport';
 import translate from '../utilities/translator';
 import { FORUM_READ_TRACKING_STARTED_AT } from '../store/ForumReadStatesStore';
 import { FORUM_REPORT_HIDE_THRESHOLD, FORUM_REPORT_REASONS, isAccountOldEnoughToHide } from '../store/ForumReportsStore';
@@ -695,6 +696,7 @@ const reportForum: RequestHandler = (req: any, res: any) => {
                     messages: ['Forums: group reported'],
                     traceArgs,
                 });
+                tellAdminsOfReport(req.headers, { contentType: 'group', contentId: forumId, reason });
 
                 // The report that tipped the group over. A stable message, so a log-based alert can
                 // match it: this is the moment a group disappears from everyone's Discover.

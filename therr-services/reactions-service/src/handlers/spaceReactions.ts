@@ -7,6 +7,7 @@ import translate from '../utilities/translator';
 import incrementInterestEngagement from '../utilities/incrementInterestEngagement';
 import validateReactionMetrics from '../utilities/validateReactionMetrics';
 import pickReactionWriteFields from '../utilities/pickReactionWriteFields';
+import notifyContentReported from '../utilities/notifyContentReported';
 import { ensureDefaultList } from './userLists';
 // import * as globalConfig from '../../../../global-config';
 
@@ -74,6 +75,8 @@ const createOrUpdateSpaceReaction = (req, res) => {
         userId,
         spaceId: req.params.spaceId,
     }).then((existing) => {
+        notifyContentReported(req, 'space', req.params.spaceId, existing?.[0]);
+
         if (existing?.length) {
             return Store.spaceReactions.update({
                 userId,

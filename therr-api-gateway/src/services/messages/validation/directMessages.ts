@@ -11,6 +11,11 @@ export const createDirectMessageValidation = [
     body('isUnread').isBoolean().exists(),
 ];
 
+export const reportDirectMessageValidation = [
+    param('directMessageId').exists().isUUID(),
+    body('reason').optional().isIn(['spam', 'scam', 'offensive', 'other']),
+];
+
 // `emoji` is a string to set or replace the caller's reaction, or null to clear it. Membership
 // in the curated set (DIRECT_MESSAGE_REACTIONS) is checked by messages-service, which owns it.
 export const setDirectMessageReactionValidation = [

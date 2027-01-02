@@ -10,6 +10,7 @@
     },
     "directMessages": {
       "messageNotFound": "That message wasn't found",
+      "cannotReportOwn": "You cannot report your own message",
       "invalidReaction": "That reaction isn't available"
     }
   },

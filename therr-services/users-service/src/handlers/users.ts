@@ -28,6 +28,7 @@ import {
 import syncDeviceTokenForBrand from '../utilities/syncDeviceTokenForBrand';
 import handleContentAlgorithmChange from '../utilities/handleContentAlgorithmChange';
 import sendEmailAndOrPushNotification, { resolveDeviceTokenForBrand } from '../utilities/sendEmailAndOrPushNotification';
+import notifyAdminsOfReport from '../utilities/notifyAdminsOfReport';
 import sendUserDeletedEmail from '../api/email/admin/sendUserDeletedEmail';
 import sendSpaceClaimRequestEmail from '../api/email/admin/sendSpaceClaimRequestEmail';
 import {
@@ -1378,7 +1379,7 @@ const getBlockedUsers = async (req, res) => {
     }
 };
 
-const reportUser = (req, res) => Store.users.findUser({ id: req.params.id }, ['id'])
+const reportUser = (req, res) => Store.users.findUser({ id: req.params.id }, ['id', 'wasReportedBy'])
     .then((findResults) => {
         if (!findResults.length) {
             return handleHttpError({
@@ -1388,10 +1389,56 @@ const reportUser = (req, res) => Store.users.findUser({ id: req.params.id }, ['i
             });
         }
 
-        return Store.users.addReporter(findResults[0].id, req.headers['x-userid'])
-            .then(() => res.status(200).send());
+        const [reportedUser] = findResults;
+        const reporterId = req.headers['x-userid'];
+        const isRepeat = Array.isArray(reportedUser.wasReportedBy) && reportedUser.wasReportedBy.includes(reporterId);
+
+        return Store.users.addReporter(reportedUser.id, reporterId)
+            .then(() => {
+                if (!isRepeat) {
+                    notifyAdminsOfReport(req.headers, { contentType: 'user', contentId: reportedUser.id });
+                }
+
+                return res.status(200).send();
+            });
     })
     .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REPORTABLE_CONTENT_TYPES = ['direct-message', 'group-message', 'group', 'moment', 'space', 'thought', 'event'];
+const REPORT_REASONS = ['spam', 'scam', 'offensive', 'other'];
+
+/**
+ * Service-to-service only: messages-service and reactions-service call this once per new report.
+ * They hold the report itself; this adds it to the author's record, when the caller knows the
+ * author, and emails the admins. Values end up in an HTML email, so all of them are checked.
+ */
+const contentReported: RequestHandler = (req: any, res: any) => {
+    const {
+        contentId, contentType, reason, reportedUserId,
+    } = req.body || {};
+    const reporterId = req.headers['x-userid'];
+
+    if (!reporterId
+        || !REPORTABLE_CONTENT_TYPES.includes(contentType)
+        || !UUID_PATTERN.test(String(contentId || ''))
+        || (reportedUserId && !UUID_PATTERN.test(String(reportedUserId)))) {
+        return handleHttpError({ res, message: 'contentType and contentId are required', statusCode: 400 });
+    }
+
+    return Promise.resolve(reportedUserId ? Store.users.addReporter(reportedUserId, reporterId) : undefined)
+        .then(() => {
+            notifyAdminsOfReport(req.headers, {
+                contentType,
+                contentId,
+                reportedUserId,
+                reason: REPORT_REASONS.includes(reason) ? reason : undefined,
+            });
+
+            return res.status(200).send({ contentId, isReported: true });
+        })
+        .catch((err) => handleHttpError({ err, res, message: 'SQL:USER_ROUTES:ERROR' }));
+};
 
 // UPDATE PASSWORD
 const updateUserPassword = (req, res) => Store.users.findUser({ id: req.headers['x-userid'] })
@@ -1918,4 +1965,5 @@ export {
     requestSpace,
     approveSpaceRequest,
     clearUserDeviceToken,
+    contentReported,
 };

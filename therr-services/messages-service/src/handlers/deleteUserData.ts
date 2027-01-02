@@ -29,13 +29,15 @@ const deleteUserData = (req, res) => {
                     Store.forumReadStates.deleteByUserId(userId),
                     Store.forumReports.deleteByUserId(userId),
                     Store.directMessageReactions.deleteByUserId(userId),
-                ]).then(([forumReadStates, forumReports, directMessageReactions]) => res.status(202).send({
+                    Store.messageReports.deleteByUserId(userId),
+                ]).then(([forumReadStates, forumReports, directMessageReactions, messageReports]) => res.status(202).send({
                     directMessages,
                     directMessageReactions,
                     forumMessages,
                     forums,
                     forumReadStates,
                     forumReports,
+                    messageReports,
                 })))))
         .catch((err) => handleHttpError({ err, res, message: 'SQL:MESSAGES_ROUTES:ERROR' }));
 };

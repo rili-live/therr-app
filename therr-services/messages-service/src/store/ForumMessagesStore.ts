@@ -79,6 +79,22 @@ export default class ForumMessagesStore extends BrandScopedStore {
     }
 
     /**
+     * One message a person wrote, by id. Announcements are left out. From the write pool: a message
+     * that just arrived over the socket may not have reached the read replica.
+     */
+    getMessage(brand: BrandValue, id: string): Promise<{ id: string; forumId: string; fromUserId: string; message: string } | undefined> {
+        this.assertBrand(brand);
+        const queryString = knexBuilder
+            .select(['id', 'forumId', 'fromUserId', 'message'])
+            .from(FORUM_MESSAGES_TABLE_NAME)
+            .where({ id, isAnnouncement: false, brandVariation: brand })
+            .limit(1)
+            .toString();
+
+        return this.db.write.query(queryString).then((response) => response.rows?.[0]);
+    }
+
+    /**
      * The newest non-announcement message in each of these forums, for the "Your Groups" inbox.
      * DISTINCT ON over (forumId, createdAt DESC) is served by
      * idx_forum_messages_forum_brand_created, so this is one index probe per forum,
