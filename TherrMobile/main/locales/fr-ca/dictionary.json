@@ -20,6 +20,18 @@
         "error": "Impossible d'envoyer votre signalement. Veuillez réessayer."
       }
     },
+    "message": {
+      "reportButton": "Signaler le message",
+      "report": {
+        "title": "Signaler ce message?",
+        "message": "Nous examinons chaque signalement. La personne qui l'a écrit ne saura pas qui l'a signalé.",
+        "spam": "Pourriel ou arnaque",
+        "offensive": "Offensant",
+        "cancel": "Annuler",
+        "success": "Merci. Nous allons examiner ce message.",
+        "error": "Impossible d'envoyer ton signalement. Réessaie."
+      }
+    },
     "user": {
       "header": "Type de connexion : {userName}",
       "buttons": {
@@ -1517,7 +1529,7 @@
     "directMessage": {
       "inputPlaceholder": "Écrivez un message...",
       "noMessagesFound": "Aucun message récent avec {userName}",
-      "reactHint": "Appuie longuement sur un message pour réagir",
+      "reactHint": "Appuie longuement sur un message pour réagir ou le signaler",
       "reactionFailed": "Cette réaction n'a pas été enregistrée"
     },
     "editChat": {

@@ -5,6 +5,7 @@ import {
     Text,
     View,
 } from 'react-native';
+import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { Image } from '../../components/BaseImage';
 import 'react-native-gesture-handler';
 import { getUserImageUri } from '../../utilities/content';
@@ -18,7 +19,8 @@ import { getSenderColor, isOwnForumMessage } from './groupUtils';
  *
  * - Own messages: right-aligned bubble in the brand color, no avatar or name.
  * - Others' messages: avatar, then a neutral bubble headed by the sender's name in a color derived
- *   from their user id, so a person keeps the same color across launches and devices.
+ *   from their user id, so a person keeps the same color across launches and devices. A flag next
+ *   to the time reports the message; a long press is taken by text selection.
  * - Announcements ("… joined the room"): a centered caption, not a bubble.
  */
 const ForumMessage = ({
@@ -29,6 +31,7 @@ const ForumMessage = ({
     fromUserDetails,
     userDetails,
     goToUser,
+    onReport,
 }: any) => {
     const isMe = isOwnForumMessage(item, userDetails?.id);
     const timeSplit = (item.time || '').split(', ');
@@ -94,7 +97,21 @@ const ForumMessage = ({
                     onMentionPress={(username) => handleMentionPress(username, goToUser, translate)}
                     selectable
                 />
-                {!!timeDisplay && <Text style={themeChat.styles.messageTime}>{timeDisplay}</Text>}
+                <View style={themeChat.styles.messageFooter}>
+                    {!!timeDisplay && <Text style={themeChat.styles.messageTime}>{timeDisplay}</Text>}
+                    {
+                        !!onReport && !!item.id &&
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={translate('actionSheets.message.reportButton')}
+                            hitSlop={12}
+                            onPress={() => onReport(item)}
+                            style={themeChat.styles.messageReport}
+                        >
+                            <MaterialIcon name="flag" size={14} color={theme.colors.onSurfaceMuted} />
+                        </Pressable>
+                    }
+                </View>
             </View>
         </View>
     );

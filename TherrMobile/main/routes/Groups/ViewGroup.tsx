@@ -52,6 +52,7 @@ import AreaDisplay from '../../components/UserContent/AreaDisplay';
 import { navToViewContent } from '../../utilities/postViewHelpers';
 import { getApiErrorMessage } from '../../utilities/apiErrorMessage';
 import remountOnParamChange from '../../utilities/remountOnParamChange';
+import reportMessage from '../../utilities/reportMessage';
 import { getDisplayTitle } from './groupUtils';
 
 const { width: viewportWidth } = Dimensions.get('window');
@@ -421,6 +422,8 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
         return this.translate('pages.viewGroup.membershipRoles.default');
     };
 
+    handleReportMessage = (message) => reportMessage('group', message.id, this.translate as (key: string) => string);
+
     goToUser = (userId) => {
         const { navigation } = this.props;
         navigation.navigate('ViewUser', {
@@ -654,6 +657,7 @@ export class ViewGroup extends React.Component<IViewGroupProps, IViewGroupState>
                                 media: item.fromUserMedia,
                             }}
                             goToUser={this.goToUser}
+                            onReport={this.handleReportMessage}
                         />
                     )}
                     ref={(component) => (this.chatListRef = component)}

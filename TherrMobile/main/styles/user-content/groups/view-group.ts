@@ -65,6 +65,15 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             fontSize: 11,
             color: therrTheme.colors.onSurfaceMuted,
         },
+        messageFooter: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+        },
+        messageReport: {
+            marginTop: 2,
+            marginLeft: 8,
+        },
         messageTimeOwn: {
             color: therrTheme.colors.onBrand,
             opacity: 0.8,

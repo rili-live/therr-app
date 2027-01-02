@@ -20,6 +20,18 @@
         "error": "Couldn't send your report. Please try again."
       }
     },
+    "message": {
+      "reportButton": "Report message",
+      "report": {
+        "title": "Report this message?",
+        "message": "We review every report. The person who wrote it is not told who reported it.",
+        "spam": "Spam or scam",
+        "offensive": "Offensive",
+        "cancel": "Cancel",
+        "success": "Thanks. We'll review this message.",
+        "error": "Couldn't send your report. Please try again."
+      }
+    },
     "user": {
       "header": "Connection Type: {userName}",
       "buttons": {
@@ -1517,7 +1529,7 @@
     "directMessage": {
       "inputPlaceholder": "Enter a message...",
       "noMessagesFound": "No recent messages with {userName}",
-      "reactHint": "Long-press a message to react",
+      "reactHint": "Long-press a message to react or report it",
       "reactionFailed": "That reaction didn't save"
     },
     "editChat": {

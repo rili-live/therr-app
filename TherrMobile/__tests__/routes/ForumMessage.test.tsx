@@ -15,6 +15,8 @@ const theme = buildStyles('light');
 const themeChat = buildChatStyles('light');
 const translate = (key: string) => key;
 
+const onReport = jest.fn();
+
 const render = async (item: any, fromUserDetails: any = { id: 'other-1', userName: 'alex' }) => {
     let component: renderer.ReactTestRenderer;
     await act(async () => {
@@ -27,6 +29,7 @@ const render = async (item: any, fromUserDetails: any = { id: 'other-1', userNam
                 userDetails={{ id: 'me' }}
                 fromUserDetails={fromUserDetails}
                 goToUser={jest.fn()}
+                onReport={onReport}
             />
         );
         await Promise.resolve();
@@ -69,5 +72,16 @@ describe('ForumMessage', () => {
         const component = await render({ isAnnouncement: true, text: 'alex joined the room' });
 
         expect(findBubble(component)).toBeUndefined();
+    });
+
+    it('offers to report someone else\'s message, but not your own', async () => {
+        const buttons = (component: renderer.ReactTestRenderer) => component.root
+            .findAll((node) => node.props.accessibilityLabel === 'actionSheets.message.reportButton' && !!node.props.onPress);
+        const theirs = await render({ id: 'msg-1', fromUserId: 'other-1', fromUserName: 'alex', text: 'hi' });
+        const mine = await render({ id: 'msg-2', fromUserId: 'me', fromUserName: 'you', text: 'hi' });
+
+        buttons(theirs)[0].props.onPress();
+        expect(onReport).toHaveBeenCalledWith(expect.objectContaining({ id: 'msg-1' }));
+        expect(buttons(mine)).toHaveLength(0);
     });
 });

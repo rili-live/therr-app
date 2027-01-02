@@ -25,6 +25,7 @@ import spacingStyles from '../../styles/layouts/spacing';
 import ListEmpty from '../../components/ListEmpty';
 import permissions from '../../utilities/permissionsOrchestrator';
 import remountOnParamChange from '../../utilities/remountOnParamChange';
+import reportMessage from '../../utilities/reportMessage';
 import { bottomSafeAreaInset } from '../../styles/navigation/buttonMenu';
 import {
     applyMyReaction,
@@ -278,6 +279,11 @@ export class DirectMessage extends React.Component<
         });
     };
 
+    handleReport = (message) => {
+        this.setState({ selectedMessageId: null });
+        reportMessage('direct', message.id, this.translate as (key: string) => string);
+    };
+
     isFirstOfMessage = (messages, index) => {
         if (!messages[index + 1]) { return true; }
 
@@ -336,7 +342,7 @@ export class DirectMessage extends React.Component<
                                         )} />
                                     </View> :
                                     <View style={spacingStyles.flexOne}>
-                                        <Text style={this.themeMessage.styles.reactHint} numberOfLines={1}>
+                                        <Text style={this.themeMessage.styles.reactHint} numberOfLines={2}>
                                             {this.translate('pages.directMessage.reactHint')}
                                         </Text>
                                         <FlatList<any>
@@ -368,6 +374,7 @@ export class DirectMessage extends React.Component<
                                                         reactionOptions={DIRECT_MESSAGE_REACTIONS}
                                                         onLongPressMessage={this.onLongPressMessage}
                                                         onReact={this.handleReact}
+                                                        onReport={this.handleReport}
                                                     />
                                                 );
                                             }}

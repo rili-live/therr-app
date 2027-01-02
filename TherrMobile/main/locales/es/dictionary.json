@@ -20,6 +20,18 @@
         "error": "No se pudo enviar tu reporte. Inténtalo de nuevo."
       }
     },
+    "message": {
+      "reportButton": "Reportar mensaje",
+      "report": {
+        "title": "¿Reportar este mensaje?",
+        "message": "Revisamos todos los reportes. No le decimos a quien lo escribió quién lo reportó.",
+        "spam": "Spam o estafa",
+        "offensive": "Ofensivo",
+        "cancel": "Cancelar",
+        "success": "Gracias. Revisaremos este mensaje.",
+        "error": "No se pudo enviar tu reporte. Inténtalo de nuevo."
+      }
+    },
     "user": {
       "header": "Tipo de conexión: {userName}",
       "buttons": {
@@ -1517,7 +1529,7 @@
     "directMessage": {
       "inputPlaceholder": "Escribe un mensaje...",
       "noMessagesFound": "Sin mensajes recientes con {userName}",
-      "reactHint": "Mantén presionado un mensaje para reaccionar",
+      "reactHint": "Mantén presionado un mensaje para reaccionar o reportarlo",
       "reactionFailed": "No se guardó esa reacción"
     },
     "editChat": {

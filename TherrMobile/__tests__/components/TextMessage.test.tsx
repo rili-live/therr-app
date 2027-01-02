@@ -71,3 +71,27 @@ describe('TextMessage tags (#3786)', () => {
         expect(style.textDecorationLine).toBe('underline');
     });
 });
+
+describe('TextMessage report button', () => {
+    const renderPicker = async (fromUserId: string, onReport = jest.fn()) => {
+        let component: renderer.ReactTestRenderer;
+        const message = { id: 'dm-3', fromUserId, text: 'hi' };
+        await act(async () => {
+            component = renderer.create(React.cloneElement(element('en-us', message), {
+                isPickerOpen: true, reactionOptions: ['🎉'], onReact: jest.fn(), onReport,
+            }));
+        });
+        return component!.root.findAll((node) => node.props.accessibilityLabel === 'actionSheets.message.reportButton' && !!node.props.onPress);
+    };
+
+    it('reports the other person\'s message', async () => {
+        const onReport = jest.fn();
+        const [button] = await renderPicker('them', onReport);
+        button.props.onPress();
+        expect(onReport).toHaveBeenCalledWith(expect.objectContaining({ id: 'dm-3' }));
+    });
+
+    it('is not offered on your own message', async () => {
+        expect(await renderPicker('me')).toHaveLength(0);
+    });
+});

@@ -191,6 +191,9 @@ const buildStyles = (themeName?: IMobileThemeName) => {
             fontSize: 24,
             paddingHorizontal: space.xs,
         },
+        pickerReport: {
+            paddingHorizontal: space.sm,
+        },
         pickerEmojiSelected: {
             backgroundColor: tint(therrTheme.colors.brand, 0.16),
             borderRadius: radius.pill,

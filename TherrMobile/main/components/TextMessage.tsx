@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { ActivityIndicator, StyleSheet, View, Text, Pressable } from 'react-native';
 import formatMessageTime from 'therr-react/utilities/formatMessageTime';
+import MaterialIcon from 'react-native-vector-icons/MaterialIcons';
 import { Image } from './BaseImage';
 import { getUserImageUri } from '../utilities/content';
 import { getMyReaction, isReactableMessage, summarizeReactions } from '../utilities/messageReactions';
@@ -13,7 +14,8 @@ import handleMentionPress from '../utilities/handleMentionPress';
  * Long-press opens an emoji picker under the bubble; the reactions a message has are chips
  * beneath it, and tapping one toggles yours. Both only when the parent passes `onReact` and the
  * message has a server id to attach a reaction to — the parent owns which bubble's picker is open
- * (`isPickerOpen`) so at most one is open at a time.
+ * (`isPickerOpen`) so at most one is open at a time. On the other person's messages the picker ends
+ * with a report button, when the parent passes `onReport`.
  */
 const TextMessage = ({
     connectionDetails,
@@ -30,6 +32,7 @@ const TextMessage = ({
     reactionOptions = [],
     onLongPressMessage,
     onReact,
+    onReport,
 }: {
     connectionDetails: any;
     goToUser: (userId: string) => void;
@@ -45,6 +48,7 @@ const TextMessage = ({
     reactionOptions?: readonly string[];
     onLongPressMessage?: (message: any) => void;
     onReact?: (message: any, emoji: string) => void;
+    onReport?: (message: any) => void;
 }) => {
     const isYou = () => (message.fromUserId
         ? message.fromUserId === userDetails?.id
@@ -130,6 +134,18 @@ const TextMessage = ({
                             <Text style={themeMessage.styles.pickerEmoji}>{emoji}</Text>
                         </Pressable>
                     ))}
+                    {
+                        !!onReport && !isYou() &&
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={translate('actionSheets.message.reportButton')}
+                            hitSlop={8}
+                            onPress={() => onReport(message)}
+                            style={themeMessage.styles.pickerReport}
+                        >
+                            <MaterialIcon name="flag" size={20} color={theme.colors.onSurfaceMuted} />
+                        </Pressable>
+                    }
                 </View>
             }
             {
