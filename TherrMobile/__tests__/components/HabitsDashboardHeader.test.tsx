@@ -194,6 +194,30 @@ describe('HabitsDashboardHeader', () => {
             });
         });
 
+        it('on two lines: a tap on the streak never lands on the leaderboard, and both keep 44dp', () => {
+            const root = mount({ streakDays: 0, onPressStreak: jest.fn(), ...leagueProps } as any);
+            const layoutLeaderboard = (y: number) => act(() => {
+                root.findAll((node: any) => node.props.testID === 'dashboard-progress-line-leaderboard-part'
+                    && typeof node.props.onLayout === 'function')[0].props.onLayout({ nativeEvent: { layout: { y } } });
+            });
+            const slopOf = (testID: string) => part(root, testID).props.hitSlop;
+            const lineHeight = themeHabits.styles.dashboardProgressLineStreak.fontSize * 1.2;
+
+            layoutLeaderboard(19);
+            const streak = slopOf('dashboard-progress-line-streak');
+            const league = slopOf('dashboard-progress-line-leaderboard');
+            expect(streak.bottom).toBe(0);
+            expect(league.top).toBe(0);
+            [streak, league].forEach(({ top, bottom }) => {
+                expect(lineHeight + top + bottom).toBeGreaterThanOrEqual(44);
+            });
+
+            // Back on one line, e.g. a shorter label: both reach up and down again.
+            layoutLeaderboard(0.5);
+            expect(slopOf('dashboard-progress-line-streak').bottom).toBeGreaterThan(0);
+            expect(slopOf('dashboard-progress-line-leaderboard').top).toBeGreaterThan(0);
+        });
+
         it('no league: shows the streak alone', () => {
             const root = mount({ streakDays: 5, onPressStreak: jest.fn() } as any);
 
