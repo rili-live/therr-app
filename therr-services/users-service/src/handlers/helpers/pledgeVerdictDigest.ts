@@ -24,7 +24,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { IPledgedPactMemberRow } from '../../store/PactMembersStore';
 import { addDays, getLocalDate, resolveCheckinTimeZone } from '../../utilities/dailyStreak';
-import { getCadence, getCadenceEffectiveFrom } from '../../utilities/habitCadence';
+import { getCadence, getCadenceEffectiveFrom, getRunStartedOn } from '../../utilities/habitCadence';
 import { localTimeToInstant, resolveReminderSchedule } from '../../utilities/localReminderSchedule';
 import {
     IPledgeWeekInput, judgePledgeWeek, pledgeMissedDedupeKey, PledgeVerdict,
@@ -33,7 +33,7 @@ import { normalizeDateString } from '../../utilities/streakHelpers';
 import { planShieldRefill } from '../../utilities/streakShield';
 import { getRecapWeekStart, isRecapDay } from '../../utilities/weeklyRecap';
 import { loadExcusedDatesForHabit } from './habitPause';
-import { createPlusLookup, judgeStreak } from './liveStreakRead';
+import { createPlusLookup, judgeStreak, loadHabitStartedOn } from './liveStreakRead';
 import { loadDaysWonAsMember } from './pactCover';
 import { QueueRecapFn } from './weeklyRecapDigest';
 
@@ -161,8 +161,9 @@ const judgeMember = async (
     today: string,
 ): Promise<PledgeVerdict> => {
     const weekEnd = addDays(weekStart, 6);
+    const cadence = getCadence(goal);
 
-    const [checkins, coveredDates, streak, excusedDates, frozenDates] = await Promise.all([
+    const [checkins, coveredDates, streak, excusedDates, frozenDates, habitStartedOn] = await Promise.all([
         Store.habitCheckins.getByUserAndDateRange(member.userId, weekStart, weekEnd, member.habitGoalId),
         // The same days that protect the streak (#3844), from pacts that have ended too (#3832). A failed
         // read throws, and then nothing is recorded or sent.
@@ -172,6 +173,7 @@ const judgeMember = async (
         // throw is counted in `pledgeErrors` and nothing is recorded or sent.
         loadExcusedDatesForHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
         Store.dailyStreakDays.getDatesFrozenByHabit(member.userId, member.habitGoalId, weekStart, weekEnd),
+        cadence.kind === 'weeklyQuota' ? loadHabitStartedOn(member.userId, member.habitGoalId) : Promise.resolve(null),
     ]);
     const history = streak ? await Store.streaks.getHistoryByStreakId(streak.id, STREAK_HISTORY_READ_LIMIT) : [];
 
@@ -179,7 +181,7 @@ const judgeMember = async (
 
     const input: IPledgeWeekInput = {
         weekStart,
-        cadence: getCadence(goal),
+        cadence,
         goal: { ...goal, isMeasured: isMeasuredHabitGoal(goal) },
         pledgedAt: member.pledge.pledgedAt,
         timeZone,
@@ -188,6 +190,10 @@ const judgeMember = async (
         coveredDates,
         excusedDates,
         frozenDates,
+        runStartedOn: getRunStartedOn(
+            habitStartedOn,
+            streak?.currentStreakStartDate ? normalizeDateString(streak.currentStreakStartDate) : null,
+        ),
         weekAmount: completed.reduce((sum: number, row: any) => sum + (Number(row.savedAmount) || 0), 0),
         streak: streak ? {
             currentStreak: Number(streak.currentStreak) || 0,
