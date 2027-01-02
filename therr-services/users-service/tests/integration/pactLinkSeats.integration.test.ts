@@ -84,7 +84,7 @@ describe('Integration Tests - pact link seats (#3009)', () => {
         await closeTestConnection();
     });
 
-    const reserve = (expiresAt = getLinkSeatExpiry()) => Store.pactLinkSeats.reserve(pactId, randomUUID(), expiresAt);
+    const reserve = (expiresAt = getLinkSeatExpiry()) => Store.pactLinkSeats.reserve(pactId, randomUUID(), expiresAt, creatorId);
 
     it('keeps one unclaimed link per pact, and sharing again revives an expired one', async () => {
         if (skipTests) return;
