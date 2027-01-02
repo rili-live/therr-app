@@ -456,7 +456,7 @@ When starting development work with Claude Code, reference this brief and:
 3. **Phase 3:** Implement viral referral mechanics (mandatory invite flow)
 4. **Phase 4:** Add premium features and payment processing (Plus: $24.99/yr or $3.99/mo)
 5. **Phase 5:** Polish UI/UX and optimize onboarding
-6. **Phase 6:** Submit to App Store (Apple membership renewed 2027-01-02; remaining steps in `docs/IOS_BUILDOUT_PLAN.md`) and update Google Play listing
+6. **Phase 6:** Submit to App Store (after the Therr iOS update; steps in `docs/IOS_BUILDOUT_PLAN.md` § Friends with Habits: App Store setup) and update Google Play listing
 
 ---
 

@@ -76,7 +76,7 @@ After a period of reduced activity, a focused month of revitalization work compl
 
 ### Current Platform Status
 - ~50 Android installs (very low — starting from near-zero)
-- iOS: only an old version (1.69.2, 2024) is on the App Store. Apple membership renewed 2027-01-02; the update follows Friends with Habits (`docs/IOS_BUILDOUT_PLAN.md`)
+- iOS: only an old version (1.69.2, 2024) is on the App Store. Apple membership renewed 2027-01-02; an update is the next iOS release (`docs/IOS_BUILDOUT_PLAN.md`)
 - Business listings indexed by Google via SSR + sitemap
 - Email outreach pipeline ready to activate (`scripts/import-spaces/send-unclaimed-emails.ts`)
 - Subscription checkout live with Stripe webhooks

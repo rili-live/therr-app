@@ -1018,18 +1018,19 @@ steps that need a person holding credentials are listed here. Five older iOS bul
 file now point at the ticket that closes them. Run `/ios-buildout` to continue the work;
 `/work-plan` treats #3209 as one candidate and defers to that skill.
 
-- [ ] **Finish the Apple account setup** (membership renewed 2027-01-02). → IOS-17 (#3226)
-  1. Accept any pending agreement in the developer account and in App Store Connect. Uploads are
-     refused until then. Note the renewal date in the plan's § Decisions.
-  2. Identifiers: `com.therr.habits` with Push, Sign in with Apple, Associated Domains, App Attest
-     and App Groups (`group.com.therr.habits`). Check `com.therr.mobile.Therr` has the first four.
-  3. Create one APNs key (.p8). Upload it in Firebase project `therr-app` → Cloud Messaging, for
-     **each** of the two iOS apps. Keep the file in the password manager; Apple offers it once.
-  4. Create an App Store Connect API key for uploads and store it the same way.
-- [ ] **Decide whether the old Therr iOS app should stay public** (added 2027-01-02). The renewal put
-  listing `id1569988763` back on sale at 1.69.2 (2024-11-02). Nobody has checked that build against
-  today's backend. Install it on an iPhone and sign in. If it is broken, remove it from sale in App
-  Store Connect until the Therr update ships. → IOS-20 (#3229)
+- [ ] **By 2027-01-12: answer Apple's new age-rating questions for Therr** (added 2027-01-02). App Store
+  Connect → Therr → App Information → Age Rating. Apple requires the "Shared Location" and "Dating
+  and Relationships" answers for every app by that date. Dating makes the app 18+. → IOS-20 (#3229)
+- [ ] **Finish the Apple account setup** (membership renewed 2027-01-02). Steps 1 to 4 of
+  `docs/IOS_BUILDOUT_PLAN.md` § Friends with Habits: App Store setup cover both apps. Also check that
+  `com.therr.mobile.Therr` has the same capabilities, except App Groups, and note the membership's next
+  renewal date in the plan's § Decisions. → IOS-17 (#3226)
+- [ ] **Set up the Friends with Habits App Store record** (added 2027-01-02): steps 5 to 13 of the same
+  section. Steps 5 to 7 can be done now. → IOS-20 (#3229)
+- [ ] **Decide whether the old Therr iOS app should stay public until the update** (added 2027-01-02).
+  The renewal put listing `id1569988763` back on sale at 1.69.2 (2024-11-02). Nobody has checked that
+  build against today's backend. Install it on an iPhone and sign in. If it is broken, remove it from
+  sale in App Store Connect until the update is published. → IOS-20 (#3229)
 - [ ] **Re-test denied permissions on one Android phone** (added 2026-12-22, #3409; the iPhone
   simulator half passed 2026-12-23 in both apps). Deny the camera, then add a photo to a moment: choosing an existing photo
   must work with no camera prompt, and the camera must show a message that opens Settings. Do the

@@ -21,8 +21,8 @@ before touching `TherrMobile/ios/**`. Update it as tickets land:
 3. **Developer account, signing and App Store last.** The membership was renewed on 2027-01-02,
    so this phase is open. IOS-17 comes first (App IDs, APNs key, App Store Connect key), then
    IOS-18. IOS-08, the real-APNs half of IOS-09, IOS-15 and IOS-16 also wait on IOS-17.
-   **Friends with Habits goes to the App Store first** (§ Decisions, 2027-01-02). Shared native and
-   pipeline work still lands on `general` and merges down.
+   **The Therr update is published first, then Friends with Habits** (§ Decisions, 2027-01-02). The
+   account steps for both can be done together.
 
 ## Where iOS stands (audit, 2026-11-17)
 
@@ -325,6 +325,61 @@ What each line of the ticket's checklist came to, checked against the built apps
 | Export compliance | `ITSAppUsesNonExemptEncryption` = false | Same |
 | Archive → Validate | Not run: it needs a signed archive (IOS-17, then IOS-18) | Same |
 
+### What Apple changed since 1.69.2 (checked 2027-01-02)
+
+Read on Apple's own pages except where noted.
+
+| Rule | Date | Where we stand |
+|---|---|---|
+| New age-rating answers, "Shared Location" and "Dating and Relationships", for **every** app. Dating makes an app 18+ | **2027-01-12** | To do in App Store Connect for Therr, before any build |
+| Built with Xcode 26 and the iOS 26 SDK | since 2026-04-28 | Xcode 26.3: fine |
+| Built with the iOS 27 SDK, targeting iOS 15 or later | April 2027, no day given | Target is 15.1. Needs Xcode 27 by then |
+| Guideline 1.2 rewritten: filter content before it is posted, report it, block users, publish contact details, and act on reports | 2026-10-16 | Gaps below |
+| Age checks in some US states (Texas, California; more to come). Apple says App Review does not check this; the duty is the developer's | varies | Open: a legal question first, then the Declared Age Range API |
+| EU trader status | since 2025-02-17 | Account step |
+
+**Guideline 1.2 gaps, from reading the code:**
+- A direct message or a group message cannot be reported. Only its sender can, from their profile.
+  Posts, thoughts and Habits pact chat have a report action.
+- Nobody is told about a report. Posts record `userHasReported`, which hides the post from the person
+  who reported it; people record `wasReportedBy`, which nothing reads.
+- Direct and group messages are not filtered at all. Elsewhere a word list marks posts and thoughts
+  as mature and refuses group names, and Sightengine checks images in posts.
+
+## Friends with Habits: App Store setup
+
+For the account holder. Steps 1 to 7 can be done now; the rest need a build. Never paste a key or a
+password into a chat or an issue.
+
+1. **Agreements.** App Store Connect → Business: accept the latest agreement and declare EU trader
+   status. An app record cannot be created before the agreement is signed.
+2. **App ID.** developer.apple.com → Identifiers → + → App IDs → App. Explicit bundle id
+   `com.therr.habits`, description "Friends with Habits". Turn on App Attest, App Groups
+   (`group.com.therr.habits`), Associated Domains, Push Notifications and Sign in with Apple.
+3. **Push key.** Keys → + → Apple Push Notifications service. Download the `.p8` (offered once) and
+   keep it with its Key ID in the password manager. Firebase → project `therr-app` → Cloud Messaging:
+   upload it for **both** iOS apps.
+4. **Upload key.** App Store Connect → Users and Access → Integrations → App Store Connect API: a team
+   key with the App Manager role. Keep the `.p8`, Key ID and Issuer ID in the password manager.
+5. **App record.** Apps → + → New App: iOS, name `Friends with Habits: Partners` (29 of 30
+   characters), English (U.S.), bundle id `com.therr.habits`, SKU `friends-with-habits-ios`, Full Access.
+   The bundle id cannot change after the first upload. Note the app's Apple ID number.
+6. **App information.** Subtitle `Share a streak with a friend` (28 of 30). Category Health & Fitness,
+   then Productivity. Privacy policy `https://habits.therr.com/privacy-policy`. Regulated medical
+   device: no. Not made for kids.
+7. **Price.** Free, no in-app purchases. Choose the countries.
+8. **Age rating.** User-generated content: yes. Messaging and chat: yes. Shared location: no. Dating and
+   relationships: no. Health or wellness topics: yes. Advertising: no. Answer the rest as the app is.
+9. **App privacy.** A draft from the code comes before this step (IOS-20). Nothing is used for tracking.
+10. **Listing.** Description, keywords, support URL and screenshots. The Play text cannot be pasted in:
+    it names Google Play, sells the Founder Pass and offers Plus for inviting friends, none of which
+    exist on iOS. `habits.therr.com` also has no support page yet (404), and Apple wants one with contact details.
+11. **Review details.** A demo account that does not expire, already in a pact with a second account,
+    plus notes: free tier only, how to report and block, how to delete the account.
+12. **TestFlight.** Install the first build from an internal group and check it on an iPhone, including
+    push. External testers need Apple's beta review first.
+13. **Submit** with manual release, so the web badges and the waitlist email go out when it is live.
+
 ## Decisions
 
 Record each decision with its date and the reason, as the tickets resolve them.
@@ -340,12 +395,12 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | iOS CI compile gate | GitHub Actions, unsigned simulator Debug build, only when native inputs change (`.github/workflows/ios-compile.yml`). Chosen over a CircleCI macOS job because the repo is public, so GitHub's macOS runners are free, and its path filters keep a Mac from starting on other changes | 2026-12-15 | IOS-10 |
 | Paid features on iOS | Free tier only to start: no price, offer or purchase link on iOS. StoreKit comes later, if paid conversion on Android justifies it | 2026-12-22 | IOS-14 |
 | iOS push in the foreground | No banner; kept in Notification Center (`firebase.json`: `badge`, `list`). A banner over the open app is noise, for example a DM banner inside that thread, while dropping the push entirely loses it. Android still shows nothing in the foreground | 2026-12-14 | IOS-09 |
-| Build/submit pipeline | (recommended EAS) | | IOS-18 |
+| Build/submit pipeline | EAS. Android already ships through it, it can manage the Apple certificates, and it can build on a Mac when the cloud quota runs out | 2027-01-02 | IOS-18 |
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
 | Session recording on iOS | Off. LogRocket recorded release builds with no consent and no visible indicator, which guideline 2.5.14 requires. Its pod is left out of the iOS app; Android still records | 2026-12-22 | IOS-19 |
 | Habits on iPad | iPhone only. iPad owners can still run it in a phone-sized window. iPad can be added later, but Apple does not allow removing it once released | 2026-12-22 | IOS-19 |
 | Apple Developer membership | Renewed 2027-01-02 for team `22AN4MZ6H5`, to ship Friends with Habits. It had lapsed by 2026-12-14. Next renewal date: not recorded yet | 2027-01-02 | IOS-17 |
-| Which app goes to the App Store first | Friends with Habits, as 1.0.0. It is the reason for the renewal. Therr follows; its update must be numbered above the live 1.69.2 | 2027-01-02 | IOS-20 |
+| Which app goes to the App Store first | Therr: an update to the live listing, numbered above 1.69.2. Friends with Habits follows as 1.0.0 once Therr is published. Therr's listing is already public on a 2024 build, and its review will show what Apple objects to today | 2027-01-02 | IOS-20 |
 
 ## Related
 
