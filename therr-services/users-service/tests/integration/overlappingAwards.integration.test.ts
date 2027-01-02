@@ -12,6 +12,7 @@ import { achievements } from 'therr-js-utilities/config';
 import { AccessLevels } from 'therr-js-utilities/constants';
 import Store from '../../src/store';
 import { createOrUpdateAchievement } from '../../src/handlers/helpers/achievements';
+import { awardConsistencyMultiAchievement } from '../../src/handlers/helpers/awardHabitAchievements';
 import * as notifyModule from '../../src/utilities/notifyUserOfUpdate';
 import { LeaderboardXpValues } from '../../src/utilities/leaderboardHelpers';
 import { getTestConnection, closeTestConnection, checkConnection } from './testDbConnection';
@@ -152,6 +153,30 @@ describe('Integration Tests - overlapping achievement awards (#3922)', () => {
         expect(uncaught).to.deep.equal([]);
         await award();
         expect((await rows()).map((row) => row.progressCount)).to.deep.equal([1]);
+    });
+
+    // A level is not progress to add: what it still lacks depends on what the other award wrote (#3920).
+    it('completes each rung up to a level once, however many awards report it', async function run() {
+        if (skipTests) this.skip();
+        const reach = (perfectHabits: number) => awardConsistencyMultiAchievement({
+            authorization: 'Bearer test',
+            'x-userid': userId,
+            'x-brand-variation': 'habits',
+            'x-platform': 'mobile',
+            'x-localecode': 'en-us',
+        } as any, perfectHabits);
+        const found = async () => (await Store.userAchievements.get('habits', { userId, achievementClass: 'consistency' }))
+            .map((row) => [row.achievementId, row.progressCount, !!row.completedAt])
+            .sort();
+
+        await Promise.all([reach(2), reach(2), reach(2)]);
+        expect(await found()).to.deep.equal([['consistency_1_2', 2, true]]);
+
+        await Promise.all([reach(5), reach(5), reach(3)]);
+        expect(await found()).to.deep.equal([
+            ['consistency_1_2', 2, true], ['consistency_1_2_1', 3, true], ['consistency_1_2_2', 5, true],
+        ]);
+        expect(notify.callCount).to.equal(3);
     });
 
     it('keeps the two apps apart', async function run() {

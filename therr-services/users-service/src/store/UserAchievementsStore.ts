@@ -2,7 +2,7 @@ import KnexBuilder, { Knex } from 'knex';
 // eslint-disable-next-line import/extensions, import/no-unresolved
 import { IAchievement } from 'therr-js-utilities/config';
 // eslint-disable-next-line import/extensions, import/no-unresolved
-import { withBrandOnInsert } from 'therr-js-utilities/db';
+import { IPooledClient, withBrandOnInsert, withTransaction } from 'therr-js-utilities/db';
 import BrandScopedStore, { BrandValue } from './BrandScopedStore';
 import { IConnection } from './connection';
 
@@ -45,8 +45,10 @@ export interface IApplyProgressResponse extends ICreateOrUpdateResponse {
     priorInProgressCount: number;
 }
 
+export type ClaimOutcome = 'claimed' | 'not-found' | 'incomplete' | 'already-claimed';
+
 /** Runs a query: a pool, or the one client that holds a transaction. */
-type IQueryRunner = Pick<IConnection['write'], 'query'>;
+type IQueryRunner = Pick<IPooledClient, 'query'>;
 
 const getAchIdNumber = (id: string) => {
     const arr = id.split('_');
@@ -64,6 +66,27 @@ const getLatestAchievement = (rows: IDBAchievement[]): IDBAchievement | undefine
     || Number(!!b.completedAt) - Number(!!a.completedAt)
     || b.progressCount - a.progressCount
 ))[0];
+
+/**
+ * Progress still missing before every rung up to `reachedLevel` is complete, given the user's latest
+ * row in the tier. 0 once those rungs are complete, so the same level can be reported any number of times.
+ */
+const getProgressToReachLevel = (
+    tierAchievements: (IAchievement & { id: string })[],
+    latestAch: IDBAchievement | undefined,
+    reachedLevel: number,
+): number => {
+    const latestIndex = latestAch ? tierAchievements.findIndex((ach) => ach.id === latestAch.achievementId) : -1;
+    const banked = tierAchievements.slice(0, latestIndex + 1).reduce((sum, ach, index) => {
+        const isInProgress = index === latestIndex && !latestAch?.completedAt;
+        return sum + (isInProgress ? (latestAch?.progressCount || 0) : ach.countToComplete);
+    }, 0);
+    const needed = tierAchievements
+        .filter((ach) => ach.countToComplete <= reachedLevel)
+        .reduce((sum, ach) => sum + ach.countToComplete, 0);
+
+    return Math.max(0, needed - banked);
+};
 
 export default class UserAchievementsStore extends BrandScopedStore<IConnection> {
     constructor(dbConnection: IConnection) {
@@ -126,29 +149,23 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
      * and wrote the same total, or both found no row and created one each (#3922). It is an advisory
      * lock because a first award has no row to lock. COMMIT or ROLLBACK releases it. Everything runs
      * on one connection, so awards waiting for each other can't deadlock the pool.
+     *
+     * `progress` is a number to add, or `{ reachedLevel }` for rungs that ask for a level held at one
+     * moment. What a level still lacks depends on the latest row, so it is worked out under the lock (#3920).
      */
-    async updateAndCreateConsecutive(
+    updateAndCreateConsecutive(
         brand: BrandValue,
         commonProps: {
             userId: string;
             achievementClass: string;
             achievementTier: string;
         },
-        totalProgressCount: number,
+        progress: number | { reachedLevel: number },
         tierAchievements: (IAchievement & { id: string })[],
     ): Promise<IApplyProgressResponse> {
         const { userId, achievementClass, achievementTier } = commonProps;
-        const client = await this.db.write.connect();
-        let releaseError: Error | undefined;
-        // The pool stops listening while a client is checked out, and an 'error' event nobody hears ends
-        // the process. The query in flight rejects as well, so the award still fails like any other.
-        const onConnectionError = (err: Error) => {
-            releaseError = err;
-        };
-        client.on('error', onConnectionError);
 
-        try {
-            await client.query('BEGIN');
+        return withTransaction(this.db.write, async (client) => {
             await client.query(
                 'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
                 [['userAchievements', brand, userId, achievementClass, achievementTier].join(':')],
@@ -159,23 +176,58 @@ export default class UserAchievementsStore extends BrandScopedStore<IConnection>
                 .toString();
             const { rows } = await client.query(latestQuery);
             const latestAch = getLatestAchievement(rows);
-            const result = await this.applyProgress(client, brand, commonProps, totalProgressCount, tierAchievements, latestAch);
-            await client.query('COMMIT');
+            const progressCount = typeof progress === 'object'
+                ? getProgressToReachLevel(tierAchievements, latestAch, progress.reachedLevel)
+                : progress;
+            const isLevelAlreadyReached = typeof progress === 'object' && progressCount === 0;
+            const result: ICreateOrUpdateResponse = isLevelAlreadyReached
+                ? { created: [], updated: [], action: 'incomplete' }
+                : await this.applyProgress(client, brand, commonProps, progressCount, tierAchievements, latestAch);
 
             return {
                 ...result,
                 priorInProgressCount: latestAch && !latestAch.completedAt ? latestAch.progressCount : 0,
             };
-        } catch (err) {
-            await client.query('ROLLBACK').catch((rollbackErr) => {
-                releaseError = rollbackErr;
-            });
-            throw err;
-        } finally {
-            // A connection that could not roll back is destroyed, not pooled with the lock still held.
-            client.removeListener('error', onConnectionError);
-            client.release(releaseError);
-        }
+        });
+    }
+
+    /**
+     * Takes a finished achievement's points, and has `pay` credit them, in one transaction.
+     *
+     * The row stays locked until the payment is saved, so a second claim waits and then finds nothing
+     * left to take (#3929). If `pay` rejects, the points stay claimable. `pay` must run its queries on
+     * the client it is given, or they are not part of the transaction.
+     */
+    claimPoints(
+        brand: BrandValue,
+        { id, userId }: { id: string; userId: string },
+        pay: (client: IPooledClient, points: number) => Promise<unknown>,
+    ): Promise<{ outcome: ClaimOutcome, achievement?: IDBAchievement }> {
+        return withTransaction(this.db.write, async (client) => {
+            const lockQuery = this.scopedQuery(brand)
+                .select()
+                .where({ id, userId })
+                .forUpdate()
+                .toString();
+            const { rows: [achievement] } = await client.query(lockQuery);
+
+            if (!achievement) {
+                return { outcome: 'not-found' };
+            }
+            if (!achievement.completedAt) {
+                return { outcome: 'incomplete' };
+            }
+            // `pg` returns a decimal as a string
+            const points = Number(achievement.unclaimedRewardPts);
+            if (!(points > 0)) {
+                return { outcome: 'already-claimed' };
+            }
+
+            const [claimed] = await this.update(brand, id, { unclaimedRewardPts: 0 }, client);
+            await pay(client, points);
+
+            return { outcome: 'claimed', achievement: claimed };
+        });
     }
 
     private async applyProgress(

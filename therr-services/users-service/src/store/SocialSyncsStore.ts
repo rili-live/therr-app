@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import { SOCIAL_SYNCS_TABLE_NAME } from './tableNames';
 
@@ -74,31 +75,20 @@ export default class SocialSyncsStore {
         for (const socialSync of params) {
             const record = { ...socialSync, updatedAt: new Date() };
             const queryStrings = buildUpsertQueries(record);
-            let client;
             try {
                 // eslint-disable-next-line no-await-in-loop
-                client = await this.db.write.connect();
-                // eslint-disable-next-line no-await-in-loop
-                await client.query('BEGIN');
-                let response;
-                // eslint-disable-next-line no-restricted-syntax
-                for (const queryString of queryStrings) {
-                    // eslint-disable-next-line no-await-in-loop
-                    response = await client.query(queryString);
-                }
-                // eslint-disable-next-line no-await-in-loop
-                await client.query('COMMIT');
-                result.rows.push(...(response?.rows || []));
+                const rows = await withTransaction(this.db.write, async (client) => {
+                    let response;
+                    // eslint-disable-next-line no-restricted-syntax
+                    for (const queryString of queryStrings) {
+                        // eslint-disable-next-line no-await-in-loop
+                        response = await client.query(queryString);
+                    }
+                    return response?.rows || [];
+                });
+                result.rows.push(...rows);
             } catch (error: any) {
-                if (client) {
-                    // eslint-disable-next-line no-await-in-loop
-                    await client.query('ROLLBACK').catch(() => undefined);
-                }
                 result.failures.push({ platform: socialSync.platform, error });
-            } finally {
-                if (client) {
-                    client.release();
-                }
             }
         }
 

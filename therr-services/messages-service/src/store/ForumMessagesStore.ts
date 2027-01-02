@@ -81,9 +81,11 @@ export default class ForumMessagesStore extends BrandScopedStore {
     /**
      * The newest non-announcement message in each of these forums, for the "Your Groups" inbox.
      * DISTINCT ON over (forumId, createdAt DESC) is served by
-     * idx_forum_messages_forum_brand_created, so this is one index probe per forum.
+     * idx_forum_messages_forum_brand_created, so this is one index probe per forum,
+     * plus the rows it steps over when the newest ones are from `excludeUserIds` (people the
+     * viewer blocked).
      */
-    getLatestByForums(brand: BrandValue, forumIds: string[]): Promise<any[]> {
+    getLatestByForums(brand: BrandValue, forumIds: string[], excludeUserIds: string[] = []): Promise<any[]> {
         this.assertBrand(brand);
         if (!forumIds.length) {
             return Promise.resolve([]);
@@ -102,6 +104,7 @@ export default class ForumMessagesStore extends BrandScopedStore {
             .whereIn(`${FORUM_MESSAGES_TABLE_NAME}.forumId`, forumIds)
             .andWhere(`${FORUM_MESSAGES_TABLE_NAME}.brandVariation`, '=', brand)
             .andWhere(`${FORUM_MESSAGES_TABLE_NAME}.isAnnouncement`, false)
+            .whereNotIn(`${FORUM_MESSAGES_TABLE_NAME}.fromUserId`, excludeUserIds)
             .orderBy([
                 { column: `${FORUM_MESSAGES_TABLE_NAME}.forumId` },
                 { column: `${FORUM_MESSAGES_TABLE_NAME}.createdAt`, order: 'desc' },
@@ -115,13 +118,15 @@ export default class ForumMessagesStore extends BrandScopedStore {
      * Unread messages per forum for one viewer: messages by someone else, newer than the viewer's
      * watermark on that forum. A viewer with no read-state row for a forum is measured from
      * `fallbackWatermark` instead (FORUM_READ_TRACKING_STARTED_AT), so the day read tracking ships
-     * does not count a group's whole history as unread. One grouped query for a page of forums.
+     * does not count a group's whole history as unread. Messages by `excludeUserIds` (people the
+     * viewer blocked) are not counted. One grouped query for a page of forums.
      */
     countUnreadByForum(
         brand: BrandValue,
         forumIds: string[],
         viewerUserId: string,
         fallbackWatermark: Date,
+        excludeUserIds: string[] = [],
     ): Promise<Record<string, number>> {
         this.assertBrand(brand);
         if (!forumIds.length || !viewerUserId) {
@@ -140,6 +145,7 @@ export default class ForumMessagesStore extends BrandScopedStore {
             .andWhere(`${FORUM_MESSAGES_TABLE_NAME}.brandVariation`, '=', brand)
             .andWhere(`${FORUM_MESSAGES_TABLE_NAME}.isAnnouncement`, false)
             .andWhere(`${FORUM_MESSAGES_TABLE_NAME}.fromUserId`, '<>', viewerUserId)
+            .whereNotIn(`${FORUM_MESSAGES_TABLE_NAME}.fromUserId`, excludeUserIds)
             .andWhereRaw('?? > COALESCE(??, ?::timestamptz)', [
                 `${FORUM_MESSAGES_TABLE_NAME}.createdAt`,
                 `${FORUM_READ_STATES_TABLE_NAME}.lastReadAt`,

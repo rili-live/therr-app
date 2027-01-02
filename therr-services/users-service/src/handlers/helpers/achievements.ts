@@ -15,6 +15,11 @@ const NO_OP_RESPONSE: ICreateOrUpdateResponse = {
     action: 'incomplete',
 };
 
+/**
+ * Pass `progressCount` for activity that adds up ("one more invite"). Pass `reachedLevel` instead when
+ * each rung asks for a level held at one moment ("3 habits at once"): reporting it again adds nothing,
+ * and a level between two rungs counts as the lower one.
+ */
 const createOrUpdateAchievement: (
     requesterDetails: InternalConfigHeaders,
     requestBody: any,
@@ -22,6 +27,7 @@ const createOrUpdateAchievement: (
     achievementClass,
     achievementTier,
     progressCount,
+    reachedLevel,
 }) => {
     if (!achievementsByClass[achievementClass]) {
         return Promise.reject(Error('invalid-achievement-class'));
@@ -48,7 +54,7 @@ const createOrUpdateAchievement: (
         userId: headers['x-userid'] || '',
         achievementClass,
         achievementTier,
-    }, progressCount, tierAchievementsArr)
+    }, reachedLevel === undefined ? progressCount : { reachedLevel }, tierAchievementsArr)
         .then(({ priorInProgressCount, ...result }) => {
             // Leaderboard XP: valued off the progress the store actually applied (created rows'
             // progress + the delta added to the in-progress row), so repeat calls that no-op on

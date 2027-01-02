@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import { LIFETIME_PURCHASES_TABLE_NAME } from './tableNames';
 
@@ -123,85 +124,69 @@ export default class LifetimePurchasesStore {
         founderLimit: number,
         allocateFounderSlot = true,
     ): Promise<{ purchase: ILifetimePurchaseRow; wasAlreadyRecorded: boolean }> {
-        return this.db.write.connect().then((client) => client.query('BEGIN')
-            .then(() => client.query('SELECT pg_advisory_xact_lock($1)', [FOUNDER_SLOT_LOCK_KEY]))
-            .then(() => {
-                const existingQuery = knexBuilder
-                    .from(LIFETIME_PURCHASES_TABLE_NAME)
-                    .where({ purchaseToken: params.purchaseToken })
-                    .limit(1)
-                    .toString();
+        return withTransaction(this.db.write, async (client) => {
+            await client.query('SELECT pg_advisory_xact_lock($1)', [FOUNDER_SLOT_LOCK_KEY]);
+            const existingQuery = knexBuilder
+                .from(LIFETIME_PURCHASES_TABLE_NAME)
+                .where({ purchaseToken: params.purchaseToken })
+                .limit(1)
+                .toString();
+            const { rows: [existing] } = await client.query(existingQuery);
+            if (existing) {
+                return { purchase: existing as ILifetimePurchaseRow, wasAlreadyRecorded: true };
+            }
 
-                return client.query(existingQuery).then((response) => response.rows[0]);
-            })
-            .then((existing) => {
-                if (existing) {
-                    return client.query('COMMIT').then(() => ({
-                        purchase: existing as ILifetimePurchaseRow,
-                        wasAlreadyRecorded: true,
-                    }));
-                }
+            // COALESCE(MAX(...), 0) + 1 rather than a sequence: a sequence
+            // would burn numbers on any rolled-back attempt, so the
+            // "Founder #N" a buyer is shown would not match how many people
+            // actually bought before them.
+            //
+            // `allocateFounderSlot: false` writes the row with a NULL founder
+            // number without consulting the limit at all. Built as a literal
+            // rather than a bound flag so the emitted SQL says plainly which
+            // of the two it is.
+            const founderNumberExpression = allocateFounderSlot
+                ? 'CASE WHEN next_slot.value <= ? THEN next_slot.value ELSE NULL END'
+                : 'NULL::integer';
 
-                // COALESCE(MAX(...), 0) + 1 rather than a sequence: a sequence
-                // would burn numbers on any rolled-back attempt, so the
-                // "Founder #N" a buyer is shown would not match how many people
-                // actually bought before them.
-                //
-                // `allocateFounderSlot: false` writes the row with a NULL founder
-                // number without consulting the limit at all. Built as a literal
-                // rather than a bound flag so the emitted SQL says plainly which
-                // of the two it is.
-                const founderNumberExpression = allocateFounderSlot
-                    ? 'CASE WHEN next_slot.value <= ? THEN next_slot.value ELSE NULL END'
-                    : 'NULL::integer';
+            const insertBindings: any[] = [
+                params.userId,
+                params.platform,
+                params.productId,
+                params.purchaseToken,
+                params.orderId ?? null,
+                params.priceAmountMicros != null ? String(params.priceAmountMicros) : null,
+                params.priceCurrencyCode ?? null,
+                params.purchasedAt ? params.purchasedAt.toISOString() : null,
+                params.verificationPayload ? JSON.stringify(params.verificationPayload) : null,
+            ];
 
-                const insertBindings: any[] = [
-                    params.userId,
-                    params.platform,
-                    params.productId,
-                    params.purchaseToken,
-                    params.orderId ?? null,
-                    params.priceAmountMicros != null ? String(params.priceAmountMicros) : null,
-                    params.priceCurrencyCode ?? null,
-                    params.purchasedAt ? params.purchasedAt.toISOString() : null,
-                    params.verificationPayload ? JSON.stringify(params.verificationPayload) : null,
-                ];
+            if (allocateFounderSlot) {
+                insertBindings.push(founderLimit);
+            }
 
-                if (allocateFounderSlot) {
-                    insertBindings.push(founderLimit);
-                }
+            const insertQuery = knexBuilder.raw(
+                `INSERT INTO ${LIFETIME_PURCHASES_TABLE_NAME} (
+                    "userId", "platform", "productId", "purchaseToken", "orderId",
+                    "priceAmountMicros", "priceCurrencyCode", "purchasedAt",
+                    "verificationPayload", "founderNumber"
+                )
+                SELECT
+                    ?::uuid, ?, ?, ?, ?,
+                    ?::bigint, ?, ?::timestamptz,
+                    ?::jsonb,
+                    ${founderNumberExpression}
+                FROM (
+                    SELECT COALESCE(MAX("founderNumber"), 0) + 1 AS value
+                    FROM ${LIFETIME_PURCHASES_TABLE_NAME}
+                ) next_slot
+                RETURNING *`,
+                insertBindings,
+            ).toString();
 
-                const insertQuery = knexBuilder.raw(
-                    `INSERT INTO ${LIFETIME_PURCHASES_TABLE_NAME} (
-                        "userId", "platform", "productId", "purchaseToken", "orderId",
-                        "priceAmountMicros", "priceCurrencyCode", "purchasedAt",
-                        "verificationPayload", "founderNumber"
-                    )
-                    SELECT
-                        ?::uuid, ?, ?, ?, ?,
-                        ?::bigint, ?, ?::timestamptz,
-                        ?::jsonb,
-                        ${founderNumberExpression}
-                    FROM (
-                        SELECT COALESCE(MAX("founderNumber"), 0) + 1 AS value
-                        FROM ${LIFETIME_PURCHASES_TABLE_NAME}
-                    ) next_slot
-                    RETURNING *`,
-                    insertBindings,
-                ).toString();
-
-                return client.query(insertQuery)
-                    .then((response) => client.query('COMMIT').then(() => ({
-                        purchase: response.rows[0] as ILifetimePurchaseRow,
-                        wasAlreadyRecorded: false,
-                    })));
-            })
-            .catch((err) => client.query('ROLLBACK').then(() => {
-                throw err;
-            }))
-            .finally(() => {
-                client.release();
-            }));
+            const { rows: [purchase] } = await client.query(insertQuery);
+            return { purchase: purchase as ILifetimePurchaseRow, wasAlreadyRecorded: false };
+        });
     }
 
     markAcknowledged(id: string) {

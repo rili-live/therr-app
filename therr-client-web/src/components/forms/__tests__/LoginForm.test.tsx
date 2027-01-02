@@ -7,7 +7,10 @@ import { act } from 'react-test-renderer';
 import { MantineProvider } from '@mantine/core';
 import { MemoryRouter } from 'react-router-dom';
 import { ErrorCodes } from 'therr-js-utilities/constants';
+import GoogleSignInButtonWeb from '../GoogleSignInButtonWeb';
 import { LoginFormComponent } from '../LoginForm';
+
+jest.mock('../GoogleSignInButtonWeb', () => ({ __esModule: true, default: () => null }));
 
 const mountWithProviders = (component: React.ReactElement) => mount(
     <MantineProvider>
@@ -289,5 +292,35 @@ describe('LoginForm: expired one-time password (#3629)', () => {
 
     it('keeps the generic message for any other 403', async () => {
         expect(await failWith({ statusCode: 403, message: 'Forbidden' })).toBe('components.loginForm.backendErrorMessage');
+    });
+});
+
+describe('LoginForm: refused Google sign-in (#3883)', () => {
+    const failGoogleWith = async (error: any) => {
+        const wrapper = mountWithProviders(
+            <LoginFormComponent
+                login={jest.fn()}
+                onGoogleLogin={() => Promise.reject(error)}
+                translate={(key: string) => key}
+            />,
+        );
+        await act(async () => {
+            (wrapper.find(GoogleSignInButtonWeb).prop('onSuccess') as Function)({ isSSO: true });
+        });
+        wrapper.update();
+        return wrapper;
+    };
+
+    it.each([
+        ['the reason the server gives', { statusCode: 401, message: 'Google no compartió un correo' }, 'Google no compartió un correo'],
+        ['a general message when the server fails', { statusCode: 500, message: 'SQL:AUTH_ROUTES:ERROR' }, 'components.loginForm.backendErrorMessage'],
+        ['a general message when there is no connection', new Error('Network Error'), 'components.loginForm.backendErrorMessage'],
+        ['a general message for an empty rejection', undefined, 'components.loginForm.backendErrorMessage'],
+    ])('shows %s', async (_name, error, expected) => {
+        const wrapper = await failGoogleWith(error);
+
+        expect(wrapper.find('[role="alert"]').hostNodes().text()).toBe(expected);
+        // The button is back, to try again
+        expect(wrapper.find(GoogleSignInButtonWeb).prop('isLoading')).toBe(false);
     });
 });

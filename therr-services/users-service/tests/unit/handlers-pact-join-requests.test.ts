@@ -459,11 +459,14 @@ describe('open pacts — endpoints', () => {
             it('invites a past member back rather than creating a second row', async () => {
                 stubAtCapacity({ member: { status: 'left' } });
                 const update = sinon.stub(Store.pactMembers, 'updateByPactAndUser').resolves({} as any);
+                const setSender = sinon.stub(Store.pactMembers, 'setInviteSentBy').resolves();
                 const result = await call(approveJoinRequest, { userId: CREATOR, params });
 
                 expect(result.statusCode).to.equal(200);
                 expect(createMember.called).to.equal(false);
                 expect(update.firstCall.args).to.deep.equal([PACT_ID, REQUESTER, { status: 'pending' }]);
+                // Whoever let them back in, not a former host who invited them first (#3928)
+                expect(setSender.args).to.deep.equal([[PACT_ID, [REQUESTER], CREATOR]]);
             });
 
             // #3555: a direct invite carries a guest seat and never expires; a hold would take both.

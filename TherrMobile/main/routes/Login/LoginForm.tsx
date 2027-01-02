@@ -36,7 +36,7 @@ import {
     IRememberedProfile,
 } from '../../utilities/rememberedProfiles';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSSOErrorCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSSOErrorCopy, getSSOUnverifiedEmailCopy, ISSOUserDetails } from '../../utilities/ssoLogin';
 
 export type { ISSOUserDetails };
 
@@ -258,8 +258,8 @@ export class LoginFormComponent extends React.Component<
         if (ssoUserDetails) {
             this.onSubmit(ssoUserDetails);
         } else {
-            // TODO: RMOBILE-26: Add UI alert message
-            console.log('SSO email is not verified!');
+            const copy = getSSOUnverifiedEmailCopy(this.translate);
+            this.showLoginError(copy.message, copy.title);
         }
     };
 

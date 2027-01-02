@@ -149,6 +149,19 @@ export default class OnboardingMessagesStore {
     }
 
     /**
+     * Give back an e-mail claim the caller just won, so a later run can send the message. Only for
+     * an e-mail SES refused: see handlers/helpers/sendClaimedEmail.ts.
+     */
+    releaseEmailClaim(userId: string, messageKey: string): Promise<void> {
+        const queryString = knexBuilder(ONBOARDING_MESSAGES_TABLE_NAME)
+            .where({ userId, messageKey, channel: 'email' })
+            .delete()
+            .toString();
+
+        return this.db.write.query(queryString).then(() => undefined);
+    }
+
+    /**
      * Check-in history for a batch of users, in one read: last and first completed check-in (on
      * the check-in's own local day where recorded), when their earliest still-active habit began,
      * and the fields the email fallback needs. Users with no row in main.users are simply absent.

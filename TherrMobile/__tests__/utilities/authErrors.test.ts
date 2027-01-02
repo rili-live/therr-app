@@ -30,6 +30,13 @@ describe('getLoginErrorCopy', () => {
         expect(copy.message).toEqual('forms.loginForm.oneTimePasswordExpired');
     });
 
+    it('names the e-mail and not a password when Google or Apple shared no verified one (#3883)', () => {
+        const copy = getLoginErrorCopy({ statusCode: 401, errorCode: ErrorCodes.SSO_EMAIL_MISSING }, translate);
+
+        expect(copy.title).toEqual('alertTitles.ssoEmailNotVerified');
+        expect(copy.message).toEqual('alertMessages.ssoEmailNotVerified');
+    });
+
     it('does not reveal whether an account exists for an unknown identifier', () => {
         // A 404 has to be indistinguishable from a wrong password, or the form becomes an
         // oracle for which e-mails and phone numbers are registered.

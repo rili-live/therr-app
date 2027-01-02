@@ -88,7 +88,8 @@
     "tooManyAttempts": "Trop de tentatives",
     "registerSuccess": "Compte créé",
     "accountNotVerified": "Vérifiez votre courriel",
-    "repostSuccess": "Republié"
+    "repostSuccess": "Republié",
+    "ssoEmailNotVerified": "Courriel non vérifié"
   },
   "alertMessages": {
     "mentionedUserNotFound": "Personne n'a le nom d'utilisateur @{userName}.",
@@ -141,7 +142,8 @@
     "repostSuccess": "Cette publication apparaît maintenant sur ton profil",
     "repostFailed": "Nous n'avons pas pu republier ceci. Réessaie.",
     "repostDuplicate": "Tu as déjà republié cette publication",
-    "repostRestricted": "Seul l'auteur peut republier une publication qui n'est pas publique"
+    "repostRestricted": "Seul l'auteur peut republier une publication qui n'est pas publique",
+    "ssoEmailNotVerified": "Le courriel de ton compte Google ou Apple n'est pas encore vérifié. Vérifie-le auprès d'eux, ou continue avec ton téléphone ou ton courriel."
   },
   "dateTime": {
     "clockTime": "{hour24} h {minute}",

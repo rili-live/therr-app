@@ -107,7 +107,10 @@ export const buildWeeklyRecap = async ({
     // happened, not merely that the dates exist. Without this a brand-new user's
     // first recap would compare against seven fabricated missed days and report
     // an improvement they did not earn.
-    const previousTotals = sumRecapTotals(previousDays);
+    //
+    // The week in progress is compared with the same days of the week before, Monday to today. Against
+    // the whole week, an ordinary Tuesday would read as a quieter week (#3915).
+    const previousTotals = sumRecapTotals(previousDays.slice(0, days.length));
     const hasPreviousWeek = previousDays.some((day) => day.checkinCount > 0 || statusByDate.has(day.date));
 
     const habits: IWeeklyRecapHabit[] = habitRows.map((row) => ({

@@ -374,6 +374,63 @@ describe('runPledgeVerdictPass', () => {
         });
     });
 
+    it('lets a stored freeze cover one short week, but not every week after the member stops (#3847)', async () => {
+        const run = async (lastCompletedDate: string, checkins: any[]) => {
+            stub({
+                goal: { frequencyType: 'weekly', frequencyCount: 3 },
+                checkins,
+                streak: {
+                    id: 'streak-1',
+                    userId: MEMBER,
+                    habitGoalId: HABIT_GOAL_ID,
+                    currentStreak: 10,
+                    isActive: true,
+                    currentStreakStartDate: '2026-08-03',
+                    lastCompletedDate,
+                    gracePeriodDays: 1,
+                    graceDaysUsed: 0,
+                },
+            });
+            const counters = await runPledgeVerdictPass(sinon.stub().resolves('queued'), MONDAY);
+            sinon.restore();
+            expect(counters.pledgeErrors).to.equal(0);
+            return counters;
+        };
+
+        expect((await run('2026-09-22', [checkin(2)])).pledgeVerdictsCovered).to.equal(1);
+        expect((await run('2026-09-06', [])).pledgeMissesQueued).to.equal(1);
+    });
+
+    it('does not judge a weekly target in the week the member began, or began again (#3847)', async () => {
+        const run = async (currentStreakStartDate: string, habitStartedAt = '2026-08-03T15:00:00Z') => {
+            stub({
+                goal: { frequencyType: 'weekly', frequencyCount: 3 },
+                checkins: [checkin(4)],
+                streak: {
+                    id: 'streak-1',
+                    userId: MEMBER,
+                    habitGoalId: HABIT_GOAL_ID,
+                    currentStreak: 1,
+                    isActive: true,
+                    currentStreakStartDate,
+                    lastCompletedDate: '2026-09-24',
+                    gracePeriodDays: 0,
+                    graceDaysUsed: 0,
+                },
+            });
+            (Store.userHabits.getByUserAndHabit as sinon.SinonStub).resolves({ startedAt: new Date(habitStartedAt) });
+            const counters = await runPledgeVerdictPass(sinon.stub().resolves('queued'), MONDAY);
+            sinon.restore();
+            expect(counters.pledgeErrors).to.equal(0);
+            return counters;
+        };
+
+        expect((await run('2026-09-24')).pledgeVerdictsNotJudged).to.equal(1);
+        // 03:00 UTC on Tuesday is still Monday evening in Chicago, so the whole week was theirs.
+        expect((await run('2026-09-01', '2026-09-22T03:00:00Z')).pledgeMissesQueued).to.equal(1);
+        expect((await run('2026-09-01', '2026-09-22T15:00:00Z')).pledgeVerdictsNotJudged).to.equal(1);
+    });
+
     it('calls no miss when the streak cannot be confirmed, and counts the error', async () => {
         const streak = {
             id: 'streak-1',
