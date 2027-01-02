@@ -247,6 +247,43 @@ describe('pact chat', () => {
             });
         });
 
+        describe('objectionable words', () => {
+            const send = async (text: string) => {
+                stub({ members: [member(SENDER), member(PARTNER)] });
+                createMessage.callsFake(async (params: any) => ({
+                    message: { id: MESSAGE_ID, createdAt: new Date('2026-10-29T14:05:00.000Z'), ...params },
+                    isNew: true,
+                }));
+                (Store.users.findUsers as sinon.SinonStub).resolves([{ id: PARTNER, userName: 'pat' }]);
+                const result = await call(createPactMessage, { body: { text } });
+                const { payload } = enqueue.firstCall.args[1];
+                return {
+                    stored: createMessage.firstCall.args[0].text,
+                    returned: result.body.item.text,
+                    preview: payload.messagePreview,
+                    isMention: payload.isMention,
+                };
+            };
+
+            it('are asterisks in what is stored, returned and previewed, and a tag beside them still works', async () => {
+                const masked = 'holy **** @pat, 5k!';
+                expect(await send('holy shit @pat, 5k!')).to.deep.equal({
+                    stored: masked, returned: masked, preview: masked, isMention: true,
+                });
+            });
+
+            it('leaves ordinary words, links and emoji as written', async () => {
+                const texts = ["god, what the hell, aujourd'hui", 'see https://example.com/shit', '😀😀'];
+                for (let i = 0; i < texts.length; i += 1) {
+                    // eslint-disable-next-line no-await-in-loop
+                    expect(await send(texts[i])).to.deep.equal({
+                        stored: texts[i], returned: texts[i], preview: texts[i], isMention: false,
+                    });
+                    sinon.restore();
+                }
+            });
+        });
+
         it("keys each recipient's push on their own read watermark", async () => {
             stub({ members: [member(SENDER), member(PARTNER, { chatLastReadAt: new Date('2026-10-29T14:02:00.000Z') })] });
             await call(createPactMessage, { body: { text: 'back again' } });

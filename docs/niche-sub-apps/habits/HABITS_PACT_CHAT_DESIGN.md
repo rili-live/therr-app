@@ -140,8 +140,10 @@ about the user's own habit are not affected.
   the reporter.
 - **Block:** the existing `PUT /users/:id/block`. Blocked authors are filtered from the viewer's
   timeline, and the blocker gets no chat pushes from them.
-- **No profanity filter.** This is a private chat among people who invited each other.
-  `utilities/contentSafety.ts` is available if reports show it is needed.
+- **Word filter (#4013):** objectionable words in a message become asterisks before it is stored
+  (`maskUnsafeText` in `utilities/contentSafety.ts`, the same list as direct and group messages).
+  Messages are never refused for it. Messages sent before this shipped, and check-in notes (#4014),
+  are not masked.
 
 ### 11. Unread
 
