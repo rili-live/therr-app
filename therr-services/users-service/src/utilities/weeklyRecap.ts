@@ -99,10 +99,17 @@ export interface IWeeklyRecap {
     totals: IWeeklyRecapTotals;
     /**
      * The week before, or for the week in progress only as many of its days as this week has so far
-     * (#3915). All zeros when the user has no history that far back — see `hasPreviousWeek`.
+     * (#3915), leaving today out until it has a check-in (#3993). All zeros when there is nothing to
+     * compare with — see `hasPreviousWeek`.
      */
     previousTotals: IWeeklyRecapTotals;
+    /** False when there is nothing to compare with: no history, or a week that has not started. */
     hasPreviousWeek: boolean;
+    /**
+     * False only on the Monday of the week in progress, before its first check-in (#3993). The screen
+     * then has its own heading. Builds without one show `headline`, which has to be a value they know.
+     */
+    hasStarted: boolean;
     /** Busiest habit first, then alphabetical so the order is stable between two equal counts. */
     habits: IWeeklyRecapHabit[];
     topHabit: IWeeklyRecapHabit | null;
@@ -194,6 +201,15 @@ export const buildRecapDays = ({
 };
 
 /**
+ * How many days of this week can be held against the same days of the week before. Today is still
+ * open until its first check-in, so counting it would put everyone behind each morning (#3993).
+ */
+export const countComparableDays = (days: IWeeklyRecapDay[], isCurrentWeek: boolean): number => {
+    const isTodayOpen = isCurrentWeek && days.length > 0 && days[days.length - 1].checkinCount === 0;
+    return isTodayOpen ? days.length - 1 : days.length;
+};
+
+/**
  * Busiest habit first. Ties break on name so two habits with the same count do
  * not swap places between the push (built at queue-drain time) and the screen
  * (built when the user taps), which would make the "top habit" the copy names
@@ -260,6 +276,8 @@ export interface IAssembleWeeklyRecapArgs {
     days: IWeeklyRecapDay[];
     previousTotals: IWeeklyRecapTotals;
     hasPreviousWeek: boolean;
+    /** False while the week in progress has no day to compare yet. Defaults to true. */
+    hasStarted?: boolean;
     habits: IWeeklyRecapHabit[];
     streakAtWeekEnd: number;
     longestStreak: number;
@@ -273,6 +291,7 @@ export const assembleWeeklyRecap = ({
     days,
     previousTotals,
     hasPreviousWeek,
+    hasStarted = true,
     habits,
     streakAtWeekEnd,
     longestStreak,
@@ -290,7 +309,8 @@ export const assembleWeeklyRecap = ({
         days,
         totals,
         previousTotals,
-        hasPreviousWeek,
+        hasPreviousWeek: hasPreviousWeek && hasStarted,
+        hasStarted,
         habits: rankedHabits,
         topHabit: rankedHabits[0] || null,
         streakAtWeekEnd,

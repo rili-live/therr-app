@@ -39,6 +39,45 @@ describe('weeklyRecap — the week it is compared with (#3915)', () => {
         expect(recap.headline).to.equal('improved');
     });
 
+    it('leaves today out of both weeks until its first check-in (#3993)', async () => {
+        const daily = { ...lastWeek, '2026-09-07': 1 };
+        const morning = await recapAt('2026-09-08T08:00:00Z', daily);
+
+        expect(morning.headline).to.equal('steady');
+        expect(morning.previousTotals.checkinCount).to.equal(1);
+        expect(morning.hasStarted).to.equal(true);
+
+        sinon.restore();
+        const evening = await recapAt('2026-09-08T20:00:00Z', { ...daily, '2026-09-08': 1 });
+
+        expect(evening.headline).to.equal('steady');
+        expect(evening.previousTotals.checkinCount).to.equal(2);
+    });
+
+    it('still says so when an earlier day of the week was missed', async () => {
+        const recap = await recapAt('2026-09-09T08:00:00Z', { ...lastWeek, '2026-09-07': 1 });
+
+        expect(recap.headline).to.equal('declined');
+        expect(recap.previousTotals.checkinCount).to.equal(2);
+    });
+
+    it('compares nothing on a Monday before the first check-in', async () => {
+        const recap = await recapAt('2026-09-07T08:00:00Z', lastWeek);
+
+        expect(recap.hasStarted).to.equal(false);
+        expect(recap.hasPreviousWeek).to.equal(false);
+        expect(recap.headline).to.equal('steady');
+        expect(recap.previousTotals.checkinCount).to.equal(0);
+    });
+
+    it('counts the last day of a closed week even without a check-in', async () => {
+        const recap = await recapAt('2026-09-14T08:00:00Z', { ...lastWeek, '2026-09-07': 7 });
+
+        expect(recap.hasStarted).to.equal(true);
+        expect(recap.headline).to.equal('steady');
+        expect(recap.previousTotals.checkinCount).to.equal(7);
+    });
+
     it('compares a closed week with the whole week before', async () => {
         const recap = await recapAt('2026-09-16T08:00:00Z', { ...lastWeek, '2026-09-07': 1, '2026-09-08': 1 });
 
