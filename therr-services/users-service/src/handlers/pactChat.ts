@@ -5,6 +5,7 @@ import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../store';
 import handleHttpError from '../utilities/handleHttpError';
 import translate from '../utilities/translator';
+import { maskUnsafeText } from '../utilities/contentSafety';
 import enqueueNotification from '../utilities/enqueueNotification';
 import notifyAdminsOfReport from '../utilities/notifyAdminsOfReport';
 import { resolveHabitDisplayName, resolveUserDisplayName } from '../utilities/notificationNames';
@@ -404,7 +405,8 @@ const createPactMessage: RequestHandler = async (req: any, res: any) => {
         locale, userId, whiteLabelOrigin,
     } = parseHeaders(req.headers);
     const { pactId } = req.params;
-    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    // Masked before it is stored, so the response, the push preview and everyone's thread show the same text.
+    const text = typeof req.body?.text === 'string' ? maskUnsafeText(req.body.text.trim()) : '';
     const clientMessageId = typeof req.body?.clientMessageId === 'string' ? req.body.clientMessageId : undefined;
 
     if (!text || text.length > MAX_MESSAGE_LENGTH) {

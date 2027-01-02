@@ -349,10 +349,10 @@ seen on a device.
 - **Someone is told:** users-service emails the admin addresses once per new report of a person, a
   message, a group or a post. The email holds ids, not text. There is no review screen; read the row in
   the database. Apple expects action within 24 hours.
-- **Filter:** objectionable words in direct and group messages are stored as asterisks. The list is
-  English first. Elsewhere it marks posts and thoughts as mature and refuses group names, and
+- **Filter:** objectionable words in direct, group and pact chat messages are stored as asterisks (pact chat:
+  #4013, in users-service). The list is English first. Elsewhere it marks posts and thoughts as mature and refuses group names, and
   Sightengine checks images in posts.
-- **Still open, for Friends with Habits:** pact chat text is not masked.
+- **Still open, for Friends with Habits:** check-in notes shown in pact chat are not masked (#4014).
 
 ## Friends with Habits: App Store setup
 
