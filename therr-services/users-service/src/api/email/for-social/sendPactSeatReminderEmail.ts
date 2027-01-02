@@ -58,5 +58,6 @@ export default (emailParams: ISendPactSeatReminderEmailConfig, templateParams: I
 
     return sendEmail({
         ...emailParams,
+        shouldRejectOnFailure: true,
     }, htmlConfig);
 };
