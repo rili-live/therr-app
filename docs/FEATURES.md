@@ -135,6 +135,7 @@
 - **Phone contacts integration** — sync contacts for friend invitations
 - **Camera & image picker** — capture/select photos with crop and compression
 - **Get directions** — open native maps for navigation to locations
+- **Directory links open the matching search** *(mobile)* — `therr.com/locations/<category>`, `/locations/city/<city>[/<category>]` and `/guides/city|category/<slug>` open the map filtered to that category and search it around that city, or around the user when the link names no city. Parsed by `TherrMobile/main/utilities/locationsLink.ts`
 - **Haptic feedback** — vibration feedback on key interactions, including the achievement reward-claim celebration ramp
 - **Secure storage** — encrypted local storage for sensitive data
 - **Location disclosure modal** — privacy explanation for location permissions

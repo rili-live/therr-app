@@ -98,6 +98,10 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Directory links open the map search (added 2027-01-02)
+
+- [ ] (2027-01-02) After the next Therr mobile release, on a phone with the app: tap https://www.therr.com/locations/hotels and https://www.therr.com/locations/city/chicago-il/hotels from a message, once with the app closed and once with it open, signed in and signed out. The map shows hotels near you and in Chicago, and the **All** quick filter brings everything back.
+
 ## Blocked connections, deactivated API keys, phone lookup (added 2027-01-01, #3972, #3901, #3955)
 
 - [ ] (2027-01-01) After users-service and api-gateway deploy, with two connected throwaway accounts A and B, A's profile private: A blocks B. B sees A's profile as a stranger does, without last name or badges. After A unblocks B, both are back. Installed apps need no update.

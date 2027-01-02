@@ -96,6 +96,7 @@ import { refreshSession } from '../interceptors';
 import { reportPushOpen } from '../utilities/pushOpenTracking';
 import { identifySessionUser } from '../utilities/sessionRecording';
 import { getIntentNavigation } from '../utilities/intentNavigation';
+import { parseLocationsLink } from '../utilities/locationsLink';
 import { navigationRef, RootNavigation } from './RootNavigation';
 import PlatformNativeEventEmitter from '../PlatformNativeEventEmitter';
 import HeaderTherrLogo from './HeaderTherrLogo';
@@ -1975,6 +1976,7 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
         const viewGroupRegex = RegExp('groups/([0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12})', 'i');
         const viewPublicListRegex = RegExp('lists/([0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12})/([a-z0-9-]+)', 'i');
         const inviteLinkRegex = RegExp('invite/link/([0-9A-F]{8}-[0-9A-F]{4}-4[0-9A-F]{3}-[89AB][0-9A-F]{3}-[0-9A-F]{12})', 'i');
+        const locationSearch = parseLocationsLink(url);
         const isUserLoggedIn = isUserAuthenticated(user);
         const isUserMissingProps = UsersService.isAuthorized(
             {
@@ -2173,6 +2175,18 @@ class Layout extends React.Component<ILayoutProps, ILayoutState> {
                 RootNavigation.navigate('MyLists');
             } else {
                 this.setState({ targetRouteView: 'MyLists' });
+            }
+        } else if (locationSearch) {
+            // Directory pages (/locations/hotels, /locations/city/<city>/<category>, ...) open the map
+            // on the same search. The map is public, so signed-out visitors go straight there too. Only
+            // an account that still has its profile to finish has to wait.
+            if (isUserLoggedIn && isUserMissingProps) {
+                this.setState({
+                    targetRouteView: 'Map',
+                    targetRouteParams: { locationSearch },
+                });
+            } else {
+                RootNavigation.navigate('Map', { locationSearch });
             }
         } else if (Platform.OS !== 'ios') {
             // IOS will use the notifee foreground listener instead
