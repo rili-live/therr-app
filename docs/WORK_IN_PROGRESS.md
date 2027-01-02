@@ -430,7 +430,7 @@ Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.m
 ## Recap, pledge verdict and invite sender (added 2027-01-01, #3915, #3847, #3928)
 
 - [ ] (2027-01-01) Run the users-service migration `20270102000001` with the deploy (the pipeline does this). Until it has run, sharing and claiming links work, but the invite reminder digests fail, so check that it ran before the next 14:00 UTC digest.
-- [ ] (2027-01-04) After the first Monday digest on this build, compare `pledgeMissesRecorded` with the Monday before. A few more misses are expected: members who stopped a habit with a freeze left were excused every week until now.
+- [ ] (2027-01-04) After the first Monday digest on this build, compare `pledgeMissesRecorded` with the Monday before. A few more misses are expected: members who stopped a habit with a freeze left were excused every week until now. The rest of #3847 works the other way: a reset for the week before no longer counts, and the week a weekly target began in is `pledgeVerdictsNotJudged`. If that change is in the same deploy, compare that counter too.
 
 ## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
 
