@@ -98,6 +98,10 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Directory links open the map search (added 2027-01-02)
+
+- [ ] (2027-01-02) After the next Therr mobile release, on a phone with the app: tap https://www.therr.com/locations/hotels and https://www.therr.com/locations/city/chicago-il/hotels from a message, once with the app closed and once with it open, signed in and signed out. The map shows hotels near you and in Chicago, and the **All** quick filter brings everything back.
+
 ## Badges on a friend's profile (added 2026-12-31, #3965)
 
 - [ ] (2026-12-31) After users-service **and** api-gateway deploy (both halves are needed), with two connected throwaway accounts in Friends with Habits: make one profile private and give it at least one badge. The other account sees that badge on the profile's Achievements tab. Disconnect them: the badge is gone. Then, on a public profile with a badge for a habit to break ("First Day Free" after one check-in), a stranger sees the other badges but not that one. No app release is needed.
