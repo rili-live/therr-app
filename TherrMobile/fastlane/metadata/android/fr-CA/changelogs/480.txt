@@ -1,0 +1,6 @@
+Nouveautés de cette mise à jour :
+• La saisie du numéro de téléphone est plus fiable : le champ affiche toujours le numéro qui sera utilisé
+• Les onglets du classement ne montrent plus les scores de l'onglet précédent pendant le chargement
+• Si la connexion Google ou Apple échoue parce que votre courriel n'est pas vérifié, nous vous le disons
+
+Merci d'utiliser Therr! Des commentaires? Écrivez-nous dans les réglages.

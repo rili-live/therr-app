@@ -46,10 +46,10 @@ SELECT CASE WHEN GROUPING("type") = 1 THEN 'ALL' ELSE "type" END AS "type",
        COUNT(*) AS sent,
        COUNT(DISTINCT "userId") AS people,
        COUNT("openedAt") AS tapped,
-       ROUND(100.0 * COUNT("openedAt") / COUNT(*), 1) AS tap_pct,
+       ROUND(100.0 * COUNT("openedAt") / NULLIF(COUNT(*), 0), 1) AS tap_pct,
        COUNT(*) FILTER (WHERE "openAction" = 'habit-checkin') AS checked_in_from_tray,
        COUNT(*) FILTER (WHERE acted) AS acted,
-       ROUND(100.0 * COUNT(*) FILTER (WHERE acted) / COUNT(*), 1) AS acted_pct
+       ROUND(100.0 * COUNT(*) FILTER (WHERE acted) / NULLIF(COUNT(*), 0), 1) AS acted_pct
 FROM scored
 GROUP BY GROUPING SETS (("type", variant), ())
 ORDER BY sent DESC, "type", variant
