@@ -149,7 +149,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
 | IOS-17 | #3226 | n/a | ◐ | account (human) | — | Membership renewed 2027-01-02. Left: record the renewal date, App IDs and capabilities, the APNs key on both iOS apps in the one Firebase project (`therr-app`), App Store Connect API key |
-| IOS-18 | #3227 | G (+H) | ☐ | any to write; account to run + decision | IOS-17 | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
+| IOS-18 | #3227 | G (+H) | ◐ | any to write; account to run + decision | IOS-17 | Written 2027-01-02 for Therr, not yet run: automatic signing, the EAS iOS profile, the runner config script. Left: EAS variable `GOOGLE_SERVICE_INFO_PLIST`, Apple credentials on EAS, the version number (**decision**), a signed upload, iOS checks in `/mobile-release-preflight`, the same for Habits |
 | IOS-19 | #3228 | G + H | ◐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
 | IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
 
@@ -244,6 +244,9 @@ This log is what makes the Habits build (IOS-13) and the next RN upgrade quick.
 | 2026-12-22 | Habits Debug build | None | Built first time after `npm install` and `pod install` on the niche branch, with no native fix and no lockfile change | IOS-13 |
 | 2026-12-22 | Local backend: `users-service` container | None in the app; a proof photo was saved as hidden from the pact | The container's webpack watcher had been killed on 2026-12-10 while the service kept serving that build. If the app and the backend disagree, compare the date of `build/server.js` first. `npm run build:dev` in the service rebuilds it and nodemon restarts it | IOS-13 |
 | 2026-12-22 | Both apps, Debug build | None | Therr without LogRocket, Habits also without background fetch: `ios: null` in `react-native.config.js`, then `pod install`. A library left out this way must not be imported on iOS if it touches its native half at import | IOS-19 |
+| 2027-01-02 | Therr Release, device archive | None | First Release archive for a real iPhone on RN 0.86.3: `xcodebuild archive`, unsigned, Xcode 26.3, iOS 26.2 SDK. No native fix needed. LogRocket is absent from the app | IOS-18 |
+| 2027-01-02 | EAS iOS images | Not hit; from Expo's docs | `latest` is Xcode 27. Apps built with it launch on iOS 27 only if they use the UIKit scene life cycle, which `AppDelegate.mm` does not. The profile is pinned to an Xcode 26 image. Apple requires the iOS 27 SDK from April 2027, so the scene change has to land before then | IOS-18 |
+| 2027-01-02 | react-native-config on EAS | Not hit; found by reading | It reads `GOOGLE_APIS_IOS_KEY` only from a `.env` file, never from the environment, so an EAS build would have shipped a blank map. `_scripts/eas-write-ios-config.sh` writes the file | IOS-18 |
 
 ## Simulator smoke test (IOS-06, 2026-12-09)
 
@@ -333,7 +336,7 @@ Read on Apple's own pages except where noted.
 |---|---|---|
 | New age-rating answers, "Shared Location" and "Dating and Relationships", for **every** app. Dating makes an app 18+ | **2027-01-12** | To do in App Store Connect for Therr, before any build |
 | Built with Xcode 26 and the iOS 26 SDK | since 2026-04-28 | Xcode 26.3: fine |
-| Built with the iOS 27 SDK, targeting iOS 15 or later | April 2027, no day given | Target is 15.1. Needs Xcode 27 by then |
+| Built with the iOS 27 SDK, targeting iOS 15 or later | April 2027, no day given | Target is 15.1. Needs Xcode 27 and the scene life cycle by then (§ Build log) |
 | Guideline 1.2 rewritten: filter content before it is posted, report it, block users, publish contact details, and act on reports | 2026-10-16 | Gaps below |
 | Age checks in some US states (Texas, California; more to come). Apple says App Review does not check this; the duty is the developer's | varies | Open: a legal question first, then the Declared Age Range API |
 | EU trader status | since 2025-02-17 | Account step |
