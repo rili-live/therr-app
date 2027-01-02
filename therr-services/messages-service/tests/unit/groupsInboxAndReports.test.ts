@@ -19,6 +19,8 @@ const OTHER_FORUM_ID = '7a2d3b4c-5e6f-4a71-9b8c-0d1e2f3a4b5c';
 const VIEWER_ID = '11111111-2222-4333-8444-555555555555';
 const AUTHOR_ID = '99999999-8888-4777-8666-555555555555';
 
+const BLOCKED_ID = '22222222-3333-4444-8555-666666666666';
+
 const buildMockDb = (rows: any[] = [], rowCount = 0) => ({
     read: { query: sinon.stub().callsFake(() => Promise.resolve({ rows, rowCount })) },
     write: { query: sinon.stub().callsFake(() => Promise.resolve({ rows, rowCount })) },
@@ -158,6 +160,29 @@ describe('Groups: read state, reports and Discover ranking', () => {
             expect(sql).to.contain(`"main"."forumMessages"."fromUserId" <> '${VIEWER_ID}'`);
             expect(sql).to.contain(`"main"."forumMessages"."createdAt" > COALESCE("main"."forumReadStates"."lastReadAt", '${FORUM_READ_TRACKING_STARTED_AT.toISOString()}'::timestamptz)`);
             expect(counts).to.deep.equal({ [FORUM_ID]: 4 });
+        });
+    });
+
+    describe('ForumMessagesStore inbox queries, with blocked people', () => {
+        it('leaves their messages out of the preview and the unread count', async () => {
+            const mockDb = buildMockDb();
+            const store = new ForumMessagesStore(mockDb as any);
+            await store.getLatestByForums('therr', [FORUM_ID], [BLOCKED_ID]);
+            await store.countUnreadByForum('therr', [FORUM_ID], VIEWER_ID, FORUM_READ_TRACKING_STARTED_AT, [BLOCKED_ID]);
+
+            const exclusion = `"main"."forumMessages"."fromUserId" not in ('${BLOCKED_ID}')`;
+            expect(mockDb.read.query.args[0][0]).to.contain(exclusion);
+            expect(mockDb.read.query.args[1][0]).to.contain(exclusion);
+        });
+
+        it('leaves nobody out when the viewer has blocked nobody', async () => {
+            const mockDb = buildMockDb();
+            const store = new ForumMessagesStore(mockDb as any);
+            await store.getLatestByForums('therr', [FORUM_ID]);
+            await store.countUnreadByForum('therr', [FORUM_ID], VIEWER_ID, FORUM_READ_TRACKING_STARTED_AT, []);
+
+            expect(mockDb.read.query.args[0][0]).to.not.contain('not in');
+            expect(mockDb.read.query.args[1][0]).to.not.contain('not in');
         });
     });
 
@@ -313,7 +338,8 @@ describe('Groups: read state, reports and Discover ranking', () => {
     });
 
     describe('searchForums handler', () => {
-        const stubUsersService = (userGroups: any[]) => {
+        const stubUsersService = (userGroups: any[], blockedUsers: string[] = []) => {
+            sinon.stub(usersService, 'getBlockedUsers').resolves({ data: { blockedUsers, users: [] } } as any);
             sinon.stub(usersService, 'getUserForums').resolves({ data: { userGroups } } as any);
             sinon.stub(usersService, 'findUsers').resolves({ data: [{ id: AUTHOR_ID, userName: 'alex' }] } as any);
             sinon.stub(usersService, 'countForumMembers').resolves({ data: { [FORUM_ID]: 5, [OTHER_FORUM_ID]: 2 } } as any);
@@ -354,6 +380,41 @@ describe('Groups: read state, reports and Discover ranking', () => {
             expect(results[1].unreadCount).to.equal(0);
             expect(results[1].lastMessage).to.equal(null);
             expect(unreadStub.args[0][3]).to.equal(FORUM_READ_TRACKING_STARTED_AT);
+        });
+
+        const searchOneGroup = () => {
+            sinon.stub(Store.forums, 'searchForums').callsFake((brand, cond, ret, options: any) => Promise.resolve(options.usersInvitedForumIds
+                ? []
+                : [{
+                    id: FORUM_ID, authorId: AUTHOR_ID, isPublic: true, createdAt: new Date(),
+                }]));
+            const latestStub = sinon.stub(Store.forumMessages, 'getLatestByForums').resolves([]);
+            const unreadStub = sinon.stub(Store.forumMessages, 'countUnreadByForum').resolves({ [FORUM_ID]: 2 });
+
+            return run(searchForums, {
+                headers: authedHeaders,
+                query: { itemsPerPage: 50, pageNumber: 1 },
+                body: { forumIds: [FORUM_ID] },
+            }).then((res) => ({ res, latestStub, unreadStub }));
+        };
+
+        it('Your Groups: leaves people the viewer blocked out of the preview and the count (#3896)', async () => {
+            stubUsersService([{ groupId: FORUM_ID, status: 'approved' }], [BLOCKED_ID]);
+            const { latestStub, unreadStub } = await searchOneGroup();
+
+            expect((usersService.getBlockedUsers as sinon.SinonStub).args[0][0]).to.equal(authedHeaders);
+            expect(latestStub.args[0][2]).to.deep.equal([BLOCKED_ID]);
+            expect(unreadStub.args[0][4]).to.deep.equal([BLOCKED_ID]);
+        });
+
+        it('Your Groups: keeps previews and counts when the block list can\'t be read', async () => {
+            stubUsersService([{ groupId: FORUM_ID, status: 'approved' }]);
+            (usersService.getBlockedUsers as sinon.SinonStub).rejects(new Error('users-service is down'));
+            const { res, latestStub } = await searchOneGroup();
+
+            expect(latestStub.args[0][2]).to.deep.equal([]);
+            expect(res.status.args[0][0]).to.equal(200);
+            expect(res.send.args[0][0].results[0].unreadCount).to.equal(2);
         });
 
         it('never takes the private groups to return from the request body', async () => {

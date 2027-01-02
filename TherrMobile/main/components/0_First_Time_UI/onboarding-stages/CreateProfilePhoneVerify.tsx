@@ -13,6 +13,8 @@ import TherrIcon from '../../TherrIcon';
 interface ICreateProfilePhoneVerifyProps {
     user: any;
     errorMsg: string;
+    /** The number entered before the person left this step and came back. */
+    initialPhoneNumber?: string;
     isFormDisabled: boolean | undefined;
     onInputChange: Function;
     onSubmit: (() => void) | undefined;
@@ -50,7 +52,7 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
         this.state = {
             isVerifying: false,
             isSubmitting: false,
-            phoneNumber: '',
+            phoneNumber: props.initialPhoneNumber || '',
             verificationCode: '',
         };
     }
@@ -174,6 +176,7 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
 
     render() {
         const {
+            initialPhoneNumber,
             isFormDisabled,
             onSubmit,
             translate,
@@ -190,6 +193,7 @@ class CreateProfilePhoneVerify extends React.Component<ICreateProfilePhoneVerify
                     !isVerifying &&
                     <>
                         <PhoneNumberInput
+                            initialValue={initialPhoneNumber}
                             onChangeText={this.onPhoneInputChange}
                             onSubmit={onSubmit}
                             placeholder={translate('forms.settings.labels.phoneNumber')}

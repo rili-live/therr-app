@@ -35,3 +35,17 @@ export const phoneAuthSelectValidation = [
     body('userId').exists().isUUID(4),
     body('rememberMe').optional().isBoolean(),
 ];
+
+/**
+ * The signed-in `/verify` route. It only refuses a number that isn't there: `isMobilePhone` would also
+ * refuse numbers this route has always accepted, such as one written without a country code.
+ * `matches` rather than `trim`, so the value reaches the handler as it was sent.
+ */
+export const phoneVerifyValidation = [
+    body('phoneNumber').isString().bail().matches(/\S/),
+];
+
+/** The signed-in `/validate-code` route. A code of the wrong length is still answered by the handler. */
+export const phoneValidateCodeValidation = [
+    body('verificationCode').isString().bail().matches(/\S/),
+];

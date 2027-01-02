@@ -97,7 +97,10 @@ export interface IWeeklyRecap {
     isCurrentWeek: boolean;
     days: IWeeklyRecapDay[];
     totals: IWeeklyRecapTotals;
-    /** The week before. All zeros when the user has no history that far back — see `hasPreviousWeek`. */
+    /**
+     * The week before, or for the week in progress only as many of its days as this week has so far
+     * (#3915). All zeros when the user has no history that far back — see `hasPreviousWeek`.
+     */
     previousTotals: IWeeklyRecapTotals;
     hasPreviousWeek: boolean;
     /** Busiest habit first, then alphabetical so the order is stable between two equal counts. */

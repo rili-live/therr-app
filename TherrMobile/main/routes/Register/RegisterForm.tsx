@@ -333,7 +333,7 @@ export class RegisterFormComponent extends React.Component<
             }));
         } else {
             const copy = getSSOUnverifiedEmailCopy(this.translate);
-            showToast.error({ text1: copy.title, text2: copy.message });
+            this.showRegisterError(copy.message, copy.title);
         }
     };
 

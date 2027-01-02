@@ -452,6 +452,7 @@ const login: RequestHandler = (req: any, res: any) => {
                             provider: SSO_PROVIDER_NAMES[req.body.ssoProvider],
                         }),
                         statusCode: 401,
+                        errorCode: ErrorCodes.SSO_EMAIL_MISSING,
                     });
                 }
 

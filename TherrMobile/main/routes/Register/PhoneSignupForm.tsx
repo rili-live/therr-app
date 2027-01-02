@@ -385,7 +385,7 @@ export class PhoneSignupFormComponent extends React.Component<
 
     renderPhoneStep() {
         const { theme, themeAuthForm, themeForms } = this.props;
-        const { isPhoneNumberValid, isSubmitting } = this.state;
+        const { isPhoneNumberValid, isSubmitting, phoneNumber } = this.state;
 
         return (
             <>
@@ -396,6 +396,8 @@ export class PhoneSignupFormComponent extends React.Component<
                     {this.translate('forms.phoneSignupForm.subtitles.enterPhone')}
                 </Text>
                 <PhoneNumberInput
+                    // Back from the code step ("Change number"): show the number Send code would use
+                    initialValue={isPhoneNumberValid ? phoneNumber : undefined}
                     onChangeText={this.onPhoneInputChange}
                     onSubmit={this.onRequestCode}
                     placeholder={this.translate('forms.settings.labels.phoneNumber')}

@@ -310,3 +310,46 @@ describe('SSO with an e-mail the provider has not verified', () => {
         }));
     });
 });
+
+describe('SSO with an e-mail the provider has not verified', () => {
+    // Regression (#3012): all three entry points logged this to the console and showed nothing.
+    const common = {
+        login: jest.fn(() => Promise.resolve()),
+        register: jest.fn(),
+        setPreLoginLocale: jest.fn(),
+        navigation: { navigate: jest.fn(), setOptions: jest.fn() },
+        user: { settings: {} } as any,
+    };
+    const screens: [string, () => React.ReactElement][] = [
+        ['the sign-in form', () => (
+            <LoginForm
+                {...common}
+                loginWithPhone={jest.fn()}
+                selectPhoneLoginAccount={jest.fn()}
+                userSettings={{}}
+                themeAlerts={themeAlerts}
+                themeAuthForm={themeAuthForm}
+                themeForms={themeForms}
+            />
+        )],
+        ['the sign-up screen', () => <Register {...common} route={{ params: {} }} />],
+        ['the invite e-mail form', () => <Register {...common} route={{ params: { inviteToken: 'tok' } }} />],
+    ];
+
+    it.each(screens)('tells the user what to do on %s', async (_name, element) => {
+        const tree = render(element());
+        await act(async () => {});
+
+        await act(async () => {
+            tree.root.findAllByType(SSOButtons)[0].props
+                .onLoginSuccess('id-token', { emailVerified: false, email: 'a@b.co' }, {}, 'google');
+        });
+
+        expect(common.login).not.toHaveBeenCalled();
+        expect(Toast.show).toHaveBeenCalledWith(expect.objectContaining({
+            type: expect.stringMatching(/error/i),
+            text1: 'Email not verified',
+            text2: expect.stringContaining('phone or email'),
+        }));
+    });
+});

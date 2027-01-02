@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import 'react-native-gesture-handler';
-import { showToast } from '../../utilities/toasts';
+import { DURATION, showToast } from '../../utilities/toasts';
 import { IUserState } from 'therr-react/types';
 import { UsersService } from 'therr-react/services';
 import { BrandVariations } from 'therr-js-utilities/constants';
@@ -246,7 +246,8 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
 
         if (!ssoUserDetails) {
             const copy = getSSOUnverifiedEmailCopy(this.translate);
-            showToast.error({ text1: copy.title, text2: copy.message });
+            // The toast is the only place this shows here, and the text is long
+            showToast.error({ text1: copy.title, text2: copy.message, duration: DURATION.LONG });
             return;
         }
 

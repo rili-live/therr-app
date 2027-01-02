@@ -2,8 +2,8 @@ import * as React from 'react';
 import { connect } from 'react-redux';
 import { bindActionCreators } from 'redux';
 import ReactGA from 'react-ga4';
-import { Location } from 'react-router-dom';
-import { ErrorCodes } from 'therr-js-utilities/constants';
+import { Location, Navigate } from 'react-router-dom';
+import { AccessLevels, ErrorCodes } from 'therr-js-utilities/constants';
 import { IUserState } from 'therr-react/types';
 import { ApiService } from 'therr-react/services';
 import CreateProfileForm from '../components/forms/CreateProfileForm';
@@ -50,8 +50,13 @@ const mapDispatchToProps = (dispatch: any) => bindActionCreators({
  * Login
  */
 export class CreateProfileComponent extends React.Component<ICreateProfileProps, ICreateProfileState> {
+    // Decided on arrival only: saving the form completes the profile while the phone step is still to come
+    private isAlreadyComplete: boolean;
+
     constructor(props: ICreateProfileProps) {
         super(props);
+
+        this.isAlreadyComplete = !props.user?.details?.accessLevels?.includes(AccessLevels.EMAIL_VERIFIED_MISSING_PROPERTIES);
 
         this.state = {
             errorMessage: '',
@@ -69,6 +74,23 @@ export class CreateProfileComponent extends React.Component<ICreateProfileProps,
     setError = (errorMessage: string) => {
         this.setState({ errorMessage, isSubmitting: false }, () => {
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    };
+
+    getNextPage = () => {
+        const returnTo = getReturnTo(this.props.location?.search);
+
+        // Sending someone back to this page would leave them on it
+        return returnTo && !returnTo.startsWith('/create-profile') ? returnTo : routeAfterLogin;
+    };
+
+    goToNextPage = () => {
+        const { navigation } = this.props;
+
+        navigation.navigate(this.getNextPage(), {
+            state: {
+                successMessage: this.props.translate('pages.createProfile.createProfileSuccess'),
+            },
         });
     };
 
@@ -97,6 +119,12 @@ export class CreateProfileComponent extends React.Component<ICreateProfileProps,
             : updateUser(user.details.id, updatePayload);
 
         updatePromise.then(() => {
+            // The number is optional. It can be added and verified later, on /verify-phone.
+            if (!updateArgs.phoneNumber) {
+                this.goToNextPage();
+                return;
+            }
+
             ApiService.verifyPhone(updateArgs.phoneNumber).then(() => {
                 ReactGA.event({
                     category: 'Registering',
@@ -135,9 +163,7 @@ export class CreateProfileComponent extends React.Component<ICreateProfileProps,
     };
 
     onSubmitCode = (updateArgs: any) => {
-        const {
-            location, navigation, updateUser, user,
-        } = this.props;
+        const { updateUser, user } = this.props;
         this.setState({
             errorMessage: '',
             isSubmitting: true,
@@ -146,15 +172,7 @@ export class CreateProfileComponent extends React.Component<ICreateProfileProps,
             .then(() => {
                 updateUser(user.details.id, {
                     phoneNumber: this.state.phoneNumber,
-                }).then(() => {
-                    const returnTo = getReturnTo(location?.search);
-                    const destination = returnTo || routeAfterLogin;
-                    navigation.navigate(destination, {
-                        state: {
-                            successMessage: this.props.translate('pages.createProfile.createProfileSuccess'),
-                        },
-                    });
-                }).catch((error: any) => {
+                }).then(this.goToNextPage).catch((error: any) => {
                     if (error.statusCode === 400) {
                         this.setError(error.message);
                     } else if (error.statusCode === 403) {
@@ -180,6 +198,10 @@ export class CreateProfileComponent extends React.Component<ICreateProfileProps,
             isVerifyingPhone,
             phoneNumber,
         } = this.state;
+
+        if (this.isAlreadyComplete) {
+            return <Navigate to={this.getNextPage()} replace />;
+        }
 
         return (
             <div id="page_create_profile" className="flex-box space-evenly center row wrap-reverse">

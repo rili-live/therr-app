@@ -1,6 +1,6 @@
 import KnexBuilder, { Knex } from 'knex';
 import { AccessLevels, CurrencyTransactionMessages, UserConnectionTypes } from 'therr-js-utilities/constants';
-import { withTransaction } from 'therr-js-utilities/db';
+import { IPooledClient, withTransaction } from 'therr-js-utilities/db';
 import normalizePhoneNumber from 'therr-js-utilities/normalize-phone-number';
 import formatSQLJoinAsJSON from 'therr-js-utilities/format-sql-join-as-json';
 import normalizeEmail from 'normalize-email';
@@ -25,6 +25,9 @@ import {
 import TAGGABLE_USER_NAME_PATTERN from '../utilities/taggableUserName';
 
 const knexBuilder: Knex = KnexBuilder({ client: 'pg' });
+
+/** `transferTherrCoin`: the sender or the recipient has no account, so nothing was moved. */
+export const TRANSFER_USER_NOT_FOUND = 'user-not-found';
 
 // The current time as ISO 8601 UTC text, e.g. 2026-12-01T18:32:09.123Z: the same shape as `toISOString()`.
 // `now()::text` gives "2026-12-01 18:32:09.123456+00", which Hermes (the mobile JS engine) parses as an invalid date.
@@ -804,7 +807,8 @@ export default class UsersStore {
         return this.db.write.query(queryString).then((response) => response.rows);
     }
 
-    updateUser(params, conditions: any) {
+    /** Pass the client of a transaction as `runner` to make the update part of it. */
+    updateUser(params, conditions: any, runner: Pick<IPooledClient, 'query'> = this.db.write) {
         const modifiedParams: any = {};
         const normalizedConditions: any = { ...conditions };
 
@@ -1054,7 +1058,7 @@ export default class UsersStore {
             queryString = queryString.increment('settingsTherrCoinTotal', totalRounded);
         }
 
-        return this.db.write.query(queryString.toString()).then((response) => response.rows);
+        return runner.query(queryString.toString()).then((response) => response.rows);
     }
 
     /**
@@ -1333,6 +1337,7 @@ export default class UsersStore {
         return this.db.write.query(queryString).then((response) => response.rows);
     }
 
+    /** Moves coins between two accounts. Unless both exist and the sender can pay, no balance changes. */
     transferTherrCoin(fromUserId: string, toUserId: string, amount: number) {
         let isDecremented = false;
 
@@ -1346,7 +1351,10 @@ export default class UsersStore {
                 .toString();
             const { rows: [decrementedUser] } = await client.query(decrementQueryString);
 
-            if (decrementedUser?.settingsTherrCoinTotal < 0) {
+            if (!decrementedUser) {
+                return rollback({ transactionStatus: TRANSFER_USER_NOT_FOUND, user: {} });
+            }
+            if (decrementedUser.settingsTherrCoinTotal < 0) {
                 return rollback({ transactionStatus: CurrencyTransactionMessages.INSUFFICIENT_FUNDS, user: {} });
             }
             isDecremented = true;
@@ -1358,9 +1366,13 @@ export default class UsersStore {
                 .where({ id: toUserId })
                 .increment('settingsTherrCoinTotal', amount)
                 .toString();
-            const { rows } = await client.query(incrementQueryString);
+            const { rows: [incrementedUser] } = await client.query(incrementQueryString);
 
-            return { transactionStatus: 'success', user: rows?.[0] };
+            if (!incrementedUser) {
+                return rollback({ transactionStatus: TRANSFER_USER_NOT_FOUND, user: {} });
+            }
+
+            return { transactionStatus: 'success', user: incrementedUser };
         }).catch((err) => {
             console.log(err);
             return { transactionStatus: isDecremented ? 'increment-failed' : 'unknown', error: err?.message };

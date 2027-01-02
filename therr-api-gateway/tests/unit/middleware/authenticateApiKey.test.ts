@@ -8,6 +8,7 @@
  * The axios call to users-service is tested indirectly via the middleware behavior
  * with cache stubs (cache hit path), and format validation is tested directly.
  */
+import crypto from 'crypto';
 import axios from 'axios';
 import { expect } from 'chai';
 import * as sinon from 'sinon';
@@ -29,6 +30,7 @@ describe('authenticateApiKey middleware', () => {
         accessLevels: ['user.default'],
         organizations: { 'org-1': ['admin'] },
         keyPrefix: validKeyPrefix,
+        keyHash: crypto.createHash('sha256').update(validApiKey).digest('hex'),
     };
 
     before(() => {
@@ -277,6 +279,67 @@ describe('authenticateApiKey middleware', () => {
             await authenticateApiKey(req, res, next);
 
             expect(JSON.parse(req['x-user-access-levels'])).to.deep.equal([]);
+        });
+    });
+
+    describe('authenticateApiKey middleware - cached for another key', () => {
+        const otherKey = `therr_sk_${validKeyPrefix}_not-the-key-that-was-validated`;
+        let originalAdapter: any;
+        let usersService: sinon.SinonStub;
+        let cacheWrite: sinon.SinonStub;
+
+        const send = async (apiKey: string, cached: any) => {
+            sandbox.stub(redisClient, 'getCachedApiKeyContext').resolves(cached);
+            const req: any = { headers: { 'x-api-key': apiKey } };
+            const res: any = { status: sandbox.stub().returnsThis(), send: sandbox.stub().returnsThis() };
+            const next = sandbox.spy();
+            await authenticateApiKey(req, res, next);
+            return { req, res, next };
+        };
+
+        beforeEach(() => {
+            cacheWrite = sandbox.stub(redisClient, 'cacheApiKeyContext').resolves();
+            usersService = sandbox.stub();
+            originalAdapter = axios.defaults.adapter;
+            axios.defaults.adapter = usersService as any;
+        });
+
+        afterEach(() => {
+            axios.defaults.adapter = originalAdapter;
+        });
+
+        it('should refuse a key that shares only the prefix of the cached one', async () => {
+            usersService.rejects({ response: { status: 401 } });
+
+            const { req, res, next } = await send(otherKey, validContext);
+
+            expect(usersService.calledOnce).to.be.eq(true);
+            expect(res.status.calledWith(401)).to.be.eq(true);
+            expect(next.called).to.be.eq(false);
+            expect(req['x-userid']).to.be.eq(undefined);
+            expect(cacheWrite.called).to.be.eq(false);
+        });
+
+        it('should validate again, and store the hash, when the cached entry has none', async () => {
+            const olderEntry: any = { ...validContext };
+            delete olderEntry.keyHash;
+            usersService.callsFake(async (config) => ({
+                data: olderEntry, status: 200, statusText: 'OK', headers: {}, config,
+            }));
+
+            const { req, next } = await send(validApiKey, olderEntry);
+
+            expect(usersService.calledOnce).to.be.eq(true);
+            expect(next.calledOnce).to.be.eq(true);
+            expect(req['x-userid']).to.equal('user-123');
+            expect(cacheWrite.firstCall.args).to.deep.equal([validKeyPrefix, validContext]);
+        });
+
+        it('should not ask users-service again for the key that was validated', async () => {
+            const { next } = await send(validApiKey, validContext);
+
+            expect(usersService.called).to.be.eq(false);
+            expect(next.calledOnce).to.be.eq(true);
         });
     });
 

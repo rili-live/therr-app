@@ -66,7 +66,8 @@ const unauthenticatedPaths: IUnauthenticatedPath[] = [
     // Public profile by id. ANCHORED: unanchored, this also matched every sub-path under
     // /users/:id — which is what made /users/:id/push-diagnostics 403 for a SUPER_ADMIN.
     { url: new RegExp(`/v1/users-service/users/${UUID_RE_SRC}/?$`), methods: ['GET'] },
-    // Public badges — handler enforces settingsIsProfilePublic
+    // Public badges — the handler decides by profile setting and viewer. Uses authenticateOptional
+    // (services/users/router.ts) so a signed-in connection is recognised.
     { url: new RegExp(`/v1/users-service/users/achievements/${UUID_RE_SRC}/public$`), methods: ['GET'] },
     { url: '/v1/users-service/auth/token/refresh', methods: ['POST'] }, // token refresh
     { url: '/v1/users-service/auth/email-precheck', methods: ['POST'] }, // multi-app email lookup (enumeration-safe)

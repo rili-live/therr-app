@@ -264,7 +264,16 @@ const getUserProfileResponse = (userResult, friendship: undefined | { [key: stri
     };
 };
 
-const getUserFriendship = (isMe, targetUserId, requestingUserId?) => {
+/**
+ * How the viewer stands to `target`, for what of their profile opens (`isUserInfoPublic`). Somebody the
+ * target has blocked is a stranger here whatever their connection says, because blocking doesn't end
+ * the connection (#3972). Unblocking brings the connection back as it was.
+ */
+const getUserFriendship = (
+    isMe: boolean,
+    target: { id: string; blockedUsers?: string[] | null },
+    requestingUserId?: string,
+): Promise<undefined | { [key: string]: any }> => {
     if (!requestingUserId) {
         return Promise.resolve(undefined);
     }
@@ -273,8 +282,12 @@ const getUserFriendship = (isMe, targetUserId, requestingUserId?) => {
         return Promise.resolve({ isMe: true });
     }
 
+    if (Array.isArray(target.blockedUsers) && target.blockedUsers.includes(requestingUserId)) {
+        return Promise.resolve(undefined);
+    }
+
     return Store.userConnections.getUserConnections({
-        acceptingUserId: targetUserId,
+        acceptingUserId: target.id,
         requestingUserId,
     }, true).then((response) => response[0]);
 };
@@ -311,7 +324,7 @@ const getUserHelper = ({
             requestStatus: UserConnectionTypes.COMPLETE,
         });
         const syncsPromise = Store.socialSyncs.getSyncs(userResult.id).then((syncResults) => getMappedSocialSyncResults(isMe, syncResults));
-        const friendPromise: Promise<undefined | { [key: string]: any }> = getUserFriendship(isMe, userResult.id, requestingUserId);
+        const friendPromise: Promise<undefined | { [key: string]: any }> = getUserFriendship(isMe, userResult, requestingUserId);
 
         userPromises.push(friendPromise, countPromise, syncsPromise);
 
@@ -1153,7 +1166,10 @@ const getUserOrgsIdsFromHeaders = (userOrgs: { [key: string]: string[] }, access
 };
 
 export {
+    getUserFriendship,
     getUserHelper,
+    isCompletedConnection,
+    isUserInfoPublic,
     isRefusedUserName,
     isUserProfileIncomplete,
     computeAccessLevelsAfterProfileUpdate,

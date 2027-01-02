@@ -1,0 +1,6 @@
+Novedades de esta actualización:
+• Ingresar tu número de teléfono es más confiable: el campo muestra siempre el número que se usará
+• Las pestañas de la tabla de clasificación ya no muestran los puntajes de la pestaña anterior al cargar
+• Si no puedes entrar con Google o Apple porque tu correo no está verificado, ahora te lo decimos
+
+¡Gracias por usar Therr! ¿Comentarios? Escríbenos desde los ajustes de la app.

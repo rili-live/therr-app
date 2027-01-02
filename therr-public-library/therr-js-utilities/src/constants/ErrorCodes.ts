@@ -11,6 +11,9 @@ const ErrorCodes = {
     // The one-time password was right but is past its expiry. The person needs a new one, not another
     // try. Clients match on this code, because the message is translated.
     ONE_TIME_PASSWORD_EXPIRED: 'OneTimePasswordExpired',
+    // Google, Apple or Facebook gave no verified e-mail, so there is no account to sign in to. No
+    // password was involved. Clients match on this code, because the message is translated.
+    SSO_EMAIL_MISSING: 'SSOEmailMissing',
     USER_EXISTS: 'UserAlreadyExists',
     INVALID_REGION: 'InvalidRegion',
     INSUFFICIENT_THERR_COIN_FUNDS: 'InsufficientTherrCoinFunds',
