@@ -95,18 +95,40 @@ const VERDICT_COUNTER: Record<
     notJudged: 'pledgeVerdictsNotJudged',
 };
 
+/** The last instant of the member's Monday: a check-in this evening still saves the streak. */
+const getEndOfDay = (timeZone: string, today: string): number => {
+    const [year, month, day] = addDays(today, 1).split('-').map(Number);
+    const tomorrow = localTimeToInstant(timeZone, { year, month, day }, 0);
+    return tomorrow ? tomorrow.getTime() - 1 : Date.now();
+};
+
+/**
+ * Whether the member's next check-in would reset the streak: the freezes they hold, and a Plus member's
+ * due one, must save the whole gap, not only this week's part of it. Otherwise a single freeze would
+ * excuse, for good, a member who has stopped doing the habit (#3847).
+ */
+const isStreakLost = async (input: IPledgeWeekInput, streak: any, today: string, endOfToday: number, isPlus = createPlusLookup()) => {
+    const { live, isUnconfirmed } = await judgeStreak(
+        streak,
+        input.cadence,
+        getCadenceEffectiveFrom(input.goal),
+        today,
+        isPlus,
+        endOfToday,
+    );
+    if (isUnconfirmed) {
+        throw new Error('Could not confirm whether a freeze saves the streak');
+    }
+    return live.isBroken;
+};
+
 /**
  * A second look at a missed week, with a Plus member's weekly freeze in the pool. The next check-in
  * applies that freeze before it judges the gap, so a week it can save is not a miss (#3844). It counts
- * when it falls due by the end of today: a check-in this evening still saves the streak.
- *
- * It must save the whole gap, not only this week's part of it. Otherwise a fresh one every Monday
- * would excuse, for good, a member who has stopped doing a once-a-week habit.
+ * when it falls due by the end of today.
  */
 const judgeWithDueFreeze = async (input: IPledgeWeekInput, streak: any, today: string): Promise<PledgeVerdict> => {
-    const [year, month, day] = addDays(today, 1).split('-').map(Number);
-    const tomorrow = localTimeToInstant(input.timeZone, { year, month, day }, 0);
-    const endOfToday = tomorrow ? tomorrow.getTime() - 1 : Date.now();
+    const endOfToday = getEndOfDay(input.timeZone, today);
     const refill = planShieldRefill(streak, endOfToday);
     if (!refill || !input.streak) {
         return 'missed';
@@ -127,18 +149,7 @@ const judgeWithDueFreeze = async (input: IPledgeWeekInput, streak: any, today: s
     if (!(await isPlus(streak.userId))) {
         return 'missed';
     }
-    const { live, isUnconfirmed } = await judgeStreak(
-        streak,
-        input.cadence,
-        getCadenceEffectiveFrom(input.goal),
-        today,
-        isPlus,
-        endOfToday,
-    );
-    if (isUnconfirmed) {
-        throw new Error('Could not confirm whether a due freeze saves the streak');
-    }
-    return live.isBroken ? 'missed' : verdict;
+    return await isStreakLost(input, streak, today, endOfToday, isPlus) ? 'missed' : verdict;
 };
 
 /** Read everything one member's verdict needs and judge their week. */
@@ -190,7 +201,13 @@ const judgeMember = async (
     };
 
     const verdict = judgePledgeWeek(input);
-    return verdict === 'missed' && streak ? judgeWithDueFreeze(input, streak, today) : verdict;
+    if (verdict === 'missed' && streak) {
+        return judgeWithDueFreeze(input, streak, today);
+    }
+    if (verdict === 'covered' && await isStreakLost(input, streak, today, getEndOfDay(timeZone, today))) {
+        return 'missed';
+    }
+    return verdict;
 };
 
 export const runPledgeVerdictPass = async (
