@@ -13,6 +13,13 @@
         "buildType": "app-bundle",
         "gradleCommand": ":app:bundleRelease",
         "credentialsSource": "remote"
+      },
+      "ios": {
+        "image": "macos-sequoia-15.6-xcode-26.2",
+        "scheme": "Therr_Release",
+        "buildConfiguration": "Release",
+        "cocoapods": "1.15.2",
+        "credentialsSource": "remote"
       }
     }
   },
@@ -22,6 +29,10 @@
         "track": "internal",
         "releaseStatus": "draft",
         "changesNotSentForReview": true
+      },
+      "ios": {
+        "ascAppId": "1569988763",
+        "appleTeamId": "22AN4MZ6H5"
       }
     }
   }
