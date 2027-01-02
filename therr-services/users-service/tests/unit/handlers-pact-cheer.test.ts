@@ -12,7 +12,7 @@ const RECIPIENT = 'bbbbbbbb-0000-4000-8000-00000000000b';
 const GOAL_ID = 'dddddddd-0000-4000-8000-00000000000d';
 const PACT_ID = 'eeeeeeee-0000-4000-8000-00000000000e';
 
-const cheer = async (targetUserId?: any) => {
+const post = async (requestBody: any) => {
     const answer: { status?: number; body?: any } = {};
     const res: any = {
         status: (code: number) => {
@@ -30,10 +30,11 @@ const cheer = async (targetUserId?: any) => {
         headers: { 'x-userid': SENDER, 'x-localecode': 'en-us', 'x-brand-variation': BrandVariations.THERR },
         params: { pactId: PACT_ID },
         query: {},
-        body: { activityType: 'encouragement_sent', targetUserId },
+        body: requestBody,
     } as any, res, (() => undefined) as any);
     return answer;
 };
+const cheer = (targetUserId?: any) => post({ activityType: 'encouragement_sent', targetUserId });
 
 describe('cheering a pact member (#3862)', () => {
     const pact = {
@@ -179,6 +180,72 @@ describe('cheering a pact member (#3862)', () => {
         expect(answer.status).to.equal(500);
         expect(deleteById.calledOnceWith('cheer-id')).to.equal(true);
         expect(award.called).to.equal(false);
+    });
+
+    describe('the other activity types that could earn achievements (#3921)', () => {
+        const CHECKIN_ID = 'ffffffff-0000-4000-8000-00000000000f';
+        const celebrate = (overrides = {}) => post({
+            activityType: 'celebration_sent', targetUserId: RECIPIENT, checkinId: CHECKIN_ID, ...overrides,
+        });
+        let checkin: any;
+        let create: sinon.SinonStub;
+        let createCelebration: sinon.SinonStub;
+        let awardCelebration: sinon.SinonStub;
+
+        beforeEach(() => {
+            checkin = {
+                userId: RECIPIENT, habitGoalId: GOAL_ID, status: 'completed', scheduledDate: new Date('2026-12-28T00:00:00Z'),
+            };
+            sinon.stub(Store.habitCheckins, 'getById').callsFake((async () => checkin) as any);
+            create = sinon.stub(Store.pactActivities, 'create').resolves({ id: 'activity-id' } as any);
+            createCelebration = sinon.stub(Store.pactActivities, 'createCelebration').resolves({ id: 'celebration-id' } as any);
+            awardCelebration = sinon.stub(awards, 'awardSocialEnergizerCelebrationAchievement').resolves();
+        });
+
+        it('records a reaction every time, without Cheerleader progress', async () => {
+            const answers = [
+                await post({ activityType: 'reaction_added', targetUserId: RECIPIENT }),
+                await post({ activityType: 'reaction_added', targetUserId: RECIPIENT }),
+            ];
+            expect(answers.map(({ status }) => status)).to.deep.equal([201, 201]);
+            expect(create.callCount).to.equal(2);
+            expect(award.called).to.equal(false);
+            expect(awardCelebration.called).to.equal(false);
+        });
+
+        it('counts a celebration of a check-in once', async () => {
+            expect((await celebrate()).status).to.equal(201);
+            createCelebration.resolves(undefined);
+            const repeat = await celebrate({ checkinId: CHECKIN_ID.toUpperCase() });
+
+            expect(repeat.status).to.equal(200);
+            expect(repeat.body.isAlreadySent).to.equal(true);
+            expect(createCelebration.alwaysCalledWithMatch({
+                userId: SENDER, checkinId: CHECKIN_ID, habitGoalId: GOAL_ID, scheduledDate: '2026-12-28',
+            })).to.equal(true);
+            expect(awardCelebration.callCount).to.equal(1);
+            expect(create.called).to.equal(false);
+        });
+
+        [
+            { name: 'names no check-in', overrides: { checkinId: undefined } },
+            { name: 'names no member', overrides: { targetUserId: undefined } },
+            { name: 'is for the sender', overrides: { targetUserId: SENDER } },
+            { name: 'is about a check-in that doesn\'t exist', arrange: () => { checkin = undefined; } },
+            { name: 'is about someone else\'s check-in', arrange: () => { checkin.userId = SENDER; } },
+            { name: 'is about another habit', arrange: () => { checkin.habitGoalId = PACT_ID; } },
+            { name: 'is about a day that wasn\'t completed', arrange: () => { checkin.status = 'skipped'; } },
+            { name: 'is for a member who left', arrange: () => { recipientMember.status = 'left'; } },
+            { name: 'is in a pact that is not running', arrange: () => { getPact.resolves({ ...pact, status: 'completed' }); } },
+        ].forEach(({ name, overrides, arrange }) => {
+            it(`records a celebration that ${name}, but awards nothing`, async () => {
+                arrange?.();
+                expect((await celebrate(overrides)).status).to.equal(201);
+                expect(create.callCount).to.equal(1);
+                expect(createCelebration.called).to.equal(false);
+                expect(awardCelebration.called).to.equal(false);
+            });
+        });
     });
 
     describe('cheeredToday on the pact', () => {

@@ -57,7 +57,7 @@ describe('Pacts handler — the free habit limit and a habit already tracked', (
         sinon.stub(Store.pactMembers, 'createBulk').resolves([{ id: 'member-2', userId: FRIEND }] as any);
         sinon.stub(Store.pactMembers, 'getByPactId').resolves([]);
         sinon.stub(Store.notifications, 'createNotification').resolves({} as any);
-        sinon.stub(Store.userAchievements, 'get').resolves([] as any);
+        sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({ created: [], updated: [] } as any);
         sinon.stub(dispatchModule, 'dispatchPactInvitation').resolves({ isOnBrand: true } as any);
         sinon.stub(pushModule, 'default').resolves(undefined as any);
     });

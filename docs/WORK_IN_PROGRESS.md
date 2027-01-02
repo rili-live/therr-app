@@ -98,6 +98,45 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
+## Blocked connections, deactivated API keys, phone lookup (added 2027-01-01, #3972, #3901, #3955)
+
+- [ ] (2027-01-01) After users-service and api-gateway deploy, with two connected throwaway accounts A and B, A's profile private: A blocks B. B sees A's profile as a stranger does, without last name or badges. After A unblocks B, both are back. Installed apps need no update.
+- [ ] (2027-01-01) On the same deploy, with a throwaway account that has an API key: deactivate the account and wait 5 minutes, because the gateway remembers a key that long. A request with the key answers 401. Sign in again, and the same key works.
+
+## Notification click reviews (added 2026-12-31, docs/niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md) (#3976)
+
+The plan switches nothing on until the review before it is recorded in its § 7. Until the queue keeps sent
+rows for longer than 30 days (#3977), a review that is more than a day or two late loses data for good.
+
+- [ ] (2026-12-31) On an Android phone with Friends with Habits, tap the New Year push. Then check that its `main."notificationQueue"` row (dedupe key `seasonal:new-year:…`) has an `openedAt`. Nobody has confirmed that this kind of push records taps. If it doesn't, the reviews undercount it.
+- [ ] (due 2027-01-25) **Baseline review, real users only.** Run `npm run db:query -- --file docs/niche-sub-apps/habits/queries/notification_review.sql`, fill in the first row of § 7, and add the two switched-off counts from § 6.
+- [ ] (due 2027-02-22) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-03-22) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-04-19) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-05-17) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-06-14) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-07-12) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-08-09) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-09-06) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-10-04) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-11-01) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-11-29) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+- [ ] (due 2027-12-27) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+
+## Badges on a friend's profile (added 2026-12-31, #3965)
+
+- [ ] (2026-12-31) After users-service **and** api-gateway deploy (both halves are needed), with two connected throwaway accounts in Friends with Habits: make one profile private and give it at least one badge. The other account sees that badge on the profile's Achievements tab. Disconnect them: the badge is gone. Then, on a public profile with a badge for a habit to break ("First Day Free" after one check-in), a stranger sees the other badges but not that one. No app release is needed.
+
+## The phone step of a new profile (added 2026-12-31, #3957, #3958)
+
+- [ ] (2026-12-31) After the client-web deploy: on therr.com, sign up with a throwaway account and enter a real US or Canadian number on the profile form. The page asks for the code from the text message (it used to move on to Explore before that). With a second account, leave the number empty: the profile is saved and Explore opens without an error.
+- [ ] (2026-12-31) **On an Android device or emulator, and an iPhone or simulator if one is at hand, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic with the real phone library, but nobody has tapped through it. (a) Both apps, phone sign-up: enter a valid number, tap Send code, then Change number: the number is still in the field, readable in the light and dark themes. (b) Same place: pick another country with the flag. The field keeps only the new dialing code and Send code turns gray. (c) Therr only (Friends with Habits has no phone step in its profile flow): on the phone step of a new profile, enter a valid non-US number, go back one step and return: the number and its flag are still there, and Verify uses that number.
+
+## Refused Google and Apple sign-ins (added 2026-12-31, #3883)
+
+- [ ] (2026-12-31) After the client-web deploy: open the therr.com login page, choose the Google account, and block the request to `/users-service/auth` in the browser's developer tools. A red message says there is a connection error, and the Google button is back.
+- [ ] (2026-12-31) **On an Android device or emulator, before approving a mobile release that carries this, Therr (`/quality-peer-review`) or Friends with Habits (`/quality-peer-review-niche`).** Unit tests cover the logic, not the look. The message for a Google or Apple account without a verified e-mail is long for a toast, which cuts off after three lines. The two forms also keep it on screen; the first sign-up screen has only the toast, for four seconds. In a debug build, make `buildSSOUserDetails` answer `null` and tap Continue with Google on the sign-in and sign-up screens, in es and fr-ca: the whole text can be read, in light and dark. Then restore the function.
+
 ## Per-visitor rate limits (added 2026-12-24, docs/CLOUDFLARE_CDN.md → Real Client IP, #3674)
 
 - [ ] (2026-12-24) After the api-gateway deploy: in Honeycomb (`therr-api-gateway`), check that `request.ip` shows visitors' addresses and `request.peerIp` shows Cloudflare's. If both still show Cloudflare's, the ingress is dropping `CF-Connecting-IP`.
@@ -117,7 +156,7 @@ append new items here rather than only printing them once.
 
 ## Handing a pact to another member, and warning a quiet host (added 2026-12-28, #3871, #3872)
 
-- [ ] (2026-12-28) After users-service, api-gateway and push-notifications-service deploy: check that the migrations `20261228000001_habits.pacts.hostWarnedAt` and `20261228000002_habits.pact_members.invitedByUserId` ran. Until the second does, handing over a pact fails (nobody has the button yet). Until the first does, the daily digest logs "failed to read the open pacts that may soon pass on" and sends no warnings; the join-request emails still go out.
+- [ ] (2026-12-28) After users-service, api-gateway and push-notifications-service deploy: check that the migrations `20261228000001_habits.pacts.hostWarnedAt` and `20261228000002_habits.pact_members.invitedByUserId` ran. Until the second does, handing over a pact fails (nobody has the button yet). The digest's pact invite reminders, inviter prompts and invite e-mails also fail and are logged, and go out on the next run after it (#3918). Until the first does, the daily digest logs "failed to read the open pacts that may soon pass on" and sends no warnings; the join-request emails still go out.
 - [ ] (2026-12-28) Same deploy (#3906): a pact that passes on before `20261228000002` has run doesn't keep its former host's invites, so run the migrations promptly. The same goes for pacts that passed on before this deploy: who hosted them was never stored, so nothing can put those right.
 - [ ] (2026-12-28) A week after the deploy: in the digest's `joinRequestEmails` counters, `warningErrors` is 0. `pactsWarned` can stay 0 for a while, because it needs an open pact with someone waiting on a host quiet for 5 days.
 - [ ] (2026-12-28) With the Friends with Habits release that has "Hand over pact", on a device with three throwaway accounts: A starts a pact, B and C join. A hands it to B. The dialog says when each was last active. A stays in the pact, now as a member. B gets a push naming A, and C one naming B. Tapping either opens the pact, and B can now remove C.
@@ -194,7 +233,11 @@ append new items here rather than only printing them once.
 ## Blocked people in group chat (added 2026-12-28, #3856)
 
 - [ ] (2026-12-28) **Deploy websocket-service before a mobile release that carries this.** Live group messages name their sender only from that deploy on. Until then a blocked person's new message still shows, and is gone once the chat is opened again.
-- [ ] (2026-12-28) **On a device or simulator, before approving a Therr mobile release that carries this (`/quality-peer-review`), and after that deploy.** Unit tests cover the logic, but nobody has seen the chat with someone blocked. With three throwaway accounts A, B and C in one group: (a) A blocks B, then B's earlier messages are gone from A's group chat and C's are still there; (b) with A's chat open, B and C each send a message, and A sees only C's; (c) with more than a page of messages from B on top, A's chat still loads C's older ones; (d) A unblocks B, and B's messages are back; (e) C sees everything throughout, and a live message shows the right name and opens the right profile when pressed. The group page on therr.com should do the same for (a), (b) and (d).
+- [ ] (2026-12-28) **On a device or simulator, before approving a Therr mobile release that carries this (`/quality-peer-review`), and after that deploy.** Unit tests cover the logic, but nobody has seen the chat with someone blocked. With three throwaway accounts A, B and C in one group: (a) A blocks B, then B's earlier messages are gone from A's group chat and C's are still there; (b) with A's chat open, B and C each send a message, and A sees only C's; (c) with more than a page of messages from B on top, A's chat still loads C's older ones; (d) A unblocks B, and B's messages are back; (e) C sees everything throughout, and a live message shows the right name and opens the right profile when pressed. The group page on therr.com should do the same for (a), (b), (c) and (d); there (c) is when B wrote the newest 50 or more messages (#3919).
+
+## Blocked people in the "Your Groups" list (added 2027-01-01, #3896)
+
+- [ ] (2027-01-01) After messages-service deploys, with three throwaway accounts A, B and C in one group: C writes, then B writes, then A blocks B. A's "Your Groups" shows C's message, and B's doesn't count as unread. After A unblocks B, B's message and the count are back. Installed apps need no update.
 
 ## Unblocking someone (added 2026-12-28, #3790)
 
@@ -246,9 +289,11 @@ append new items here rather than only printing them once.
 - [ ] (2026-12-27, #3807) In the same deploy, with a test account that has a running daily streak and exactly one freeze: skip a day. The next morning's reminder must not say a freeze has your back.
 - [ ] (2026-12-27, #3833) The day after users-service deploys: the `Habits daily digest completed` log line carries `nudgesLeftToHourlyPass`, and it is above 0 if anyone in East Asia or Australia had a reminder due. Those users each have one `checkin-nudge:<their date>` row in `main."notificationQueue"`, created around 04:00 their time. No row at all means the hourly pass didn't reach them. To roll back, set `HABIT_HOURLY_MORNING_PASS_ENABLED=false`.
 - [ ] (2026-12-28, #3835) From the second day after users-service deploys: in the `Hourly morning pass complete` log lines, `hourlyMorningPass.dayTwoQueued` is above 0 on a day after someone in East Asia or Australia with a device made their first check-in. Each has one `retention:day-two` row in `habits.onboarding_messages`, and their `checkin-nudge:<date>` row in `main."notificationQueue"` carries `messageVariant: day-two` for the day after that check-in. With few new people there, 0 for days is normal: count the first check-ins before calling it broken.
-- [ ] (2026-12-28, #3837) In the same deploy: `hourlyMorningPass.dayTwoEmailed` in the `Hourly morning pass complete` log lines is above 0 on a day after someone in Japan, Korea, eastern Australia or New Zealand without a device made their first check-in. Their `retention:day-two` row in `habits.onboarding_messages` has the channel `email` and was created between 08:00 and 10:00 their time. The counter includes e-mails SES refused, so check the logs for `Error sending email` too. As above, count the first check-ins before calling a 0 broken.
+- [ ] (2026-12-28, #3837) In the same deploy: `hourlyMorningPass.dayTwoEmailed` in the `Hourly morning pass complete` log lines is above 0 on a day after someone in Japan, Korea, eastern Australia or New Zealand without a device made their first check-in. Their `retention:day-two` row in `habits.onboarding_messages` has the channel `email` and was created between 08:00 and 10:00 their time. As above, count the first check-ins before calling a 0 broken.
+- [ ] (2027-01-02, #3839) After users-service deploys, for a week: find `Error sending email` in the users-service logs. For each one that came from a Habits digest or hourly pass and that SES refused (throttled, paused, rejected), the run counts it under `errors`, not `emailed`, and the person's e-mail arrives on the next run if the message is still due then. `error.httpStatusCode` on the line is 4xx for a refusal. Not tried again: the solo-week reminder, and a "Day 2" refused in the daily run or at 09:00, because the next run is on day three. No such lines means SES refused nothing, which is fine. `failed to give back the claim of a refused email` should never appear.
 - [ ] (2026-12-28, #3845) In the same deploy, with two test accounts in a pact on a daily habit: deactivate one (Settings, manage account) and don't check in on either. The next day the deactivated account gets no push or e-mail, and the other gets no "missed a day" push about it. Anything already queued for it shows in `main."notificationQueue"` as `skipped` with `lastError` `account-deactivated`. Sign in again on the deactivated account: it is active, and reminders start again (#3849). Repeat with an account that signs in by text message; that one needs the api-gateway deploy too.
 - [ ] (2026-12-28, #3850) In the same deploy, with two test accounts: deactivate one, then invite it to a pact and nudge it from the other. It gets no push, e-mail or text message, and the nudge says it couldn't reach them. Sign in again on the deactivated account: the invitation is in the app.
+- [ ] (2026-12-29, #3922) After users-service deploys, count the duplicate achievement rows left from before the fix, with the `prod-db` skill: `SELECT "brandVariation", COUNT(*) FROM (SELECT "userId", "brandVariation", "achievementId" FROM main."userAchievements" GROUP BY 1, 2, 3 HAVING COUNT(*) > 1) d GROUP BY 1`. New ones can't form from overlapping awards, but old ones stay: the spare row can show as unfinished forever, or be claimed a second time. If there are any, merge them, then add a unique index on (`userId`, `brandVariation`, `achievementId`), built `CONCURRENTLY`. If there are none, only the index is left.
 - [ ] (2026-12-29, #3859) After users-service deploys, with a test account that has a fixed-weekday habit with one freeze and a daily habit with none, both on running streaks: miss the weekday habit on a day you do the daily one, then the next day, when only the daily one is due, do nothing. The day after, the overall streak is 0 and the weekday habit still shows its streak and its freeze. Checking in on it uses the freeze and the streak goes on.
 - [ ] (2026-12-28, #3893, #3885) **Before approving the Friends with Habits release that carries this** (`/quality-peer-review-niche`), look at two screens on an emulator or a phone, in light and dark. Tests cover the logic, not the look. (1) Weekly recap, for a week with a rest day and a missed day: the rest day is a grey dash with no ring, the missed day an empty ring, and TalkBack reads "rest day". (2) Pacts, "Waiting on friends": nudge someone who can't be reached. The message gives no reason, and the button on that row changes from "Send Nudge" to "Invite Someone Else" and fits in en-us, es and fr-ca.
 - [ ] (2026-12-29, #3880) After users-service and api-gateway deploy, with one test account signed in to Therr and to Friends with Habits: deactivate it in one app. Both apps ask you to sign in at their next request. Signing in again on either makes the account active. Installed apps do this too; the new wording and the immediate sign-out need an app release. Accounts deactivated before this deploy are signed out at their next token refresh, within 7 days.
@@ -320,21 +365,13 @@ append new items here rather than only printing them once.
 - [ ] After the niche/HABITS-general mobile change ships: the creator sees the "We let {name} know" info toast instead of "{name} joined your pact", and `habits_paywall_view` arrives with `source=open-pact-approved`.
 - [ ] After users-service deploys with the #3555 fix: invite a free account at its habit limit directly to an open pact it has also asked to join, then approve its request. Check no hold is created (`SELECT status FROM habits.pact_join_requests WHERE id = '<request>'` is `approved`, not `awaiting_capacity`) and that the requester's Accept still uses the invite's guest seat.
 
-## Cloud SQL PostgreSQL 14 → 17 upgrade (due 2027-02-01) (#3522)
+## Cloud SQL PostgreSQL 14 → 17 upgrade (#3522)
 
-Paid extended support starts on 2027-02-01 for any instance still on 14. Full plan, rationale and rollback in #3522.
+Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.md`](PG17_UPGRADE_RUNBOOK.md) §4.
 
-- [ ] **Preflight (read-only, `/prod-db`, each of users/maps/messages/reactions):** list extensions behind their
-  default version and `pg_replication_slots`. Update the extensions on 14 and drop unused slots before upgrading.
-- [ ] **Rehearse on a clone (early January):** `gcloud sql instances clone therr-db-main-prod-14 therr-db-pg17-rehearsal`,
-  patch it to `POSTGRES_17`, time it, update extensions, `ANALYZE`, insert and update a space (exercises
-  `main.no_area_overlaps`), then delete the clone.
-- [ ] **Prod upgrade (target Tue 2027-01-12 ~02:00 Central, clear of all three scheduler jobs):** on-demand backup,
-  `gcloud sql instances patch therr-db-main-prod-14 --database-version=POSTGRES_17 --project therr-app`, then
-  `ALTER EXTENSION … UPDATE` + `SELECT postgis_extensions_upgrade();` and `ANALYZE` on every database. Statistics do
-  not survive the upgrade, so skipping `ANALYZE` means bad query plans.
-- [ ] **Then, not before:** merge the `therr-infra-terraform` change (`POSTGRES_17`, `edition = "ENTERPRISE"`) once
-  `terraform plan` shows no diff. Merging that repo applies it.
+- [ ] **In the app:** edit a space, and open a chat and send a message. Neither was tested on 17 through the app.
+- [ ] **Add a `maintenance_window`** in `therr-infra-terraform` (runbook §5). Google picked the time of the 2026-12-18 restart (#3392).
+- [ ] **After 2027-02-01:** check the first Cloud SQL invoice has no extended-support line, then close #3522.
 
 ## Test-user label at signup (added 2026-12-14, docs/TEST_ACCOUNTS.md → Test-user label)
 
@@ -358,7 +395,7 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 
 ## Learned reminder times (added 2026-12-16, docs/FEATURES.md → Local-time reminders, #3155)
 
-- [ ] After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
+- [ ] **On hold (decided 2027-01-02): leave this off until the notification copy test (#3976) has a verdict.** After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
 - [ ] The day after: the `Habits digest complete` and `Hourly morning pass complete` log lines carry `learnedReminderTime` counters. `remindersEveningLearned` should be non-zero, and `learnedProfileReadFailed` should stay 0. A non-zero `learnedProfileReadFailed` means everyone fell back to the defaults.
 - [ ] **3–4 week read-out (design doc §8).** Treatment vs control: share of nudged user-days with ≥1 check-in that local day; freshness-gate suppression of the morning slot; last chance → check-in within 2 h; and the guardrail, users turning off `settingsPushHabitReminders`. Record on #3155. Any rise in turn-offs in treatment is a stop signal.
 
@@ -390,6 +427,11 @@ Paid extended support starts on 2027-02-01 for any instance still on 14. Full pl
 - [ ] (2026-12-26, #3279) **Play Console promotional content:** check whether Store presence → Promotional content is offered for `com.therr.habits`. If it is, add a "New year, new pact" card for Dec 26 – Jan 15, with no outcome claims.
 - [ ] (2027-01-22, #3279) Compare weekly engaged users for Jan 1–21 with the December weeks.
 - [ ] (4 weeks after the release that ships the new share text, #3268 / #3281) Read invite→accept against the ~22% baseline (18 of 83), and read `habits.referral_rewards` grants and the share of friend-brought signups.
+
+## Recap, pledge verdict and invite sender (added 2027-01-01, #3915, #3847, #3928)
+
+- [ ] (2027-01-01) Run the users-service migration `20270102000001` with the deploy (the pipeline does this). Until it has run, sharing and claiming links work, but the invite reminder digests fail, so check that it ran before the next 14:00 UTC digest.
+- [ ] (2027-01-04) After the first Monday digest on this build, compare `pledgeMissesRecorded` with the Monday before. A few more misses are expected: members who stopped a habit with a freeze left were excused every week until now. The rest of #3847 works the other way: a reset for the week before no longer counts, and the week a weekly target began in is `pledgeVerdictsNotJudged`. If that change is in the same deploy, compare that counter too.
 
 ## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
 
@@ -2694,6 +2736,8 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-26, /work-plan) **After websocket-service deploys, check logging out with two devices (#3812).** Sign in to one account on a phone and then in a web browser, with a connected second account ready to write. Log out on the phone: the second account still sees the first as online, and a direct message from it shows up live in the browser. Then log out in the browser: the green dot turns grey.
 - [ ] (2026-12-27, /work-plan) **After websocket-service deploys, check the same with a second device that has been connected a while (#3824).** Sign in on a phone, then in a web browser, and leave both open for 35 minutes without reloading. Log out on the phone: a connected second account still sees the first as online, and a direct message from it shows up live in the browser. Repeat, logging out in the browser instead: messages then arrive live on the phone, and the dot stays green. Then close the browser without logging out, with the phone open: the dot also stays green.
 - [ ] (2026-12-28, /quality-peer-review) **After websocket-service deploys, check that closing the phone app with a browser tab open still sends a push for a new message.** Sign in to one account in a web browser and then on a phone, with push allowed. A connected second account opens its chat with the first. Close the phone app and leave the browser tab open, then write as the second account: the message shows up in the browser, the phone gets the push, and the message is unread. The handover from #3824 stored it as read and sent no push.
+- [ ] (2026-12-30, /work-plan) **Before approving the next Therr or Friends with Habits release, switch leaderboard tabs on a phone or simulator (#3947)** (for `quality-peer-review` and `quality-peer-review-niche`: tests cover which rows show, not how it looks). On a slow connection, tap each tab: a loader shows in the list, never the previous tab's people, and the pull-to-refresh indicator stays away. Pull down: the indicator shows and the rows stay. In airplane mode, tap another tab: the board you had comes back with an error message. In Friends with Habits, also open the board from the "you moved up" message: your row still climbs.
+- [x] (2026-12-30, /work-plan) **Before users-service deploys, check that the super admin account exists in production (#3941).** _(Confirmed 2027-01-02 in production: the row exists.)_ `SELECT 1 FROM main.users WHERE id = '568bf5d2-8595-4fd6-95da-32cc318618d3';` should return one row. It owns the spaces nobody has claimed and those of deleted accounts, so it pays their rewards. Without the row those rewards came from nothing until now; after the deploy a check-in there pays nothing, and a post offers to go on without the reward. Afterwards, any `Coin transfer refused: the sender or the recipient has no account` in Honeycomb names the missing account, and for posts the space too.
 <!-- skill-followups:end -->
 
 ---
@@ -4332,9 +4376,6 @@ component trees. Hoist to Redux for a single source of truth.
 These small toasts/dialogs each individually look minor but the
 post-onboarding feel is the sum of them.
 
-- `TherrMobile/main/routes/Login/LoginForm.tsx:133`,
-  `routes/Register/RegisterForm.tsx:294` — RMOBILE-26: UI alert for
-  registration failures
 - `TherrMobile/main/components/Input/HeaderSearchUsersInput.tsx:95` — Red
   dot to show filters enabled (blocked: user-search has no filter UI yet)
 - `TherrMobile/main/components/UserContent/UserImage.tsx:33` — Image

@@ -4,7 +4,7 @@ import { Text, View, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import 'react-native-gesture-handler';
-import { showToast } from '../../utilities/toasts';
+import { DURATION, showToast } from '../../utilities/toasts';
 import { IUserState } from 'therr-react/types';
 import { UsersService } from 'therr-react/services';
 import { buildStyles } from '../../styles';
@@ -26,7 +26,7 @@ import LanguageSelector from '../../components/LanguageSelector';
 import ConfirmModal from '../../components/Modals/ConfirmModal';
 import SSOButtons from '../../components/LoginButtons/SSOButtons';
 import { getLoginErrorCopy } from '../../utilities/authErrors';
-import { buildSSOUserDetails, getSSOErrorCopy } from '../../utilities/ssoLogin';
+import { buildSSOUserDetails, getSSOErrorCopy, getSSOUnverifiedEmailCopy } from '../../utilities/ssoLogin';
 import { withTestDeviceFlag } from '../../utilities/registrationDeviceContext';
 import eula from '../Map/EULA';
 
@@ -202,7 +202,9 @@ export class RegisterComponent extends React.Component<IRegisterProps, IRegister
         const ssoUserDetails = buildSSOUserDetails(idToken, user, additionalUserInfo, provider, Platform.OS);
 
         if (!ssoUserDetails) {
-            console.log('SSO email is not verified!');
+            const copy = getSSOUnverifiedEmailCopy(this.translate);
+            // The toast is the only place this shows here, and the text is long
+            showToast.error({ text1: copy.title, text2: copy.message, duration: DURATION.LONG });
             return;
         }
 

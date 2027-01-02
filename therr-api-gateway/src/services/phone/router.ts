@@ -37,6 +37,8 @@ import {
     phoneAuthStartValidation,
     phoneAuthVerifyValidation,
     phoneAuthSelectValidation,
+    phoneVerifyValidation,
+    phoneValidateCodeValidation,
 } from './validation/phone';
 import resolvePhoneLoginError from './resolvePhoneLoginError';
 import refuseUntextableRegion, { sendRegionRefused } from './refuseUntextableRegion';
@@ -377,8 +379,11 @@ const phoneRouter = express.Router();
  * NOTE: This is the *authenticated* variant, used when an already signed-in user adds or
  * changes the phone number on their profile. The passwordless sign-in/sign-up routes further
  * down are unauthenticated and key their codes on the phone number rather than the user id.
+ *
+ * Validation runs before the limiter, here and on `/validate-code`: a request with nothing in it
+ * sends no text and guesses no code, so it shouldn't cost one of the few attempts.
  */
-phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate, async (req, res) => {
+phoneRouter.post('/verify', phoneVerifyValidation, validate, refuseUntextableRegion, verifyPhoneLimiter, async (req, res) => {
     const userId = req['x-userid'];
     const userLocale = (req.headers['x-localecode'] || 'en-us') as string;
 
@@ -386,27 +391,38 @@ phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate
         const { phoneNumber } = req.body;
         const normalizedPhoneNumber = normalizePhoneNumber(phoneNumber);
 
-        const isNumberValid: boolean = await new Promise((resolve) => {
+        const numberStatus: 'free' | 'taken' | 'unknown' = await new Promise((resolve) => {
             const config: any = {
                 headers: buildInternalHeaders(req),
                 method: 'get',
-                url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/by-phone/${normalizedPhoneNumber}`,
+                url: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}/users/by-phone/${encodeURIComponent(normalizedPhoneNumber)}`,
+                timeout: 10000,
             };
 
             restRequest(config)
-                .then(() => resolve(true))
+                .then(() => resolve('free'))
                 .catch((error) => {
                     // Phone number is already in use, so we cannot allow this user to use it
                     // NOTE: Users are allowed one personal account, one creator account, and one business account per phone number
                     if (error?.response?.data?.statusCode === 400 && error?.response?.data?.errorCode === ErrorCodes.TOO_MANY_ACCOUNTS) {
-                        return resolve(false);
+                        return resolve('taken');
                     }
 
-                    return resolve(true);
+                    const status = error?.response?.status;
+                    return resolve(!status || status >= 500 ? 'unknown' : 'free');
                 });
         });
 
-        if (!isNumberValid) {
+        // users-service couldn't say, so the number must not pass as free (#3955)
+        if (numberStatus === 'unknown') {
+            return handleHttpError({
+                res,
+                message: 'Unable to check this phone number right now. Please try again.',
+                statusCode: 503,
+            });
+        }
+
+        if (numberStatus === 'taken') {
             return handleHttpError({
                 err: new Error('Phone number already exists'),
                 errorCode: ErrorCodes.USER_EXISTS,
@@ -456,7 +472,7 @@ phoneRouter.post('/verify', refuseUntextableRegion, verifyPhoneLimiter, validate
     }
 });
 
-phoneRouter.post('/validate-code', verifyPhoneLongLimiter, validate, async (req, res) => {
+phoneRouter.post('/validate-code', phoneValidateCodeValidation, validate, verifyPhoneLongLimiter, async (req, res) => {
     const userId = req['x-userid'];
 
     try {

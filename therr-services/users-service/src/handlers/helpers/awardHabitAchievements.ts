@@ -86,10 +86,15 @@ export const awardConsistencyAchievement = (
     return award(headers, 'consistency', '1_1', delta, `consistency:1_1:${currentStreak}`);
 };
 
+/** Takes how many habits are perfect right now, not progress to add: safe to call on every check-in. */
 export const awardConsistencyMultiAchievement = (
     headers: InternalConfigHeaders,
-    progressCount: number,
-) => award(headers, 'consistency', '1_2', progressCount, 'consistency:1_2');
+    perfectHabitCount: number,
+) => createOrUpdateAchievement(headers, {
+    achievementClass: 'consistency',
+    achievementTier: '1_2',
+    reachedLevel: perfectHabitCount,
+}).catch(swallow('consistency:1_2'));
 
 export const awardResilienceComebackAchievement = (
     headers: InternalConfigHeaders,
@@ -142,7 +147,7 @@ export const awardSocialiteInviteAchievement = (
 ) => award(headers, 'socialite', '1_1', progressCount, 'socialite:1_1');
 
 const MULTI_HABIT_WINDOW_DAYS = 7;
-const MULTI_HABIT_LADDER = [2, 3, 5];
+const MIN_SIMULTANEOUS_HABITS = 2;
 
 const subtractDays = (isoDate: string, days: number): string => {
     const d = new Date(`${isoDate}T00:00:00Z`);
@@ -153,8 +158,8 @@ const subtractDays = (isoDate: string, days: number): string => {
 /**
  * Counts how many of the user's habit goals had a perfect 7-day window ending
  * on `asOfDate`, and awards `consistency_1_2` (Two At Once / Triple Threat /
- * All Things at Once) when that count crosses a ladder rung the user has not
- * yet been credited for.
+ * All Things at Once) for every rung that count reaches and the user does not
+ * have yet. Two habits never add progress towards three, however often this runs (#3920).
  *
  * "Perfect" is measured against each habit's own cadence, not against seven days. The rung used
  * to require 7 completions in the 7-day window, which a 4x/week habit can never reach — so a
@@ -178,7 +183,7 @@ export const scanMultiHabitConsistency = async (
     }
     try {
         const goals = await Store.habitGoals.getByUserId(userId);
-        if (!goals || goals.length < 2) {
+        if (!goals || goals.length < MIN_SIMULTANEOUS_HABITS) {
             // Need at least 2 active habits to credit any consistency_1_2 rung.
             return Promise.resolve(null);
         }
@@ -195,20 +200,11 @@ export const scanMultiHabitConsistency = async (
             return required > 0 && count >= required;
         }).length;
 
-        if (simultaneousPerfectCount < MULTI_HABIT_LADDER[0]) {
+        if (simultaneousPerfectCount < MIN_SIMULTANEOUS_HABITS) {
             return Promise.resolve(null);
         }
 
-        // The store's tier-completion logic increments cumulative progressCount.
-        // Pass the highest ladder rung the user currently qualifies for; the
-        // store will fast-forward through any uncompleted tiers and stop at
-        // the matching rung. Idempotent on repeat calls because we only pass
-        // the top rung crossed (further calls with the same value are no-ops
-        // once that tier is already complete).
-        const topRung = MULTI_HABIT_LADDER
-            .filter((rung: number) => simultaneousPerfectCount >= rung)
-            .reduce((max: number, rung: number) => Math.max(max, rung), 0);
-        return awardConsistencyMultiAchievement(headers, topRung);
+        return awardConsistencyMultiAchievement(headers, simultaneousPerfectCount);
     } catch (err) {
         logSpan({
             level: 'warn',

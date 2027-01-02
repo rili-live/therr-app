@@ -40,5 +40,6 @@ export default (emailParams: ISendSoloGraceEndingEmailConfig, templateParams: IT
 
     return sendEmail({
         ...emailParams,
+        shouldRejectOnFailure: true,
     }, htmlConfig);
 };

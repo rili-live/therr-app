@@ -26,6 +26,30 @@ export interface ISendEmailConfig {
         id: string;
         accountEmail: string;
     };
+    /**
+     * Reject with an `EmailNotSentError` when SES fails, instead of resolving as if it had worked.
+     * For callers that handle the failure: everyone else relies on a failed e-mail changing nothing.
+     */
+    shouldRejectOnFailure?: boolean;
+}
+
+/** SES did not confirm an e-mail. Only thrown to callers that set `shouldRejectOnFailure`. */
+export class EmailNotSentError extends Error {
+    /**
+     * True when SES answered that it will not send this e-mail (a 4xx: throttled, paused, rejected).
+     * False when it is not known, a timeout for example: the e-mail may have gone out.
+     * It describes the last of the SDK's up to three attempts. A first one that got no answer but was
+     * delivered, followed by a refused one, counts as refused. Ruling that out would mean treating every
+     * throttled e-mail, which is refused three times, as possibly sent.
+     */
+    isRefused: boolean;
+
+    constructor(cause: any) {
+        super(cause?.message || 'SES did not confirm the e-mail');
+        this.name = 'EmailNotSentError';
+        const status = cause?.$metadata?.httpStatusCode;
+        this.isRefused = status >= 400 && status < 500;
+    }
 }
 
 export interface ISendEmailHtmlConfig {
@@ -231,10 +255,15 @@ export default (
                     messages: ['Error sending email', err?.message],
                     traceArgs: {
                         'email.toAddresses': emailConfig.toAddresses,
-                        'error.code': err?.Code,
+                        'error.code': err?.Code || err?.name,
+                        'error.httpStatusCode': err?.$metadata?.httpStatusCode,
                     },
                 });
-                // NOTE: Always resolve, even if there is an error to prevent the API from failing
+                if (emailConfig.shouldRejectOnFailure) {
+                    reject(new EmailNotSentError(err));
+                    return;
+                }
+                // NOTE: Otherwise always resolve, even if there is an error to prevent the API from failing
                 resolve(err);
             });
         }

@@ -180,7 +180,7 @@ describe('onboarding nurture — the digest pass', () => {
         const emailSeat = (overrides: any = {}) => ({
             pactMemberId: 'member-1',
             pactId: 'pact-1',
-            creatorUserId: 'creator-1',
+            inviterUserId: 'creator-1',
             inviteeUserId: 'invitee-1',
             habitGoalName: 'Morning run',
             claimToken: 'tok-1',
@@ -215,6 +215,14 @@ describe('onboarding nurture — the digest pass', () => {
             expect(templateParams).to.include({ fromName: 'Cam', claimCode: 'PACT-AB12', daysLeft: 7 });
             expect(templateParams.claimUrl).to.match(/\/claim-pact\/tok-1$/);
             expect(counters.seatReminders.emailed).to.equal(1);
+        });
+
+        it('names nobody when it is not known who sent the invite (#3918)', async () => {
+            stub({ emailSeatRows: [emailSeat({ inviterUserId: null })] });
+            await runOnboardingNurturePass(queuePush, context, NOW);
+
+            expect(seatEmail.firstCall.args[0].subject).to.match(/^Quelqu'un /);
+            expect(seatEmail.firstCall.args[1].fromName).to.equal('Quelqu\'un');
         });
 
         it('honours an invitee who turned invite emails off', async () => {

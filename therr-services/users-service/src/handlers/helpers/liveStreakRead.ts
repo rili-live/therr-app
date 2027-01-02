@@ -60,7 +60,7 @@ const storedView = (streak: IStreakLike): ILiveStreak => ({
 });
 
 /** The local day this user started the habit, or null when it is not tracked or cannot be read. */
-const loadHabitStartedOn = async (userId: string, habitGoalId: string): Promise<string | null> => {
+export const loadHabitStartedOn = async (userId: string, habitGoalId: string): Promise<string | null> => {
     const [trackedHabit, [user]] = await Promise.all([
         Store.userHabits.getByUserAndHabit(userId, habitGoalId),
         Store.users.getUserById(userId, ['id', 'settingsTimezone']),

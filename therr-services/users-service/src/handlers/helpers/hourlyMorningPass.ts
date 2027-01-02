@@ -1,5 +1,5 @@
-import { PoolClient } from 'pg';
 import { BrandVariations, HabitGoalTypes, PushNotifications } from 'therr-js-utilities/constants';
+import { withPooledClient } from 'therr-js-utilities/db';
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import Store from '../../store';
 import { IUserHabitReminderRow } from '../../store/UserHabitsStore';
@@ -102,8 +102,8 @@ const MORNING_PASS_READ_HOURS = [MORNING_PASS_LOCAL_HOUR, MORNING_PASS_LOCAL_HOU
 
 /**
  * The local hours in which "Day 2" is e-mailed to users without a device whom the daily run would reach
- * on day three (#3837). The second makes up a missed tick or a failed read, not an e-mail SES refused:
- * that one is claimed already, and the claim is what keeps it to one e-mail.
+ * on day three (#3837). The second makes up a missed tick, a failed read or an e-mail
+ * SES refused (#3839). The claim, which only a refusal gives back, is what keeps it to one e-mail.
  */
 const DAY_TWO_EMAIL_LOCAL_HOURS = [8, 9];
 
@@ -778,32 +778,32 @@ export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHou
         return counters;
     }
 
-    // `connect()` is inside the try: the tick runs from a timer with nothing awaiting it, so a
-    // rejection here (pool exhausted, DB restarting) would be unhandled, and the process-level
+    // The connection is taken inside the try: the tick runs from a timer with nothing awaiting it, so
+    // a rejection here (pool exhausted, DB restarting) would be unhandled, and the process-level
     // handler exits on those — every pod at once, since they all tick at the same minute.
-    let client: PoolClient | undefined;
-    let locked = false;
-    // Set when the lock may still be held on this session: the client is then destroyed rather
-    // than returned to the pool, because a session advisory lock lives as long as the connection.
-    let releaseError: Error | undefined;
     try {
-        client = await Store.db.write.connect();
-        const result = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [HOURLY_MORNING_PASS_LOCK_KEY]);
-        locked = !!result.rows[0]?.locked;
-        if (!locked) {
-            return counters;
-        }
-        await runHourlyMorningPass({ now, counters });
-        logSpan({
-            level: 'info',
-            messageOrigin: 'API_SERVER',
-            messages: ['Hourly morning pass complete'],
-            traceArgs: {
-                ...Object.fromEntries(Object.entries(counters).map(([key, value]) => [`hourlyMorningPass.${key}`, value])),
-                source: 'users-service',
-            },
+        await withPooledClient(Store.db.write, async (client, discard) => {
+            const { rows } = await client.query('SELECT pg_try_advisory_lock($1) AS locked', [HOURLY_MORNING_PASS_LOCK_KEY]);
+            if (!rows[0]?.locked) {
+                return;
+            }
+            try {
+                await runHourlyMorningPass({ now, counters });
+            } finally {
+                // If this fails the lock may still be held, and a session advisory lock lives as long as
+                // its connection. So the client is destroyed rather than returned to the pool.
+                await client.query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch(discard);
+            }
+            logSpan({
+                level: 'info',
+                messageOrigin: 'API_SERVER',
+                messages: ['Hourly morning pass complete'],
+                traceArgs: {
+                    ...Object.fromEntries(Object.entries(counters).map(([key, value]) => [`hourlyMorningPass.${key}`, value])),
+                    source: 'users-service',
+                },
+            });
         });
-        return counters;
     } catch (err: any) {
         counters.errors += 1;
         logSpan({
@@ -811,17 +811,8 @@ export const runHourlyMorningTick = async (now: Date = new Date()): Promise<IHou
             messageOrigin: 'API_SERVER',
             messages: [err?.message, 'Hourly morning pass failed'],
         });
-        return counters;
-    } finally {
-        if (locked) {
-            await (client as PoolClient).query('SELECT pg_advisory_unlock($1)', [HOURLY_MORNING_PASS_LOCK_KEY]).catch((err: any) => {
-                releaseError = err instanceof Error ? err : new Error(String(err?.message || err));
-            });
-        }
-        if (client) {
-            client.release(releaseError);
-        }
     }
+    return counters;
 };
 
 /**

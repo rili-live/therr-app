@@ -1,4 +1,5 @@
 import KnexBuilder, { Knex } from 'knex';
+import { withTransaction } from 'therr-js-utilities/db';
 import { IConnection } from './connection';
 import {
     DAILY_STREAK_DAYS_TABLE_NAME,
@@ -268,16 +269,12 @@ export default class DailyStreakDaysStore {
      * here and then finds the row changed. Everything runs on one connection, so many users settled
      * at once cannot use up the pool waiting for each other.
      */
-    async settle(userId: string, {
+    settle(userId: string, {
         basedOn, reopenFrom, days = [], freezesBorrowed = new Map(), freezesReused = [], state,
     }: ISettleDailyStreakParams): Promise<IDBUserDailyStreak | undefined> {
         const now = new Date();
-        const client = await this.db.write.connect();
-        let releaseError: Error | undefined;
 
-        try {
-            await client.query('BEGIN');
-
+        return withTransaction(this.db.write, async (client, rollback) => {
             const stateQuery = knexBuilder
                 .from(USER_DAILY_STREAKS_TABLE_NAME)
                 .where({ userId })
@@ -293,8 +290,7 @@ export default class DailyStreakDaysStore {
                 .toString();
             const { rows: [updated] } = await client.query(stateQuery);
             if (!updated) {
-                await client.query('ROLLBACK');
-                return undefined;
+                return rollback(undefined);
             }
 
             if (reopenFrom) {
@@ -339,9 +335,7 @@ export default class DailyStreakDaysStore {
                 const { rowCount } = await client.query(MOVE_FREEZE_TO_DAY_SQL, [userId, localDate, streakId]);
                 if (!rowCount) {
                     // Its check-in was undone after the caller read it, which gave the freeze back.
-                    // eslint-disable-next-line no-await-in-loop
-                    await client.query('ROLLBACK');
-                    return undefined;
+                    return rollback(undefined);
                 }
             }
 
@@ -361,9 +355,7 @@ export default class DailyStreakDaysStore {
                 const { rowCount } = await client.query(spendQuery);
                 if (!rowCount) {
                     // The habit's own check-in spent it after the caller counted.
-                    // eslint-disable-next-line no-await-in-loop
-                    await client.query('ROLLBACK');
-                    return undefined;
+                    return rollback(undefined);
                 }
             }
 
@@ -371,16 +363,7 @@ export default class DailyStreakDaysStore {
                 await client.query(DailyStreakDaysStore.toUpsertQuery(days, userId));
             }
 
-            await client.query('COMMIT');
             return UserDailyStreaksStore.normalize(updated);
-        } catch (err: any) {
-            await client.query('ROLLBACK').catch((rollbackErr: Error) => {
-                // A connection that cannot roll back must not go back to the pool mid-transaction.
-                releaseError = rollbackErr;
-            });
-            throw err;
-        } finally {
-            client.release(releaseError);
-        }
+        });
     }
 }

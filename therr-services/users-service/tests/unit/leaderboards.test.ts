@@ -151,11 +151,11 @@ describe('createOrUpdateAchievement — leaderboard XP valuation', () => {
     });
 
     it('awards XP for the progress applied to newly created rows', async () => {
-        sinon.stub(Store.userAchievements, 'get').resolves([]);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [{ achievementId: 'socialite_1_1', progressCount: 2 }],
             updated: [],
             action: 'created-first-of-tier',
+            priorInProgressCount: 0,
         } as any);
         const incrementStub = sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([]);
 
@@ -170,12 +170,12 @@ describe('createOrUpdateAchievement — leaderboard XP valuation', () => {
     });
 
     it('adds the achievement\'s own xp as a completion bonus', async () => {
-        sinon.stub(Store.userAchievements, 'get').resolves([]);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             // socialite_1_1 config: countToComplete 3, xp 10
             created: [{ achievementId: 'socialite_1_1', progressCount: 3, completedAt: new Date() }],
             updated: [],
             action: 'created-first-of-tier',
+            priorInProgressCount: 0,
         } as any);
         const incrementStub = sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([]);
 
@@ -192,16 +192,11 @@ describe('createOrUpdateAchievement — leaderboard XP valuation', () => {
     });
 
     it('only values the delta added to an in-progress row, not its whole progress', async () => {
-        sinon.stub(Store.userAchievements, 'get').resolves([{
-            id: 'ach-row-1',
-            achievementId: 'socialite_1_1',
-            progressCount: 2,
-            completedAt: null,
-        }]);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [{ achievementId: 'socialite_1_1', progressCount: 3, completedAt: null }],
             action: 'updated-in-progress-tier',
+            priorInProgressCount: 2,
         } as any);
         const incrementStub = sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([]);
 
@@ -216,11 +211,11 @@ describe('createOrUpdateAchievement — leaderboard XP valuation', () => {
     });
 
     it('awards nothing when the tier is already complete (idempotent repeat calls)', async () => {
-        sinon.stub(Store.userAchievements, 'get').resolves([]);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
             action: 'achievement-tier-already-complete',
+            priorInProgressCount: 0,
         } as any);
         const incrementStub = sinon.stub(Store.userLeaderboardScores, 'incrementPoints').resolves([]);
 
@@ -288,8 +283,7 @@ describe('detectAndCelebrateRankMilestones', () => {
         sinon.stub(Store.users, 'getUserById').resolves([eligibleUser]);
         // findUser resolving empty makes sendEmailAndOrPushNotification exit before any HTTP call
         const findUserStub = sinon.stub(Store.users, 'findUser').resolves([] as any);
-        const getStub = sinon.stub(Store.userAchievements, 'get').resolves([]);
-        sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
+        const awardStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
             action: 'incomplete',
@@ -299,8 +293,8 @@ describe('detectAndCelebrateRankMilestones', () => {
         await detectAndCelebrateRankMilestones(therrHeaders as any, { prevPoints: 10, newPoints: 60 });
 
         expect(findUserStub.calledOnce, 'push path should be attempted').to.equal(true);
-        expect(getStub.calledOnce, 'weeklyChampion award should run').to.equal(true);
-        expect(getStub.firstCall.args[1]).to.include({
+        expect(awardStub.calledOnce, 'weeklyChampion award should run').to.equal(true);
+        expect(awardStub.firstCall.args[1]).to.include({
             achievementClass: 'weeklyChampion',
             achievementTier: '1_1',
         });
@@ -313,8 +307,7 @@ describe('detectAndCelebrateRankMilestones', () => {
             .resolves(1);
         sinon.stub(Store.users, 'getUserById').resolves([eligibleUser]);
         sinon.stub(Store.users, 'findUser').resolves([] as any);
-        const getStub = sinon.stub(Store.userAchievements, 'get').resolves([]);
-        sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
+        const awardStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],
             action: 'incomplete',
@@ -323,7 +316,7 @@ describe('detectAndCelebrateRankMilestones', () => {
 
         await detectAndCelebrateRankMilestones(therrHeaders as any, { prevPoints: 0, newPoints: 500 });
 
-        const awardedTiers = getStub.getCalls().map((call) => call.args[1].achievementTier).sort();
+        const awardedTiers = awardStub.getCalls().map((call) => call.args[1].achievementTier).sort();
         expect(awardedTiers).to.deep.equal(['1_1', '1_2', '1_3']);
     });
 
@@ -348,12 +341,12 @@ describe('detectAndCelebrateRankMilestones', () => {
             settingsIsLeaderboardEnabled: false,
         }]);
         const findUserStub = sinon.stub(Store.users, 'findUser');
-        const getStub = sinon.stub(Store.userAchievements, 'get');
+        const awardStub = sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive');
 
         await detectAndCelebrateRankMilestones(therrHeaders as any, { prevPoints: 10, newPoints: 60 });
 
         expect(findUserStub.called).to.equal(false);
-        expect(getStub.called).to.equal(false);
+        expect(awardStub.called).to.equal(false);
     });
 
     it('swallows rank-query failures without throwing', async () => {
@@ -435,7 +428,6 @@ describe('leaderboardRankLost — knocked off the podium', () => {
     const stubCelebrationSideEffects = () => {
         sinon.stub(Store.users, 'getUserById').resolves([eligibleUser]);
         sinon.stub(Store.users, 'findUser').resolves([] as any);
-        sinon.stub(Store.userAchievements, 'get').resolves([]);
         sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({
             created: [],
             updated: [],

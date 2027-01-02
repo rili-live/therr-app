@@ -68,6 +68,7 @@ describe('Pacts handler — share-link seats (#3009)', () => {
             expect(body.token).to.equal(TOKEN);
             expect(body.url).to.equal(`https://habits.therr.com/claim-pact/${TOKEN}`);
             expect(reserve.firstCall.args[2].getTime()).to.be.closeTo(Date.now() + 14 * DAY_MS, 60 * 1000);
+            expect(reserve.firstCall.args[3]).to.equal(CREATOR);
         });
 
         it('answers 200 with the same link when the pact already has one', async () => {
@@ -117,7 +118,7 @@ describe('Pacts handler — share-link seats (#3009)', () => {
             // The accept that follows.
             sinon.stub(Store.notifications, 'markReadByAssociation').resolves([] as any);
             sinon.stub(Store.users, 'findUser').resolves([] as any);
-            sinon.stub(Store.userAchievements, 'get').resolves([] as any);
+            sinon.stub(Store.userAchievements, 'updateAndCreateConsecutive').resolves({ created: [], updated: [] } as any);
             sinon.stub(Store.pactJoinRequests, 'getAwaitingCapacityByPactAndRequester').resolves(undefined);
             checkCapacity = sinon.stub(habitCapacityModule, 'checkHabitCapacityForGoal').resolves(undefined as any);
             activate = sinon.stub(pactMembershipModule, 'activatePactMembership').resolves({ id: PACT_ID, status: 'active' } as any);

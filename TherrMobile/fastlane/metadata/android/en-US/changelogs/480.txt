@@ -1,0 +1,6 @@
+What's new in this update:
+• Entering your phone number is more reliable: the field always shows the number that will be used
+• Leaderboard tabs load cleanly, without showing the previous tab's scores
+• If Google or Apple sign-in fails because your email isn't verified, we now tell you why
+
+Thanks for using Therr! Have feedback? Reach us from the in-app settings.

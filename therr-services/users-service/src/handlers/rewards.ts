@@ -2,6 +2,7 @@ import { CurrencyTransactionMessages, ErrorCodes } from 'therr-js-utilities/cons
 import logSpan from 'therr-js-utilities/log-or-update-span';
 import { parseHeaders } from 'therr-js-utilities/http';
 import Store from '../store';
+import { TRANSFER_USER_NOT_FOUND } from '../store/UsersStore';
 import { releaseRewardsExchange, tryClaimRewardsExchange } from '../store/redisClient';
 import handleHttpError from '../utilities/handleHttpError';
 import sendRewardsExchangeEmail from '../api/email/admin/sendRewardsExchangeEmail';
@@ -136,13 +137,30 @@ const transferCoins = (req, res) => {
     } = req.body;
 
     return Store.users.getUsers({ id: fromUserId }, { id: toUserId }, {}, ['id', 'email', 'userName', 'settingsEmailReminders']).then((usersResult) => {
-        if (!usersResult || !usersResult.length) {
+        const respondNotFound = () => {
+            // Nobody else is told: a space whose owner has no account can only be found from this
+            logSpan({
+                level: 'warn',
+                messageOrigin: 'API_SERVER',
+                messages: ['Coin transfer refused: the sender or the recipient has no account'],
+                traceArgs: {
+                    'transfer.fromUserId': fromUserId,
+                    'transfer.toUserId': toUserId,
+                    'space.id': spaceId,
+                },
+            });
+
             return handleHttpError({
                 res,
                 message: 'One or both users not found',
                 statusCode: 404,
                 errorCode: ErrorCodes.NOT_FOUND,
             });
+        };
+        const hasUser = (id: string) => !!usersResult?.some((user) => user.id === id);
+
+        if (!hasUser(fromUserId) || !hasUser(toUserId)) {
+            return respondNotFound();
         }
 
         return Store.users.transferTherrCoin(fromUserId, toUserId, amount)
@@ -169,6 +187,11 @@ const transferCoins = (req, res) => {
                             statusCode: 400,
                             errorCode: ErrorCodes.INSUFFICIENT_THERR_COIN_FUNDS,
                         });
+                    }
+
+                    // Deleted since the read above
+                    if (result.transactionStatus === TRANSFER_USER_NOT_FOUND) {
+                        return respondNotFound();
                     }
 
                     return handleHttpError({
@@ -205,7 +228,7 @@ const transferCoins = (req, res) => {
 
                 return res.status(200).send({ message: 'Coins transferred successfully!', ...result });
             });
-    });
+    }).catch((err) => handleHttpError({ err, res, message: 'SQL:REWARDS_ROUTES:ERROR' }));
 };
 
 export {

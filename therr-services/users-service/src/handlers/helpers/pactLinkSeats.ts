@@ -73,6 +73,9 @@ export const claimLinkSeat = async (token: string, userId: string): Promise<{ ou
                 // somebody else had before. Their own id means that nobody had (`markUninvited`).
                 ...(claimedSeat.invitedByUserId && !hasOtherInviter && { invitedByUserId: claimedSeat.invitedByUserId }),
             });
+            if (claimedSeat.sentByUserId) {
+                await Store.pactMembers.setInviteSentBy(pactId, [userId], claimedSeat.sentByUserId);
+            }
         }
     } catch (err) {
         await Store.pactLinkSeats.release(seat.id, userId).catch(() => undefined);
