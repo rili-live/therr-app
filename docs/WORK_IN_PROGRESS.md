@@ -432,6 +432,7 @@ Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.m
 
 - [ ] (2027-01-01) Run the users-service migration `20270102000001` with the deploy (the pipeline does this). Until it has run, sharing and claiming links work, but the invite reminder digests fail, so check that it ran before the next 14:00 UTC digest.
 - [ ] (2027-01-04) After the first Monday digest on this build, compare `pledgeMissesRecorded` with the Monday before. A few more misses are expected: members who stopped a habit with a freeze left were excused every week until now. The rest of #3847 works the other way: a reset for the week before no longer counts, and the week a weekly target began in is `pledgeVerdictsNotJudged`. If that change is in the same deploy, compare that counter too.
+- [ ] (2027-01-02, #3993) After users-service deploys: with a habit done every day, open this week's recap before the day's check-in. It should not say "A quieter week.". On a Monday morning it shows no "vs last week" numbers, and "A new week starts today." in builds that have that text ("Steady week." in older ones).
 
 ## Pact buddies (added 2026-11-29, docs/FEATURES.md → Pact buddies)
 
