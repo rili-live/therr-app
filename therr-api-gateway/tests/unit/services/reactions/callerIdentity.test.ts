@@ -4,6 +4,7 @@
  * answered them with a 400. API keys were refused the same way.
  * Driven through the real path list, `authenticate` and routers; only Redis and the services are replaced.
  */
+import crypto from 'crypto';
 import { expect } from 'chai';
 import express from 'express';
 import jwt from 'jsonwebtoken';
@@ -97,7 +98,12 @@ describe('signed-in routes: caller identity', () => {
 
         beforeEach(() => {
             sandbox.stub(redisClientModule.default, 'get').resolves(JSON.stringify({
-                userId: 'key-owner', userName: 'bot', accessLevels: [], organizations: {}, keyPrefix: '0123abcd',
+                userId: 'key-owner',
+                userName: 'bot',
+                accessLevels: [],
+                organizations: {},
+                keyPrefix: '0123abcd',
+                keyHash: crypto.createHash('sha256').update(API_KEY).digest('hex'),
             }));
         });
 

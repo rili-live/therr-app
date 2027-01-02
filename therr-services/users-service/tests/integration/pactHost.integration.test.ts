@@ -490,6 +490,19 @@ describe('Integration Tests - who hosts a pact (#3871, #3872)', () => {
             expect(pushed.inviterUserId).to.equal(hostId);
             expect(mine(await Store.onboardingMessages.getUnclaimedSeatsForInviter(now(), from(), 'inviter-d1', 1000))).to.deep.equal([]);
         });
+
+        it('is nobody when a former host who left opens the link they shared themselves', async function run() {
+            if (skipTests) this.skip();
+            await query('UPDATE main.users SET "brandVariations" = $2::jsonb WHERE id = $1', [hostId, JSON.stringify([{ brand: BrandVariations.HABITS }])]);
+            const seat = await Store.pactLinkSeats.reserve(pactId, randomUUID(), new Date(Date.now() + DAY_MS), hostId);
+            await Store.pacts.handToMember(pactId, hostId, memberId);
+            await Store.pactMembers.leave(pactId, hostId, {});
+            expect(await claimLinkSeat(seat.token, hostId)).to.include({ outcome: 'invited' });
+
+            const pushed = (await Store.pactMembers.getUnansweredInvitesForReminder(BrandVariations.HABITS, now(), from(), 1000))
+                .filter((row) => row.pactId === pactId && row.inviteeUserId === hostId);
+            expect(pushed.map((row) => row.inviterUserId)).to.deep.equal([null]);
+        });
     });
 
     it('does not let someone just made host leave or be removed as a partner', async function run() {
