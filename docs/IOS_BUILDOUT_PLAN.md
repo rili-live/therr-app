@@ -18,10 +18,11 @@ before touching `TherrMobile/ios/**`. Update it as tickets land:
    so every native fix made for Therr reaches Habits on the next merge down.
 2. **Then Friends with Habits, on `niche/HABITS-general`.** Habits needs its own bundle
    identity, plus the `general`-side server and web changes that point at it.
-3. **Developer account, signing and App Store last.** The membership has lapsed and will be
-   renewed once both apps are ready to ship (§ Decisions, 2026-12-14). Everything that needs it
-   waits until then: IOS-08, the real-APNs half of IOS-09, IOS-15, IOS-16, IOS-18 and IOS-20.
-   The simulator covers almost all of Phases 1 and 2 without it.
+3. **Developer account, signing and App Store last.** The membership was renewed on 2027-01-02,
+   so this phase is open. IOS-17 comes first (App IDs, APNs key, App Store Connect key), then
+   IOS-18. IOS-08, the real-APNs half of IOS-09, IOS-15 and IOS-16 also wait on IOS-17.
+   **Friends with Habits goes to the App Store first** (§ Decisions, 2027-01-02). Shared native and
+   pipeline work still lands on `general` and merges down.
 
 ## Where iOS stands (audit, 2026-11-17)
 
@@ -56,7 +57,7 @@ checksums were wrong. See § Build log.
 | Signing | Release is pinned to manual profiles "Therr App Distribution 5-3-22 / 4-5-24". `eas.json` has no iOS profiles | IOS-18 |
 | Versions | Therr iOS is `1.71.0 (213)`; Android is `3.18.0 (462)`. Habits iOS has never had a version | IOS-11, IOS-18 |
 | Info.plist hygiene | Privacy-manifest reason keys sit in Info.plist, where they do nothing. 26 `LSApplicationQueriesSchemes`. Background `location` is declared, and Habits has no background location | IOS-19 |
-| Apple account | Status unknown. The backlog says "Register Apple Developer account"; #3049 suspects listing `id1569988763` is gone | IOS-17, IOS-20 |
+| Apple account | Renewed 2027-01-02. The Therr listing `id1569988763` survived the lapse and is public again, at version 1.69.2 from 2024-11-02. `com.therr.habits` has no listing yet | IOS-17, IOS-20 |
 
 ### Facts worth not re-deriving
 
@@ -118,7 +119,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Waits on the renewal: a free personal team cannot sign the Debug entitlements |
+| IOS-08 | #3217 | G | ☐ | device + account | IOS-07, IOS-17 | Physical iPhone against the local stack (host override, signing per developer, hardware checks). Needs the paid team: a free personal team cannot sign the Debug entitlements |
 | IOS-09 | #3218 | G | ◐ | mac; real APNs: device + account | IOS-07 (real APNs: IOS-17) | Push end to end. Simulator half done 2026-12-15: taps route from background and killed states, and a push that arrives in the foreground is kept in Notification Center and routes from there. Only real APNs is left, and it waits on IOS-17 |
 
 ### Phase 1c: keep it from rotting
@@ -147,7 +148,7 @@ to pick the next ticket, so keep them current when a ticket's scope changes.
 
 | ID | Issue | Branch | Status | Needs | After | Summary |
 |---|---|---|---|---|---|---|
-| IOS-17 | #3226 | n/a | ☐ | account (human) | — | Membership, App IDs and capabilities, APNs key into both Firebase projects, ASC API key |
+| IOS-17 | #3226 | n/a | ◐ | account (human) | — | Membership renewed 2027-01-02. Left: record the renewal date, App IDs and capabilities, the APNs key on both iOS apps in the one Firebase project (`therr-app`), App Store Connect API key |
 | IOS-18 | #3227 | G (+H) | ☐ | any to write; account to run + decision | IOS-17 | **Decision:** EAS vs fastlane (recommendation: EAS). Signing, versioning, TestFlight upload, iOS checks in `/mobile-release-preflight` |
 | IOS-19 | #3228 | G + H | ◐ | any to edit; mac to validate | IOS-05 (Habits half: IOS-13) | App Review readiness: privacy manifest, Info.plist, background modes, account deletion, export compliance |
 | IOS-20 | #3229 | G + H | ☐ | account (human) | IOS-18, IOS-19 | App Store Connect records and listings, TestFlight beta, iOS badges on the web, email the waitlist (#3049) |
@@ -320,9 +321,9 @@ What each line of the ticket's checklist came to, checked against the built apps
 | Account deletion | Deletes the account and its data, reachable in Settings (checked in IOS-13). Uploaded photos go too, except ones a surviving space or group still uses (#3603). In production this needs the buckets' 2-year retention policy removed first (`WORK_IN_PROGRESS.md` § Account deletion removes uploaded photos) | Same |
 | Sign in with Apple | On sign-in and sign-up | Same screens, not gated by brand |
 | Paid features | IOS-14 | IOS-14 |
-| iPad | Stays, unchanged. If Therr was ever released with iPad support, Apple won't accept dropping it | iPhone only (§ Decisions) |
+| iPad | Stays, unchanged. The live 1.69.2 listing supports iPad, so Apple won't accept dropping it | iPhone only (§ Decisions) |
 | Export compliance | `ITSAppUsesNonExemptEncryption` = false | Same |
-| Archive → Validate | Not run: it needs the Apple membership (IOS-17) | Same |
+| Archive → Validate | Not run: it needs a signed archive (IOS-17, then IOS-18) | Same |
 
 ## Decisions
 
@@ -343,7 +344,8 @@ Record each decision with its date and the reason, as the tickets resolve them.
 | Therr iOS marketing version | (recommended adopt Android's 3.x) | | IOS-18 |
 | Session recording on iOS | Off. LogRocket recorded release builds with no consent and no visible indicator, which guideline 2.5.14 requires. Its pod is left out of the iOS app; Android still records | 2026-12-22 | IOS-19 |
 | Habits on iPad | iPhone only. iPad owners can still run it in a phone-sized window. iPad can be added later, but Apple does not allow removing it once released | 2026-12-22 | IOS-19 |
-| Apple Developer membership | Team `22AN4MZ6H5` still exists, but the membership has lapsed. Renew it once both apps are ready to ship; Friends with Habits is the reason to renew. Until then, finish every ticket the simulator can do | 2026-12-14 | IOS-17 |
+| Apple Developer membership | Renewed 2027-01-02 for team `22AN4MZ6H5`, to ship Friends with Habits. It had lapsed by 2026-12-14. Next renewal date: not recorded yet | 2027-01-02 | IOS-17 |
+| Which app goes to the App Store first | Friends with Habits, as 1.0.0. It is the reason for the renewal. Therr follows; its update must be numbered above the live 1.69.2 | 2027-01-02 | IOS-20 |
 
 ## Related
 

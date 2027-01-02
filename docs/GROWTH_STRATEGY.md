@@ -123,7 +123,7 @@ space-page value belongs behind the queue below, not in it.
 | Priority | Action | Estimated Time | Leverage |
 |----------|--------|---------------|---------|
 | 1 | Submit sitemap to Google Search Console | 10 min | High — ongoing indexing insight |
-| 2 | Register Apple Developer account + iOS submission | 2-4 hrs | High — removes iOS gap from B2B pitch |
+| 2 | iOS submission (Apple membership renewed 2027-01-02; `docs/IOS_BUILDOUT_PLAN.md`) | 2-4 hrs | High — removes iOS gap from B2B pitch |
 | 3 | Run OSM import for Chicago/LA at scale | 1 hr setup | High — builds email inventory |
 | 4 | Run `source-emails-websites` for highest-density city | Overnight cron | High — populates businessEmail |
 | 5 | Run first email batch (`--city chicago --limit 50`) | 30 min | Critical — validates the funnel |

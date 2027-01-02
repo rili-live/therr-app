@@ -1018,18 +1018,25 @@ steps that need a person holding credentials are listed here. Five older iOS bul
 file now point at the ticket that closes them. Run `/ios-buildout` to continue the work;
 `/work-plan` treats #3209 as one candidate and defers to that skill.
 
-- [ ] **Renew the Apple Developer Program membership for team `22AN4MZ6H5` once both apps are
-  ready to ship.** It lapsed; the team still exists (checked 2026-12-14). Friends with Habits is
-  the reason to renew. After renewing, check whether App Store listing `id1569988763` survived.
-  On-device testing, real push, App Attest, TestFlight and the store all wait on it. → IOS-17 (#3226)
+- [ ] **Finish the Apple account setup** (membership renewed 2027-01-02). → IOS-17 (#3226)
+  1. Accept any pending agreement in the developer account and in App Store Connect. Uploads are
+     refused until then. Note the renewal date in the plan's § Decisions.
+  2. Identifiers: `com.therr.habits` with Push, Sign in with Apple, Associated Domains, App Attest
+     and App Groups (`group.com.therr.habits`). Check `com.therr.mobile.Therr` has the first four.
+  3. Create one APNs key (.p8). Upload it in Firebase project `therr-app` → Cloud Messaging, for
+     **each** of the two iOS apps. Keep the file in the password manager; Apple offers it once.
+  4. Create an App Store Connect API key for uploads and store it the same way.
+- [ ] **Decide whether the old Therr iOS app should stay public** (added 2027-01-02). The renewal put
+  listing `id1569988763` back on sale at 1.69.2 (2024-11-02). Nobody has checked that build against
+  today's backend. Install it on an iPhone and sign in. If it is broken, remove it from sale in App
+  Store Connect until the Therr update ships. → IOS-20 (#3229)
 - [ ] **Re-test denied permissions on one Android phone** (added 2026-12-22, #3409; the iPhone
   simulator half passed 2026-12-23 in both apps). Deny the camera, then add a photo to a moment: choosing an existing photo
   must work with no camera prompt, and the camera must show a message that opens Settings. Do the
   same with contacts (Connect → sync) and location (the map's recenter button, and adding a moment).
 - [ ] **Back up the Therr iOS Firebase plist in the password manager**
   (`_bin/firebase/therr/GoogleService-Info.plist`, gitignored, so it exists only on the
-  machines it was copied to). Add `_bin/firebase/habits/GoogleService-Info.plist` to the vault
-  and the password manager once IOS-11 (#3220) registers the Habits iOS app.
+  machines it was copied to). Do the same with `_bin/firebase/habits/GoogleService-Info.plist`.
 
 ## iOS demand tracking (added 2026-09-14) (#3049) (#3542)
 
@@ -1060,11 +1067,12 @@ file now point at the ticket that closes them. Run `/ios-buildout` to continue t
   `ViewGroup`, `CityPulse`, `InviteLanding`, `InviteLinkLanding`, `UnderConstruction` and
   `Register`'s redirect still link `apps.apple.com/us/app/therr/id1569988763`, as does
   `getAppStoreUrl()` in `therr-js-utilities/constants/brandAppStores.ts` and the
-  `apple-itunes-app` meta tag in `views/index.hbs`. If that listing is genuinely gone, the fix
-  is to drop the `appStoreId` from `THERR_APP_STORE` and let the existing
-  `appStoreUrl === undefined` branches hide the badge — the shared constant already models
-  "this brand has no iOS build". Left alone here because it is a larger change than the two
-  landing pages that were asked for.
+  `apple-itunes-app` meta tag in `views/index.hbs`. The listing was gone while the membership had
+  lapsed; since 2027-01-02 it is public again, so these links work, but they install 1.69.2 from
+  2024 (§ iOS buildout). If that app is removed from sale, the fix is to drop the `appStoreId`
+  from `THERR_APP_STORE` and let the existing `appStoreUrl === undefined` branches hide the badge
+  — the shared constant already models "this brand has no iOS build". Left alone here because it
+  is a larger change than the two landing pages that were asked for.
 
 ## Daily streak & celebrations (added 2026-09-13)
 
@@ -1367,8 +1375,8 @@ session creation fails. That is what arms the first item below.
 - [ ] **Run the first unclaimed-space email batch** (`scripts/import-spaces/send-unclaimed-emails`,
   start with `--city chicago --limit 50`). 90-day validation milestone — see
   `docs/GROWTH_STRATEGY.md`.
-- [ ] **Register Apple Developer account and submit iOS build** —
-  removes the iOS gap from the B2B pitch. → now IOS-17 (#3226) and IOS-20 (#3229), § iOS buildout.
+- [ ] **Submit the iOS build** (Apple membership renewed 2027-01-02) —
+  removes the iOS gap from the B2B pitch. → now IOS-20 (#3229), § iOS buildout.
 - [ ] **Run OSM import for Chicago/LA at scale** to populate email inventory.
 - [ ] **Run `source-emails-websites` overnight cron for highest-density city**
   to populate `businessEmail` before the next batch.
@@ -2688,7 +2696,6 @@ backend change needed — it refuses to treat Play's own
 - [ ] (2026-12-15, /work-plan) **Handset checks still owed on Habits fixes whose issues were closed as merged:** #3463 (Pacts button in the top bar: badge matches tab bar, Android back), #3458 (Done rows: Undo within 5 min, offline disabled), #3461 (invite strip: how often / starts / members), #3429 (killed-app tray check-in that breaks a 3+ day streak shows the repair card at next open), #3434/#3435/#3436 (rank-up toast after the streak celebration; together moment and leaderboard scroll seen). Reopen the issue if one fails.
 - [ ] (2026-12-16, /work-plan) **First streak survival read-out (#3492, IAP-02).** Once the report change is on `general` (no deploy needed; it is a local script), run `npm run report:retention -- --env-file <path>` and read section 9: time the run (acceptance: under 10 s), then name the 3–5 days with the highest `drop_pct` that have 20+ `reached`, with `eligible`, `reached` and solo vs pact. Post them on #3492 (closing it) and on #3490, where they set the checkpoint days for IAP-05/06 (#3495, #3496) and start gate G1's 2-week clock. Runs are split at the reset's `missed` row, which every check-in has written since January, so the curve covers all history, not only rows since #3491. **Re-run after Phase 1's checkpoint ladder ships** and compare the drop days (that comparison is IAP-10, #3500). The session that wrote it had no prod credentials and validated the SQL only on a local fixture.
 - [ ] (2026-12-16, /work-plan) **First monetization gate read-out (#3493, IAP-03), then weekly.** Once the report change is on `general` (a local script, no deploy), run `npm run report:retention -- --env-file <path>` after each Monday league close and read sections 10–11: the gate inputs per ISO week and a PASS / not yet line per gate G0–G5 of #3490. Post the first run's section 11 on #3493 (closing it) and on #3490; when a gate first shows PASS, post its numbers on #3490 and lift `blocked: gate` from that phase's tickets. Set `GATE_CONFIG.liveSince.checkpointRewards` / `earnBack` / `oneOffPurchases` in `scripts/retention-report/index.js` on the day each ships, or G2–G5 keep reading "not live". G3's Earn Back count, G4's refund rate and G5's items-selling count have no query yet (those features do not exist), so G3–G5 cannot pass until their tickets add one. Also check that section 10's `leagues_closed` / `leagues_5plus` for the last close agree with `SELECT league, count(*) FROM main."userLeaderboardLeagues" WHERE "brandVariation" = 'habits' AND "lastPeriodStart" = <the close before it> GROUP BY 1`. The session that wrote it had no prod credentials and validated the SQL only on a local fixture.
-- [ ] (2026-12-16, /quality-peer-review) **After the client-web deploy, check the Friends with Habits Apple association file (IOS-12, #3221).** `curl -si https://habits.therr.com/.well-known/apple-app-site-association` should return 200 with no redirect, JSON, and `22AN4MZ6H5.com.therr.habits`; it returned 404 before 528f5e064. The same path on `www.therr.com` must still name `com.therr.mobile.Therr`. The tap-a-link check on a phone stays with #3221.
 - [ ] (2026-12-17, /work-plan) **After maps-service deploys migration `20261217000000_main.spaces.openingHours_drop_default` (#3537), count and then clear the placeholder opening hours.** The migration only drops the column default, so new spaces stop getting `Mo-Su 09:00-20:00`; the ~1,828 public spaces that already hold it still publish it. (a) Count via `/prod-db` (maps): `SELECT count(*), count(*) FILTER (WHERE "isPublic") FROM main.spaces WHERE "openingHours"->'schema' = '["Mo-Su 09:00-20:00"]'::jsonb AND ("openingHours"->>'isConfirmed')::boolean IS NOT TRUE`. Expect about 1,845 / 1,828 (the 2026-12-17 count). (b) Before the write, grep both automators' `src/store/` for `openingHours`. The session that wrote this could not read those repos and went ahead without the check, on Zack's say-so. (c) With a go-ahead (prod write), run the same `WHERE` as `UPDATE main.spaces SET "openingHours" = NULL WHERE …`. Do not match on `isConfirmed` alone: imported spaces with real hours carry `false` too. (d) Check that the Lemoyne Family Restaurant page shows no hours and has none in its JSON-LD or FAQ, then run `scripts/import-spaces/enrich-metadata.ts` with hours enabled to fill real ones. That closes #3537's first three boxes.
 - [ ] (2026-12-19, /quality-peer-review) **After the client-web deploy, check that space and /locations pages arrive server-rendered (#3530).** `curl -s` a `/spaces/<id>/<slug>` page, its `/es` and `/fr` versions, and `/locations`: the HTML should contain the place name and address in the body, not only the header, and the space page's meta description should read as a sentence. Then search the client-web logs for `Failed to server-render route content`, which means a page fell back to the header only. Once good, request re-indexing of a few space pages in Search Console.
 - [ ] (2026-12-19, /quality-peer-review) **After the users-service deploy, link an Instagram business account through Facebook (#3544).** It should save the Instagram username and follower count instead of returning a 500. The lookup now reads the user's Facebook pages, so use an account whose page has Instagram linked.
