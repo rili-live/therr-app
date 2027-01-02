@@ -5,6 +5,8 @@
  * someone who then corrected the number read "Too many attempts". Only Redis, Twilio (tests/setup.ts)
  * and the call to users-service are replaced.
  */
+import http from 'http';
+import { AddressInfo } from 'net';
 import { expect } from 'chai';
 import express from 'express';
 import * as sinon from 'sinon';
@@ -133,6 +135,38 @@ describe('refuseUntextableRegion', () => {
         expect((await send('/verify', US_NUMBER)).status).to.equal(400);
         expect((await send('/verify', US_NUMBER)).status).to.equal(429);
     }));
+
+    it('keeps the attempt spent when the client hangs up before the answer', async () => {
+        const server = app.listen(0);
+        const hangUpDuringLookup = () => new Promise<void>((resolve) => {
+            const client = http.request({
+                port: (server.address() as AddressInfo).port,
+                path: '/verify',
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+            });
+            client.on('error', () => undefined);
+            upstream.callsFake(async () => {
+                client.destroy();
+                // Long enough for the server to see the connection close
+                await new Promise((done) => { setTimeout(done, 50); });
+                setTimeout(resolve, 10);
+                throw Object.assign(new Error('refused'), {
+                    response: { data: { statusCode: 400, errorCode: ErrorCodes.TOO_MANY_ACCOUNTS } },
+                });
+            });
+            client.end(JSON.stringify({ phoneNumber: US_NUMBER }));
+        });
+
+        try {
+            await hangUpDuringLookup();
+            await hangUpDuringLookup();
+        } finally {
+            server.close();
+        }
+
+        expect(attemptsSpent()).to.equal(2);
+    });
 
     it('lets someone correct the number after refusals', async () => {
         await send('/verify', BOLIVIA_NUMBER);
