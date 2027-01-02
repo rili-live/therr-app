@@ -2017,7 +2017,9 @@
                 "unknownError": "Oups! Une erreur est survenue. Réessayez plus tard",
                 "ownSpaceCheckIn": "Impossible de s'enregistrer dans ses propres espaces",
                 "lowFunds": "Le propriétaire de l'entreprise n'a pas suffisamment de fonds. Nous le contacterons pour demander un réapprovisionnement",
-                "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication."
+                "walkCloser": "Certains contenus sont activés par la localisation. Activez la localisation et déplacez-vous pour débloquer cette publication.",
+                "checkInSavedTitle": "Votre visite est enregistrée",
+                "checkInSavedMessage": "Elle n'a pas rapporté de pièces cette fois-ci."
             },
             "bottomSheet": {
                 "noResults": "Aucun résultat"

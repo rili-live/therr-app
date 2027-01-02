@@ -2017,7 +2017,9 @@
                 "unknownError": "¡Ups! Algo salió mal. Inténtalo de nuevo más tarde",
                 "ownSpaceCheckIn": "No puedes registrarte en tus propios espacios",
                 "lowFunds": "El propietario del negocio no tiene fondos suficientes. Nos comunicaremos con él para solicitar una recarga",
-                "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación."
+                "walkCloser": "Parte del contenido se activa por ubicación. Habilita la ubicación y desplázate para desbloquear esta publicación.",
+                "checkInSavedTitle": "Tu visita quedó registrada",
+                "checkInSavedMessage": "Esta vez no ganaste monedas."
             },
             "bottomSheet": {
                 "noResults": "Sin resultados"

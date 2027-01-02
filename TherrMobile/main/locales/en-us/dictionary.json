@@ -2017,7 +2017,9 @@
                 "unknownError": "Oops! Something went wrong. Try again later",
                 "ownSpaceCheckIn": "Cannot check in to own spaces",
                 "lowFunds": "Business owner has insufficient funds. We will contact them to request refill",
-                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post."
+                "walkCloser": "Some content is location activated. Enable location and travel to unlock this post.",
+                "checkInSavedTitle": "You're checked in",
+                "checkInSavedMessage": "Your visit was saved. This one didn't earn coins."
             },
             "bottomSheet": {
                 "noResults": "No Results"
