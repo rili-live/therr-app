@@ -1,6 +1,6 @@
 # Friends with Habits: a year of notifications that don't repeat
 
-**Status:** proposed 2026-12-31, nothing built. **Lands on:** `general`, except the identity phrase
+**Status:** accepted 2027-01-02, nothing built. **Tracking:** #3976. **Lands on:** `general`, except the identity phrase
 screen (`niche/HABITS-general`).
 **Read first:** [HABIT_LIFECYCLE_MESSAGING.md](../../HABIT_LIFECYCLE_MESSAGING.md) (who gets nudged and
 when it tapers) and [NOTIFICATION_QUEUE_DESIGN.md](../../NOTIFICATION_QUEUE_DESIGN.md) (how a push is sent).
@@ -149,12 +149,13 @@ help someone else change. This series is for the second group.
 
 | Trigger | Draft copy |
 |---|---|
-| Your partner reaches 7, 30 or 90 days | "{partner} just reached 30 days of {habit}. You were there for it." |
+| Your partner reaches 7, 30, 90, 180 or 365 days | Owned by #3969, which sends it in place of the everyday partner push |
 | You cheered, and they checked in within 24 hours | "{partner} checked in after your cheer. Nice work." |
 | Someone you invited reaches 7 days | "{friend} is 7 days in. You started that." |
 | You help partners complete 1, 5 or 25 pacts | Name the existing Wing Person achievement and the number helped |
+| Members of a pact you host keep going | Owned by #3865 (an achievement class for hosts) |
 
-- At most one a week per person.
+- At most one a week per person, across the kinds this plan owns.
 - Say "after your cheer", never "because of it". We cannot show cause.
 - Never reveal a partner's miss. Respect mutes, blocks and ended pacts.
 - **Reward:** use the ladders that already exist (`accountability_2`, `socialEnergizer`,
@@ -203,12 +204,15 @@ Daily habit, one partner, no missed days:
 
 Sizes: S is one small PR, M is a few.
 
-| Phase | What | Size | Opens when |
+| Phase | Issues | Size | Opens when |
 |---|---|---|---|
-| **0. Measure** | Keep sent rows for 400 days. Send milestone and achievement pushes through the queue. Record a holdout arm on each row. Check on a phone that each push type records its tap. | M | Now |
-| **1. Vary** | Series A and B, plus the seasonal template, for half of users | M | Baseline review recorded (2027-01-25) |
-| **2. Recognise** | Series C (stages) and D, the achievement copy, the quiet-day test | M | A review with a Phase 1 verdict, or an explicit "not enough data, continue" |
-| **3. Personalise** | Identity phrase screen; rewards from #3497 to #3499 | M | A Phase 2 review, plus those issues' own gates |
+| **0. Measure** | #3977 keep sent rows for 400 days. #3978 review section in the retention report. #3979 achievement, rank and freeze pushes through the queue. #3980 holdout arm and the review gate. Plus a check on a phone that each push type records its tap | M | Now |
+| **1. Vary** | #3981 rotating reminders. #3982 streak checkpoints, which also moves that push into the queue. #3983 seasonal calendar | M | Build now, switch on once the baseline is recorded (2027-01-25) |
+| **2. Recognise** | #3984 identity stages. #3985 champions. #3986 achievement copy. #3987 quiet morning test | M | A review with a Phase 1 verdict, or an explicit "not enough data, continue" |
+| **3. Personalise** | #3988 identity phrase. Rewards stay in #3497 to #3499 | M | A Phase 2 review, plus those issues' own gates |
+
+Related work from the profile plan (#3964): #3967 adds a "Becoming" section to the profile, so it should use the
+same words as series C.
 
 - Seasonal pushes can start as soon as the baseline is recorded. Both arms get them, so they do not
   disturb the test. January 31 is only six days after the baseline, so skip it if it isn't ready.
@@ -243,7 +247,8 @@ npm run db:query -- --file docs/niche-sub-apps/habits/queries/notification_revie
 
 It works on today's schema and counts **real users only**: it leaves out superusers, bots and test
 accounts. It was tested on a small local fixture, not yet on production. Pushes sent outside the queue
-(milestone, achievement, rank) are missing until Phase 0 ships. So is the split by holdout arm.
+(achievement, rank and freeze until #3979, milestone until #3982) are missing. So is the split by holdout
+arm, until #3980.
 
 **What to read, in order**
 
@@ -288,15 +293,15 @@ WHERE "brandVariations" @> '[{"brand": "habits"}]'::jsonb
 |---|---|---|---|---|---|---|
 | 2027-01-25 | Dec 27 – Jan 24 | | | baseline, no arms | | |
 
-## 8. Decisions needed
+## 8. Decisions (all accepted 2027-01-02)
 
-| Decision | Default if you don't object |
+| Decision | Why |
 |---|---|
-| Keep today's copy for half of users until there is a verdict | Yes. Without it, the review cannot say whether variety helped |
-| Keep sent notification rows for 400 days instead of 30 | Yes |
-| Move the checkpoint push from check-in time to the next morning | Yes |
-| Reward helpers with freezes and badges, not XP | Yes, until § 2.6.5 is settled |
-| Run this test before the learned-reminder-time test (#3155) | Yes |
+| Half of users keep today's copy until there is a verdict | Without it, the review cannot say whether variety helped |
+| Sent notification rows are kept for 400 days instead of 30 | A late review loses its data otherwise |
+| The checkpoint push moves from check-in time to the next morning | The person already has the app open at check-in |
+| Helpers are rewarded with freezes and badges, not XP | § 2.6.5 of `WORK_IN_PROGRESS.md` is still open |
+| This test runs before the learned-reminder-time test (#3155) | Two tests at once would blur each other |
 
 ## 9. Evidence
 

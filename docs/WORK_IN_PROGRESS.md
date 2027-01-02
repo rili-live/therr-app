@@ -98,13 +98,12 @@ proactively encourage the user to check off open items at the start of each
 session.** Skills with `Manual Steps Required After Deploying` output should
 append new items here rather than only printing them once.
 
-## Notification click reviews (added 2026-12-31, docs/niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md)
+## Notification click reviews (added 2026-12-31, docs/niche-sub-apps/habits/HABITS_NOTIFICATION_VARIETY_PLAN.md) (#3976)
 
 The plan switches nothing on until the review before it is recorded in its § 7. Until the queue keeps sent
-rows for longer than 30 days, a review that is more than a day or two late loses data for good.
+rows for longer than 30 days (#3977), a review that is more than a day or two late loses data for good.
 
 - [ ] (2026-12-31) On an Android phone with Friends with Habits, tap the New Year push. Then check that its `main."notificationQueue"` row (dedupe key `seasonal:new-year:…`) has an `openedAt`. Nobody has confirmed that this kind of push records taps. If it doesn't, the reviews undercount it.
-- [ ] (2026-12-31) Answer the five decisions in § 8 of the plan, or accept the defaults.
 - [ ] (due 2027-01-25) **Baseline review, real users only.** Run `npm run db:query -- --file docs/niche-sub-apps/habits/queries/notification_review.sql`, fill in the first row of § 7, and add the two switched-off counts from § 6.
 - [ ] (due 2027-02-22) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
 - [ ] (due 2027-03-22) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
@@ -118,6 +117,10 @@ rows for longer than 30 days, a review that is more than a day or two late loses
 - [ ] (due 2027-11-01) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
 - [ ] (due 2027-11-29) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
 - [ ] (due 2027-12-27) Click review: same steps, new row in § 7, with a keep, rewrite, retire or "not enough data" decision for each series.
+
+## Badges on a friend's profile (added 2026-12-31, #3965)
+
+- [ ] (2026-12-31) After users-service **and** api-gateway deploy (both halves are needed), with two connected throwaway accounts in Friends with Habits: make one profile private and give it at least one badge. The other account sees that badge on the profile's Achievements tab. Disconnect them: the badge is gone. Then, on a public profile with a badge for a habit to break ("First Day Free" after one check-in), a stranger sees the other badges but not that one. No app release is needed.
 
 ## The phone step of a new profile (added 2026-12-31, #3957, #3958)
 
@@ -382,7 +385,7 @@ Prod was upgraded to 17.12 on 2026-12-29. Results: [`docs/PG17_UPGRADE_RUNBOOK.m
 
 ## Learned reminder times (added 2026-12-16, docs/FEATURES.md → Local-time reminders, #3155)
 
-- [ ] After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
+- [ ] **On hold (decided 2027-01-02): leave this off until the notification copy test (#3976) has a verdict.** After the users-service deploy that carries `utilities/checkinTimeProfile.ts`, set `HABIT_LEARNED_REMINDER_TIME_ENABLED=true` on the users-service deployment (k8s/prod). It deploys dark. `HABIT_LEARNED_REMINDER_TIME_ROLLOUT_PERCENT` defaults to 50, so half the users (a stable sha256 bucket) are the control group. Rollback: set it back to `false`; the next run schedules everyone on the defaults.
 - [ ] The day after: the `Habits digest complete` and `Hourly morning pass complete` log lines carry `learnedReminderTime` counters. `remindersEveningLearned` should be non-zero, and `learnedProfileReadFailed` should stay 0. A non-zero `learnedProfileReadFailed` means everyone fell back to the defaults.
 - [ ] **3–4 week read-out (design doc §8).** Treatment vs control: share of nudged user-days with ≥1 check-in that local day; freshness-gate suppression of the morning slot; last chance → check-in within 2 h; and the guardrail, users turning off `settingsPushHabitReminders`. Record on #3155. Any rise in turn-offs in treatment is a stop signal.
 

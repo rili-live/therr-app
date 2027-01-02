@@ -130,7 +130,9 @@ usersServiceRouter.get('/users/achievements', handleServiceRequest({
     method: 'get',
 }));
 
-usersServiceRouter.get('/users/achievements/:userId/public', handleServiceRequest({
+// Open to signed-out callers (config/unauthenticatedPaths.ts), so `authenticate` never runs here. Optional auth
+// tells users-service who is asking: connections see badges that strangers don't.
+usersServiceRouter.get('/users/achievements/:userId/public', authenticateOptional, handleServiceRequest({
     basePath: `${globalConfig[process.env.NODE_ENV].baseUsersServiceRoute}`,
     method: 'get',
 }));
