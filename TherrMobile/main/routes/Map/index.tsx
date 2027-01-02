@@ -75,6 +75,8 @@ import getNearbySpaces from '../../utilities/getNearbySpaces';
 import { getLastMapLocation, setLastMapLocation } from '../../utilities/lastMapLocation';
 import { sendForegroundNotification } from '../../utilities/pushNotifications';
 import QuickFiltersList from '../../components/QuickFiltersList';
+import { SELECT_ALL } from '../../utilities/categories';
+import { ILocationSearch } from '../../utilities/locationsLink';
 import { getInitialAuthorFilters, getInitialCategoryFilters, getInitialVisibilityFilters } from '../../utilities/getInitialFilters';
 import LottieView from 'lottie-react-native';
 import MapTourRenderer from './MapTourRenderer';
@@ -98,6 +100,16 @@ const MAX_RENDERED_CIRCLES = (2 * AREAS_SEARCH_COUNT_ZOOMED) - 1;
 const FALLBACK_METRO_COORDS = {
     latitude: 41.8781,
     longitude: -87.6298,
+};
+
+// Zoom for a directory link: wide enough to show several places across a city
+const LOCATION_SEARCH_LATITUDE_DELTA = 0.2;
+const LOCATION_SEARCH_LONGITUDE_DELTA = 0.14;
+
+/** The category the map is filtered to, when it is exactly one. */
+const getSingleCategory = (filters?: any[]): string | undefined => {
+    const checked = (filters || []).filter((filter) => filter.isChecked);
+    return checked.length === 1 && checked[0].name !== SELECT_ALL ? checked[0].name : undefined;
 };
 
 const hapticFeedbackOptions = {
@@ -241,6 +253,12 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
     private initialAuthorFilters;
     private initialCategoryFilters;
     private initialVisibilityFilters;
+    // The single category the map is filtered to. Sent with each places search: filtering only what a
+    // general search returned leaves few or none of a sparse category such as hotels.
+    private searchCategory?: string;
+    private locationSearchId = 0;
+    private pendingLocationSearchRegion?: any;
+    private isUnmounted = false;
     private mapRef: any;
 
     // Guards the cold-start preview strip open so it fires once per mount and never
@@ -331,6 +349,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             },
         };
 
+        this.searchCategory = getSingleCategory(props.map?.filtersCategory);
         this.reloadTheme();
         this.translate = (key: string, params: any) =>
             translator(props.user.settings?.locale || 'en-us', key, params);
@@ -390,7 +409,9 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             updateFirstTimeUI(true);
         }
 
-        if (!route.params?.longitude || !route.params?.latitude) {
+        if (route.params?.locationSearch) {
+            this.runLocationSearch(route.params.locationSearch);
+        } else if (!route.params?.longitude || !route.params?.latitude) {
             if (user?.details?.lastKnownLatitude && user?.details?.lastKnownLongitude) {
                 // Load the users last known location
                 // Note: See getLongitudeDelta()
@@ -483,7 +504,22 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
     };
 
     componentDidUpdate(prevProps: IMapProps) {
-        const { setSearchDropdownVisibility, user } = this.props;
+        const { map, route, setSearchDropdownVisibility, user } = this.props;
+
+        // A directory link tapped while the map is already open
+        const locationSearch = route?.params?.locationSearch;
+        if (locationSearch && locationSearch !== prevProps.route?.params?.locationSearch) {
+            this.runLocationSearch(locationSearch);
+        } else if (map?.filtersCategory !== prevProps.map?.filtersCategory) {
+            const category = getSingleCategory(map?.filtersCategory);
+            if (category !== this.searchCategory) {
+                this.searchCategory = category;
+                // What is loaded was fetched for the previous category
+                if (this.state.region?.latitude && this.state.region?.longitude) {
+                    this.handleSearchThisLocation(undefined, undefined, undefined, true);
+                }
+            }
+        }
 
         if (prevProps.user?.settings?.mobileThemeName !== user?.settings?.mobileThemeName) {
             this.reloadTheme();
@@ -499,6 +535,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
     }
 
     componentWillUnmount() {
+        this.isUnmounted = true;
         Geolocation.clearWatch(this.mapWatchId);
         this.clearTimeouts();
         if (this.searchAbortController) {
@@ -1275,6 +1312,10 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
             searchSpaces,
         } = this.props;
 
+        const spacesArgs = this.searchCategory
+            ? { ...distanceOverride, category: this.searchCategory }
+            : distanceOverride;
+
         const promises = [
             searchMoments({
                 query: 'connections',
@@ -1291,7 +1332,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                 order: 'desc',
                 filterBy: 'fromUserIds',
                 ...longLat,
-            }, distanceOverride, options),
+            }, spacesArgs, options),
             searchEvents({
                 query: 'connections',
                 itemsPerPage: conditions.itemsPerPage,
@@ -1319,7 +1360,7 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                     order: 'desc',
                     filterBy: 'fromUserIds',
                     ...longLat,
-                }, distanceOverride, options),
+                }, spacesArgs, options),
                 searchEvents({
                     query: 'me',
                     itemsPerPage: conditions.meItemsPerPage,
@@ -1536,6 +1577,84 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
         } else {
             this.expandBottomSheet(0, true);
         }
+    };
+
+    /**
+     * Shows what a therr.com directory link lists: its category, around its city or, for a "near me"
+     * page, around the user.
+     */
+    runLocationSearch = async (search: ILocationSearch) => {
+        const { setMapFilters } = this.props;
+        const { category } = search;
+        this.locationSearchId += 1;
+        const searchId = this.locationSearchId;
+        const isStale = () => this.isUnmounted || searchId !== this.locationSearchId;
+
+        // Set before the filters so componentDidUpdate does not search again for the same category
+        this.searchCategory = category;
+        // Some web categories (e.g. nightlife) are for posts and events rather than places
+        const isPlacesOnly = !category || Categories.SpaceCategories.includes(category);
+        setMapFilters({
+            filtersAuthor: this.initialAuthorFilters.map(x => ({ ...x, isChecked: true })),
+            filtersCategory: this.initialCategoryFilters.map(x => ({ ...x, isChecked: !category || x.name === category })),
+            filtersVisibility: this.initialVisibilityFilters.map(x => ({
+                ...x,
+                isChecked: !isPlacesOnly || ['spaces', 'public', 'private'].includes(x.name),
+            })),
+        });
+        // "Places" is the quick filter that matches a link with no category
+        this.setState({ activeQuickFilterId: category ? '' : '2' });
+
+        if (search.latitude !== undefined && search.longitude !== undefined) {
+            await this.showLocationSearch(search.latitude, search.longitude, search.radiusMeters, isStale);
+            return;
+        }
+
+        const liveCoords = this.props.location?.user;
+        if (liveCoords?.latitude && liveCoords?.longitude) {
+            await this.showLocationSearch(liveCoords.latitude, liveCoords.longitude, undefined, isStale);
+            return;
+        }
+
+        // Start from the last known place, since a GPS fix can take a while or never come
+        const { user } = this.props;
+        let coords = { latitude: user?.details?.lastKnownLatitude, longitude: user?.details?.lastKnownLongitude };
+        if (!coords.latitude || !coords.longitude) {
+            coords = (await getLastMapLocation()) || FALLBACK_METRO_COORDS;
+            if (isStale()) { return; }
+            this.updateCircleCenter({ latitude: coords.latitude, longitude: coords.longitude });
+        }
+        await this.showLocationSearch(coords.latitude, coords.longitude, undefined, isStale);
+        if (isStale()) { return; }
+
+        await this.handleGpsRecenterPress(true);
+        const foundCoords = this.props.location?.user;
+        if (!isStale() && foundCoords?.latitude && foundCoords?.longitude) {
+            await this.showLocationSearch(foundCoords.latitude, foundCoords.longitude, undefined, isStale);
+        }
+    };
+
+    showLocationSearch = (latitude: number, longitude: number, radiusMeters: number | undefined, isStale: () => boolean) => {
+        const region = {
+            latitude,
+            longitude,
+            latitudeDelta: LOCATION_SEARCH_LATITUDE_DELTA,
+            longitudeDelta: LOCATION_SEARCH_LONGITUDE_DELTA,
+        };
+        if (this.state.isMapReady) {
+            this.animateToWithHelp(() => this.mapRef && this.mapRef.animateToRegion(region, ANIMATE_TO_REGION_DURATION_SLOW));
+        } else {
+            this.pendingLocationSearchRegion = region;
+        }
+
+        const radius = radiusMeters || 4 * MAX_ANIMATION_LATITUDE_DELTA * 69 * METERS_PER_MILE;
+        return this.handleSearchThisLocation(radius, latitude, longitude, true).finally(() => {
+            if (!isStale()) {
+                // The strip opens by itself once per mount. This search was asked for, so open it again.
+                this.hasAutoOpenedPreview = false;
+                this.autoOpenPreviewStrip(latitude, longitude);
+            }
+        });
     };
 
     handleSearchThisLocation = (searchRadius?, latitude?, longitude?, overrideThrottle = false): Promise<any> => {
@@ -1878,7 +1997,13 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
     };
 
     onMapLayout = () => {
-        this.setState({ isMapReady: true });
+        this.setState({ isMapReady: true }, () => {
+            const region = this.pendingLocationSearchRegion;
+            this.pendingLocationSearchRegion = undefined;
+            if (region) {
+                this.animateToWithHelp(() => this.mapRef && this.mapRef.animateToRegion(region, ANIMATE_TO_REGION_DURATION_SLOW));
+            }
+        });
 
         if (this.pendingAutoOpenCoords) {
             const { latitude, longitude } = this.pendingAutoOpenCoords;
