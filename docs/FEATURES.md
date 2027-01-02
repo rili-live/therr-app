@@ -73,7 +73,7 @@
 - **Reactions** — like, dislike, super-like, super-dislike on all content types
 - **Bookmarks** — save content for later; browse saved items by type
 - **Ratings** — 1-5 star ratings for spaces and events
-- **Check-ins** — check in at spaces (with valuation tiers for rewards)
+- **Check-ins** — check in at spaces (with valuation tiers for rewards). A check-in that pays nothing is still saved, and the app says so (#3994)
 - **Content reporting** — flag content for moderation
 - **Content sharing** — share URLs to external platforms
 
