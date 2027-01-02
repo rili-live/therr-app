@@ -223,6 +223,7 @@ describe('getPublicUserAchievements handler', () => {
             name: string;
             viewerId: string;
             connection?: any;
+            blockedUsers?: string[];
             isOwnerOrConnection: boolean;
         }[] = [
             { name: 'the owner', viewerId: 'target-user-id', isOwnerOrConnection: true },
@@ -242,15 +243,33 @@ describe('getPublicUserAchievements handler', () => {
                 connection: { ...completedConnection, isConnectionBroken: true },
                 isOwnerOrConnection: false,
             },
+            {
+                name: 'a completed connection the owner has blocked',
+                viewerId: 'viewer-user-id',
+                connection: completedConnection,
+                blockedUsers: ['viewer-user-id'],
+                isOwnerOrConnection: false,
+            },
+            {
+                name: 'a completed connection when the owner has blocked somebody else',
+                viewerId: 'viewer-user-id',
+                connection: completedConnection,
+                blockedUsers: ['other-user-id'],
+                isOwnerOrConnection: true,
+            },
             // The gateway forwards an empty header, not a missing one
             { name: 'a signed-out caller', viewerId: '', isOwnerOrConnection: false },
         ];
 
-        const requestBadges = async ({ viewerId, connection }: { viewerId: string; connection?: any }, settingsIsProfilePublic: boolean) => {
+        const requestBadges = async (
+            { viewerId, connection, blockedUsers }: { viewerId: string; connection?: any; blockedUsers?: string[] },
+            settingsIsProfilePublic: boolean,
+        ) => {
             sinon.stub(Store.users, 'getUserById').resolves([{
                 id: 'target-user-id',
                 settingsIsProfilePublic,
                 settingsIsAccountSoftDeleted: false,
+                blockedUsers,
             }]);
             const getCompletedStub = sinon.stub(Store.userAchievements, 'getCompleted').resolves([
                 { id: 'ach-1', achievementClass: 'habitBuilder' },

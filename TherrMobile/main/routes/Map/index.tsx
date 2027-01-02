@@ -864,6 +864,12 @@ class Map extends React.PureComponent<IMapProps, IMapState> {
                                     total: response?.therrCoinRewarded || '2',
                                 }),
                             });
+                        } else if (response?.therrCoinRewarded === 0 && !response.isMySpace) {
+                            // Saved, but no coins were paid (#3994). An answer without the number stays an error.
+                            showToast.success({
+                                text1: this.translate('pages.map.areaAlerts.checkInSavedTitle'),
+                                text2: this.translate('pages.map.areaAlerts.checkInSavedMessage'),
+                            });
                         } else {
                             const alertMsg = response?.isMySpace
                                 ? this.translate('pages.map.areaAlerts.ownSpaceCheckIn')

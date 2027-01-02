@@ -29,6 +29,7 @@ import {
 import {
     assembleWeeklyRecap,
     buildRecapDays,
+    countComparableDays,
     sumRecapTotals,
     IWeeklyRecap,
     IWeeklyRecapHabit,
@@ -107,7 +108,12 @@ export const buildWeeklyRecap = async ({
     // happened, not merely that the dates exist. Without this a brand-new user's
     // first recap would compare against seven fabricated missed days and report
     // an improvement they did not earn.
-    const previousTotals = sumRecapTotals(previousDays);
+    //
+    // The week in progress is compared with the same days of the week before, Monday to today. Against
+    // the whole week, an ordinary Tuesday would read as a quieter week (#3915).
+    const isCurrentWeek = getWeekStart(today) === weekStartDate;
+    const comparableDayCount = countComparableDays(days, isCurrentWeek);
+    const previousTotals = sumRecapTotals(previousDays.slice(0, comparableDayCount));
     const hasPreviousWeek = previousDays.some((day) => day.checkinCount > 0 || statusByDate.has(day.date));
 
     const habits: IWeeklyRecapHabit[] = habitRows.map((row) => ({
@@ -123,7 +129,6 @@ export const buildWeeklyRecap = async ({
     // question. Today has no ledger row until its first check-in, so the ledger would read as a
     // streak of 0 every morning (#3913).
     const closingStreak = ledgerRows.find((row) => row.localDate === weekEndDate)?.streakAfter ?? 0;
-    const isCurrentWeek = getWeekStart(today) === weekStartDate;
 
     return assembleWeeklyRecap({
         weekStartDate,
@@ -132,6 +137,7 @@ export const buildWeeklyRecap = async ({
         days,
         previousTotals,
         hasPreviousWeek,
+        hasStarted: comparableDayCount > 0,
         habits,
         streakAtWeekEnd: isCurrentWeek ? streakState.currentStreak : closingStreak,
         longestStreak: streakState.longestStreak,

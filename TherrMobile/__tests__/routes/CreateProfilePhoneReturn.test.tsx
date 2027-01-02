@@ -85,6 +85,7 @@ const store: any = {
 
 const openPhoneStep = async (phoneNumber = '') => {
     const ref = React.createRef<CreateProfile>();
+    const updateUser = jest.fn((..._args: any[]) => Promise.resolve({}));
     let component: renderer.ReactTestRenderer;
     await act(async () => {
         component = renderer.create(
@@ -98,7 +99,7 @@ const openPhoneStep = async (phoneNumber = '') => {
                             details: { id: 'user-123', email: 'test@example.com', userName: 'testuser', phoneNumber },
                             settings: { mobileThemeName: 'light', locale: 'en-us' },
                         },
-                        updateUser: jest.fn(() => Promise.resolve({})),
+                        updateUser,
                     } as any}
                 />
             </Provider>
@@ -113,6 +114,10 @@ const openPhoneStep = async (phoneNumber = '') => {
         type: (text: string) => act(async () => { root.findByType(TextInput).props.onChangeText(text); }),
         pickCountry: (cca2: string) => act(async () => { root.findByType(CountryPicker as any).props.onSelect({ cca2 }); }),
         verify: () => act(async () => { root.findByType(Button).props.onPress(); }),
+        saveDetails: async () => {
+            await act(async () => { ref.current!.onSubmit('details'); });
+            return updateUser.mock.calls[0][1];
+        },
         leaveAndReturn: async () => {
             await act(async () => { ref.current!.onGoBackStage(); });
             expect(ref.current!.state.stage).toBe('picture');
@@ -170,6 +175,16 @@ describe('CreateProfile phone step', () => {
 
         expect(step.getField().replace(/\D/g, '')).toBe('44');
         expect(step.isVerifyDisabled()).toBe(true);
+    });
+
+    // The server refuses a bare dialing code, and the name and username in the same save with it.
+    it('still saves the other details after only a country was picked', async () => {
+        const step = await openPhoneStep();
+        await step.pickCountry('GB');
+
+        const saved = await step.saveDetails();
+        expect(saved.userName).toBe('testuser');
+        expect(saved.phoneNumber).toBeUndefined();
     });
 
     it('does not show the placeholder Apple sign-in leaves as a number', async () => {

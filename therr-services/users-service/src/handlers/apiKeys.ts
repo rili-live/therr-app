@@ -254,7 +254,7 @@ const validateApiKey = async (req, res) => {
 
         // Load user data for context headers
         const userResults = await Store.users.getUserById(keyRecord.userId, [
-            'id', 'userName', 'accessLevels', 'isBlocked',
+            'id', 'userName', 'accessLevels', 'isBlocked', 'settingsIsAccountSoftDeleted',
         ]);
 
         if (!userResults.length || userResults[0].isBlocked) {
@@ -266,6 +266,16 @@ const validateApiKey = async (req, res) => {
         }
 
         const user = userResults[0];
+
+        // Deactivating stops the account, its keys included (#3901). Signing back in clears the flag, and
+        // the same keys work again.
+        if (user.settingsIsAccountSoftDeleted) {
+            return handleHttpError({
+                res,
+                message: 'User account is deactivated',
+                statusCode: 403,
+            });
+        }
 
         // Load user organizations
         const userOrgs = await Store.userOrganizations.get({ userId: user.id });

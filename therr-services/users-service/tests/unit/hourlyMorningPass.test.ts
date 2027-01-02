@@ -4,6 +4,7 @@ import sinon from 'sinon';
 import * as dailyStreakHelper from '../../src/handlers/helpers/dailyStreak';
 import Store from '../../src/store';
 import * as retentionEmailModule from '../../src/api/email/for-social/sendHabitRetentionEmail';
+import { EmailNotSentError } from '../../src/api/email/sendEmail';
 import runDailyHabitsDigest from '../../src/handlers/habitsDigest';
 import {
     findUsersLeftToHourlyPass,
@@ -883,6 +884,22 @@ describe('hourly morning pass (#3155)', () => {
 
                 expect(counters.dayTwoEmailed).to.equal(0);
                 expect(counters.errors).to.equal(1);
+            });
+
+            it('goes out at 09:00 when SES refuses it at 08:00 (#3839)', async () => {
+                buildFakeQueue();
+                stubDayTwo('Australia/Sydney');
+                sinon.stub(Store.onboardingMessages, 'releaseEmailClaim').callsFake(async (userId, key) => {
+                    claims = claims.filter((claimed) => claimed !== key);
+                });
+                sendEmail.onFirstCall().rejects(new EmailNotSentError({ message: 'Maximum sending rate exceeded.', $metadata: { httpStatusCode: 429 } }));
+
+                const refused = await runHourlyMorningPass({ now: EIGHT_AM_SYDNEY });
+                const sent = await runHourlyMorningPass({ now: new Date(EIGHT_AM_SYDNEY.getTime() + 60 * 60 * 1000) });
+
+                expect([refused.dayTwoEmailed, refused.errors]).to.deep.equal([0, 1]);
+                expect([sent.dayTwoEmailed, sent.errors]).to.deep.equal([1, 0]);
+                expect(emails).to.have.length(1);
             });
 
             it('never goes out from a daily run that is on day three, with the hourly pass off', async () => {

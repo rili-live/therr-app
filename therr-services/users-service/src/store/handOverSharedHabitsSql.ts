@@ -78,17 +78,18 @@ WHERE pm."pactId" = pact.id AND pm."invitedByUserId" IS NULL
 
 /**
  * Who sent the invite a `pact_members` row (`pm`) is waiting on, given its pact (`p`): NULL when that is
- * not known. The notes above say who invited somebody first, and inviting them back leaves the note as it
+ * not known. `inviteSentByUserId` says so for a link somebody shared and for a member the host let back in
+ * (#3928); otherwise it is worked out. The notes above say who invited somebody first, and inviting them back leaves the note as it
  * was. So a note is believed only on a first invite, where both dates come from the same insert. An invite
  * newer than the last handover came from the host, unless it came through a link with a note: the former
- * host shared that one. The person's own id names nobody.
+ * host shared that one. The person's own id names nobody: a former host who left can open a link they shared.
  */
-export const INVITE_SENT_BY_SQL = `CASE
+export const INVITE_SENT_BY_SQL = `COALESCE(NULLIF(pm."inviteSentByUserId", pm."userId"), CASE
     WHEN p."handedOverAt" IS NULL THEN p."creatorUserId"
     WHEN pm."invitedAt" > p."handedOverAt" AND (pm."invitedVia" IS DISTINCT FROM 'link' OR pm."invitedByUserId" IS NULL)
         THEN p."creatorUserId"
     WHEN pm."invitedAt" <= pm."createdAt" AND pm."invitedByUserId" <> pm."userId" THEN pm."invitedByUserId"
-END`;
+END)`;
 
 /**
  * To the longest-standing other member who is still in it, a deactivated account last. An invite nobody accepted is not a

@@ -15,6 +15,7 @@
 // Safe to hoist above the env seeding below: installing the stubs only
 // patches the Twilio prototype and reads no configuration.
 import { installOutboundTransportStubs, resetSmsOutbox } from './helpers/outboundStubs';
+import { installSupertestLoopback } from './helpers/supertestLoopback';
 
 if (!process.env.TWILIO_ACCOUNT_SID) {
     // Twilio's constructor rejects empty strings and anything not starting
@@ -47,6 +48,9 @@ if (!process.env.NODE_ENV) {
 // start/verify call, and a developer shell carrying real credentials would
 // bill (and deliver) them for real. See tests/helpers/outboundStubs.ts.
 installOutboundTransportStubs();
+
+// Every `request(app)` in the run gets a port no other program can answer on.
+installSupertestLoopback();
 
 // Root hook plugin: mocha applies these around every test in the run,
 // regardless of file. Resetting here makes outbox assertions independent of

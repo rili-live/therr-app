@@ -341,7 +341,15 @@ export default class PactMembersStore {
             .returning('*')
             .toString();
 
-        return this.db.write.query(queryString).then((response) => response.rows);
+        return this.db.write.query(queryString).then(async (response) => {
+            // Left over from the invite before. Not part of the merge, because new pods serve traffic
+            // before the migration that adds the column has run.
+            const stale = response.rows.filter((row) => row.inviteSentByUserId).map((row) => row.userId);
+            if (stale.length) {
+                await this.setInviteSentBy(pactId, stale, null);
+            }
+            return response.rows;
+        });
     }
 
     update(id: string, params: IUpdatePactMemberParams) {
@@ -387,6 +395,32 @@ export default class PactMembersStore {
             claimToken: null,
             claimCode: null,
             claimTokenExpiresAt: null,
+        });
+    }
+
+    /**
+     * Notes who sent the invite this member is waiting on, or with null that it is to be worked out
+     * (INVITE_SENT_BY_SQL). Says nothing about who gets credit for them (`invitedByUserId`). Never throws:
+     * only the name in a reminder hangs on it, so the invite goes ahead without. Does nothing until the
+     * migration that adds the column has run.
+     */
+    setInviteSentBy(pactId: string, userIds: string[], inviteSentByUserId: string | null) {
+        const queryString = knexBuilder
+            .where({ pactId })
+            .whereIn('userId', userIds)
+            .update({ inviteSentByUserId })
+            .into(PACT_MEMBERS_TABLE_NAME)
+            .toString();
+
+        return this.db.write.query(queryString).catch((err) => {
+            if (err?.code !== PG_UNDEFINED_COLUMN) {
+                logSpan({
+                    level: 'warn',
+                    messageOrigin: 'API_SERVER',
+                    messages: ['Failed to note who sent a pact invite'],
+                    traceArgs: { 'error.message': err?.message, 'pact.id': pactId },
+                });
+            }
         });
     }
 

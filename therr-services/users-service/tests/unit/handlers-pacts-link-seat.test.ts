@@ -68,6 +68,7 @@ describe('Pacts handler — share-link seats (#3009)', () => {
             expect(body.token).to.equal(TOKEN);
             expect(body.url).to.equal(`https://habits.therr.com/claim-pact/${TOKEN}`);
             expect(reserve.firstCall.args[2].getTime()).to.be.closeTo(Date.now() + 14 * DAY_MS, 60 * 1000);
+            expect(reserve.firstCall.args[3]).to.equal(CREATOR);
         });
 
         it('answers 200 with the same link when the pact already has one', async () => {
