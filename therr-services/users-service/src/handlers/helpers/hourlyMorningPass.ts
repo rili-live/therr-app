@@ -102,8 +102,8 @@ const MORNING_PASS_READ_HOURS = [MORNING_PASS_LOCAL_HOUR, MORNING_PASS_LOCAL_HOU
 
 /**
  * The local hours in which "Day 2" is e-mailed to users without a device whom the daily run would reach
- * on day three (#3837). The second makes up a missed tick or a failed read, not an e-mail SES refused:
- * that one is claimed already, and the claim is what keeps it to one e-mail.
+ * on day three (#3837). The second makes up a missed tick, a failed read or an e-mail
+ * SES refused (#3839). The claim, which only a refusal gives back, is what keeps it to one e-mail.
  */
 const DAY_TWO_EMAIL_LOCAL_HOURS = [8, 9];
 

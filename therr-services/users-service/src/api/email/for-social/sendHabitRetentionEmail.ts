@@ -72,6 +72,7 @@ export default (
 
     return sendEmail({
         ...emailParams,
+        shouldRejectOnFailure: true,
         subject: translate(locale, `${base}.subject`, params),
     }, htmlConfig);
 };

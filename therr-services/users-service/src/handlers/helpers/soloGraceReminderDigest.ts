@@ -158,6 +158,8 @@ export const runSoloGraceReminderPass = async (
                 continue;
             }
 
+            // A refused one keeps its claim (unlike sendClaimedEmail): the next run is on the day the grace ends,
+            // when "ends tomorrow" is no longer true.
             const locale = candidate.settingsLocale || 'en-us';
             // eslint-disable-next-line no-await-in-loop
             await sendSoloGraceEndingEmail({

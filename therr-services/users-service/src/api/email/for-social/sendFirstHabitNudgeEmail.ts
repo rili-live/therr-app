@@ -40,5 +40,6 @@ export default (emailParams: ISendFirstHabitNudgeEmailConfig, templateParams: IT
 
     return sendEmail({
         ...emailParams,
+        shouldRejectOnFailure: true,
     }, htmlConfig);
 };
