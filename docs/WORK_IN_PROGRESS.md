@@ -230,6 +230,10 @@ rows for longer than 30 days (#3977), a review that is more than a day or two la
 - [ ] (2026-12-28) **Deploy websocket-service before a mobile release that carries this.** Live group messages name their sender only from that deploy on. Until then a blocked person's new message still shows, and is gone once the chat is opened again.
 - [ ] (2026-12-28) **On a device or simulator, before approving a Therr mobile release that carries this (`/quality-peer-review`), and after that deploy.** Unit tests cover the logic, but nobody has seen the chat with someone blocked. With three throwaway accounts A, B and C in one group: (a) A blocks B, then B's earlier messages are gone from A's group chat and C's are still there; (b) with A's chat open, B and C each send a message, and A sees only C's; (c) with more than a page of messages from B on top, A's chat still loads C's older ones; (d) A unblocks B, and B's messages are back; (e) C sees everything throughout, and a live message shows the right name and opens the right profile when pressed. The group page on therr.com should do the same for (a), (b), (c) and (d); there (c) is when B wrote the newest 50 or more messages (#3919).
 
+## Blocked people in the "Your Groups" list (added 2027-01-01, #3896)
+
+- [ ] (2027-01-01) After messages-service deploys, with three throwaway accounts A, B and C in one group: C writes, then B writes, then A blocks B. A's "Your Groups" shows C's message, and B's doesn't count as unread. After A unblocks B, B's message and the count are back. Installed apps need no update.
+
 ## Unblocking someone (added 2026-12-28, #3790)
 
 - [ ] (2026-12-28) **Deploy users-service and api-gateway before a mobile release that carries this.** Without the new routes, Settings → Blocked People shows "We couldn't load this list". `npm run gateway-routes:check` says whether they are on `main`.

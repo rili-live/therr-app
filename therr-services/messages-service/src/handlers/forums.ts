@@ -19,6 +19,7 @@ import {
     createUserForums,
     endNonMemberAccess,
     findUsers,
+    getBlockedUsers,
     getMe,
     getUserForums,
 } from '../api/usersService';
@@ -337,20 +338,42 @@ const getDiscoverExclusions = (viewerUserId?: string): Promise<string[]> => Stor
     });
 
 /**
+ * The ids of the people the viewer has blocked. Fails open: when users-service can't say, the inbox
+ * shows every message, as it did before, rather than losing its previews and counts.
+ */
+const getBlockedUserIds = (headers: InternalConfigHeaders, viewerUserId: string): Promise<string[]> => getBlockedUsers(headers)
+    .then((response) => response?.data?.blockedUsers || [])
+    .catch((err) => {
+        logSpan({
+            level: 'warn',
+            messageOrigin: 'API_SERVER',
+            messages: ['Forums: block list unavailable; inbox details include blocked people'],
+            traceArgs: {
+                'error.message': err?.message,
+                'user.id': viewerUserId,
+                source: 'messages-service',
+            },
+        });
+        return [];
+    });
+
+/**
  * Adds `lastMessage` and `unreadCount` to each of the viewer's groups and orders them by latest
- * activity, for the "Your Groups" inbox. Fails safe, like getDiscoverExclusions: without the read
+ * activity, for the "Your Groups" inbox. Messages from people the viewer blocked count for none of
+ * these, as in the group chat itself. Fails safe, like getDiscoverExclusions: without the read
  * state table the groups come back as before rather than the request failing.
  */
-const attachInboxDetails = async (brand, groups: any[], viewerUserId: string): Promise<any[]> => {
+const attachInboxDetails = async (brand, groups: any[], viewerUserId: string, headers: InternalConfigHeaders): Promise<any[]> => {
     if (!groups.length) {
         return groups;
     }
 
     try {
         const forumIds = groups.map((group) => group.id);
+        const blockedUserIds = await getBlockedUserIds(headers, viewerUserId);
         const [latestMessages, unreadCounts] = await Promise.all([
-            Store.forumMessages.getLatestByForums(brand, forumIds),
-            Store.forumMessages.countUnreadByForum(brand, forumIds, viewerUserId, FORUM_READ_TRACKING_STARTED_AT),
+            Store.forumMessages.getLatestByForums(brand, forumIds, blockedUserIds),
+            Store.forumMessages.countUnreadByForum(brand, forumIds, viewerUserId, FORUM_READ_TRACKING_STARTED_AT, blockedUserIds),
         ]);
         const latestByForumId = latestMessages.reduce((acc, message) => {
             acc[message.forumId] = message;
@@ -493,7 +516,7 @@ const searchForums: RequestHandler = (req: any, res: any) => {
             let resultGroups = [...userMemberGroups, ...results];
 
             if (isMyGroupsRequest) {
-                resultGroups = await attachInboxDetails(brandVariation, resultGroups, userId);
+                resultGroups = await attachInboxDetails(brandVariation, resultGroups, userId, req.headers);
             } else {
                 // Groups the viewer already belongs to have their own tab; keep them out of the top of
                 // Discover. Stable, so each half keeps its ranking. Pending invites stay up top.
