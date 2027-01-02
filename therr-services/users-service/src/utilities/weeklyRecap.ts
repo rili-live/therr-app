@@ -99,7 +99,8 @@ export interface IWeeklyRecap {
     totals: IWeeklyRecapTotals;
     /**
      * The week before, or for the week in progress only as many of its days as this week has so far
-     * (#3915). All zeros when the user has no history that far back — see `hasPreviousWeek`.
+     * (#3915), leaving out today until it has a check-in (#3993). All zeros when the user has no
+     * history that far back — see `hasPreviousWeek`.
      */
     previousTotals: IWeeklyRecapTotals;
     hasPreviousWeek: boolean;

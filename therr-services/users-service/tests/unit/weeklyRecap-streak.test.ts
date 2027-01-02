@@ -32,6 +32,40 @@ describe('weeklyRecap — the week it is compared with (#3915)', () => {
         expect(recap.previousTotals.checkinCount).to.equal(2);
     });
 
+    it('leaves today out of both weeks until its first check-in (#3993)', async () => {
+        const recap = await recapAt('2026-09-08T08:00:00Z', { ...lastWeek, '2026-09-07': 1 });
+
+        expect(recap.headline).to.equal('steady');
+        expect(recap.previousTotals.checkinCount).to.equal(1);
+    });
+
+    it('does the same on the last morning of the week', async () => {
+        const daily = (from: number, to: number) => Object.fromEntries(
+            Array.from({ length: to - from + 1 }, (_, i) => [new Date(Date.UTC(2026, 7, from + i)).toISOString().slice(0, 10), 1]),
+        );
+        // Aug 31 to Sep 12: every day of last week, and Monday to Saturday of this one.
+        const recap = await recapAt('2026-09-13T08:00:00Z', daily(31, 43));
+
+        expect(recap.headline).to.equal('steady');
+        expect(recap.previousTotals.checkinCount).to.equal(6);
+    });
+
+    it('still calls a week quieter when a day that is over was missed', async () => {
+        const recap = await recapAt('2026-09-09T08:00:00Z', { ...lastWeek, '2026-09-07': 1 });
+
+        expect(recap.headline).to.equal('declined');
+        expect(recap.previousTotals.checkinCount).to.equal(2);
+    });
+
+    // Not the answer we want: a Monday has nothing to compare yet. It stays until #3993 settles what
+    // to say, because an empty comparison would read "steady" at 0 against 0.
+    it('still compares an empty Monday with last Monday', async () => {
+        const recap = await recapAt('2026-09-07T08:00:00Z', lastWeek);
+
+        expect(recap.headline).to.equal('declined');
+        expect(recap.previousTotals.checkinCount).to.equal(1);
+    });
+
     it('still knows there was a week before when only its later days had check-ins', async () => {
         const recap = await recapAt('2026-09-07T20:00:00Z', { '2026-09-04': 3, '2026-09-07': 1 });
 

@@ -110,7 +110,14 @@ export const buildWeeklyRecap = async ({
     //
     // The week in progress is compared with the same days of the week before, Monday to today. Against
     // the whole week, an ordinary Tuesday would read as a quieter week (#3915).
-    const previousTotals = sumRecapTotals(previousDays.slice(0, days.length));
+    //
+    // Today counts on last week's side only once it has a check-in. Until then it would be a full day
+    // against an empty one, and someone exactly on pace would read "a quieter week" every morning
+    // (#3993). A Monday has no earlier day to compare, so it still compares with last Monday: what it
+    // should say instead is the open half of #3993.
+    const isCurrentWeek = getWeekStart(today) === weekStartDate;
+    const isTodayOpen = isCurrentWeek && days.length > 1 && days[days.length - 1].checkinCount === 0;
+    const previousTotals = sumRecapTotals(previousDays.slice(0, isTodayOpen ? days.length - 1 : days.length));
     const hasPreviousWeek = previousDays.some((day) => day.checkinCount > 0 || statusByDate.has(day.date));
 
     const habits: IWeeklyRecapHabit[] = habitRows.map((row) => ({
@@ -126,7 +133,6 @@ export const buildWeeklyRecap = async ({
     // question. Today has no ledger row until its first check-in, so the ledger would read as a
     // streak of 0 every morning (#3913).
     const closingStreak = ledgerRows.find((row) => row.localDate === weekEndDate)?.streakAfter ?? 0;
-    const isCurrentWeek = getWeekStart(today) === weekStartDate;
 
     return assembleWeeklyRecap({
         weekStartDate,
