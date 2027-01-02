@@ -149,7 +149,9 @@ const HabitCalendar: React.FC<IHabitCalendarProps> = ({
                         month: monthName,
                     })}
                 >
-                    <View style={getDayStyle(dateKey, checkin)}>
+                    {/* A new circle when the status arrives: on Android, a fill added to one already on screen
+                        ignores its borderRadius and draws a square. */}
+                    <View key={checkin?.status || 'none'} style={getDayStyle(dateKey, checkin)}>
                         <Text style={getDayTextStyle(checkin)}>{day}</Text>
                     </View>
                     {/*
