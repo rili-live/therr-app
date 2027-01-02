@@ -3587,7 +3587,8 @@
                 "firstWeek": "Ta première semaine est inscrite.",
                 "improved": "Une semaine plus forte que la précédente.",
                 "steady": "Semaine régulière.",
-                "declined": "Une semaine plus tranquille."
+                "declined": "Une semaine plus tranquille.",
+                "notStarted": "Une nouvelle semaine commence aujourd'hui."
             },
             "sections": {
                 "days": "Jour par jour",
